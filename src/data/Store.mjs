@@ -460,6 +460,8 @@ class Store extends Collection {
 
     /**
      * @summary Replaces what the store holds with the assigned data, whether an assignment, `add()` or a load put it there.
+     * Raises `isLoading` only inside this accepted assignment, so an equal assignment the config equality check skips
+     * never starts a load, and a real outstanding load keeps its pending state.
      * @param {Object[]|Neo.data.Model[]|null} value
      * @param {Object[]|Neo.data.Model[]|null} oldValue
      * @protected
@@ -468,6 +470,8 @@ class Store extends Collection {
         let me = this;
 
         if (me.configsApplied && value) {
+            me.isLoading = true;
+
             if (oldValue || me.holdsRecords()) {
                 me.clear()
             }
@@ -697,16 +701,15 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Passes the assigned data through unchanged. The loading flag lives in {@link #afterSetData}, which only
+     * runs when the config equality check accepts the assignment, so a skipped equal assignment never raises it.
+     * Subclasses keep calling `super.beforeSetData(value, oldValue)` inside their own hook chain.
      * @param {Object[]|Neo.data.Model[]} value
      * @param {Object[]|Neo.data.Model[]} oldValue
      * @protected
      * @returns {Object[]|Neo.data.Model[]}
      */
     beforeSetData(value, oldValue) {
-        if (value) {
-            this.isLoading = true
-        }
-
         return value
     }
 

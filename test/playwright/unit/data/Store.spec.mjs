@@ -8,13 +8,14 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
+import {test, expect}  from '@playwright/test';
+import Neo             from '../../../../src/Neo.mjs';
+import * as core       from '../../../../src/core/_export.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
-import Model          from '../../../../src/data/Model.mjs';
-import RecordFactory  from '../../../../src/data/RecordFactory.mjs';
-import Store          from '../../../../src/data/Store.mjs';
+import Model           from '../../../../src/data/Model.mjs';
+import RecordFactory   from '../../../../src/data/RecordFactory.mjs';
+import Store           from '../../../../src/data/Store.mjs';
+import StoreHistory    from '../../../../src/data/StoreHistory.mjs';
 
 /**
  * @summary Tests for Neo.data.Store
@@ -153,6 +154,176 @@ test.describe('Neo.data.Store explicit data assignment intent', () => {
         expect(loads.slice(0, -1).every(postChunkLoad => postChunkLoad === false), 'the nested assignment is ordinary').toBe(true);
         expect(loads.at(-1), 'the outer continuation returns after it').toBe(true);
         expect(store.items.map(item => item.id)).toEqual(['replaced', 'after'])
+    });
+});
+
+/**
+ * @summary An equal data assignment must not raise `isLoading`: a skipped assignment leaves an idle Store idle and
+ * preserves a real outstanding load's pending state, so later opted-in edits keep re-sorting and re-filtering.
+ */
+test.describe('Neo.data.Store equal data assignment loading flag', () => {
+    let store;
+
+    test.afterEach(() => store?.destroy());
+
+    const initialData = () => [{id: 'A', rank: 3, active: true}, {id: 'B', rank: 8, active: true}];
+
+    const createStore = async (autoInitRecords, config={}) => {
+        store = Neo.create(Store, {
+            autoInitRecords,
+            model: {module: Model, fields: [
+                {name: 'id',     type: 'String'},
+                {name: 'rank',   type: 'Integer'},
+                {name: 'active', type: 'Boolean'}
+            ]},
+            data: initialData(),
+            ...config
+        });
+        await store.ready();
+        return store
+    };
+
+    const ids = () => store.items.map(item => item.id);
+
+    const optInProjections = () => {
+        store.sorters = [{property: 'rank', direction: 'ASC', reapplyOnRecordChange: true}];
+        store.filters = [{property: 'active', operator: '===', value: true, reapplyOnRecordChange: true}]
+    };
+
+    /** @summary Controls request settlement without timers or transport infrastructure. */
+    function deferred() {
+        let resolve, reject;
+        const promise = new Promise((yes, no) => {resolve = yes; reject = no});
+        return {promise, resolve, reject}
+    }
+
+    for (const autoInitRecords of [true, false]) {
+        for (const [label, assign] of [
+            ['setData(store.data)',                       s => s.setData(s.data)],
+            ['a fresh equal array to store.data',         s => {s.data = initialData()}],
+            ['setData(store.data, {continuation: true})', s => s.setData(s.data, {continuation: true})],
+            ['no equal assignment (control)',             () => {}]
+        ]) {
+            test(`${label} leaves an idle store idle and later edits reapply (eager=${autoInitRecords})`, async () => {
+                await createStore(autoInitRecords, {history: {}});
+                const heldRow = store.get('A'), loads = [];
+                store.on('load', () => loads.push(1));
+
+                assign(store);
+
+                expect(store.get('A'), 'the same row object survives').toBe(heldRow);
+                expect(store.isLoading, 'isLoading stays false').toBe(false);
+                expect(loads, 'no load event from the assignment').toHaveLength(0);
+                expect(store.history.canUndo, 'no history step from the assignment').toBe(false);
+
+                optInProjections();
+
+                store.updateRows([{key: 'A', values: {rank: 9}}]);
+                expect(ids(), 'after the rank edit').toEqual(['B', 'A']);
+
+                store.updateRows([{key: 'A', values: {active: false}}]);
+                expect(ids(), 'after the active edit').toEqual(['B'])
+            });
+        }
+
+        test(`undo and redo replay the edits after an equal assignment (eager=${autoInitRecords})`, async () => {
+            await createStore(autoInitRecords, {history: {}});
+            const events = [];
+            store.on({
+                recordChange: ({record}) => events.push(['record', record.id]),
+                rowsChange  : ({keys})   => events.push(['rows', ...keys])
+            });
+
+            store.setData(store.data);
+
+            expect(store.isLoading).toBe(false);
+            expect(store.history.canUndo).toBe(false);
+
+            optInProjections();
+
+            store.updateRows([{key: 'A', values: {rank: 9}}]);
+            expect(ids()).toEqual(['B', 'A']);
+
+            store.updateRows([{key: 'A', values: {active: false}}]);
+            expect(ids()).toEqual(['B']);
+            expect(store.history.canUndo).toBe(true);
+            expect(store.history.canRedo).toBe(false);
+
+            events.length = 0;
+            expect(store.history.undo()).toEqual({status: 'committed'});
+            expect(ids(), 'undo restores membership').toEqual(['B', 'A']);
+            expect(store.get('A').active, 'undo restores the value').toBe(true);
+            expect(events.length, 'undo publishes notifications').toBeGreaterThan(0);
+
+            events.length = 0;
+            expect(store.history.redo()).toEqual({status: 'committed'});
+            expect(ids(), 'redo re-applies the filter change').toEqual(['B']);
+            expect(store.allItems.get('A').active, 'redo re-applies the value').toBe(false);
+            expect(events.length, 'redo publishes notifications').toBeGreaterThan(0)
+        });
+    }
+
+    test('a genuinely different array replaces data with normal load signalling', async () => {
+        await createStore(true);
+        const loads = [];
+        store.on('load', ({postChunkLoad}) => loads.push(postChunkLoad));
+
+        store.setData([{id: 'C', rank: 1, active: true}]);
+        expect(ids()).toEqual(['C']);
+        expect(store.isLoading).toBe(false);
+        expect(loads.length).toBeGreaterThan(0);
+        expect(loads.every(flag => flag === false)).toBe(true);
+
+        loads.length = 0;
+        store.setData([{id: 'D', rank: 2, active: false}], {continuation: true});
+        expect(ids()).toEqual(['D']);
+        expect(store.isLoading).toBe(false);
+        expect(loads).toEqual([true])
+    });
+
+    test('an equal assignment during an in-flight load preserves the pending state and normal settlement', async () => {
+        const read = deferred();
+        store = Neo.create(Store, {
+            model: {module: Model, fields: [
+                {name: 'id',     type: 'String'},
+                {name: 'rank',   type: 'Integer'},
+                {name: 'active', type: 'Boolean'}
+            ]},
+            data: initialData()
+        });
+        await store.ready();
+        store.pipeline.read = () => read.promise;
+
+        const loading = store.load();
+        expect(store.isLoading).toBe(true);
+        expect(store.isLoadPending).toBe(true);
+
+        store.setData(store.data);
+
+        expect(store.isLoading, 'the equal assignment does not clear the pending load').toBe(true);
+        expect(store.isLoadPending, 'the request stays pending').toBe(true);
+
+        read.resolve({data: initialData(), totalCount: 2});
+        await loading;
+        expect(store.isLoading).toBe(false);
+        expect(store.isLoadPending).toBe(false);
+        expect(ids()).toEqual(['A', 'B'])
+    });
+
+    test('reapplication stays disabled when the sorter and filter do not opt in', async () => {
+        await createStore(true);
+
+        store.setData(store.data);
+        expect(store.isLoading).toBe(false);
+
+        store.sorters = [{property: 'rank', direction: 'ASC'}];
+        store.filters = [{property: 'active', operator: '===', value: true}];
+
+        store.updateRows([{key: 'A', values: {rank: 9}}]);
+        expect(ids(), 'no re-sort without opt-in').toEqual(['A', 'B']);
+
+        store.updateRows([{key: 'A', values: {active: false}}]);
+        expect(ids(), 'no re-filter without opt-in').toEqual(['A', 'B'])
     });
 });
 
