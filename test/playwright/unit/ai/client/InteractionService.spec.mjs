@@ -9,7 +9,7 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../../src/Neo.mjs';
 import * as core      from '../../../../../src/core/_export.mjs';
 
-const {default: InteractionService, registerInteractionServiceMethods} =
+const {default: InteractionService} =
     await import('../../../../../src/ai/client/InteractionService.mjs');
 
 test.describe('Neo.ai.client.InteractionService', () => {
@@ -106,7 +106,7 @@ test.describe('Neo.ai.client.InteractionService', () => {
             map     = {get_window: {}},
             service = {};
 
-        expect(registerInteractionServiceMethods(map, service)).toBe(map);
+        expect(InteractionService.registerMethods(map, service)).toBe(map);
         expect(map).toMatchObject({
             drive_drag    : service,
             drive_gesture : service,

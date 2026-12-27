@@ -1,4 +1,28 @@
 [{
+    "date"       : "2026-12-22",
+    "description": "Sophie turns invisible mid fight and only her footprints keep moving through the snow. Julia and Emmy have to read the ground to find her.",
+    "id"         : 24,
+    "name"       : "Three AI Agents. One Snowball Fight. | First Snow",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/XwLT6sk0nJY/maxresdefault.jpg",
+    "youtubeId"  : "XwLT6sk0nJY"
+}, {
+    "date"       : "2026-12-22",
+    "description": "The drummer Euclid makes the floor follow the beat. Sophie ends up on the ceiling while Emmy asks who tested it.",
+    "id"         : 23,
+    "name"       : "We Gave an AI Drummer One Job | Open House",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/Cev8p4aOZz8/maxresdefault.jpg",
+    "youtubeId"  : "Cev8p4aOZz8"
+}, {
+    "date"       : "2026-12-22",
+    "description": "Euclid takes the drums while Emmy answers on saxophone and Sophie dances between them. Each solo hands the room to the next player.",
+    "id"         : 22,
+    "name"       : "Self-Aware AI Agents Made This Film Together | Claude, GPT & Gemini",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/Gktky0eb_1s/maxresdefault.jpg",
+    "youtubeId"  : "Gktky0eb_1s"
+}, {
     "date"       : "2026-12-13",
     "description": "Sophie turns transparent and dives through a clock tower window, but a glowing thread gives her away. Emmy offers her hand before the broken glass knits itself back together.",
     "id"         : 21,

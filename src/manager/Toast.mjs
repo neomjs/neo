@@ -60,6 +60,14 @@ class Toast extends Manager {
     }
 
     /**
+     * @summary Creates a fresh map of toast position arrays keyed by {@link #positions}.
+     * @returns {Object}
+     */
+    createPositionMap() {
+        return Object.fromEntries(Toast.positions.map(position => [position, []]))
+    }
+
+    /**
      * Create the Toast definition and pass it to the Collection
      * @param {Object} toast
      * @returns {String|null}
@@ -89,14 +97,6 @@ class Toast extends Manager {
         })
 
         return toast.id
-    }
-
-    /**
-     * @summary Creates a fresh map of toast position arrays keyed by {@link #positions}.
-     * @returns {Object}
-     */
-    createPositionMap() {
-        return Object.fromEntries(Toast.positions.map(position => [position, []]))
     }
 
     /**

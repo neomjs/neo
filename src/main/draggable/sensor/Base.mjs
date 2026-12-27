@@ -70,7 +70,7 @@ class Base extends CoreBase {
      * @returns {Event}
      */
     trigger(element, sensorEvent) {
-        const event = document.createEvent('Event');
+        let event = document.createEvent('Event');
         event.detail = sensorEvent;
         event.initEvent(sensorEvent.type, true, true);
         (element?.isConnected ? element : document).dispatchEvent(event);

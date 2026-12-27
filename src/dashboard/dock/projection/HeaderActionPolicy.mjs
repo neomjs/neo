@@ -3,31 +3,6 @@ import NeoArray          from '../../../util/Array.mjs';
 import WorkspaceDocument from '../model/WorkspaceDocument.mjs';
 
 /**
- * The items of a tabs node that are in its tab flow: every item not railed (committed auto-hidden,
- * surfaced by its owning edge zone) — the same filter `LayoutAdapter.projectTabsNode` projects.
- * @param {Object} document
- * @param {Object} node
- * @returns {String[]}
- */
-function tabFlowItems(document, node) {
-    return (Array.isArray(node?.items) ? node.items : []).filter(itemId => document?.items?.[itemId]?.autoHidden !== true)
-}
-
-/**
- * The item a tabs node presents: the committed active item unless it is railed, then the first item
- * still in the tab flow — the same fallback `LayoutAdapter.projectTabsNode` projects.
- * @param {Object} document
- * @param {Object} node
- * @returns {String|null}
- */
-function effectiveActiveItemId(document, node) {
-    const items = tabFlowItems(document, node),
-          index = items.indexOf(node?.activeItemId);
-
-    return items[index < 0 ? 0 : index] ?? null
-}
-
-/**
  * @summary The header-action presentation policy of a dock workspace: what each engine action shows,
  * enables or presses for the item its header presents — published once as data on the workspace's
  * state provider, which the retained action instances bind to.
@@ -95,6 +70,35 @@ class HeaderActionPolicy extends Base {
      * @protected
      */
     lockDragState = new WeakMap()
+
+    /**
+     * The item a tabs node presents: the committed active item unless it is railed, then the first item
+     * still in the tab flow — the same fallback `LayoutAdapter.projectTabsNode` projects.
+     * @param {Object} document Committed dock workspace document
+     * @param {Object} node     Tabs node descriptor
+     * @returns {String|null}
+     * @protected
+     * @static
+     */
+    static effectiveActiveItemId(document, node) {
+        let items = HeaderActionPolicy.tabFlowItems(document, node),
+            index = items.indexOf(node?.activeItemId);
+
+        return items[index < 0 ? 0 : index] ?? null
+    }
+
+    /**
+     * The items of a tabs node that are in its tab flow: every item not railed (committed auto-hidden,
+     * surfaced by its owning edge zone) — the same filter `LayoutAdapter.projectTabsNode` projects.
+     * @param {Object} document Committed dock workspace document
+     * @param {Object} node     Tabs node descriptor
+     * @returns {String[]}
+     * @protected
+     * @static
+     */
+    static tabFlowItems(document, node) {
+        return (Array.isArray(node?.items) ? node.items : []).filter(itemId => document?.items?.[itemId]?.autoHidden !== true)
+    }
 
     /**
      * Takes over the exact-restore memory of the policy this instance replaces. The memory is
@@ -355,8 +359,8 @@ class HeaderActionPolicy extends Base {
         Object.entries(document?.nodes || {}).forEach(([nodeId, node]) => {
             if (node?.type === 'tabs') {
                 nodes[nodeId] = {
-                    activeItemId: effectiveActiveItemId(document, node),
-                    items       : tabFlowItems(document, node)
+                    activeItemId: HeaderActionPolicy.effectiveActiveItemId(document, node),
+                    items       : HeaderActionPolicy.tabFlowItems(document, node)
                 }
             }
         });

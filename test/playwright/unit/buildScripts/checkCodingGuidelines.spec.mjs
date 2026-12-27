@@ -138,7 +138,7 @@ Neo.setupClass(Probe);`)).toEqual(['neo-class-base', 'neo-class-base'])
         expect(rules(`class Error {}
             class Probe extends Error {}`)).toEqual(['neo-class-setup', 'neo-class-setup']);
         expect(rules('export default class MarkdownParser {}', 'src/component/markdown/Parser.mjs')).toEqual([]);
-        expect(rules('export class HtmlTemplate {}', 'src/functional/util/html.mjs')).toEqual([]);
+        expect(rules('export class HtmlTemplate {}', 'src/functional/util/HtmlTemplate.mjs')).toEqual([]);
         expect(rules('export default class Probe {}')).toEqual(['neo-class-setup']);
         expect(rules('export default class Probe {}', 'src/component/markdown/Parser.mjs')).toEqual(['neo-class-setup'])
     });

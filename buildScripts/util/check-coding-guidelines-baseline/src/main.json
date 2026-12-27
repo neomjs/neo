@@ -11,17 +11,14 @@
   "src/main/DomEvents.mjs": {
     "max-positional-params": ["DomEvents.getDistance","DomEvents.getSelectionPath","DomEvents.getTargetData","DomEvents.testPathInclusion"],
     "method-order": ["DomEvents.addDomListener","DomEvents.flushMouseMove","DomEvents.getHashEntrySearch","DomEvents.getLocalWheelTarget","DomEvents.getRouteKey","DomEvents.onFontChange","DomEvents.onHashChange"],
-    "no-method-const": ["DomEvents.construct","DomEvents.destroy","DomEvents.getEventData","DomEvents.getHashEntrySearch","DomEvents.getRouteKey","DomEvents.handlePathnameLinkClick","DomEvents.onFontChange","DomEvents.onKeyDown","DomEvents.parseQueryValues","DomEvents.recordHashSearchEntry","DomEvents.resolveRouterBasePath","DomEvents.setRoute"],
     "prefer-me-alias": ["DomEvents.getEventData","DomEvents.onMouseDown","DomEvents.onMouseUp","DomEvents.onWheel"],
     "static-config-order": ["DomEvents.remote"]
   },
   "src/main/DomUtils.mjs": {
-    "max-positional-params": ["DomUtils.closest","DomUtils.createRevealAnimation"],
-    "no-method-const": ["DomUtils.createRevealAnimation"]
+    "max-positional-params": ["DomUtils.closest","DomUtils.createRevealAnimation"]
   },
   "src/main/addon/Base.mjs": {
     "method-order": ["Base.afterSetIsReady"],
-    "no-method-const": ["Base.#executeLoadFiles","Base.construct"],
     "no-private-methods": ["Base.#executeLoadFiles","Base.#processCachedMethodCalls"]
   },
   "src/main/addon/CesiumJS.mjs": {
@@ -29,48 +26,33 @@
   },
   "src/main/addon/Clipboard.mjs": {
     "max-positional-params": ["Clipboard.cancelPendingForOwner"],
-    "no-method-const": ["Clipboard.buildEventPath","Clipboard.cancelPendingForOwner","Clipboard.cancelWrite","Clipboard.detachTarget","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.isEditableTarget","Clipboard.normalizeMimeTypes","Clipboard.onCopyOrCut","Clipboard.onPaste","Clipboard.register","Clipboard.unregister"],
     "prefer-me-alias": ["Clipboard.cancelWrite","Clipboard.claimsEvent","Clipboard.destroy","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.onCopyOrCut","Clipboard.onPaste"]
   },
   "src/main/addon/DockFlip.mjs": {
     "max-positional-params": ["DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet"],
     "method-order": ["DockFlip.#nextFrame","DockFlip.canUseFixedStage","DockFlip.captureAncestorLineage","DockFlip.captureFirst","DockFlip.destroy","DockFlip.getClippingContext","DockFlip.hasLandedInPlace","DockFlip.land"],
-    "no-method-const": ["DockFlip.#land","DockFlip.#nextFrame","DockFlip.canUseFixedStage","DockFlip.captureAncestorLineage","DockFlip.captureFirst","DockFlip.collectMarkers","DockFlip.getClippingContext","DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet","DockFlip.isRectClipped","DockFlip.landFromPath","DockFlip.parseDurationToken","DockFlip.play","DockFlip.resolveFixedStageZIndex"],
     "no-private-methods": ["DockFlip.#land","DockFlip.#nextFrame"],
     "prefer-me-alias": ["DockFlip.#land","DockFlip.captureFirst","DockFlip.destroy","DockFlip.landFromPath","DockFlip.play"]
-  },
-  "src/main/addon/DocumentHead.mjs": {
-    "no-method-const": ["DocumentHead.getTag"]
   },
   "src/main/addon/DragDrop.mjs": {
     "max-positional-params": ["DragDrop.applyProxyPosition"],
     "method-order": ["DragDrop.addGlobalEventListeners","DragDrop.applyProxyPosition","DragDrop.cancelDrag","DragDrop.getMouseSensor","DragDrop.registerZone","DragDrop.resolveDragZoneId","DragDrop.setConfigs"],
-    "no-method-const": ["DragDrop.onDeltaUpdate","DragDrop.onDeltaUpdated","DragDrop.onDragMove","DragDrop.resolvePressedElement","DragDrop.resolveSensorPath","DragDrop.setConfigs"],
     "prefer-me-alias": ["DragDrop.destroy","DragDrop.startWindowDrag"],
     "static-config-order": ["DragDrop.dragCancelled","DragDrop.dragProxyCls","DragDrop.dropZoneIdentifier"]
   },
   "src/main/addon/EventSimulator.mjs": {
     "method-order": ["EventSimulator.cancelGesture","EventSimulator.createTouches","EventSimulator.driveDrag","EventSimulator.getDriveDocument","EventSimulator.getGestureTarget"],
-    "no-method-const": ["EventSimulator.cancelGesture","EventSimulator.createTouches","EventSimulator.dispatchNative","EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureNode","EventSimulator.getGestureTargetPath"],
     "prefer-me-alias": ["EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureTarget"]
-  },
-  "src/main/addon/FileDownload.mjs": {
-    "no-method-const": ["FileDownload.saveText"]
   },
   "src/main/addon/Gesture.mjs": {
     "max-positional-params": ["Gesture.cancelClaim","Gesture.createSequence","Gesture.publish","Gesture.sample"],
     "method-jsdoc": ["Gesture.destroy"],
     "method-order": ["Gesture.cancelClaim","Gesture.capturePointer","Gesture.createSequence","Gesture.destroy","Gesture.finishNativeScrollPull","Gesture.getSequences","Gesture.hasNestedScrollHost","Gesture.holdCancel","Gesture.listen","Gesture.observeDetachment","Gesture.observeNativeScrollPull","Gesture.onContextMenu","Gesture.onDragStart","Gesture.onPageHide","Gesture.onPointer","Gesture.onTouch","Gesture.onVisibility","Gesture.ownsPair","Gesture.releasePanScrollNode"],
-    "no-method-const": ["Gesture.createSequence","Gesture.finishNativeScrollPull","Gesture.hasNestedScrollHost","Gesture.listen","Gesture.observeDetachment","Gesture.observeNativeScrollPull","Gesture.onContextMenu","Gesture.onDragStart","Gesture.onPanScrollTouchMove","Gesture.onPointer","Gesture.onTouch","Gesture.onWebKitGesture","Gesture.ownsPair","Gesture.publish","Gesture.publishNativeScrollPull","Gesture.register","Gesture.releaseCapture","Gesture.releasePanScrollNode","Gesture.retainPressMenu","Gesture.sample","Gesture.syncObserver","Gesture.syncPanScrollRegistration","Gesture.unregister","Gesture.updatePanScrollNode"],
     "prefer-me-alias": ["Gesture.cancelClaim","Gesture.listen","Gesture.observeDetachment","Gesture.onContextMenu","Gesture.onDragStart","Gesture.onPageHide","Gesture.onPointer","Gesture.onTouch","Gesture.onVisibility","Gesture.onWebKitGesture","Gesture.pruneClaims","Gesture.publish","Gesture.refreshPanScrollNodes","Gesture.register","Gesture.retainPressMenu","Gesture.revoke","Gesture.sample","Gesture.stopListening","Gesture.syncObserver","Gesture.syncPanScrollRegistration","Gesture.unregister"]
-  },
-  "src/main/addon/GoogleMaps.mjs": {
-    "no-method-const": ["GoogleMaps.loadFiles"]
   },
   "src/main/addon/GridDragScroll.mjs": {
     "max-positional-params": ["GridDragScroll.startDrag"],
-    "method-order": ["GridDragScroll.cancelActiveDrag","GridDragScroll.onMonitorEnd"],
-    "no-method-const": ["GridDragScroll.onDragEnd"]
+    "method-order": ["GridDragScroll.cancelActiveDrag","GridDragScroll.onMonitorEnd"]
   },
   "src/main/addon/GridHorizontalScrollSync.mjs": {
     "method-order": ["GridHorizontalScrollSync.unregister"],
@@ -84,35 +66,22 @@
     "prefer-me-alias": ["HighlightJS.syntaxHighlight"]
   },
   "src/main/addon/InputModality.mjs": {
-    "no-method-const": ["InputModality.construct","InputModality.destroy","InputModality.getModality","InputModality.setModality"],
     "prefer-me-alias": ["InputModality.construct","InputModality.destroy"],
     "static-config-order": ["InputModality.className"]
   },
   "src/main/addon/ListMotion.mjs": {
     "method-order": ["ListMotion.cancel","ListMotion.destroy","ListMotion.onUpdate","ListMotion.readItems"],
-    "no-method-const": ["ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.readItems","ListMotion.release","ListMotion.unregister"],
     "prefer-me-alias": ["ListMotion.construct","ListMotion.destroy","ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.unregister"]
-  },
-  "src/main/addon/MainThreadBlocker.mjs": {
-    "no-method-const": ["MainThreadBlocker.block"]
   },
   "src/main/addon/MapboxGL.mjs": {
     "max-positional-params": ["MapboxGL.applyStyleObject"],
     "method-jsdoc": ["MapboxGL.insertMapboxGLScripts"]
   },
-  "src/main/addon/Mermaid.mjs": {
-    "no-method-const": ["Mermaid.loadFiles","Mermaid.render"]
-  },
-  "src/main/addon/MonacoEditor.mjs": {
-    "no-method-const": ["MonacoEditor.registerMermaidLanguage","MonacoEditor.setLanguage"]
-  },
   "src/main/addon/NativeDragSource.mjs": {
-    "method-order": ["NativeDragSource.claimsEvent"],
-    "no-method-const": ["NativeDragSource.onDragStart","NativeDragSource.onMouseDown","NativeDragSource.resolveRecord","NativeDragSource.sourceOf"]
+    "method-order": ["NativeDragSource.claimsEvent"]
   },
   "src/main/addon/Navigator.mjs": {
     "method-order": ["Navigator.isActiveTarget","Navigator.isScrollbarPress"],
-    "no-method-const": ["Navigator.clickItem","Navigator.isActiveTarget","Navigator.navigateKeyDownHandler","Navigator.navigateMouseDownHandler","Navigator.navigateTargetChildListChange","Navigator.navigateTo","Navigator.navigatorGetActiveItem","Navigator.setActiveItem","Navigator.subscribe","Navigator.unsubscribe"],
     "prefer-me-alias": ["Navigator.navigateKeyDownHandler","Navigator.navigateTargetChildListChange","Navigator.unsubscribe"]
   },
   "src/main/addon/OpenStreetMaps.mjs": {
@@ -120,12 +89,10 @@
     "prefer-me-alias": ["OpenStreetMaps.renderMarker"]
   },
   "src/main/addon/Popover.mjs": {
-    "method-order": ["Popover.getPopover"],
-    "no-method-const": ["Popover.getPopover"]
+    "method-order": ["Popover.getPopover"]
   },
   "src/main/addon/PrefixField.mjs": {
     "max-positional-params": ["PrefixField.computeSelection"],
-    "no-method-const": ["PrefixField.clean","PrefixField.compileAccept","PrefixField.computeSelection","PrefixField.formatElement","PrefixField.onClick","PrefixField.onFocusOut","PrefixField.recalcState","PrefixField.register","PrefixField.setConfigs","PrefixField.unregister"],
     "prefer-me-alias": ["PrefixField.formatElement"]
   },
   "src/main/addon/ResizeObserver.mjs": {
@@ -134,36 +101,28 @@
   },
   "src/main/addon/ScrollSync.mjs": {
     "max-positional-params": ["ScrollSync.onScroll","ScrollSync.syncTo"],
-    "method-order": ["ScrollSync.addSource"],
-    "no-method-const": ["ScrollSync.register"]
+    "method-order": ["ScrollSync.addSource"]
   },
   "src/main/addon/ServiceWorker.mjs": {
-    "method-order": ["ServiceWorker.onBeforeUnload"],
-    "no-method-const": ["ServiceWorker.reloadWhenActive"]
+    "method-order": ["ServiceWorker.onBeforeUnload"]
   },
   "src/main/addon/Stylesheet.mjs": {
     "max-positional-params": ["Stylesheet.findCssVariableRule"],
     "method-order": ["Stylesheet.findCssVariableRule"],
-    "no-method-const": ["Stylesheet.findCssVariableRule","Stylesheet.resolveThemeFolders","Stylesheet.setCssVariable"],
     "prefer-me-alias": ["Stylesheet.addThemeFiles","Stylesheet.resolveThemeFolders"]
   },
   "src/main/addon/WindowPosition.mjs": {
     "method-order": ["WindowPosition.adjustPositions","WindowPosition.armViewportProbe","WindowPosition.dockDirectionChange","WindowPosition.setConfigs"],
     "prefer-me-alias": ["WindowPosition.afterSetObserveMovement"]
   },
-  "src/main/draggable/sensor/Base.mjs": {
-    "no-method-const": ["Base.trigger"]
-  },
   "src/main/draggable/sensor/Pointer.mjs": {
     "max-positional-params": ["Pointer.triggerStream"],
-    "no-method-const": ["Pointer.getEventPoint","Pointer.onDistanceChange","Pointer.onPointerDown"],
     "static-config-order": ["Pointer.pointerDownTime"]
   },
   "src/main/gesture/TapPress.mjs": {
     "max-positional-params": ["TapPress.track","TapPress.trackPress","TapPress.trackTap"],
     "method-jsdoc": ["TapPress.clearTapHistory","TapPress.reset"],
     "method-order": ["TapPress.clearTapHistory","TapPress.trackPress"],
-    "no-method-const": ["TapPress.trackPress","TapPress.trackTap"],
     "prefer-me-alias": ["TapPress.trackPress","TapPress.trackTap"]
   },
   "src/main/gesture/Transform.mjs": {
@@ -173,10 +132,6 @@
   "src/main/gesture/Translation.mjs": {
     "max-positional-params": ["Translation.publishPan"],
     "method-order": ["Translation.getSwipeVelocity","Translation.publishPan"],
-    "no-method-const": ["Translation.getSwipeVelocity","Translation.publishPan","Translation.trackPan","Translation.trackSwipe"],
     "prefer-me-alias": ["Translation.trackPan","Translation.trackSwipe"]
-  },
-  "src/main/mixin/TouchDomEvents.mjs": {
-    "no-method-const": ["TouchDomEvents.syncTrackedTouch"]
   }
 }

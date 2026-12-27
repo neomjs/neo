@@ -1196,14 +1196,21 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
     });
 
     test('a contributor claim change runs units; a mixed change still runs browser tests', async () => {
-        const claimHelper = 'buildScripts/util/claimResponse.mjs',
-              files       = ['.github/workflows/claim-responder.yml', 'CONTRIBUTING.md', claimHelper,
+        const claimHelpers = [
+                  'buildScripts/util/claimResponse.mjs',
+                  'buildScripts/util/claimExpiry.mjs',
+                  'buildScripts/util/claimGuidance.mjs',
+                  'buildScripts/util/contributorStanding.mjs'
+              ],
+              files        = ['.github/workflows/claim-responder.yml', 'CONTRIBUTING.md', ...claimHelpers,
                   'test/playwright/unit/buildScripts/util/claimResponse.spec.mjs'],
-              claimOnly   = createRuntime({files});
+              claimOnly    = createRuntime({files});
 
         await executeScript(scopeScript(), claimOnly);
         expect(outputsOf(claimOnly)).toMatchObject({run_unit: 'true', run_e2e: 'false'});
-        expect(outputsOf(claimOnly).e2e_boundary_report).toContain(`${claimHelper}: out (buildScripts outside the e2e launch chain)`);
+        for (const helper of claimHelpers) {
+            expect(outputsOf(claimOnly).e2e_boundary_report).toContain(`${helper}: out (buildScripts outside the e2e launch chain)`);
+        }
 
         for (const extra of ['src/grid/View.mjs', 'test/playwright/e2e/grid/New.spec.mjs', 'buildScripts/util/newHelper.mjs']) {
             const mixed = createRuntime({files: [...files, extra]});

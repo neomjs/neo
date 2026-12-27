@@ -142,7 +142,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                 await expect(featured.locator('.neo-title').nth(0)).toHaveText('Workstation');
                 await expect(featured.locator('.portal-example-group-badge').nth(0)).toHaveText('Multi-Window');
                 await expect(featured.locator('.neo-title').nth(1)).toHaveText('Gallery Book');
-                await expect(featured.locator('.neo-title').nth(2)).toHaveText('DevIndex');
+                await expect(featured.locator('.neo-title').nth(2)).toHaveText('Overprint');
                 await expect(featured.locator('.portal-example-group-badge').nth(1)).toHaveText('Lists & Galleries');
                 await expect(featured.locator('.neo-multi-window[aria-label="Multi-window live example"]').first().locator('.neo-multi-window-label')).toHaveText('Multi-window');
                 await expectCaptionContrast(featured.locator('.portal-example-footer').first(), testInfo, 'start-here-caption-contrast');
@@ -158,9 +158,9 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                 expect(columns).toBe(viewport.width === 1440 ? 3 : 1);
                 expect(list.id).toBe(await overview.getAttribute('id'));
                 expect(list.properties.store.model.className).toBe('Portal.model.Example');
-                await expect(overview.locator('.neo-title').nth(0)).toHaveText('DevIndex');
-                await expect(overview.locator('.neo-title').nth(1)).toHaveText('Data Grid: 100k Rows & 200 Columns');
-                await expect(overview.locator('.neo-title').nth(2)).toHaveText('Shoreline Survey');
+                await expect(overview.locator('.neo-title').nth(0)).toHaveText('Data Grid: 100k Rows & 200 Columns');
+                await expect(overview.locator('.neo-title').nth(1)).toHaveText('Shoreline Survey');
+                await expect(overview.locator('.neo-title').nth(2)).toHaveText('First Actual Case');
 
                 const covered = overview.locator('.portal-example-image-card .portal-example-footer');
                 await expect(covered).toHaveCount(cards);

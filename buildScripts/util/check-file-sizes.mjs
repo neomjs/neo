@@ -666,7 +666,8 @@ async function main() {
         if (options.fix) {
             headBaseline = reconcileBaseline({measurements, thresholds});
             mkdirSync(path.dirname(baselinePath), {recursive: true});
-            writeFileSync(baselinePath, JSON.stringify(headBaseline, null, 4) + '\n')
+            // Git calls the changes of two branches to adjacent lines a conflict, so a blank line keeps neighbours apart
+            writeFileSync(baselinePath, JSON.stringify(headBaseline, null, 4).replaceAll(',\n', ',\n\n') + '\n')
         }
 
         const result = evaluateMeasurements({

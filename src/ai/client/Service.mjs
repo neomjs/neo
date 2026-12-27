@@ -7,6 +7,14 @@ import {admitWrite} from '../admitWrite.mjs';
  * @extends Neo.core.Base
  */
 class Service extends Base {
+    /**
+     * JSON-RPC method prefixes answered by this service class.
+     * @member {String[]} methodPrefixes=[]
+     * @protected
+     * @static
+     */
+    static methodPrefixes = []
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.Service'
@@ -21,22 +29,28 @@ class Service extends Base {
     }
 
     /**
+     * @summary Registers the JSON-RPC method prefixes one service instance answers onto a Client prefix map.
+     * Keeping the mapping executable on the service class gives the Client one registration path and unit
+     * tests a side-effect-free route witness without importing the Client singleton.
+     * @param {Object}                serviceMap Mutable Client prefix map.
+     * @param {Neo.ai.client.Service} service    Owning service instance.
+     * @returns {Object} The same map after registration.
+     * @static
+     */
+    static registerMethods(serviceMap, service) {
+        this.methodPrefixes.forEach(prefix => {
+            serviceMap[prefix] = service
+        });
+
+        return serviceMap
+    }
+
+    /**
      * Monotonic per-instance counter minting unique undo transaction / sequence ids for captured reverse-ops.
      * @member {Number} undoSequence=0
      * @protected
      */
     undoSequence = 0
-
-    /**
-     * @summary Encodes the attributed caller for pending batches, never for a history cursor.
-     * @param {Object|null} context
-     * @returns {String|null}
-     */
-    transactionOwner(context) {
-        return typeof context?.agentId === 'string' && context.agentId &&
-            typeof context?.sessionId === 'string' && context.sessionId
-            ? JSON.stringify([context.agentId, context.sessionId]) : null
-    }
 
     /**
      * @summary Refuses a mixed batch before dispatch can perform its first foreign-domain effect.
@@ -89,17 +103,6 @@ class Service extends Base {
     }
 
     /**
-     * @summary End a successful write operation while retaining its held lease.
-     * @param {Object|null} acquisition Fenced receipt returned by {@link assertWritable}.
-     * @protected
-     */
-    finishWritable(acquisition) {
-        if (acquisition) {
-            this.client?.writeGuard?.endWrite(acquisition)
-        }
-    }
-
-    /**
      * @summary End a failed write with phase-aware release/retain semantics and an observable receipt.
      * @param {Object|null} acquisition Fenced receipt returned by {@link assertWritable}.
      * @param {Error|String} error The operation failure.
@@ -109,6 +112,17 @@ class Service extends Base {
     failWritable(acquisition, error, mutationDisposition) {
         if (acquisition) {
             this.client?.writeGuard?.endWrite(acquisition, {failed: true, mutationDisposition, error})
+        }
+    }
+
+    /**
+     * @summary End a successful write operation while retaining its held lease.
+     * @param {Object|null} acquisition Fenced receipt returned by {@link assertWritable}.
+     * @protected
+     */
+    finishWritable(acquisition) {
+        if (acquisition) {
+            this.client?.writeGuard?.endWrite(acquisition)
         }
     }
 
@@ -191,6 +205,17 @@ class Service extends Base {
         }
 
         return value
+    }
+
+    /**
+     * @summary Encodes the attributed caller for pending batches, never for a history cursor.
+     * @param {Object|null} context
+     * @returns {String|null}
+     */
+    transactionOwner(context) {
+        return typeof context?.agentId === 'string' && context.agentId &&
+            typeof context?.sessionId === 'string' && context.sessionId
+            ? JSON.stringify([context.agentId, context.sessionId]) : null
     }
 }
 

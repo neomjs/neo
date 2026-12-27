@@ -57,6 +57,77 @@ export function getExampleHref(record, mode, {baseUrl='https://neomjs.com/', the
 }
 
 /**
+ * @summary The family id of the "What's new" group: the first entry of the examples list, whose members the
+ * newest release line derives.
+ * @type {String}
+ */
+export const whatsNewFamily = 'new';
+
+/**
+ * @summary The release line a `since` version belongs to: its major and minor numbers, so `14.3.1` joins
+ * `14.3.0` and `14.10.0` ranks above `14.9.0`. A missing or unparsable version has no line.
+ * @param {String|null|undefined} version
+ * @returns {String|null}
+ */
+export function exampleReleaseLine(version) {
+    if (typeof version !== 'string') return null;
+
+    let parts   = version.split('.'),
+          major = parseInt(parts[0], 10),
+          minor = parseInt(parts[1], 10);
+
+    return Number.isNaN(major) || Number.isNaN(minor) ? null : `${major}.${minor}`
+}
+
+/**
+ * @summary Compares two release lines by number.
+ * @param {String} a
+ * @param {String} b
+ * @returns {Number} A negative number when `a` ranks below `b`, a positive one when it ranks above, `0` on a tie
+ */
+export function compareReleaseLines(a, b) {
+    let left    = a.split('.').map(part => parseInt(part, 10) || 0),
+          right = b.split('.').map(part => parseInt(part, 10) || 0);
+
+    for (let index = 0; index < Math.max(left.length, right.length); index++) {
+        if ((left[index] || 0) !== (right[index] || 0)) return (left[index] || 0) - (right[index] || 0)
+    }
+
+    return 0
+}
+
+/**
+ * @summary The release lines a catalog carries, ordered lowest to highest by number.
+ * One shared rule: the display order, the "What's new" group and the search-index build read the
+ * same lines, so a record cannot be new on the page and stale in the search index.
+ * @param {Object[]} records
+ * @returns {String[]}
+ */
+export function releaseLines(records) {
+    return [...new Set((records || []).map(record => exampleReleaseLine(record?.since)).filter(Boolean))]
+        .sort(compareReleaseLines)
+}
+
+/**
+ * @summary Lends the records of the newest release line, and the records no release holds yet, to the
+ * "What's new" group without altering their home or featured status. No example names the group by hand:
+ * `since` already says it. A catalog without any parsable `since` derives no member, so the group keeps
+ * only the records that name it and stays with its Gallery Book alone.
+ * @param {Object[]} records
+ * @returns {Object[]} A new array when a member derives, the given one otherwise
+ */
+export function withWhatsNewMembership(records) {
+    const lines = releaseLines(records),
+          line  = lines.at(-1) ?? null;
+
+    return line ? records.map(record =>
+        (!record.since || exampleReleaseLine(record.since) === line) && !record.alsoIn?.includes(whatsNewFamily)
+            ? {...record, alsoIn: [...(record.alsoIn || []), whatsNewFamily]}
+            : record)
+        : records
+}
+
+/**
  * @summary Accept bundled examples and fully qualified HTTPS launches from the catalog.
  * The guide supplies an API key only and cannot set a destination.
  * @param {String} value

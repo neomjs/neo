@@ -6,16 +6,16 @@ setup({
     }
 });
 
-import {test, expect}                                          from '@playwright/test';
-import Neo                                                     from '../../../../../src/Neo.mjs';
-import * as core                                               from '../../../../../src/core/_export.mjs';
-import ComponentService,   {registerComponentServiceMethods}   from '../../../../../src/ai/client/ComponentService.mjs';
-import DataService,        {registerDataServiceMethods}        from '../../../../../src/ai/client/DataService.mjs';
-import DockService,        {registerDockServiceMethods}        from '../../../../../src/ai/client/DockService.mjs';
-import InstanceService,    {registerInstanceServiceMethods}    from '../../../../../src/ai/client/InstanceService.mjs';
-import InteractionService, {registerInteractionServiceMethods} from '../../../../../src/ai/client/InteractionService.mjs';
-import RuntimeService,     {registerRuntimeServiceMethods}     from '../../../../../src/ai/client/RuntimeService.mjs';
-import {resolveServiceMethod}                                  from '../../../../../src/ai/client/resolveServiceMethod.mjs';
+import {test, expect}         from '@playwright/test';
+import Neo                    from '../../../../../src/Neo.mjs';
+import * as core              from '../../../../../src/core/_export.mjs';
+import ComponentService       from '../../../../../src/ai/client/ComponentService.mjs';
+import DataService            from '../../../../../src/ai/client/DataService.mjs';
+import DockService            from '../../../../../src/ai/client/DockService.mjs';
+import InstanceService        from '../../../../../src/ai/client/InstanceService.mjs';
+import InteractionService     from '../../../../../src/ai/client/InteractionService.mjs';
+import RuntimeService         from '../../../../../src/ai/client/RuntimeService.mjs';
+import {resolveServiceMethod} from '../../../../../src/ai/client/resolveServiceMethod.mjs';
 
 /**
  * The wire names this client answers: one per call the Brain's Neural Link services send for an
@@ -65,12 +65,12 @@ test.describe('Neo.ai.client.resolveServiceMethod', () => {
         // The Client's registration order, which is the prefix precedence.
         serviceMap = {};
 
-        registerComponentServiceMethods(serviceMap, services.component);
-        registerDockServiceMethods(serviceMap, services.dock);
-        registerInstanceServiceMethods(serviceMap, services.instance);
-        registerDataServiceMethods(serviceMap, services.data);
-        registerRuntimeServiceMethods(serviceMap, services.runtime);
-        registerInteractionServiceMethods(serviceMap, services.interaction)
+        ComponentService.registerMethods(serviceMap, services.component);
+        DockService.registerMethods(serviceMap, services.dock);
+        InstanceService.registerMethods(serviceMap, services.instance);
+        DataService.registerMethods(serviceMap, services.data);
+        RuntimeService.registerMethods(serviceMap, services.runtime);
+        InteractionService.registerMethods(serviceMap, services.interaction)
     });
 
     test.afterAll(() => {

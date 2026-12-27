@@ -44,8 +44,8 @@ class PrefixField extends Base {
             return [...String(input || '')]
         }
 
-        const accept  = new RegExp(state.accept.source, state.accept.flags);
-        let   matches = String(input || '').match(accept) || [];
+        let accept  = new RegExp(state.accept.source, state.accept.flags);
+        let matches = String(input || '').match(accept) || [];
 
         return Array.from(state.pattern, char =>
             matches[0] === char || state.slots.has(char) ? matches.shift() || char : char
@@ -59,8 +59,8 @@ class PrefixField extends Base {
      * @protected
      */
     compileAccept(acceptSource, acceptFlags) {
-        const source = acceptSource || '\\d',
-              flags  = acceptFlags || '';
+        let source = acceptSource || '\\d',
+            flags  = acceptFlags || '';
 
         return new RegExp(source, flags.includes('g') ? flags : `${flags}g`)
     }
@@ -74,10 +74,10 @@ class PrefixField extends Base {
      * @protected
      */
     computeSelection(state, value, start, end) {
-        const {first, prev, slots} = state;
+        let {first, prev, slots} = state;
 
         return [start, end].map(pos => {
-            const nextSlot = this.clean(state, value.slice(0, pos)).findIndex(char => slots.has(char));
+            let nextSlot = this.clean(state, value.slice(0, pos)).findIndex(char => slots.has(char));
             return nextSlot < 0 ? (prev[prev.length - 1] ?? value.length) : state.back ? (prev[nextSlot - 1] || first) : nextSlot
         })
     }
@@ -115,12 +115,12 @@ class PrefixField extends Base {
     formatElement(state, notifyWorker=false) {
         if (state.formatting || !state.pattern) return;
 
-        const {el}   = state,
-              before = el.value || '',
-              start  = el.selectionStart ?? before.length,
-              end    = el.selectionEnd   ?? start,
-              [i, j] = this.computeSelection(state, before, start, end),
-              after  = this.clean(state, before).join('');
+        let {el}   = state,
+            before = el.value || '',
+            start  = el.selectionStart ?? before.length,
+            end    = el.selectionEnd   ?? start,
+            [i, j] = this.computeSelection(state, before, start, end),
+            after  = this.clean(state, before).join('');
 
         state.formatting = true;
         try {
@@ -143,10 +143,10 @@ class PrefixField extends Base {
     onClick(state) {
         if (state.formatting || !state.pattern) return;
 
-        const {el, first, slots} = state;
+        let {el, first, slots} = state;
 
         if (el.selectionStart === el.selectionEnd) {
-            const firstUnfilled = this.clean(state, el.value).findIndex(char => slots.has(char));
+            let firstUnfilled = this.clean(state, el.value).findIndex(char => slots.has(char));
 
             if (firstUnfilled >= 0 && (el.selectionStart < first || el.selectionStart > firstUnfilled)) {
                 el.setSelectionRange(firstUnfilled, firstUnfilled)
@@ -169,7 +169,7 @@ class PrefixField extends Base {
     onFocusOut(state) {
         if (state.formatting || !state.pattern) return;
 
-        const {el, pattern} = state;
+        let {el, pattern} = state;
 
         if (el.value === pattern) {
             state.formatting = true;
@@ -216,7 +216,7 @@ class PrefixField extends Base {
 
         if (state.pattern) {
             state.prev  = (j => Array.from(state.pattern, (char, idx) => state.slots.has(char) ? j = idx + 1 : j))(0);
-            const first = [...state.pattern].findIndex(char => state.slots.has(char));
+            let first = [...state.pattern].findIndex(char => state.slots.has(char));
             state.first = first < 0 ? 0 : first
         } else {
             state.prev  = [];
@@ -234,8 +234,8 @@ class PrefixField extends Base {
      * @returns {Boolean}
      */
     register(data) {
-        const me = this,
-              el = globalThis.document?.getElementById(data.id);
+        let me = this,
+            el = globalThis.document?.getElementById(data.id);
 
         if (!el) {
             return false
@@ -245,7 +245,7 @@ class PrefixField extends Base {
             me.unregister({id: data.id})
         }
 
-        const state = {
+        let state = {
             accept    : null,
             back      : false,
             el,
@@ -260,7 +260,7 @@ class PrefixField extends Base {
 
         me.recalcState(state, data);
 
-        const listeners = {
+        let listeners = {
             click   : me.onClick.bind(me, state),
             focusin : me.onFocusIn.bind(me, state),
             focusout: me.onFocusOut.bind(me, state),
@@ -290,8 +290,8 @@ class PrefixField extends Base {
      * @returns {Boolean}
      */
     setConfigs(data) {
-        const me    = this,
-              state = me.fields.get(data.id);
+        let me    = this,
+            state = me.fields.get(data.id);
 
         if (!state) {
             return me.register(data)
@@ -312,13 +312,13 @@ class PrefixField extends Base {
      * @returns {Boolean}
      */
     unregister({id}) {
-        const state = this.fields.get(id);
+        let state = this.fields.get(id);
 
         if (!state) {
             return false
         }
 
-        const {el, listeners} = state;
+        let {el, listeners} = state;
 
         if (el && listeners) {
             Object.entries(listeners).forEach(([type, fn]) => {

@@ -25,27 +25,11 @@ class SchedulerEventDragZone extends EventDragZone {
         ntype: 'scheduler-event-dragzone'
     }
 
-    /** @summary True while this booking's drag-start handshake is outstanding. */
-    get isDragStarting() { return this.#pendingStart !== null }
-
     /**
-     * @summary Starts a booking gesture and releases its preview if setup fails.
-     * @param {Object} [data={}] Pointer event data.
+     * @summary True while this booking's drag-start handshake is outstanding.
+     * @returns {Boolean}
      */
-    async dragStart(data={}) {
-        let {resizeEdge} = this;
-        if (this.cancelPendingStart()) this.resizeEdge = resizeEdge;
-        let start = this.#pendingStart = new AbortController();
-        try {
-            await super.dragStart(data, start.signal)
-        } catch (error) {
-            if (start.signal.aborted) return;
-            this.cancelPendingStart();
-            throw error
-        } finally {
-            if (start === this.#pendingStart) this.#pendingStart = null
-        }
-    }
+    get isDragStarting() { return this.#pendingStart !== null }
 
     /**
      * @summary Cancels setup before a late response can create a preview or change the booking.
@@ -53,29 +37,48 @@ class SchedulerEventDragZone extends EventDragZone {
      * @protected
      */
     cancelPendingStart() {
-        if (!this.#pendingStart) return false;
-        this.#pendingStart.abort();
-        this.#pendingStart = null;
-        this.clearDragVisuals();
-        this.resetDragState();
-        this.data = null;
+        let me = this;
+
+        if (!me.#pendingStart) return false;
+        me.#pendingStart.abort();
+        me.#pendingStart = null;
+        me.clearDragVisuals();
+        me.resetDragState();
+        me.data = null;
         return true
     }
 
-    /** @summary Escape cancels the current press even while the main thread is answering. */
-    onDragCancel(data) {
-        if (!this.cancelPendingStart()) super.onDragCancel(data)
-    }
-
-    /** @summary A release during startup ends the press before an edit exists. */
-    onDragEnd(data) {
-        if (!this.cancelPendingStart()) super.onDragEnd(data)
-    }
-
-    /** @summary Retires the body-mounted preview when its Scheduler is removed. */
+    /**
+     * @summary Retires the body-mounted preview when its Scheduler is removed.
+     * @param {...any} args
+     */
     destroy(...args) {
-        if (!this.cancelPendingStart() && this.dragProxy) this.clearDragVisuals();
+        let me = this;
+
+        if (!me.cancelPendingStart() && me.dragProxy) me.clearDragVisuals();
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Starts a booking gesture and releases its preview if setup fails.
+     * @param {Object} [data={}] Pointer event data.
+     */
+    async dragStart(data={}) {
+        let me           = this,
+            {resizeEdge} = me,
+            start;
+
+        if (me.cancelPendingStart()) me.resizeEdge = resizeEdge;
+        start = me.#pendingStart = new AbortController();
+        try {
+            await super.dragStart(data, start.signal)
+        } catch (error) {
+            if (start.signal.aborted) return;
+            me.cancelPendingStart();
+            throw error
+        } finally {
+            if (start === me.#pendingStart) me.#pendingStart = null
+        }
     }
 
     /**
@@ -95,6 +98,22 @@ class SchedulerEventDragZone extends EventDragZone {
             top    = me.resizeEdge && me.dragElementRect ? me.dragElementRect.top : (data.clientY ?? 0) - (me.offsetY || 0);
 
         return {...style, left: `${left}px`, top: `${top}px`}
+    }
+
+    /**
+     * @summary Escape cancels the current press even while the main thread is answering.
+     * @param {Object} data Pointer event data.
+     */
+    onDragCancel(data) {
+        if (!this.cancelPendingStart()) super.onDragCancel(data)
+    }
+
+    /**
+     * @summary A release during startup ends the press before an edit exists.
+     * @param {Object} data Pointer event data.
+     */
+    onDragEnd(data) {
+        if (!this.cancelPendingStart()) super.onDragEnd(data)
     }
 
     /**

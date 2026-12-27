@@ -35,7 +35,7 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
       ]),
       PLAIN_CLASSES = new Map([
           ['src/component/markdown/Parser.mjs', 'MarkdownParser'],
-          ['src/functional/util/html.mjs', 'HtmlTemplate']
+          ['src/functional/util/HtmlTemplate.mjs', 'HtmlTemplate']
       ]),
       RULES = {
           'class-summary-first'     : '§4 (18): Start the class JSDoc with @summary.',

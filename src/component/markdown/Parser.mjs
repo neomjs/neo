@@ -69,31 +69,6 @@ const
     REGEX_UL_ITEM    = /^[ \t]{0,3}[-*+][ \t]+(.*)$/;
 
 /**
- * A GFM table delimiter row: at least two `:?---:?` cells separated by pipes.
- * The two-column floor keeps prose containing a stray `|` unambiguous.
- * @param {String} line
- * @returns {Boolean}
- */
-function isTableDelimiter(line) {
-    if (!line?.includes('|')) {
-        return false
-    }
-
-    const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|');
-
-    return cells.length >= 2 && cells.every(cell => /^:?-+:?$/.test(cell.trim()))
-}
-
-/**
- * Splits a table row into trimmed cell strings (outer pipes optional).
- * @param {String} line
- * @returns {String[]}
- */
-function splitTableRow(line) {
-    return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim())
-}
-
-/**
  * Inline tokenizer order matters: code spans are atomic (their interior is protected from
  * every other pass), links capture before emphasis so labels can contain it, strong before
  * em so `**` is not consumed as two `*`.
@@ -151,6 +126,35 @@ export default class MarkdownParser {
          * @member {String} idPrefix
          */
         this.idPrefix = idPrefix
+    }
+
+    /**
+     * A GFM table delimiter row: at least two `:?---:?` cells separated by pipes.
+     * The two-column floor keeps prose containing a stray `|` unambiguous.
+     * @param {String} line Candidate markdown table delimiter line
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isTableDelimiter(line) {
+        if (!line?.includes('|')) {
+            return false
+        }
+
+        let cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|');
+
+        return cells.length >= 2 && cells.every(cell => /^:?-+:?$/.test(cell.trim()))
+    }
+
+    /**
+     * Splits a table row into trimmed cell strings (outer pipes optional).
+     * @param {String} line Markdown table row line
+     * @returns {String[]}
+     * @protected
+     * @static
+     */
+    static splitTableRow(line) {
+        return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim())
     }
 
     /**
@@ -562,17 +566,17 @@ export default class MarkdownParser {
                 continue
             }
 
-            if (line.includes('|') && index + 1 < lines.length && isTableDelimiter(lines[index + 1])) {
+            if (line.includes('|') && index + 1 < lines.length && MarkdownParser.isTableDelimiter(lines[index + 1])) {
                 const
                     start  = index,
-                    header = splitTableRow(line),
+                    header = MarkdownParser.splitTableRow(line),
                     rows   = [];
 
                 index += 2; // header + delimiter row
 
                 while (index < lines.length && lines[index].includes('|') && !REGEX_BLANK.test(lines[index])) {
                     // Pad / truncate body rows to the header's column count.
-                    const cells = splitTableRow(lines[index]);
+                    const cells = MarkdownParser.splitTableRow(lines[index]);
 
                     while (cells.length < header.length) {
                         cells.push('')

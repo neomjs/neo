@@ -696,14 +696,7 @@ class TreeStore extends Store {
                     isKept = true;
                     // Auto-expand ancestors to reveal the matched descendant
                     if (!matchesSelf && node.collapsed !== false) {
-                        node.collapsed = false;
-                        if (node.isRecord) {
-                            me.onRecordChange({
-                                fields: [{name: 'collapsed', oldValue: true, value: false}],
-                                model : me.model,
-                                record: node
-                            })
-                        }
+                        node.collapsed = false
                     }
                 }
 
@@ -1719,9 +1712,13 @@ class TreeStore extends Store {
     }
 
     /**
-     * Recalculates the `siblingCount`, `siblingIndex`, and `childCount` for all children of a given parent
-     * within the Structural Layer. This explicitly trades O(N) mutation cost during data ingestion
-     * to guarantee O(1) property reads during high-frequency VDOM rendering cycles.
+     * @summary Recalculates the `siblingCount`, `siblingIndex`, and `childCount` for all children of a given parent
+     * within the Structural Layer.
+     *
+     * This explicitly trades O(N) mutation cost during data ingestion to guarantee O(1) property reads
+     * during high-frequency VDOM rendering cycles.
+     *
+     * Records publish these writes on their own, so each changed record fires one `recordChange`. Raw rows stay silent.
      * @param {String|Number} parentId The ID of the parent node (or 'root').
      * @protected
      */
@@ -1747,16 +1744,7 @@ class TreeStore extends Store {
             if (parentId !== 'root') {
                 let parentNode = me.#allRecordsMap.get(parentId);
                 if (parentNode && parentNode.childCount !== count) {
-                    parentNode.childCount = count;
-
-                    // Trigger reactivity if it's an instantiated record
-                    if (parentNode.isRecord) {
-                        me.onRecordChange({
-                            fields: [{name: 'childCount', oldValue: undefined, value: count}], // Note: oldValue tracking might be complex here, keeping it simple for now
-                            model : me.model,
-                            record: parentNode
-                        })
-                    }
+                    parentNode.childCount = count
                 }
             }
 
@@ -1770,18 +1758,12 @@ class TreeStore extends Store {
                 }
 
                 if (sibling.siblingCount !== count || sibling.siblingIndex !== index) {
-                    sibling.siblingCount = count;
-                    sibling.siblingIndex = index; // 1-based for ARIA
-
                     if (sibling.isRecord) {
-                        me.onRecordChange({
-                            fields: [
-                                {name: 'siblingCount', oldValue: undefined, value: count},
-                                {name: 'siblingIndex', oldValue: undefined, value: index}
-                            ],
-                            model : me.model,
-                            record: sibling
-                        })
+                        // One set() call, since two assignments would publish two changes
+                        sibling.set({siblingCount: count, siblingIndex: index})
+                    } else {
+                        sibling.siblingCount = count;
+                        sibling.siblingIndex = index // 1-based for ARIA
                     }
                 }
                 index++;
@@ -1790,14 +1772,7 @@ class TreeStore extends Store {
             // The parent has no children left.
             let parentNode = me.#allRecordsMap.get(parentId);
             if (parentNode && parentNode.childCount !== 0) {
-                parentNode.childCount = 0;
-                if (parentNode.isRecord) {
-                    me.onRecordChange({
-                        fields: [{name: 'childCount', oldValue: undefined, value: 0}],
-                        model : me.model,
-                        record: parentNode
-                    })
-                }
+                parentNode.childCount = 0
             }
         }
     }

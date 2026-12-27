@@ -106,12 +106,12 @@ class DockFlip extends Base {
      * @returns {Map<String, HTMLElement>}
      */
     collectMarkers(hostId, markerPrefix) {
-        const
+        let
             host    = document.getElementById(hostId),
             markers = new Map();
 
         host?.querySelectorAll(`[class*="${markerPrefix}"]`).forEach(el => {
-            const key = [...el.classList].find(cls => cls.startsWith(markerPrefix));
+            let key = [...el.classList].find(cls => cls.startsWith(markerPrefix));
 
             key && !markers.has(key) && markers.set(key, el)
         });
@@ -127,7 +127,7 @@ class DockFlip extends Base {
      * @protected
      */
     captureAncestorLineage(el, hostEl) {
-        const lineage = [];
+        let lineage = [];
 
         let current = el.parentElement;
 
@@ -151,7 +151,7 @@ class DockFlip extends Base {
      * @protected
      */
     hasAncestorLineageChanged(el, firstLineage, hostEl) {
-        const lineage = this.captureAncestorLineage(el, hostEl);
+        let lineage = this.captureAncestorLineage(el, hostEl);
 
         return Boolean(firstLineage)
             && (lineage.length !== firstLineage.length
@@ -169,7 +169,7 @@ class DockFlip extends Base {
      * @protected
      */
     hasPreservedMarkerSet(firstMarkers, markers, firstLineages, hostEl) {
-        const exactSet = firstMarkers?.size === markers.size
+        let exactSet = firstMarkers?.size === markers.size
             && [...markers].every(([key, el]) => el.isConnected && firstMarkers.get(key) === el);
 
         // An exact unchanged-lineage set can still be the outgoing tree while an async delta is
@@ -199,7 +199,7 @@ class DockFlip extends Base {
      * @protected
      */
     hasLandedInPlace(firstMarkers, firstRects, firstLineages, markers, hostEl) {
-        const exactSet = firstMarkers?.size === markers.size
+        let exactSet = firstMarkers?.size === markers.size
             && [...markers].every(([key, el]) => el.isConnected && firstMarkers.get(key) === el);
 
         if (!exactSet) {
@@ -212,7 +212,7 @@ class DockFlip extends Base {
         }
 
         return [...markers].some(([key, el]) => {
-            const
+            let
                 firstRect = firstRects.get(key),
                 last      = el.getBoundingClientRect();
 
@@ -220,7 +220,7 @@ class DockFlip extends Base {
                 return false
             }
 
-            const
+            let
                 sx = last.width  > 0 ? firstRect.width  / last.width  : 1,
                 sy = last.height > 0 ? firstRect.height / last.height : 1;
 
@@ -239,7 +239,7 @@ class DockFlip extends Base {
      * @protected
      */
     resolveFixedStageZIndex(el, ...capturedValues) {
-        const
+        let
             computedValue = globalThis.getComputedStyle?.(el)?.zIndex,
             values        = [...capturedValues, computedValue]
                 .map(value => String(value ?? '').trim())
@@ -258,14 +258,14 @@ class DockFlip extends Base {
      * @protected
      */
     getClippingContext(el, hostEl) {
-        const readStyle = globalThis.getComputedStyle;
+        let readStyle = globalThis.getComputedStyle;
 
         if (!readStyle) return null;
 
         let current = el.parentElement;
 
         while (current) {
-            const
+            let
                 style     = readStyle(current),
                 overflow  = style.overflow || 'visible',
                 overflowX = style.overflowX || overflow,
@@ -299,7 +299,7 @@ class DockFlip extends Base {
      * @protected
      */
     isRectClipped(rect, clippingContext) {
-        const
+        let
             clip       = clippingContext.rect,
             rectRight  = rect.right  ?? rect.left + rect.width,
             rectBottom = rect.bottom ?? rect.top  + rect.height,
@@ -318,14 +318,14 @@ class DockFlip extends Base {
      * @protected
      */
     canUseFixedStage(el) {
-        const readStyle = globalThis.getComputedStyle;
+        let readStyle = globalThis.getComputedStyle;
 
         if (!readStyle) return false;
 
         let current = el.parentElement;
 
         while (current) {
-            const
+            let
                 style      = readStyle(current),
                 contain    = style.contain || '',
                 willChange = (style.willChange || '').split(',').map(value => value.trim()),
@@ -389,7 +389,7 @@ class DockFlip extends Base {
         // older fixed stage and later restore that temporary geometry as if it were original.
         hostId && this.#land(hostId);
 
-        const
+        let
             hostEl   = document.getElementById(hostId),
             markers  = this.collectMarkers(hostId, markerPrefix),
             lineages = new Map(),
@@ -439,7 +439,7 @@ class DockFlip extends Base {
             }
         });
 
-        const active = [...this.#activeCleanups]
+        let active = [...this.#activeCleanups]
             .filter(cancel => hostId === null || cancel.hostId === hostId)
             .reverse();
 
@@ -460,7 +460,7 @@ class DockFlip extends Base {
      * @returns {Boolean} True when presentation for a path host was landed.
      */
     landFromPath(path=[]) {
-        const hostIds = new Set([
+        let hostIds = new Set([
             ...Object.keys(this.#firstSnapshots),
             ...this.#pendingPlays.keys(),
             ...[...this.#activeCleanups].map(cancel => cancel.hostId)
@@ -515,7 +515,7 @@ class DockFlip extends Base {
      * @protected
      */
     parseDurationToken(value) {
-        const match = String(value ?? '').trim().match(/(-?(?:\d+(?:\.\d+)?|\.\d+))(ms|s)\s*\)?$/);
+        let match = String(value ?? '').trim().match(/(-?(?:\d+(?:\.\d+)?|\.\d+))(ms|s)\s*\)?$/);
 
         return match
             ? Number(match[1]) * (match[2] === 's' ? 1000 : 1)
@@ -553,7 +553,7 @@ class DockFlip extends Base {
                 settled = false,
                 timer;
 
-            const finish = framed => {
+            let finish = framed => {
                 if (settled) return;
 
                 settled = true;
@@ -568,7 +568,7 @@ class DockFlip extends Base {
                 resolve(framed)
             };
 
-            const interrupt = () => finish(false);
+            let interrupt = () => finish(false);
 
             playState && (playState.interruptWait = interrupt);
             timer   = setTimeout(interrupt, budgetMs);
@@ -601,7 +601,7 @@ class DockFlip extends Base {
      * @returns {Promise<Boolean>} true if an animation played (resolves AFTER the motion completes), false on any instant-landing path
      */
     async play({hostId, markerPrefix, maxFrames = 15, geometryOnly = false}) {
-        const first = this.#firstSnapshots[hostId];
+        let first = this.#firstSnapshots[hostId];
 
         let cancel,
             durationResolve = null,
@@ -614,12 +614,12 @@ class DockFlip extends Base {
         // One idempotent settlement path owns every temporary visual mutation. In particular,
         // a rejected post-invert frame must restore the final layout instead of preserving the
         // inverse transform or observability class indefinitely.
-        const cleanup = (wasInterrupted = false) => {
+        let cleanup = (wasInterrupted = false) => {
             if (settled) return;
 
             playState.interrupted ||= wasInterrupted;
 
-            const resolveDuration = durationResolve;
+            let resolveDuration = durationResolve;
 
             if (durationTimer !== null) {
                 clearTimeout(durationTimer);
@@ -680,7 +680,7 @@ class DockFlip extends Base {
 
         pending.add(playState);
 
-        const
+        let
             firstLineages = first.lineages,
             firstMarkers  = first.markers,
             firstRects    = first.rects,
@@ -692,7 +692,7 @@ class DockFlip extends Base {
             // the contract and falls back. Resolve the actual token-bearing descendant instead.
             hostEl = document.getElementById(hostId);
 
-            const
+            let
                 tokenHost = hostEl?.matches?.('.neo-dashboard')
                     ? hostEl
                     : hostEl?.querySelector?.('.neo-dashboard') || hostEl,
@@ -759,7 +759,7 @@ class DockFlip extends Base {
             }
 
             markers.forEach((el, key) => {
-                const
+                let
                     firstRect = firstRects.get(key),
                     last      = el.getBoundingClientRect();
 
@@ -780,7 +780,7 @@ class DockFlip extends Base {
                     return
                 }
 
-                const
+                let
                     dx                  = firstRect.left - last.left,
                     dy                  = firstRect.top  - last.top,
                     sx                  = firstRect.width  / last.width,
@@ -821,7 +821,7 @@ class DockFlip extends Base {
             this.#activeCleanups.add(cancel);
 
             moves.forEach(move => {
-                const {el, firstZIndex, fixedStage, last, transform, fade} = move;
+                let {el, firstZIndex, fixedStage, last, transform, fade} = move;
 
                 move.hadStageClass = el.classList.contains('neo-dock-flip-fixed-stage');
                 move.styleSnapshot = this.captureInlineStyles(el);
@@ -829,7 +829,7 @@ class DockFlip extends Base {
                 if (fixedStage) {
                     el.classList.add('neo-dock-flip-fixed-stage');
 
-                    const zIndex = this.resolveFixedStageZIndex(
+                    let zIndex = this.resolveFixedStageZIndex(
                         el,
                         firstZIndex,
                         move.styleSnapshot.zIndex
@@ -864,7 +864,7 @@ class DockFlip extends Base {
             // present: land instantly instead of transitioning into a void (and instead of
             // holding transform-scaled mid-motion rects live for async measurers to misread
             // as layout truth).
-            const framed = await this.#nextFrame(playState);
+            let framed = await this.#nextFrame(playState);
 
             if (!framed) {
                 cleanup();

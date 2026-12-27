@@ -96,7 +96,7 @@ class Base extends CoreBase {
             me.#loadFilesPromiseResolver();
             me.#loadFilesPromiseResolver = null // Mark as resolved/no longer pending
         } else {
-            const delay = Neo.isNumber(me.preloadFilesDelay) ? me.preloadFilesDelay : 0;
+            let delay = Neo.isNumber(me.preloadFilesDelay) ? me.preloadFilesDelay : 0;
 
             if (delay === 0) {
                 // Immediate preload: Directly execute loadFiles and resolve the promise.
@@ -123,14 +123,14 @@ class Base extends CoreBase {
 
         // Only execute if the promise is still pending (resolver is available).
         if (me.#loadFilesPromiseResolver) {
-            const resolver = me.#loadFilesPromiseResolver;
+            let resolver = me.#loadFilesPromiseResolver;
             me.#loadFilesPromiseResolver = null; // Mark as in progress
 
             try {
                 await me.loadFiles();
                 resolver() // Resolve the main #loadFilesPromise
             } catch (e) {
-                const cache = me.cache;
+                let cache = me.cache;
 
                 me.cache = [];
                 me.#loadFilesPromiseResolver = resolver; // Keep the promise pending, allow a retry

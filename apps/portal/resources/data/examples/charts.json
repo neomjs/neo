@@ -1,141 +1,5 @@
 [
     {
-        "id": "julia-atlas",
-        "family": "charts",
-        "order": 451,
-        "alsoIn": ["multi-window", "platform"],
-        "component": "Canvas Worker & Shared State",
-        "name": "Julia Atlas",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Move one point on the Mandelbrot set, and its Julia set changes with it",
-        "lookFor": "Drag on the left and watch the right, or press Walk ∂M. Detach Julia Plane gives the Julia set a window of its own, and it still follows.",
-        "scope": "The second window needs a desktop browser with shared workers and popups allowed.",
-        "keywords": ["fractal", "mandelbrot", "julia set", "complex numbers", "mathematics", "canvas-worker", "offscreencanvas", "multi-window"],
-        "launchThemes": ["neo-theme-julia-light", "neo-theme-julia-dark"],
-        "image": "devmode/julia-atlas-14.jpg",
-        "hasLightCover": true,
-        "sharedWorkers": true,
-        "sourceUrl": "examples/component/juliaAtlas",
-        "urls": {
-            "devmode": "examples/component/juliaAtlas/index.html",
-            "dist_dev": "dist/development/examples/component/juliaAtlas/index.html",
-            "dist_esm": "dist/esm/examples/component/juliaAtlas/index.html",
-            "dist_prod": "dist/production/examples/component/juliaAtlas/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "from-vega-to-vega",
-        "family": "charts",
-        "order": 452,
-        "alsoIn": ["platform"],
-        "component": "Canvas Worker",
-        "name": "From Vega to Vega",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Follow the north star for 25,600 years, from Vega back to Vega",
-        "lookFor": "Press Let the pole walk, or pick a star: Thuban was north in 2797 BC. In the light theme the night sky becomes a printed chart.",
-        "keywords": ["astronomy", "north star", "polaris", "precession", "star trails", "sky", "time", "canvas-worker", "offscreencanvas"],
-        "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
-        "image": "devmode/from-vega-to-vega-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/worker/northStar",
-        "urls": {
-            "devmode": "examples/worker/northStar/index.html",
-            "dist_dev": "dist/development/examples/worker/northStar/index.html",
-            "dist_esm": "dist/esm/examples/worker/northStar/index.html",
-            "dist_prod": "dist/production/examples/worker/northStar/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "poincare-disk",
-        "family": "charts",
-        "order": 453,
-        "alsoIn": ["platform"],
-        "component": "Canvas Worker",
-        "name": "Poincaré Disk",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Walk through the hyperbolic plane on two maps at once",
-        "lookFor": "Drag in either disk, and both move together. Press Cut Tile and take out a tile on the blue route: it finds another way.",
-        "keywords": ["poincare", "hyperbolic", "geometry", "beltrami-klein", "tessellation", "tiling", "shortest path", "curvature", "mathematics", "canvas-worker", "offscreencanvas"],
-        "image": "devmode/poincare-disk-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/component/poincareDisk",
-        "urls": {
-            "devmode": "examples/component/poincareDisk/index.html",
-            "dist_dev": "dist/development/examples/component/poincareDisk/index.html",
-            "dist_esm": "dist/esm/examples/component/poincareDisk/index.html",
-            "dist_prod": "dist/production/examples/component/poincareDisk/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "hyperbolic-pants",
-        "family": "charts",
-        "order": 454,
-        "alsoIn": ["platform"],
-        "component": "Canvas Worker",
-        "name": "Hyperbolic Pants",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Reshape a curved surface with three openings, and its tiling follows",
-        "lookFor": "Move one of the three sliders to widen an opening. Then press Sweep: a line walks along the first opening, and the bar below says how each one ends.",
-        "keywords": ["pair of pants", "hyperbolic", "geometry", "geodesic", "mirzakhani", "mcshane", "tiling", "mathematics", "canvas-worker", "offscreencanvas"],
-        "image": "devmode/hyperbolic-pants-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/component/hyperbolicPants",
-        "urls": {
-            "devmode": "examples/component/hyperbolicPants/index.html",
-            "dist_dev": "dist/development/examples/component/hyperbolicPants/index.html",
-            "dist_esm": "dist/esm/examples/component/hyperbolicPants/index.html",
-            "dist_prod": "dist/production/examples/component/hyperbolicPants/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "modular-torus",
-        "family": "charts",
-        "order": 455,
-        "alsoIn": ["platform"],
-        "component": "Canvas Worker",
-        "name": "Modular Torus",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Stretch a torus, and follow its shape on the map of all tori",
-        "lookFor": "It starts on a loop that leads back to the same torus. Press π Cusp Arch, and the point climbs while the torus grows long and thin. Or press Pause and drag the point yourself.",
-        "keywords": ["torus", "moduli space", "geometry", "lattice", "voronoi", "geodesic flow", "teichmüller", "teichmuller", "mathematics", "canvas-worker", "offscreencanvas"],
-        "image": "devmode/modular-torus-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/component/modularTorus",
-        "urls": {
-            "devmode": "examples/component/modularTorus/index.html",
-            "dist_dev": "dist/development/examples/component/modularTorus/index.html",
-            "dist_esm": "dist/esm/examples/component/modularTorus/index.html",
-            "dist_prod": "dist/production/examples/component/modularTorus/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "billiard-surface",
-        "family": "charts",
-        "order": 456,
-        "alsoIn": ["platform"],
-        "component": "Canvas Worker",
-        "name": "Billiard Surface",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Play billiards on an L-shaped table, and unfold every bounce into a straight line",
-        "lookFor": "Press Ergodic, and the path fills the whole table. Press Periodic, and it closes after four bounces. Or drag inside the table to aim it yourself.",
-        "keywords": ["billiards", "geometry", "trajectory", "translation surface", "ergodic", "chaos", "mathematics", "canvas-worker", "offscreencanvas"],
-        "image": "devmode/billiard-surface-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/component/billiardSurface",
-        "urls": {
-            "devmode": "examples/component/billiardSurface/index.html",
-            "dist_dev": "dist/development/examples/component/billiardSurface/index.html",
-            "dist_esm": "dist/esm/examples/component/billiardSurface/index.html",
-            "dist_prod": "dist/production/examples/component/billiardSurface/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
         "id": "shoreline-survey",
         "family": "charts",
         "order": 458,
@@ -154,28 +18,6 @@
             "dist_dev": "dist/development/examples/theme/shorelineSurvey/index.html",
             "dist_esm": "dist/esm/examples/theme/shorelineSurvey/index.html",
             "dist_prod": "dist/production/examples/theme/shorelineSurvey/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "kleinian-pearls",
-        "family": "charts",
-        "order": 458,
-        "alsoIn": ["platform"],
-        "component": "Canvas Worker",
-        "name": "Indra's Pearls",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Deform a necklace of tangent circles and watch its fractal limit curve follow",
-        "lookFor": "Drag the glowing dot on the left parameter map to bend the limit set, or press Apollonian and Play to trace the boundary.",
-        "keywords": ["kleinian", "indras pearls", "indra's pearls", "mobius", "schottky", "apollonian", "fractal", "limit set", "geometry", "mathematics", "canvas-worker", "offscreencanvas"],
-        "image": "devmode/kleinian-pearls-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/component/kleinianPearls",
-        "urls": {
-            "devmode": "examples/component/kleinianPearls/index.html",
-            "dist_dev": "dist/development/examples/component/kleinianPearls/index.html",
-            "dist_esm": "dist/esm/examples/component/kleinianPearls/index.html",
-            "dist_prod": "dist/production/examples/component/kleinianPearls/index.html"
         },
         "hiddenIn": []
     },
@@ -226,6 +68,7 @@
         "id": "graph-scene",
         "family": "charts",
         "order": 470,
+        "alsoIn": ["canvas"],
         "since": "14.0.0",
         "component": "GraphScene",
         "environments": ["Desktop", "Mobile"],
@@ -307,51 +150,6 @@
             "dist_dev": "dist/development/examples/component/wrapper/mermaid/index.html",
             "dist_esm": "dist/esm/examples/component/wrapper/mermaid/index.html",
             "dist_prod": "dist/production/examples/component/wrapper/mermaid/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "mended-year",
-        "family": "charts",
-        "order": 510,
-        "alsoIn": ["platform"],
-        "component": "Canvas Worker",
-        "name": "The Mended Year",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "See every bug of one year as a crack in a bowl, mended with gold",
-        "lookFor": "Turn the bowl with your hand, or drag along the year. Click a crack to read what broke and how long it took, or search for a word and press Enter.",
-        "keywords": ["kintsugi", "bowl", "bugs", "github", "timeline", "webgl", "3d", "data visualization", "canvas-worker", "offscreencanvas"],
-        "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
-        "image": "devmode/mended-year-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/worker/mendedYear",
-        "urls": {
-            "devmode": "examples/worker/mendedYear/index.html",
-            "dist_dev": "dist/development/examples/worker/mendedYear/index.html",
-            "dist_esm": "dist/esm/examples/worker/mendedYear/index.html",
-            "dist_prod": "dist/production/examples/worker/mendedYear/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "hopf-fibration",
-        "family": "charts",
-        "order": 520,
-        "alsoIn": ["platform"],
-        "component": "Canvas Worker",
-        "name": "Hopf Fibration",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Weave linked Villarceau circles on nested tori and turn them inside out in 4D",
-        "lookFor": "Press 4D Flow to evert the Clifford torus through infinity, switch to Paint S² to draw fibers on the base sphere, or drag F₁ and F₂ in Hopf Link.",
-        "keywords": ["hopf", "hopf fibration", "villarceau", "clifford torus", "s3", "s2", "4d", "quaternion", "stereographic", "linking number", "topology", "geometry", "mathematics", "canvas-worker", "offscreencanvas"],
-        "image": "devmode/hopf-fibration-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/component/hopfFibration",
-        "urls": {
-            "devmode": "examples/component/hopfFibration/index.html",
-            "dist_dev": "dist/development/examples/component/hopfFibration/index.html",
-            "dist_esm": "dist/esm/examples/component/hopfFibration/index.html",
-            "dist_prod": "dist/production/examples/component/hopfFibration/index.html"
         },
         "hiddenIn": []
     }

@@ -193,21 +193,21 @@ class DomUtils extends Base {
 
         // The circle has to reach whichever corner is farthest from the origin — no more, or the
         // tail of the animation plays outside the viewport where nothing can see it.
-        const distance = reveal.radius ?? Math.max(
-                  Math.hypot(reveal.x,         reveal.y),
-                  Math.hypot(width - reveal.x, reveal.y),
-                  Math.hypot(reveal.x,         height - reveal.y),
-                  Math.hypot(width - reveal.x, height - reveal.y)
-              ),
-              options  = {
-                  // Nullish defaults preserve an explicit zero-duration reduced-motion reveal.
-                  duration: reveal.duration ?? 500,
-                  easing  : reveal.easing   ?? 'ease-in',
-                  fill    : 'both'
-              },
-              radius   = distance / (Math.hypot(width, height) / Math.SQRT2) * 100,
-              x        = reveal.x / width  * 100,
-              y        = reveal.y / height * 100;
+        let distance = reveal.radius ?? Math.max(
+                Math.hypot(reveal.x,         reveal.y),
+                Math.hypot(width - reveal.x, reveal.y),
+                Math.hypot(reveal.x,         height - reveal.y),
+                Math.hypot(width - reveal.x, height - reveal.y)
+            ),
+            options  = {
+                // Nullish defaults preserve an explicit zero-duration reduced-motion reveal.
+                duration: reveal.duration ?? 500,
+                easing  : reveal.easing   ?? 'ease-in',
+                fill    : 'both'
+            },
+            radius   = distance / (Math.hypot(width, height) / Math.SQRT2) * 100,
+            x        = reveal.x / width  * 100,
+            y        = reveal.y / height * 100;
 
         return {
             keyframes: [

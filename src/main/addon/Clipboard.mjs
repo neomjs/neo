@@ -119,7 +119,7 @@ class Clipboard extends Base {
      * @protected
      */
     buildEventPath(target) {
-        const element = target.nodeType === 3 ? target.parentNode : target;
+        let element = target.nodeType === 3 ? target.parentNode : target;
 
         return Neo.main.DomEvents.getPathFromElement(element).map(
             node => Neo.main.DomEvents.getTargetData(node)
@@ -134,7 +134,7 @@ class Clipboard extends Base {
      * @protected
      */
     cancelPendingForOwner(id, ownerKey, reason='unregistered') {
-        const suffix = `::${ownerKey}`;
+        let suffix = `::${ownerKey}`;
 
         for (const [requestId, pending] of [...this.#pendingWrites.entries()]) {
             for (const tokenKey of [...pending.ownerTokens]) {
@@ -157,7 +157,7 @@ class Clipboard extends Base {
      * @returns {Boolean}
      */
     cancelWrite(data={}) {
-        const
+        let
             {reason = 'cancelled', requestId} = data,
             pending                           = requestId ? this.#pendingWrites.get(requestId) : null;
 
@@ -171,7 +171,7 @@ class Clipboard extends Base {
             clearTimeout(pending.timeoutId)
         }
 
-        const error = this.createAbortError(reason);
+        let error = this.createAbortError(reason);
 
         pending.resolvers.forEach(({reject}) => reject(error));
 
@@ -241,7 +241,7 @@ class Clipboard extends Base {
      * @protected
      */
     detachTarget(group) {
-        const {listeners, node} = group;
+        let {listeners, node} = group;
 
         this.#nodes.delete(node);
 
@@ -267,7 +267,7 @@ class Clipboard extends Base {
      * @returns {Promise<Boolean>}
      */
     async fulfillWrite(data={}) {
-        const
+        let
             {items, requestId, text} = data,
             pending                  = requestId ? this.#pendingWrites.get(requestId) : null;
 
@@ -281,18 +281,18 @@ class Clipboard extends Base {
             clearTimeout(pending.timeoutId)
         }
 
-        const
+        let
             hasItems = Boolean(items && typeof items === 'object'),
             hasText  = text !== undefined && text !== null,
             payloads = new Map();
 
         for (const type of pending.resolvers.keys()) {
-            const rawValue = hasItems && Object.hasOwn(items, type) && items[type] !== undefined && items[type] !== null
+            let rawValue = hasItems && Object.hasOwn(items, type) && items[type] !== undefined && items[type] !== null
                 ? items[type]
                 : (type === 'text/plain' && hasText ? text : undefined);
 
             if (rawValue === undefined) {
-                const error = this.createAbortError(`Missing clipboard payload for ${type}`);
+                let error = this.createAbortError(`Missing clipboard payload for ${type}`);
 
                 pending.resolvers.forEach(({reject}) => reject(error));
                 await pending.writeSettled;
@@ -320,20 +320,20 @@ class Clipboard extends Base {
      * @protected
      */
     getMatchingRegistrations(target) {
-        const element = target?.nodeType === 3 ? target.parentNode : target;
+        let element = target?.nodeType === 3 ? target.parentNode : target;
 
         if (!element || this.#targets.size === 0) {
             return []
         }
 
-        const
+        let
             matches = [],
             path    = Neo.main.DomEvents.getPathFromElement(element);
 
         let isEditable;
 
         for (const node of path) {
-            const group = this.#nodes.get(node);
+            let group = this.#nodes.get(node);
 
             if (group) {
                 for (const registration of [...group.registrations.values()].reverse()) {
@@ -367,7 +367,7 @@ class Clipboard extends Base {
                 break
             }
 
-            const tagName = node.tagName?.toLowerCase?.();
+            let tagName = node.tagName?.toLowerCase?.();
 
             if (tagName === 'textarea') {
                 return !node.disabled
@@ -378,17 +378,17 @@ class Clipboard extends Base {
                     return false
                 }
 
-                const inputType = String(node.type || node.getAttribute?.('type') || 'text').toLowerCase();
+                let inputType = String(node.type || node.getAttribute?.('type') || 'text').toLowerCase();
 
                 return !NON_TEXT_INPUT_TYPES.has(inputType)
             }
 
             if (!contentEditableBlocked) {
-                const rawEditable = node.getAttribute?.('contenteditable')
+                let rawEditable = node.getAttribute?.('contenteditable')
                     ?? (typeof node.contentEditable === 'string' && node.contentEditable !== 'inherit' ? node.contentEditable : null);
 
                 if (typeof rawEditable === 'string') {
-                    const normalized = rawEditable.trim().toLowerCase();
+                    let normalized = rawEditable.trim().toLowerCase();
 
                     if (normalized === 'false') {
                         contentEditableBlocked = true
@@ -411,7 +411,7 @@ class Clipboard extends Base {
      * @protected
      */
     normalizeMimeTypes(mimeTypes) {
-        const list = Array.isArray(mimeTypes)
+        let list = Array.isArray(mimeTypes)
             ? [...new Set(mimeTypes.filter(type => typeof type === 'string' && type.trim() !== ''))]
             : [];
 
@@ -428,7 +428,7 @@ class Clipboard extends Base {
             return
         }
 
-        const
+        let
             clipboard         = globalThis.navigator?.clipboard,
             ClipboardItemCtor = globalThis.ClipboardItem;
 
@@ -436,7 +436,7 @@ class Clipboard extends Base {
             return
         }
 
-        const activeRegistrations = this.getMatchingRegistrations(event.target);
+        let activeRegistrations = this.getMatchingRegistrations(event.target);
 
         if (activeRegistrations.length === 0) {
             return
@@ -445,7 +445,7 @@ class Clipboard extends Base {
         this.#handledEvents.add(event);
         event.preventDefault();
 
-        const
+        let
             me                            = this,
             primary                       = activeRegistrations[0],
             {mimeTypes, pendingTimeoutMs} = primary,
@@ -456,7 +456,7 @@ class Clipboard extends Base {
         for (const type of mimeTypes) {
             let rejectMime, resolveMime;
 
-            const promise = new Promise((resolve, reject) => {
+            let promise = new Promise((resolve, reject) => {
                 resolveMime = resolve;
                 rejectMime  = reject
             });
@@ -476,7 +476,7 @@ class Clipboard extends Base {
             writeSettled = Promise.resolve(false)
         }
 
-        const timeoutId = pendingTimeoutMs > 0
+        let timeoutId = pendingTimeoutMs > 0
             ? setTimeout(() => {
                 me.cancelWrite({reason: 'timeout', requestId})
             }, pendingTimeoutMs)
@@ -515,7 +515,7 @@ class Clipboard extends Base {
             return
         }
 
-        const activeRegistrations = this.getMatchingRegistrations(event.target);
+        let activeRegistrations = this.getMatchingRegistrations(event.target);
 
         if (activeRegistrations.length === 0) {
             return
@@ -524,7 +524,7 @@ class Clipboard extends Base {
         this.#handledEvents.add(event);
         event.preventDefault();
 
-        const
+        let
             primary       = activeRegistrations[0],
             mimeTypes     = [...new Set(activeRegistrations.flatMap(reg => reg.mimeTypes))],
             clipboardData = event.clipboardData,
@@ -571,7 +571,7 @@ class Clipboard extends Base {
      * @returns {Promise<Boolean>}
      */
     async register(data={}, count=0) {
-        const
+        let
             me            = this,
             {componentId} = data,
             id            = data.id || componentId;
@@ -580,7 +580,7 @@ class Clipboard extends Base {
             return false
         }
 
-        const
+        let
             ownerKey = componentId || id,
             tokenKey = `${id}::${ownerKey}`,
             token    = ++me.#tokenSequence;
@@ -612,7 +612,7 @@ class Clipboard extends Base {
         }
 
         if (!group) {
-            const listeners = {
+            let listeners = {
                 copy : event => me.onCopyOrCut(event),
                 cut  : event => me.onCopyOrCut(event),
                 paste: event => me.onPaste(event)
@@ -663,7 +663,7 @@ class Clipboard extends Base {
      * @returns {Boolean}
      */
     unregister(data={}) {
-        const
+        let
             me                = this,
             {componentId, id} = data;
 
@@ -674,7 +674,7 @@ class Clipboard extends Base {
         let changed = false;
 
         if (id) {
-            const
+            let
                 ownerKey = componentId || id,
                 tokenKey = `${id}::${ownerKey}`;
 
@@ -684,7 +684,7 @@ class Clipboard extends Base {
 
             me.cancelPendingForOwner(id, ownerKey);
 
-            const group = me.#targets.get(id);
+            let group = me.#targets.get(id);
 
             if (group?.registrations.delete(ownerKey)) {
                 changed = true;
@@ -698,7 +698,7 @@ class Clipboard extends Base {
             return changed
         }
 
-        const suffix = `::${componentId}`;
+        let suffix = `::${componentId}`;
 
         for (const tokenKey of [...me.#registrationTokens.keys()]) {
             if (tokenKey.endsWith(suffix)) {

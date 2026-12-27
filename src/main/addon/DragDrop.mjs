@@ -268,24 +268,24 @@ class DragDrop extends Base {
     onDeltaUpdate(data) {
         if (!data.meta) return;
 
-        const terminal = [];
+        let terminal = [];
         for (const meta of Object.values(data.meta)) {
-            const prelude = meta?.sortZoneTerminal;
+            let prelude = meta?.sortZoneTerminal;
             if (Array.isArray(prelude)) {
                 terminal.push(...structuredClone(prelude))
             }
         }
         if (!terminal.length) return;
 
-        const offsets = [];
+        let offsets = [];
         for (const {action, id} of terminal) {
             if (action !== 'moveNode') continue;
 
-            const root = DomAccess.getElement(id);
+            let root = DomAccess.getElement(id);
             if (!root) continue;
 
             for (const node of [root, ...root.querySelectorAll('*')]) {
-                const {scrollLeft, scrollTop} = node;
+                let {scrollLeft, scrollTop} = node;
                 if (scrollLeft || scrollTop) offsets.push({node, scrollLeft, scrollTop})
             }
         }
@@ -300,7 +300,7 @@ class DragDrop extends Base {
      * @protected
      */
     onDeltaUpdated(data) {
-        const offsets = this.terminalScrollByBatch.get(data);
+        let offsets = this.terminalScrollByBatch.get(data);
         if (!offsets) return;
 
         this.terminalScrollByBatch.delete(data);
@@ -631,7 +631,7 @@ class DragDrop extends Base {
         }
 
         if (me.isWindowDragging) {
-            const
+            let
                 x = screenX - (me.offsetX || 0),
                 y = screenY - (me.offsetY || 0);
 
@@ -668,7 +668,7 @@ class DragDrop extends Base {
         }
 
         resizeLocally = Boolean(me.dragResize?.active);
-        const resizedSize = resizeLocally ? me.dragResize.apply(event.detail) : null;
+        let resizedSize = resizeLocally ? me.dragResize.apply(event.detail) : null;
 
         if (me.dragProxyElement) {
             ({left, top} = me.applyProxyPosition(event.detail.clientX, event.detail.clientY, resizedSize, resizeLocally))
@@ -678,11 +678,11 @@ class DragDrop extends Base {
             proxyRect = null;
 
             if (me.dragProxyElement) {
-                const {height, width} = me.dragProxyElement.getBoundingClientRect();
+                let {height, width} = me.dragProxyElement.getBoundingClientRect();
                 proxyRect = new DOMRect(left, top, width, height);
             }
 
-            const move = {
+            let move = {
                 ...me.getEventData(event),
                 dragZoneId: me.dragZoneId,
                 offsetX   : me.offsetX,
@@ -934,7 +934,7 @@ class DragDrop extends Base {
      * @protected
      */
     resolvePressedElement(event) {
-        const
+        let
             {detail, target} = event,
             doc              = globalThis.document;
 
@@ -956,7 +956,7 @@ class DragDrop extends Base {
      * @protected
      */
     resolveSensorPath(event) {
-        const
+        let
             doc  = globalThis.document,
             path = event.path || event.composedPath();
 
@@ -1019,7 +1019,7 @@ class DragDrop extends Base {
             node, rects;
 
         if (data.gestureId != null && (data.gestureId !== me.gestureId || me.dragCancelled)) {
-            const {dragElementRootId, dragZoneId} = data;
+            let {dragElementRootId, dragZoneId} = data;
             if (dragElementRootId && dragZoneId) {
                 me.zoneRegistrations[dragElementRootId] ??= dragZoneId
             }

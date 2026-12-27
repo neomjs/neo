@@ -126,7 +126,7 @@ class TouchDomEvents extends Base {
             return
         }
 
-        const tracked = me.lastTouch && me.findTouch(touches, me.lastTouch.identifier);
+        let tracked = me.lastTouch && me.findTouch(touches, me.lastTouch.identifier);
 
         if (tracked) {
             me.lastTouch = tracked

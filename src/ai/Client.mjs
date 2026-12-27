@@ -1,18 +1,18 @@
-import AgentLight                                              from './AgentLight.mjs';
-import Base                                                    from '../core/Base.mjs';
-import ClassSystemUtil                                         from '../util/ClassSystem.mjs';
-import ComponentService,   {registerComponentServiceMethods}   from './client/ComponentService.mjs';
-import DataService,        {registerDataServiceMethods}        from './client/DataService.mjs';
-import DockService,        {registerDockServiceMethods}        from './client/DockService.mjs';
-import InstanceService,    {registerInstanceServiceMethods}    from './client/InstanceService.mjs';
-import InteractionService, {registerInteractionServiceMethods} from './client/InteractionService.mjs';
-import RuntimeService,     {registerRuntimeServiceMethods}     from './client/RuntimeService.mjs';
-import {dispatchServiceMethod}                                 from './client/resolveServiceMethod.mjs';
-import Socket                                                  from '../data/connection/WebSocket.mjs';
-import WindowManager                                           from '../manager/Window.mjs';
-import WriteGuard                                              from './WriteGuard.mjs';
-import TransactionService                                      from './TransactionService.mjs';
-import {parseAgentEnvelope}                                    from './parseAgentEnvelope.mjs';
+import AgentLight              from './AgentLight.mjs';
+import Base                    from '../core/Base.mjs';
+import ClassSystemUtil         from '../util/ClassSystem.mjs';
+import ComponentService        from './client/ComponentService.mjs';
+import DataService             from './client/DataService.mjs';
+import DockService             from './client/DockService.mjs';
+import InstanceService         from './client/InstanceService.mjs';
+import InteractionService      from './client/InteractionService.mjs';
+import RuntimeService          from './client/RuntimeService.mjs';
+import {dispatchServiceMethod} from './client/resolveServiceMethod.mjs';
+import Socket                  from '../data/connection/WebSocket.mjs';
+import WindowManager           from '../manager/Window.mjs';
+import WriteGuard              from './WriteGuard.mjs';
+import TransactionService      from './TransactionService.mjs';
+import {parseAgentEnvelope}    from './parseAgentEnvelope.mjs';
 
 /**
  * @summary Hosts the Neural Link API in the App Worker: a registry of six services behind one JSON-RPC dispatcher, plus an optional WebSocket transport to the Neural Link MCP Server.
@@ -87,7 +87,7 @@ class Client extends Base {
      */
     #workerListeners = null
     /**
-     * JSON-RPC method prefix → service instance, filled by each service's `register*ServiceMethods` at
+     * JSON-RPC method prefix → service instance, filled by each service's `registerMethods` at
      * construction; insertion order is the prefix precedence.
      * @member {Object} serviceMap
      * @protected
@@ -172,12 +172,12 @@ class Client extends Base {
         // Registration order is prefix precedence: the first registered prefix a method starts with wins.
         me.serviceMap = {};
 
-        registerComponentServiceMethods(me.serviceMap, component);
-        registerDockServiceMethods(me.serviceMap, dock);
-        registerInstanceServiceMethods(me.serviceMap, instance);
-        registerDataServiceMethods(me.serviceMap, data);
-        registerRuntimeServiceMethods(me.serviceMap, runtime);
-        registerInteractionServiceMethods(me.serviceMap, interaction);
+        ComponentService.registerMethods(me.serviceMap, component);
+        DockService.registerMethods(me.serviceMap, dock);
+        InstanceService.registerMethods(me.serviceMap, instance);
+        DataService.registerMethods(me.serviceMap, data);
+        RuntimeService.registerMethods(me.serviceMap, runtime);
+        InteractionService.registerMethods(me.serviceMap, interaction);
 
         me.#workerListeners = {
             appRegistered   : me.onAppRegistered,
@@ -296,6 +296,41 @@ class Client extends Base {
     }
 
     /**
+     * @summary Release held write locks AND sweep the open transaction for one Bridge-stamped disconnected
+     * agent session — both on the same frame, so the lock and transaction lifecycles cannot diverge silently.
+     * App-side `agent_disconnected` frames are lifecycle notifications, not JSON-RPC. Require the full
+     * `(agentId, sessionId)` writer key before calling {@link Neo.ai.WriteGuard#releaseAgent} +
+     * {@link Neo.ai.TransactionService#sweep}; a half-stamped frame is dropped so it can neither release a
+     * whole agent (or every agent sharing a session id) nor sweep a transaction stack it cannot key.
+     * A dispatched replay holds the disconnected writer's lease until Main settles its contact cleanup.
+     * @param {Object} [frame={}]
+     * @param {String} [frame.agentId]
+     * @param {String} [frame.sessionId]
+     * @returns {Object|Promise<Object>} Counts of released locks and swept transaction state.
+     */
+    handleAgentDisconnected(frame = {}) {
+        let
+            me                               = this,
+            {agentId, sessionId}             = frame,
+            {transactionService, writeGuard} = me;
+
+        if (!me.isWriterPair(frame) || !writeGuard) {
+            return {released: 0, swept: false}
+        }
+
+        let   writer  = {agentId, sessionId},
+              pending = me.services.interaction.cancelWriterGestures(writer),
+              release = () => {
+                  let   {released} = writeGuard.releaseAgent(writer),
+                        {swept = false} = transactionService?.sweep({id: writer}) ?? {};
+
+                  return {released, swept}
+              };
+
+        return pending ? pending.then(release) : release()
+    }
+
+    /**
      * Routes a JSON-RPC method to the service that registered its prefix — the central dispatcher for
      * every AI-driven command; the rule lives in {@link Neo.ai.client.resolveServiceMethod}. A write that succeeded leaves
      * its light ({@link Neo.ai.AgentLight#show}), which the answer does not wait for.
@@ -335,6 +370,17 @@ class Client extends Base {
         let {agentId, sessionId} = context;
 
         return this.handleRequest(method, params, {agentId, sessionId})
+    }
+
+    /**
+     * Whether a context carries the full `(agentId, sessionId)` writer pair that the write guard and undo stack key on.
+     * @param {Object|null} [context]
+     * @returns {Boolean}
+     */
+    isWriterPair(context) {
+        let {agentId, sessionId} = context || {};
+
+        return typeof agentId === 'string' && agentId !== '' && typeof sessionId === 'string' && sessionId !== ''
     }
 
     /**
@@ -383,145 +429,6 @@ class Client extends Base {
     }
 
     /**
-     * @summary Release held write locks AND sweep the open transaction for one Bridge-stamped disconnected
-     * agent session — both on the same frame, so the lock and transaction lifecycles cannot diverge silently.
-     * App-side `agent_disconnected` frames are lifecycle notifications, not JSON-RPC. Require the full
-     * `(agentId, sessionId)` writer key before calling {@link Neo.ai.WriteGuard#releaseAgent} +
-     * {@link Neo.ai.TransactionService#sweep}; a half-stamped frame is dropped so it can neither release a
-     * whole agent (or every agent sharing a session id) nor sweep a transaction stack it cannot key.
-     * A dispatched replay holds the disconnected writer's lease until Main settles its contact cleanup.
-     * @param {Object} [frame={}]
-     * @param {String} [frame.agentId]
-     * @param {String} [frame.sessionId]
-     * @returns {Object|Promise<Object>} Counts of released locks and swept transaction state.
-     */
-    handleAgentDisconnected(frame = {}) {
-        let
-            {agentId, sessionId}             = frame,
-            {transactionService, writeGuard} = this;
-
-        if (!this.isWriterPair(frame) || !writeGuard) {
-            return {released: 0, swept: false}
-        }
-
-        let   writer  = {agentId, sessionId},
-              pending = this.services.interaction.cancelWriterGestures(writer),
-              release = () => {
-                  let   {released} = writeGuard.releaseAgent(writer),
-                        {swept = false} = transactionService?.sweep({id: writer}) ?? {};
-
-                  return {released, swept}
-              };
-
-        return pending ? pending.then(release) : release()
-    }
-
-    /**
-     * Whether a context carries the full `(agentId, sessionId)` writer pair that the write guard and undo stack key on.
-     * @param {Object|null} [context]
-     * @returns {Boolean}
-     */
-    isWriterPair(context) {
-        let {agentId, sessionId} = context || {};
-
-        return typeof agentId === 'string' && agentId !== '' && typeof sessionId === 'string' && sessionId !== ''
-    }
-
-    /**
-     * Handles incoming messages from the WebSocket.
-     * Parses the JSON-RPC payload and delegates valid requests to `handleRequest`.
-     * @param {Object} data
-     */
-    async onSocketMessage({data}) {
-        if (data?.type === 'agent_disconnected') {
-            await this.handleAgentDisconnected(data);
-            return
-        }
-
-        let {jsonrpc, context} = parseAgentEnvelope(data);
-
-        if (jsonrpc?.method) {
-            try {
-                let result = await this.handleRequest(jsonrpc.method, jsonrpc.params, context);
-                this.sendResponse(jsonrpc.id, result)
-            } catch (e) {
-                console.error('Neo.ai.Client: Failed to handle message', e);
-                this.sendError(jsonrpc.id, e.message, e.stack)
-            }
-        }
-    }
-
-    /**
-     * @param {Event} event
-     */
-    onSocketOpen(event) {
-        this.gaveUpAt = null;
-        this.#opened  = true;
-
-        // Flush buffered logs, which are older than the line announcing this connection
-        let logs = this.#logs;
-
-        if (logs?.length > 0) {
-            logs.forEach(log => {
-                this.sendNotification('console_log', log)
-            });
-            logs.length = 0
-        }
-
-        console.log('Neo.ai.Client: Connected to MCP Server');
-
-        let appWorker = Neo.worker.App;
-
-        // 1. Register the worker
-        this.socket.sendMessage({
-            jsonrpc: '2.0',
-            method : 'register',
-            params : {
-                appWorkerId   : appWorker.id,
-                environment   : Neo.config.environment,
-                isSharedWorker: appWorker.isSharedWorker,
-                userAgent     : navigator.userAgent
-            }
-        });
-
-        // 2. Rehydrate window topology
-        WindowManager.items.forEach(win => {
-            this.sendNotification('window_connected', {
-                appName     : win.appName,
-                capabilities: win.capabilities,
-                chrome      : win.chrome,
-                innerRect   : win.innerRect,
-                outerRect   : win.outerRect,
-                windowId    : win.id
-            })
-        })
-
-        // 2b. A non-SharedWorker app never fires the App-worker `connect` event that populates
-        // WindowManager.items, so the rehydration above sends nothing — the bridge never learns
-        // about the single implicit window, leaving `get_window_topology` empty and `simulate_event`
-        // unroutable (every event needs a windowId). Register each app's window explicitly from the
-        // windowId-keyed `Neo.apps` registry. Rects stay optional here (the SharedWorker path also
-        // omits them until a WindowManager entry exists); routing only needs the windowId.
-        if (!appWorker.isSharedWorker) {
-            Object.entries(Neo.apps).forEach(([windowId, app]) => {
-                if (!WindowManager.get(windowId)) {
-                    this.sendNotification('window_connected', {appName: app.name, windowId})
-                }
-            })
-        }
-
-        // 3. Rehydrate drag state (if active)
-        let dragCoordinator = Neo.manager?.DragCoordinator;
-
-        if (dragCoordinator?.activeTargetZone) {
-            this.sendNotification('drag_active', {
-                sortGroup : dragCoordinator.activeTargetZone.sortGroup,
-                sourceZone: dragCoordinator.activeTargetZone.id
-            })
-        }
-    }
-
-    /**
      * A dial that never opened disconnects nothing, so only a lost connection is logged
      * @param {CloseEvent} event
      */
@@ -547,6 +454,104 @@ class Client extends Base {
      */
     onSocketError(event) {
         this.gaveUpAt || console.warn('Neo.ai.Client: WebSocket Error', event)
+    }
+
+    /**
+     * Handles incoming messages from the WebSocket.
+     * Parses the JSON-RPC payload and delegates valid requests to `handleRequest`.
+     * @param {Object} data
+     */
+    async onSocketMessage({data}) {
+        let me = this;
+
+        if (data?.type === 'agent_disconnected') {
+            await me.handleAgentDisconnected(data);
+            return
+        }
+
+        let {jsonrpc, context} = parseAgentEnvelope(data);
+
+        if (jsonrpc?.method) {
+            try {
+                let result = await me.handleRequest(jsonrpc.method, jsonrpc.params, context);
+                me.sendResponse(jsonrpc.id, result)
+            } catch (e) {
+                console.error('Neo.ai.Client: Failed to handle message', e);
+                me.sendError(jsonrpc.id, e.message, e.stack)
+            }
+        }
+    }
+
+    /**
+     * @param {Event} event
+     */
+    onSocketOpen(event) {
+        let me = this;
+
+        me.gaveUpAt = null;
+        me.#opened  = true;
+
+        // Flush buffered logs, which are older than the line announcing this connection
+        let logs = me.#logs;
+
+        if (logs?.length > 0) {
+            logs.forEach(log => {
+                me.sendNotification('console_log', log)
+            });
+            logs.length = 0
+        }
+
+        console.log('Neo.ai.Client: Connected to MCP Server');
+
+        let appWorker = Neo.worker.App;
+
+        // 1. Register the worker
+        me.socket.sendMessage({
+            jsonrpc: '2.0',
+            method : 'register',
+            params : {
+                appWorkerId   : appWorker.id,
+                environment   : Neo.config.environment,
+                isSharedWorker: appWorker.isSharedWorker,
+                userAgent     : navigator.userAgent
+            }
+        });
+
+        // 2. Rehydrate window topology
+        WindowManager.items.forEach(win => {
+            me.sendNotification('window_connected', {
+                appName     : win.appName,
+                capabilities: win.capabilities,
+                chrome      : win.chrome,
+                innerRect   : win.innerRect,
+                outerRect   : win.outerRect,
+                windowId    : win.id
+            })
+        })
+
+        // 2b. A non-SharedWorker app never fires the App-worker `connect` event that populates
+        // WindowManager.items, so the rehydration above sends nothing — the bridge never learns
+        // about the single implicit window, leaving `get_window_topology` empty and `simulate_event`
+        // unroutable (every event needs a windowId). Register each app's window explicitly from the
+        // windowId-keyed `Neo.apps` registry. Rects stay optional here (the SharedWorker path also
+        // omits them until a WindowManager entry exists); routing only needs the windowId.
+        if (!appWorker.isSharedWorker) {
+            Object.entries(Neo.apps).forEach(([windowId, app]) => {
+                if (!WindowManager.get(windowId)) {
+                    me.sendNotification('window_connected', {appName: app.name, windowId})
+                }
+            })
+        }
+
+        // 3. Rehydrate drag state (if active)
+        let dragCoordinator = Neo.manager?.DragCoordinator;
+
+        if (dragCoordinator?.activeTargetZone) {
+            me.sendNotification('drag_active', {
+                sortGroup : dragCoordinator.activeTargetZone.sortGroup,
+                sourceZone: dragCoordinator.activeTargetZone.id
+            })
+        }
     }
 
     /**

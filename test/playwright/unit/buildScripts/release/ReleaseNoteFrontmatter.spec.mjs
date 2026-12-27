@@ -234,5 +234,38 @@ test.describe('release contributor mentions (#23828)', () => {
         expect(getReleaseMentionProblems(codeFakeBare)).toEqual([
             'Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): @Eve'
         ])
+    });
+
+    test('flags team members linked by name who also have a bare @handle mention (#25040)', () => {
+        const teamBare = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '- [Ada](https://github.com/neo-opus-ada) landed a fix.',
+            '',
+            '## Full changelog',
+            '- [Fix](https://github.com/neomjs/neo/pull/1) @Neo-Opus-Ada'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(teamBare)).toEqual([
+            'Linked by name, so one of the team, but their bare @handle puts them among the contributors on GitHub: @neo-opus-ada'
+        ]);
+
+        const teamClean = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '- [Ada](https://github.com/neo-opus-ada) landed a fix.'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(teamClean)).toEqual([]);
+
+        const contributorBoth = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '- [Alice](https://github.com/Alice-Dev) and [@Alice-Dev](https://github.com/Alice-Dev) shipped a fix.',
+            '',
+            '- [Fix](https://github.com/neomjs/neo/pull/2) @alice-dev'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(contributorBoth)).toEqual([])
     })
 });

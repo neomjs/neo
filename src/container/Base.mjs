@@ -1,16 +1,15 @@
-import Component        from '../component/Base.mjs';
-import LayoutBase       from '../layout/Base.mjs';
-import LayoutCard       from '../layout/Card.mjs';
-import LayoutFit        from '../layout/Fit.mjs';
-import LayoutGrid       from '../layout/Grid.mjs';
-import LayoutHbox       from '../layout/HBox.mjs';
-import LayoutVBox       from '../layout/VBox.mjs';
-import Logger           from '../util/Logger.mjs';
-import NeoArray         from '../util/Array.mjs';
-import VDomUpdate       from '../manager/VDomUpdate.mjs';
-import {isDescriptor}   from '../core/ConfigSymbols.mjs';
-
-const byWeight = ({ weight : lhs = 0 }, { weight : rhs = 0 }) => lhs - rhs;
+import Component      from '../component/Base.mjs';
+import LayoutBase     from '../layout/Base.mjs';
+import LayoutCard     from '../layout/Card.mjs';
+import LayoutFit      from '../layout/Fit.mjs';
+import LayoutGrid     from '../layout/Grid.mjs';
+import LayoutHbox     from '../layout/HBox.mjs';
+import LayoutVBox     from '../layout/VBox.mjs';
+import Logger         from '../util/Logger.mjs';
+import NeoArray       from '../util/Array.mjs';
+import VDomUpdate     from '../manager/VDomUpdate.mjs';
+import VNodeUtil      from '../util/VNode.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Base container primitive managing child component lifecycles, layouts, theme inheritance, and region elevation.
@@ -225,8 +224,9 @@ class Container extends Component {
     }
 
     /**
-     * @summary Cascades unmounts immediately; to keep `mounted` aligned with live DOM/vnode truth, cascades `mounted: true`
-     * only to items whose vnode exists (or when test-mode VDOM updates are disabled), leaving unrendered items to the `syncVnodeTree` of the render that draws them.
+     * @summary Cascades unmounts immediately, and `mounted: true` only to items with a vnode which this container's
+     * landed tree contains (or to all when test-mode VDOM updates are disabled). A vnode alone proves no DOM: an item
+     * can bring one from another window. The `syncVnodeTree` of the render that draws them mounts the other items.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -235,10 +235,11 @@ class Container extends Component {
         if (oldValue !== undefined) {
             super.afterSetMounted(value, oldValue);
 
-            let vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests;
+            let vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests,
+                landedIds          = value && !vdomDisabledInTest ? VNodeUtil.getComponentIds(this.vnode) : null;
 
             for (let i = 0, {items} = this, {length} = items; i < length; i++) {
-                if (!items[i].vdom.removeDom && (!value || vdomDisabledInTest || Boolean(items[i].vnode))) {
+                if (!items[i].vdom.removeDom && (!landedIds || items[i].vnode && landedIds.has(items[i].id))) {
                     items[i].mounted = value
                 }
             }
@@ -400,6 +401,20 @@ class Container extends Component {
     }
 
     /**
+     * Comparator ordering keyed container items by their numeric `weight` property.
+     * @param {Object} a            First item config
+     * @param {Number} [a.weight=0] First item weight
+     * @param {Object} b            Second item config
+     * @param {Number} [b.weight=0] Second item weight
+     * @returns {Number}
+     * @protected
+     * @static
+     */
+    static byWeight({weight: lhs=0}, {weight: rhs=0}) {
+        return lhs - rhs
+    }
+
+    /**
      * Convert items object to an array for onward storage as _items
      * @param {Object|Object[]} value
      * @param {Object|Object[]} oldValue
@@ -420,7 +435,7 @@ class Container extends Component {
             }
 
             if (hasWeight) {
-                result.sort(byWeight)
+                result.sort(Container.byWeight)
             }
 
             value = result

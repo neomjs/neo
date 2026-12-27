@@ -110,7 +110,7 @@ class ServiceWorker extends Base {
                 }
             },
             reload = () => {
-                const key = `neoBuildReload:${scriptUrl}`;
+                let key = `neoBuildReload:${scriptUrl}`;
 
                 if (!sessionStorage.getItem(key)) {
                     sessionStorage.setItem(key, '1');

@@ -22,10 +22,23 @@ class DragCoordinator extends Manager {
          */
         className: 'Neo.manager.DragCoordinator',
         /**
-         * @member {Boolean} singleton=true
-         * @protected
+         * Base delay for retrying a strict physical source restore/retirement refusal. The target
+         * semantic terminal runs once; only the retained native disposition is retried.
+         * @member {Number} nativeWindowDispositionRetryMs=250
          */
-        singleton: true,
+        nativeWindowDispositionRetryMs: 250,
+        /**
+         * Inset, in px, from the moving popup's outer top-left corner to the point that is
+         * hit-tested against remote targets during a native-titlebar drag.
+         *
+         * No pointer event reaches the page while the OS drags a window, so the window's geometry
+         * is the only signal. The centre of an opaque window is the one point the window itself is
+         * guaranteed to cover, which hid every drop target under the popup; a corner exposes two
+         * sides of the selected region and tracks the hand on the titlebar. The inset keeps the
+         * point inside the popup's own frame rather than on its boundary pixel.
+         * @member {Number} nativeWindowDropAnchorInset=8
+         */
+        nativeWindowDropAnchorInset: 8,
         /**
          * How long a native popup must rest over one remote dashboard target before the
          * geometry-only drop commits — the hold IS the gesture on this path, since no pointer event
@@ -42,20 +55,23 @@ class DragCoordinator extends Manager {
          */
         nativeWindowDropHandoffMs: 180,
         /**
-         * Base delay for retrying a strict physical source restore/retirement refusal. The target
-         * semantic terminal runs once; only the retained native disposition is retried.
-         * @member {Number} nativeWindowDispositionRetryMs=250
+         * Quiescence delay after the last native window-position update before committing
+         * a geometry-only drop. The browser has no mouseup during OS-titlebar drags.
+         * @member {Number} nativeWindowDropSettleMs=250
          */
-        nativeWindowDispositionRetryMs: 250,
+        nativeWindowDropSettleMs: 250,
         /**
-         * Fixed cadence for retrying the retirement (close) of a source popup after a COMMITTED
-         * native drop. The pane is already home at that point; only the popup's close is outstanding,
-         * and the platform may defer it while the OS still drags the window by its titlebar. The close
-         * that finally succeeds is the release signal, so it is polled at a steady interval — backoff
-         * would leave a released popup on screen for seconds.
-         * @member {Number} nativeWindowRetireRetryMs=250
+         * How many times a refused strict native park is retried before the gesture ends.
+         *
+         * A native-titlebar drop settles while the user may still hold the popup's titlebar, and a
+         * window the OS is dragging can neither hand focus to the target nor be moved, so the first
+         * park attempt legitimately fails. There is no release event on this path; a park that
+         * succeeds IS the release signal. Each retry waits the disposition backoff (250 ms doubling,
+         * capped at 5 s): the default six retries wait 250 + 500 + 1000 + 2000 + 4000 + 5000 ms, so a
+         * popup may stay held for about 12.75 s after the terminal fires before the gesture ends.
+         * @member {Number} nativeWindowParkRetryLimit=6
          */
-        nativeWindowRetireRetryMs: 250,
+        nativeWindowParkRetryLimit: 6,
         /**
          * How many retirement retries a committed native drop makes before giving up on the close.
          * Past it the pane stays home and the popup simply remains for the user to close.
@@ -71,35 +87,19 @@ class DragCoordinator extends Manager {
          */
         nativeWindowRetireRetryLimit: 80,
         /**
-         * How many times a refused strict native park is retried before the gesture ends.
-         *
-         * A native-titlebar drop settles while the user may still hold the popup's titlebar, and a
-         * window the OS is dragging can neither hand focus to the target nor be moved, so the first
-         * park attempt legitimately fails. There is no release event on this path; a park that
-         * succeeds IS the release signal. Each retry waits the disposition backoff (250 ms doubling,
-         * capped at 5 s): the default six retries wait 250 + 500 + 1000 + 2000 + 4000 + 5000 ms, so a
-         * popup may stay held for about 12.75 s after the terminal fires before the gesture ends.
-         * @member {Number} nativeWindowParkRetryLimit=6
+         * Fixed cadence for retrying the retirement (close) of a source popup after a COMMITTED
+         * native drop. The pane is already home at that point; only the popup's close is outstanding,
+         * and the platform may defer it while the OS still drags the window by its titlebar. The close
+         * that finally succeeds is the release signal, so it is polled at a steady interval — backoff
+         * would leave a released popup on screen for seconds.
+         * @member {Number} nativeWindowRetireRetryMs=250
          */
-        nativeWindowParkRetryLimit: 6,
+        nativeWindowRetireRetryMs: 250,
         /**
-         * Inset, in px, from the moving popup's outer top-left corner to the point that is
-         * hit-tested against remote targets during a native-titlebar drag.
-         *
-         * No pointer event reaches the page while the OS drags a window, so the window's geometry
-         * is the only signal. The centre of an opaque window is the one point the window itself is
-         * guaranteed to cover, which hid every drop target under the popup; a corner exposes two
-         * sides of the selected region and tracks the hand on the titlebar. The inset keeps the
-         * point inside the popup's own frame rather than on its boundary pixel.
-         * @member {Number} nativeWindowDropAnchorInset=8
+         * @member {Boolean} singleton=true
+         * @protected
          */
-        nativeWindowDropAnchorInset: 8,
-        /**
-         * Quiescence delay after the last native window-position update before committing
-         * a geometry-only drop. The browser has no mouseup during OS-titlebar drags.
-         * @member {Number} nativeWindowDropSettleMs=250
-         */
-        nativeWindowDropSettleMs: 250,
+        singleton: true,
         /**
          * @member {Map} sortZones=new Map()
          * @protected
@@ -200,6 +200,41 @@ class DragCoordinator extends Manager {
     abandonedGestures = []
 
     /**
+     * @summary Ends a native drop its accepted preview did not land, and reports it.
+     * @param {String} windowId  The moving popup's window id.
+     * @param {Object} candidate The drop's native candidate.
+     * @param {String} terminal  What the drop ended in.
+     * @protected
+     */
+    abandonNativeDrop(windowId, candidate, terminal) {
+        let me = this;
+
+        me.reportDrop({draggedItem: candidate.draggedItem, path: 'native', previewId: candidate.dropPreviewId, terminal});
+        me.clearNativeWindowDropCandidate(windowId);
+        me.endNativeGesture(windowId)
+    }
+
+    /**
+     * @summary The ownership admission of the docking design record's §2.3: may these two surfaces share one
+     * commit authority?
+     *
+     * Two opaque strings the surfaces declared — the coordinator stays dock-blind. A source that declares
+     * no ownership (`undefined`) is outside the Group world and meets only targets that declare none; a
+     * declared `null` is participating but unresolved and matches nothing; two declared ids must be equal.
+     * `sortGroup` answers a different question (protocol compatibility), and the two are never combined.
+     * @param {String|null|undefined} sourceOwnershipId
+     * @param {String|null|undefined} targetOwnershipId
+     * @returns {Boolean}
+     */
+    admitsOwnership(sourceOwnershipId, targetOwnershipId) {
+        if (sourceOwnershipId === undefined) {
+            return targetOwnershipId === undefined
+        }
+
+        return sourceOwnershipId !== null && targetOwnershipId === sourceOwnershipId
+    }
+
+    /**
      * @summary Escape reached a window that owns no gesture: during a cross-window drag the vessel or the
      * target holds the keyboard focus. Every other window of the app is asked to cancel the drag it owns;
      * only the gesture's owner has one, and its cancel takes the ordinary path, `onDragCancel` included.
@@ -254,225 +289,6 @@ class DragCoordinator extends Manager {
             candidate.sourceSuspended = false;
             me.nativeWindowDropCandidates.delete(windowId)
         }
-    }
-
-    /**
-     * @summary Ends a native-titlebar gesture's claim/hover bookkeeping exact-once.
-     *
-     * Kills the moving popup's claim arbiter (its token's claims die with the gesture) and ends
-     * any continuous-hover preview it was driving. Safe on every terminal — commit, source
-     * retirement, vessel departure — and idempotent: a second invocation finds nothing.
-     * @param {String} windowId The MOVING popup's window id (the native gesture key).
-     */
-    endNativeGesture(windowId) {
-        let me      = this,
-            arbiter = me.nativeClaimArbiters.get(windowId),
-            hover   = me.nativeHoverTargets.get(windowId);
-
-        if (arbiter) {
-            arbiter.destroy();
-            me.nativeClaimArbiters.delete(windowId)
-        }
-
-        if (hover) {
-            hover.onRemoteDragLeave?.();
-            me.nativeHoverTargets.delete(windowId)
-        }
-    }
-
-    /**
-     * @summary Settles only the physical source half of an already-decided native terminal.
-     *
-     * Workstation's embodied titlebar route is strict: `true` alone admits close or restore.
-     * A refusal retains this candidate as exact retry authority and backs off without replaying
-     * the target model operation. Legacy sources keep their historical fire-and-forget contract.
-     * @param {String} windowId Moving popup identity.
-     * @param {Object} candidate Retained native candidate.
-     * @param {Boolean} committed Whether the target semantic operation committed.
-     * @returns {Promise<Boolean>} Strict physical-settlement outcome.
-     */
-    async settleNativeWindowDisposition(windowId, candidate, committed) {
-        let me = this;
-
-        if (me.nativeWindowDropCandidates.get(windowId) !== candidate) {
-            return false
-        }
-
-        clearTimeout(candidate.timeoutId);
-        candidate.dispositionAttempts = (candidate.dispositionAttempts || 0) + 1;
-        candidate.phase = committed ? 'settling-committed' : 'settling-rejected';
-
-        let result,
-            threw = false;
-
-        try {
-            result = await (committed
-                ? candidate.sourceSortZone?.onRemoteDropOut?.(candidate.draggedItem, candidate)
-                : candidate.sourceSortZone?.resumeWindowDrag?.(
-                    candidate.widgetName,
-                    candidate.proxyRect,
-                    candidate
-                ))
-        } catch (error) {
-            threw = true;
-            (Neo.logError || console.error)(
-                committed ? 'Native window retirement failed' : 'Native window restore failed',
-                error
-            )
-        }
-
-        // A successful physical close can synchronously trigger source disconnect cleanup while
-        // the effect Promise is settling. That cleanup already consumed this generation.
-        if (me.nativeWindowDropCandidates.get(windowId) !== candidate) {
-            return result === true
-        }
-
-        const admitted = !threw && (candidate.embodyNativeHover === true
-            ? result === true
-            : true);
-
-        if (admitted) {
-            candidate.sourceSuspended = false;
-            me.nativeWindowDropCandidates.delete(windowId);
-            me.endNativeGesture(windowId);
-            return true
-        }
-
-        // A committed drop retries its close at a fixed cadence, bounded: the pane is home, the popup
-        // is all that is left, and a release is expected within seconds (see nativeWindowRetireRetryMs).
-        // A rejected drop keeps the backoff for its restore.
-        if (committed && candidate.dispositionAttempts > me.nativeWindowRetireRetryLimit) {
-            me.nativeWindowDropCandidates.delete(windowId);
-            me.endNativeGesture(windowId);
-            return false
-        }
-
-        const delay = committed
-            ? Math.max(1, me.nativeWindowRetireRetryMs)
-            : Math.min(
-                5000,
-                Math.max(1, me.nativeWindowDispositionRetryMs) *
-                    2 ** Math.min(candidate.dispositionAttempts - 1, 4)
-            );
-
-        candidate.timeoutId = setTimeout(() => {
-            me.settleNativeWindowDisposition(windowId, candidate, committed).catch(error => {
-                (Neo.logError || console.error)('Native window disposition retry failed', error)
-            })
-        }, delay);
-
-        return false
-    }
-
-    /**
-     * @summary Reports a gesture that ended without honoring the preview its window accepted.
-     *
-     * Its caller is the gesture's terminal, so a gesture reports once, never per retry. A cancel, a
-     * remote commit, a release without an accepted preview and a refusal the operator sees never call
-     * it. The error names the item, the preview and the terminal, so a run fails on the gesture itself
-     * (the e2e `workerErrors` gate) rather than on a later assertion, or on nothing.
-     * @param {Object}      gesture
-     * @param {String}      gesture.itemId    The dragged item.
-     * @param {String}      gesture.path      `pointer` or `native`.
-     * @param {String|null} gesture.previewId The preview the window accepted.
-     * @param {String}      gesture.terminal  What the gesture ended in instead, e.g. `park-refused`.
-     */
-    reportAbandonedGesture({itemId, path, previewId, terminal}) {
-        const {abandonedGestures} = this;
-
-        abandonedGestures.push({at: Date.now(), itemId, path, previewId, terminal});
-        abandonedGestures.length > 20 && abandonedGestures.shift();
-
-        console.error(`DragCoordinator: a ${path} drag of ${itemId} ended in ${terminal} although its window accepted ${previewId}`)
-    }
-
-    /**
-     * @summary Ends a native drop its accepted preview did not land, and reports it.
-     * @param {String} windowId  The moving popup's window id.
-     * @param {Object} candidate The drop's native candidate.
-     * @param {String} terminal  What the drop ended in.
-     * @protected
-     */
-    abandonNativeDrop(windowId, candidate, terminal) {
-        const me = this;
-
-        me.reportDrop({draggedItem: candidate.draggedItem, path: 'native', previewId: candidate.dropPreviewId, terminal});
-        me.clearNativeWindowDropCandidate(windowId);
-        me.endNativeGesture(windowId)
-    }
-
-    /**
-     * @summary Reports a drop that committed nothing although its window accepted a preview. A window
-     * that accepted none promised no landing, so that drop ends quietly.
-     * @param {Object}      drop
-     * @param {Object}      drop.draggedItem The coordinator's drag payload item.
-     * @param {String}      drop.path        `native` or `pointer`.
-     * @param {String|null} drop.previewId   The preview the window accepted, if any.
-     * @param {String}      drop.terminal    What the drop ended in.
-     * @protected
-     */
-    reportDrop({draggedItem, path, previewId, terminal}) {
-        previewId && this.reportAbandonedGesture({itemId: draggedItem?.dockItemId ?? draggedItem?.id ?? null, path, previewId, terminal})
-    }
-
-    /**
-     * @summary Whether a target still holds the drop it was handed: alive, still registered, and not
-     * moved on to a newer gesture. A target that lost the drop to a replacement refused nothing.
-     * @param {Object} target  The drop's target zone.
-     * @param {Object} payload The drag payload the target held at the release.
-     * @returns {Boolean}
-     * @protected
-     */
-    holdsDrop(target, payload) {
-        return !target.isDestroyed &&
-            this.sortZones.get(target.sortGroup)?.get(target.windowId) === target &&
-            (target.currentDragPayload ?? payload) === payload
-    }
-
-    /**
-     * @summary Retries a refused strict native park with the disposition backoff, bounded.
-     *
-     * The candidate stays retained in phase `park-retry` while it waits. It is NOT shielded from
-     * geometry: a position update for the source means the user moved on, and the ordinary
-     * {@link #onWindowPositionChange} path then replaces this candidate and clears the pending retry
-     * with it. Only the `parking` / `embodied` / `settling-*` phases, whose geometry the app itself
-     * publishes, are shielded. Past {@link #nativeWindowParkRetryLimit} the gesture ends exactly as
-     * a refusal did before retries existed.
-     * @param {String} windowId The moving popup's window id.
-     * @param {Object} candidate The retained native candidate whose park was refused.
-     * @returns {Boolean} `true` when a retry was scheduled, `false` when the gesture ended.
-     * @protected
-     */
-    retryNativeWindowPark(windowId, candidate) {
-        let me = this;
-
-        if (me.nativeWindowDropCandidates.get(windowId) !== candidate || candidate.cancelled) {
-            return false
-        }
-
-        // parkAttempts counts refusals; the limit counts RETRIES, so the last refusal admitted still
-        // schedules one more attempt (six retries = seven park attempts).
-        candidate.parkAttempts = (candidate.parkAttempts || 0) + 1;
-
-        if (candidate.parkAttempts > me.nativeWindowParkRetryLimit) {
-            me.abandonNativeDrop(windowId, candidate, 'park-refused');
-            return false
-        }
-
-        const delay = Math.min(
-            5000,
-            Math.max(1, me.nativeWindowDispositionRetryMs) * 2 ** (candidate.parkAttempts - 1)
-        );
-
-        candidate.phase = 'park-retry';
-        clearTimeout(candidate.timeoutId);
-        candidate.timeoutId = setTimeout(() => {
-            me.commitNativeWindowDrop(windowId, candidate).catch(error => {
-                (Neo.logError || console.error)('Native window park retry failed', error)
-            })
-        }, delay);
-
-        return true
     }
 
     /**
@@ -549,7 +365,7 @@ class DragCoordinator extends Manager {
 
             candidate.sourceSuspended = suspended !== false;
 
-            const frame = {
+            let frame = {
                 draggedItem,
                 embodyProxy   : true,
                 localX,
@@ -584,7 +400,7 @@ class DragCoordinator extends Manager {
             candidate.embodied = embodyNativeHover === true;
 
             if (embodyNativeHover === true) {
-                const settled = await targetSortZone.awaitRemoteDragEmbodiment?.(draggedItem);
+                let settled = await targetSortZone.awaitRemoteDragEmbodiment?.(draggedItem);
 
                 if (
                     me.nativeWindowDropCandidates.get(windowId) !== candidate ||
@@ -602,7 +418,7 @@ class DragCoordinator extends Manager {
 
                 await new Promise(resolve => {
                     candidate.resolveHandoff = resolve;
-                    candidate.timeoutId       = setTimeout(resolve, me.nativeWindowDropHandoffMs)
+                    candidate.timeoutId      = setTimeout(resolve, me.nativeWindowDropHandoffMs)
                 });
 
                 candidate.resolveHandoff = null;
@@ -626,7 +442,7 @@ class DragCoordinator extends Manager {
             // The native-titlebar path answers the same question as the pointer path, so the
             // target's return IS the commit decision. Target settlement (promote or restore)
             // precedes the matching physical source disposition on both branches.
-            const operation = await targetSortZone.onRemoteDrop(draggedItem);
+            let operation = await targetSortZone.onRemoteDrop(draggedItem);
 
             if (
                 me.nativeWindowDropCandidates.get(windowId) !== candidate ||
@@ -681,6 +497,30 @@ class DragCoordinator extends Manager {
     }
 
     /**
+     * @summary Ends a native-titlebar gesture's claim/hover bookkeeping exact-once.
+     *
+     * Kills the moving popup's claim arbiter (its token's claims die with the gesture) and ends
+     * any continuous-hover preview it was driving. Safe on every terminal — commit, source
+     * retirement, vessel departure — and idempotent: a second invocation finds nothing.
+     * @param {String} windowId The MOVING popup's window id (the native gesture key).
+     */
+    endNativeGesture(windowId) {
+        let me      = this,
+            arbiter = me.nativeClaimArbiters.get(windowId),
+            hover   = me.nativeHoverTargets.get(windowId);
+
+        if (arbiter) {
+            arbiter.destroy();
+            me.nativeClaimArbiters.delete(windowId)
+        }
+
+        if (hover) {
+            hover.onRemoteDragLeave?.();
+            me.nativeHoverTargets.delete(windowId)
+        }
+    }
+
+    /**
      * @summary Finds a native popup's detached item through a currently connected source window.
      * @param {String} windowId
      * @returns {Object|null}
@@ -704,23 +544,6 @@ class DragCoordinator extends Manager {
         }
 
         return null
-    }
-
-    /**
-     * @summary Resolves a window at a point while excluding invalid native-titlebar targets.
-     *
-     * Resolves the first window at a global point while ignoring window ids that
-     * cannot be valid native-titlebar drop targets, especially the popup being moved.
-     * @param {Number} x
-     * @param {Number} y
-     * @param {Set<String>} excludedWindowIds
-     * @returns {String|null}
-     */
-    getWindowAtExcept(x, y, excludedWindowIds) {
-        let item = Window.items?.find(item => !excludedWindowIds.has(item.id) &&
-            item.outerRect?.containsPoint(x, y));
-
-        return item ? item.id : null
     }
 
     /**
@@ -810,7 +633,7 @@ class DragCoordinator extends Manager {
 
         // The proxy stands where the popup's CONTENT is, in target-local coordinates; the offsets
         // locate the anchor inside that proxy so an embodiment keeps the popup's own placement.
-        const proxyRect = new Rectangle(
+        let proxyRect = new Rectangle(
             popupRect.x - targetWindow.innerRect.x,
             popupRect.y - targetWindow.innerRect.y,
             width,
@@ -827,6 +650,23 @@ class DragCoordinator extends Manager {
             targetSortZone,
             targetWindowId
         }
+    }
+
+    /**
+     * @summary Resolves a window at a point while excluding invalid native-titlebar targets.
+     *
+     * Resolves the first window at a global point while ignoring window ids that
+     * cannot be valid native-titlebar drop targets, especially the popup being moved.
+     * @param {Number} x
+     * @param {Number} y
+     * @param {Set<String>} excludedWindowIds
+     * @returns {String|null}
+     */
+    getWindowAtExcept(x, y, excludedWindowIds) {
+        let item = Window.items?.find(item => !excludedWindowIds.has(item.id) &&
+            item.outerRect?.containsPoint(x, y));
+
+        return item ? item.id : null
     }
 
     /**
@@ -854,229 +694,104 @@ class DragCoordinator extends Manager {
     }
 
     /**
-     * @summary The ownership admission of the docking design record's §2.3: may these two surfaces share one
-     * commit authority?
-     *
-     * Two opaque strings the surfaces declared — the coordinator stays dock-blind. A source that declares
-     * no ownership (`undefined`) is outside the Group world and meets only targets that declare none; a
-     * declared `null` is participating but unresolved and matches nothing; two declared ids must be equal.
-     * `sortGroup` answers a different question (protocol compatibility), and the two are never combined.
-     * @param {String|null|undefined} sourceOwnershipId
-     * @param {String|null|undefined} targetOwnershipId
+     * @summary Whether a target still holds the drop it was handed: alive, still registered, and not
+     * moved on to a newer gesture. A target that lost the drop to a replacement refused nothing.
+     * @param {Object} target  The drop's target zone.
+     * @param {Object} payload The drag payload the target held at the release.
      * @returns {Boolean}
-     */
-    admitsOwnership(sourceOwnershipId, targetOwnershipId) {
-        if (sourceOwnershipId === undefined) {
-            return targetOwnershipId === undefined
-        }
-
-        return sourceOwnershipId !== null && targetOwnershipId === sourceOwnershipId
-    }
-
-    /**
-     * @summary The ownership a source drags under, read at gesture time.
-     *
-     * A source that declares `ownershipId` answers for itself. A source that does not — the header sort
-     * zone of a dock window — drags under the surface registered for its own window in the same
-     * `sortGroup`: registry identity, not dock semantics. A window with no registered surface drags as
-     * undeclared.
-     * @param {Object} sourceSortZone
-     * @param {String|Number} [sourceWindowId=sourceSortZone.windowId]
-     * @returns {String|null|undefined}
-     */
-    resolveSourceOwnership(sourceSortZone, sourceWindowId=sourceSortZone?.windowId) {
-        if (!sourceSortZone || sourceSortZone.ownershipId !== undefined) {
-            return sourceSortZone?.ownershipId
-        }
-
-        let registered = this.sortZones.get(sourceSortZone.sortGroup)?.get(sourceWindowId);
-
-        return registered && registered !== sourceSortZone ? registered.ownershipId : undefined
-    }
-
-    /**
-     * @summary Resolves the gesture's single claimed target among stable-identity zones.
-     *
-     * The claim pass of the §2.8.1 protocol (docking design record): every registered
-     * zone in the gesture's `sortGroup` that declares a `stableTargetId`, renders in a window
-     * other than the source's, geometrically contains the point (window `innerRect`) AND accepts
-     * the window-local hit-test acquires-or-refreshes a claim; zones that stop matching release
-     * theirs. The arbiter then answers deterministically — earliest valid claim, stable-id
-     * lexicographic tiebreak — or `null`, and `null` means fail closed: no preview, no commit.
-     *
-     * Dock-blindness holds: this method consumes registered zone identity and the main-thread
-     * window geometry only — never dock semantics. Zones WITHOUT a `stableTargetId` never claim;
-     * they stay on the legacy first-intersecting resolution their callers pin.
-     *
-     * Ownership admission (§2.3) runs before the claim pass, and the winner is revalidated against it:
-     * a zone whose ownership was admitted when it claimed and is not admitted now is released and never
-     * returned, so a target that turns foreign or unresolved mid-gesture stops previewing at the next pass.
-     *
-     * A point inside `sourceFrame` is the source's for the whole gesture (§2.8.1): the press raised the source
-     * above every window it overlaps, and nothing reorders windows mid-gesture, so no other zone claims there.
-     * @param {Object} data
-     * @param {Neo.manager.GestureClaimArbiter} data.arbiter The gesture's claim arbiter.
-     * @param {Set<String>|null} [data.excludedWindowIds=null] Window ids that cannot host a valid
-     *     target (e.g. the moving popup itself on the native path).
-     * @param {Number} data.screenX Global screen-space x.
-     * @param {Number} data.screenY Global screen-space y.
-     * @param {String} data.sortGroup
-     * @param {Neo.util.Rectangle|null} [data.sourceFrame=null] The screen frame of the window the press landed
-     *     in. The native title-bar path passes none: its press lands in the moving window, excluded already.
-     * @param {Neo.draggable.container.SortZone} data.sourceSortZone
-     * @returns {Object|null} `{stableId, zone}` of the winning claim, or null (fail closed)
-     */
-    resolveClaimedTarget({
-        arbiter,
-        excludedWindowIds = null,
-        screenX,
-        screenY,
-        sortGroup,
-        sourceFrame = null,
-        sourceSortZone,
-        sourceWindowId=sourceSortZone.windowId
-    }) {
-        let group             = this.sortZones.get(sortGroup),
-            sourceOwnershipId = this.resolveSourceOwnership(sourceSortZone, sourceWindowId);
-
-        if (!group) {
-            // The group being ABSENT and the group yielding no claim are different failures with
-            // different repairs, and a resolver that returns `null` for both cannot say which.
-            this.recordClaimResolution({sortGroup, groupSize: null, outcome: 'group-absent', sourceOwnershipId}, arbiter?.token ?? null);
-            return null
-        }
-
-        const
-            candidates = [],
-            // The zones this pass admitted all the way to the hit-test: only one of these may be
-            // returned, whatever the arbiter still holds from an earlier pass.
-            eligible   = new Set(),
-            retired    = [],
-            inSourceFrame = sourceFrame?.containsPoint(screenX, screenY) === true,
-            // ONE acquisition instant for the whole pass. Every zone below is evaluated against the
-            // SAME pointer event, so none of them holds seniority over another — they must tie, so
-            // that `resolve()` settles them on stable-identity lexicographic order. Sampling the
-            // clock inside `claim()` instead would let a millisecond boundary falling between two
-            // iterations invent an ordering, and the winner would degrade to this loop's iteration
-            // order: the registration-order nondeterminism §2.8.1 replaces. Seniority ACROSS moves
-            // is untouched — each pass samples anew.
-            passInstant = arbiter.passInstant();
-
-        for (const [windowId, zone] of group) {
-            if (
-                windowId === sourceWindowId ||
-                excludedWindowIds?.has(windowId)
-            ) {
-                zone.stableTargetId != null && arbiter.release(zone.stableTargetId, zone);
-                candidates.push({windowId, skipped: 'source-or-excluded'});
-                continue
-            }
-
-            // §2.3 admission (docking design record): a target of another commit authority is outside this gesture's
-            // claim set — it neither claims nor releases here, so two roots with equal stable identities
-            // never meet in one arbiter.
-            if (!this.admitsOwnership(sourceOwnershipId, zone.ownershipId)) {
-                // Ownership is read live: a claim this zone won while it was admitted must not outlive
-                // its admission. A same-identity claim another zone holds is not this zone's to release.
-                const released = zone.stableTargetId != null && arbiter.release(zone.stableTargetId, zone);
-
-                candidates.push({windowId, stableTargetId: zone.stableTargetId ?? null, ownershipId: zone.ownershipId, skipped: 'ownership', released});
-                continue
-            }
-
-            // Two different causes, reported separately. Collapsing them labelled a zone that HAS a
-            // stable identity as `no-stable-identity`, which sends a reader looking for a missing id
-            // that is right there — the diagnostic would misdirect precisely when it is consulted.
-            if (zone.stableTargetId == null) {
-                candidates.push({windowId, skipped: 'no-stable-identity'});
-                continue
-            }
-
-            if (typeof zone.acceptsRemoteDrag !== 'function') {
-                candidates.push({windowId, stableTargetId: zone.stableTargetId, skipped: 'no-accepts-handler'});
-                continue
-            }
-
-            if (inSourceFrame) {
-                arbiter.release(zone.stableTargetId, zone);
-                candidates.push({windowId, stableTargetId: zone.stableTargetId, skipped: 'source-frame'});
-                continue
-            }
-
-            eligible.add(zone);
-
-            let inner = Window.get(windowId)?.innerRect;
-
-            // Each conjunct is observed SEPARATELY because `&&` short-circuits: a nullish `inner`
-            // never calls `acceptsRemoteDrag`, so a diagnostic that records only the zone's answer
-            // cannot distinguish "the zone refused" from "the zone was never asked".
-            const
-                intersects = inner ? inner.containsPoint(screenX, screenY) : null,
-                accepts    = inner && intersects ? zone.acceptsRemoteDrag(screenX - inner.x, screenY - inner.y) : null;
-
-            candidates.push({
-                windowId,
-                stableTargetId: zone.stableTargetId,
-                innerResolved : Boolean(inner),
-                intersects,
-                accepts
-            });
-
-            if (intersects && accepts) {
-                arbiter.claim({stableId: zone.stableTargetId, zone, timestamp: passInstant})
-            } else {
-                arbiter.release(zone.stableTargetId, zone)
-            }
-        }
-
-        let claimed = arbiter.resolve();
-
-        // The arbiter keeps a live claim for as long as it is refreshed or unexpired, and admission is
-        // read live — so its winner can be a claim that survived from a pass in which the zone was still
-        // admitted and registered. Only a zone this pass admitted is returned; anything else is released
-        // and the arbiter asked again, until an eligible claim remains or none does (fail closed).
-        while (claimed && !eligible.has(claimed.zone)) {
-            retired.push(claimed.stableId);
-            arbiter.release(claimed.stableId, claimed.zone);
-            claimed = arbiter.resolve()
-        }
-
-        this.recordClaimResolution({
-            sortGroup,
-            sourceOwnershipId,
-            groupSize       : group.size,
-            outcome         : claimed ? 'claimed' : 'no-claim',
-            claimedStableId : claimed?.stableId ?? null,
-            retiredStableIds: retired,
-            candidates
-        }, arbiter.token);
-
-        return claimed
-    }
-
-    /**
-     * @summary Records one bounded claim-resolution observation on the coordinator's own ring.
-     *
-     * The coordinator's decisions were previously reconstructed by the WORKSPACE after the fact,
-     * which can only report what the answer WOULD have been once readiness has already failed —
-     * and a reconstruction cannot see an early return at all. This records what the resolver
-     * actually did, when it did it; `toJSON` surfaces it through the existing drag-state route.
-     *
-     * `gestureToken` is stamped from the arbiter that was live at the moment of the decision, not
-     * read back at serialization time. The ring outlives a gesture, so a token resolved later would
-     * label every retained entry with whichever gesture happens to be current — attributing one
-     * gesture's decisions to another, which is worse than no attribution at all.
-     * @param {Object}      entry Resolution observation.
-     * @param {String|null} [gestureToken=null] The arbiter token live when this decision was made.
      * @protected
      */
-    recordClaimResolution(entry, gestureToken=null) {
-        let me = this;
+    holdsDrop(target, payload) {
+        return !target.isDestroyed &&
+            this.sortZones.get(target.sortGroup)?.get(target.windowId) === target &&
+            (target.currentDragPayload ?? payload) === payload
+    }
 
-        me.claimTrace.push({...entry, gestureToken});
+    /**
+     * Cancels cross-window arbitration without committing either the active remote target or
+     * the source's terminal-drop path. Target hover state is released before the source sort
+     * zone restores its captured layout.
+     * @param {Object} data
+     * @param {Neo.component.Base} data.draggedItem
+     * @param {Neo.draggable.container.SortZone} data.sourceSortZone
+     */
+    onDragCancel(data) {
+        let me               = this,
+            {sourceSortZone} = data;
 
-        while (me.claimTrace.length > me.claimTraceLimit) {
-            me.claimTrace.shift()
+        // The token's claims die with its gesture — cancel is a terminal like any other.
+        me.pointerClaimArbiter?.destroy();
+        me.pointerClaimArbiter = null;
+
+        if (me.activeTargetZone) {
+            me.activeTargetZone.onRemoteDragLeave();
+            me.activeTargetZone = null
+        }
+
+        me.activeSourceZone      = null;
+        me.activeTransitionOwned = false;
+
+        for (const [windowId, candidate] of me.nativeWindowDropCandidates.entries()) {
+            if (candidate.sourceSortZone === sourceSortZone || candidate.targetSortZone === sourceSortZone) {
+                me.clearNativeWindowDropCandidate(windowId);
+                me.endNativeGesture(windowId)
+            }
+        }
+    }
+
+    /**
+     * @summary Finalizes a dashboard window drag by either dropping into the active target
+     * or leaving the source popup as the terminal drop state.
+     * Synchronous targets retire the source on this call stack. Async targets return completion
+     * for source cleanup to await; arbitration itself is released before another gesture starts.
+     * @param {Object} data
+     * @param {Neo.component.Base} data.draggedItem
+     * @param {Neo.draggable.container.SortZone} data.sourceSortZone
+     * @returns {Promise<*>|undefined} Async target outcome after source retirement, when applicable.
+     */
+    onDragEnd(data) {
+        let me                            = this,
+            {draggedItem, sourceSortZone} = data;
+
+        // The gesture reaches a terminal on every branch below, so its token dies here — the
+        // committed target already lives in `activeTargetZone`; claims are hover-time state only.
+        me.pointerClaimArbiter?.destroy();
+        me.pointerClaimArbiter = null;
+
+        try {
+            if (me.activeTargetZone) {
+                let target = me.activeTargetZone,
+                    // read before the drop: the target clears both as it settles
+                    {currentDragPayload: payload, currentPreview: shown} = target,
+                    settle = operation => {
+                        if (operation) {
+                            !sourceSortZone.isDestroying && !sourceSortZone.isDestroyed && sourceSortZone.onRemoteDropOut(draggedItem)
+                        } else if (me.holdsDrop(target, payload)) {
+                            // the pointer twin of the native `target-refused`
+                            me.reportDrop({draggedItem, path: 'pointer', previewId: shown?.previewId, terminal: 'target-refused'})
+                        }
+
+                        return operation
+                    };
+
+                // Engagement is not commitment: only the target's accepted outcome retires the source.
+                try {
+                    let result = target.onRemoteDrop(draggedItem);
+
+                    if (typeof result?.then === 'function') {
+                        return result.then(settle)
+                    }
+
+                    settle(result)
+                } finally {
+                    me.activeTargetZone = null
+                }
+            } else if (sourceSortZone.isWindowDragging) {
+                sourceSortZone.onTerminalWindowDrop?.(draggedItem)
+            }
+        } finally {
+            me.activeSourceZone      = null;
+            me.activeTransitionOwned = false
         }
     }
 
@@ -1155,7 +870,7 @@ class DragCoordinator extends Manager {
                     targetSortZone = null
                 } else {
                     if (transition.proxyRect != null) {
-                        const {height, offsetX: grabX, offsetY: grabY, width} = transition.proxyRect;
+                        let {height, offsetX: grabX, offsetY: grabY, width} = transition.proxyRect;
 
                         if (![grabX, grabY, height, width].every(Number.isFinite) || width <= 0 || height <= 0) {
                             targetSortZone = null
@@ -1219,113 +934,6 @@ class DragCoordinator extends Manager {
 
         // In void or back in source window
         me.handleVoid(sourceSortZone, draggedItem, proxyRect)
-    }
-
-    /**
-     * Cancels cross-window arbitration without committing either the active remote target or
-     * the source's terminal-drop path. Target hover state is released before the source sort
-     * zone restores its captured layout.
-     * @param {Object} data
-     * @param {Neo.component.Base} data.draggedItem
-     * @param {Neo.draggable.container.SortZone} data.sourceSortZone
-     */
-    onDragCancel(data) {
-        let me               = this,
-            {sourceSortZone} = data;
-
-        // The token's claims die with its gesture — cancel is a terminal like any other.
-        me.pointerClaimArbiter?.destroy();
-        me.pointerClaimArbiter = null;
-
-        if (me.activeTargetZone) {
-            me.activeTargetZone.onRemoteDragLeave();
-            me.activeTargetZone = null
-        }
-
-        me.activeSourceZone      = null;
-        me.activeTransitionOwned = false;
-
-        for (const [windowId, candidate] of me.nativeWindowDropCandidates.entries()) {
-            if (candidate.sourceSortZone === sourceSortZone || candidate.targetSortZone === sourceSortZone) {
-                me.clearNativeWindowDropCandidate(windowId);
-                me.endNativeGesture(windowId)
-            }
-        }
-    }
-
-    /**
-     * @summary Drives continuous hover preview for a native-titlebar drag, per geometry event.
-     *
-     * The hover contract of §2.8.1's remote-preview requirement: the CURRENT candidate target
-     * renders its own affordances through `onRemoteDragMove` on EVERY position update — per
-     * frame, not only after the dwell timer — while the dwell/settle contract keeps gating the
-     * COMMIT. Target switches and hover loss end the previous target's preview exact-once.
-     * Returns the target's resolved preview so the caller can tell WHICH drop this frame landed on.
-     * A sort zone is one object per window, so it cannot answer that — see `onWindowPositionChange`.
-     * @param {String} windowId The MOVING popup's window id.
-     * @param {Object|null} candidate The current drop candidate, or null when nothing claims.
-     * @returns {Object|null} The owner-computed preview, or null when no target claims the drag.
-     */
-    updateNativeHover(windowId, candidate) {
-        let me       = this,
-            previous = me.nativeHoverTargets.get(windowId),
-            next     = candidate?.targetSortZone || null;
-
-        if (previous && previous !== next) {
-            previous.onRemoteDragLeave?.()
-        }
-
-        if (next) {
-            me.nativeHoverTargets.set(windowId, next);
-
-            return next.onRemoteDragMove({
-                draggedItem: candidate.draggedItem,
-                // The hold is the gesture: the target receives the dwell clock the commit below is
-                // scheduled from — same start, same duration — so it can paint the hold running out.
-                dwell: {
-                    armedAt   : candidate.firstSeenAt ?? Date.now(),
-                    durationMs: me.nativeWindowDropDwellMs
-                },
-                // Native titlebar geometry does not ride the pointer transition resolver. Keep
-                // its source popup visible during dwell; only commitNativeWindowDrop may stage
-                // an embodiment, after suspendWindowDrag has strictly settled.
-                embodyProxy   : false,
-                localX        : candidate.localX,
-                localY        : candidate.localY,
-                offsetX       : candidate.offsetX,
-                offsetY       : candidate.offsetY,
-                proxyRect     : candidate.proxyRect,
-                sourceSortZone: candidate.sourceSortZone
-            })
-        }
-
-        me.nativeHoverTargets.delete(windowId);
-
-        return null
-    }
-
-    /**
-     * @summary Records the origin a window publishes and reports whether the window moved.
-     *
-     * Reads the `Neo.manager.Window` record, which takes each publication before this coordinator
-     * does. A window's first publication only sets its baseline, since there is no earlier origin it
-     * could have moved from; engine moves count too, so their echo is not a move either.
-     * @param {String} windowId
-     * @returns {Boolean} Whether the origin differs from the one this window last published.
-     * @protected
-     */
-    recordNativeWindowOrigin(windowId) {
-        const
-            record = Window.get(windowId),
-            rect   = record?.outerRect;
-
-        if (!rect) return false;
-
-        const last = this.nativeWindowOrigins.get(record);
-
-        this.nativeWindowOrigins.set(record, {x: rect.x, y: rect.y});
-
-        return !!last && (last.x !== rect.x || last.y !== rect.y)
     }
 
     /**
@@ -1445,60 +1053,52 @@ class DragCoordinator extends Manager {
     }
 
     /**
-     * @summary Finalizes a dashboard window drag by either dropping into the active target
-     * or leaving the source popup as the terminal drop state.
-     * Synchronous targets retire the source on this call stack. Async targets return completion
-     * for source cleanup to await; arbitration itself is released before another gesture starts.
-     * @param {Object} data
-     * @param {Neo.component.Base} data.draggedItem
-     * @param {Neo.draggable.container.SortZone} data.sourceSortZone
-     * @returns {Promise<*>|undefined} Async target outcome after source retirement, when applicable.
+     * @summary Records one bounded claim-resolution observation on the coordinator's own ring.
+     *
+     * The coordinator's decisions were previously reconstructed by the WORKSPACE after the fact,
+     * which can only report what the answer WOULD have been once readiness has already failed —
+     * and a reconstruction cannot see an early return at all. This records what the resolver
+     * actually did, when it did it; `toJSON` surfaces it through the existing drag-state route.
+     *
+     * `gestureToken` is stamped from the arbiter that was live at the moment of the decision, not
+     * read back at serialization time. The ring outlives a gesture, so a token resolved later would
+     * label every retained entry with whichever gesture happens to be current — attributing one
+     * gesture's decisions to another, which is worse than no attribution at all.
+     * @param {Object}      entry Resolution observation.
+     * @param {String|null} [gestureToken=null] The arbiter token live when this decision was made.
+     * @protected
      */
-    onDragEnd(data) {
-        let me                            = this,
-            {draggedItem, sourceSortZone} = data;
+    recordClaimResolution(entry, gestureToken=null) {
+        let me = this;
 
-        // The gesture reaches a terminal on every branch below, so its token dies here — the
-        // committed target already lives in `activeTargetZone`; claims are hover-time state only.
-        me.pointerClaimArbiter?.destroy();
-        me.pointerClaimArbiter = null;
+        me.claimTrace.push({...entry, gestureToken});
 
-        try {
-            if (me.activeTargetZone) {
-                const
-                    target = me.activeTargetZone,
-                    // read before the drop: the target clears both as it settles
-                    {currentDragPayload: payload, currentPreview: shown} = target,
-                    settle = operation => {
-                        if (operation) {
-                            !sourceSortZone.isDestroying && !sourceSortZone.isDestroyed && sourceSortZone.onRemoteDropOut(draggedItem)
-                        } else if (me.holdsDrop(target, payload)) {
-                            // the pointer twin of the native `target-refused`
-                            me.reportDrop({draggedItem, path: 'pointer', previewId: shown?.previewId, terminal: 'target-refused'})
-                        }
-
-                        return operation
-                    };
-
-                // Engagement is not commitment: only the target's accepted outcome retires the source.
-                try {
-                    let result = target.onRemoteDrop(draggedItem);
-
-                    if (typeof result?.then === 'function') {
-                        return result.then(settle)
-                    }
-
-                    settle(result)
-                } finally {
-                    me.activeTargetZone = null
-                }
-            } else if (sourceSortZone.isWindowDragging) {
-                sourceSortZone.onTerminalWindowDrop?.(draggedItem)
-            }
-        } finally {
-            me.activeSourceZone      = null;
-            me.activeTransitionOwned = false
+        while (me.claimTrace.length > me.claimTraceLimit) {
+            me.claimTrace.shift()
         }
+    }
+
+    /**
+     * @summary Records the origin a window publishes and reports whether the window moved.
+     *
+     * Reads the `Neo.manager.Window` record, which takes each publication before this coordinator
+     * does. A window's first publication only sets its baseline, since there is no earlier origin it
+     * could have moved from; engine moves count too, so their echo is not a move either.
+     * @param {String} windowId
+     * @returns {Boolean} Whether the origin differs from the one this window last published.
+     * @protected
+     */
+    recordNativeWindowOrigin(windowId) {
+        let record = Window.get(windowId),
+            rect   = record?.outerRect;
+
+        if (!rect) return false;
+
+        let last = this.nativeWindowOrigins.get(record);
+
+        this.nativeWindowOrigins.set(record, {x: rect.x, y: rect.y});
+
+        return !!last && (last.x !== rect.x || last.y !== rect.y)
     }
 
     /**
@@ -1520,14 +1120,14 @@ class DragCoordinator extends Manager {
         // physical popup retirement retries. Rebind that disposition-only authority to the
         // successor carrying the same stable registration identity; never replay the target drop.
         if (sortZone.stableTargetId != null) {
-            const replaces = current =>
+            let replaces = current =>
                 current !== sortZone &&
                 current?.stableTargetId === sortZone.stableTargetId &&
                 current?.sortGroup === sortGroup &&
                 current?.windowId === windowId;
 
             for (const candidate of me.nativeWindowDropCandidates.values()) {
-                const refreshes = candidate.registrationRefreshes;
+                let refreshes = candidate.registrationRefreshes;
 
                 if (refreshes) {
                     for (const departedZone of refreshes.keys()) {
@@ -1546,6 +1146,380 @@ class DragCoordinator extends Manager {
                     replaces(candidate.targetSortZone) && (candidate.targetSortZone = sortZone)
                 }
             }
+        }
+    }
+
+    /**
+     * @summary Reports a gesture that ended without honoring the preview its window accepted.
+     *
+     * Its caller is the gesture's terminal, so a gesture reports once, never per retry. A cancel, a
+     * remote commit, a release without an accepted preview and a refusal the operator sees never call
+     * it. The error names the item, the preview and the terminal, so a run fails on the gesture itself
+     * (the e2e `workerErrors` gate) rather than on a later assertion, or on nothing.
+     * @param {Object}      gesture
+     * @param {String}      gesture.itemId    The dragged item.
+     * @param {String}      gesture.path      `pointer` or `native`.
+     * @param {String|null} gesture.previewId The preview the window accepted.
+     * @param {String}      gesture.terminal  What the gesture ended in instead, e.g. `park-refused`.
+     */
+    reportAbandonedGesture({itemId, path, previewId, terminal}) {
+        let {abandonedGestures} = this;
+
+        abandonedGestures.push({at: Date.now(), itemId, path, previewId, terminal});
+        abandonedGestures.length > 20 && abandonedGestures.shift();
+
+        console.error(`DragCoordinator: a ${path} drag of ${itemId} ended in ${terminal} although its window accepted ${previewId}`)
+    }
+
+    /**
+     * @summary Reports a drop that committed nothing although its window accepted a preview. A window
+     * that accepted none promised no landing, so that drop ends quietly.
+     * @param {Object}      drop
+     * @param {Object}      drop.draggedItem The coordinator's drag payload item.
+     * @param {String}      drop.path        `native` or `pointer`.
+     * @param {String|null} drop.previewId   The preview the window accepted, if any.
+     * @param {String}      drop.terminal    What the drop ended in.
+     * @protected
+     */
+    reportDrop({draggedItem, path, previewId, terminal}) {
+        previewId && this.reportAbandonedGesture({itemId: draggedItem?.dockItemId ?? draggedItem?.id ?? null, path, previewId, terminal})
+    }
+
+    /**
+     * @summary Resolves the gesture's single claimed target among stable-identity zones.
+     *
+     * The claim pass of the §2.8.1 protocol (docking design record): every registered
+     * zone in the gesture's `sortGroup` that declares a `stableTargetId`, renders in a window
+     * other than the source's, geometrically contains the point (window `innerRect`) AND accepts
+     * the window-local hit-test acquires-or-refreshes a claim; zones that stop matching release
+     * theirs. The arbiter then answers deterministically — earliest valid claim, stable-id
+     * lexicographic tiebreak — or `null`, and `null` means fail closed: no preview, no commit.
+     *
+     * Dock-blindness holds: this method consumes registered zone identity and the main-thread
+     * window geometry only — never dock semantics. Zones WITHOUT a `stableTargetId` never claim;
+     * they stay on the legacy first-intersecting resolution their callers pin.
+     *
+     * Ownership admission (§2.3) runs before the claim pass, and the winner is revalidated against it:
+     * a zone whose ownership was admitted when it claimed and is not admitted now is released and never
+     * returned, so a target that turns foreign or unresolved mid-gesture stops previewing at the next pass.
+     *
+     * A point inside `sourceFrame` is the source's for the whole gesture (§2.8.1): the press raised the source
+     * above every window it overlaps, and nothing reorders windows mid-gesture, so no other zone claims there.
+     * @param {Object} data
+     * @param {Neo.manager.GestureClaimArbiter} data.arbiter The gesture's claim arbiter.
+     * @param {Set<String>|null} [data.excludedWindowIds=null] Window ids that cannot host a valid
+     *     target (e.g. the moving popup itself on the native path).
+     * @param {Number} data.screenX Global screen-space x.
+     * @param {Number} data.screenY Global screen-space y.
+     * @param {String} data.sortGroup
+     * @param {Neo.util.Rectangle|null} [data.sourceFrame=null] The screen frame of the window the press landed
+     *     in. The native title-bar path passes none: its press lands in the moving window, excluded already.
+     * @param {Neo.draggable.container.SortZone} data.sourceSortZone
+     * @returns {Object|null} `{stableId, zone}` of the winning claim, or null (fail closed)
+     */
+    resolveClaimedTarget({
+        arbiter,
+        excludedWindowIds = null,
+        screenX,
+        screenY,
+        sortGroup,
+        sourceFrame = null,
+        sourceSortZone,
+        sourceWindowId=sourceSortZone.windowId
+    }) {
+        let me                = this,
+            group             = me.sortZones.get(sortGroup),
+            sourceOwnershipId = me.resolveSourceOwnership(sourceSortZone, sourceWindowId);
+
+        if (!group) {
+            // The group being ABSENT and the group yielding no claim are different failures with
+            // different repairs, and a resolver that returns `null` for both cannot say which.
+            me.recordClaimResolution({sortGroup, groupSize: null, outcome: 'group-absent', sourceOwnershipId}, arbiter?.token ?? null);
+            return null
+        }
+
+        let candidates = [],
+            // The zones this pass admitted all the way to the hit-test: only one of these may be
+            // returned, whatever the arbiter still holds from an earlier pass.
+            eligible      = new Set(),
+            retired       = [],
+            inSourceFrame = sourceFrame?.containsPoint(screenX, screenY) === true,
+            // ONE acquisition instant for the whole pass. Every zone below is evaluated against the
+            // SAME pointer event, so none of them holds seniority over another — they must tie, so
+            // that `resolve()` settles them on stable-identity lexicographic order. Sampling the
+            // clock inside `claim()` instead would let a millisecond boundary falling between two
+            // iterations invent an ordering, and the winner would degrade to this loop's iteration
+            // order: the registration-order nondeterminism §2.8.1 replaces. Seniority ACROSS moves
+            // is untouched — each pass samples anew.
+            passInstant = arbiter.passInstant();
+
+        for (const [windowId, zone] of group) {
+            if (
+                windowId === sourceWindowId ||
+                excludedWindowIds?.has(windowId)
+            ) {
+                zone.stableTargetId != null && arbiter.release(zone.stableTargetId, zone);
+                candidates.push({windowId, skipped: 'source-or-excluded'});
+                continue
+            }
+
+            // §2.3 admission (docking design record): a target of another commit authority is outside this gesture's
+            // claim set — it neither claims nor releases here, so two roots with equal stable identities
+            // never meet in one arbiter.
+            if (!me.admitsOwnership(sourceOwnershipId, zone.ownershipId)) {
+                // Ownership is read live: a claim this zone won while it was admitted must not outlive
+                // its admission. A same-identity claim another zone holds is not this zone's to release.
+                let released = zone.stableTargetId != null && arbiter.release(zone.stableTargetId, zone);
+
+                candidates.push({windowId, stableTargetId: zone.stableTargetId ?? null, ownershipId: zone.ownershipId, skipped: 'ownership', released});
+                continue
+            }
+
+            // Two different causes, reported separately. Collapsing them labelled a zone that HAS a
+            // stable identity as `no-stable-identity`, which sends a reader looking for a missing id
+            // that is right there — the diagnostic would misdirect precisely when it is consulted.
+            if (zone.stableTargetId == null) {
+                candidates.push({windowId, skipped: 'no-stable-identity'});
+                continue
+            }
+
+            if (typeof zone.acceptsRemoteDrag !== 'function') {
+                candidates.push({windowId, stableTargetId: zone.stableTargetId, skipped: 'no-accepts-handler'});
+                continue
+            }
+
+            if (inSourceFrame) {
+                arbiter.release(zone.stableTargetId, zone);
+                candidates.push({windowId, stableTargetId: zone.stableTargetId, skipped: 'source-frame'});
+                continue
+            }
+
+            eligible.add(zone);
+
+            let inner = Window.get(windowId)?.innerRect,
+                // Each conjunct is observed SEPARATELY because `&&` short-circuits: a nullish `inner`
+                // never calls `acceptsRemoteDrag`, so a diagnostic that records only the zone's answer
+                // cannot distinguish "the zone refused" from "the zone was never asked".
+                intersects = inner ? inner.containsPoint(screenX, screenY) : null,
+                accepts    = inner && intersects ? zone.acceptsRemoteDrag(screenX - inner.x, screenY - inner.y) : null;
+
+            candidates.push({
+                windowId,
+                stableTargetId: zone.stableTargetId,
+                innerResolved : Boolean(inner),
+                intersects,
+                accepts
+            });
+
+            if (intersects && accepts) {
+                arbiter.claim({stableId: zone.stableTargetId, zone, timestamp: passInstant})
+            } else {
+                arbiter.release(zone.stableTargetId, zone)
+            }
+        }
+
+        let claimed = arbiter.resolve();
+
+        // The arbiter keeps a live claim for as long as it is refreshed or unexpired, and admission is
+        // read live — so its winner can be a claim that survived from a pass in which the zone was still
+        // admitted and registered. Only a zone this pass admitted is returned; anything else is released
+        // and the arbiter asked again, until an eligible claim remains or none does (fail closed).
+        while (claimed && !eligible.has(claimed.zone)) {
+            retired.push(claimed.stableId);
+            arbiter.release(claimed.stableId, claimed.zone);
+            claimed = arbiter.resolve()
+        }
+
+        me.recordClaimResolution({
+            sortGroup,
+            sourceOwnershipId,
+            groupSize       : group.size,
+            outcome         : claimed ? 'claimed' : 'no-claim',
+            claimedStableId : claimed?.stableId ?? null,
+            retiredStableIds: retired,
+            candidates
+        }, arbiter.token);
+
+        return claimed
+    }
+
+    /**
+     * @summary The ownership a source drags under, read at gesture time.
+     *
+     * A source that declares `ownershipId` answers for itself. A source that does not — the header sort
+     * zone of a dock window — drags under the surface registered for its own window in the same
+     * `sortGroup`: registry identity, not dock semantics. A window with no registered surface drags as
+     * undeclared.
+     * @param {Object} sourceSortZone
+     * @param {String|Number} [sourceWindowId=sourceSortZone.windowId]
+     * @returns {String|null|undefined}
+     */
+    resolveSourceOwnership(sourceSortZone, sourceWindowId=sourceSortZone?.windowId) {
+        if (!sourceSortZone || sourceSortZone.ownershipId !== undefined) {
+            return sourceSortZone?.ownershipId
+        }
+
+        let registered = this.sortZones.get(sourceSortZone.sortGroup)?.get(sourceWindowId);
+
+        return registered && registered !== sourceSortZone ? registered.ownershipId : undefined
+    }
+
+    /**
+     * @summary Retries a refused strict native park with the disposition backoff, bounded.
+     *
+     * The candidate stays retained in phase `park-retry` while it waits. It is NOT shielded from
+     * geometry: a position update for the source means the user moved on, and the ordinary
+     * {@link #onWindowPositionChange} path then replaces this candidate and clears the pending retry
+     * with it. Only the `parking` / `embodied` / `settling-*` phases, whose geometry the app itself
+     * publishes, are shielded. Past {@link #nativeWindowParkRetryLimit} the gesture ends exactly as
+     * a refusal did before retries existed.
+     * @param {String} windowId The moving popup's window id.
+     * @param {Object} candidate The retained native candidate whose park was refused.
+     * @returns {Boolean} `true` when a retry was scheduled, `false` when the gesture ended.
+     * @protected
+     */
+    retryNativeWindowPark(windowId, candidate) {
+        let me = this;
+
+        if (me.nativeWindowDropCandidates.get(windowId) !== candidate || candidate.cancelled) {
+            return false
+        }
+
+        // parkAttempts counts refusals; the limit counts RETRIES, so the last refusal admitted still
+        // schedules one more attempt (six retries = seven park attempts).
+        candidate.parkAttempts = (candidate.parkAttempts || 0) + 1;
+
+        if (candidate.parkAttempts > me.nativeWindowParkRetryLimit) {
+            me.abandonNativeDrop(windowId, candidate, 'park-refused');
+            return false
+        }
+
+        let delay = Math.min(
+            5000,
+            Math.max(1, me.nativeWindowDispositionRetryMs) * 2 ** (candidate.parkAttempts - 1)
+        );
+
+        candidate.phase = 'park-retry';
+        clearTimeout(candidate.timeoutId);
+        candidate.timeoutId = setTimeout(() => {
+            me.commitNativeWindowDrop(windowId, candidate).catch(error => {
+                (Neo.logError || console.error)('Native window park retry failed', error)
+            })
+        }, delay);
+
+        return true
+    }
+
+    /**
+     * @summary Settles only the physical source half of an already-decided native terminal.
+     *
+     * Workstation's embodied titlebar route is strict: `true` alone admits close or restore.
+     * A refusal retains this candidate as exact retry authority and backs off without replaying
+     * the target model operation. Legacy sources keep their historical fire-and-forget contract.
+     * @param {String} windowId Moving popup identity.
+     * @param {Object} candidate Retained native candidate.
+     * @param {Boolean} committed Whether the target semantic operation committed.
+     * @returns {Promise<Boolean>} Strict physical-settlement outcome.
+     */
+    async settleNativeWindowDisposition(windowId, candidate, committed) {
+        let me = this;
+
+        if (me.nativeWindowDropCandidates.get(windowId) !== candidate) {
+            return false
+        }
+
+        clearTimeout(candidate.timeoutId);
+        candidate.dispositionAttempts = (candidate.dispositionAttempts || 0) + 1;
+        candidate.phase = committed ? 'settling-committed' : 'settling-rejected';
+
+        let result,
+            threw = false;
+
+        try {
+            result = await (committed
+                ? candidate.sourceSortZone?.onRemoteDropOut?.(candidate.draggedItem, candidate)
+                : candidate.sourceSortZone?.resumeWindowDrag?.(
+                    candidate.widgetName,
+                    candidate.proxyRect,
+                    candidate
+                ))
+        } catch (error) {
+            threw = true;
+            (Neo.logError || console.error)(
+                committed ? 'Native window retirement failed' : 'Native window restore failed',
+                error
+            )
+        }
+
+        // A successful physical close can synchronously trigger source disconnect cleanup while
+        // the effect Promise is settling. That cleanup already consumed this generation.
+        if (me.nativeWindowDropCandidates.get(windowId) !== candidate) {
+            return result === true
+        }
+
+        let admitted = !threw && (candidate.embodyNativeHover === true
+            ? result === true
+            : true);
+
+        if (admitted) {
+            candidate.sourceSuspended = false;
+            me.nativeWindowDropCandidates.delete(windowId);
+            me.endNativeGesture(windowId);
+            return true
+        }
+
+        // A committed drop retries its close at a fixed cadence, bounded: the pane is home, the popup
+        // is all that is left, and a release is expected within seconds (see nativeWindowRetireRetryMs).
+        // A rejected drop keeps the backoff for its restore.
+        if (committed && candidate.dispositionAttempts > me.nativeWindowRetireRetryLimit) {
+            me.nativeWindowDropCandidates.delete(windowId);
+            me.endNativeGesture(windowId);
+            return false
+        }
+
+        let delay = committed
+            ? Math.max(1, me.nativeWindowRetireRetryMs)
+            : Math.min(
+                5000,
+                Math.max(1, me.nativeWindowDispositionRetryMs) *
+                    2 ** Math.min(candidate.dispositionAttempts - 1, 4)
+            );
+
+        candidate.timeoutId = setTimeout(() => {
+            me.settleNativeWindowDisposition(windowId, candidate, committed).catch(error => {
+                (Neo.logError || console.error)('Native window disposition retry failed', error)
+            })
+        }, delay);
+
+        return false
+    }
+
+    /**
+     * @returns {Object}
+     */
+    toJSON() {
+        let me = this;
+
+        return {
+            className       : me.className,
+            activeTargetZone: me.activeTargetZone ? {
+                id       : me.activeTargetZone.id,
+                sortGroup: me.activeTargetZone.sortGroup,
+                windowId : me.activeTargetZone.windowId
+            } : null,
+            activeTransitionOwned: me.activeTransitionOwned,
+            nativeGestures       : Array.from(me.nativeClaimArbiters.keys()),
+            pointerGestureToken  : me.pointerClaimArbiter?.token ?? null,
+            // The resolver's OWN record. `pointerGestureToken` above proves only that an arbiter is
+            // live NOW — it says nothing about the collection loop, and nothing about which gesture
+            // produced any given retained entry. Each entry carries its own `gestureToken` for that;
+            // filter by it before reading, because the ring is a session tail and spans gestures.
+            claimTrace       : [...me.claimTrace],
+            abandonedGestures: [...me.abandonedGestures],
+            sortZones        : Array.from(me.sortZones.entries()).map(([group, map]) => ({
+                group,
+                windows: Array.from(map.keys())
+            }))
         }
     }
 
@@ -1607,8 +1581,7 @@ class DragCoordinator extends Manager {
                     candidate.phase === 'settling-target' &&
                     (candidate.sourceSortZone === sortZone || candidate.targetSortZone === sortZone)
                 ) {
-                    const
-                        refreshes = candidate.registrationRefreshes ??= new Map(),
+                    let refreshes = candidate.registrationRefreshes ??= new Map(),
                         refresh   = {};
 
                     refreshes.set(sortZone, refresh);
@@ -1647,7 +1620,7 @@ class DragCoordinator extends Manager {
         // while the reference can still reach it (same reasoning as the activeTargetZone leave).
         for (const [windowId, hover] of me.nativeHoverTargets.entries()) {
             if (hover === sortZone) {
-                const candidate = me.nativeWindowDropCandidates.get(windowId);
+                let candidate = me.nativeWindowDropCandidates.get(windowId);
 
                 if (candidate?.registrationRefreshes?.has(sortZone)) continue;
 
@@ -1676,32 +1649,54 @@ class DragCoordinator extends Manager {
     }
 
     /**
-     * @returns {Object}
+     * @summary Drives continuous hover preview for a native-titlebar drag, per geometry event.
+     *
+     * The hover contract of §2.8.1's remote-preview requirement: the CURRENT candidate target
+     * renders its own affordances through `onRemoteDragMove` on EVERY position update — per
+     * frame, not only after the dwell timer — while the dwell/settle contract keeps gating the
+     * COMMIT. Target switches and hover loss end the previous target's preview exact-once.
+     * Returns the target's resolved preview so the caller can tell WHICH drop this frame landed on.
+     * A sort zone is one object per window, so it cannot answer that — see `onWindowPositionChange`.
+     * @param {String} windowId The MOVING popup's window id.
+     * @param {Object|null} candidate The current drop candidate, or null when nothing claims.
+     * @returns {Object|null} The owner-computed preview, or null when no target claims the drag.
      */
-    toJSON() {
-        let me = this;
+    updateNativeHover(windowId, candidate) {
+        let me       = this,
+            previous = me.nativeHoverTargets.get(windowId),
+            next     = candidate?.targetSortZone || null;
 
-        return {
-            className       : me.className,
-            activeTargetZone: me.activeTargetZone ? {
-                id       : me.activeTargetZone.id,
-                sortGroup: me.activeTargetZone.sortGroup,
-                windowId : me.activeTargetZone.windowId
-            } : null,
-            activeTransitionOwned: me.activeTransitionOwned,
-            nativeGestures       : Array.from(me.nativeClaimArbiters.keys()),
-            pointerGestureToken  : me.pointerClaimArbiter?.token ?? null,
-            // The resolver's OWN record. `pointerGestureToken` above proves only that an arbiter is
-            // live NOW — it says nothing about the collection loop, and nothing about which gesture
-            // produced any given retained entry. Each entry carries its own `gestureToken` for that;
-            // filter by it before reading, because the ring is a session tail and spans gestures.
-            claimTrace       : [...me.claimTrace],
-            abandonedGestures: [...me.abandonedGestures],
-            sortZones        : Array.from(me.sortZones.entries()).map(([group, map]) => ({
-                group,
-                windows: Array.from(map.keys())
-            }))
+        if (previous && previous !== next) {
+            previous.onRemoteDragLeave?.()
         }
+
+        if (next) {
+            me.nativeHoverTargets.set(windowId, next);
+
+            return next.onRemoteDragMove({
+                draggedItem: candidate.draggedItem,
+                // The hold is the gesture: the target receives the dwell clock the commit below is
+                // scheduled from — same start, same duration — so it can paint the hold running out.
+                dwell: {
+                    armedAt   : candidate.firstSeenAt ?? Date.now(),
+                    durationMs: me.nativeWindowDropDwellMs
+                },
+                // Native titlebar geometry does not ride the pointer transition resolver. Keep
+                // its source popup visible during dwell; only commitNativeWindowDrop may stage
+                // an embodiment, after suspendWindowDrag has strictly settled.
+                embodyProxy   : false,
+                localX        : candidate.localX,
+                localY        : candidate.localY,
+                offsetX       : candidate.offsetX,
+                offsetY       : candidate.offsetY,
+                proxyRect     : candidate.proxyRect,
+                sourceSortZone: candidate.sourceSortZone
+            })
+        }
+
+        me.nativeHoverTargets.delete(windowId);
+
+        return null
     }
 }
 

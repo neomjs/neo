@@ -59,9 +59,9 @@ class Translation extends Base {
             return
         }
 
-        const x       = contacts.reduce((total, point) => total + point.x / contacts.length, 0),
-              y       = contacts.reduce((total, point) => total + point.y / contacts.length, 0),
-              members = new Set(contacts.map(point => point.id));
+        let x       = contacts.reduce((total, point) => total + point.x / contacts.length, 0),
+            y       = contacts.reduce((total, point) => total + point.y / contacts.length, 0),
+            members = new Set(contacts.map(point => point.id));
 
         if (!state) {
             state = {
@@ -71,10 +71,10 @@ class Translation extends Base {
             this.#claims.set(claim, state)
         }
 
-        const sameMembers = members.size === state.members.size && contacts.every(point => state.members.has(point.id)),
-              dt          = elapsed - state.elapsed,
-              dx          = sameMembers ? x - state.x : 0,
-              dy          = sameMembers ? y - state.y : 0;
+        let sameMembers = members.size === state.members.size && contacts.every(point => state.members.has(point.id)),
+            dt          = elapsed - state.elapsed,
+            dx          = sameMembers ? x - state.x : 0,
+            dy          = sameMembers ? y - state.y : 0;
 
         Object.assign(state, {
             deltaX   : state.deltaX + dx, deltaY: state.deltaY + dy, elapsed, members,
@@ -103,7 +103,7 @@ class Translation extends Base {
                 state.raf = null;
                 if (this.isDestroyed || this.#claims.get(claim) !== state) return;
 
-                const changed = [...state.pending];
+                let changed = [...state.pending];
                 state.pending.clear();
                 this.publishPan(claim, state, 'move', {changed})
             })
@@ -119,13 +119,13 @@ class Translation extends Base {
      * @returns {Boolean}
      */
     publishPan(claim, state, phase, change) {
-        const {begin, contacts, deltaX, deltaY, elapsed, sentX, sentY, velocityX, velocityY, x, y} = state,
-              sent                                                                                 = this.publish(claim, `pan:${phase}`, {
-                  contacts, deltaX, deltaY, elapsed: elapsed - begin, stepX: deltaX - sentX, stepY: deltaY - sentY,
-                  velocityX: Number.isFinite(velocityX) ? velocityX : 0,
-                  velocityY: Number.isFinite(velocityY) ? velocityY : 0,
-                  x, y, ...change
-              });
+        let {begin, contacts, deltaX, deltaY, elapsed, sentX, sentY, velocityX, velocityY, x, y} = state,
+            sent                                                                                 = this.publish(claim, `pan:${phase}`, {
+                contacts, deltaX, deltaY, elapsed: elapsed - begin, stepX: deltaX - sentX, stepY: deltaY - sentY,
+                velocityX: Number.isFinite(velocityX) ? velocityX : 0,
+                velocityY: Number.isFinite(velocityY) ? velocityY : 0,
+                x, y, ...change
+            });
 
         if (sent) {
             state.sentX = deltaX;
@@ -146,31 +146,31 @@ class Translation extends Base {
      * @protected
      */
     getSwipeVelocity(samples, fitQuadratic=true) {
-        const newest   = samples.at(-1),
-              duration = newest.elapsed - samples[0].elapsed,
-              times    = samples.map(sample => (sample.elapsed - newest.elapsed) / duration),
-              count    = samples.length,
-              mean     = times.reduce((sum, time) => sum + time, 0) / count,
-              meanSq   = times.reduce((sum, time) => sum + time * time, 0) / count;
+        let newest   = samples.at(-1),
+            duration = newest.elapsed - samples[0].elapsed,
+            times    = samples.map(sample => (sample.elapsed - newest.elapsed) / duration),
+            count    = samples.length,
+            mean     = times.reduce((sum, time) => sum + time, 0) / count,
+            meanSq   = times.reduce((sum, time) => sum + time * time, 0) / count;
 
-        const linear  = times.map(time => time - mean),
-              squared = times.map(time => time * time - meanSq),
-              energy  = linear.reduce((sum, time) => sum + time * time, 0);
+        let linear  = times.map(time => time - mean),
+            squared = times.map(time => time * time - meanSq),
+            energy  = linear.reduce((sum, time) => sum + time * time, 0);
 
         if (!(energy > 0)) return null;
 
         // Remove the linear component from the quadratic basis, then recover the slope at t=0.
-        const projection      = squared.reduce((sum, time, index) => sum + time * linear[index], 0) / energy,
-              curvature       = squared.map((time, index) => time - projection * linear[index]),
-              curvatureEnergy = curvature.reduce((sum, time) => sum + time * time, 0),
-              useQuadratic    = fitQuadratic && count > 2 && curvatureEnergy > Number.EPSILON;
+        let projection      = squared.reduce((sum, time, index) => sum + time * linear[index], 0) / energy,
+            curvature       = squared.map((time, index) => time - projection * linear[index]),
+            curvatureEnergy = curvature.reduce((sum, time) => sum + time * time, 0),
+            useQuadratic    = fitQuadratic && count > 2 && curvatureEnergy > Number.EPSILON;
 
         let velocityX = 0,
             velocityY = 0;
 
         samples.forEach((sample, index) => {
-            const correction = useQuadratic ? projection * curvature[index] / curvatureEnergy : 0,
-                  weight     = (linear[index] / energy - correction) / duration;
+            let correction = useQuadratic ? projection * curvature[index] / curvatureEnergy : 0,
+                weight     = (linear[index] / energy - correction) / duration;
 
             velocityX += weight * (sample.x - newest.x);
             velocityY += weight * (sample.y - newest.y)
@@ -186,8 +186,8 @@ class Translation extends Base {
      * @param {Object} frame
      */
     trackSwipe({claim, kind, contacts, elapsed, lifted=[]}) {
-        const {swipeDirectionRatio, swipeDistance, swipeReleaseWindow, swipeRestMs, swipeSampleGapMs, swipeSampleLimit,
-               swipeVelocity} = this.settings;
+        let {swipeDirectionRatio, swipeDistance, swipeReleaseWindow, swipeRestMs, swipeSampleGapMs, swipeSampleLimit,
+             swipeVelocity} = this.settings;
 
         let state = this.#claims.get(claim);
 
@@ -205,10 +205,10 @@ class Translation extends Base {
             state.single &&= contacts.length === 1;
             if (!state.single) return;
 
-            const newest  = state.samples.at(-1),
-                  samples = newest && elapsed - newest.elapsed > swipeSampleGapMs
-                      ? []
-                      : state.samples.filter(sample => elapsed > sample.elapsed && elapsed - sample.elapsed <= swipeReleaseWindow);
+            let newest  = state.samples.at(-1),
+                samples = newest && elapsed - newest.elapsed > swipeSampleGapMs
+                    ? []
+                    : state.samples.filter(sample => elapsed > sample.elapsed && elapsed - sample.elapsed <= swipeReleaseWindow);
 
             samples.push({...contacts[0], elapsed});
             state.samples = samples.slice(Math.max(0, samples.length - swipeSampleLimit));
@@ -217,30 +217,30 @@ class Translation extends Base {
 
         this.#claims.delete(claim);
 
-        const point = lifted[0];
+        let point = lifted[0];
 
         if (!state?.single || kind !== 'end' || point?.id !== state.origin.id) return;
 
-        const {samples} = state;
+        let {samples} = state;
 
         if (samples.length < 2 || elapsed - samples.at(-1).elapsed > swipeRestMs) return;
 
-        const dx         = point.x - state.origin.x,
-              dy         = point.y - state.origin.y,
-              horizontal = Math.abs(dx) >= Math.abs(dy),
-              main       = horizontal ? dx : dy,
-              cross      = horizontal ? dy : dx,
-              sign       = Math.sign(main);
+        let dx         = point.x - state.origin.x,
+            dy         = point.y - state.origin.y,
+            horizontal = Math.abs(dx) >= Math.abs(dy),
+            main       = horizontal ? dx : dy,
+            cross      = horizontal ? dy : dx,
+            sign       = Math.sign(main);
 
         if (Math.abs(main) < swipeDistance || Math.abs(main) < swipeDirectionRatio * Math.abs(cross)) return;
 
-        const axis     = horizontal ? 'x' : 'y';
-        let   advanced = sign * samples[0][axis],
-              lastMotion = samples[0].elapsed;
+        let axis       = horizontal ? 'x' : 'y',
+            advanced   = sign * samples[0][axis],
+            lastMotion = samples[0].elapsed;
 
         for (const sample of [...samples.slice(1), {...point, elapsed}]) {
-            const position = sign * sample[axis],
-                  gap      = sample.elapsed - lastMotion;
+            let position = sign * sample[axis],
+                gap      = sample.elapsed - lastMotion;
 
             if (gap > 0 && position - advanced >= swipeVelocity * gap) {
                 advanced   = position;
@@ -250,23 +250,23 @@ class Translation extends Base {
 
         if (elapsed - lastMotion > swipeRestMs) return;
 
-        const velocityAxis = horizontal ? 'velocityX' : 'velocityY';
-        let   velocity     = this.getSwipeVelocity(samples);
+        let velocityAxis = horizontal ? 'velocityX' : 'velocityY',
+            velocity     = this.getSwipeVelocity(samples);
 
         if (!velocity) return;
 
-        const projectedSpeed = sign * velocity[velocityAxis];
+        let projectedSpeed = sign * velocity[velocityAxis];
 
         // A nearly flat forward endpoint can understate movement across the window.
         if (projectedSpeed > 0 && projectedSpeed < swipeVelocity) {
             velocity = this.getSwipeVelocity(samples, false)
         }
 
-        const {velocityX, velocityY} = velocity;
+        let {velocityX, velocityY} = velocity;
 
         if (!Number.isFinite(velocityX) || !Number.isFinite(velocityY) || sign * velocity[velocityAxis] < swipeVelocity) return;
 
-        const direction = horizontal ? (main > 0 ? 'right' : 'left') : (main > 0 ? 'down' : 'up');
+        let direction = horizontal ? (main > 0 ? 'right' : 'left') : (main > 0 ? 'down' : 'up');
 
         this.publish(claim, 'swipe', {changed: [0], contacts: [], direction, elapsed: elapsed - state.begin,
             velocityX, velocityY, x: point.x, y: point.y})

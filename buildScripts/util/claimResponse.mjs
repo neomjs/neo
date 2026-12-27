@@ -1,25 +1,25 @@
 /**
  * @module buildScripts/util/claimResponse
- * @summary Decides replies to outside reporters and assignments for curated claims.
+ * @summary Decides replies, assignments, and fair 24-hour claim custody on curated and uncurated issues.
  *
  * @description The claim responder workflow uses these rules on issue, comment, and pull-request events.
  *
- * - **uncurated report:** an outside author can offer to fix their open, unassigned report in its body or a
- *   follow-up comment. `decideIssueClaim` returns one acknowledgment asking them to wait for maintainer triage
- *   and assignment. `decideClaim` uses the same decision for comments.
- * - **first in line:** nothing live holds the curated issue and the claimant has an available curated claim in the
- *   repository, so the workflow assigns them (clearing any lapsed >3-day silent outside assignee) and they can start
- *   now (`decideClaim` → `assign: true`).
- * - **at capacity:** a claimant who has filled their slots can ask again after one opens.
- * - **taken:** a live assignee, an open pull request that resolves the issue, or an earlier unwithdrawn, un-unassigned
- *   claimant holds it. The reply names the holder and points at claimable issues with the same label.
+ * - **uncurated report / `/claim`:** an outside reporter offering to fix their open, unassigned report gets one triage
+ *   acknowledgment (`decideIssueClaim`). Another outside contributor writing `/claim` on an open, unassigned uncurated
+ *   issue gets one reply noting that a maintainer decides scope and naming claimable curated tickets, with zero
+ *   assignment (`decideUncuratedClaim`).
+ * - **first valid eligible claim:** priority follows the first valid eligible claim comment's effective timestamp and
+ *   immutable ID within the current issue reopen epoch (using edit history when a non-claim comment is edited into a
+ *   claim); assignment records custody without adding extra clock time.
+ * - **24-hour delivery & review-response clock:** post-activation claims grant 24 hours to open a substantive,
+ *   ready-for-review, same-scope pull request linked by the deadline. A timely pull request retains priority through
+ *   CI, review, and merge waits. `CHANGES_REQUESTED` opens a 24-hour response window renewed only by substantive
+ *   file-changing commits; plain comments and no-op pushes never renew. Finite explicit maintainer extensions are
+ *   honored, and pre-activation 3-day promises remain grandfathered.
+ * - **taken / overlap:** active holders block new claims and discourage speculative pull requests without automatic
+ *   closure or automatic merge.
  *
- * Pull-request lifecycle decisions apply to curated targets. They request assignment under standing and three-day
- * ownership rules, reconcile removed targets, and produce overlap, residual-scope or deduplicated release notices.
- * Scheduled sweeps (`decideScheduledExpiry`) reuse the same three-day boundary and PR-hold rules with an explicit run
- * timestamp to release inactive outside assignments without waiting for another claimant.
- * `decideReply` preserves the `String|null` return contract for callers that have not adopted `decideClaim`.
- * These rules use only data supplied by the workflow and can be tested without GitHub.
+ * These rules import nothing and run purely on workflow-supplied data so they stay hermetic and unit-testable.
  */
 
 /**
@@ -49,12 +49,38 @@ export const TEAM_PERMISSIONS = Object.freeze(['admin', 'maintain', 'write']);
 const OUTSIDE_PERMISSIONS = Object.freeze(['triage', 'read', 'none']);
 
 /**
- * How long a claim holds an issue for later claimants after its claimant's latest comment, mirroring CONTRIBUTING's
- * three days for a silent claimant. Every claim that delivered did so within eight hours, and one silent for a day has
- * never delivered; a silent claim that kept the issue for a week simply parked the work.
+ * Canonical post-activation claim window in hours (24 hours from effective claim comment timestamp).
+ * @member {Number} CLAIM_WINDOW_HOURS
+ */
+export const CLAIM_WINDOW_HOURS = 24;
+
+/**
+ * Canonical post-activation claim window in whole days (1 day = 24 hours).
  * @member {Number} CLAIM_WINDOW_DAYS
  */
-export const CLAIM_WINDOW_DAYS = 3;
+export const CLAIM_WINDOW_DAYS = 1;
+
+/**
+ * Legacy pre-activation claim window in days, preserved for grandfathered claims accepted before {@link CLAIM_24H_SINCE}
+ * or explicitly promised 3 days by an earlier bot reply.
+ * @member {Number} LEGACY_CLAIM_WINDOW_DAYS
+ */
+export const LEGACY_CLAIM_WINDOW_DAYS = 3;
+
+/**
+ * Author response window in hours opened by a formal `CHANGES_REQUESTED` review and renewed on substantive
+ * file-changing commits.
+ * @member {Number} REVIEW_RESPONSE_WINDOW_HOURS
+ */
+export const REVIEW_RESPONSE_WINDOW_HOURS = 24;
+
+/**
+ * Engine-owned post-v14.3.0 ISO-8601 UTC activation timestamp for the fair 24-hour claim policy.
+ * Claims whose effective timestamp predates this boundary — or that received a prior workflow-bot 3-day acceptance
+ * promise — retain their grandfathered 3-day terms.
+ * @member {String} CLAIM_24H_SINCE
+ */
+export const CLAIM_24H_SINCE = '2026-12-26T10:00:00Z';
 
 /**
  * ISO timestamp from which unmerged pull-request closes emit release notices on open curated issues, or `null` while
@@ -66,16 +92,24 @@ export const CLAIM_WINDOW_DAYS = 3;
 export const CLAIM_RELEASE_SINCE = null;
 
 const
-    DAY_MS                   = 24 * 60 * 60 * 1000,
-    MARKER_PREFIX            = '<!-- claim-responder:',
-    NEO_CLAIM_RECORD         = /<!-- neo-claim:v(\d+) (\{[^\n]*?\}) -->/g,
-    REFUSED_COMMENT          = /<!-- claim-refused:(\d+) -->/,
-    REPO_PATTERN             = /^[^/\s]+\/[^/\s]+$/,
-    CAPACITY_REFUSAL_START   = Object.freeze(["you're already assigned to ", 'you already hold ']),
-    CLAIM_TARGET             = String.raw`(this|it|#\d+|the\s[^\n]{1,80}?\brow\b)`,
-    APOSTROPHE_LOOKALIKES    = /[\u{2018}\u{2019}\u{2BC}\u{B4}]/gu,
-    SLASH_WITHDRAWAL_PATTERN = /^\s*\/(unassign|unclaim)(?:[ \t]+me)?[ \t.!]*$/im,
-    INLINE_QUOTE_PATTERN     = /`[^`\n]*`|"[^"\n]*"|(?:^|(?<=[\s([:;,-]))'[^'\n]+'(?=$|[\s.,!?;:)\]-])/g,
+    HOUR_MS                     = 60 * 60 * 1000,
+    DAY_MS                      = 24 * HOUR_MS,
+    CLAIM_WINDOW_MS             = CLAIM_WINDOW_HOURS * HOUR_MS,
+    LEGACY_WINDOW_MS            = LEGACY_CLAIM_WINDOW_DAYS * DAY_MS,
+    REVIEW_WINDOW_MS            = REVIEW_RESPONSE_WINDOW_HOURS * HOUR_MS,
+    ISO_TIMESTAMP               = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/,
+    LEGACY_PROMISE_TEXT         = 'reserves this issue for 3 days',
+    MARKER_PREFIX               = '<!-- claim-responder:',
+    NEO_CLAIM_RECORD            = /<!-- neo-claim:v(\d+) (\{[^\n]*?\}) -->/g,
+    REFUSED_COMMENT             = /<!-- claim-refused:(\d+) -->/,
+    REPO_PATTERN                = /^[^/\s]+\/[^/\s]+$/,
+    SLASH_CLAIM_PATTERN         = /^\s*\/(assign|claim|take)\b/im,
+    EXTENSION_DIRECTIVE_PATTERN = /^\s*\/extend-claim\s+@?([a-z\d](?:[a-z\d-]*[a-z\d])?)\s+until\s+(\S+)/im,
+    CAPACITY_REFUSAL_START      = Object.freeze(["you're already assigned to ", 'you already hold ']),
+    CLAIM_TARGET                = String.raw`(this|it|#\d+|the\s[^\n]{1,80}?\brow\b)`,
+    APOSTROPHE_LOOKALIKES       = /[\u{2018}\u{2019}\u{2BC}\u{B4}]/gu,
+    SLASH_WITHDRAWAL_PATTERN    = /^\s*\/(unassign|unclaim)(?:[ \t]+me)?[ \t.!]*$/im,
+    INLINE_QUOTE_PATTERN        = /`[^`\n]*`|"[^"\n]*"|(?:^|(?<=[\s([:;,-]))'[^'\n]+'(?=$|[\s.,!?;:)\]-])/g,
     SENTENCE_MATCH_PATTERN            = /[^.!?\n;]+[.!?\n;]?/g,
     CONDITIONAL_SENTENCE              = /\b(?:if(?!\s+(?:useful|helpful|needed)\b)|unless|whether|when|whenever|provided\s+that|in\s+case|suppos(?:e|ing)|assum(?:e|ing))\b/i,
     STRONG_CLAUSE_SPLIT_PATTERN       = /\b(?:so|therefore|thus)\s+/i,
@@ -139,6 +173,15 @@ export function isClaim(body) {
     const text = claimText(body);
 
     return CLAIM_PATTERNS.some(pattern => pattern.test(text))
+}
+
+/**
+ * @summary Whether a comment carries an explicit slash claim command (`/claim`, `/assign`, or `/take`) outside quotes and code blocks.
+ * @param {String} body
+ * @returns {Boolean}
+ */
+export function isExplicitSlashClaim(body) {
+    return SLASH_CLAIM_PATTERN.test(claimText(body))
 }
 
 /**
@@ -376,6 +419,389 @@ function isWithdrawalReply(reply, login) {
     return isWorkflowBotComment(reply) && Boolean(reply.body?.includes(withdrawalMarker(login)))
 }
 
+/** @summary Parses a strict ISO-8601 timestamp with timezone (`Z` or `±HH:MM`) or finite epoch ms, rejecting rollovers. */
+function parseStrictIsoMs(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+    if (typeof value !== 'string') return NaN;
+    const match = ISO_TIMESTAMP.exec(value);
+    if (!match) return NaN;
+    const [, y, m, d, h, min, s, frac, tz, sign, oh, om] = match,
+          [year, month, day, hour, minute, second]       = [y, m, d, h, min, s].map(Number),
+          ms                                             = frac ? Number(frac.padEnd(3, '0')) : 0;
+    if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return NaN;
+    let offsetMs = 0;
+    if (tz !== 'Z') {
+        const [offH, offM] = [Number(oh), Number(om)];
+        if (offH > 23 || offM > 59) return NaN;
+        offsetMs = (sign === '+' ? -1 : 1) * (offH * 60 + offM) * 60000
+    }
+    const utc = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms));
+    return (utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day)
+        ? utc.getTime() + offsetMs
+        : NaN
+}
+
+/** @summary Resolves the policy activation boundary in epoch ms (`Infinity` when explicitly disabled with `null`). */
+function resolvePolicySinceMs(policySince = CLAIM_24H_SINCE) {
+    if (policySince === null) return Infinity;
+    const ms = parseStrictIsoMs(policySince);
+    if (!Number.isFinite(ms)) throw new TypeError(`Invalid claim policy activation timestamp: ${policySince}`);
+    return ms
+}
+
+/** @summary Returns the latest `reopened` event timestamp at or before `atMs`, or `-Infinity` if never reopened. */
+export function latestReopenEpochMs(events = [], atMs = Infinity) {
+    let latest = -Infinity;
+    for (const ev of events || []) {
+        if (ev?.event !== 'reopened') continue;
+        const ms = Date.parse(ev.created_at);
+        if (Number.isFinite(ms) && ms <= atMs && ms > latest) latest = ms
+    }
+    return latest
+}
+
+/** @summary Walks chronological revision edits backward from latest to find when `predicate` entered its current run. */
+function earliestContiguousRevisionMs(edits, body, createdMs, updatedMs, predicate) {
+    if (edits.length < 1) return {editId: null, ms: createdMs};
+    const revisions = edits.map(entry => ({
+        editId: isPositiveInt(entry?.id) ? entry.id : null,
+        ms    : Date.parse(entry?.editedAt),
+        text  : entry?.diff ?? ''
+    }));
+    if (revisions.some(rev => !Number.isFinite(rev.ms))) return null;
+    revisions.sort((a, b) => a.ms - b.ms || (a.editId || 0) - (b.editId || 0));
+    const tailMs = Number.isFinite(updatedMs) ? Math.max(createdMs, updatedMs) : createdMs;
+    if (revisions.at(-1).text !== body || revisions.at(-1).ms < tailMs) {
+        revisions.push({editId: null, ms: Math.max(tailMs, revisions.at(-1).ms), text: body})
+    }
+    let idx = revisions.length - 1;
+    while (idx > 0 && predicate(revisions[idx - 1].text)) idx--;
+    return {editId: revisions[idx].editId, ms: revisions[idx].ms}
+}
+
+/**
+ * @summary Computes the effective timestamp at which a comment became a valid claim (anti-gaming edit history).
+ * @param {Object} comment REST/GraphQL comment (`created_at`, optional `updated_at`, `userContentEdits`, `editsIncomplete`)
+ * @returns {{at: String|null, editId: Number|null, ms: Number, status: String}}
+ */
+export function effectiveClaimTimestamp(comment) {
+    const createdMs = Date.parse(comment?.created_at);
+    if (!Number.isFinite(createdMs) || comment?.editsIncomplete === true) return {at: null, editId: null, ms: NaN, status: 'unknown'};
+    if (!isClaim(comment?.body)) return {at: null, editId: null, ms: NaN, status: 'not-claim'};
+
+    const updatedMs = Date.parse(comment?.updated_at);
+    if (Array.isArray(comment?.userContentEdits)) {
+        const found = earliestContiguousRevisionMs(comment.userContentEdits, comment.body, createdMs, updatedMs, isClaim);
+        return found
+            ? {at: new Date(found.ms).toISOString(), editId: found.editId, ms: found.ms, status: 'exact'}
+            : {at: null, editId: null, ms: NaN, status: 'unknown'}
+    }
+    if (Number.isFinite(updatedMs) && updatedMs > createdMs) {
+        return {at: new Date(updatedMs).toISOString(), editId: null, ms: updatedMs, status: 'conservative'}
+    }
+    return {at: new Date(createdMs).toISOString(), editId: null, ms: createdMs, status: 'exact'}
+}
+
+/** @summary Deterministic event tie-break ordering comparing effective timestamp first, then immutable event ID. */
+function compareEffective(a, b) {
+    const aMs = a.effectiveMs ?? Date.parse(a.created_at), bMs = b.effectiveMs ?? Date.parse(b.created_at);
+    return aMs !== bMs ? aMs - bMs : (a.effectiveId ?? a.id ?? 0) - (b.effectiveId ?? b.id ?? 0)
+}
+
+/** @summary Parses the latest valid finite explicit maintainer claim extension in the active claim cycle. */
+export function parseFiniteExtension(comments = [], {afterMs = -Infinity, atMs = Infinity, issueNumber = null, login}) {
+    const targetLower = lower(login);
+    if (!targetLower) return null;
+    let best = null;
+
+    for (const item of sortByCreation(comments)) {
+        const ms = Date.parse(item?.created_at);
+        if (!Number.isFinite(ms) || ms < afterMs || ms > atMs) continue;
+
+        if (isWorkflowBotComment(item)) {
+            for (const rec of claimRecords([item])) {
+                if (rec.kind !== 'extension' || lower(rec.login) !== targetLower || (isPositiveInt(issueNumber) && rec.issue !== issueNumber)) continue;
+                const untilMs = parseStrictIsoMs(rec.until);
+                if (Number.isFinite(untilMs) && untilMs > afterMs) best = {by: item.user.login, commentId: item.id, until: new Date(untilMs).toISOString(), untilMs}
+            }
+            continue
+        }
+
+        if (item?.user?.type === 'Bot' || !TEAM_ASSOCIATIONS.includes(item?.author_association)) continue;
+        const match = EXTENSION_DIRECTIVE_PATTERN.exec(claimText(item.body));
+        if (!match || lower(match[1]) !== targetLower) continue;
+        const untilMs = parseStrictIsoMs(match[2].replace(/[.,;!?]+$/, ''));
+        if (Number.isFinite(untilMs) && untilMs > afterMs) {
+            best = {by: item.user?.login || 'maintainer', commentId: item.id, until: new Date(untilMs).toISOString(), untilMs}
+        }
+    }
+    return best
+}
+
+/** @summary True when `pr` is a minimal `{number, author, repository}` stub carrying no rich qualification fields. */
+function isMinimalPrStub(pr) {
+    return pr.createdAt === undefined && pr.isDraft === undefined && pr.mergeable === undefined &&
+        pr.mergeStateStatus === undefined && pr.statusCheckRollup === undefined &&
+        pr.changedFiles === undefined && pr.additions === undefined && pr.deletions === undefined &&
+        !Array.isArray(pr.reviews) && !Array.isArray(pr.commits) &&
+        !Array.isArray(pr.timelineItems) && !Array.isArray(pr.userContentEdits)
+}
+
+/**
+ * @summary Whether a linked pull request is blocked by a merge conflict with its base branch (`mergeable: CONFLICTING`
+ * or `mergeStateStatus: DIRTY`) or failing commit/check status (`statusCheckRollup.state: FAILURE` or `ERROR`).
+ * Pending checks and branch-protection review waits (`mergeStateStatus: BLOCKED` without failing checks) are not
+ * treated as blocked.
+ * @param {Object} pr Linked pull request mapped from GraphQL
+ * @returns {Boolean}
+ */
+export function isPullRequestBlocked(pr) {
+    const mergeable        = String(pr?.mergeable || '').toUpperCase(),
+          mergeStateStatus = String(pr?.mergeStateStatus || '').toUpperCase(),
+          checkState       = String(pr?.statusCheckRollup?.state || '').toUpperCase();
+
+    return mergeable === 'CONFLICTING' ||
+        mergeStateStatus === 'DIRTY' ||
+        checkState === 'FAILURE' ||
+        checkState === 'ERROR'
+}
+
+/** @summary Resolves the earliest contiguous timestamp at which `pr` linked `issueNumber`, via body edits or sidebar events. */
+function effectivePrLinkMs(pr, {atMs, createdAtMs, issueNumber, repository, timeline}) {
+    let   bodyLinkedMs = NaN;
+    const linksIssue   = text => closeTargets(text, repository).includes(issueNumber);
+    if (typeof pr.body === 'string' && isPositiveInt(issueNumber) && linksIssue(pr.body)) {
+        if (Array.isArray(pr.userContentEdits) && pr.userContentEdits.length > 0) {
+            const found = earliestContiguousRevisionMs(pr.userContentEdits, pr.body, createdAtMs, Date.parse(pr.updatedAt), linksIssue);
+            if (!found) return NaN;
+            bodyLinkedMs = found.ms
+        } else {
+            bodyLinkedMs = createdAtMs
+        }
+    }
+
+    let sidebarLinkedMs = NaN;
+    for (const ev of timeline) {
+        const type = ev.__typename, target = ev.subject?.number, ms = Date.parse(ev.created_at);
+        if (type !== 'ConnectedEvent' && type !== 'DisconnectedEvent') continue;
+        if ((isPositiveInt(issueNumber) && isPositiveInt(target) && target !== issueNumber) || !Number.isFinite(ms) || ms > atMs) continue;
+        sidebarLinkedMs = type === 'ConnectedEvent' ? ms : NaN
+    }
+
+    const candidates = [bodyLinkedMs, sidebarLinkedMs].filter(Number.isFinite);
+    if (candidates.length > 0) return Math.min(...candidates);
+    return (typeof pr.body === 'string' && isPositiveInt(issueNumber)) ? null : createdAtMs
+}
+
+/** @summary True when a commit entry changes at least one file (rejects empty/no-op commits and non-author merge syncs). */
+function isSubstantiveAuthorCommit(entry, prAuthorLower) {
+    const c = entry?.commit ?? entry;
+    if (!c) return false;
+    const authorLogin = lower(c.author?.user?.login);
+    if (authorLogin && prAuthorLower && authorLogin !== prAuthorLower && (c.parents?.totalCount ?? 1) >= 2) return false;
+    const files = c.changedFilesIfAvailable, adds = c.additions, dels = c.deletions;
+    if (files === 0 || (adds === 0 && dels === 0)) return false;
+    return (Number.isFinite(files) && files > 0) || (Number.isFinite(adds) && adds > 0) || (Number.isFinite(dels) && dels > 0)
+}
+
+/**
+ * @summary Evaluates whether an open upstream PR qualifies as a timely, substantive, ready-for-review, linked
+ * delivery and tracks its post-`CHANGES_REQUESTED` 24-hour author response clock (team reviews only).
+ * @param {Object} pr Open pull request descriptor mapped by `claim-responder.yml`
+ * @param {Object} options
+ * @param {Number} options.atMs Evaluation timestamp in epoch ms
+ * @param {String} [options.claimantLogin] PR/claimant login
+ * @param {Number} [options.deadlineMs=Infinity] Initial delivery deadline in epoch ms
+ * @param {Number|null} [options.extensionUntilMs=null] Explicit finite extension deadline in epoch ms
+ * @param {Number} [options.issueNumber] Target issue number
+ * @param {Boolean} [options.rejectBlocked=false] Reject PRs with base conflicts or failing checks (competing-PR fallback)
+ * @param {String} options.repository `owner/name`
+ * @returns {Object}
+ */
+export function evaluatePullRequestQualification(pr, {atMs, claimantLogin, deadlineMs = Infinity, extensionUntilMs = null, issueNumber, rejectBlocked = false, repository}) {
+    if (!pr || lower(pr.repository) !== lower(repository) || (pr.state && pr.state !== 'OPEN')) return {qualified: false, reason: 'not-open-upstream'};
+    if (pr.historyIncomplete === true) return {qualified: false, reason: 'incomplete-pr-history', unknown: true};
+    if (rejectBlocked && isPullRequestBlocked(pr)) return {qualified: false, reason: 'blocked-pr'};
+    if (isMinimalPrStub(pr)) return {qualified: true, reason: 'minimal-open-pr', status: 'protected-pr'};
+
+    if ((Number.isFinite(pr.changedFiles) && pr.changedFiles < 1) ||
+        (Number.isFinite(pr.additions) && Number.isFinite(pr.deletions) && (pr.additions + pr.deletions) < 1)) {
+        return {qualified: false, reason: 'not-substantive'}
+    }
+
+    const createdAtMs = pr.createdAt === undefined ? NaN : Date.parse(pr.createdAt);
+    if (pr.createdAt !== undefined && !Number.isFinite(createdAtMs)) return {qualified: false, reason: 'incomplete-pr-history', unknown: true};
+
+    const timeline = sortByCreation((pr.timelineItems || []).map(ev => ({...ev, created_at: ev.createdAt})))
+        .filter(ev => Date.parse(ev.created_at) <= atMs);
+    const isDraftEv = ev => ev.__typename === 'ConvertToDraftEvent',
+          isReadyEv = ev => ev.__typename === 'ReadyForReviewEvent',
+          draftTr   = timeline.filter(ev => isDraftEv(ev) || isReadyEv(ev)),
+          isDraft   = draftTr.length > 0 ? isDraftEv(draftTr.at(-1)) : Boolean(pr.isDraft),
+          readyEvs  = draftTr.filter(isReadyEv),
+          readyAtMs = readyEvs.length > 0 ? Date.parse(readyEvs.at(-1).created_at) : createdAtMs,
+          linkedMs  = effectivePrLinkMs(pr, {atMs, createdAtMs, issueNumber, repository, timeline});
+
+    if (linkedMs === null) return {qualified: false, reason: 'unlinked-pr'};
+    if (Number.isNaN(linkedMs) && pr.userContentEdits?.length > 0) return {qualified: false, reason: 'incomplete-pr-history', unknown: true};
+
+    const effectiveDeadlineMs = Math.max(deadlineMs, extensionUntilMs ?? -Infinity),
+          firstReadyMs        = readyEvs.length > 0 ? Date.parse(readyEvs[0].created_at) : (!Boolean(pr.isDraft) || draftTr.some(isDraftEv) ? createdAtMs : NaN),
+          qTimes              = [createdAtMs, isDraft ? firstReadyMs : readyAtMs, linkedMs].filter(Number.isFinite),
+          qualifiedAtMs       = qTimes.length > 0 ? Math.max(...qTimes) : NaN;
+
+    if (Number.isFinite(effectiveDeadlineMs) && Number.isFinite(qualifiedAtMs) && qualifiedAtMs > effectiveDeadlineMs) {
+        return {qualified: false, qualifiedAt: new Date(qualifiedAtMs).toISOString(), reason: 'late-pr'}
+    }
+    if (isDraft && (!Number.isFinite(firstReadyMs) || firstReadyMs > effectiveDeadlineMs)) return {qualified: false, reason: 'draft-pr'};
+
+    const prAuthorLower = lower(pr.author ?? claimantLogin), latestByRev = new Map();
+    const sortedReviews = [...(pr.reviews || [])].map(r => ({
+        association: String(r.authorAssociation || '').toUpperCase(),
+        author     : lower(r.author?.login),
+        id         : r.databaseId ?? 0,
+        ms         : Date.parse(r.submittedAt),
+        state      : String(r.state || '').toUpperCase()
+    })).filter(r => Number.isFinite(r.ms) && r.ms <= atMs && r.author !== prAuthorLower && TEAM_ASSOCIATIONS.includes(r.association))
+        .sort((a, b) => a.ms - b.ms || a.id - b.id);
+
+    for (const r of sortedReviews) {
+        if (['CHANGES_REQUESTED', 'APPROVED', 'DISMISSED'].includes(r.state)) latestByRev.set(r.author || `anon-${r.id}`, r)
+    }
+
+    const activeRcs = [...latestByRev.values()].filter(r => r.state === 'CHANGES_REQUESTED');
+    if (activeRcs.length < 1) {
+        return isDraft ? {qualified: false, reason: 'draft-pr'}
+            : {qualified: true, qualifiedAt: Number.isFinite(qualifiedAtMs) ? new Date(qualifiedAtMs).toISOString() : null, reason: 'awaiting-project-wait', status: 'protected-pr'}
+    }
+
+    const rcMs             = Math.max(...activeRcs.map(r => r.ms));
+    let   reviewDeadlineMs = Math.max(rcMs + REVIEW_WINDOW_MS, extensionUntilMs ?? -Infinity), lastPushMs = null;
+    const substantiveMs    = (pr.commits || []).filter(entry => isSubstantiveAuthorCommit(entry, prAuthorLower))
+        .map(entry => { const c = entry?.commit ?? entry; return Date.parse(c.pushedDate ?? c.committedDate) })
+        .filter(ms => Number.isFinite(ms) && ms > rcMs && ms <= atMs).sort((a, b) => a - b);
+
+    for (const commitMs of substantiveMs) {
+        if (commitMs > reviewDeadlineMs) break;
+        lastPushMs = commitMs;
+        reviewDeadlineMs = Math.max(reviewDeadlineMs, commitMs + REVIEW_WINDOW_MS, extensionUntilMs ?? -Infinity)
+    }
+
+    if (lastPushMs !== null) {
+        if (!isDraft) {
+            return {qualified: true, reason: 'review-response-submitted', renewedAt: new Date(lastPushMs).toISOString(), status: 'protected-pr'}
+        }
+        return atMs <= reviewDeadlineMs
+            ? {deadlineMs: reviewDeadlineMs, qualified: true, reason: 'review-response-renewed', renewedAt: new Date(lastPushMs).toISOString(), status: 'review-response-active'}
+            : {deadlineMs: reviewDeadlineMs, qualified: false, reason: 'review-response-expired', status: 'review-response-expired'}
+    }
+
+    return atMs <= reviewDeadlineMs
+        ? {deadlineMs: reviewDeadlineMs, qualified: true, reason: 'review-response-open', reviewRequestedAt: new Date(rcMs).toISOString(), status: 'review-response-active'}
+        : {deadlineMs: reviewDeadlineMs, qualified: false, reason: 'review-response-expired', status: 'review-response-expired'}
+}
+
+/**
+ * @summary Single canonical claim state machine evaluating a contributor's claim lifecycle at `at` within the current
+ * reopen epoch, enforcing 24h effective claim-comment timing, edit-history anti-gaming, PR protection, post-review
+ * response clocks, finite maintainer extensions, and pre-activation 3-day grandfathering.
+ * @param {Object} options
+ * @param {String|Number} options.at Evaluation timestamp (ISO string or epoch ms)
+ * @param {String} options.claimant Contributor login
+ * @param {Object[]} [options.comments=[]] Issue comments
+ * @param {Object[]} [options.events=[]] Issue events
+ * @param {Object} [options.issue] Target issue
+ * @param {Object[]} [options.openPullRequests=[]] Open pull requests targeting the issue
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour policy activation timestamp
+ * @param {String} [options.repository=''] `owner/name`
+ * @returns {Object}
+ */
+export function evaluateClaimState({at, claimant, comments = [], events = [], issue, openPullRequests = [], policySince = CLAIM_24H_SINCE, repository = ''}) {
+    const atMs = typeof at === 'number' ? at : Date.parse(at), policySinceMs = resolvePolicySinceMs(policySince), loginLower = lower(claimant);
+    if (!Number.isFinite(atMs)) throw new Error(`Invalid claim evaluation timestamp: ${at}`);
+    if (!loginLower) return {policy: '24h', status: 'none'};
+
+    const epochMs        = latestReopenEpochMs(events, atMs),
+          sortedComments = sortByCreation(comments).filter(c => Date.parse(c?.created_at) <= atMs),
+          sortedEvents   = sortByCreation(events).filter(ev => Date.parse(ev?.created_at) <= atMs),
+          isAssigned     = (issue?.assignees || []).some(a => lower(a?.login) === loginLower);
+
+    if (!isOutsideAssignee(loginLower, {comments: sortedComments, issue})) return {policy: 'team', status: isAssigned ? 'team' : 'none'};
+
+    const botComments = sortedComments.filter(isWorkflowBotComment),
+          ownComments = sortedComments.filter(c => lower(c.user?.login) === loginLower),
+          allAssign   = sortedEvents.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === loginLower),
+          epochAssign = allAssign.filter(ev => Date.parse(ev.created_at) >= epochMs),
+          unassigned  = sortedEvents.filter(ev => ev.event === 'unassigned' && lower(ev.assignee?.login) === loginLower && Date.parse(ev.created_at) >= epochMs),
+          liveClaims  = [];
+
+    for (const c of ownComments) {
+        if (!isOutsideHuman(c) || !isClaim(c.body)) continue;
+        const eff = effectiveClaimTimestamp(c);
+        if (eff.status === 'unknown') return {policy: '24h', reason: 'incomplete-edit-history', status: 'unknown'};
+        if (eff.ms < epochMs || eff.ms > atMs || botComments.some(reply => isRefusalCovering(reply, loginLower, c)) ||
+            ownComments.some(later => Date.parse(later.created_at) >= eff.ms && follows(later, c) && isWithdrawal(later.body)) ||
+            unassigned.some(ev => Date.parse(ev.created_at) > eff.ms)) continue;
+        liveClaims.push({comment: c, effectiveAt: eff.at, effectiveId: eff.editId ?? c.id, effectiveMs: eff.ms})
+    }
+    liveClaims.sort(compareEffective);
+
+    if (isAssigned && isWithdrawnOutsideAssignee(loginLower, {
+        comments: sortedComments.filter(c => Date.parse(c.created_at) >= epochMs),
+        events  : sortedEvents.filter(ev => Date.parse(ev.created_at) >= epochMs),
+        issue
+    })) return {policy: '24h', reason: 'withdrawn', status: 'withdrawn'};
+
+    const firstClaim   = liveClaims[0] || null;
+    let   claimStartMs = firstClaim ? firstClaim.effectiveMs : NaN, commentId = firstClaim ? firstClaim.comment.id : null;
+    if (!firstClaim) {
+        if (!isAssigned) return {policy: '24h', status: 'none'};
+        if (epochAssign.length > 0) claimStartMs = Date.parse(epochAssign.at(-1).created_at);
+        else if (epochMs > -Infinity && allAssign.length > 0) return {policy: '24h', reason: 'pre-reopen-epoch', status: 'expired'};
+        else if (allAssign.length > 0) claimStartMs = Date.parse(allAssign.at(-1).created_at);
+        else if (lower(issue?.user?.login) === loginLower && Number.isFinite(Date.parse(issue?.created_at))) claimStartMs = Date.parse(issue.created_at);
+        else return {policy: '24h', status: 'none'}
+    }
+
+    const legacyPromise = botComments.some(reply => isClaimReply(reply, loginLower) && !refusedClaim(reply, loginLower) &&
+            Date.parse(reply.created_at) >= claimStartMs && String(reply.body || '').toLowerCase().includes(LEGACY_PROMISE_TEXT)),
+          effectiveAt   = new Date(claimStartMs).toISOString(),
+          ext           = parseFiniteExtension(sortedComments, {afterMs: claimStartMs, atMs, issueNumber: issue?.number, login: claimant}),
+          ownPrs        = repository ? openPrsBy(openPullRequests, lower(repository), loginLower) : [];
+
+    if (claimStartMs < policySinceMs || legacyPromise) {
+        if (ownPrs.length > 0) return {commentId, effectiveAt, effectiveMs: claimStartMs, policy: '3d-grandfathered', protectingPr: ownPrs[0], reason: 'open-pr-hold', status: 'protected-pr'};
+        const activityTimes = [
+            claimStartMs,
+            ...ownComments.filter(c => Date.parse(c.created_at) >= epochMs && !isWithdrawal(c.body)).map(c => Date.parse(c.created_at)),
+            ...epochAssign.map(ev => Date.parse(ev.created_at)),
+            ...(lower(issue?.user?.login) === loginLower && Number.isFinite(Date.parse(issue?.created_at)) && Date.parse(issue.created_at) >= epochMs ? [Date.parse(issue.created_at)] : [])
+        ].filter(Number.isFinite);
+        const lastActivityMs = Math.max(...activityTimes), deadlineMs = Math.max(lastActivityMs + LEGACY_WINDOW_MS, ext?.untilMs ?? -Infinity);
+        return atMs <= deadlineMs
+            ? {commentId, deadlineMs, effectiveAt, effectiveMs: claimStartMs, lastActivityMs, policy: '3d-grandfathered', reason: 'grandfathered-3d', status: 'active'}
+            : {commentId, deadlineMs, effectiveAt, effectiveMs: claimStartMs, lastActivityMs, policy: '3d-grandfathered', reason: 'expired-3d', status: 'expired'}
+    }
+
+    const baseDeadlineMs    = claimStartMs + CLAIM_WINDOW_MS, effectiveDeadlineMs = Math.max(baseDeadlineMs, ext?.untilMs ?? -Infinity);
+    let   expiredReviewEval = null;
+    for (const pr of ownPrs) {
+        const evalPr = evaluatePullRequestQualification(pr, {atMs, claimantLogin: claimant, deadlineMs: baseDeadlineMs, extensionUntilMs: ext?.untilMs ?? null, issueNumber: issue?.number, repository});
+        if (evalPr.unknown) return {commentId, deadlineMs: effectiveDeadlineMs, effectiveAt, effectiveMs: claimStartMs, policy: '24h', reason: evalPr.reason, status: 'unknown'};
+        if (evalPr.qualified) return {commentId, deadlineMs: evalPr.deadlineMs ?? effectiveDeadlineMs, effectiveAt, effectiveMs: claimStartMs, extension: ext, policy: '24h', protectingPr: pr, reason: evalPr.reason, status: evalPr.status};
+        if (evalPr.status === 'review-response-expired') expiredReviewEval = {evalPr, pr}
+    }
+
+    if (expiredReviewEval) {
+        return {commentId, deadlineMs: expiredReviewEval.evalPr.deadlineMs, effectiveAt, effectiveMs: claimStartMs, expiredPr: expiredReviewEval.pr, policy: '24h', reason: 'review-response-expired', status: 'review-response-expired'}
+    }
+    if (atMs <= effectiveDeadlineMs) {
+        const extended = Boolean(ext && atMs > baseDeadlineMs);
+        return {commentId, deadlineMs: effectiveDeadlineMs, effectiveAt, effectiveMs: claimStartMs, extension: ext, policy: '24h', reason: extended ? 'finite-extension' : 'within-24h', status: extended ? 'extended' : 'active'}
+    }
+    return {commentId, deadlineMs: effectiveDeadlineMs, effectiveAt, effectiveMs: claimStartMs, policy: '24h', reason: 'expired-24h', status: 'expired'}
+}
+
 /** @summary Recognises a bot refusal, including replies written before refusals had a separate marker. */
 function refusedClaim(reply, login) {
     if (!isClaimReply(reply, login)) return false;
@@ -419,6 +845,26 @@ function isValidClaimRecord(record) {
             typeof record.assignedAt === 'string' && Number.isFinite(Date.parse(record.assignedAt))
     }
 
+    if (record.kind === 'claim') {
+        return typeof record.repo === 'string' && REPO_PATTERN.test(record.repo) &&
+            isPositiveInt(record.issue) && isPositiveInt(record.commentId) &&
+            typeof record.login === 'string' && record.login.length > 0 &&
+            typeof record.effectiveAt === 'string' && Number.isFinite(Date.parse(record.effectiveAt)) &&
+            isPositiveInt(record.windowHours)
+    }
+
+    if (record.kind === 'extension') {
+        return isPositiveInt(record.issue) &&
+            typeof record.login === 'string' && record.login.length > 0 &&
+            typeof record.until === 'string' && Number.isFinite(parseStrictIsoMs(record.until))
+    }
+
+    if (record.kind === 'coordination') {
+        return typeof record.repo === 'string' && REPO_PATTERN.test(record.repo) &&
+            isPositiveInt(record.issue) && isPositiveInt(record.pr) &&
+            typeof record.to === 'string' && record.to.length > 0
+    }
+
     return false
 }
 
@@ -445,40 +891,63 @@ export function pickAlternatives({candidates = [], exclude, seed = '', count = 3
 }
 
 /**
- * The earliest live claim by another outside contributor before `comment`: its claimant commented on the issue within
- * {@link CLAIM_WINDOW_DAYS} of it, with the claim or any later word such as a progress note, and neither withdrew the
- * claim nor was unassigned after it.
+ * The earliest live claim by another outside contributor before `comment` within the current reopen epoch, ordered by
+ * effective claim timestamp (honoring comment edit history) and deterministic event ID tie-breaking.
  * @param {Object} options
  * @param {String} options.claimant
  * @param {Object} options.comment The claim being answered: `id`, `created_at`
- * @param {Object[]} [options.comments=[]] Every comment on the issue, in creation order
+ * @param {Object[]} [options.comments=[]] Every comment on the issue
  * @param {Object[]} [options.events=[]] Issue events (`event`, `assignee.login`, `created_at`)
+ * @param {Object} [options.issue] Optional target issue
+ * @param {Object[]} [options.openPullRequests=[]] Open pull requests targeting the issue
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour policy activation timestamp
+ * @param {String} [options.repository=''] `owner/name`
  * @returns {Object|null} The earlier claim comment
  */
-export function earlierClaim({claimant, comment, comments = [], events = []}) {
+export function earlierClaim({claimant, comment, comments = [], events = [], issue, openPullRequests = [], policySince = CLAIM_24H_SINCE, repository = ''}) {
     const
-        self         = lower(claimant),
-        at           = new Date(comment.created_at).getTime(),
-        before       = comments.filter(other => follows(comment, other)),
-        eventsBefore = events.filter(ev => new Date(ev.created_at).getTime() <= at),
-        refused      = comments.filter(reply => reply.user?.type === 'Bot'),
-        lastWord     = login => Math.max(...before
-            .filter(other => lower(other.user?.login) === login)
-            .map(other => new Date(other.created_at).getTime()));
+        self    = lower(claimant),
+        selfEff = isClaim(comment?.body) ? effectiveClaimTimestamp(comment) : {editId: null, ms: Date.parse(comment?.created_at)},
+        atMs    = Number.isFinite(selfEff.ms) ? selfEff.ms : Date.parse(comment?.created_at),
+        selfId  = selfEff.editId ?? comment?.id ?? Number.MAX_SAFE_INTEGER,
+        epochMs = latestReopenEpochMs(events, atMs);
 
-    return before.find(other => {
-        const
-            login   = lower(other.user?.login),
-            claimed = new Date(other.created_at).getTime();
+    if (!Number.isFinite(atMs)) return null;
 
-        return login !== self &&
-            isOutsideHuman(other) &&
-            isClaim(other.body) &&
-            !refused.some(reply => isRefusalCovering(reply, login, other, {beforeComment: comment})) &&
-            at - lastWord(login) <= CLAIM_WINDOW_DAYS * DAY_MS &&
-            !hasWithdrawalAfter(before, login, other) &&
-            !hasUnassignedAfter(eventsBefore, login, claimed)
-    }) || null
+    const candidates = [];
+    for (const other of comments) {
+        const login = lower(other?.user?.login);
+        if (!login || login === self || other.id === comment?.id || !isOutsideHuman(other) || !isClaim(other.body)) continue;
+        const eff = effectiveClaimTimestamp(other);
+        if (eff.status === 'unknown') {
+            if (Date.parse(other.created_at) <= atMs && Date.parse(other.created_at) >= epochMs) {
+                candidates.push({comment: other, effectiveId: other.id, effectiveMs: Date.parse(other.created_at), unknown: true})
+            }
+            continue
+        }
+        if (eff.ms < epochMs) continue;
+        if (eff.ms < atMs || (eff.ms === atMs && (eff.editId ?? other.id) < selfId)) {
+            candidates.push({comment: other, effectiveId: eff.editId ?? other.id, effectiveMs: eff.ms})
+        }
+    }
+
+    candidates.sort(compareEffective);
+    const checked = new Set();
+
+    for (const entry of candidates) {
+        const login = lower(entry.comment.user.login);
+        if (checked.has(login)) continue;
+        checked.add(login);
+
+        const state = evaluateClaimState({
+            at: atMs, claimant: entry.comment.user.login, comments, events, issue, openPullRequests, policySince, repository
+        });
+        if (['active', 'extended', 'protected-pr', 'review-response-active', 'unknown'].includes(state.status)) {
+            return entry.comment
+        }
+    }
+
+    return null
 }
 
 /**
@@ -543,43 +1012,30 @@ function isWithdrawnOutsideAssignee(login, {comments = [], events = [], issue}) 
 }
 
 /**
- * Outside-contributor assignees on `issue` whose {@link CLAIM_WINDOW_DAYS} window has elapsed without a comment, recent
- * `assigned` event, or open pull request into `repository`, or whose latest own comment withdrew their claim. Team
- * assignees never lapse.
+ * Outside-contributor assignees on `issue` whose claim window has expired without a timely qualifying pull request,
+ * whose post-review response window expired without a substantive file-changing commit, or who explicitly withdrew.
+ * Team assignees and incomplete-history (`unknown`) claims never lapse.
  * @param {Object} options
- * @param {Object} options.comment The claim being evaluated (`id`, `created_at`)
+ * @param {Object} options.comment The evaluation boundary (`id`, `created_at`)
  * @param {Object[]} [options.comments=[]]
  * @param {Object[]} [options.events=[]]
  * @param {Object} [options.issue]
  * @param {Object[]} [options.openPullRequests=[]]
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE]
  * @param {String} options.repository `owner/name`
  * @returns {String[]} Original-case logins of lapsed or withdrawn outside-contributor assignees
  */
-export function staleAssignees({comment, comments = [], events = [], issue, openPullRequests = [], repository}) {
+export function staleAssignees({comment, comments = [], events = [], issue, openPullRequests = [], policySince = CLAIM_24H_SINCE, repository}) {
     const
-        at           = new Date(comment.created_at).getTime(),
-        before       = comments.filter(other => other.id !== comment.id && new Date(other.created_at).getTime() <= at),
-        eventsBefore = events.filter(ev => new Date(ev.created_at).getTime() <= at),
-        repoLower    = lower(repository),
-        stale        = [];
+        atMs   = Date.parse(comment.created_at),
+        before = comments.filter(other => other.id !== comment.id && Date.parse(other.created_at) <= atMs),
+        stale  = [];
 
     for (const assignee of issue?.assignees || []) {
-        const login = lower(assignee.login);
-
-        if (!isOutsideAssignee(login, {comments: before, issue})) continue;
-        if (openPrsBy(openPullRequests, repoLower, login).length > 0) continue;
-        if (isWithdrawnOutsideAssignee(login, {comments: before, events: eventsBefore, issue})) {
-            stale.push(assignee.login);
-            continue
-        }
-
-        const timestamps = [
-            ...before.filter(other => lower(other.user?.login) === login && !isWithdrawal(other.body)).map(other => new Date(other.created_at).getTime()),
-            ...eventsBefore.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === login).map(ev => new Date(ev.created_at).getTime()),
-            ...(lower(issue?.user?.login) === login && issue?.created_at ? [new Date(issue.created_at).getTime()] : [])
-        ].filter(Number.isFinite);
-
-        if (timestamps.length > 0 && at - Math.max(...timestamps) > CLAIM_WINDOW_DAYS * DAY_MS) stale.push(assignee.login);
+        const state = evaluateClaimState({
+            at: atMs, claimant: assignee.login, comments: before, events, issue, openPullRequests, policySince, repository
+        });
+        if (['expired', 'review-response-expired', 'withdrawn'].includes(state.status)) stale.push(assignee.login)
     }
 
     return stale
@@ -587,50 +1043,63 @@ export function staleAssignees({comment, comments = [], events = [], issue, open
 
 /**
  * What holds the issue for everyone except `claimant`: a live assignee (team assignees unconditionally; outside
- * assignees within {@link CLAIM_WINDOW_DAYS} or with an open pull request, unless withdrawn), an open pull request into
- * `repository` that resolves it, or a live earlier claim. Each person is named once, and the claimant's own pull
- * request holds nothing against them. A pull request inside a fork, whose base is the fork, holds nothing either: it
- * only mentions the issue. Empty when the claimant is first in line.
+ * assignees with an active, extended, protected-PR, or unknown-history claim), a qualified open pull request into
+ * `repository` that resolves it (excluding speculative PRs opened after `claimant`'s claim or unqualified PRs), or a
+ * live earlier claim. Each person is named once, and the claimant's own pull request holds nothing against them.
  * @param {Object} options
  * @param {String} options.claimant
  * @param {Object} options.comment The claim itself: `id`, `created_at`
  * @param {Object[]} [options.comments=[]] Every comment on the issue, including the claim
  * @param {Object[]} [options.events=[]] Issue events (`event`, `assignee.login`, `created_at`)
  * @param {Object} options.issue `assignees[].login`
- * @param {Object[]} [options.openPullRequests=[]] `number`, `author`, `repository` (its base) of open pull requests that
- * resolve the issue
+ * @param {Object[]} [options.openPullRequests=[]] Open pull requests that resolve the issue
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE]
  * @param {String} options.repository The repository the issue belongs to, `owner/name`
  * @returns {Object[]} Each `{kind: 'assignee'|'pull-request'|'earlier-claim', login?, number?}`
  */
-export function holders({claimant, comment, comments = [], events = [], issue, openPullRequests = [], repository}) {
+export function holders({claimant, comment, comments = [], events = [], issue, openPullRequests = [], policySince = CLAIM_24H_SINCE, repository}) {
     const
-        self         = String(claimant).toLowerCase(),
-        at           = new Date(comment.created_at).getTime(),
-        before       = comments.filter(other => other.id !== comment.id && new Date(other.created_at).getTime() <= at),
-        eventsBefore = events.filter(ev => new Date(ev.created_at).getTime() <= at),
-        lapsed       = new Set(staleAssignees({comment, comments, events, issue, openPullRequests, repository}).map(login => login.toLowerCase())),
-        named        = new Set(),
-        result       = [],
-        earlier      = (!issue || curatedLabel(issue)) ? earlierClaim({claimant, comment, comments, events}) : null;
+        self          = lower(claimant),
+        selfEff       = isClaim(comment?.body) ? effectiveClaimTimestamp(comment) : {ms: Date.parse(comment?.created_at)},
+        atMs          = Number.isFinite(selfEff.ms) ? selfEff.ms : Date.parse(comment?.created_at),
+        policySinceMs = resolvePolicySinceMs(policySince),
+        lapsed        = new Set(staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository}).map(lower)),
+        named         = new Set(),
+        result        = [],
+        earlier       = (!issue || curatedLabel(issue))
+            ? earlierClaim({claimant, comment, comments, events, issue, openPullRequests, policySince, repository})
+            : null;
 
     for (const assignee of issue?.assignees || []) {
-        const login = assignee.login.toLowerCase();
-
-        if (lapsed.has(login) || isWithdrawnOutsideAssignee(login, {comments: before, events: eventsBefore, issue})) continue;
-
+        const login = lower(assignee.login);
+        if (lapsed.has(login)) continue;
         named.add(login);
         result.push({kind: 'assignee', login: assignee.login, ...(isPositiveInt(assignee.id) ? {id: assignee.id} : {})})
     }
 
     for (const pullRequest of openPullRequests) {
-        if (String(pullRequest.repository).toLowerCase() === String(repository).toLowerCase() &&
-            String(pullRequest.author).toLowerCase() !== self) {
-            named.add(String(pullRequest.author).toLowerCase());
-            result.push({kind: 'pull-request', number: pullRequest.number, login: pullRequest.author})
+        if (lower(pullRequest.repository) !== lower(repository) || lower(pullRequest.author) === self) continue;
+        const prCreatedMs = Date.parse(pullRequest.createdAt),
+              isLegacyPr  = Number.isFinite(prCreatedMs) ? prCreatedMs < policySinceMs : atMs < policySinceMs;
+
+        if (!isLegacyPr && self && Number.isFinite(prCreatedMs) && Number.isFinite(atMs) && prCreatedMs > atMs) continue;
+
+        if (!isLegacyPr) {
+            const authorState = evaluateClaimState({
+                at: atMs, claimant: pullRequest.author, comments, events, issue, openPullRequests: [pullRequest], policySince, repository
+            });
+            const hasOwnClaim = authorState.status !== 'none';
+            const evalPr      = hasOwnClaim
+                ? {qualified: ['active', 'extended', 'protected-pr', 'review-response-active', 'unknown'].includes(authorState.status), unknown: authorState.status === 'unknown'}
+                : evaluatePullRequestQualification(pullRequest, {atMs, claimantLogin: pullRequest.author, deadlineMs: Infinity, issueNumber: issue?.number, repository});
+            if (!evalPr.qualified && !evalPr.unknown) continue
         }
+
+        named.add(lower(pullRequest.author));
+        result.push({kind: 'pull-request', login: pullRequest.author, number: pullRequest.number})
     }
 
-    if (earlier && !named.has(earlier.user.login.toLowerCase())) {
+    if (earlier && !named.has(lower(earlier.user.login))) {
         result.push({kind: 'earlier-claim', login: earlier.user.login, ...(isPositiveInt(earlier.user?.id) ? {id: earlier.user.id} : {})})
     }
 
@@ -653,52 +1122,77 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
  * @returns {String}
  */
 /**
+ * @summary Builds the versioned claim acceptance receipt marker recording effective claim timestamp and window.
+ * @param {Object} options
+ * @param {Number} options.commentId Triggering claim comment ID
+ * @param {String} options.effectiveAt Effective ISO timestamp of the claim
+ * @param {Number} options.issue Curated issue number
+ * @param {String} options.login Claimant login
+ * @param {String} options.repo Repository `owner/name`
+ * @param {Number} [options.windowHours=CLAIM_WINDOW_HOURS]
+ * @returns {String}
+ */
+export function claimReceiptMarker({commentId, effectiveAt, issue, login, repo, windowHours = CLAIM_WINDOW_HOURS}) {
+    if (typeof repo !== 'string' || !REPO_PATTERN.test(repo)) throw new Error(`Invalid repository: ${repo}`);
+    if (!isPositiveInt(issue)) throw new Error(`Invalid issue number: ${issue}`);
+    if (!isPositiveInt(commentId)) throw new Error(`Invalid comment id: ${commentId}`);
+    if (typeof login !== 'string' || !login) throw new Error(`Invalid claimant login: ${login}`);
+    if (typeof effectiveAt !== 'string' || !Number.isFinite(Date.parse(effectiveAt))) throw new Error(`Invalid effectiveAt: ${effectiveAt}`);
+    if (!isPositiveInt(windowHours)) throw new Error(`Invalid windowHours: ${windowHours}`);
+
+    return `<!-- neo-claim:v1 ${JSON.stringify({commentId, effectiveAt, issue, kind: 'claim', login, repo, windowHours})} -->`
+}
+
+/**
  * @summary Renders the automatic acceptance reply for an assigned or first-in-line curated claim.
  * @param {Object} options
  * @param {Boolean} [options.assigned=false] True when the workflow verified `addAssignees` succeeded
  * @param {String} options.claimant Claimant login
+ * @param {String} [options.effectiveAt] Effective claim ISO timestamp
+ * @param {Boolean} [options.legacy=false] True for grandfathered pre-activation 3-day claims
+ * @param {String} [options.receiptMarker=''] Optional versioned {@link claimReceiptMarker}
  * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
  * @param {Boolean} [options.welcomeBack=false] True when the claimant has a merged pull request across the organisation
  * @returns {String}
  * @private
  */
-function renderAcceptedReply({assigned = false, claimant, repoUrl, welcomeBack = false}) {
+function renderAcceptedReply({assigned = false, claimant, effectiveAt = '', legacy = false, receiptMarker = '', repoUrl, welcomeBack = false}) {
     const
-        marker   = replyMarker(claimant),
-        greeting = welcomeBack === true ? 'welcome back' : 'welcome';
+        markers  = [replyMarker(claimant), receiptMarker].filter(Boolean).join('\n'),
+        greeting = welcomeBack === true ? 'welcome back' : 'welcome',
+        terms    = legacy
+            ? `Your claim reserves this issue for ${LEGACY_CLAIM_WINDOW_DAYS} days (any comment here resets the clock).`
+            : `Your claim reserves this issue for ${CLAIM_WINDOW_HOURS} hours${effectiveAt ? ` from ${effectiveAt}` : ''} to open a substantive, ready-for-review pull request linked to this issue. Once opened on time, your priority stays protected through CI, review, and merge waits; if changes are requested, a ${REVIEW_RESPONSE_WINDOW_HOURS}-hour response window starts from the review and renews on substantive file-changing commits (plain comments and empty pushes do not renew it).`;
 
     if (assigned) {
         return [
             `Thanks for claiming this, @${claimant}, and ${greeting}! Assigned to you — you can start now.`,
             '',
-            `Your claim reserves this issue for ${CLAIM_WINDOW_DAYS} days (any comment here resets the clock; we still merge the first approve-worthy PR if another lands first or a claim goes quiet).`,
+            terms,
             '',
-            replyFooter(repoUrl, marker)
+            replyFooter(repoUrl, markers)
         ].join('\n')
     }
 
     return [
         `Thanks for claiming this, @${claimant}, and ${greeting}! You're first in line, so you can start now.`,
         '',
-        "A maintainer confirms the assignment when one is online, and that can take a while. You don't need to wait for it.",
+        `${terms} A maintainer confirms the assignment when one is online, and that can take a while — your priority follows your claim comment, so you don't need to wait for assignment.`,
         '',
-        replyFooter(repoUrl, marker, {extra: 'A maintainer follows up.'})
+        replyFooter(repoUrl, markers, {extra: 'A maintainer follows up.'})
     ].join('\n')
 }
 
 /**
  * @summary Renders both assigned and fallback acceptance reply bodies for an eligible claim.
  * @param {Object} options
- * @param {String} options.claimant Claimant login
- * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
- * @param {Boolean} [options.welcomeBack=false] True when the claimant has a merged pull request across the organisation
  * @returns {{assignedBody: String, body: String}}
  * @private
  */
-function buildAssignedBodies({claimant, repoUrl, welcomeBack = false}) {
+function buildAssignedBodies(options) {
     return {
-        assignedBody: renderAcceptedReply({assigned: true, claimant, repoUrl, welcomeBack}),
-        body        : renderAcceptedReply({assigned: false, claimant, repoUrl, welcomeBack})
+        assignedBody: renderAcceptedReply({...options, assigned: true}),
+        body        : renderAcceptedReply({...options, assigned: false})
     }
 }
 
@@ -750,10 +1244,45 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
     return [
         `Thanks, @${claimant}! This one is taken: ${formatList(reasons)}.`,
         '',
+        'Please avoid opening a competing pull request while an active claim holds this issue — priority follows the first valid claim and its timely linked pull request.',
+        '',
         ...alternativeOptions({alternatives, label, repoUrl}),
         '',
         refusal
     ].join('\n')
+}
+
+/**
+ * @summary Replies once (with zero assignment) when a non-reporter outside contributor writes `/claim` on an open,
+ * unassigned uncurated issue, stating that a maintainer decides scope and pointing to immediately claimable tickets.
+ * @param {Object} options
+ * @param {Number[]} [options.candidates=[]] Open unclaimed curated issue numbers
+ * @param {Object} options.comment Triggering REST comment
+ * @param {Object[]} [options.comments=[]] Issue comments for deduplication
+ * @param {Object} options.issue Target REST issue
+ * @param {String} [options.label='good first issue'] Curated label for alternative list links
+ * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
+ * @returns {{assign: false, body: String}|null}
+ */
+export function decideUncuratedClaim({candidates = [], comment, comments = [], issue, label = CURATED_LABELS[0], repoUrl}) {
+    if (issue?.state !== 'open' || issue.pull_request || curatedLabel(issue) || (issue.assignees || []).length > 0 ||
+        !comment?.user?.login || !isOutsideHuman(comment) || isOwnUncuratedIssue(issue, comment.user) ||
+        !isExplicitSlashClaim(comment.body)) return null;
+
+    const marker = `${MARKER_PREFIX}uncurated:@${lower(comment.user.login)} -->`;
+    if (comments.some(other => isWorkflowBotComment(other) && other.body?.includes(marker))) return null;
+
+    const alternatives = pickAlternatives({candidates, exclude: issue.number, seed: comment.user.login});
+    return {
+        assign: false,
+        body  : [
+            `Thanks for offering to work on this, @${comment.user.login}! Because this issue does not carry a curated label (\`good first issue\` or \`help wanted\`), a maintainer decides its scope and assignment first — please wait for maintainer confirmation before starting work or opening a pull request.`,
+            '',
+            ...alternativeOptions({alternatives, label, repoUrl}),
+            '',
+            replyFooter(repoUrl, marker)
+        ].join('\n')
+    }
 }
 
 /**
@@ -807,11 +1336,15 @@ export function decideIssueClaim({issue, comment, comments = [], repoUrl, welcom
  * @returns {{assign: Boolean, assignedBody: (String|undefined), body: String, unassign: (String[]|undefined), updateCommentId: (Number|undefined)}|null}
  * A still-blocked retry updates the workflow's existing refusal and the comment ID it covers.
  */
-export function decideClaim({comment, issue, comments = [], events = [], openPullRequests = [], candidates = [], heldByClaimant = [], claimLimit, repoUrl, welcomeBack = false}) {
+export function decideClaim({comment, issue, comments = [], events = [], openPullRequests = [], candidates = [], heldByClaimant = [], claimLimit, policySince = CLAIM_24H_SINCE, repoUrl, welcomeBack = false}) {
     if (!comment?.user?.login || issue?.pull_request || !isOutsideHuman(comment)) return null;
 
     const label = curatedLabel(issue);
-    if (!label) return decideIssueClaim({issue, comment, comments, repoUrl, welcomeBack});
+    if (!label) {
+        return isOwnUncuratedIssue(issue, comment.user)
+            ? decideIssueClaim({comment, comments, issue, repoUrl, welcomeBack})
+            : decideUncuratedClaim({candidates, comment, comments, issue, repoUrl})
+    }
 
     const
         claimant = comment.user.login,
@@ -819,7 +1352,11 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
 
     if ((issue.assignees || []).some(assignee => lower(assignee.login) === self) || !isClaim(comment.body)) return null;
 
-    const reply       = comments.findLast(other => isClaimReply(other, self));
+    const eff = effectiveClaimTimestamp(comment);
+    if (eff.status === 'unknown') return null;
+
+    const epochMs = latestReopenEpochMs(events, eff.ms),
+          reply   = comments.findLast(other => isClaimReply(other, self) && Date.parse(other.created_at) >= epochMs);
     let   activeReply = reply;
     if (reply) {
         const
@@ -832,7 +1369,7 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
                 events.some(ev =>
                     ev.event === 'unassigned' && lower(ev.assignee?.login) === self &&
                     Date.parse(ev.created_at) > Date.parse(reply.created_at) &&
-                    Date.parse(ev.created_at) <= Date.parse(comment.created_at)
+                    Date.parse(ev.created_at) <= eff.ms
                 )
             );
 
@@ -844,8 +1381,10 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
     }
 
     const
-        repository = new URL(repoUrl).pathname.slice(1),
-        held       = holders({claimant, comment, comments, events, issue, openPullRequests, repository});
+        repository    = new URL(repoUrl).pathname.slice(1),
+        policySinceMs = resolvePolicySinceMs(policySince),
+        legacy        = eff.ms < policySinceMs,
+        held          = holders({claimant, comment, comments, events, issue, openPullRequests, policySince, repository});
 
     const otherHeld = [...new Set(heldByClaimant)].filter(number => number !== issue.number).sort((a, b) => a - b);
 
@@ -857,109 +1396,17 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
         return activeReply ? {assign: false, body, updateCommentId: activeReply.id} : {assign: false, body}
     }
 
+    const receiptMarker = (!legacy && isPositiveInt(comment.id) && isPositiveInt(issue.number) && REPO_PATTERN.test(repository))
+        ? claimReceiptMarker({commentId: comment.id, effectiveAt: eff.at, issue: issue.number, login: claimant, repo: repository, windowHours: CLAIM_WINDOW_HOURS})
+        : '';
+
     return {
-        assign  : true,
-        ...buildAssignedBodies({claimant, repoUrl, welcomeBack}),
-        unassign: staleAssignees({comment, comments, events, issue, openPullRequests, repository})
+        assign     : true,
+        commentId  : comment.id,
+        effectiveAt: eff.at,
+        ...buildAssignedBodies({claimant, effectiveAt: eff.at, legacy, receiptMarker, repoUrl, welcomeBack}),
+        unassign   : staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository})
     }
-}
-
-/**
- * @summary Renders the automatic reply confirming unassignment on an outside claimant's withdrawal.
- * @param {Object} options
- * @param {String} options.claimant Withdrawing assignee's login
- * @param {Object[]} [options.openPullRequests=[]] Author's still-open pull requests targeting this issue
- * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
- * @returns {String}
- */
-export function renderWithdrawalReply({claimant, openPullRequests = [], repoUrl}) {
-    const footer = replyFooter(repoUrl, withdrawalMarker(claimant));
-
-    if (openPullRequests.length > 0) {
-        const
-            prList = formatList(openPullRequests.map(pr => `#${pr.number}`)),
-            verb   = openPullRequests.length > 1 ? 'are still open and keep holding' : 'is still open and keeps holding';
-
-        return [
-            `Thanks for letting us know, @${claimant}! Unassigned you, though ${prList} ${verb} this issue while open. Once closed, anyone (including you) can comment \`/claim\` to take it.`,
-            '',
-            footer
-        ].join('\n')
-    }
-
-    return [
-        `Thanks for letting us know, @${claimant}! Unassigned you — this issue is free again. Anyone (including you) can comment \`/claim\` to take it.`,
-        '',
-        footer
-    ].join('\n')
-}
-
-/**
- * @summary Decides whether an issue comment by an assigned outside contributor should release their assignment and
- * post a one-time confirmation reply on the open curated issue, or `null` when ineligible, already processed, or
- * superseded by a newer claim, continuing-work negation, bot reply, or assignment transition on the thread.
- * @param {Object} options
- * @param {Object} options.comment The triggering comment (REST shape)
- * @param {Object} options.issue The issue (REST shape)
- * @param {Object[]} [options.comments=[]] Issue comments
- * @param {Object[]} [options.events=[]] Issue events
- * @param {Object[]} [options.openPullRequests=[]] Open pull requests targeting `issue`
- * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
- * @returns {{unassign: String, body: String}|null}
- */
-export function decideWithdrawal({comment, issue, comments = [], events = [], openPullRequests = [], repoUrl}) {
-    const
-        author    = comment?.user?.login,
-        commentAt = Date.parse(comment?.created_at),
-        label     = curatedLabel(issue);
-
-    if (!author || !Number.isFinite(commentAt) || !issue || issue.pull_request || issue.state !== 'open' || !label || !isOutsideHuman(comment) || !isWithdrawal(comment.body)) {
-        return null
-    }
-
-    const
-        self            = lower(author),
-        matchedAssignee = (issue.assignees || []).find(assignee => lower(assignee?.login) === self);
-
-    if (!matchedAssignee || !isOutsideAssignee(self, {comments, issue})) return null;
-
-    const
-        sortedComments = sortByCreation(comments),
-        sortedEvents   = sortByCreation(events),
-        superseded     = sortedComments.some(other => {
-            if (!follows(other, comment)) return false;
-            if (isWithdrawalReply(other, self) || (isClaimReply(other, self) && !refusedClaim(other, self))) return true;
-            if (lower(other.user?.login) !== self || !isOutsideHuman(other)) return false;
-            const otherText = claimText(other.body);
-            return isClaim(other.body) || hasWithdrawalDenial(otherText) || CONTINUATION_PATTERN.test(otherText)
-        }) || sortedEvents.some(ev =>
-            (ev.event === 'assigned' || ev.event === 'unassigned') &&
-            lower(ev.assignee?.login) === self &&
-            Date.parse(ev.created_at) > commentAt
-        );
-
-    if (superseded) return null;
-
-    const lastBotWithdrawal = sortedComments.findLast(other => follows(comment, other) && isWithdrawalReply(other, self));
-
-    if (lastBotWithdrawal) {
-        const
-            lastBotAt   = Date.parse(lastBotWithdrawal.created_at),
-            hasNewClaim = sortedComments.some(other =>
-                lower(other.user?.login) === self && isOutsideHuman(other) &&
-                isClaim(other.body) && follows(other, lastBotWithdrawal) && follows(comment, other)
-            ),
-            hasNewAssign = sortedEvents.some(ev =>
-                ev.event === 'assigned' && lower(ev.assignee?.login) === self &&
-                Date.parse(ev.created_at) > lastBotAt && Date.parse(ev.created_at) <= commentAt
-            );
-
-        if (!hasNewClaim && !hasNewAssign) return null;
-    }
-
-    const ownOpenPrs = openPrsBy(openPullRequests, lower(new URL(repoUrl).pathname.slice(1)), self);
-
-    return {unassign: matchedAssignee.login, body: renderWithdrawalReply({claimant: author, openPullRequests: ownOpenPrs, repoUrl})}
 }
 
 /**
@@ -1033,116 +1480,67 @@ export function claimRecords(comments = []) {
     return records
 }
 
-/**
- * @summary Strips fenced code blocks, blockquoted lines, HTML comments, and single-line inline code spans in one linear
- * pass so close-target extraction avoids multi-character regex sanitization and catastrophic backtracking.
- * @param {String} [body='']
- * @returns {String}
- */
+/** @summary Strips fenced code blocks, blockquoted lines, HTML comments, and single-line inline code spans linearly. */
 function stripIgnoredMarkdown(body = '') {
-    const
-        source = String(body),
-        len    = source.length,
-        chunks = [];
-
-    let
-        i           = 0,
-        atLineStart = true,
-        fenceChar   = '',
-        fenceLen    = 0;
+    const src = String(body), len = src.length, out = [];
+    let   i   = 0, atStart = true, fenceChar = '', fenceLen = 0;
 
     while (i < len) {
         if (fenceChar) {
-            const
-                nl   = source.indexOf('\n', i),
-                line = source.slice(i, nl === -1 ? len : nl).trim();
-            if (line.length >= fenceLen && [...line].every(ch => ch === fenceChar)) {
-                fenceChar = '';
-                fenceLen  = 0
-            }
-            chunks.push('\n');
+            const nl = src.indexOf('\n', i), line = src.slice(i, nl === -1 ? len : nl).trim();
+            if (line.length >= fenceLen && [...line].every(ch => ch === fenceChar)) { fenceChar = ''; fenceLen = 0 }
+            out.push('\n');
             i = nl === -1 ? len : nl + 1;
-            atLineStart = true;
+            atStart = true;
             continue
         }
-
-        if (atLineStart) {
+        if (atStart) {
             let ws = i;
-            while (ws < len && (source[ws] === ' ' || source[ws] === '\t')) ws++;
-            if (source[ws] === '>') {
-                const nl = source.indexOf('\n', ws);
-                chunks.push('\n');
+            while (ws < len && (src[ws] === ' ' || src[ws] === '\t')) ws++;
+            if (src[ws] === '>') {
+                const nl = src.indexOf('\n', ws);
+                out.push('\n');
                 i = nl === -1 ? len : nl + 1;
-                atLineStart = true;
+                atStart = true;
                 continue
             }
-            const marker = source[ws];
-            if ((ws - i) <= 3 && (marker === '`' || marker === '~')) {
+            const ch = src[ws];
+            if ((ws - i) <= 3 && (ch === '`' || ch === '~')) {
                 let run = ws;
-                while (run < len && source[run] === marker) run++;
-                const
-                    runLen = run - ws,
-                    nl     = source.indexOf('\n', run);
-                if (runLen >= 3 && (marker === '~' || !source.slice(run, nl === -1 ? len : nl).includes('`'))) {
-                    fenceChar = marker;
-                    fenceLen  = runLen;
-                    chunks.push('\n');
-                    i = nl === -1 ? len : nl + 1;
-                    atLineStart = true;
-                    continue
+                while (run < len && src[run] === ch) run++;
+                const nl = src.indexOf('\n', run);
+                if (run - ws >= 3 && (ch === '~' || !src.slice(run, nl === -1 ? len : nl).includes('`'))) {
+                    fenceChar = ch; fenceLen = run - ws; out.push('\n');
+                    i = nl === -1 ? len : nl + 1; atStart = true; continue
                 }
             }
         }
-
-        if (source.startsWith('<!--', i)) {
-            const close = source.indexOf('-->', i + 4);
-            chunks.push(' ');
+        if (src.startsWith('<!--', i)) {
+            const close = src.indexOf('-->', i + 4);
+            out.push(' ');
             if (close === -1) break;
-            i = close + 3;
-            atLineStart = false;
-            continue
+            i = close + 3; atStart = false; continue
         }
-
-        if (source[i] === '`') {
+        if (src[i] === '`') {
             let run = i;
-            while (run < len && source[run] === '`') run++;
-            const
-                tickLen = run - i,
-                nl      = source.indexOf('\n', run),
-                lineEnd = nl === -1 ? len : nl;
-
-            let
-                search = run,
-                closed = -1;
-            while (search < lineEnd) {
-                const hit = source.indexOf('`', search);
-                if (hit === -1 || hit >= lineEnd) break;
+            while (run < len && src[run] === '`') run++;
+            const tickLen = run - i, nl = src.indexOf('\n', run), end = nl === -1 ? len : nl;
+            let   pos     = run, closed = -1;
+            while (pos < end) {
+                const hit = src.indexOf('`', pos);
+                if (hit === -1 || hit >= end) break;
                 let hitEnd = hit;
-                while (hitEnd < lineEnd && source[hitEnd] === '`') hitEnd++;
-                if (hitEnd - hit === tickLen) {
-                    closed = hitEnd;
-                    break
-                }
-                search = hitEnd
+                while (hitEnd < end && src[hitEnd] === '`') hitEnd++;
+                if (hitEnd - hit === tickLen) { closed = hitEnd; break }
+                pos = hitEnd
             }
-            if (closed !== -1) {
-                chunks.push(' ');
-                i           = closed;
-                atLineStart = false;
-                continue
-            }
-            chunks.push(source.slice(i, run));
-            i = run;
-            atLineStart = false;
-            continue
+            out.push(closed !== -1 ? ' ' : src.slice(i, run));
+            i = closed !== -1 ? closed : run; atStart = false; continue
         }
-
-        const ch = source[i++];
-        chunks.push(ch);
-        atLineStart = ch === '\n'
+        const ch = src[i++];
+        out.push(ch); atStart = ch === '\n'
     }
-
-    return chunks.join('')
+    return out.join('')
 }
 
 /**
@@ -1165,9 +1563,7 @@ export function closeTargets(body = '', repository = '') {
             qualifiedRepo = match[3] || match[5],
             issueNumber   = Number(match[2] || match[4] || match[6]);
 
-        if (qualifiedRepo && repoLower && qualifiedRepo.toLowerCase() !== repoLower) {
-            continue
-        }
+        if (qualifiedRepo && repoLower && qualifiedRepo.toLowerCase() !== repoLower) continue;
         if (isPositiveInt(issueNumber) && !seen.has(issueNumber)) {
             seen.add(issueNumber);
             targets.push(issueNumber)
@@ -1175,338 +1571,6 @@ export function closeTargets(body = '', repository = '') {
     }
 
     return targets
-}
-
-/**
- * @summary Computes close targets added or removed by a pull request lifecycle event. On `edited`, only a body edit
- * produces deltas so title, checklist/prose or base-branch changes never re-claim.
- * @param {Object} options
- * @param {String} options.action Event action (`opened`, `reopened`, `edited`, ...)
- * @param {Object} options.pullRequest REST pull request payload
- * @param {Object} [options.changes] Webhook `changes` object (`changes.body.from`)
- * @param {String} [options.repository=''] `owner/name`
- * @returns {{added: Number[], removed: Number[]}}
- */
-export function changedCloseTargets({action, pullRequest, changes, repository = ''}) {
-    if (action === 'opened' || action === 'reopened') {
-        return {added: closeTargets(pullRequest?.body, repository), removed: []}
-    }
-
-    if (action === 'edited' && changes?.body && (typeof changes.body.from === 'string' || changes.body.from === null)) {
-        const
-            before = closeTargets(changes.body.from ?? '', repository),
-            after  = closeTargets(pullRequest?.body, repository);
-
-        return {
-            added  : after.filter(number => !before.includes(number)),
-            removed: before.filter(number => !after.includes(number))
-        }
-    }
-
-    return {added: [], removed: []}
-}
-
-/**
- * @summary Renders the neutral overlap notice or completed-issue residual-scope review notice posted on a pull request,
- * appending the machine-readable {@link overlapMarker}. Never uses "taken", closes nothing and picks no winner.
- * @param {Object} options
- * @param {String} options.author Pull request author login
- * @param {Number} options.issueNumber Target curated issue number
- * @param {Number} options.prNumber Pull request number receiving the notice
- * @param {Object[]} [options.holders=[]] Active holders from {@link holders}
- * @param {Object[]} [options.mergedPullRequests=[]] Merged pull requests referencing `issueNumber`
- * @param {Number[]} [options.alternatives=[]] Rotated claimable issue numbers
- * @param {String} options.label Curated label shared with alternatives
- * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
- * @returns {String}
- */
-export function renderOverlapNotice({author, issueNumber, prNumber, holders: held = [], mergedPullRequests = [], alternatives = [], label, repoUrl}) {
-    const options = alternativeOptions({alternatives, label, repoUrl});
-
-    if (mergedPullRequests.length > 0) {
-        const
-            mergedRefs = formatList(mergedPullRequests.map(pr => `#${pr.number}`)),
-            marker     = overlapMarker({issue: issueNumber, pr: prNumber, heldBy: `pr:${mergedPullRequests[0].number}`});
-
-        return [
-            `Thanks for opening this pull request, @${author}! Note for maintainers and @${author}: #${issueNumber} was already completed by merged work (${mergedRefs}).`,
-            '',
-            'Please run a residual-scope review against current `dev` rather than treating the issue as open: if distinct work remains, propose a focused residual issue or retarget this pull request with your agreement; otherwise pick another open issue below.',
-            '',
-            ...options,
-            '',
-            replyFooter(repoUrl, marker, {kind: 'notice'})
-        ].join('\n')
-    }
-
-    const
-        prHolder   = held.find(holder => holder.kind === 'pull-request'),
-        userHolder = held.find(holder => holder.kind !== 'pull-request');
-
-    if (!prHolder && !isPositiveInt(userHolder?.id)) {
-        throw new Error(`Cannot identify active holder id on #${issueNumber}`)
-    }
-
-    const
-        heldBy       = prHolder ? `pr:${prHolder.number}` : `user:${userHolder.id}`,
-        person       = login => `[${login}](https://github.com/${login})`,
-        descriptions = held.map(holder =>
-            holder.kind === 'assignee'     ? `${person(holder.login)} is currently assigned` :
-            holder.kind === 'pull-request' ? `#${holder.number} is already open for it` :
-                                             `${person(holder.login)} asked earlier`
-        ),
-        marker       = overlapMarker({issue: issueNumber, pr: prNumber, heldBy});
-
-    return [
-        `Thanks for opening this pull request, @${author}! Note on #${issueNumber}: ${formatList(descriptions)}.`,
-        '',
-        'Referencing the same issue indicates possible overlap, not proof of identical scope — this workflow neither closes pull requests nor chooses between them, and maintainers will review open work against `dev`. If you would like an unclaimed issue to start on instead:',
-        '',
-        ...options,
-        '',
-        replyFooter(repoUrl, marker, {kind: 'notice'})
-    ].join('\n')
-}
-
-/**
- * @summary Evaluates one newly targeted curated issue for a pull request. Requests assignment under standing and
- * expiry rules, or returns an overlap or residual-scope notice.
- * @param {Object} options
- * @param {Object} options.pullRequest REST pull request payload (`number`, `user`, `created_at`)
- * @param {Object} options.issue Target REST issue payload
- * @param {Object[]} [options.comments=[]] Target issue comments
- * @param {Object[]} [options.events=[]] Target issue events
- * @param {Object[]} [options.prComments=[]] Pull request comments (used for overlap notice dedup)
- * @param {Object[]} [options.openPullRequests=[]] Open pull requests closing `issue`
- * @param {Object[]} [options.mergedPullRequests=[]] Merged pull requests closing `issue`
- * @param {Number[]} [options.candidates=[]] Claimable curated alternatives
- * @param {Number[]} [options.heldByAuthor=[]] Other open curated issue numbers assigned to `pullRequest.user.login`
- * @param {Number} [options.claimLimit=1] One by default, two from returning standing
- * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
- * @returns {{assign: Boolean, prNotice: (String|undefined), unassign: (String[]|undefined)}|null}
- */
-export function decidePullRequestTarget({
-    pullRequest, issue, comments = [], events = [], prComments = [], openPullRequests = [], mergedPullRequests = [],
-    candidates = [], heldByAuthor = [], claimLimit, repoUrl
-}) {
-    assertPullRequestIdentity(pullRequest);
-
-    const label = curatedLabel(issue);
-
-    if (!label || issue.pull_request) return null;
-
-    const
-        repository   = new URL(repoUrl).pathname.slice(1),
-        repoLower    = lower(repository),
-        author       = pullRequest.user.login,
-        authorLower  = lower(author),
-        mergedOthers = mergedPullRequests.filter(pr => pr.number !== pullRequest.number && lower(pr.repository) === repoLower),
-        noticeResult = extra => ({
-            assign  : false,
-            prNotice: renderOverlapNotice({
-                author, issueNumber: issue.number, prNumber: pullRequest.number,
-                alternatives: pickAlternatives({candidates, exclude: issue.number, seed: author}),
-                label, repoUrl, ...extra
-            })
-        }),
-        hasOverlap         = () => claimRecords(prComments).some(record =>
-            record.kind === 'overlap' && record.issue === issue.number && record.pr === pullRequest.number
-        ),
-        hasCompletedNotice = mergedPrNumber => prComments.some(comment =>
-            typeof comment?.body === 'string' && comment.body.includes('residual-scope review') &&
-            claimRecords([comment]).some(record =>
-                record.kind === 'overlap' && record.issue === issue.number &&
-                record.pr === pullRequest.number && record.heldBy === `pr:${mergedPrNumber}`
-            )
-        );
-
-    if (issue.state !== 'open') {
-        return (mergedOthers.length < 1 || hasCompletedNotice(mergedOthers[0].number))
-            ? null
-            : noticeResult({mergedPullRequests: mergedOthers})
-    }
-
-    // Redelivery, reopen or an author who already holds the issue makes no second assignment or notice.
-    if ((issue.assignees || []).some(assignee => lower(assignee.login) === authorLower)) return null;
-
-    const
-        boundary = {id: Number.MAX_SAFE_INTEGER, created_at: pullRequest.created_at},
-        held     = holders({claimant: author, comment: boundary, comments, events, issue, openPullRequests, repository});
-
-    if (held.length > 0) return hasOverlap() ? null : noticeResult({holders: held});
-
-    if ([...new Set(heldByAuthor)].filter(number => number !== issue.number).length >= (claimLimit === 2 ? 2 : 1)) {
-        return {assign: false}
-    }
-
-    return {
-        assign  : true,
-        unassign: staleAssignees({comment: boundary, comments, events, issue, openPullRequests, repository})
-    }
-}
-
-/**
- * @summary Reconciles removal of a close target from a pull request body on `edited`. Releases ONLY assignments
- * demonstrably created by this workflow bot at or after the pull request opened when no independent claim comment or
- * sibling open pull request keeps ownership; throws visibly on uncertain provenance before any writes occur.
- * @param {Object} options
- * @param {Object} options.pullRequest REST pull request payload
- * @param {Object} options.issue Target REST issue payload
- * @param {Object[]} [options.comments=[]] Target issue comments
- * @param {Object[]} [options.events=[]] Target issue events (`assigned`, `unassigned`, `actor`, `created_at`)
- * @param {Object[]} [options.openPullRequests=[]] Open pull requests closing `issue`
- * @param {String} options.repository `owner/name`
- * @returns {{unassign: Boolean, assignee: (String|undefined)}}
- */
-export function decideTargetRemoval({pullRequest, issue, comments = [], events = [], openPullRequests = [], repository}) {
-    assertPullRequestIdentity(pullRequest);
-    if (!issue || issue.pull_request || !curatedLabel(issue)) return {unassign: false};
-
-    const
-        author      = pullRequest.user.login,
-        authorLower = lower(author),
-        repoLower   = lower(repository);
-    if (!(issue.assignees || []).some(assignee => lower(assignee.login) === authorLower)) return {unassign: false};
-
-    const
-        sortedEvents   = sortByCreation(events),
-        assignedEvents = sortedEvents.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === authorLower);
-
-    if (assignedEvents.length < 1) throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: no assigned event found`);
-
-    const
-        latestAssigned = assignedEvents.at(-1),
-        actorType      = latestAssigned.actor?.type,
-        actorLogin     = latestAssigned.actor?.login;
-    if (!actorType || !actorLogin) throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: assigned actor missing`);
-    if (actorType === 'User') return {unassign: false};
-    if (actorType !== 'Bot' || actorLogin !== 'github-actions[bot]') throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: unexpected actor ${actorLogin}`);
-    if (openPrsBy(openPullRequests, repoLower, authorLower, pullRequest.number).length > 0) return {unassign: false};
-
-    const
-        sortedComments      = sortByCreation(comments),
-        botComments         = sortedComments.filter(isWorkflowBotComment),
-        ownClaims           = sortedComments.filter(comment => lower(comment.user?.login) === authorLower && isOutsideHuman(comment) && isClaim(comment.body)),
-        hasLiveCommentClaim = ownClaims.some(claim =>
-            !botComments.some(reply => isRefusalCovering(reply, authorLower, claim)) &&
-            !hasWithdrawalAfter(sortedComments, authorLower, claim) &&
-            !hasUnassignedAfter(sortedEvents, authorLower, Date.parse(claim.created_at))
-        ),
-        hasAcceptedClaimReply = botComments.some(reply => isClaimReply(reply, authorLower) && !refusedClaim(reply, authorLower));
-
-    if (hasLiveCommentClaim || hasAcceptedClaimReply) return {unassign: false};
-
-    const
-        assignedAt  = Date.parse(latestAssigned.created_at),
-        prCreatedAt = Date.parse(pullRequest.created_at);
-    if (!Number.isFinite(assignedAt) || assignedAt < prCreatedAt) {
-        throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: bot assignment predates PR #${pullRequest.number}`)
-    }
-
-    return {unassign: true, assignee: author}
-}
-
-/**
- * @summary Decides whether closing a pull request unmerged should notify prior outside claimants on the open curated
- * issue. Respects {@link CLAIM_RELEASE_SINCE}, checks live holders excluding the closing pull request, validates every
- * notified claimant's numeric account id, preserves first-claim order, and deduplicates by numeric id across close /
- * reopen cycles and login renames.
- * @param {Object} options
- * @param {Object} options.pullRequest REST pull request payload (`number`, `user`, `merged`, `closed_at`, `created_at`)
- * @param {Object} options.issue Target REST issue payload
- * @param {Object[]} [options.comments=[]] Target issue comments
- * @param {Object[]} [options.events=[]] Target issue events
- * @param {Object[]} [options.openPullRequests=[]] Open pull requests closing `issue`
- * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
- * @param {String|null} [options.releaseSince=CLAIM_RELEASE_SINCE] ISO activation boundary, or `null` when disabled
- * @returns {{body: String, notified: Object[]}|null}
- */
-export function decidePullRequestRelease({
-    pullRequest, issue, comments = [], events = [], openPullRequests = [], repoUrl, releaseSince = CLAIM_RELEASE_SINCE
-}) {
-    assertPullRequestIdentity(pullRequest, {requireClosedAt: true});
-    if (releaseSince === null) return null;
-
-    const sinceAt = typeof releaseSince === 'string' ? Date.parse(releaseSince) : NaN;
-    if (!Number.isFinite(sinceAt)) throw new Error(`Invalid release activation boundary: ${releaseSince}`);
-
-    const closedAt = Date.parse(pullRequest.closed_at);
-    if (pullRequest.merged === true || closedAt < sinceAt) return null;
-
-    const label = curatedLabel(issue);
-    if (!issue || issue.pull_request || issue.state !== 'open' || !label) return null;
-
-    const
-        repository = new URL(repoUrl).pathname.slice(1),
-        repoLower  = lower(repository),
-        otherOpen  = openPullRequests.filter(pr => pr.number !== pullRequest.number),
-        boundary   = {id: Number.MAX_SAFE_INTEGER, created_at: pullRequest.closed_at},
-        held       = holders({claimant: '', comment: boundary, comments, events, issue, openPullRequests: otherOpen, repository});
-
-    if (held.length > 0) return null;
-
-    const
-        sortedComments  = sortByCreation(comments).filter(comment => Date.parse(comment.created_at) <= closedAt),
-        sortedEvents    = sortByCreation(events).filter(ev => Date.parse(ev.created_at) <= closedAt),
-        botComments     = sortedComments.filter(isWorkflowBotComment),
-        claimantsById   = new Map(),
-        latestLoginById = new Map();
-
-    // Update display logins chronologically per numeric user id so account renames show current login on dedup/ping.
-    for (const comment of sortedComments) {
-        if (isPositiveInt(comment.user?.id) && comment.user?.login) {
-            latestLoginById.set(comment.user.id, comment.user.login)
-        }
-    }
-
-    for (const comment of sortedComments) {
-        if (!isOutsideHuman(comment) || !isClaim(comment.body)) continue;
-        const login = comment.user?.login;
-        if (!login) continue;
-
-        const loginLower = lower(login);
-        if (loginLower === lower(pullRequest.user.login) || comment.user?.id === pullRequest.user.id) continue;
-
-        if (hasWithdrawalAfter(sortedComments, loginLower, comment) ||
-            hasUnassignedAfter(sortedEvents, loginLower, Date.parse(comment.created_at)) ||
-            botComments.some(reply => isRefusalCovering(reply, loginLower, comment, {matcher: isCapacityRefusal}))) {
-            continue
-        }
-
-        if (!isPositiveInt(comment.user?.id)) {
-            throw new Error(`Incomplete claimant identity on #${issue.number}: missing numeric user id for @${login}`)
-        }
-
-        if (!claimantsById.has(comment.user.id)) {
-            claimantsById.set(comment.user.id, {id: comment.user.id, login: latestLoginById.get(comment.user.id) || login})
-        }
-    }
-
-    const existingNotifiedIds = new Set(
-        claimRecords(comments)
-            .filter(record => record.kind === 'release' && lower(record.repo) === repoLower && record.issue === issue.number && record.pr === pullRequest.number)
-            .map(record => record.to)
-    );
-
-    const unnotified = [...claimantsById.values()].filter(claimant => !existingNotifiedIds.has(claimant.id));
-    if (unnotified.length < 1) return null;
-
-    const
-        mentions = unnotified.map(claimant => `@${claimant.login}`).join(' '),
-        markers  = unnotified.map(claimant =>
-            releaseMarker({repo: repository, issue: issue.number, pr: pullRequest.number, to: claimant.id, login: claimant.login})
-        ).join('\n');
-
-    return {
-        notified: unnotified,
-        body    : [
-            `#${pullRequest.number} closed without merging. Earlier claim check from ${mentions}:`,
-            '',
-            `If you are still interested in #${issue.number}, please post a new claim comment here so the ordinary claim check can verify current state and standing. This notice grants no priority and does not guarantee the issue is still available.`,
-            '',
-            replyFooter(repoUrl, markers, {kind: 'notice'})
-        ].join('\n')
-    }
 }
 
 /**
@@ -1521,4 +1585,9 @@ export function decideReply(options) {
     return decideClaim(options)?.body || null
 }
 
-export {REPO_PATTERN, formatList, isOutsideAssignee, isPositiveInt, isWithdrawnOutsideAssignee, isWorkflowBotComment, openPrsBy, replyFooter, sortByCreation};
+export {
+    CONTINUATION_PATTERN, REPO_PATTERN, alternativeOptions, assertPullRequestIdentity, follows, formatList,
+    hasUnassignedAfter, hasWithdrawalAfter, hasWithdrawalDenial, isCapacityRefusal, isClaimReply, isOutsideAssignee,
+    isPositiveInt, isRefusalCovering, isWithdrawalReply, isWithdrawnOutsideAssignee, isWorkflowBotComment, lower,
+    openPrsBy, parseStrictIsoMs, refusedClaim, replyFooter, resolvePolicySinceMs, sortByCreation
+};
