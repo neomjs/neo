@@ -1980,13 +1980,11 @@ class Store extends Collection {
     prepareRawRow({item, values}, snapshots) {
         let {model} = this,
             cache   = item[ownValuesSymbol],
-            slots   = new Map();
+            keys    = new Set(cache ? [...Object.keys(cache), ownValuesSymbol] : []);
 
         if (cache && !Object.isExtensible(item)) {
             throw new TypeError('Cannot invalidate cached fields on a non-extensible row')
         }
-
-        let keys = new Set(cache ? [...Object.keys(cache), ownValuesSymbol] : []);
 
         for (const name in values) {
             keys.add(model.hasNestedFields ? name.split('.')[0] : name)
@@ -1999,10 +1997,9 @@ class Store extends Collection {
                 throw new TypeError(`Expected a raw data property: ${String(key)}`)
             }
 
-            slots.set(key, descriptor)
+            snapshots.push({item, key, descriptor})
         }
 
-        snapshots.push({item, slots});
         RecordFactory.restoreOwnValues(item);
 
         for (const name in values) {
@@ -2026,14 +2023,8 @@ class Store extends Collection {
      * @protected
      */
     restoreRawRows(snapshots) {
-        for (const {item, slots} of snapshots.reverse()) {
-            for (const [key, descriptor] of slots) {
-                if (descriptor) {
-                    Object.defineProperty(item, key, descriptor)
-                } else {
-                    delete item[key]
-                }
-            }
+        for (const {item, key, descriptor} of snapshots.reverse()) {
+            descriptor ? Object.defineProperty(item, key, descriptor) : delete item[key]
         }
     }
 
@@ -2359,10 +2350,7 @@ class Store extends Collection {
                 let snapshots = [];
 
                 try {
-                    for (const row of raw) {
-                        me.prepareRawRow(row, snapshots)
-                    }
-
+                    raw.forEach(row => me.prepareRawRow(row, snapshots));
                     owner ? owner() : before && history.recordBatch(rows, before)
                 } catch (error) {
                     me.restoreRawRows(snapshots);
