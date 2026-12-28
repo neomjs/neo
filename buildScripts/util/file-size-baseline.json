@@ -7,7 +7,7 @@
 
     "src/collection/Base.mjs": 1003,
 
-    "src/component/Base.mjs": 1049,
+    "src/component/Base.mjs": 1060,
 
     "src/component/GalleryBook.mjs": 1014,
 
@@ -17,7 +17,7 @@
 
     "src/gantt/Container.mjs": 1186,
 
-    "src/grid/Container.mjs": 1085,
+    "src/grid/Container.mjs": 1084,
 
     "src/grid/View.mjs": 1213,
 

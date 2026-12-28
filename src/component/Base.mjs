@@ -416,6 +416,12 @@ class Component extends Abstract {
 
     /** @member {Object|null} #tooltipSetupToken=null @private */
     #tooltipSetupToken = null
+    /**
+     * The plugins which another config of this component brought along, see {@link #installPlugin}.
+     * @member {WeakSet<Neo.plugin.Base>} #installedPlugins=new WeakSet()
+     * @private
+     */
+    #installedPlugins = new WeakSet()
 
     /**
      * Distinguishes a parent update from an application's theme assignment.
@@ -1759,6 +1765,17 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary The plugins somebody wrote. One that came with another config, see {@link #installPlugin}, stays out,
+     * since that config brings it along again.
+     * @param {Neo.plugin.Base[]|null} value
+     * @returns {Neo.plugin.Base[]|null}
+     * @protected
+     */
+    getAuthoredPlugins(value) {
+        return value?.filter(plugin => !this.#installedPlugins.has(plugin)) ?? null
+    }
+
+    /**
      * Override this method to add dynamic values into this.cls
      * @returns {String[]}
      */
@@ -2002,6 +2019,25 @@ class Component extends Abstract {
      */
     init() {
         this.autoInitVnode && this.initVnode()
+    }
+
+    /**
+     * @summary Adds the plugin that another config of this component asks for, such as `animate` of a list.
+     *
+     * The component remembers the instance, not its class, so {@link #getAuthoredPlugins} can tell it from a plugin of
+     * the same class which somebody wrote into `plugins`. The caller decides whether the plugin is still wanted.
+     * @param {Object} config
+     * @returns {Neo.plugin.Base}
+     * @protected
+     */
+    installPlugin(config) {
+        let me     = this,
+            plugin = ClassSystemUtil.beforeSetInstance(config, null, {owner: me});
+
+        me.#installedPlugins.add(plugin);
+        me.plugins = [...me.plugins || [], plugin];
+
+        return plugin
     }
 
     /**
