@@ -1,5 +1,6 @@
-# Answers claims on curated issues (`good first issue`, `help wanted`) and uncurated triage/scope replies under the
-# canonical 24-hour contributor claim contract (neomjs/neo-agent-brain#adr:capacity-aware-runway-reviewer-routing-and-fair-claims):
+# Answers claims on curated issues (`good first issue`, `help wanted`, `help appreciated`) and uncurated triage/scope
+# replies under the canonical 24-hour contributor claim & pace contract (#25428 / D#25422 /
+# neomjs/neo-agent-brain#adr:capacity-aware-runway-reviewer-routing-and-fair-claims):
 #
 # - `schedule`: Engine-only (`neomjs/neo`) sweep reusing this job's `claim-responder` concurrency group. Lists open
 #   curated issues with assignees, verifies outside-claimant eligibility, collaborator permissions, comment edit
@@ -9,29 +10,27 @@
 #   unprotected expiry, fails closed with zero writes on incomplete reads, and writes a step summary.
 # - `issues` (`opened`): thanks an outside reporter who offers to fix their uncurated issue and asks them to wait for
 #   maintainer triage and assignment. Non-claim issue bodies get nothing.
-# - `issue_comment` (`created`): assigns first-in-line outside claimants under their standing cap using effective first
-#   valid claim-comment timestamp/ID within the current reopen epoch (clearing lapsed outside assignees), names holders
-#   on held curated issues without rewarding speculative PRs, and offers rotated alternatives. Outside `/claim` on an
-#   open, unassigned uncurated issue gets one reply noting that a maintainer decides scope and pointing to immediately
-#   claimable curated tickets, with zero assignment. Reporter offers on their own uncurated issue get the triage
-#   acknowledgment. Unrecognized outside comments get one non-reserving claiming hint per account on unclaimed curated
-#   issues. Contract E-T1: evaluates comment edits, PR readiness/links, reviews, and file-changing commits at read time
-#   so untouched thin sibling callers keep working safely without widening triggers.
-# - `pull_request_target` (`opened`, `reopened`, `edited`, `closed`): requests assignment for outside authors targeting
-#   unclaimed curated issues under standing and 24-hour holder rules, posts neutral overlap notices discouraging
-#   speculative races on held issues or residual-scope notices on completed issues, reconciles bot-created PR
-#   assignments safely on target removal, posts deduplicated release notices on unmerged close when activated, and
-#   catches errors on `closed` events with a warning so closed heads never carry stuck failed checks.
+# - `issue_comment` (`created`): reads public limits, regulars, and paused lists from `neomjs/pages` (`contributors/`),
+#   enforces 3 curated tickets per rolling 24h and 3 open curated tickets across all public `neomjs` repos (active
+#   regulars skip only the two limits of 3; paused accounts get no automatic claim; `< 5` merged PRs required on
+#   `good first issue` at claim acceptance; marker-only claim counting; withdrawn claims refund 24h only when no PR
+#   was opened), caps refusal comments at 1 per ticket and 2 per 24h with reaction-only (`eyes`) afterward, assigns
+#   first-in-line outside claimants under their standing cap, names holders without rewarding speculative PRs, and
+#   omits curated-start invitations when at ceiling, paused, or unknown.
+# - `pull_request_target` (`opened`, `reopened`, `edited`, `closed`): enforces public policy limits on external PRs
+#   (keeping held PRs open with one `neo-claim:v1` `kind: "pr-admission"` transition comment and zero curated-start
+#   invitations; skipping held PRs in `holders()`; preserving pre-cutover claims/PRs and self-encountered bug PRs
+#   pending maintainer admission), requests assignment on free curated issues, reconciles target removal, posts
+#   deduplicated release notices on unmerged close when activated, and catches errors on `closed` events.
 #
-# Security boundary: `pull_request_target` runs with repository write permissions against fork PRs, so this workflow
-# accepts direct Engine events and `workflow_call` with zero inputs, verifies `job.workflow_sha` is a full 40-character
-# commit SHA, and fetches ONLY the four pure rule modules from `neomjs/neo` at `${{ job.workflow_sha }}` through the
-# contents API (making the running script and rule modules one reviewed commit by construction). It has no checkout
-# step: on a merged close that commit is the pull request's own merge commit, which `actions/checkout` refuses for a
-# fork. It never reads caller repository or pull request head files, treats event fields strictly as data, resolves
-# hidden team membership through collaborator permission lookups on the target repository, and owns the sole
-# repository-wide `claim-responder` concurrency group on `jobs.respond` (thin sibling callers omit `concurrency:` so
-# parent and child jobs never deadlock on the same group).
+# Security & visibility boundary: `pull_request_target` runs with repository write permissions against fork PRs, so
+# this workflow accepts direct Engine events and `workflow_call` with zero inputs, verifies `job.workflow_sha` is a
+# full 40-character commit SHA, and fetches ONLY the six pure/read-only rule modules from `neomjs/neo` at
+# `${{ job.workflow_sha }}` through the contents API (making the running script and rule modules one reviewed commit by
+# construction). It has no checkout step, never reads caller repository or pull request head files, treats event fields
+# strictly as data, reads `neomjs/pages` `contributors/{policy,regulars,paused}.json` on `main` via `GITHUB_TOKEN`,
+# resolves hidden team membership through collaborator permissions, and owns the sole repository-wide `claim-responder`
+# concurrency group on `jobs.respond`. Unknown or incomplete policy/history reads fail closed.
 name: Claim responder
 
 on:
@@ -73,6 +72,7 @@ jobs:
         (
           contains(github.event.issue.labels.*.name, 'good first issue') ||
           contains(github.event.issue.labels.*.name, 'help wanted') ||
+          contains(github.event.issue.labels.*.name, 'help appreciated') ||
           github.event.comment.user.id == github.event.issue.user.id ||
           github.event.comment.user.login == github.event.issue.user.login ||
           contains(github.event.comment.body, '/claim') ||
@@ -109,7 +109,7 @@ jobs:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           mkdir -p buildScripts/util
-          for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs; do
+          for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs contributorPolicy.mjs contributorThroughput.mjs; do
             gh api -H 'Accept: application/vnd.github.raw' \
               "repos/neomjs/neo/contents/buildScripts/util/${module}?ref=${WORKFLOW_SHA}" > "buildScripts/util/${module}"
             test -s "buildScripts/util/${module}"
@@ -132,7 +132,37 @@ jobs:
               renderScheduledExpirySummary
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimExpiry.mjs`);
             const {decideClaimHint} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimGuidance.mjs`);
+            const {
+              hasThroughputNotice, parsePrAdmission, renderClaimThroughputRefusal, renderGoodFirstIssueRefusal,
+              renderPrThroughputNotice, resolveContributorThroughput
+            } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorThroughput.mjs`);
             const {owner, repo} = context.repo;
+
+            const reactSilently = async (commentId, content = 'eyes') => {
+              if (!Number.isSafeInteger(commentId) || commentId < 1 || typeof github.rest.reactions?.createForIssueComment !== 'function') return;
+              try {
+                await github.rest.reactions.createForIssueComment({comment_id: commentId, content, owner, repo})
+              } catch (error) {
+                core.warning(`Could not add ${content} reaction to comment ${commentId}: ${error.message}`)
+              }
+            };
+
+            const formatInlineThroughputNote = tp => {
+              if (!tp) return '';
+              if (tp.paused) {
+                return 'Automatic claims are currently paused for this account in `neomjs/pages` (`contributors/paused.json`), so no additional curated tickets are listed here.'
+              }
+              if (tp.unknown) {
+                return 'The bot could not verify your contributor policy or rolling 24-hour and open-ticket history right now, so no additional curated tickets are listed here.'
+              }
+              if (tp.stockAtCap) {
+                return `You currently hold ${tp.maxOpenTickets} or more open tickets (open pull requests and active reservations combined) across \`neomjs\`. Please finish, merge, or \`/unclaim\` existing open work before taking another ticket.`
+              }
+              if (tp.nextEligibleAt) {
+                return `You have reached our contributor pace limit (up to ${tp.maxTicketsPerDay} curated tickets across \`neomjs\` in any rolling 24 hours, max ${tp.maxOpenTickets} open at a time). Your next eligible slot opens after \`${tp.nextEligibleAt}\`.`
+              }
+              return `You have reached our contributor pace limit (up to ${tp.maxTicketsPerDay} curated tickets across \`neomjs\` in any rolling 24 hours, max ${tp.maxOpenTickets} open at a time); please finish or \`/unclaim\` an existing reservation first.`
+            };
 
             const
               LINKED_PR_STATES    = new Set(['OPEN', 'CLOSED', 'MERGED']),
@@ -163,10 +193,25 @@ jobs:
               if (Array.isArray(pr.timelineItems?.nodes)) mapped.timelineItems = pr.timelineItems.nodes;
               if (Array.isArray(pr.reviews?.nodes)) mapped.reviews = pr.reviews.nodes;
               if (Array.isArray(pr.commits?.nodes)) mapped.commits = pr.commits.nodes;
+              if (Array.isArray(pr.comments?.nodes)) {
+                mapped.comments = pr.comments.nodes.filter(Boolean).map(c => {
+                  const isBot = c.author?.__typename === 'Bot',
+                        login = typeof c.author?.login === 'string'
+                          ? (isBot && !c.author.login.endsWith('[bot]') ? `${c.author.login}[bot]` : c.author.login)
+                          : '';
+                  return {
+                    body      : c.body,
+                    created_at: c.createdAt,
+                    id        : c.databaseId,
+                    user      : login ? {login, type: isBot ? 'Bot' : (c.author?.__typename || 'User')} : null
+                  }
+                })
+              }
               if (pr.userContentEdits?.pageInfo?.hasPreviousPage === true ||
                 pr.timelineItems?.pageInfo?.hasPreviousPage === true ||
                 pr.reviews?.pageInfo?.hasPreviousPage === true ||
-                pr.commits?.pageInfo?.hasPreviousPage === true) {
+                pr.commits?.pageInfo?.hasPreviousPage === true ||
+                pr.comments?.pageInfo?.hasPreviousPage === true) {
                 mapped.historyIncomplete = true
               }
               return mapped
@@ -220,6 +265,10 @@ jobs:
                             reviews(last: 30) {
                               pageInfo { hasPreviousPage }
                               nodes { databaseId state submittedAt authorAssociation author { login } }
+                            }
+                            comments(last: 30) {
+                              pageInfo { hasPreviousPage }
+                              nodes { databaseId body createdAt author { __typename login } }
                             }
                             commits(last: 30) {
                               pageInfo { hasPreviousPage }
@@ -365,37 +414,48 @@ jobs:
               return runway.readyNumbers
             };
 
-            const readClaimLimit = async login => {
-              let claimLimit = 1;
+            const readStanding = async login => {
+              let claimLimit = 1, mergedPrCount = null, welcomeBack = null;
               const mod = await loadStandingModule();
-              if (!mod) return claimLimit;
+              if (!mod) return {claimLimit, mergedPrCount, welcomeBack};
               try {
-                const {claimLimit: limitForStanding, resolveOrgMergedPrCount} = mod;
+                const {claimLimit: limitForStanding, resolveOrgMergedPrCount, standing} = mod;
                 if (typeof limitForStanding !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
                   throw new Error('claim limit export unavailable')
                 }
                 const {count}  = await resolveOrgMergedPrCount({github, login, logger: core, owner, requireExplicitComplete: true});
                 const resolved = limitForStanding(count);
                 if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
-                claimLimit = resolved
+                claimLimit    = resolved;
+                mergedPrCount = count;
+                welcomeBack   = typeof standing === 'function' ? standing(count).rung !== null : null
               } catch (error) {
                 core.warning(`Could not resolve contributor standing; using one-claim limit: ${error.message}`)
               }
-              return claimLimit
+              return {claimLimit, mergedPrCount, welcomeBack}
             };
 
-            const loadCompetingPrEligibility = async ({excludeLogins = [], issueNumber, openPullRequests}) => {
+            const readClaimLimit = async login => (await readStanding(login)).claimLimit;
+
+            const loadCompetingPrEligibility = async ({at, excludeLogins = [], issue, openPullRequests}) => {
               const
-                repoLower       = `${owner}/${repo}`.toLowerCase(),
+                repoFull        = `${owner}/${repo}`,
+                repoLower       = repoFull.toLowerCase(),
+                issueNumber     = issue.number,
+                issueLabel      = curatedLabel(issue),
                 excluded        = new Set(excludeLogins.map(x => String(x || '').toLowerCase())),
                 permissions     = new Map(),
                 claimLimits     = new Map(),
                 heldByAuthorMap = new Map(),
-                authors         = [...new Set(
-                  (openPullRequests || [])
-                    .filter(pr => pr && String(pr.repository || '').toLowerCase() === repoLower && pr.author && !excluded.has(String(pr.author).toLowerCase()))
-                    .map(pr => pr.author)
-                )];
+                standingByLogin = new Map(),
+                assignedByLogin = new Map(),
+                throughputs     = new Map(),
+                prCommentsByNum = new Map(),
+                candidates      = (openPullRequests || []).filter(pr =>
+                  pr && String(pr.repository || '').toLowerCase() === repoLower &&
+                  (!pr.state || pr.state === 'OPEN') && pr.author && !excluded.has(String(pr.author).toLowerCase())
+                ),
+                authors         = [...new Set(candidates.map(pr => pr.author))];
 
               for (const login of authors) {
                 const loginLower = login.toLowerCase();
@@ -405,18 +465,80 @@ jobs:
                 permissions.set(loginLower, data.permission);
                 if (isTeamPermission(data.permission)) continue;
 
-                const [limit, assignedItems] = await Promise.all([
-                  readClaimLimit(login),
+                const [standingInfo, assignedItems] = await Promise.all([
+                  readStanding(login),
                   github.paginate(github.rest.issues.listForRepo, {assignee: login, owner, per_page: 100, repo, state: 'open'})
                 ]);
-                claimLimits.set(loginLower, limit);
+                standingByLogin.set(loginLower, standingInfo);
+                assignedByLogin.set(loginLower, assignedItems);
+                claimLimits.set(loginLower, standingInfo.claimLimit);
                 heldByAuthorMap.set(
                   loginLower,
                   assignedItems.filter(item => !item.pull_request && curatedLabel(item) && item.number !== issueNumber).map(item => item.number)
                 )
               }
 
-              return {claimLimits, heldByAuthorMap, permissions}
+              const enrichedPrs = [];
+              for (const pr of openPullRequests || []) {
+                const isCandidate = pr && String(pr.repository || '').toLowerCase() === repoLower &&
+                  (!pr.state || pr.state === 'OPEN') && pr.author && !excluded.has(String(pr.author).toLowerCase());
+                if (!isCandidate) {
+                  enrichedPrs.push(pr);
+                  continue
+                }
+                const loginLower = String(pr.author).toLowerCase();
+                if (permissions.has(loginLower) && isTeamPermission(permissions.get(loginLower))) {
+                  enrichedPrs.push(pr);
+                  continue
+                }
+
+                const restComments = await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: pr.number, per_page: 100});
+                const byId         = new Map();
+                for (const c of [...(Array.isArray(pr.comments) ? pr.comments : []), ...restComments]) {
+                  if (c && Number.isSafeInteger(c.id)) byId.set(c.id, c);
+                  else if (c) byId.set(Symbol(), c)
+                }
+                const mergedComments  = [...byId.values()];
+                const parsedAdmission = parsePrAdmission(mergedComments, {actorId: pr.authorId ?? null, pr: pr.number, repo: repoFull});
+                prCommentsByNum.set(pr.number, mergedComments);
+                enrichedPrs.push({
+                  ...pr,
+                  admission: parsedAdmission?.outcome ?? null,
+                  comments : mergedComments
+                });
+
+                if (parsedAdmission?.outcome !== 'held') {
+                  const standingInfo  = standingByLogin.get(loginLower) || {claimLimit: 1, mergedPrCount: null};
+                  const assignedItems = assignedByLogin.get(loginLower) || [];
+                  const tp            = await resolveContributorThroughput({
+                    actorId                : pr.authorId ?? null,
+                    alreadyAssignedToTarget: false,
+                    at,
+                    currentRepoAssigned    : assignedItems,
+                    github,
+                    includeClaimActivity   : true,
+                    login                  : pr.author,
+                    logger                 : core,
+                    mergedPrCount          : standingInfo.mergedPrCount,
+                    mode                   : 'pr',
+                    owner,
+                    repo,
+                    targetIssueLabel       : issueLabel,
+                    triggeringPr           : {
+                      admission         : parsedAdmission?.outcome ?? null,
+                      body              : pr.body || '',
+                      createdAt         : pr.createdAt,
+                      id                : pr.databaseId ?? pr.number,
+                      linkedIssueNumbers: [issueNumber],
+                      number            : pr.number,
+                      repository        : repoFull
+                    }
+                  });
+                  throughputs.set(pr.number, tp)
+                }
+              }
+
+              return {claimLimits, heldByAuthorMap, openPullRequests: enrichedPrs, permissions, prCommentsByNum, throughputs}
             };
 
             const applyCompetingPrFallback = async ({
@@ -431,27 +553,30 @@ jobs:
 
               let eligibility;
               try {
-                eligibility = await loadCompetingPrEligibility({excludeLogins: [priorAuthor], issueNumber: issue.number, openPullRequests})
+                eligibility = await loadCompetingPrEligibility({at, excludeLogins: [priorAuthor], issue, openPullRequests})
               } catch (error) {
                 core.warning(`Skipped competing-PR fallback on #${issue.number}: ${error.message}`);
                 return null
               }
 
               const preview = decideCompetingPrCoordination({
-                at, ...eligibility, comments, issue, openPullRequests, priorAuthor, priorPrNumber, priorReason, repoUrl
+                at, claimLimits: eligibility.claimLimits, comments, heldByAuthorMap: eligibility.heldByAuthorMap,
+                issue, openPullRequests: eligibility.openPullRequests, permissions: eligibility.permissions,
+                priorAuthor, priorPrNumber, priorReason, repoUrl, throughputs: eligibility.throughputs
               });
               if (preview.status !== 'coordinate' || !preview.candidate) return null;
 
-              const [winnerPrComments, priorPrComments] = await Promise.all([
-                github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: preview.candidate.number, per_page: 100}),
-                priorPrNumber
-                  ? github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: priorPrNumber, per_page: 100})
-                  : Promise.resolve([])
-              ]);
+              const winnerPrComments = eligibility.prCommentsByNum.get(preview.candidate.number)
+                || await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: preview.candidate.number, per_page: 100});
+              const priorPrComments  = priorPrNumber
+                ? await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: priorPrNumber, per_page: 100})
+                : [];
 
               const coord = decideCompetingPrCoordination({
-                at, ...eligibility, comments, issue, openPullRequests, priorAuthor, priorPrComments, priorPrNumber,
-                priorReason, repoUrl, winnerPrComments
+                at, claimLimits: eligibility.claimLimits, comments, heldByAuthorMap: eligibility.heldByAuthorMap,
+                issue, openPullRequests: eligibility.openPullRequests, permissions: eligibility.permissions,
+                priorAuthor, priorPrComments, priorPrNumber, priorReason, repoUrl,
+                throughputs: eligibility.throughputs, winnerPrComments
               });
               if (coord.status !== 'coordinate' || !coord.assign) return null;
 
@@ -870,7 +995,7 @@ jobs:
                 repository: repoFull
               });
 
-              if (added.length < 1 && removed.length < 1) {
+              if (action !== 'opened' && added.length < 1 && removed.length < 1) {
                 core.info(`No claim action: no close-target delta on PR #${pullRequest.number}.`);
                 return
               }
@@ -899,11 +1024,18 @@ jobs:
               }
 
               const curatedAdditions = added.filter(issueNumber => curatedLabel(stateByIssue.get(issueNumber).issue));
-              let additions = null;
-              if (curatedAdditions.length > 0) {
+              const isSelfFoundBug   = added.length > 0 && curatedAdditions.length === 0 &&
+                added.every(issueNumber => isOwnUncuratedIssue(stateByIssue.get(issueNumber).issue, pullRequest.user));
+              let additions = null, prThroughput = null, prCommentsCache = null;
+
+              if (curatedAdditions.length > 0 || action === 'opened') {
                 const removedSet = new Set(removals.map(entry => entry.issueNumber));
-                const [claimLimit, prComments, assignedIssues] = await Promise.all([
-                  readClaimLimit(pullRequest.user.login),
+                const gfiTargets = curatedAdditions.filter(num => curatedLabel(stateByIssue.get(num).issue) === 'good first issue');
+                const alreadyAssignedToGfi = gfiTargets.length > 0 && gfiTargets.every(num =>
+                  (stateByIssue.get(num).issue.assignees || []).some(a => String(a.login).toLowerCase() === String(pullRequest.user.login).toLowerCase())
+                );
+                const [standingInfo, prComments, assignedIssues] = await Promise.all([
+                  curatedAdditions.length > 0 ? readStanding(pullRequest.user.login) : Promise.resolve({claimLimit: 1, mergedPrCount: null}),
                   github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: pullRequest.number, per_page: 100}),
                   github.paginate(github.rest.issues.listForRepo, {
                     assignee: pullRequest.user.login,
@@ -913,10 +1045,43 @@ jobs:
                     state   : 'open'
                   })
                 ]);
-                const heldByAuthor = assignedIssues
-                  .filter(item => !item.pull_request && curatedLabel(item) && !removedSet.has(item.number))
-                  .map(item => item.number);
-                additions = {claimLimit, heldByAuthor, prComments};
+                const claimLimit      = standingInfo.claimLimit;
+                const priorAdmission  = parsePrAdmission(prComments, {actorId: pullRequest.user.id, pr: pullRequest.number, repo: repoFull});
+                prCommentsCache       = prComments;
+                prThroughput          = await resolveContributorThroughput({
+                  actorId                : pullRequest.user.id,
+                  alreadyAssignedToTarget: alreadyAssignedToGfi,
+                  at                     : action === 'opened' ? pullRequest.created_at : new Date().toISOString(),
+                  currentRepoAssigned    : assignedIssues.filter(item => !removedSet.has(item.number)),
+                  github,
+                  includeClaimActivity   : true,
+                  login                  : pullRequest.user.login,
+                  logger                 : core,
+                  mergedPrCount          : standingInfo.mergedPrCount,
+                  mode                   : 'pr',
+                  owner,
+                  repo,
+                  targetIssueLabel       : gfiTargets.length > 0 ? 'good first issue' : null,
+                  triggeringPr           : {
+                    admission         : priorAdmission?.outcome ?? null,
+                    body              : pullRequest.body || '',
+                    createdAt         : pullRequest.created_at,
+                    id                : pullRequest.id,
+                    isSelfFoundBug,
+                    linkedIssueNumbers: closeTargets(pullRequest.body || '', repoFull),
+                    number            : pullRequest.number,
+                    repository        : repoFull
+                  }
+                });
+                if (prThroughput.unknown) {
+                  core.warning(`Could not verify contributor policy/throughput for @${pullRequest.user.login} on PR #${pullRequest.number} (${prThroughput.reason}); failing closed on auto-assignment.`)
+                }
+                if (curatedAdditions.length > 0) {
+                  const heldByAuthor = assignedIssues
+                    .filter(item => !item.pull_request && curatedLabel(item, prThroughput.offeredLabels) && !removedSet.has(item.number))
+                    .map(item => item.number);
+                  additions = {claimLimit, heldByAuthor, prComments};
+                }
               }
 
               for (const {assignee, issueNumber} of removals) {
@@ -924,15 +1089,45 @@ jobs:
                 core.info(`Unassigned ${assignee} from #${issueNumber} after close target removal.`)
               }
 
+              const shouldHoldPr = Boolean(
+                action === 'opened' && prThroughput &&
+                (prThroughput.overLimit || prThroughput.paused || (curatedAdditions.length > 0 && prThroughput.goodFirstIssueBlocked))
+              );
+              if (shouldHoldPr && !hasThroughputNotice(prCommentsCache || [], repoFull, pullRequest.number, pullRequest.user.id)) {
+                const noticeBody = renderPrThroughputNotice({
+                  actorId                : pullRequest.user.id,
+                  author                 : pullRequest.user.login,
+                  goodFirstIssueBlocked  : Boolean(curatedAdditions.length > 0 && prThroughput.goodFirstIssueBlocked),
+                  goodFirstIssueMaxMerges: prThroughput.goodFirstIssueMaxMerges,
+                  handledCommandId       : null,
+                  maxOpenTickets         : prThroughput.maxOpenTickets,
+                  maxTicketsPerDay       : prThroughput.maxTicketsPerDay,
+                  paused                 : prThroughput.paused,
+                  prNumber               : pullRequest.number,
+                  repo                   : repoFull,
+                  repoUrl,
+                  reviewEligibleAt       : prThroughput.reviewEligibleAt,
+                  stockOver              : prThroughput.stockOver
+                });
+                await github.rest.issues.createComment({owner, repo, issue_number: pullRequest.number, body: noticeBody});
+                (prCommentsCache || []).push({
+                  body: noticeBody,
+                  id  : (prCommentsCache?.length || 0) + 1,
+                  user: {login: 'github-actions[bot]', type: 'Bot'}
+                });
+                core.info(`Posted pr-admission hold notice on PR #${pullRequest.number} for @${pullRequest.user.login}.`)
+              }
+
               if (!additions) {
                 return
               }
 
               const {claimLimit, heldByAuthor, prComments} = additions;
+              const suppressPrAlternatives = Boolean(prThroughput && (prThroughput.atCeiling || prThroughput.overLimit || prThroughput.unknown || prThroughput.claimAllowed === false));
 
               for (const issueNumber of curatedAdditions) {
                 const state      = stateByIssue.get(issueNumber);
-                const candidates = await findCandidates(curatedLabel(state.issue));
+                const candidates = suppressPrAlternatives ? [] : await findCandidates(curatedLabel(state.issue));
                 const decision   = decidePullRequestTarget({
                   candidates,
                   claimLimit,
@@ -944,7 +1139,8 @@ jobs:
                   openPullRequests  : state.openPullRequests,
                   prComments,
                   pullRequest,
-                  repoUrl
+                  repoUrl,
+                  throughput        : prThroughput
                 });
 
                 if (!decision) {
@@ -1072,13 +1268,28 @@ jobs:
 
             if (!claimComment && !withdrawalComment) {
               const repoUrl = `https://github.com/${owner}/${repo}`;
-              const hint = state => decideClaimHint({
-                ...state, comment: currentIssueComment(trigger, state.comments), repoUrl, now: new Date().toISOString()
+              const hint = (state, tp = null) => decideClaimHint({
+                ...state, comment: currentIssueComment(trigger, state.comments), repoUrl, now: new Date().toISOString(), throughput: tp
               });
-              if (!hint(await loadTargetState(issue.number, {includeClosedPrs: false}))) return;
+              const state1 = await loadTargetState(issue.number, {includeClosedPrs: false});
+              if (!hint(state1)) return;
+
+              const liveComment = currentIssueComment(trigger, state1.comments);
+              const hintTp      = await resolveContributorThroughput({
+                actorId             : liveComment.user.id,
+                at                  : new Date().toISOString(),
+                github,
+                includeClaimActivity: true,
+                login               : liveComment.user.login,
+                logger              : core,
+                mode                : 'claim',
+                owner,
+                repo,
+                targetIssueNumber   : issue.number
+              });
 
               // Reconcile delivered hints and holders again just before writing, including newer claim comments.
-              const body = hint(await loadTargetState(issue.number, {includeClosedPrs: false}));
+              const body = hint(await loadTargetState(issue.number, {includeClosedPrs: false}), hintTp);
               if (body) {
                 await github.rest.issues.createComment({owner, repo, issue_number: issue.number, body});
                 core.info(`Posted claiming guidance on #${issue.number}.`)
@@ -1193,16 +1404,35 @@ jobs:
             }
 
             if (!label && !ownUncurated) {
-              const candidates = await findCandidates(CURATED_LABELS[0]);
-              const decision = decideClaim({
+              const uncuratedTp = await resolveContributorThroughput({
+                actorId             : comment.user.id,
+                at                  : comment.created_at,
+                github,
+                includeClaimActivity: true,
+                login               : comment.user.login,
+                logger              : core,
+                mode                : 'claim',
+                owner,
+                repo,
+                targetIssueNumber   : issue.number
+              });
+              const suppressAlt = Boolean(uncuratedTp.atCeiling || uncuratedTp.unknown || !uncuratedTp.allowed || uncuratedTp.paused || uncuratedTp.refusalsSilenced);
+              const candidates  = suppressAlt ? [] : await findCandidates(CURATED_LABELS[0]);
+              const decision    = decideClaim({
                 candidates,
                 comment,
                 comments,
                 issue,
-                repoUrl: `https://github.com/${owner}/${repo}`
+                repoUrl   : `https://github.com/${owner}/${repo}`,
+                throughput: {...uncuratedTp, inlineNote: formatInlineThroughputNote(uncuratedTp)}
               });
               if (!decision) {
                 core.info('No reply: uncurated claim already answered or ineligible.');
+                return
+              }
+              if (decision.reactOnly) {
+                await reactSilently(comment.id, decision.reaction);
+                core.info(`Reaction-only refusal on uncurated #${issue.number} for @${comment.user.login} (${decision.reason}).`);
                 return
               }
               await github.rest.issues.createComment({owner, repo, issue_number: issue.number, body: decision.body});
@@ -1210,25 +1440,13 @@ jobs:
               return
             }
 
-            // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and
-            // falls back to `author_association === 'CONTRIBUTOR'` for the greeting.
-            let claimLimit = 1, welcomeBack = comment.author_association === 'CONTRIBUTOR';
-            const commentStandingMod = await loadStandingModule();
-            if (commentStandingMod) {
-              try {
-                const {claimLimit: limitForStanding, resolveOrgMergedPrCount, standing} = commentStandingMod;
-                if (typeof limitForStanding !== 'function' || typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
-                  throw new Error('claim limit export unavailable')
-                }
-                const {count}  = await resolveOrgMergedPrCount({github, login: comment.user.login, logger: core, owner, requireExplicitComplete: true});
-                const resolved = limitForStanding(count);
-                if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
-                claimLimit  = resolved;
-                welcomeBack = standing(count).rung !== null
-              } catch (error) {
-                core.warning(`Could not resolve contributor standing; using one-claim limit: ${error.message}`)
-              }
-            }
+            // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule,
+            // falls back to `author_association === 'CONTRIBUTOR'` for the greeting, and fails closed on
+            // `good first issue` once policy.since is active.
+            const standingRes = await readStanding(comment.user.login);
+            const claimLimit    = standingRes.claimLimit;
+            const mergedPrCount = standingRes.mergedPrCount;
+            const welcomeBack   = standingRes.welcomeBack === null ? comment.author_association === 'CONTRIBUTOR' : standingRes.welcomeBack;
 
             const [events, linkedNodes] = await Promise.all([
               github.paginate(github.rest.issues.listEvents,   {owner, repo, issue_number: issue.number, per_page: 100}),
@@ -1240,22 +1458,71 @@ jobs:
               .filter(pullRequest => pullRequest.state === 'OPEN')
               .map(mapLinkedPrNode);
 
-            const [candidates, assignedIssues] = label
-              ? await Promise.all([
-                  findCandidates(label),
-                  github.paginate(github.rest.issues.listForRepo, {
-                    assignee: comment.user.login,
-                    owner,
-                    per_page: 100,
-                    repo,
-                    state   : 'open'
-                  })
-                ])
-              : [[], []];
+            const assignedIssues = label
+              ? await github.paginate(github.rest.issues.listForRepo, {
+                  assignee: comment.user.login,
+                  owner,
+                  per_page: 100,
+                  repo,
+                  state   : 'open'
+                })
+              : [];
+
+            const repoUrl         = `https://github.com/${owner}/${repo}`;
+            const alreadyAssigned = (issue.assignees || []).some(a => String(a.login).toLowerCase() === String(comment.user.login).toLowerCase());
+            const claimThroughput = label
+              ? await resolveContributorThroughput({
+                  actorId                : comment.user.id,
+                  alreadyAssignedToTarget: alreadyAssigned,
+                  at                     : comment.created_at,
+                  currentRepoAssigned    : assignedIssues,
+                  github,
+                  includeClaimActivity   : true,
+                  login                  : comment.user.login,
+                  logger                 : core,
+                  mergedPrCount,
+                  mode                   : 'claim',
+                  owner,
+                  repo,
+                  targetIssueLabel       : label,
+                  targetIssueNumber      : issue.number
+                })
+              : null;
+
+            const suppressClaimAlt = Boolean(claimThroughput && (claimThroughput.atCeiling || claimThroughput.unknown || !claimThroughput.allowed || claimThroughput.paused || claimThroughput.refusalsSilenced));
+            const candidates       = (label && !suppressClaimAlt) ? await findCandidates(label) : [];
 
             const heldByClaimant = assignedIssues
-              .filter(item => !item.pull_request && curatedLabel(item) && item.number !== issue.number)
+              .filter(item => !item.pull_request && curatedLabel(item, claimThroughput?.offeredLabels) && item.number !== issue.number)
               .map(item => item.number);
+
+            const throughputPayload = claimThroughput ? {
+              ...claimThroughput,
+              goodFirstIssueRefusalBody: claimThroughput.goodFirstIssueBlocked
+                ? renderGoodFirstIssueRefusal({
+                    claimant               : comment.user.login,
+                    commentId              : comment.id,
+                    goodFirstIssueMaxMerges: claimThroughput.goodFirstIssueMaxMerges,
+                    repoUrl,
+                    unknown                : claimThroughput.goodFirstIssueUnknown
+                  })
+                : null,
+              inlineNote : formatInlineThroughputNote(claimThroughput),
+              refusalBody: (!claimThroughput.allowed || claimThroughput.unknown || claimThroughput.paused)
+                ? renderClaimThroughputRefusal({
+                    claimant        : comment.user.login,
+                    commentId       : comment.id,
+                    maxOpenTickets  : claimThroughput.maxOpenTickets,
+                    maxTicketsPerDay: claimThroughput.maxTicketsPerDay,
+                    nextEligibleAt  : claimThroughput.nextEligibleAt,
+                    paused          : claimThroughput.paused,
+                    pausedEntry     : claimThroughput.pausedEntry,
+                    repoUrl,
+                    stockAtCap      : claimThroughput.stockAtCap,
+                    unknown         : claimThroughput.unknown
+                  })
+                : null
+            } : null;
 
             const decision = decideClaim({
               candidates,
@@ -1266,12 +1533,19 @@ jobs:
               heldByClaimant,
               issue,
               openPullRequests,
-              repoUrl   : `https://github.com/${owner}/${repo}`,
+              repoUrl,
+              throughput: throughputPayload,
               welcomeBack
             });
 
             if (!decision) {
               core.info('No reply: the assignee, or a claimant already answered here.');
+              return
+            }
+
+            if (decision.reactOnly) {
+              await reactSilently(comment.id, decision.reaction);
+              core.info(`Reaction-only refusal on #${issue.number} for @${comment.user.login} (${decision.reason}).`);
               return
             }
 
