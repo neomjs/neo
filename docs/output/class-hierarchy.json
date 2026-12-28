@@ -548,6 +548,7 @@
  "Neo.main.gesture.TapPress": "Neo.core.Base",
  "Neo.main.gesture.Transform": "Neo.core.Base",
  "Neo.main.gesture.Translation": "Neo.core.Base",
+ "Neo.main.mixin.Route": "Neo.core.Base",
  "Neo.main.mixin.TouchDomEvents": "Neo.core.Base",
  "Neo.manager.Action": "Neo.core.Base",
  "Neo.manager.Base": "Neo.collection.Base",
