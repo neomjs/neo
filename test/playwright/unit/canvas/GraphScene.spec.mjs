@@ -999,21 +999,26 @@ test.describe('Neo.canvas.GraphScene — focus', () => {
             pairs[i] = seed % count
         }
 
-        renderer.setScene({edges: pairs, positions: new Float32Array(count * 3)});
-
         const time = focus => {
             const start = performance.now(), answer = renderer.setFocus(focus);
 
             return {answer, ms: performance.now() - start}
         };
 
-        // the first search builds the adjacency, the next ones reuse it
-        const first = time({depth: 2, nodes: [0]}), next = time({depth: 2, nodes: [1]});
+        // The best of a few, since another process can take the machine away from any single one. In a new scene
+        // the first search builds the adjacency, the next one reuses it
+        const runs = Array.from({length: 6}, () => {
+            renderer.setScene({edges: pairs, positions: new Float32Array(count * 3)});
 
-        test.info().annotations.push({type: 'depth-2 focus, 100k nodes, 1M edges', description: `first ${first.ms.toFixed(1)} ms, next ${next.ms.toFixed(1)} ms`});
+            return {first: time({depth: 2, nodes: [0]}), next: time({depth: 2, nodes: [1]})}
+        });
 
-        expect(first.answer.length, 'about 1 + 20 + 400 nodes').toBeGreaterThan(300);
-        expect(first.ms).toBeLessThan(50)
+        const best = name => Math.min(...runs.map(run => run[name].ms));
+
+        test.info().annotations.push({type: 'depth-2 focus, 100k nodes, 1M edges', description: `first ${best('first').toFixed(1)} ms, next ${best('next').toFixed(1)} ms`});
+
+        expect(runs[0].first.answer.length, 'about 1 + 20 + 400 nodes').toBeGreaterThan(300);
+        expect(best('first')).toBeLessThan(50)
     });
 
     test('setFocus answers the nodes in focus and eases the rest to dimmed; null or the routing key alone ends it', () => {
@@ -1029,17 +1034,30 @@ test.describe('Neo.canvas.GraphScene — focus', () => {
         expect(from(), 'the first focus eases from nothing dimmed').toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
         expect(renderer.getStats().focus).toEqual({easing: true, nodes: 3});
 
-        renderer.stepFocus();
-        expect(renderer.focusShare, 'the clock starts at the first step').toBe(0);
+        // The test owns the clock: between two steps a busy machine loses more time than the share allows
+        let time = 1000;
 
-        renderer.focusPlan.start -= renderer.focusStyle.duration / 2;
-        renderer.stepFocus();
-        expect(renderer.focusShare, 'halfway eased in and out').toBeCloseTo(0.5, 2);
+        performance.now = () => time;
 
-        renderer.focusPlan.start -= renderer.focusStyle.duration;
-        renderer.stepFocus();
-        expect(renderer.focusShare).toBe(1);
-        expect(renderer.focusPlan, 'the last step ends it, so no frame is owed to it').toBeNull();
+        try {
+            renderer.stepFocus();
+            expect(renderer.focusShare, 'the clock starts at the first step').toBe(0);
+
+            time += renderer.focusStyle.duration / 4;
+            renderer.stepFocus();
+            expect(renderer.focusShare, 'eased in').toBeCloseTo(0.15625, 5);
+
+            time += renderer.focusStyle.duration / 4;
+            renderer.stepFocus();
+            expect(renderer.focusShare, 'halfway').toBe(0.5);
+
+            time += renderer.focusStyle.duration;
+            renderer.stepFocus();
+            expect(renderer.focusShare).toBe(1);
+            expect(renderer.focusPlan, 'the last step ends it, so no frame is owed to it').toBeNull()
+        } finally {
+            delete performance.now
+        }
 
         expect([...renderer.setFocus(null)]).toEqual([]);
         expect(renderer.focused).toBeNull();
