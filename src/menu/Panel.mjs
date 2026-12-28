@@ -110,6 +110,30 @@ class Panel extends BasePanel {
         // listConfig is optional; beforeSetInstance() would pass null into Neo.create() and crash
         return ClassSystemUtil.beforeSetInstance(value, List, this.listConfig || {})
     }
+
+    /**
+     * @summary The children somebody added, without the list this panel built from its own configs.
+     * @param {Array|null} items
+     * @returns {Array|null|undefined}
+     * @protected
+     */
+    getAuthoredItems(items) {
+        let {list} = this;
+
+        return super.getAuthoredItems(items)?.filter(item => item !== list)
+    }
+
+    /**
+     * @summary The list, only once it is something other than what this panel's own configs make of it.
+     * @param {Neo.menu.List} list
+     * @returns {Neo.menu.List|undefined}
+     * @protected
+     */
+    getAuthoredList(list) {
+        let {listConfig, listItems, subMenuGap} = this;
+
+        return list.matchesConfig({...listConfig, items: listItems, subMenuGap}) ? undefined : list
+    }
 }
 
 export default Neo.setupClass(Panel);
