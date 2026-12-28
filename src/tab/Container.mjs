@@ -640,8 +640,9 @@ class Container extends BaseContainer {
                     tabButtons[i].index = i
                 }
 
-                item.flex = 1;
-                superItem = cardContainer.insert(insertIndex, item, silent);
+                item.flex  = 1;
+                item.isTab = true;
+                superItem  = cardContainer.insert(insertIndex, item, silent);
 
                 if (me.activateInsertedTabs) {
                     if (!me.vnode) {
