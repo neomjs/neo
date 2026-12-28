@@ -668,53 +668,66 @@ test.describe('Grid content-sized rows', () => {
         let {body, view} = grid,
             geometry     = view.rowGeometry,
             count        = store.count,
-            scrolled     = [],
-            original, scrollTop, target;
+            target;
 
-        Neo.main           ??= {};
-        Neo.main.DomAccess ??= {};
-        original = Neo.main.DomAccess.scrollTo;
+        view.setRowHeights(heightsOf(grid, {5: 120, 30: 500, [count - 1]: 90}));
+        await view.promiseUpdate();
 
-        // The keyboard scroll is a scrollTo() request to the main thread. A store load also sends one, to the top.
-        Neo.main.DomAccess.scrollTo = opts => {
-            !opts.direction && scrolled.push(opts.value);
-            return Promise.resolve()
-        };
+        // Down: the row the viewport bottom cuts brings its bottom to the viewport bottom. Rows 0-4 and 6
+        // take 40px and row 5 takes 120px, so row 7 starts at the 360px edge.
+        target = view.visibleRows[1];
+        expect(target).toBe(7);
 
-        try {
-            view.setRowHeights(heightsOf(grid, {5: 120, 30: 500, [count - 1]: 90}));
-            await view.promiseUpdate();
+        view.scrollByRows(target - 1, 1);
+        expect(view.scrollTop).toBe(geometry.offsetAt(target + 1) - viewport);
 
-            // Down: the row the viewport bottom cuts brings its bottom to the viewport bottom. Rows 0-4 and 6
-            // take 40px and row 5 takes 120px, so row 7 starts at the 360px edge.
-            target = view.visibleRows[1];
-            expect(target).toBe(7);
+        // Down onto a row taller than the viewport: its top shows
+        view.scrollByRows(29, 1);
+        expect(view.scrollTop).toBe(geometry.offsetAt(30));
 
-            view.scrollByRows(target - 1, 1);
-            expect(scrolled.at(-1)).toBe(geometry.offsetAt(target + 1) - viewport);
+        // Up: the row above the visible rows brings its top to the viewport top
+        view.syncBodies(geometry.offsetAt(50));
+        await view.promiseUpdate();
 
-            // Down onto a row taller than the viewport: its top shows
-            view.scrollByRows(29, 1);
-            expect(scrolled.at(-1)).toBe(geometry.offsetAt(30));
+        view.scrollByRows(50, -1);
+        expect(view.scrollTop).toBe(geometry.offsetAt(49));
 
-            // Up: the row above the visible rows brings its top to the viewport top
-            view.syncBodies(geometry.offsetAt(50));
-            await view.promiseUpdate();
+        // The final row: fully visible, and the extent lets the view scroll that far
+        view.scrollByRows(count - 2, 1);
 
-            view.scrollByRows(50, -1);
-            expect(scrolled.at(-1)).toBe(geometry.offsetAt(49));
+        expect(geometry.heightAt(count - 1)).toBe(90);
+        expect(view.scrollTop).toBe(geometry.totalHeight - viewport);
+        expect(geometry.offsetAt(count - 1)).toBeGreaterThanOrEqual(view.scrollTop);
+        expect(parseFloat(body.vdom.height) - viewport).toBeGreaterThanOrEqual(view.scrollTop)
+    });
 
-            // The final row: fully visible at the target, and the extent lets the view scroll that far
-            view.scrollByRows(count - 2, 1);
-            scrollTop = scrolled.at(-1);
+    test('a page key moves by the rows one view height holds, and by one past a row taller than that', async () => {
+        let {view}   = grid,
+            geometry = view.rowGeometry,
+            {count}  = store,
+            fits     = (from, to) => geometry.offsetAt(to) - geometry.offsetAt(from) <= viewport,
+            index, step;
 
-            expect(geometry.heightAt(count - 1)).toBe(90);
-            expect(scrollTop).toBe(geometry.totalHeight - viewport);
-            expect(geometry.offsetAt(count - 1)).toBeGreaterThanOrEqual(scrollTop);
-            expect(parseFloat(body.vdom.height) - viewport).toBeGreaterThanOrEqual(scrollTop)
-        } finally {
-            Neo.main.DomAccess.scrollTo = original
+        view.setRowHeights(heightsOf(grid, {5: 120, 12: 75, 30: 500}));
+        await view.promiseUpdate();
+
+        for (index of [0, 3, 11, 40, count - 3]) {
+            step = view.getPageStep(index, 1);
+
+            // The rows after this one, up to the target, fit. One more would not, unless it is the last
+            expect(fits(index + 1, index + step + 1), `down from ${index}`).toBe(true);
+            expect(index + step === count - 1 || !fits(index + 1, index + step + 2), `down from ${index}, one more`).toBe(true)
         }
+
+        for (index of [count - 1, 40, 14, 2]) {
+            step = view.getPageStep(index, -1);
+
+            expect(fits(index + step, index), `up from ${index}`).toBe(true);
+            expect(index + step === 0 || !fits(index + step - 1, index), `up from ${index}, one more`).toBe(true)
+        }
+
+        expect(view.getPageStep(29, 1),   'onto the tall row').toBe(1);
+        expect(view.getPageStep(31, -1), 'back onto it').toBe(-1)
     });
 
     test('the start, center and end bodies of a view share each row height, and none renders the extra', async () => {

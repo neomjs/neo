@@ -29,7 +29,12 @@ class CellModel extends BaseModel {
          * @member {Boolean} selectsCells=true
          * @protected
          */
-        selectsCells: true
+        selectsCells: true,
+        /**
+         * @member {String} workerKeys='Ctrl+End Ctrl+Home End Home PageDown PageUp'
+         * @protected
+         */
+        workerKeys: 'Ctrl+End Ctrl+Home End Home PageDown PageUp'
     }
 
     /**
@@ -43,6 +48,17 @@ class CellModel extends BaseModel {
             listener      = {cellClick: me.onCellClick, scope: me};
 
         gridContainer.on(listener)
+    }
+
+    /**
+     * @summary Returns the index of the row a key moves from: the selected cell's, and without one the base answer.
+     * @returns {Number} -1 for a cell whose row the store no longer holds
+     * @protected
+     */
+    getNavigationIndex() {
+        let me = this;
+
+        return me.hasSelection() ? me.view.store.indexOf(me.getRecord(me.items[0])) : super.getNavigationIndex()
     }
 
     /**
@@ -83,10 +99,44 @@ class CellModel extends BaseModel {
     }
 
     /**
+     * The last cell of the row, with `Ctrl` of the last row
+     * @param {Object} data
+     */
+    onKeyDownEnd(data) {
+        let me = this;
+
+        me.canJump(data) && me.onNavKeyRow(data.ctrlKey ? me.getRowStep(Infinity) : 0, me.dataFields.at(-1))
+    }
+
+    /**
+     * The first cell of the row, with `Ctrl` of the first row
+     * @param {Object} data
+     */
+    onKeyDownHome(data) {
+        let me = this;
+
+        me.canJump(data) && me.onNavKeyRow(data.ctrlKey ? me.getRowStep(-Infinity) : 0, me.dataFields[0])
+    }
+
+    /**
      * @param {Object} data
      */
     onKeyDownLeft(data) {
         this.canNavigate(data) && this.onNavKeyColumn(-1)
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onKeyDownPageDown(data) {
+        this.canJump(data) && this.onNavKeyPage(1)
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onKeyDownPageUp(data) {
+        this.canJump(data) && this.onNavKeyPage(-1)
     }
 
     /**
@@ -140,35 +190,28 @@ class CellModel extends BaseModel {
     }
 
     /**
+     * Moves the cell selection `step` rows along, in its column or to the given one. A model that
+     * {@link #selectsColumns} moves the column with it.
      * @param {Number} step
+     * @param {String} [toField] The dataField of another column to move to
      */
-    onNavKeyRow(step) {
-        let me           = this,
-            {view}       = me,
-            {store}      = view,
-            countRecords = store.getCount(),
-            currentIndex = 0,
-            dataField, newIndex;
+    onNavKeyRow(step, toField) {
+        let me              = this,
+            {view}          = me,
+            {gridContainer} = view,
+            dataField       = toField ?? (me.hasSelection() ? view.getDataField(me.items[0]) : me.dataFields[0]),
+            record          = me.stepRow(step);
 
-        if (me.hasSelection()) {
-            currentIndex = store.indexOf(me.getRecord(me.items[0]));
-            dataField    = view.getDataField(me.items[0])
-        } else {
-            dataField = me.dataFields[0]
-        }
-
-        if (countRecords < 1 || dataField == null) {
+        if (!record || dataField == null) {
             return
         }
 
-        newIndex = (currentIndex + step) % countRecords;
-
-        while (newIndex < 0) {
-            newIndex += countRecords
+        if (toField != null) {
+            me.selectsColumns && me.setSelectedColumns([toField]);
+            gridContainer.scrollByColumns(gridContainer.columns.indexOf(toField), 0)
         }
 
-        me.select(view.getLogicalCellId(store.getAt(newIndex), dataField));
-        view.scrollByRows(currentIndex, step)
+        me.select(view.getLogicalCellId(record, dataField))
     }
 
     /**
@@ -182,10 +225,14 @@ class CellModel extends BaseModel {
             scope      = id;
 
         view.keys?._keys.push(
-            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope},
-            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope},
-            {fn: 'onKeyDownRight' ,key: 'Right' ,scope},
-            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope}
+            {fn: 'onKeyDownDown'     ,key: 'Down'     ,scope},
+            {fn: 'onKeyDownEnd'      ,key: 'End'      ,scope},
+            {fn: 'onKeyDownHome'     ,key: 'Home'     ,scope},
+            {fn: 'onKeyDownLeft'     ,key: 'Left'     ,scope},
+            {fn: 'onKeyDownPageDown' ,key: 'PageDown' ,scope},
+            {fn: 'onKeyDownPageUp'   ,key: 'PageUp'   ,scope},
+            {fn: 'onKeyDownRight'    ,key: 'Right'    ,scope},
+            {fn: 'onKeyDownUp'       ,key: 'Up'       ,scope}
         )
     }
 
@@ -199,10 +246,14 @@ class CellModel extends BaseModel {
         (view.gridContainer || view.parent)?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
-            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
-            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
-            {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
-            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
+            {fn: 'onKeyDownDown'     ,key: 'Down'     ,scope: id},
+            {fn: 'onKeyDownEnd'      ,key: 'End'      ,scope: id},
+            {fn: 'onKeyDownHome'     ,key: 'Home'     ,scope: id},
+            {fn: 'onKeyDownLeft'     ,key: 'Left'     ,scope: id},
+            {fn: 'onKeyDownPageDown' ,key: 'PageDown' ,scope: id},
+            {fn: 'onKeyDownPageUp'   ,key: 'PageUp'   ,scope: id},
+            {fn: 'onKeyDownRight'    ,key: 'Right'    ,scope: id},
+            {fn: 'onKeyDownUp'       ,key: 'Up'       ,scope: id}
         ]);
 
         super.unregister()

@@ -693,7 +693,8 @@ class DomEvents extends Base {
     /**
      * @summary Preserves native editing defaults and cancels plain keys owned by a worker-driven region.
      * A focus region can name its space-separated keys with `data-neo-worker-keys`. Its descendants inherit
-     * that policy, and a nested region can supply its own. Modified shortcuts keep their browser behavior.
+     * that policy, and a nested region can supply its own. Modified shortcuts keep their browser behavior, except a
+     * `Ctrl` one the region names, such as `Ctrl+End`.
      * @param {KeyboardEvent} event
      */
     onKeyDown(event) {
@@ -735,10 +736,11 @@ class DomEvents extends Base {
                 ownsGridNavigation = keyRegion?.dataset?.neoOwnsGridNavigation === 'true',
                 nestedNativeAction = ownsGridNavigation && target !== keyRegion && target.closest?.('button,a[href]') &&
                     (event.key === ' ' || event.key === 'Enter'),
-                regionKeys         = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
+                regionKey          = (event.ctrlKey ? 'Ctrl+' : '') + (ownsGridNavigation && event.key === ' ' ? 'Space' : event.key),
+                regionKeys         = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey &&
                     !event.metaKey && !event.shiftKey && keyRegion?.dataset?.neoWorkerKeys;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(ownsGridNavigation && event.key === ' ' ? 'Space' : event.key)) {
+            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(regionKey)) {
                 event.preventDefault()
             }
 

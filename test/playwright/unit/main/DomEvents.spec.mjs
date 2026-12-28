@@ -112,6 +112,39 @@ test.describe('Neo.main.DomEvents', () => {
         }
     });
 
+    test('a region names the Ctrl combinations whose browser default it replaces, and keeps every other modified key', () => {
+        const region = {dataset: {neoWorkerKeys: 'Ctrl+End End PageDown'}};
+
+        for (const [prevented, event] of [
+            [true,  {key: 'End'}],
+            [true,  {key: 'End',      ctrlKey: true}],
+            [true,  {key: 'PageDown'}],
+            [false, {key: 'PageDown', ctrlKey: true}],
+            [false, {key: 'Home'}],
+            [false, {key: 'End',      shiftKey: true}],
+            [false, {key: 'End',      altKey: true}],
+            [false, {key: 'End',      metaKey: true}],
+            [false, {key: 'End',      ctrlKey: true, shiftKey: true}],
+            [false, {key: 'End',      tagName: 'INPUT'}],
+            [false, {key: 'End',      ctrlKey: true, tagName: 'TEXTAREA'}]
+        ]) {
+            const {tagName = 'DIV', ...keyEvent} = event;
+            let defaultPrevented = false;
+
+            DomEvents.onKeyDown.call({
+                getKeyboardEventData: value => value,
+                sendMessageToApp    : () => {},
+                testPathInclusion   : () => false
+            }, {
+                ...keyEvent,
+                preventDefault: () => {defaultPrevented = true},
+                target        : {closest: selector => selector === '[data-neo-worker-keys]' ? region : null, tagName}
+            });
+
+            expect(defaultPrevented, JSON.stringify(event)).toBe(prevented)
+        }
+    });
+
     let originalGetElement, originalGetEventData, originalSend;
 
     test.beforeAll(() => {
