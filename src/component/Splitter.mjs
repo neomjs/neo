@@ -910,15 +910,19 @@ class Splitter extends Component {
     /**
      * @param {Object} data
      */
-    onDragEnd(data) {
-        let me = this;
-
-        me.dragGeneration++;
+    async onDragEnd(data) {
+        let me         = this,
+            generation = ++me.dragGeneration,
+            sibling    = null;
 
         if (!data.cancelled) {
             let applied = me.applyResize(Number(data.resizeSize), data.resizeAxis, data.resizeTargetId);
 
             if (applied !== false) {
+                sibling = data.resizeTargetId
+                    ? me.parent?.items.find(item => me.getLayoutElementId(item) === data.resizeTargetId)
+                    : me.getResizeSibling();
+
                 me.separatorValue = applied;
                 me.syncSeparatorVdom()
             }
@@ -926,6 +930,15 @@ class Splitter extends Component {
 
         me.cleanupResize();
         me.dragZone.dragEnd(data);
+
+        if (sibling) {
+            // The terminal wrapperStyle write is queued to the sibling's next update. Measuring
+            // before it reaches the DOM would read pre-drag geometry and overwrite the committed
+            // separator value with the stale extent.
+            await sibling.promiseUpdate().catch(() => {})
+        }
+
+        if (generation !== me.dragGeneration || me.isDestroyed) return;
 
         // the pointer commit changed the pair's geometry: the opposite sibling's floor and the
         // parent-derived maximum the ARIA triple reports must be re-measured, not assumed
