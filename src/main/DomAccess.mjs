@@ -431,77 +431,60 @@ class DomAccess extends Base {
      * @returns {Object|Promise<Object>} obj.id => the passed id; focused when expectedFocusId is supplied
      */
     focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, expectedFocusId}) {
-        let me = this;
-
-        let result = focused => expectedFocusId ? {id, focused} : {id};
+        let me     = this,
+            result = focused => expectedFocusId ? {id, focused} : {id};
 
         if (expectedFocusId && document.activeElement !== me.getElement(expectedFocusId)) {
             return result(false)
         }
 
         if (restoreFrom) {
-            return me.settleFocusDeparture(restoreFrom).then(lost =>
+            return me.settleFocusDeparture(restoreFrom, {targetId: id}).then(lost =>
                 lost() ? me.focus({children, id, modality, preventScroll, unlessFocusWithin, expectedFocusId}) : result(false))
         }
-
-        let node = me.getElement(id);
 
         if (unlessFocusWithin && me.getElement(unlessFocusWithin)?.contains(document.activeElement)) {
             return result(false)
         }
 
-        let generation = ++me.#focusGeneration;
+        let node       = me.getElement(id),
+            generation = ++me.#focusGeneration;
 
         if (node?.isConnected && getComputedStyle(node).visibility === 'hidden') {
             return me.settleFocusVisibility({generation, node}).then(ready =>
                 ready() ? me.focus({children, id, modality, preventScroll, unlessFocusWithin, expectedFocusId}) : result(false))
         }
 
+        if (node && children && !DomUtils.isFocusable(node)) {
+            node = DomUtils.query(node, DomUtils.isFocusable)
+        }
+
         if (node) {
-            // The children property means focus inner elements if possible.
-            if (!DomUtils.isFocusable(node) && children) {
-                // query for the first focusable descendent
-                node = DomUtils.query(node, DomUtils.isFocusable)
+            // Apply modality before focus. The first key after a pointer gesture restores the keyboard ring.
+            if (modality === 'pointer' || modality === 'keyboard') {
+                let {classList} = node,
+                    pointer     = 'neo-focus-pointer',
+                    keyboard    = 'neo-focus-keyboard',
+                    onKeydown   = () => classList.replace(pointer, keyboard);
+
+                if (modality === 'pointer') {
+                    classList.add(pointer);
+                    node.addEventListener('keydown', onKeydown, {once: true})
+                } else {
+                    classList.add(keyboard);
+                    classList.remove(pointer)
+                }
+
+                node.addEventListener('blur', () => {
+                    classList.remove(pointer, keyboard);
+                    node.removeEventListener('keydown', onKeydown)
+                }, {once: true})
             }
 
-            if (node) {
-                // Modality is an explicit contract: :focus-visible cannot survive the async worker→main
-                // programmatic focus (and a tabindex=-1 node has no reliable user-agent ring to fall back on).
-                // The class is applied immediately before focus() so class + focus land atomically (no flash).
-                // 'pointer' suppresses the accidental ring (resources/css/src/Global.css); the first keydown
-                // without an intervening blur swaps it to the intentional keyboard ring; both self-clear on blur.
-                if (modality === 'pointer') {
-                    node.classList.add('neo-focus-pointer');
+            node.focus({preventScroll});
 
-                    let onKeydown = () => {
-                            node.classList.replace('neo-focus-pointer', 'neo-focus-keyboard');
-                            node.removeEventListener('keydown', onKeydown)
-                        },
-                        onBlur    = () => {
-                            node.classList.remove('neo-focus-pointer', 'neo-focus-keyboard');
-                            node.removeEventListener('keydown', onKeydown);
-                            node.removeEventListener('blur',    onBlur)
-                        };
-
-                    node.addEventListener('keydown', onKeydown);
-                    node.addEventListener('blur',    onBlur)
-                } else if (modality === 'keyboard') {
-                    node.classList.add('neo-focus-keyboard');
-                    node.classList.remove('neo-focus-pointer');
-
-                    let onBlur = () => {
-                        node.classList.remove('neo-focus-keyboard');
-                        node.removeEventListener('blur', onBlur)
-                    };
-
-                    node.addEventListener('blur', onBlur)
-                }
-
-                node.focus({preventScroll});
-
-                if (Neo.isNumber(node.selectionStart)) {
-                    node.selectionStart = node.selectionEnd = node.value.length
-                }
+            if (Neo.isNumber(node.selectionStart)) {
+                node.selectionStart = node.selectionEnd = node.value.length
             }
         }
 
@@ -1537,34 +1520,51 @@ class DomAccess extends Base {
      * arrives here. DOM containment cannot decide while the departure plays out: a dock refresh moves the element the
      * user just focused out of the subtree it removes, and a floating descendant that holds the focus, such as a
      * picker on the body or a submenu beside its menu, leaves before its owner or after it. The read therefore settles
-     * once the departing element has left the document with focus on the body, or when `timeout` passes. Focus is
+     * once the departing element has left the document with focus on the body, or when `timeout` passes. A pair of
+     * buttons can stay mounted: settle as soon as the source disables and its successor is enabled, in either order.
+     * While the source stays mounted, only the original button can receive that handoff. Once the source leaves,
+     * the destination can be redrawn under its id. Focus is
      * lost when it fell to the body, or when the element still holds it at the timeout; a focus that still lives on
      * elsewhere then is the user's. The promise resolves the read itself, not its answer: a caller applies it in the
      * same step as its focus, since a later mutation observer or microtask can move focus after the settle.
-     * @param {String} id The departing element
-     * @param {Number} [timeout=200]
+     * @param {String} id                    The departing element
+     * @param {Object} [options]             Handoff options
+     * @param {String} [options.targetId]    The destination element id
+     * @param {Number} [options.timeout=200] Maximum wait in ms
      * @returns {Promise<Function>} Resolves `() => Boolean`, true while focus is lost
      * @protected
      */
-    settleFocusDeparture(id, timeout=200) {
-        let node   = this.getElement(id),
-            onBody = () => !document.activeElement || document.activeElement === document.body,
-            lost   = () => Boolean(node?.isConnected && node.contains(document.activeElement)) || onBody();
+    settleFocusDeparture(id, {targetId, timeout=200}={}) {
+        let me      = this,
+            node    = me.getElement(id),
+            target  = node?.localName === 'button' && targetId && me.getElement(targetId),
+            buttons = target?.localName === 'button',
+            onBody  = () => !document.activeElement || document.activeElement === document.body,
+            ready   = () => node?.isConnected ? buttons && node.disabled && target.isConnected && !target.matches(':disabled') : onBody(),
+            lost    = () => (!buttons || !node.isConnected || me.getElement(targetId) === target) &&
+                (onBody() || Boolean(node?.isConnected && node.contains(document.activeElement))),
+            handoff = () => (!buttons || ready()) && lost();
 
-        if (!node?.isConnected && onBody()) {
-            return Promise.resolve(lost)
+        if (ready()) {
+            return Promise.resolve(handoff)
         }
 
         return new Promise(resolve => {
-            let observer = new MutationObserver(() => node?.isConnected || !onBody() || settle()),
-                timer    = setTimeout(() => settle(), timeout),
-                settle   = () => {
+            let observer = new MutationObserver(() => ready() && settle(handoff)),
+                timer    = setTimeout(() => settle(lost), timeout),
+                settle   = read => {
                     observer.disconnect();
                     clearTimeout(timer);
-                    resolve(lost)
+                    resolve(read)
                 };
 
-            observer.observe(document, {childList: true, subtree: true})
+            observer.observe(document, {childList: true, subtree: true});
+            if (buttons) {
+                let filter = {attributeFilter: ['disabled']};
+
+                observer.observe(node, filter);
+                observer.observe(target, filter)
+            }
         })
     }
 
@@ -1584,31 +1584,25 @@ class DomAccess extends Base {
         let me            = this,
             activeAtStart = document.activeElement,
             isVisible     = () => node.isConnected && getComputedStyle(node).visibility !== 'hidden',
-            ready         = () => me.#focusGeneration === generation
-                && isVisible()
-                && (document.activeElement === activeAtStart || !document.activeElement || document.activeElement === document.body);
+            isCurrent     = () => me.#focusGeneration === generation && node.isConnected &&
+                (document.activeElement === activeAtStart || !document.activeElement || document.activeElement === document.body),
+            ready         = () => isCurrent() && isVisible();
 
         if (isVisible()) {
             return Promise.resolve(ready)
         }
 
         return new Promise(resolve => {
-            let observer, timer,
-                settle = () => {
+            let check    = () => (!isCurrent() || isVisible()) && settle(),
+                observer = new MutationObserver(check),
+                timer    = setTimeout(() => settle(), timeout),
+                settle   = () => {
                     observer.disconnect();
                     document.removeEventListener('focusin', check, true);
                     clearTimeout(timer);
                     resolve(ready)
-                },
-                check  = () => {
-                    if (me.#focusGeneration !== generation || !node.isConnected || isVisible() ||
-                        (document.activeElement !== activeAtStart && document.activeElement && document.activeElement !== document.body)) {
-                        settle()
-                    }
                 };
 
-            observer = new MutationObserver(check);
-            timer    = setTimeout(settle, timeout);
             document.addEventListener('focusin', check, true);
 
             for (let el = node; el; el = el.parentElement) {
