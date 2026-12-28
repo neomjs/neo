@@ -22,18 +22,18 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
+import {test, expect}  from '@playwright/test';
+import Neo             from '../../../../src/Neo.mjs';
+import * as core       from '../../../../src/core/_export.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
-import GridContainer  from '../../../../src/grid/Container.mjs';
-import List           from '../../../../src/list/Base.mjs';
-import Model          from '../../../../src/data/Model.mjs';
-import RecordFactory  from '../../../../src/data/RecordFactory.mjs';
-import Store          from '../../../../src/data/Store.mjs';
-import TableContainer from '../../../../src/table/Container.mjs';
-import TreeList       from '../../../../src/tree/List.mjs';
-import VdomHelper     from '../../../../src/vdom/Helper.mjs';
+import GridContainer   from '../../../../src/grid/Container.mjs';
+import List            from '../../../../src/list/Base.mjs';
+import Model           from '../../../../src/data/Model.mjs';
+import RecordFactory   from '../../../../src/data/RecordFactory.mjs';
+import Store           from '../../../../src/data/Store.mjs';
+import TableContainer  from '../../../../src/table/Container.mjs';
+import TreeList        from '../../../../src/tree/List.mjs';
+import VdomHelper      from '../../../../src/vdom/Helper.mjs';
 import '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 
 test.describe('Neo.data.Store without a model keeps the fields of its data (#25295)', () => {
@@ -94,8 +94,8 @@ test.describe('Neo.data.Store without a model keeps the fields of its data (#252
 
     for (const autoInitRecords of [true, false]) {
         test(`a key only a later row brings works on that record and fires one recordChange (eager=${autoInitRecords})`, () => {
-            const store = create({autoInitRecords, data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]}),
-                  first = store.getAt(0),
+            const store  = create({autoInitRecords, data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]}),
+                  first  = store.getAt(0),
                   events = [];
 
             store.add({id: 3, name: 'Gamma', done: true});
@@ -116,8 +116,8 @@ test.describe('Neo.data.Store without a model keeps the fields of its data (#252
 
     for (const autoInitRecords of [true, false]) {
         test(`a later field keeps an earlier held record editable through updateRows (eager=${autoInitRecords})`, () => {
-            const store = create({autoInitRecords, data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]}),
-                  held  = store.getAt(0),
+            const store  = create({autoInitRecords, data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]}),
+                  held   = store.getAt(0),
                   events = [];
 
             store.add({id: 3, name: 'Gamma', done: true});
@@ -189,12 +189,12 @@ test.describe('Neo.data.Store without a model keeps the fields of its data (#252
         expect(tree.getVdomChild(tree.getItemId('child')).cn[0].html).toBe('Child');
 
         const grid = Neo.create(GridContainer, {
-            appName: 'StoreInferredFieldsTest',
-            height : 200,
-            width  : 600,
+            appName  : 'StoreInferredFieldsTest',
+            height   : 200,
+            width    : 600,
             rowHeight: 40,
-            store  : {data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]},
-            columns: [{dataField: 'name', text: 'Name', width: 150}]
+            store    : {data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]},
+            columns  : [{dataField: 'name', text: 'Name', width: 150}]
         });
         owned.push(grid);
         await grid.initVnode();

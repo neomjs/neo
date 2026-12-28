@@ -1402,8 +1402,8 @@ class Store extends Collection {
      * @returns {Object[]|Neo.data.Model[]} The inserted raw items or created records
      */
     insert(index, item, init=this.autoInitRecords) {
-        let me    = this,
-            list  = Array.isArray(item) ? item : [item];
+        let me   = this,
+            list = Array.isArray(item) ? item : [item];
 
         init || me.inferRowFields(list);
 
