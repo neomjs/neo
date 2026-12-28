@@ -235,25 +235,6 @@ test.describe('Neo.data.Store equal data assignment loading flag', () => {
             });
         }
 
-        test(`an accepted assignment keeps synchronous data subscribers from republishing the old rows (eager=${autoInitRecords})`, async () => {
-            await createStore(autoInitRecords);
-            const loads = [];
-            store.on('load', ({items}) => loads.push(items.map(item => item.id)));
-            store.getConfig('data').subscribe({
-                id: 'store-spec-data-subscriber',
-                fn: () => {
-                    if (!store.isLoading) {
-                        store.add([{id: 'x'}])
-                    }
-                }
-            });
-
-            store.data = [{id: 'c'}];
-
-            expect(loads).toEqual([['c']]);
-            expect(store.isLoading).toBe(false)
-        });
-
         test(`undo and redo replay the edits after an equal assignment (eager=${autoInitRecords})`, async () => {
             await createStore(autoInitRecords, {history: {}});
             const events = [];

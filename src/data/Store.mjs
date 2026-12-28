@@ -460,8 +460,9 @@ class Store extends Collection {
 
     /**
      * @summary Replaces what the store holds with the assigned data, whether an assignment, `add()` or a load put it there.
-     * The acceptance-point wrapper in {@link #initConfig} raises `isLoading` before subscriber notification; this hook
-     * lowers it before adding accepted rows. An equal assignment skipped by the equality check never reaches this hook.
+     * Raises `isLoading` only inside this accepted assignment, so an equal assignment the config equality check skips
+     * never starts a load, and a real outstanding load keeps its pending state. The flag keeps `clear()` from sending
+     * a `load` event for the emptied store before the accepted rows are in place.
      * @param {Object[]|Neo.data.Model[]|null} value
      * @param {Object[]|Neo.data.Model[]|null} oldValue
      * @protected
@@ -470,6 +471,8 @@ class Store extends Collection {
         let me = this;
 
         if (me.configsApplied && value) {
+            me.isLoading = true;
+
             if (oldValue || me.holdsRecords()) {
                 me.clear()
             }
@@ -699,8 +702,8 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Passes the assigned data through unchanged. {@link #initConfig} wires the data config's equality check
-     * to raise `isLoading` at the acceptance point, before subscribers run; a skipped equal assignment never raises it.
+     * @summary Passes the assigned data through unchanged. The loading flag lives in {@link #afterSetData}, which only
+     * runs when the config equality check accepts the assignment, so a skipped equal assignment never raises it.
      * Subclasses keep calling `super.beforeSetData(value, oldValue)` inside their own hook chain.
      * @param {Object[]|Neo.data.Model[]} value
      * @param {Object[]|Neo.data.Model[]} oldValue
@@ -1370,31 +1373,6 @@ class Store extends Collection {
                 me.inferFields(items[i])
             }
         }
-    }
-
-    /**
-     * @summary Wires the data config's equality check to raise `isLoading` at the assignment's acceptance point,
-     * before subscribers run. An equal assignment the check skips never raises the flag.
-     * @param {Object}  configs                 The configuration object to apply
-     * @param {Boolean} [preventOriginalConfig] True prevents the instance from getting an originalConfig property
-     * @protected
-     */
-    initConfig(configs, preventOriginalConfig) {
-        super.initConfig(configs, preventOriginalConfig);
-
-        let me = this;
-
-        Object.defineProperty(me.getConfig('data'), 'isEqual', {
-            configurable: true, enumerable: true, value: (newValue, oldValue) => {
-                let equal = Neo.isEqual(newValue, oldValue);
-
-                if (!equal && newValue) {
-                    me.isLoading = true
-                }
-
-                return equal
-            }, writable: true
-        })
     }
 
     /**
