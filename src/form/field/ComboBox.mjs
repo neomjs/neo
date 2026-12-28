@@ -137,6 +137,7 @@ class ComboBox extends Picker {
          * The records to pick from. A config or an array makes the field create the store, which it
          * then owns. A store instance, passed or bound, stays its owner's: the field filters and destroys
          * only its own view of it (see `listStore`), so every other reader keeps every record.
+         * A config without a model, or an array, gets fields for `displayField`, `valueField` and the key of the store.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */
@@ -469,11 +470,18 @@ class ComboBox extends Picker {
         // to reduce boilerplate code, a store config object without a defined model should default
         // to displayField & valueField defaults
         if (Neo.typeOf(value) === 'Object' && !value.model && !value.module && !value.ntype) {
+            let keyProperty = value.keyProperty || 'id';
+
             value.model = {
                 fields: [
                     {name: displayField, type: 'String'},
                     {name: valueField,   type: 'String'}
                 ]
+            };
+
+            // Without a field for its key, every row has the key undefined. No type, so that a key keeps its own.
+            if (keyProperty !== displayField && keyProperty !== valueField) {
+                value.model.fields.push({name: keyProperty})
             }
         }
 
