@@ -99,12 +99,14 @@ class Task extends Manager {
      * @protected
      */
     executeTask(task) {
+        let me = this;
+
         try {
-            task.run(...this.countCall(task));
+            task.run(...me.countCall(task));
             return true
         } catch (taskError) {
             Neo.logError('[Neo.util.TaskManager] Error while running task ' + task.id);
-            this.get(task.id) && this.stop(task.id);
+            me.get(task.id) && me.stop(task.id);
             task.onError?.(taskError);
             return false
         }
