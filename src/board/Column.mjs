@@ -547,17 +547,9 @@ class Column extends Container {
      * @summary Paints `--neo-board-column-accent-color` from `color`.
      */
     applyColor() {
-        let me      = this,
-            style   = {...me.style},
-            {color} = me;
+        let me = this;
 
-        if (color) {
-            style['--neo-board-column-accent-color'] = color
-        } else {
-            delete style['--neo-board-column-accent-color']
-        }
-
-        me.style = style
+        me.style = {...me.style, '--neo-board-column-accent-color': me.color || null}
     }
 
     /**

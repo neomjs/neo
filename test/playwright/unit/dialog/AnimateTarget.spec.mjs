@@ -134,5 +134,24 @@ test.describe('dialog.Base: the animation target decides the window only when it
         await dialog.animateHide();
 
         expect(deltas[0].cls?.add, 'hide flight suppresses pointer hits at start').toEqual(['neo-animating'])
+    });
+
+    test('a dialog with a starting position mounts without it, then expands to it', async () => {
+        const deltas = [],
+              dialog = create({animateTargetId: 'launcher-item-mail', style: {left: '100px', top: '50px'}});
+
+        let mountStyle;
+
+        Neo.applyDeltas  = async (windowId, delta) => {deltas.push(delta)};
+        dialog.initVnode = async () => {
+            dialog._mounted = true;
+            mountStyle      = {...dialog.vdom.style}
+        };
+
+        await dialog.animateShow();
+
+        expect(mountStyle, 'the first frame is outside of the visible area').toMatchObject({left: null, top: null});
+        expect(deltas[1].style).toMatchObject({left: '100px', top: '50px'});
+        expect(dialog.style).toMatchObject({left: '100px', top: '50px'})
     })
 });
