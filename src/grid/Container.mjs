@@ -1812,11 +1812,7 @@ class GridContainer extends BaseContainer {
             totalCount = data.total ? data.total : me.store.count;
 
         me.updateRowCount(totalCount);
-        me.syncFilteredHeaders();
-
-        if (me.store.sorters?.length < 1) {
-            me.removeSortingCss()
-        }
+        me.syncFilteredHeaders()
     }
 
     /**
@@ -1998,11 +1994,14 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     syncFilteredHeaders() {
-        let me = this;
+        let me      = this,
+            sorters = me.store?.sorters,
+            first   = sorters?.[0];
 
         me.headerWrapper?.getToolbars().forEach(toolbar => {
             toolbar.items.forEach(button => {
-                button.isFiltered = me.isColumnFiltered(button.dataField)
+                button.isFiltered = me.isColumnFiltered(button.dataField);
+                button.sortable && button.syncSorting?.(first && button.dataField === first.property ? first.direction : null)
             })
         });
 
