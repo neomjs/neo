@@ -1170,6 +1170,15 @@ class Abstract extends Base {
             attrProvider.detachAttributeTarget(me)
         }
     }
+
+    /**
+     * @summary Convenience shortcut for Neo.manager.Component.up, for classic and functional components alike.
+     * @param {Object|String} config
+     * @returns {Neo.component.Abstract|null} The matching instance or null
+     */
+    up(config) {
+        return ComponentManager.up(this.id, config)
+    }
 }
 
 /**

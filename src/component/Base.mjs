@@ -2363,15 +2363,6 @@ class Component extends Abstract {
     }
 
     /**
-     * Convenience shortcut for Neo.manager.Component.up
-     * @param {Object|String} config
-     * @returns {Neo.component.Base|null} The matching instance or null
-     */
-    up(config) {
-        return ComponentManager.up(this.id, config)
-    }
-
-    /**
      * Serializes the component into a JSON-compatible object.
      * Extends the core.Base serialization with component-specific properties.
      * @returns {Object}

@@ -28,10 +28,11 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
 
         await expect(exampleBtn).toBeVisible({timeout: 15000});
         await expect(codeView).toBeVisible({timeout: 15000});
-        // The config the example wrote: its menu stays, each handler a comment line
+        // The config the example wrote: its menu stays, and the saved handler shows as data
         await expect(codeView).toContainText(/text\s*: 'Hello World'/);
         await expect(codeView).toContainText('menu');
-        await expect(codeView).toContainText('// handler: a function, not shown');
+        await expect(codeView).toContainText(/handler\s*: \{\s*set: \{\s*badgeText: 'Clicked'/);
+        await expect(codeView).not.toContainText('// handler: a function, not shown');
 
         const authoredCode = await codeView.textContent();
 
