@@ -218,6 +218,7 @@ class TreeStore extends Store {
     clear() {
         let me = this;
 
+        super.onItemsRemoved(me.#allRecordsMap.values());
         me.#allRecordsMap.clear();
         me.#childrenMap.clear();
         me._keptNodes?.clear();
@@ -949,6 +950,13 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Projection splices include collapse. Only structural removals in clear and splice retire rows.
+     * @param {Object[]} items Rows leaving the visible projection
+     * @protected
+     */
+    onItemsRemoved(items) {}
+
+    /**
      * @summary The tree ingests RAW rows: its structural layer annotates `depth`, `isLeaf`,
      * `childCount` and `collapsed` inside {@link #splice} before a record exists, and
      * {@link #hydrateRecord} materializes records lazily with those annotations in place. The base
@@ -1174,6 +1182,8 @@ class TreeStore extends Store {
                     }
                 }
 
+                super.onItemsRemoved(nodesToRemove);
+
                 // 1b. Deep map cleanup. We iterate the flattened descendants to ensure no ghost nodes
                 // remain in memory, calculating the visible delta simultaneously.
                 for (i = 0, len = nodesToRemove.length; i < len; i++) {
@@ -1282,6 +1292,8 @@ class TreeStore extends Store {
                         }
                         affectedParents.add(oldParent)
                     }
+
+                    if (existing && existing !== data) super.onItemsRemoved([existing]);
 
                     me.#allRecordsMap.set(key, data);
 
