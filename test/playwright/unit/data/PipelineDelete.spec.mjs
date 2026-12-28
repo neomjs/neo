@@ -177,6 +177,27 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
         })
     }
 
+    test('a connection gets nothing but the params for every write', async () => {
+        const calls = [];
+
+        class CustomConnection extends Connection {
+            static config = {className: 'Test.Unit.Data.PipelineDelete.CustomConnection'}
+
+            async create(...args) {calls.push(['create', ...args])}
+            async delete(...args) {calls.push(['delete', ...args])}
+            async update(...args) {calls.push(['update', ...args])}
+        }
+
+        const params   = {id: 1, url: '/posts'},
+              pipeline = await createPipeline(Neo.create(Neo.setupClass(CustomConnection)));
+
+        for (const operation of ['create', 'update', 'delete']) {
+            await pipeline[operation](params);
+            expect(calls.at(-1)).toEqual([operation, params]);
+            expect(calls.at(-1)[1]).toBe(params)
+        }
+    });
+
     test('a Fetch pipeline sends its CRUD to the url of the connection', async () => {
         const connection = Neo.create(FetchConnection, {url: '/users?tenant=5'}),
               pipeline   = await createPipeline(connection),
@@ -215,17 +236,59 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
         ])
     });
 
-    test('every plain record is sent as JSON, and any other body as it is', async () => {
-        const form     = new FormData(),
+    test('a Fetch subclass can extend the params of a pipeline delete with its own url', async () => {
+        class AuditedFetch extends FetchConnection {
+            static config = {className: 'Test.Unit.Data.PipelineDelete.AuditedFetch'}
+
+            async delete(params) {
+                return super.delete({...params, audit: 1})
+            }
+        }
+
+        const pipeline = await createPipeline(Neo.create(Neo.setupClass(AuditedFetch)));
+
+        await pipeline.delete({id: 1, url: '/posts'});
+
+        expect(requests.map(({url}) => url)).toEqual(['/posts?id=1&audit=1'])
+    });
+
+    test('every plain record or array is sent as JSON, and any other body as it is', async () => {
+        class TextPayload {
+            value = 'sample'
+            toString() {return this.value}
+        }
+
+        class BarePayload extends null {}
+
+        const bare     = Object.create(BarePayload.prototype),
+              form     = new FormData(),
+              tag      = {[Symbol.toStringTag]: 'Tagged'},
+              text     = new TextPayload(),
               pipeline = await createPipeline(Neo.create(FetchConnection, {url: '/users'}));
 
         await pipeline.create({data: {constructor: 'factory'}});
         await pipeline.create({data: Object.assign(Object.create(null), {id: 1})});
         await pipeline.create({data: runInNewContext('({id: 2})')});
-        await pipeline.create({data: form});
+        await pipeline.create({data: runInNewContext('[3]')});
+        await pipeline.create({data: {id: 4, ...tag}});
+        await pipeline.create({data: Object.assign([5], tag)});
 
-        expect(requests.map(({body}) => body)).toEqual(['{"constructor":"factory"}', '{"id":1}', '{"id":2}', form]);
-        expect(requests[3].headers).toEqual({})
+        expect(requests.map(({body}) => body)).toEqual([
+            '{"constructor":"factory"}', '{"id":1}', '{"id":2}', '[3]', '{"id":4}', '[5]'
+        ]);
+
+        requests.length = 0;
+
+        for (const data of [form, text, bare, null]) {
+            await pipeline.create({data})
+        }
+
+        [form, text, bare, null].forEach((data, index) => {
+            expect(requests[index].body).toBe(data);
+            expect(requests[index].headers).toEqual({})
+        });
+
+        expect(await new Request('https://neo.test', {body: requests[1].body, method: 'POST'}).text()).toBe('sample')
     });
 
     test('a JSON body keeps a content type which the request or the connection sets', async () => {

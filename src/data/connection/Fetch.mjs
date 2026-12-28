@@ -1,6 +1,13 @@
 import Base from './Base.mjs';
 
 /**
+ * Marks the params of a pipeline delete which have a `url`, since a request config looks the same. A symbol survives
+ * a spread in a subclass and never reaches the query.
+ * @type {Symbol}
+ */
+const pipelineParams = Symbol('pipelineParams');
+
+/**
  * @summary A data connection which loads its data with the browser's `fetch()`.
  *
  * `read()` sends a GET to `url` with the read params as query. `create()`, `update()` and `delete()` send a POST, a
@@ -49,14 +56,13 @@ class Fetch extends Base {
      * @summary Sends a DELETE, for a direct call as well as for a pipeline.
      * A string, or an object with a `url`, is a direct request like the one of `get()`: such an object is the request
      * config, so its other keys do not reach the query. An object without a `url` holds params, and so does any object
-     * with `config.isParams`, which a pipeline sets.
+     * which a pipeline passes, see `runOperation()`.
      * @param {Object|String} [url] The URL, a request config with a `url`, or the params, see `write()`
      * @param {Object} [config] The request config for a string `url`
-     * @param {Boolean} [config.isParams] True for an object which holds params, even with a `url`
      * @returns {Promise<any>}
      */
     async delete(url, config) {
-        if (Neo.isString(url) || (url?.url != null && !config?.isParams)) {
+        if (Neo.isString(url) || (url?.url != null && !url[pipelineParams])) {
             return this.request(url, config, 'delete')
         }
 
@@ -212,6 +218,21 @@ class Fetch extends Base {
     }
 
     /**
+     * @summary Marks the params of a delete which have a `url`, so that `delete()` does not read them as a request config.
+     * @param {String} operation
+     * @param {Object} [params]
+     * @returns {Promise<any>}
+     * @protected
+     */
+    runOperation(operation, params) {
+        if (operation === 'delete' && params?.url != null) {
+            params = {...params, [pipelineParams]: true}
+        }
+
+        return super.runOperation(operation, params)
+    }
+
+    /**
      * @summary Sends an `updateMethod` request with `params.data` to the connection's `url`.
      * @param {Object} [params] See `write()`
      * @returns {Promise<any>}
@@ -223,7 +244,7 @@ class Fetch extends Base {
     /**
      * @summary Sends the params of a pipeline write. Like for `read()`, `url` replaces the connection's URL, `headers`
      * are request headers, and every param which is not named here goes into the query.
-     * A plain object or an array is sent as JSON, any other body as it is.
+     * A plain object or an array is sent as JSON, any other body, such as a class instance, as it is.
      * @param {String} method
      * @param {Object} [params={}]
      * @param {*} [params.body] Alias of `data`
@@ -234,10 +255,11 @@ class Fetch extends Base {
      * @protected
      */
     async write(method, {body, data=body, headers, url, ...query}={}) {
-        let me = this;
+        let me    = this,
+            proto = data && typeof data === 'object' ? Object.getPrototypeOf(data) : undefined;
 
-        // By tag, since Neo.isObject() misses a record with a field named constructor
-        if (['[object Array]', '[object Object]'].includes(Object.prototype.toString.call(data))) {
+        // Only the Object.prototype of a realm owns isPrototypeOf. Neo.isObject() misses a field named constructor.
+        if (Array.isArray(data) || proto === null || (proto && Object.hasOwn(proto, 'isPrototypeOf'))) {
             data    = JSON.stringify(data);
             // A record, since the response hands the headers back and a Headers instance cannot cross workers
             headers = {

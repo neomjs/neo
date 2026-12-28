@@ -870,10 +870,7 @@ class Pipeline extends Base {
             if (operation === 'execute') {
                 if (connection.execute) invoke = () => connection.execute(method, params);
                 else if (typeof connection[method] === 'function') invoke = () => connection[method](params)
-            } else if (operation === 'delete' && connection.delete) {
-                // Fetch#delete() also takes a request config, which params with a url look like
-                invoke = () => connection.delete(params, {isParams: true})
-            } else if (operation === 'read' || connection[operation]) invoke = () => connection[operation](params)
+            } else if (operation === 'read' || connection[operation]) invoke = () => connection.runOperation(operation, params)
         }
         if (invoke) {
             if (context) {

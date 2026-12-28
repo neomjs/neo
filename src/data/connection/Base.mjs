@@ -146,6 +146,18 @@ class Base extends CoreBase {
     }
 
     /**
+     * @summary Runs an operation of a {@link Neo.data.Pipeline}, which always hands over one params argument.
+     * A subclass whose own methods also take other arguments overrides this to tell the two kinds of call apart.
+     * @param {String} operation 'create', 'delete', 'read' or 'update'
+     * @param {Object} [params]
+     * @returns {Promise<any>}
+     * @protected
+     */
+    runOperation(operation, params) {
+        return this[operation](params)
+    }
+
+    /**
      * @summary Updates data. Subclasses which support it implement it.
      * @param {Object} [params]
      * @returns {Promise<any>}
