@@ -1,6 +1,7 @@
-import Component from './Base.mjs';
-import DragZone  from '../draggable/DragZone.mjs';
-import NeoArray  from '../util/Array.mjs';
+import Component                   from './Base.mjs';
+import DragZone                    from '../draggable/DragZone.mjs';
+import NeoArray                    from '../util/Array.mjs';
+import {isDescriptor, ownerConfig} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Splitters can get put into containers to make siblings resizable via drag & drop.
@@ -77,10 +78,11 @@ class Splitter extends Component {
          */
         direction_: 'vertical',
         /**
-         * @member {Neo.draggable.DragZone|null} dragZone=null
+         * @summary The runtime-owned drag handle is recreated for each splitter, not saved in its blueprint.
+         * @member {Neo.draggable.DragZone|null} dragZone={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          */
-        dragZone: null,
+        dragZone: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * @member {Object|null} dragZoneConfig=null
          */
@@ -100,9 +102,9 @@ class Splitter extends Component {
          */
         resizeTarget_: 'next',
         /**
-         * Either height or with, depending on the direction.
-         * Defaults to px
-         * @member {Number} size_=10
+         * Either height or width, depending on the direction. Defaults to px; null clears both
+         * the active dimension and its minimum.
+         * @member {Number|null} size_=10
          * @reactive
          */
         size_: 10
@@ -167,6 +169,14 @@ class Splitter extends Component {
         super.construct(config);
 
         let me = this;
+
+        // The initial direction and size hooks establish the defaults. An authored dimension
+        // must take precedence, including when a saved blueprint is used to rebuild a splitter.
+        for (const key of ['height', 'minHeight', 'minWidth', 'width']) {
+            if (Object.hasOwn(config, key) && config[key] !== undefined) {
+                me[key] = config[key]
+            }
+        }
 
         me.addDomListeners([
             {'drag:end'  : me.onDragEnd,   bubble: false, scope: me},
@@ -301,12 +311,17 @@ class Splitter extends Component {
 
     /**
      * Triggered after the size config got changed
-     * @param {Boolean|null} value
-     * @param {Boolean|null} oldValue
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
      * @protected
      */
     afterSetSize(value, oldValue) {
-        this[this.direction === 'vertical' ? 'width' : 'height'] = value;
+        if (this.direction === 'vertical') {
+            this.set({minWidth: value, width: value})
+        } else {
+            this.set({height: value, minHeight: value})
+        }
+
         this.dragZone && this.refreshDragZone();
 
         // the splitter's own extent is part of the measured bound algebra (parent axis minus size)
@@ -555,6 +570,34 @@ class Splitter extends Component {
      */
     getAxisPreventDefaultKeys() {
         return this.direction === 'vertical' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowDown', 'ArrowUp']
+    }
+
+
+    /**
+     * @summary Dimensions a rebuilt splitter gets from size and direction unless its owner, slot or config supplies them.
+     *
+     * While saving, the current size and direction will be saved independently of these dimensions.
+     * When comparing with a config, use that config's effective size and direction instead.
+     * This preserves cross-axis dimensions, explicit nulls and overrides of slot defaults.
+     * @param {Object} [config]
+     * @returns {Object}
+     * @protected
+     */
+    getBlueprintBaseline(config) {
+        let me                = this,
+            baseline          = super.getBlueprintBaseline(config),
+            {direction, size} = config ? baseline : me,
+            defaults          = {...me[ownerConfig]?.defaultValues, ...me.parent?.getSlotDefaults?.(me), ...config},
+            height            = direction === 'vertical' ? null : size,
+            width             = direction === 'vertical' ? size : null;
+
+        for (const [key, value] of Object.entries({height, minHeight: height, minWidth: width, width})) {
+            if (!Object.hasOwn(defaults, key) || defaults[key] === undefined) {
+                baseline[key] = value
+            }
+        }
+
+        return baseline
     }
 
 

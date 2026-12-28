@@ -56,8 +56,6 @@ const
 
         'a popover': ['popover'],
 
-        'a splitter': ['component/splitter'],
-
         'a table': ['table/container'],
 
         'a text field and its buttons': [
@@ -156,6 +154,59 @@ const names = fs.globSync('**/MainContainer.mjs', {cwd: examples})
 test('both lists name examples that exist', () => {
     expect(names.length).toBeGreaterThan(75);
     expect(names).toEqual(expect.arrayContaining([...functions, ...Object.values(open).flat()]))
+});
+
+test('the splitter example saves only its authored configuration', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'component/splitter/MainContainer.mjs')).href),
+        original                     = mount(view.createExampleComponent());
+
+    try {
+        expect(original.items[0].items[1].toConfig()).toEqual({
+            className : 'Neo.component.Splitter',
+            liveResize: true
+        })
+    } finally {
+        original.destroy()
+    }
+});
+
+test('a saved splitter view keeps the resized pane and can resize it again', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'component/splitter/MainContainer.mjs')).href),
+        original                     = mount(view.createExampleComponent()),
+        [, splitter, next]           = original.items[0].items;
+
+    let data, targetId;
+
+    try {
+        targetId = splitter.getResizeConfig().targetId;
+        expect(splitter.applyResize(240, 'width', targetId)).toBe(240);
+        expect(next.wrapperStyle).toEqual({flex: 'none', width: '240px'});
+        data = JSON.parse(JSON.stringify(original.items[0].toConfig()));
+        expect(data.items[1]).not.toHaveProperty('dragZone');
+        expect(data.items[2].wrapperStyle).toEqual(next.wrapperStyle)
+    } finally {
+        original.destroy()
+    }
+
+    const copy                   = mount(data),
+          [, rebuilt, neighbour] = copy.items[0].items;
+
+    try {
+        const newTargetId = rebuilt.getResizeConfig().targetId;
+
+        expect(neighbour.wrapperStyle).toEqual({flex: 'none', width: '240px'});
+        expect(newTargetId).not.toBe(targetId);
+        expect(rebuilt.dragZone.owner).toBe(rebuilt);
+        // A gesture refreshes the descriptor after all siblings have been constructed.
+        await rebuilt.refreshDragZone();
+        expect(rebuilt.dragZone.resizeConfig.targetId).toBe(newTargetId);
+        expect(rebuilt.applyResize(280, 'width', newTargetId)).toBe(280);
+        expect(neighbour.wrapperStyle).toEqual({flex: 'none', width: '280px'})
+    } finally {
+        copy.destroy()
+    }
 });
 
 test('the process example keeps its listeners and its button handler as names', async () => {

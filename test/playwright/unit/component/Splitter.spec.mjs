@@ -100,6 +100,163 @@ test.describe('Neo.component.Splitter live-resize ownership', () => {
         splitter.onDragEnd({clientX: 380, clientY: 200, resizeAxis: axis, resizeSize, resizeTargetId})
     };
 
+    for (const [direction, dimension, minimum] of [
+        ['vertical', 'width', 'minWidth'],
+        ['horizontal', 'height', 'minHeight']
+    ]) {
+        test(`${direction} splitter saves its runtime size without derived dimensions`, () => {
+            const {splitter} = createTree({direction});
+
+            splitter.size = 20;
+
+            const data = splitter.toConfig();
+
+            expect(data.size).toBe(20);
+            expect(data).not.toHaveProperty(dimension);
+            expect(data).not.toHaveProperty(minimum)
+        });
+
+        test(`${direction} splitter updates and clears its minimum with its size`, () => {
+            const {splitter} = createTree({direction});
+
+            splitter.size = 4;
+            expect(splitter[dimension]).toBe(4);
+            expect(splitter[minimum]).toBe(4);
+
+            splitter.size = null;
+            expect(splitter[dimension]).toBeNull();
+            expect(splitter[minimum]).toBeNull();
+
+            const data = splitter.toConfig();
+
+            expect(data.size).toBeNull();
+            expect(data).not.toHaveProperty(dimension);
+            expect(data).not.toHaveProperty(minimum);
+
+            parent.destroy();
+            parent = null;
+
+            const copy = Neo.create({...data, appName: 'ComponentSplitterLiveResizeTest'});
+
+            try {
+                expect(copy[dimension]).toBeNull();
+                expect(copy[minimum]).toBeNull()
+            } finally {
+                copy.destroy()
+            }
+        });
+
+        test(`${direction} splitter saves explicitly authored dimensions`, () => {
+            const splitter = Neo.create(Splitter, {
+                appName    : 'ComponentSplitterLiveResizeTest',
+                direction,
+                [dimension]: 30,
+                [minimum]  : 15
+            });
+
+            try {
+                const data = splitter.toConfig();
+
+                expect(data[dimension]).toBe(30);
+                expect(data[minimum]).toBe(15)
+            } finally {
+                splitter.destroy()
+            }
+        });
+
+        test(`${direction} splitter keeps authored cross-axis dimensions equal to size`, () => {
+            const crossDimension = direction === 'vertical' ? 'height' : 'width',
+                  crossMinimum   = direction === 'vertical' ? 'minHeight' : 'minWidth',
+                  splitter       = Neo.create(Splitter, {
+                      appName         : 'ComponentSplitterLiveResizeTest',
+                      direction,
+                      size            : 20,
+                      [crossDimension]: 20,
+                      [crossMinimum]  : 20
+                  });
+
+            let copy;
+
+            try {
+                const data = splitter.toConfig();
+
+                expect(data[crossDimension]).toBe(20);
+                expect(data[crossMinimum]).toBe(20);
+                expect(data).not.toHaveProperty(dimension);
+                expect(data).not.toHaveProperty(minimum);
+
+                copy = Neo.create({...data, appName: splitter.appName});
+
+                expect(copy[crossDimension]).toBe(20);
+                expect(copy[crossMinimum]).toBe(20)
+            } finally {
+                copy?.destroy();
+                splitter.destroy()
+            }
+        });
+
+        test(`${direction} splitter keeps an explicitly cleared dimension and minimum`, () => {
+            const splitter = Neo.create(Splitter, {appName: 'ComponentSplitterLiveResizeTest', direction});
+
+            let copy;
+
+            try {
+                splitter[dimension] = null;
+                splitter[minimum]   = null;
+
+                const data = splitter.toConfig();
+
+                expect(data[dimension]).toBeNull();
+                expect(data[minimum]).toBeNull();
+
+                copy = Neo.create({...data, appName: splitter.appName});
+
+                expect(copy[dimension]).toBeNull();
+                expect(copy[minimum]).toBeNull()
+            } finally {
+                copy?.destroy();
+                splitter.destroy()
+            }
+        });
+
+        test(`${direction} splitter compares its effective dimensions with another config`, () => {
+            const splitter = Neo.create(Splitter, {appName: 'ComponentSplitterLiveResizeTest', direction});
+
+            try {
+                const config = {className: splitter.className, direction};
+
+                expect(splitter.matchesConfig(config)).toBe(true);
+                expect(splitter.matchesConfig({...config, [dimension]: 30})).toBe(false);
+                expect(splitter.matchesConfig({...config, [minimum]: null})).toBe(false)
+            } finally {
+                splitter.destroy()
+            }
+        })
+    }
+
+    test('a splitter size change survives a parent slot with authored dimensions', () => {
+        parent = Neo.create(Container, {
+            appName     : 'ComponentSplitterLiveResizeTest',
+            itemDefaults: {module: Splitter, minWidth: 20, width: 30},
+            items       : [{}]
+        });
+
+        const [splitter] = parent.items;
+
+        expect([splitter.width, splitter.minWidth]).toEqual([30, 20]);
+
+        splitter.size = 15;
+
+        const data = JSON.parse(JSON.stringify(parent.toConfig()));
+
+        expect(data.items[0]).toMatchObject({minWidth: 15, size: 15, width: 15});
+
+        parent.destroy();
+        parent = Neo.create({...data, appName: 'ComponentSplitterLiveResizeTest'});
+
+        expect([parent.items[0].width, parent.items[0].minWidth]).toEqual([15, 15])
+    });
+
     test('constructs and main-thread-registers its DragZone before the first gesture', () => {
         const {splitter} = createTree();
 
