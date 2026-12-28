@@ -168,7 +168,7 @@ test.describe('Neo.board.Card', () => {
 
         expect(card.vdom.cn.map(node => node.cls[0])).toEqual(['neo-board-card-title', 'neo-board-card-progress']);
         expect(card.vdom.cn[0].text).toBe('Helix trace II');
-        expect(card.style['--neo-board-card-accent-color']).toBeUndefined();
+        expect(card.vdom.style['--neo-board-card-accent-color']).toBeNull();
 
         card.destroy()
     });
