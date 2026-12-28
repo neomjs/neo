@@ -226,7 +226,10 @@ class Fetch extends Base {
      */
     runOperation(operation, params) {
         if (operation === 'delete' && params?.url != null) {
-            params = {...params, [pipelineParams]: true}
+            // The spread misses inherited and non-enumerable values, which write() reads
+            let {body, data, headers, url} = params;
+
+            params = {...params, body, data, headers, url, [pipelineParams]: true}
         }
 
         return super.runOperation(operation, params)

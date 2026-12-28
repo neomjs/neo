@@ -192,8 +192,12 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
                 async update(...args) {calls.push(['update', ...args])}
             }
 
-            const params   = {id: 1, url: '/posts'},
-                  pipeline = await createPipeline(Neo.create(Neo.setupClass(CustomConnection)));
+            const connection = Neo.create(Neo.setupClass(CustomConnection)),
+                  params     = {id: 1, url: '/posts'},
+                  pipeline   = await createPipeline(connection);
+
+            // Outside connection.Base the name is free for a connection's own use
+            if (Parent !== Connection) connection.runOperation = 'foreground';
 
             for (const operation of ['create', 'read', 'update', 'delete']) {
                 await pipeline[operation](params);
@@ -236,10 +240,14 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
 
         await pipeline.delete({data: {reason: 'spam'}, id: 1, url: '/posts'});
         await pipeline.delete({constructor: 'retail', id: 2, url: '/posts'});
+        await pipeline.delete(Object.assign(Object.create({body: 'spam', headers: {'X-Id': '3'}, url: '/posts'}), {id: 3}));
+        await pipeline.delete(Object.defineProperty({id: 4}, 'url', {value: '/posts'}));
 
         expect(requests).toEqual([
             {body: '{"reason":"spam"}', headers: {'content-type': 'application/json'}, method: 'DELETE', url: '/posts?id=1'},
-            {body: undefined, headers: {}, method: 'DELETE', url: '/posts?constructor=retail&id=2'}
+            {body: undefined, headers: {}, method: 'DELETE', url: '/posts?constructor=retail&id=2'},
+            {body: 'spam', headers: {'x-id': '3'}, method: 'DELETE', url: '/posts?id=3'},
+            {body: undefined, headers: {}, method: 'DELETE', url: '/posts?id=4'}
         ])
     });
 
