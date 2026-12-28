@@ -152,6 +152,13 @@ class Store extends Collection {
      * @static
      */
     static observable = true
+    /**
+     * Valid write-origin values accepted by {@link #runWithWriteOrigin}.
+     * @member {Set<String>} validWriteOrigins
+     * @protected
+     * @static
+     */
+    static validWriteOrigins = new Set(['local', 'history', 'hydrate', 'sync'])
 
     static config = {
         /**
@@ -328,6 +335,13 @@ class Store extends Collection {
          */
         url: null
     }
+
+    /**
+     * Active write origin carried on `recordChange` and `rowsChange` payloads.
+     * @member {String} writeOrigin='local'
+     * @protected
+     */
+    writeOrigin = 'local'
 
     /**
      * @param {Object} config
@@ -1994,15 +2008,18 @@ class Store extends Collection {
      * @param {Object} data.record
      */
     onRecordChange(data) {
-        if (this.#keyChanges.has(data.record)) {
-            this.#keyChanges.set(data.record, data);
+        let me = this;
+
+        if (me.#keyChanges.has(data.record)) {
+            me.#keyChanges.set(data.record, data);
             return
         }
-        let   isBatch  = data.prepared === true && !!this.#batchRecords?.has(data.record),
-              refilter = !isBatch && !this.#sortingRecordChange && this.shouldReapplyFilters(data.record),
-              resort   = !isBatch && this.shouldReapplySorters(data),
-              history  = data.prepared === true ? null : this.history,
-              opens    = history && !history.admitting;
+        let isBatch  = data.prepared === true && !!me.#batchRecords?.has(data.record),
+            origin   = me.writeOrigin,
+            refilter = !isBatch && !me.#sortingRecordChange && me.shouldReapplyFilters(data.record),
+            resort   = !isBatch && me.shouldReapplySorters(data),
+            history  = data.prepared === true || !me.shouldRecordHistory(origin) ? null : me.history,
+            opens    = history && !history.admitting;
 
         // An ordinary write records its row before any observer, the filter and sort pass below included, and the
         // history's observers hear of it once this publication is over. A prepared change belongs to the owner that
@@ -2010,7 +2027,7 @@ class Store extends Collection {
         opens && history.admit();
 
         try {
-            history?.recordEdits([{changes: data.fields, key: this.getKey(data.record)}])
+            history?.recordEdits([{changes: data.fields, key: me.getKey(data.record)}])
         } catch (error) {
             // the write stands and still publishes; only its undo step is lost
             opens && history.revert();
@@ -2018,12 +2035,12 @@ class Store extends Collection {
         }
 
         try {
-            this.#reapply(refilter, resort);
+            me.#reapply(refilter, resort);
 
-            let event = isBatch ? {...data, isBatch} : {...data};
+            let event = isBatch ? {...data, isBatch, origin} : {...data, origin};
 
-            Object.defineProperty(event, 'index', {enumerable: true, get: () => this.indexOf(data.record)});
-            this.fire('recordChange', event)
+            Object.defineProperty(event, 'index', {enumerable: true, get: () => me.indexOf(data.record)});
+            me.fire('recordChange', event)
         } finally {
             opens && history.deliver()
         }
@@ -2117,6 +2134,37 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Runs synchronous mutations under an explicit write origin and restores the prior origin afterwards.
+     *
+     * Marks `recordChange`, `rowsChange`, and record-observer publications emitted during `fn` with `origin`.
+     * Non-local origins (`'history'`, `'hydrate'`, `'sync'`) suppress recording new {@link #history} undo steps
+     * while preserving reactive view and observer notifications. Throws if `origin` is invalid or `fn` returns
+     * a thenable so an async boundary can never leak a store-wide write origin.
+     * @param {String}   origin One of `'local'`, `'history'`, `'hydrate'`, or `'sync'`
+     * @param {Function} fn     Synchronous callback whose writes run under `origin`
+     * @returns {*} The synchronous return value of `fn`
+     */
+    runWithWriteOrigin(origin, fn) {
+        let me = this, previous = me.writeOrigin, result;
+
+        if (!me.constructor.validWriteOrigins.has(origin)) throw new TypeError(`${me.className}: invalid writeOrigin "${origin}"`);
+        if (typeof fn !== 'function') throw new TypeError(`${me.className}: runWithWriteOrigin expects a synchronous function`);
+
+        me.writeOrigin = origin;
+
+        try {
+            result = fn();
+            if (result && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function') {
+                Promise.resolve(result).catch(() => {});
+                throw new TypeError(`${me.className}: runWithWriteOrigin callback must be synchronous`)
+            }
+            return result
+        } finally {
+            me.writeOrigin = previous
+        }
+    }
+
+    /**
      * @summary Checks current opt-in and exact population identity, excluding stale retained records.
      * Given the changed fields, only a filter that reads one reapplies: its `fields`, else its `property`, while a
      * `filterBy` without `fields` may read any. A batch passes no record: its rows are ones the store holds.
@@ -2150,6 +2198,16 @@ class Store extends Collection {
         // a filtered flat store sorts only the rows its filters keep; any other store every row it holds
         let key = me.getKey(record);
         return (me.allItems ? me.map.get(key) : me.getRow(key)) === record
+    }
+
+    /**
+     * @summary Returns true when the given write origin should record undo/redo steps in {@link #history}.
+     * @param {String} [origin=this.writeOrigin] Active write origin
+     * @returns {Boolean}
+     * @protected
+     */
+    shouldRecordHistory(origin=this.writeOrigin) {
+        return origin === 'local'
     }
 
     /**
@@ -2341,7 +2399,8 @@ class Store extends Collection {
 
         if (rows.size) {
             // a recorded batch reaches the history's observers after its whole publication, rowsChange included
-            let history = me.history,
+            let origin  = me.writeOrigin,
+                history = me.shouldRecordHistory(origin) ? me.history : null,
                 opens   = history && !me.#historySeal && !history.admitting,
                 written = false,
                 fields;
@@ -2369,7 +2428,7 @@ class Store extends Collection {
                     me.#rowBatchDepth--
                 }
 
-                me.fire('rowsChange', {fields, keys: rows.map(row => row.key)})
+                me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin})
             } finally {
                 opens && (written ? history.deliver() : history.revert())
             }
@@ -2379,8 +2438,8 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Replays a history step through {@link #updateRows}. The cursor moves after all writes succeed
-     * and before any record or batch listener runs.
+     * @summary Replays a history step through {@link #updateRows} under write origin `'history'`. The cursor moves
+     * after all writes succeed and before any record or batch listener runs.
      * @param {Object[]} changes As {@link #updateRows} takes them
      * @param {Function} seal    The history's seal
      * @returns {{errors: Error[], missing: Array}}
@@ -2392,7 +2451,7 @@ class Store extends Collection {
         me.#historySeal = seal;
 
         try {
-            return me.updateRows(changes)
+            return me.runWithWriteOrigin('history', () => me.updateRows(changes))
         } finally {
             me.#historySeal = null
         }
@@ -2415,7 +2474,7 @@ class Store extends Collection {
     writeRows(rows) {
         let me       = this,
             {model}  = me,
-            history  = me.history,
+            history  = me.shouldRecordHistory() ? me.history : null,
             owner    = me.#historySeal,
             previous = me.#batchRecords,
             records  = [],
@@ -2808,6 +2867,7 @@ class Store extends Collection {
  * @param {String[]} fields The fields the batch wrote, also to the rows a subclass added
  * ({@link Neo.data.Store#writeRows}), and the model's calculated fields, which may read them
  * @param {Array}    keys   The changed rows' keys, in batch order, then those of the rows a subclass added
+ * @param {String}   origin Write origin (`'local'`, `'history'`, `'hydrate'`, or `'sync'`)
  */
 
 /**
@@ -2857,6 +2917,7 @@ class Store extends Collection {
  * @param {Number}          data.index     The index of the record, -1 when a filter hides it
  * @param {Boolean}         [data.isBatch] True for a record inside an `updateRows()` batch
  * @param {Neo.data.Model}  data.model
+ * @param {String}          data.origin    Write origin (`'local'`, `'history'`, `'hydrate'`, or `'sync'`)
  * @param {Neo.data.Record} data.record
  */
 

@@ -613,13 +613,18 @@ class RecordFactory extends Base {
      * @param {Object} opts
      * @param {Object[]} opts.fields Each field object contains the keys: name, oldValue, value
      * @param {Neo.data.Model} opts.model The model instance of the changed record
+     * @param {String} [opts.origin] Write origin (`'local'`, `'history'`, `'hydrate'`, or `'sync'`)
      * @param {Boolean} [opts.prepared] True for a change {@link #applyPreparedFields} publishes
      * @param {Object} opts.record
      * @param {Error[]} [errors] Prepared publication collects subscriber errors; ordinary writes propagate them.
      */
     onRecordChange(opts, errors) {
+        let store = Neo.get(opts.model.storeId);
+
+        opts = {...opts, origin: opts.origin ?? store?.writeOrigin ?? 'local'};
+
         try {
-            Neo.get(opts.model.storeId)?.onRecordChange(opts)
+            store?.onRecordChange(opts)
         } catch (error) {
             if (!errors) throw error;
             errors.push(error)
