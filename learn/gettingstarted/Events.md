@@ -143,8 +143,10 @@ grant. Everybody needs one to call a method.
 
 Use the button's `handler` for one action or a list. The runtime checks static
 targets, names and permissions before starting, then checks the grants again
-as each step runs. A false `if` skips the step. The example's `DealButton`
-awaits `super.callHandler(data)` to display the answer.
+as each step runs. Every value arrives as you saved it. An action has no
+condition and computes nothing: for that, write a method and save its name,
+such as `handler: 'onMarkWon'`. The example's `DealButton` awaits
+`super.callHandler(data)` to display the answer.
 
 `results` contains one entry per completed step, with its `value` and whether
 it was `reversible`. A failure before any step completes returns `refused`.

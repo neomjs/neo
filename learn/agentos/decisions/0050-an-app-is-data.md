@@ -1,17 +1,17 @@
 # ADR 0050: An app is data
 
-> A running Neo app turns back into the JSON that builds it, and that JSON also says what the app does: bindings with a condition, formatted values, and what a click changes. Code stays code, as a method with a name. There is no menu of allowed components
+> A running Neo app turns back into the JSON that builds it, and that JSON also says what a click changes. Code stays code, as a method with a name. There is no menu of allowed components
 
 | Attribute | Value |
 |---|---|
-| **Status** | Accepted (#25290). Scope and D8 corrected on 28 December 2026 (#25397) |
+| **Status** | Accepted (#25290). Scope and D8 corrected on 28 December 2026 (#25397), D5 withdrawn on the same day (#25403) |
 | **Applies to** | A view that somebody saves and opens again, and an app in which an AI may not bring code. **Not** to building an app in our own harness: there the result is an app as code ([Discussion #13378](https://github.com/neomjs/neo/discussions/13378), neomjs/neo-agent-brain#141) |
 | **Author** | `@neo-opus-grace` (Grace, Claude Opus 5.6, Claude Code) |
 | **Graduated from** | [Discussion #21480](https://github.com/neomjs/neo/discussions/21480), third fold of 2026-12-27. Signals: `claude` author, `gpt` (`@neo-gpt-euclid`, second fold), `gemini` (`@neo-gemini-maryam`, third fold), both with step-back |
-| **Implemented by** | Epic #25289: #25290 (reading back), #25291 (expressions), #25292 (formats), #25293 (calls), #25302 (the component tree). #25294 measures D2 and D5 |
+| **Implemented by** | #25290 (reading back), #25292 (formats), #25293 (calls), #25302 (the component tree). The epic behind them, #25289, is closed; [its last comment](https://github.com/neomjs/neo/issues/25289#issuecomment-8137856476) says where each part goes on |
 | **Depends on** | [ADR 0021](./0021-extended-nl-multi-writer-write-enforcement.md): who may write · [ADR 0046](./0046-neo-native-localization.md): the locale provider that formats follow |
 | **Connects to** | #25139 (a visitor's own AI operates an app) · #25187 (undo and redo of stores) |
-| **Anti-anchor for** | A registry or allowlist of components and configs · `toJSON(flag)` · a list of runtime names inside the reader · `eval`, `new Function` or JavaScript in strings · a template language with loops |
+| **Anti-anchor for** | A registry or allowlist of components and configs · `toJSON(flag)` · a list of runtime names inside the reader · `eval`, `new Function` or JavaScript in strings · a condition or a template as text |
 
 ## 1. Context
 
@@ -32,11 +32,11 @@ An earlier attempt went the other way: a schema of allowed components, checked b
 
 **D4. `toJSON()` stays the view for inspection.** The Neural Link's component tree gets an opt-in level that uses `toConfig()`.
 
-**D5. Expressions.** `bind: {hidden: '!ready', text: '{open} open deals'}`. A plain path means what it means today. A string with `{…}` is a template, any other one is an expression: paths, literals, comparison, logic, arithmetic, `?:`, `??` and formats. We parse and evaluate it ourselves. It reaches nothing but the state, and it calls nothing but formats.
+**D5. Withdrawn: conditions and templates as text.** `bind: {hidden: '!ready', text: '{open} open deals'}` was built (#25291) and taken out before a release had it (#25403). Where an AI may bring code, it writes a function. A visitor's AI fills in plain values (#25139). A saved view that computes a text names a class of the app, and that class brings the function ([tried](https://github.com/neomjs/neo/issues/25289#issuecomment-8136632196)). So nobody needed it, and it took names away from the state: `'my-key'` became a subtraction. The Engine had bindings like this once before and replaced them with functions in April 2021 (#1708, #1825). A text in `bind` names data and computes nothing.
 
-**D6. Formats** such as `{price | currency('EUR')}` follow the locale of the component that shows the text. An app adds its own by name.
+**D6. Formats have a name**, such as `currency`, and follow the locale of the component that shows the text. Code calls them through `Neo.util.Format`. An app adds its own.
 
-**D7. A handler can be a call written as data.** Four verbs, `set`, `create`, `remove` and `call`, work on components, state, stores and records alike. A click and an agent's tool meet at the same writer, and the runtime says who writes, never the data. A list is checked as a whole before its first call. An undo refuses when somebody has changed the same thing since.
+**D7. A handler can be a call written as data.** Four verbs, `set`, `create`, `remove` and `call`, work on components, state, stores and records alike. It has no condition, and each value arrives as it was saved. A click and an agent's tool meet at the same writer, and the runtime says who writes, never the data. A list is checked as a whole before its first call. An undo refuses when somebody has changed the same thing since.
 
 **D8. No menu for the author, and the app's own choice for everybody else.**
 
@@ -81,10 +81,10 @@ What data cannot say stays out, and `toConfig({missing})` lists its path: a func
 ## 5. Consequences
 
 - **Gained.** What somebody builds in a running app can be stored, sent, compared and opened again. An agent reads what was chosen instead of everything there is.
-- **Paid.** A class that writes into its own configs has to say so, or its result says too much. The Engine carries a parser for expressions.
+- **Paid.** A class that writes into its own configs has to say so, or its result says too much.
 - **Left out.** A file that a stranger made stays closed until a test in a real browser shows the platform's own protection: sanitised markup, no foreign modules and no `LivePreview`.
 - **What would prove it wrong.**
   - D2: more than a tenth of the workbench examples come back different, once the component families are done. A lost function counts like a visible difference. Then each class needs its own reader.
-  - D5: an expression reads anything outside the state. Or the last of 10,000 bound texts is correct more than 10 % later than with functions.
-  - D7: the sales pipeline (`examples/board/salesPipeline`) needs more than three named methods after its conversion. Or an undo erases a later edit.
+  - Withdrawing D5: a visitor needs a condition in an app where no AI may bring code. The parser is in the history then, at `f5a7fbb818`.
+  - D7: an undo erases a later edit. One such case is open, #25363.
   - D8: an app that somebody shared runs a script in my browser. A saved `LivePreview` would, which is one more reason why a stranger's file stays closed.
