@@ -308,14 +308,11 @@ class List extends Component {
         if (value && !me.getPlugin('list-animate')) {
             import('./plugin/Animate.mjs').then(module => {
                 if (me.isDestroyed || !me.animate || me.getPlugin('list-animate')) return;
-                let plugins = me.plugins || [];
 
-                plugins.push({
+                me.installPlugin({
                     module: module.default,
                     ...me.pluginAnimateConfig
-                });
-
-                me.plugins = plugins
+                })
             })
         }
     }
@@ -803,6 +800,19 @@ class List extends Component {
             target,
             windowId: me.windowId
         })
+    }
+
+    /**
+     * @summary The width somebody chose for the items. The one that the Animate plugin derives from the width of this
+     * list, see {@link Neo.list.plugin.Animate#minItemWidth}, is `null`.
+     * @param {Number|null} value
+     * @returns {Number|null}
+     * @protected
+     */
+    getAuthoredItemWidth(value) {
+        let plugin = this.getPlugin('list-animate');
+
+        return plugin?.minItemWidth && !plugin.hasFixedItemWidth ? null : value
     }
 
     /**
