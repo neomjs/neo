@@ -98,7 +98,7 @@ class MainStore extends Store {
     afterSetAmountColumns(value, oldValue) {
         let me = this;
 
-        if (me.model) {
+        if (me.model && !me.preventDataGeneration) {
             me.model.amountColumns = value
         }
 
@@ -158,7 +158,7 @@ class MainStore extends Store {
     afterSetModel(value, oldValue) {
         super.afterSetModel(value, oldValue);
 
-        if (value) {
+        if (value && !this.preventDataGeneration) {
             value.amountColumns = this.amountColumns
         }
     }

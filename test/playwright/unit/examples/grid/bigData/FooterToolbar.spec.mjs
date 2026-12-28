@@ -30,6 +30,42 @@ test.describe('examples/grid/bigData FooterToolbar', () => {
 
         first.destroy();
         second.destroy()
+
+
+    });
+
+    test('filtering after resizing 50 → 200 preserves the shared model fields and last cell', () => {
+        const store = Neo.create(MainStore, {amountColumns: 50, amountRows: 1000}),
+              grid  = Neo.create(GridContainer, {
+                  appName      : 'BigDataFooterTest',
+                  amountColumns: 50,
+                  store
+              });
+
+        grid.amountColumns = 200;
+
+        store.getFilter('firstname').value = 'Max';
+
+        const filteredCount = store.getCount();
+        expect(filteredCount).toBeGreaterThan(0);
+        expect(filteredCount).toBeLessThan(1000);
+        expect(store.model.amountColumns).toBe(200);
+        expect(store.model.fields.length).toBe(200);
+        expect(typeof store.items[0].number199).toBe('number');
+        expect(store.getAt(0).number199).toBe(store.items[0].number199);
+        expect(grid.footerToolbar.getItem('size').text)
+            .toBe(`${filteredCount} of 1,000 rows × 200 columns = ${(filteredCount * 200).toLocaleString('en-US')} cells`);
+
+        store.getFilter('firstname').value = null;
+
+        expect(store.getCount()).toBe(1000);
+        expect(store.model.amountColumns).toBe(200);
+        expect(store.model.fields.length).toBe(200);
+        expect(typeof store.items[0].number199).toBe('number');
+        expect(store.getAt(0).number199).toBe(store.items[0].number199);
+
+        grid.destroy();
+        store.destroy()
     });
 
     test('fresh construction aligns model fields, grid columns, last value, and footer across all widths', () => {
