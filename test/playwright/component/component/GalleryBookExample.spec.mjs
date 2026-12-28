@@ -9,13 +9,33 @@ test.describe('Standalone GalleryBook example', () => {
             await page.emulateMedia({reducedMotion: 'reduce'});
             await page.goto(route + '?edition=engine-14-3');
 
-            const book     = page.locator('.neo-gallery-book'),
-                  editions = page.getByRole('navigation', {name: 'Editions'});
+            const book            = page.locator('.neo-gallery-book'),
+                  editionSelector = page.getByRole('button', {name: 'Edition: Neo.mjs 14.3'});
 
-            await expect(editions.getByRole('link', {name: 'Neo.mjs 14.3'})).toHaveAttribute('aria-current', 'page');
+            await expect(editionSelector).toBeVisible({timeout: 15000});
+            await expect(editionSelector).toHaveAttribute('aria-haspopup', 'menu');
             await expect(book.getByRole('heading', {name: 'Neo.mjs 14.3'})).toBeVisible();
             await expect.poll(() => book.locator('.neo-book-cover-image').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+            if (width === 1440) {
+                await editionSelector.click();
+                const menu  = page.getByRole('menu'),
+                      items = menu.getByRole('menuitemcheckbox');
+
+                await expect(items).toHaveCount(4);
+                await expect(items).toHaveText([
+                    'Neo.mjs 14.3✓',
+                    'Neo.mjs 14.2',
+                    'Working Light',
+                    'Preview 01'
+                ]);
+                await expect(menu.getByRole('menuitemcheckbox', {name: 'Neo.mjs 14.3', exact: true})).toHaveAttribute('aria-checked', 'true');
+                await expect(menu.getByRole('menuitemcheckbox', {name: 'Preview 01'})).toHaveAttribute('aria-checked', 'false');
+                await page.keyboard.press('Escape');
+                await expect(menu).toBeHidden();
+                await expect(editionSelector).toBeFocused()
+            }
 
             await book.getByRole('button', {name: 'Open book'}).click();
             const contentsList = book.locator('.neo-book-contents-page .neo-book-chapter-list');
@@ -56,16 +76,25 @@ test.describe('Standalone GalleryBook example', () => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.goto(route + '?theme=neo-theme-neo-dark');
 
-        const editions = page.getByRole('navigation', {name: 'Editions'}),
-              next     = editions.getByRole('link', {name: 'Working Light'}),
+        const selector = page.locator('.neo-gallery-book-edition-selector'),
               book     = page.locator('.neo-gallery-book');
 
-        await expect(editions.getByRole('link', {name: 'Preview 01'})).toHaveAttribute('aria-current', 'page');
-        await expect(next).toHaveAttribute('href', '?edition=working-light&theme=neo-theme-neo-dark');
-        await next.focus();
+        await expect(selector).toHaveAccessibleName('Edition: Preview 01');
+        await selector.focus();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowUp');
         await page.keyboard.press('Enter');
+
+        const menu = page.getByRole('menu');
+        await expect(menu.getByRole('menuitemcheckbox', {name: 'Preview 01'})).toHaveAttribute('aria-checked', 'true');
+        await menu.getByRole('menuitemcheckbox', {name: 'Working Light'}).click();
+
+        await expect(menu).toBeHidden();
+        await expect(selector).toBeFocused();
+        await expect(selector).toHaveAccessibleName('Edition: Working Light');
+        await expect(page).toHaveURL(/[?&]edition=working-light(?:&|$)/);
+        await expect(page).toHaveURL(/[?&]theme=neo-theme-neo-dark(?:&|$)/);
         await expect(book.getByRole('heading', {name: 'Working Light'})).toBeVisible();
-        await expect(next).toHaveAttribute('aria-current', 'page');
         await book.getByRole('button', {name: 'Open book'}).click();
 
         const chapter = book.locator('.neo-book-contents-page').getByRole('link', {name: /Revise the tower/});
@@ -77,10 +106,18 @@ test.describe('Standalone GalleryBook example', () => {
         await page.reload();
         await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible();
         await expect(page).toHaveURL(/page=campanile-light/);
-        await editions.getByRole('link', {name: 'Preview 01'}).click();
+
+        await selector.click();
+        await page.getByRole('menu').getByRole('menuitemcheckbox', {name: 'Preview 01'}).click();
         await expect(book.getByRole('heading', {name: 'Theme studies'})).toBeVisible();
+        await expect(selector).toHaveAccessibleName('Edition: Preview 01');
+
         await page.goBack();
-        await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible()
+        await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible();
+        await expect(selector).toHaveAccessibleName('Edition: Working Light');
+        await selector.click();
+        await expect(page.getByRole('menu').getByRole('menuitemcheckbox', {name: 'Working Light'})).toHaveAttribute('aria-checked', 'true');
+        await expect(page.getByRole('menu').getByRole('menuitemcheckbox', {name: 'Preview 01'})).toHaveAttribute('aria-checked', 'false')
     });
 
     test('the original seven Working Light chapters fit in Contents without scrolling', async ({page}) => {
@@ -838,7 +875,7 @@ test.describe('Standalone GalleryBook example', () => {
             if (!control) {
                 expect(await page.evaluate(() => [...document.querySelectorAll(
                     '.neo-gallery-book-example-header, .neo-gallery-book-example-header > .neo-container, .neo-gallery-book-example-main'
-                )].map(node => getComputedStyle(node).backgroundColor))).toEqual(Array(5).fill('rgba(0, 0, 0, 0)'))
+                )].map(node => getComputedStyle(node).backgroundColor))).toEqual(Array(4).fill('rgba(0, 0, 0, 0)'))
             }
         }
 
@@ -869,5 +906,167 @@ test.describe('Standalone GalleryBook example', () => {
                 await expectCanvasBackdrop(page, theme)
             }
         })
+    });
+
+    test('preserves saved page-only bookmark URLs by defaulting to Preview 01 with requested page and theme', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?page=finance-light&theme=neo-theme-neo-dark`);
+
+        const book     = page.locator('.neo-gallery-book'),
+              selector = page.getByRole('button', {name: 'Edition: Preview 01', exact: true});
+
+        await expect(selector).toBeVisible({timeout: 15000});
+        await expect(page.locator('body')).toHaveClass(/neo-theme-neo-dark/);
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect(book.getByRole('heading', {level: 3, name: 'Market Desk · Blue Slate Light'})).toBeVisible();
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
+        await expect.poll(() => new URL(page.url()).searchParams.get('theme')).toBe('neo-theme-neo-dark');
+
+        await selector.click();
+        const menu = page.getByRole('menu');
+        await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+            'Neo.mjs 14.3',
+            'Neo.mjs 14.2',
+            'Working Light',
+            'Preview 01✓'
+        ]);
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+        await expect(selector).toBeFocused()
+    });
+
+    test('edition selector defaults to Preview 01 with 4 production editions newest-first and supports keyboard navigation', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+
+        for (const [width, height] of [[1440, 900], [390, 844]]) {
+            await page.setViewportSize({width, height});
+            await page.goto(`${route}?theme=neo-theme-neo-light`);
+
+            const selector = page.getByRole('button', {name: 'Edition: Preview 01', exact: true}),
+                  nav      = page.getByRole('navigation', {name: 'Book navigation'});
+
+            await expect(selector).toBeVisible({timeout: 15000});
+            await expect(selector).toHaveAttribute('aria-haspopup', 'menu');
+            await expect(selector).toHaveAttribute('aria-expanded', 'false');
+            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Theme studies', exact: true})).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+            for (const label of ['Previous', 'Next', 'Contents']) {
+                await expect(nav.getByRole('button', {name: label})).toBeVisible()
+            }
+
+            // Open with Space, verify 4 production editions newest-first, select Neo.mjs 14.3 with Enter
+            await selector.focus();
+            await page.keyboard.press('Space');
+
+            const menu = page.getByRole('menu');
+            await expect(menu).toBeVisible();
+            await expect(selector).toHaveAttribute('aria-expanded', 'true');
+            await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+                'Neo.mjs 14.3',
+                'Neo.mjs 14.2',
+                'Working Light',
+                'Preview 01✓'
+            ]);
+
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('Enter');
+
+            await expect(menu).toBeHidden();
+            const updatedSelector = page.getByRole('button', {name: 'Edition: Neo.mjs 14.3', exact: true});
+            await expect(updatedSelector).toBeFocused();
+            await expect(updatedSelector).toHaveAttribute('aria-expanded', 'false');
+            await expect(page).toHaveURL(/[?&]edition=engine-14-3(?:&|$)/);
+            await expect(page).toHaveURL(/[?&]theme=neo-theme-neo-light(?:&|$)/);
+            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.3', exact: true})).toBeVisible({timeout: 15000});
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        }
+    });
+
+    test('edition selector supports a fifth edition supplied only by a test fixture', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.route('**/examples/component/galleryBook/ViewportController.mjs', async route => {
+            const response = await route.fetch(),
+                  source   = await response.text();
+
+            await route.fulfill({
+                body       : source.replace(
+                    "{slug: 'engine-14-3',   text: 'Neo.mjs 14.3'},",
+                    "{slug: 'test-edition-5', text: 'Test Edition 5'},\n        {slug: 'engine-14-3',   text: 'Neo.mjs 14.3'},"
+                ),
+                contentType: 'application/javascript',
+                response
+            })
+        });
+        await page.route('**/test-edition-5/edition.json', async request => {
+            await request.fulfill({
+                json: {
+                    cover: {alt: 'Test Edition 5 cover', title: 'Test Edition 5'},
+                    id   : 'test-edition-5',
+                    label: 'Test Edition 5',
+                    pages: [{id: 'intro', title: 'Test Edition 5 Plate'}]
+                }
+            })
+        });
+
+        for (const [width, height] of [[1440, 900], [390, 844]]) {
+            await page.setViewportSize({width, height});
+            await page.goto(`${route}?theme=neo-theme-neo-light`);
+
+            const selector = page.getByRole('button', {name: 'Edition: Preview 01', exact: true}),
+                  nav      = page.getByRole('navigation', {name: 'Book navigation'});
+
+            await expect(selector).toBeVisible({timeout: 15000});
+
+            await selector.focus();
+            await page.keyboard.press('Space');
+
+            const menu = page.getByRole('menu');
+            await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+                'Test Edition 5',
+                'Neo.mjs 14.3',
+                'Neo.mjs 14.2',
+                'Working Light',
+                'Preview 01✓'
+            ]);
+
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('Enter');
+            await expect(menu).toBeHidden();
+
+            const updatedSelector = page.getByRole('button', {name: 'Edition: Test Edition 5', exact: true});
+            await expect(updatedSelector).toBeFocused();
+            await expect(page).toHaveURL(/[?&]edition=test-edition-5(?:&|$)/);
+            await expect(page).toHaveURL(/[?&]theme=neo-theme-neo-light(?:&|$)/);
+            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Test Edition 5', exact: true})).toBeVisible();
+
+            // Verify zero horizontal overflow and header/navigation controls stay within viewport bounds.
+            const overflow = await page.evaluate(() => ({
+                scrollWidth: document.documentElement.scrollWidth,
+                clientWidth: document.documentElement.clientWidth
+            }));
+            expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+
+            const selectorBox = await updatedSelector.boundingBox();
+            expect(selectorBox).not.toBeNull();
+            expect(selectorBox.x).toBeGreaterThanOrEqual(0);
+            expect(selectorBox.x + selectorBox.width).toBeLessThanOrEqual(width);
+
+            for (const label of ['Previous', 'Next', 'Contents']) {
+                const btn = nav.getByRole('button', {name: label});
+                await expect(btn).toBeVisible();
+                const box = await btn.boundingBox();
+                expect(box, `${label} boundingBox at ${width}x${height}`).not.toBeNull();
+                expect(box.width, `${label} width`).toBeGreaterThan(0);
+                expect(box.height, `${label} height`).toBeGreaterThan(0);
+                expect(box.x, `${label} left`).toBeGreaterThanOrEqual(0);
+                expect(box.y, `${label} top`).toBeGreaterThanOrEqual(0);
+                expect(box.x + box.width, `${label} right`).toBeLessThanOrEqual(width);
+                expect(box.y + box.height, `${label} bottom`).toBeLessThanOrEqual(height)
+            }
+        }
     })
 });
