@@ -100,6 +100,17 @@ test.describe('Neo.component.Splitter live-resize ownership', () => {
         splitter.onDragEnd({clientX: 380, clientY: 200, resizeAxis: axis, resizeSize, resizeTargetId})
     };
 
+    test('constructs without an explicit config', () => {
+        const splitter = Neo.create(Splitter);
+
+        try {
+            expect(splitter.width).toBe(10);
+            expect(splitter.minWidth).toBe(10)
+        } finally {
+            splitter.destroy()
+        }
+    });
+
     for (const [direction, dimension, minimum] of [
         ['vertical', 'width', 'minWidth'],
         ['horizontal', 'height', 'minHeight']

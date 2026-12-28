@@ -163,19 +163,24 @@ class Splitter extends Component {
     /**
      * @summary Registers the splitter's own drag listeners, which do not bubble: the splitter owns its gesture,
      * so an ancestor's `.neo-draggable` delegate (a dashboard's SortZone) never opens a session for it.
-     * @param {Object} config
+     * @param {Object} config={} The initial configuration.
      */
-    construct(config) {
+    construct(config={}) {
         super.construct(config);
 
-        let me = this;
+        let me        = this,
+            overrides = {};
 
         // The initial direction and size hooks establish the defaults. An authored dimension
         // must take precedence, including when a saved blueprint is used to rebuild a splitter.
         for (const key of ['height', 'minHeight', 'minWidth', 'width']) {
             if (Object.hasOwn(config, key) && config[key] !== undefined) {
-                me[key] = config[key]
+                overrides[key] = config[key]
             }
+        }
+
+        if (Object.keys(overrides).length > 0) {
+            me.set(overrides)
         }
 
         me.addDomListeners([
