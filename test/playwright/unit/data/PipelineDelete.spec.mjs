@@ -10,6 +10,7 @@ import FetchConnection    from '../../../../src/data/connection/Fetch.mjs';
 import InstanceManager    from '../../../../src/manager/Instance.mjs';
 import Pipeline           from '../../../../src/data/Pipeline.mjs';
 import RemoteMethodAccess from '../../../../src/worker/mixin/RemoteMethodAccess.mjs';
+import {runInNewContext}  from 'node:vm';
 
 /** @summary The Data worker's end of the remote method calls. */
 class Receiver extends Neo.core.Base {
@@ -220,10 +221,11 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
 
         await pipeline.create({data: {constructor: 'factory'}});
         await pipeline.create({data: Object.assign(Object.create(null), {id: 1})});
+        await pipeline.create({data: runInNewContext('({id: 2})')});
         await pipeline.create({data: form});
 
-        expect(requests.map(({body}) => body)).toEqual(['{"constructor":"factory"}', '{"id":1}', form]);
-        expect(requests[2].headers).toEqual({})
+        expect(requests.map(({body}) => body)).toEqual(['{"constructor":"factory"}', '{"id":1}', '{"id":2}', form]);
+        expect(requests[3].headers).toEqual({})
     });
 
     test('a JSON body keeps a content type which the request or the connection sets', async () => {

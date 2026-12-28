@@ -236,8 +236,8 @@ class Fetch extends Base {
     async write(method, {body, data=body, headers, url, ...query}={}) {
         let me = this;
 
-        // By prototype, since Neo.isObject() misses a record with a field named constructor
-        if (Array.isArray(data) || (data && typeof data === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(data)))) {
+        // By tag, since Neo.isObject() misses a record with a field named constructor
+        if (['[object Array]', '[object Object]'].includes(Object.prototype.toString.call(data))) {
             data    = JSON.stringify(data);
             // A record, since the response hands the headers back and a Headers instance cannot cross workers
             headers = {
