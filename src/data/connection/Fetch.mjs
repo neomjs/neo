@@ -48,14 +48,15 @@ class Fetch extends Base {
     /**
      * @summary Sends a DELETE, for a direct call as well as for a pipeline.
      * A string, or an object with a `url`, is a direct request like the one of `get()`: such an object is the request
-     * config, so its other keys do not reach the query. An object without a `url` holds pipeline params, sent to the
-     * connection's `url`.
+     * config, so its other keys do not reach the query. An object without a `url` holds params, and so does any object
+     * with `config.isParams`, which a pipeline sets.
      * @param {Object|String} [url] The URL, a request config with a `url`, or the params, see `write()`
      * @param {Object} [config] The request config for a string `url`
+     * @param {Boolean} [config.isParams] True for an object which holds params, even with a `url`
      * @returns {Promise<any>}
      */
     async delete(url, config) {
-        if (Neo.isString(url) || url?.url) {
+        if (Neo.isString(url) || (url?.url != null && !config?.isParams)) {
             return this.request(url, config, 'delete')
         }
 
@@ -235,7 +236,8 @@ class Fetch extends Base {
     async write(method, {body, data=body, headers, url, ...query}={}) {
         let me = this;
 
-        if (Array.isArray(data) || Neo.isObject(data)) {
+        // By prototype, since Neo.isObject() misses a record with a field named constructor
+        if (Array.isArray(data) || (data && typeof data === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(data)))) {
             data    = JSON.stringify(data);
             // A record, since the response hands the headers back and a Headers instance cannot cross workers
             headers = {

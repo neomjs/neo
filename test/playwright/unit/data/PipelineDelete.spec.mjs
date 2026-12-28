@@ -204,6 +204,28 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
         ])
     });
 
+    test('a pipeline delete with its own url keeps its query and body', async () => {
+        const pipeline = await createPipeline(Neo.create(FetchConnection, {url: '/users'}));
+
+        await pipeline.delete({data: {reason: 'spam'}, id: 1, url: '/posts'});
+
+        expect(requests).toEqual([
+            {body: '{"reason":"spam"}', headers: {'content-type': 'application/json'}, method: 'DELETE', url: '/posts?id=1'}
+        ])
+    });
+
+    test('every plain record is sent as JSON, and any other body as it is', async () => {
+        const form     = new FormData(),
+              pipeline = await createPipeline(Neo.create(FetchConnection, {url: '/users'}));
+
+        await pipeline.create({data: {constructor: 'factory'}});
+        await pipeline.create({data: Object.assign(Object.create(null), {id: 1})});
+        await pipeline.create({data: form});
+
+        expect(requests.map(({body}) => body)).toEqual(['{"constructor":"factory"}', '{"id":1}', form]);
+        expect(requests[2].headers).toEqual({})
+    });
+
     test('a JSON body keeps a content type which the request or the connection sets', async () => {
         const connection = Neo.create(FetchConnection, {url: '/users'}),
               pipeline   = await createPipeline(connection);
@@ -226,11 +248,13 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
         await connection.delete('/posts/1');
         await connection.delete('/posts/1', {headers: {'X-Id': '1'}});
         expect((await connection.delete(config)).request).toBe(config);
+        await connection.delete({url: ''});
 
         expect(requests).toEqual([
             {body: undefined, headers: {},            method: 'delete', url: '/posts/1'},
             {body: undefined, headers: {'x-id': '1'}, method: 'delete', url: '/posts/1'},
-            {body: undefined, headers: {'x-id': '1'}, method: 'delete', url: '/posts/1'}
+            {body: undefined, headers: {'x-id': '1'}, method: 'delete', url: '/posts/1'},
+            {body: undefined, headers: {},            method: 'delete', url: ''}
         ])
     })
 });
