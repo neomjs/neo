@@ -165,6 +165,22 @@ function createResponderHarness({
                 }
                 return {repository: repoObj}
             }
+            if (query.includes('ContributorThroughputIssues')) {
+                const repoObj = {};
+                for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                    const num = Number(m[2]);
+                    repoObj[m[1]] = {
+                        assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                        closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                        comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                        labels                        : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                        number                        : num,
+                        state                         : 'OPEN',
+                        timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                    }
+                }
+                return {repository: repoObj}
+            }
             if (query.includes('nodes(ids: $ids)')) {
                 return {nodes: (vars.ids || []).map(id => editNodesMap.get(id) || null)}
             }
@@ -232,9 +248,10 @@ function createResponderHarness({
                 issuesAndPullRequests: async ({q}) => {
                     if (q.startsWith('org:')) {
                         const match = q.match(/author:(\S+)/);
-                        return {data: {incomplete_results: false, total_count: mergedCountByUser(match?.[1] || '')}}
+                        return {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCountByUser(match?.[1] || '') : 0}}
                     }
-                    return {data: {items: searchCandidates().map(number => ({number}))}}
+                    const items = searchCandidates().map(number => ({number}));
+                    return {data: {incomplete_results: false, items, total_count: items.length}}
                 }
             }
         }

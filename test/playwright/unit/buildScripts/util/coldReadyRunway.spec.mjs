@@ -855,13 +855,16 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     },
                     repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}})},
                     search: {
-                        issuesAndPullRequests: async () => ({
-                            data: {
-                                incomplete_results: false,
-                                items             : [24738, 24757, 25011, 25012, 25013, 25014].map(number => ({number})),
-                                total_count       : 6
+                        issuesAndPullRequests: async ({q}) => {
+                            if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                            return {
+                                data: {
+                                    incomplete_results: false,
+                                    items             : [24738, 24757, 25011, 25012, 25013, 25014].map(number => ({number})),
+                                    total_count       : 6
+                                }
                             }
-                        })
+                        }
                     }
                 }
             };
@@ -1020,7 +1023,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         },
                         search: {
                             issuesAndPullRequests: async ({page, q}) => {
-                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 1}};
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? 1 : 0}};
                                 searchPages.push({page: page ?? 1, q});
                                 // Simulate 2-page pagination for `help wanted` returning both the blocked candidate and the duplicate ready candidate
                                 if (q.includes('help wanted')) {
@@ -1094,9 +1097,12 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     graphql: makeGraphql(() => ({})),
                     rest   : {
                         search: {
-                            issuesAndPullRequests: async () => ({
-                                data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
-                            })
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                                return {
+                                    data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
+                                }
+                            }
                         }
                     }
                 },
@@ -1143,9 +1149,12 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         },
                         repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}})},
                         search: {
-                            issuesAndPullRequests: async () => ({
-                                data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
-                            })
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                                return {
+                                    data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
+                                }
+                            }
                         }
                     }
                 };
@@ -1192,7 +1201,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         },
                         search: {
                             issuesAndPullRequests: async ({q}) => {
-                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 1}};
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? 1 : 0}};
                                 return {data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}}
                             }
                         }

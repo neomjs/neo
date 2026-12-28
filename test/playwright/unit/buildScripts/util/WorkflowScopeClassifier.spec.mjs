@@ -1200,7 +1200,8 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
                   'buildScripts/util/claimResponse.mjs',
                   'buildScripts/util/claimExpiry.mjs',
                   'buildScripts/util/claimGuidance.mjs',
-                  'buildScripts/util/contributorStanding.mjs'
+                  'buildScripts/util/contributorStanding.mjs',
+                  'buildScripts/util/contributorThroughput.mjs'
               ],
               files        = ['.github/workflows/claim-responder.yml', 'CONTRIBUTING.md', ...claimHelpers,
                   'test/playwright/unit/buildScripts/util/claimResponse.spec.mjs'],
@@ -1219,18 +1220,19 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         }
     });
 
-    test('a new reader of the claim, standing, guidance or expiry helper requires a browser reachability check', () => {
-        // Standing, guidance and expiry import claim rules; all four are read only by contributor workflows and unit tests.
-        // Include guidance and expiry in the search so a future browser consumer of them reopens this boundary too.
-        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance|claimExpiry', '--',
+    test('a new reader of the claim, standing, guidance, expiry or throughput helper requires a browser reachability check', () => {
+        // Standing, guidance, expiry and throughput import claim rules; all five are read only by contributor workflows and unit tests.
+        // Include guidance, expiry and throughput in the search so a future browser consumer of them reopens this boundary too.
+        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance|claimExpiry|contributorThroughput', '--',
             '*.mjs', '*.cjs', '*.js', '*.ts', '*.html', 'package.json', '*.sh', '.github/actions', '.github/workflows/test.yml',
             ':!test/playwright/unit'], {cwd: repoRoot, encoding: 'utf8'}).trim().split('\n');
 
         expect(readers).toContain('buildScripts/util/contributorStanding.mjs');
         expect(readers).toContain('buildScripts/util/claimGuidance.mjs');
         expect(readers).toContain('buildScripts/util/claimExpiry.mjs');
+        expect(readers).toContain('buildScripts/util/contributorThroughput.mjs');
         expect(readers.filter(file => !['buildScripts/util/claimResponse.mjs', 'buildScripts/util/contributorStanding.mjs',
-            'buildScripts/util/claimGuidance.mjs', 'buildScripts/util/claimExpiry.mjs'].includes(file)),
+            'buildScripts/util/claimGuidance.mjs', 'buildScripts/util/claimExpiry.mjs', 'buildScripts/util/contributorThroughput.mjs'].includes(file)),
             'check the new reader against the Engine browser launch chain').toEqual([]);
     });
 

@@ -1625,13 +1625,15 @@ function renderEngineNextWithoutIssues() {
  * @param {Boolean} [options.folderWritten=false] Whether the workflow found the account's badge folder on Pages main
  * @param {Number[]|null} [options.optOut=null] The ids on the Pages opt-out list (see {@link parseOptOut}), or null
  * while it is unread
+ * @param {Object|null} [options.throughput=null] Optional rolling 24h throughput evaluation (`unknown`, `atCeiling`, `note`)
  * @returns {{body: String}|null}
  * @throws {TypeError} When `mergedBefore` is not a count, so the workflow warns instead of posting a wrong standing
  */
 export function decideMergeComment({
     at, badgesSince = BADGES_SINCE, candidates = [], candidatesComplete = true, closedLabels = [], comments = [],
     folderWritten = false, mergedBefore, mergePagesSince = MERGE_PAGES_SINCE, optOut = null, paths = [],
-    policySince = CLAIM_24H_SINCE, pullRequest, referenceStates, repoUrl, requireCompleteEvidence = false
+    policySince = CLAIM_24H_SINCE, pullRequest, referenceStates, repoUrl, requireCompleteEvidence = false,
+    throughput = null
 }) {
     if (!pullRequest?.merged || !isOutsideHuman(pullRequest)) return null;
 
@@ -1644,9 +1646,20 @@ export function decideMergeComment({
     const count        = mergedBefore + 1,
           atRung       = RUNGS.some(entry => entry.merges === count),
           evalAt       = at ?? (Number.isFinite(parseStrictIsoMs(pullRequest.merged_at)) ? pullRequest.merged_at : new Date().toISOString()),
-          suggested    = candidatesComplete === false ? [] : nextIssues({at: evalAt, candidates, closedLabels, policySince, referenceStates, repository: repositorySlug(repoUrl), requireCompleteEvidence, seed: pullRequest.user.login}),
+          hideNext     = Boolean(throughput && (throughput.unknown || throughput.atCeiling)),
+          suggested    = (candidatesComplete === false || hideNext) ? [] : nextIssues({at: evalAt, candidates, closedLabels, policySince, referenceStates, repository: repositorySlug(repoUrl), requireCompleteEvidence, seed: pullRequest.user.login}),
           standingLine = renderStanding(count) + (count === RETURNING_AT ? ' You can now hold two curated claims at once in this repository.' : ''),
-          nextLine     = candidatesComplete === false ? null : suggested.length > 0 ? renderNext(suggested, repoUrl) : repoUrl === ENGINE_REPO ? renderEngineNextWithoutIssues() : null,
+          nextLine     = throughput?.unknown
+              ? null
+              : throughput?.atCeiling
+                  ? (typeof throughput.note === 'string' && throughput.note ? throughput.note : null)
+                  : candidatesComplete === false
+                      ? null
+                      : suggested.length > 0
+                          ? renderNext(suggested, repoUrl)
+                          : repoUrl === ENGINE_REPO
+                              ? renderEngineNextWithoutIssues()
+                              : null,
         badgeUrl       = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
         writtenUrl     = folderWritten === true ? badgeUrl : null,
         mergePageHref  = eligibleMergePageUrl(pullRequest, badgeUrl, mergePagesSince, repoUrl),

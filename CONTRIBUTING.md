@@ -167,9 +167,43 @@ independently: this one as the `neo.mjs` npm package, the Brain as container ima
    decides scope and assignment first: commenting `/claim` on an open, unassigned uncurated issue receives one
    automatic note explaining this and pointing to immediately claimable curated issues, with zero assignment.
    You can hold one open curated claim in this repository, or two once you have five merged pull requests across the
-   public `neomjs` repositories. A denied claim starts no reservation (and freeing a slot never retroactively activates
-   it); comment `/claim` again once the issue or a slot becomes free. A maintainer can unassign and release a claim
-   from an account that sprays them.
+   public `neomjs` repositories (a second open curated claim still respects the rolling 24-hour ticket limit below, so
+   it applies when an earlier claim already has an open pull request from more than 24 hours ago awaiting review).
+   A denied claim starts no reservation (and freeing a slot never retroactively activates it); comment `/claim` again
+   once the issue or a slot becomes free. A maintainer can unassign and release a claim from an account that sprays
+   them.
+
+   **One ticket a day per repository (and three across `neomjs`).** External contributors can take **at most 1 new
+   ticket per repository per rolling 24 hours**, and **at most 3 new tickets across all public `neomjs` repositories
+   per rolling 24 hours**.
+
+   *Why this limit exists:* Ideation Sandbox design discussions, epic scoping, writing verified curated tickets, and
+   thorough cross-family maintainer reviews cost us far more engineering capacity than generating code. High-volume
+   automated PR and claim grinding creates negative ROI: it burns scarce review bandwidth on low-context patches and
+   crowds out the people these curated issues exist for. We open curated tickets to grow the community and to support
+   and teach interested learners, CS students, job seekers, and developers who want to understand Neo.mjs — not to
+   subsidize bulk automated farming. Keeping each repository to one ticket per rolling 24 hours protects the Engine
+   runway while giving engaged contributors room to explore `neo-agent-brain`, `neo-agent-institution`, `devindex`,
+   `create-app`, or `neo-agent-skills` alongside it.
+
+   *How it is enforced:*
+   - **What counts:** An accepted bot claim OR a new external pull request (any repository, state `open`, `closed`, or
+     `merged`, and `draft` or ready, keyed by opening time `created_at`) consumes one ticket slot for 24 hours. Opening
+     a linked pull request for a ticket you already claimed converts that reservation once and spends no second slot.
+   - **What never counts:** Pushes, edits, review responses, and reopening an existing pull request never spend a slot.
+     Tickets assigned to you manually by a maintainer never spend a slot. Existing pre-policy claims and open pull
+     requests stay untouched (never retroactively closed or unassigned).
+   - **At the limit:** Refused claims state the exact earliest UTC time your next slot opens without inviting more
+     curated starts. After two refusals in the same repository within 24 hours, the bot stays silent on further refused
+     claims in that repository so repeated bursts do not notify subscribers. A pull request opened over the limit stays
+     open and receives one sentence naming the UTC time when maintainers will look at it.
+   - **Visibility and concurrency limits:** The workflows run with each repository's standard `GITHUB_TOKEN` (no extra
+     org-wide token or service). Counts cover public `neomjs` repositories plus the running repository itself, and
+     cannot see other private repositories. Same-repository runs are serialized with strongly-consistent reads, while
+     simultaneous claims across different repositories are not atomic; unknown or incomplete GitHub history fails
+     closed and falls back to ordinary maintainer review rather than granting a free slot. Starring the repository
+     remains strictly optional.
+
    **24-hour claim window and protected delivery.** A claim reserves the issue for **24 hours** from your claim
    comment's effective timestamp to open a **substantive, ready-for-review, same-scope pull request** linked to the
    issue (a draft must be marked ready for review and linked by the 24-hour deadline). Once opened on time, your

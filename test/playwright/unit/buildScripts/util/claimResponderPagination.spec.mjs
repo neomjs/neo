@@ -71,6 +71,22 @@ function createWorkflowHarness({
 
     const github = {
         graphql: async (query, vars) => {
+            if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                const repoObj = {};
+                for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                    const num = Number(m[2]);
+                    repoObj[m[1]] = {
+                        assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                        closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                        comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                        labels                        : {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                        number                        : num,
+                        state                         : 'OPEN',
+                        timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                    }
+                }
+                return {repository: repoObj}
+            }
             graphqlCalls.push({query, vars});
             return graphqlHandler(vars, graphqlCalls.length)
         },
@@ -118,8 +134,8 @@ function createWorkflowHarness({
             },
             search: {
                 issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                    ? {data: {incomplete_results: false, total_count: mergedCount}}
-                    : {data: {items: searchCandidates().map(number => ({number}))}}
+                    ? {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCount : 0}}
+                    : {data: {incomplete_results: false, items: searchCandidates().map(number => ({number})), total_count: searchCandidates().length}}
             }
         }
     };

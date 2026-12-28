@@ -770,19 +770,46 @@ test.describe('buildScripts/util/claimResponse', () => {
 
             expect(raw).not.toMatch(/^concurrency:/m);
             expect(raw).toMatch(/\n    if: >-[\s\S]*?\n    concurrency:\n      group: claim-responder\n      cancel-in-progress: false\n      queue: max\n/);
-            expect(raw).toContain('for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs; do');
+            expect(raw).toContain('for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs contributorThroughput.mjs; do');
 
             process.env.GITHUB_WORKSPACE = process.cwd();
 
-            const runScenario = async ({assignedItems = [], addAssigneesImpl, claim = firstClaim, comments = [firstClaim], events = [], issue = gfiIssue({state: 'open'}), count = {total_count: 0, incomplete_results: false}, alternativesError, workspace = process.cwd()}) => {
+            const runScenario = async ({assignedItems = [], addAssigneesImpl, claim = firstClaim, comments = [firstClaim], events = [], heldHasOldPr = true, issue = gfiIssue({state: 'open'}), count = {total_count: 0, incomplete_results: false}, alternativesError, workspace = process.cwd()}) => {
                 const posted = [], assignedCalls = [], unassignedCalls = [], warnings = [], listForRepoCalls = [], countQueries = [];
 
                 const github = {
-                    graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                    graphql : async query => {
+                        if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                const num = Number(m[2]);
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: assignedItems.some(it => it.number === num) ? [{login: claim.user.login}] : [], pageInfo: {hasNextPage: false}},
+                                    closedByPullRequestsReferences: {
+                                        nodes   : heldHasOldPr && assignedItems.some(it => it.number === num)
+                                            ? [{author: {login: claim.user.login}, createdAt: '2026-11-01T00:00:00Z', merged: false, number: 20000 + num, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
+                                            : [],
+                                        pageInfo: {hasNextPage: false}
+                                    },
+                                    comments     : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels       : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                                    number       : num,
+                                    state        : 'OPEN',
+                                    timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                    },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return comments;
                         if (fn === github.rest.issues.listEvents)   return events;
-                        if (fn === github.rest.issues.listForRepo)  { listForRepoCalls.push(args); return assignedItems }
+                        if (fn === github.rest.issues.listForRepo)  {
+                            if (args.creator) return [];
+                            listForRepoCalls.push(args);
+                            return assignedItems
+                        }
                         throw new Error('unexpected paginate target')
                     },
                     rest    : {
@@ -798,13 +825,16 @@ test.describe('buildScripts/util/claimResponse', () => {
                         search: {
                             issuesAndPullRequests: async ({q}) => {
                                 if (q.startsWith('org:')) {
-                                    countQueries.push(q);
-                                    if (count instanceof Error) throw count;
-                                    return {data: count}
+                                    if (q.includes('is:merged')) {
+                                        countQueries.push(q);
+                                        if (count instanceof Error) throw count;
+                                        return {data: count}
+                                    }
+                                    return {data: {incomplete_results: false, items: [], total_count: 0}}
                                 }
                                 expect(q).not.toContain('assignee:');
                                 if (alternativesError) throw alternativesError;
-                                return {data: {items: [{number: 20691}, {number: 20692}]}}
+                                return {data: {incomplete_results: false, items: [{number: 20691}, {number: 20692}], total_count: 2}}
                             }
                         }
                     }
@@ -925,6 +955,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimResponse.mjs'), path.join(util, 'claimResponse.mjs'));
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimGuidance.mjs'), path.join(util, 'claimGuidance.mjs'));
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimExpiry.mjs'), path.join(util, 'claimExpiry.mjs'));
+                        fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/contributorThroughput.mjs'), path.join(util, 'contributorThroughput.mjs'));
                         if (broken) fs.writeFileSync(path.join(util, 'contributorStanding.mjs'), 'export const = broken');
                         const fallback = await runScenario({workspace, assignedItems: oneHeld, addAssigneesImpl: async () => { throw new Error('must not assign') }});
                         expect(fallback.assignedCalls).toEqual([]);
@@ -964,11 +995,31 @@ test.describe('buildScripts/util/claimResponse', () => {
                     burstPosted     = [];
 
                 const sharedGithub = {
-                    graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                    graphql : async query => {
+                        if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                const num  = Number(m[2]);
+                                const item = store.get(num);
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: (item?.assignees || []).map(a => ({login: a.login})), pageInfo: {hasNextPage: false}},
+                                    closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                                    comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels                        : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                                    number                        : num,
+                                    state                         : 'OPEN',
+                                    timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                    },
                     paginate: async (fn, args) => {
                         if (fn === sharedGithub.rest.issues.listComments) return commentsByIssue.get(args.issue_number) || [];
                         if (fn === sharedGithub.rest.issues.listEvents)   return [];
                         if (fn === sharedGithub.rest.issues.listForRepo) {
+                            if (args.creator) return [];
                             return [...store.values()].filter(item =>
                                 item.state === args.state &&
                                 (item.assignees || []).some(a => a.login.toLowerCase() === args.assignee.toLowerCase())
@@ -994,8 +1045,8 @@ test.describe('buildScripts/util/claimResponse', () => {
                         search: {
                             // Lagging search index still shows both issues unassigned during the second run
                             issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                                ? {data: {total_count: mergedCount, incomplete_results: false}}
-                                : {data: {items: [{number: 19143}, {number: 20691}, {number: 20692}]}}
+                                ? {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCount : 0}}
+                                : {data: {incomplete_results: false, items: [{number: 19143}, {number: 20691}, {number: 20692}], total_count: 3}}
                         }
                     }
                 };
@@ -1018,7 +1069,8 @@ test.describe('buildScripts/util/claimResponse', () => {
                 expect(burstPosted[1]).toMatchObject({issue_number: 20691});
                 expect(burstPosted[1].body).toContain('You already hold #19143');
 
-                // The same lagging-search sequence at the returning rung assigns twice, then refuses.
+                // Under the rolling 1/repo/24h ticket cap, even a returning contributor holding an unfulfilled
+                // same-day claim cannot burst-claim a second curated issue in the same repository.
                 store.get(19143).assignees = [];
                 burstAssigned.length = 0;
                 burstPosted.length = 0;
@@ -1027,8 +1079,9 @@ test.describe('buildScripts/util/claimResponse', () => {
                     await runStep(sharedGithub, {payload: {comment: claim, issue: {number}}, repo: {owner: 'neomjs', repo: 'neo'}},
                         {info: () => {}, warning: () => {}})
                 }
-                expect(burstAssigned.map(call => call.issue_number)).toEqual([19143, 20691]);
-                expect(burstPosted[2].body).toContain('You already hold #19143 and #20691');
+                expect(burstAssigned.map(call => call.issue_number)).toEqual([19143]);
+                expect(burstPosted[1].body).toContain('1 ticket per repository');
+                expect(burstPosted[2].body).toContain('1 ticket per repository');
             } finally {
                 if (prevWorkspace === undefined) {
                     delete process.env.GITHUB_WORKSPACE
@@ -1050,7 +1103,30 @@ test.describe('buildScripts/util/claimResponse', () => {
                   comments = [], events = [], created = [], updated = [], assigned = [], warnings = [];
             let   current = first, aliceAtCapacity = true, failUpdate = false;
             const github  = {
-                graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                graphql : async query => {
+                    if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                        const repoObj = {};
+                        for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                            const num = Number(m[2]);
+                            repoObj[m[1]] = {
+                                assignees                     : {nodes: aliceAtCapacity && num === 20717 ? [{login: 'alice'}] : [], pageInfo: {hasNextPage: false}},
+                                closedByPullRequestsReferences: {
+                                    nodes   : aliceAtCapacity && num === 20717
+                                        ? [{author: {login: 'alice'}, createdAt: '2026-11-10T00:00:00Z', merged: false, number: 20700, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
+                                        : [],
+                                    pageInfo: {hasNextPage: false}
+                                },
+                                comments     : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                labels       : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                                number       : num,
+                                state        : 'OPEN',
+                                timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                            }
+                        }
+                        return {repository: repoObj}
+                    }
+                    return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                },
                 paginate: async (fn, args) => {
                     if (fn === github.rest.issues.listComments) return comments;
                     if (fn === github.rest.issues.listEvents) return events;
@@ -1079,7 +1155,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                         }
                     },
                     search: {issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                        ? {data:{total_count:0,incomplete_results:false}} : {data:{items:[]}}}
+                        ? {data:{incomplete_results:false,items:[],total_count:0}} : {data:{incomplete_results:false,items:[],total_count:0}}}
                 }
             },
             core = {info: () => {}, warning: message => warnings.push(message)},
@@ -1632,20 +1708,40 @@ test.describe('buildScripts/util/claimResponse', () => {
                 let reads = 0;
 
                 const github = {
-                    graphql : async (query, vars) => ({
-                        repository: {
-                            issue: {
-                                closedByPullRequestsReferences: {
-                                    nodes   : pullLinks.get(vars.number) || [],
-                                    pageInfo: {hasNextPage: graphqlHasNextPage}
+                    graphql : async (query, vars) => {
+                        if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                const num  = Number(m[2]);
+                                const item = issues.get(num);
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: (item?.assignees || []).map(a => ({login: a.login})), pageInfo: {hasNextPage: false}},
+                                    closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                                    comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels                        : {nodes: (item?.labels || []).map(l => ({name: l.name || l})), pageInfo: {hasNextPage: false}},
+                                    number                        : num,
+                                    state                         : String(item?.state || 'open').toUpperCase(),
+                                    timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {
+                            repository: {
+                                issue: {
+                                    closedByPullRequestsReferences: {
+                                        nodes   : pullLinks.get(vars.number) || [],
+                                        pageInfo: {hasNextPage: graphqlHasNextPage}
+                                    }
                                 }
                             }
                         }
-                    }),
+                    },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return [...(comments.get(args.issue_number) || [])];
                         if (fn === github.rest.issues.listEvents)   return [...(events.get(args.issue_number) || [])];
                         if (fn === github.rest.issues.listForRepo) {
+                            if (args.creator) return [];
                             return [...issues.values()].filter(item =>
                                 item.state === args.state &&
                                 (item.assignees || []).some(a => a.login.toLowerCase() === args.assignee.toLowerCase())
@@ -1710,8 +1806,8 @@ test.describe('buildScripts/util/claimResponse', () => {
                         },
                         search: {
                             issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                                ? {data: {incomplete_results: false, total_count: mergedCount}}
-                                : {data: {items: [{number: 20691}, {number: 20695}]}}
+                                ? {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCount : 0}}
+                                : {data: {incomplete_results: false, items: [{number: 20691}, {number: 20695}], total_count: 2}}
                         }
                     }
                 };
@@ -2130,8 +2226,8 @@ test.describe('buildScripts/util/claimResponse', () => {
                     repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}})},
                     search: {
                         issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                            ? {data: {incomplete_results: false, total_count: 0}}
-                            : {data: {items: []}}
+                            ? {data: {incomplete_results: false, items: [], total_count: 0}}
+                            : {data: {incomplete_results: false, items: [], total_count: 0}}
                     }
                 }
             };
@@ -2984,7 +3080,31 @@ test.describe('buildScripts/util/claimResponse', () => {
                     standingRepoCalls = [];
 
                 const github = {
-                    graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                    graphql : async query => {
+                        if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                const num    = Number(m[2]);
+                                const isHeld = heldIssues.some(h => h.number === num);
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: isHeld ? [{login: 'Beehtrix'}] : [], pageInfo: {hasNextPage: false}},
+                                    closedByPullRequestsReferences: {
+                                        nodes   : isHeld
+                                            ? [{author: {login: 'Beehtrix'}, createdAt: '2026-11-20T00:00:00Z', merged: false, number: 20700, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
+                                            : [],
+                                        pageInfo: {hasNextPage: false}
+                                    },
+                                    comments     : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels       : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                                    number       : num,
+                                    state        : 'OPEN',
+                                    timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                    },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return [...commentsSeed];
                         if (fn === github.rest.issues.listEvents)   return [];
@@ -2994,6 +3114,8 @@ test.describe('buildScripts/util/claimResponse', () => {
                         }
                         if (fn === github.rest.issues.listForRepo) {
                             if (args.assignee) return heldIssues;
+                            if (args.mentioned) return [];
+                            if (args.state === 'all') return [];
                             standingRepoCalls.push(args);
                             return listForRepoStandingImpl(args)
                         }
@@ -3022,7 +3144,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                                     orgSearchQueries.push(q);
                                     return searchAuthorImpl(q)
                                 }
-                                return {data: {items: []}}
+                                return {data: {incomplete_results: false, items: [], total_count: 0}}
                             }
                         }
                     }
@@ -3142,9 +3264,10 @@ test.describe('buildScripts/util/claimResponse', () => {
                             payload     : {action: 'created', comment: assocClaim, issue: {number: 19143, state: 'open'}},
                             ...failureArm
                         });
-                        expect(failCommentUnheld.created[0].body).toContain(expectedGreeting);
-                        expect(failCommentUnheld.created[0].body).not.toContain(unexpectedGreeting);
-                        expect(failCommentUnheld.warnings).toHaveLength(1);
+                        // Under fail-closed throughput admission, unreadable org history never grants a free assignment
+                        expect(failCommentUnheld.assigned).toEqual([]);
+                        expect(failCommentUnheld.created[0].body).toContain('could not verify your rolling 24-hour ticket history');
+                        expect(failCommentUnheld.warnings.length).toBeGreaterThanOrEqual(2);
 
                         const failCommentCapped = await runHarness({
                             commentsSeed: [assocClaim],
@@ -3156,11 +3279,11 @@ test.describe('buildScripts/util/claimResponse', () => {
                         });
                         expect(failCommentCapped.assigned).toEqual([]);
                         expect(failCommentCapped.created[0].body).toContain('You already hold #20717');
-                        expect(failCommentCapped.warnings).toHaveLength(1)
+                        expect(failCommentCapped.warnings.length).toBeGreaterThanOrEqual(2)
                     }
                 }
 
-                // 5. Ordinary searchable user performs ONLY 1 Search call and 0 listForOrg / standing listForRepo calls
+                // 5. Ordinary searchable user performs 0 listForOrg / standing listForRepo calls (no 422 repo-scan fallback)
                 for (const [eventName, payload, issueSeed] of [
                     ['issue_comment', {action: 'created', comment: claimOne, issue: {number: 19143, state: 'open'}}, gfiIssue({number: 19143, state: 'open'})],
                     ['issues', {action: 'opened', issue: openedIssue}, openedIssue],
@@ -3171,9 +3294,11 @@ test.describe('buildScripts/util/claimResponse', () => {
                         eventName,
                         issueSeed,
                         payload,
-                        searchAuthorImpl: async () => ({data: {incomplete_results: false, total_count: 2}})
+                        searchAuthorImpl: async q => ({
+                            data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? 2 : 0}
+                        })
                     });
-                    expect(happy.orgSearchQueries).toEqual(['org:neomjs is:public is:pr is:merged author:Beehtrix']);
+                    expect(happy.orgSearchQueries[0]).toBe('org:neomjs is:public is:pr is:merged author:Beehtrix');
                     expect(happy.listForOrgCalls).toEqual([]);
                     expect(happy.standingRepoCalls).toEqual([]);
                     expect(happy.warnings).toEqual([])
