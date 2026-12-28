@@ -25,3 +25,6 @@ allow.addEventListener('click', () => {
     choice.remove();
     import('../../../../../src/MicroLoader.mjs')
 }, {once: true});
+
+// The choice is the landing frame. The app has no theme until the visitor starts it.
+choice.toggleAttribute('data-neo-landing-ready', true);
