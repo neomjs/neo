@@ -5,7 +5,6 @@ import {isManagedRoutePath, normalizeRoutePathname, parseQueryParams} from '../.
  * @summary Handles address-bar routing, hash/pathname transitions, and query parsing for `Neo.main.DomEvents`.
  * @class Neo.main.mixin.Route
  * @extends Neo.core.Base
- * @singleton
  */
 class Route extends Base {
     static config = {
