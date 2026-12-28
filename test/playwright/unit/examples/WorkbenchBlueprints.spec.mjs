@@ -45,8 +45,6 @@ const
         'treeAccordion'
     ],
     open      = {
-        'a buffered list': ['list/buffered'],
-
         'a field that picks from a list': [
             'component/process/realWorldExample', 'form/field/chip', 'form/field/color', 'form/field/combobox',
             'form/field/country'
@@ -173,6 +171,23 @@ test('the process example keeps its listeners and its button handler as names', 
         expect(json).toContain('"handler":"up.onSaveClick"')
     } finally {
         original.destroy()
+    }
+});
+
+test('the buffered list built from its data names the record count in its first row', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'list/buffered/MainContainer.mjs')).href),
+        original                     = mount(view.createExampleComponent()),
+        data                         = JSON.parse(JSON.stringify(original.items[0].toConfig()));
+
+    original.destroy();
+
+    const copy = mount(data);
+
+    try {
+        expect(copy.items[0].items[0].text).toBe('Record 1 of 5,000')
+    } finally {
+        copy.destroy()
     }
 });
 

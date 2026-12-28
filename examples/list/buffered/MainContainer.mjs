@@ -70,7 +70,7 @@ class MainContainer extends ConfigurationViewport {
             module        : Buffered,
             bufferRowRange: 3,
             height        : 400,
-            itemConfig    : ({list, record}) => ({module: PooledRow, record, total: list.store.getCount()}),
+            itemConfig    : {module: PooledRow, total: MainStore.config.data.length},
             itemHeight    : 40,
             store         : MainStore,
             width         : 300
