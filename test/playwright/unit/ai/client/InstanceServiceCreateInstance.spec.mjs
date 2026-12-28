@@ -18,6 +18,8 @@ import Neo                from '../../../../../src/Neo.mjs';
 import * as core          from '../../../../../src/core/_export.mjs';
 import Component          from '../../../../../src/component/Base.mjs';
 import Container          from '../../../../../src/container/Base.mjs';
+import Panel              from '../../../../../src/container/Panel.mjs';
+import Dialog             from '../../../../../src/dialog/Base.mjs';
 import GridContainer      from '../../../../../src/grid/Container.mjs';
 import Store              from '../../../../../src/data/Store.mjs';
 import TabContainer       from '../../../../../src/tab/Container.mjs';
@@ -275,6 +277,88 @@ test.describe('Neo.ai.client.InstanceService - create_instance', () => {
         }, ID);
 
         expect(result).toEqual({id: 'clean-container', className: 'Neo.container.Base'})
+    });
+
+    test('a panel and a dialog with a header each answer only id and className for a correct button', () => {
+        const panel = service.createInstance({
+            ntype : 'panel',
+            config: {
+                id     : 'header-panel',
+                headers: [{dock: 'top', text: 'Header'}],
+                items  : [{ntype: 'button', id: 'panel-button', text: 'Click'}]
+            }
+        }, ID);
+
+        expect(panel).toEqual({id: 'header-panel', className: 'Neo.container.Panel'});
+
+        const dialog = service.createInstance({
+            ntype : 'dialog',
+            config: {
+                id   : 'header-dialog',
+                items: [{ntype: 'button', id: 'dialog-button', text: 'Click'}]
+            }
+        }, ID);
+
+        expect(dialog).toEqual({id: 'header-dialog', className: 'Neo.dialog.Base'})
+    });
+
+    test('a typo inside a panel or dialog button is reported against the button, not the header', () => {
+        const panel = service.createInstance({
+            ntype : 'panel',
+            config: {
+                id     : 'typo-panel',
+                headers: [{dock: 'top', text: 'Header'}],
+                items  : [{ntype: 'button', id: 'typo-panel-button', tekst: 'Click'}]
+            }
+        }, ID);
+
+        expect(panel).toEqual({
+            id       : 'typo-panel',
+            className: 'Neo.container.Panel',
+            unknown  : [{path: 'items[0].tekst', nearest: 'text'}]
+        });
+
+        const dialog = service.createInstance({
+            ntype : 'dialog',
+            config: {
+                id   : 'typo-dialog',
+                items: [{ntype: 'button', id: 'typo-dialog-button', tekst: 'Click'}]
+            }
+        }, ID);
+
+        expect(dialog).toEqual({
+            id       : 'typo-dialog',
+            className: 'Neo.dialog.Base',
+            unknown  : [{path: 'items[0].tekst', nearest: 'text'}]
+        })
+    });
+
+    test('short names get no nearest guess, while tekst, widht and hiden keep theirs', () => {
+        const short = service.createInstance({
+            ntype : 'button',
+            config: {id: 'short-button', gap: 1, src: 'x', rows: 2, max: 3}
+        }, ID);
+
+        expect(short).toEqual({
+            id       : 'short-button',
+            className: 'Neo.button.Base',
+            unknown  : ['gap', 'src', 'rows', 'max']
+        });
+
+        const typos = service.createInstance({
+            ntype : 'button',
+            config: {id: 'typo-button-2', tekst: 'x', widht: 1, hiden: true}
+        }, ID);
+
+        expect(typos).toEqual({
+            id       : 'typo-button-2',
+            className: 'Neo.button.Base',
+            unknown  : [
+                {path: 'tekst', nearest: 'text'},
+                {path: 'widht', nearest: 'width'},
+                {path: 'hiden', nearest: 'hidden'}
+            ]
+        })
     });
 
     test('a name the parent reads is not unknown: flex on an hbox child and header on a tab child', () => {

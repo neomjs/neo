@@ -648,15 +648,6 @@ class Base {
     }
 
     /**
-     * @summary The names a parent reads from the config of its children.
-     * @returns {String[]}
-     * @protected
-     */
-    getChildConfigKeys() {
-        return []
-    }
-
-    /**
      * A public method to access the underlying Config controller.
      * This enables advanced interactions like subscriptions.
      * A destroyed instance creates no new controller.
@@ -693,20 +684,11 @@ class Base {
 
     /**
      * @summary The names somebody passed which the class does not declare, such as a mistyped config.
-     *
-     * A name the parent reads from its children, such as the `flex` of a container item, is not unknown.
      * @returns {String[]}
      * @protected
      */
     getUnknownFields() {
-        let me     = this,
-            parent = me.parent,
-            known  = new Set([
-                ...parent?.getChildConfigKeys?.() || [],
-                ...parent?.layout?.getChildConfigKeys?.() || []
-            ]);
-
-        return [...me.#unknownFields || []].filter(key => !known.has(key))
+        return [...this.#unknownFields || []]
     }
 
     /**

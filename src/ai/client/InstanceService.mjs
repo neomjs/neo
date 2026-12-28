@@ -505,37 +505,29 @@ class InstanceService extends Service {
                 ? actualValue
                 : Neo.typeOf(actualValue) === 'NeoInstance' && Array.isArray(actualValue.items)
                     ? actualValue.items
-                    : null;
+                    : null,
+            entries     = key === 'columns'
+                ? me.flattenCreateColumns(sent, keyPath)
+                : sent.map((config, index) => ({config, path: `${keyPath}[${index}]`}));
 
         if (key === 'items' && actual?.getCardContainer) {
             actualItems = actual.getCardContainer()?.items || actualItems
         }
 
-        if (!actualItems) {
-            return
-        }
+        let pairs = me.pairCreateArrayItems({entries, actualItems, key}) ||
+            key === 'items' && me.pairCreateArrayItems({entries, actualItems: actual?.getReference?.('bodyContainer')?.items, key}) ||
+            null;
 
-        let entries = key === 'columns'
-            ? me.flattenCreateColumns(sent, keyPath)
-            : sent.map((config, index) => ({config, path: `${keyPath}[${index}]`}));
+        pairs?.forEach(({entry, actualItem}) => {
+            let extraClasses = key === 'columns' ? [Neo.ns('Neo.grid.header.Button', false)] : [];
 
-        entries.forEach((entry, index) => {
-            let actualItem = actualItems[index];
-
-            if (entry.config && typeof entry.config === 'object' && !Array.isArray(entry.config) &&
-                Neo.typeOf(actualItem) === 'NeoInstance') {
-                let extraClasses = key === 'columns'
-                    ? [Neo.ns('Neo.grid.header.Button', false)]
-                    : [];
-
-                me.collectCreateFindings({
-                    sent  : entry.config,
-                    actual: actualItem,
-                    extraClasses,
-                    path  : entry.path,
-                    findings
-                })
-            }
+            me.collectCreateFindings({
+                sent  : entry.config,
+                actual: actualItem,
+                extraClasses,
+                path  : entry.path,
+                findings
+            })
         })
     }
 
@@ -556,12 +548,14 @@ class InstanceService extends Service {
             return
         }
 
-        let unknown = new Set(actual.getUnknownFields());
+        let unknown = new Set(actual.getUnknownFields()),
+            parent  = actual.parent;
+
+        [...parent?.getChildConfigKeys?.() || [], ...parent?.layout?.getChildConfigKeys?.() || []]
+            .forEach(key => unknown.delete(key));
 
         extraClasses.forEach(extra => extra && unknown.forEach(key => {
-            if (key in extra.prototype || Object.hasOwn(extra.config, key)) {
-                unknown.delete(key)
-            }
+            (key in extra.prototype || Object.hasOwn(extra.config, key)) && unknown.delete(key)
         }));
 
         Object.entries(sent).forEach(([key, value]) => {
@@ -676,7 +670,8 @@ class InstanceService extends Service {
      * @param {String} [params.ntype]
      * @param {String} [params.parentId]
      * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object} `{id, className, parentId?}`
+     * @returns {Object} `{id, className, parentId?, unknown?, actual?, total?}` — `unknown` and `actual` name what the
+     * created tree left different from what was sent, and `total` counts them when more than {@link #maxCreateFindings} exist.
      */
     createInstance({className, config={}, ntype, parentId}, context) {
         let
@@ -841,19 +836,13 @@ class InstanceService extends Service {
      * @protected
      */
     flattenCreateColumns(columns, path) {
-        let result = [];
-
-        columns.forEach((entry, index) => {
+        return columns.flatMap((entry, index) => {
             let entryPath = `${path}[${index}]`;
 
-            if (entry && Array.isArray(entry.columns)) {
-                result.push(...this.flattenCreateColumns(entry.columns, `${entryPath}.columns`));
-            } else {
-                result.push({config: entry, path: entryPath});
-            }
-        });
-
-        return result
+            return entry && Array.isArray(entry.columns)
+                ? this.flattenCreateColumns(entry.columns, `${entryPath}.columns`)
+                : [{config: entry, path: entryPath}]
+        })
     }
 
     /**
@@ -865,15 +854,7 @@ class InstanceService extends Service {
      * @protected
      */
     getCreateActualValue({instance, key}) {
-        if (instance.isConfig(key)) {
-            let backing = `_${key}`;
-
-            if (backing in instance) {
-                return instance[backing]
-            }
-        }
-
-        return instance[key]
+        return instance.isConfig(key) && `_${key}` in instance ? instance[`_${key}`] : instance[key]
     }
 
     /**
@@ -891,16 +872,19 @@ class InstanceService extends Service {
         let findings = [],
             max      = this.constructor.maxCreateFindings;
 
-        this.collectCreateFindings({
-            sent,
-            actual: instance,
-            path  : '',
-            findings
-        });
-
-        if (findings.length === 0) {
+        try {
+            this.collectCreateFindings({
+                sent,
+                actual: instance,
+                path  : '',
+                findings
+            })
+        } catch {
+            // A getter that fails while reading the created tree must not turn a successful create into a failure.
             return {}
         }
+
+        if (findings.length === 0) return {};
 
         let total   = findings.length,
             listed  = findings.slice(0, max),
@@ -937,13 +921,12 @@ class InstanceService extends Service {
             lowerKey = key.toLowerCase(),
             best     = null,
             bestDist = Infinity,
-            tied     = false,
-            skip     = new Set(['className', 'module', 'ntype']);
+            tied     = false;
 
         extraClasses.forEach(extra => extra && Object.keys(extra.config || {}).forEach(name => names.add(name)));
 
         names.forEach(name => {
-            if (skip.has(name) || name.startsWith('_')) {
+            if (['className', 'module', 'ntype'].includes(name) || name.startsWith('_')) {
                 return
             }
 
@@ -958,7 +941,7 @@ class InstanceService extends Service {
             }
         });
 
-        return best && !tied && bestDist <= 2 ? best : null
+        return best && !tied && bestDist <= (key.length <= 4 ? 1 : 2) ? best : null
     }
 
     /**
@@ -968,15 +951,9 @@ class InstanceService extends Service {
      * @protected
      */
     getCreateScalar(value) {
-        if (value === undefined) {
-            return {isScalar: true, value: null}
-        }
-
-        if (value === null || ['boolean', 'string'].includes(typeof value) || Number.isFinite(value)) {
-            return {isScalar: true, value}
-        }
-
-        return {isScalar: false}
+        return value === undefined || value === null || ['boolean', 'string'].includes(typeof value) || Number.isFinite(value)
+            ? {isScalar: true, value: value ?? null}
+            : {isScalar: false}
     }
 
     /**
@@ -987,25 +964,19 @@ class InstanceService extends Service {
      * @protected
      */
     getEditDistance(a, b) {
-        let rows = a.length + 1,
-            cols = b.length + 1,
-            prev = Array.from({length: cols}, (_, index) => index);
+        let prev = Array.from({length: b.length + 1}, (_, index) => index);
 
-        for (let i = 1; i < rows; i++) {
+        for (let i = 1; i <= a.length; i++) {
             let current = [i];
 
-            for (let j = 1; j < cols; j++) {
-                current[j] = Math.min(
-                    prev[j] + 1,
-                    current[j - 1] + 1,
-                    prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
-                )
+            for (let j = 1; j <= b.length; j++) {
+                current[j] = Math.min(prev[j] + 1, current[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
             }
 
             prev = current
         }
 
-        return prev[cols - 1]
+        return prev[b.length]
     }
 
     /**
@@ -1288,6 +1259,47 @@ class InstanceService extends Service {
         }
         let {txId} = service[action]({id});
         return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
+    }
+
+    /**
+     * @summary Pairs sent array entries with the instances made from them, or `null` when the created array was rebuilt.
+     * @param {Object} params
+     * @param {Object[]} params.entries The sent entries with their paths.
+     * @param {Neo.core.Base[]|null} params.actualItems The created array items.
+     * @param {String} params.key The config key holding the array.
+     * @returns {Object[]|null} `{entry, actualItem}` pairs, or `null` when the created array does not match.
+     * @protected
+     */
+    pairCreateArrayItems({entries, actualItems, key}) {
+        if (!Array.isArray(actualItems) || actualItems.length !== entries.length) {
+            return null
+        }
+
+        let pairs = [];
+
+        for (let i = 0; i < entries.length; i++) {
+            let {config}   = entries[i],
+                actualItem = actualItems[i];
+
+            if (!config || typeof config !== 'object' || Array.isArray(config) ||
+                Neo.typeOf(actualItem) !== 'NeoInstance') {
+                return null
+            }
+
+            if (key !== 'columns') {
+                let matches = config.ntype
+                    ? actualItem.ntype === config.ntype
+                    : config.className
+                        ? actualItem.className === config.className
+                        : false;
+
+                if (!matches) return null
+            }
+
+            pairs.push({entry: entries[i], actualItem})
+        }
+
+        return pairs
     }
 
     /**
