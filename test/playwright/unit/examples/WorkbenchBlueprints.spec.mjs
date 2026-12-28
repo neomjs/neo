@@ -31,8 +31,6 @@ const
     examples  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../examples'),
     workbench = /^import (ConfigurationViewport|StatesViewport) /m,
     functions = [
-        'button/base',
-        'button/effect',
         'button/segmented',
         'button/split',
 

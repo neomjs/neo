@@ -1,3 +1,4 @@
+import Action         from '../../manager/Action.mjs';
 import FunctionalBase from '../../functional/component/Base.mjs';
 import NeoArray       from '../../util/Array.mjs';
 import StringUtil     from '../../util/String.mjs';
@@ -72,7 +73,9 @@ class Button extends FunctionalBase {
          */
         editRoute: true,
         /**
-         * @member {Function|String|null} handler_=null
+         * A function, a method name resolved against `handlerScope`, or a saved action or ordered list that runs
+         * through {@link Neo.manager.Action} with this button as its host.
+         * @member {Function|String|Object|Object[]|null} handler_=null
          * @reactive
          */
         handler_: null,
@@ -261,8 +264,7 @@ class Button extends FunctionalBase {
     onClick(data) {
         let me = this;
 
-        me.bindCallback(me.handler, 'handler', me.handlerScope || me);
-        me.handler?.(data);
+        Action.callHandler({event: data, host: me});
 
         me.menu && me.toggleMenu();
         me.route && me.changeRoute();

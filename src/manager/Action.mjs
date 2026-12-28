@@ -79,6 +79,24 @@ class Action extends Base {
     }
 
     /**
+     * @summary Runs a button's handler: a saved call or list as a person, else the function or named method with the event.
+     * @param {Object} data
+     * @param {Object} data.event The event passed to a function or named handler
+     * @param {Neo.component.Abstract} data.host Component owning the `handler` and `handlerScope` configs
+     * @returns {Promise<Object>|undefined} The action result, or undefined for a callback
+     */
+    callHandler({event, host}) {
+        let action = host.handler;
+
+        if (action && typeof action === 'object') {
+            return this.run({action, host, writer: 'person'})
+        }
+
+        host.bindCallback(action, 'handler', host.handlerScope || host);
+        host.handler?.(event)
+    }
+
+    /**
      * @summary Check registered component types and their declared config names without constructing children.
      * @param {Object} data          Creation input
      * @param {Object} data.defaults Container item defaults
