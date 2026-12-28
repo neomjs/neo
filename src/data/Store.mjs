@@ -247,6 +247,9 @@ class Store extends Collection {
          */
         isStreaming: false,
         /**
+         * The schema of this store's records. For small, inline data a store may omit it: the fields are then
+         * inferred from the keys of its rows, untyped, so values pass through as they are. Declare a model to get
+         * types, dates, calculated fields and validation on top.
          * @member {Neo.data.Model} model_=null
          * @reactive
          */
@@ -390,6 +393,8 @@ class Store extends Collection {
             // active filter hides
             return prepared.map(i => me.get(me.getKey(i)))
         }
+
+        me.inferRowFields(items);
 
         if (threshold > 0 && items.length > threshold) {
             let   total = me.count + items.length,
@@ -734,7 +739,18 @@ class Store extends Collection {
         me.#ownsModel && oldValue?.release();
         me.#ownsModel = Neo.typeOf(value) !== 'NeoInstance';
 
-        return ClassSystemUtil.beforeSetInstance(value, Model)
+        let model = ClassSystemUtil.beforeSetInstance(value, Model);
+
+        // a shared field-less model would collect every store's inferred fields; give this store its own
+        if (model && !me.#ownsModel && !me.isAllItems && model.fields === null) {
+            model         = Neo.cloneNeoInstance(model, {
+                keyProperty        : model.keyProperty,
+                trackModifiedFields: model.trackModifiedFields
+            });
+            me.#ownsModel = true
+        }
+
+        return model
     }
 
     /**
@@ -888,6 +904,7 @@ class Store extends Collection {
                 keyField    = me.model?.getField(keyProperty),
                 hasAutoKey  = Boolean(keyField?.calculate || keyField?.defaultValue != null),
                 hasMapping  = Boolean(keyField?.mapping),
+                infer       = me.modelOf !== Store.prototype.modelOf || (me.model && (me.model.fields === null || me.model.fieldsInferred)),
                 i           = 0,
                 len         = config.length,
                 item;
@@ -903,6 +920,7 @@ class Store extends Collection {
                         }
                     }
 
+                    infer && me.inferFields(item);
                     config[i] = RecordFactory.createRecord(me.modelOf(item), item)
                 }
             }
@@ -1266,6 +1284,8 @@ class Store extends Collection {
         let me = this;
 
         if (item && !RecordFactory.isRecord(item)) {
+            me.inferFields(item);
+
             let
                 rawKey         = me.getKey(item),
                 rawPropertyKey = item[me.getKeyProperty()],
@@ -1304,6 +1324,42 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Adds the keys of a raw row as untyped fields when the row's model has no declared fields.
+     * A declared model is left unchanged; a model whose fields were inferred keeps accepting keys of later rows.
+     * @param {Object|null} item A raw row
+     * @protected
+     */
+    inferFields(item) {
+        let me = this;
+
+        if (!item || RecordFactory.isRecord(item) || !Neo.isObject(item)) return;
+
+        let model = me.modelOf(item);
+
+        if (model && (model.fields === null || model.fieldsInferred)) {
+            model.addFields(Object.keys(item))
+        }
+    }
+
+    /**
+     * @summary Infers fields for each raw row of a batch, skipping the pass when the store's own model declares fields.
+     * @param {Object[]} items Raw rows
+     * @protected
+     */
+    inferRowFields(items) {
+        let me    = this,
+            infer = me.modelOf !== Store.prototype.modelOf || (me.model && (me.model.fields === null || me.model.fieldsInferred)),
+            i     = 0,
+            len   = items.length;
+
+        if (infer) {
+            for (; i < len; i++) {
+                me.inferFields(items[i])
+            }
+        }
+    }
+
+    /**
      * Converts a data object into a Record instance or returns it if it is already one.
      * This method is called by add() and insert() when init=true (default).
      * @param {Object} data The data object or Record instance
@@ -1335,7 +1391,11 @@ class Store extends Collection {
      */
     insert(index, item, init=this.autoInitRecords) {
         let me    = this,
-            items = super.insert(index, init ? me.prepareAddedItems(Array.isArray(item) ? item : [item]) : item);
+            list  = Array.isArray(item) ? item : [item];
+
+        init || me.inferRowFields(list);
+
+        let items = super.insert(index, init ? me.prepareAddedItems(list) : item);
 
         if (init) {
             return items.map(i => me.get(me.getKey(i)))
@@ -1883,6 +1943,7 @@ class Store extends Collection {
             }
 
             if (record) {
+                me.inferFields(data);
                 record.set(data)
             } else {
                 me.onUnknownPipelinePush(data)
