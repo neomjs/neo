@@ -98,8 +98,7 @@ class Collection extends Base {
          */
         keyProperty: 'id',
         /**
-         * Adding new items without an id (keyProperty) will use a negative index, which will decrease by -1
-         * for each new item
+         * Starting point for the next generated key. Counts down past keys already in use.
          * @member {Number} keyPropertyIndex=-1
          */
         keyPropertyIndex: -1,
@@ -217,24 +216,14 @@ class Collection extends Base {
             let me  = this,
                 i   = 0,
                 len = value.length,
-                internalId, item;
+                item;
 
             for (; i < len; i++) {
                 item = value[i];
 
                 me.assignInternalId?.(item);
 
-                if (item) {
-                    me.map.set(me.getKey(item), item);
-
-                    if (me.trackInternalId) {
-                        internalId = me.getInternalKey(item);
-
-                        if (internalId) {
-                            me.internalIdMap.set(internalId, item)
-                        }
-                    }
-                }
+                if (item) me.registerItem({item})
             }
 
             me.count = len
@@ -934,13 +923,7 @@ class Collection extends Base {
             me.map.clear();
             me.internalIdMap?.clear();
 
-            let filteredItems = me.evaluateFilters(null, item => {
-                me.map.set(me.getKey(item), item);
-                if (me.trackInternalId) {
-                    let internalId = me.getInternalKey(item);
-                    if (internalId) me.internalIdMap.set(internalId, item)
-                }
-            });
+            let filteredItems = me.evaluateFilters(null, item => me.registerItem({item}));
             if (me.filterMode === 'primitive') me._items = filteredItems;
             else me.items = filteredItems;
         }
@@ -1226,6 +1209,35 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Finds the next free negative key across visible, hidden and pending rows.
+     * @param {Object|null} batch Pending rows or action keys. Null for an empty store creating only unkeyed records.
+     * @param {Object[]} [batch.items] Incoming rows, including those with their own keys.
+     * @param {Set} [batch.keys] Keys reserved by the batch or earlier action steps.
+     * @param {Boolean} [batch.preview=false] Leave the counter unchanged during action validation.
+     * @returns {Number|String}
+     * @protected
+     */
+    getNextKey(batch) {
+        if (!batch) return this.keyPropertyIndex--;
+
+        let me    = this,
+            index = me.keyPropertyIndex,
+            key;
+
+        if (!batch.keys && batch.items?.length > 1) {
+            batch.keys = new Set(batch.items.map(item => item && me.getKey(item)))
+        }
+
+        do {
+            key = me.getCanonicalKey(index) ?? index;
+            index--
+        } while (batch.keys?.has(key) || (me.getRow ? me.getRow(key) !== undefined : (me.allItems || me).map.has(key)));
+
+        if (!batch.preview) me.keyPropertyIndex = index;
+        return key
+    }
+
+    /**
      * Returns a shallow copy of a portion of the items array
      * @param {Number} [start] Zero-based index at which to begin extraction.
      * @param {Number} [end] Zero-based index before which to end extraction (extracts up to but not including end).
@@ -1458,6 +1470,21 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Indexes a visible item by its collection key and optional internal id.
+     * @param {Object} options
+     * @param {Object} options.item
+     * @param {Number|String} [options.key] The already resolved key.
+     * @param {Map} [options.map=this.map]
+     * @protected
+     */
+    registerItem({item, key=this.getKey(item), map}) {
+        let me = this;
+        (map || me.map).set(key, item);
+        let internalId = me.trackInternalId && me.getInternalKey(item);
+        if (internalId) me.internalIdMap.set(internalId, item)
+    }
+
+    /**
      * Removes a given key, item or Array containing keys|items
      * @param {Number|String|Object|Array} key
      * @returns {Number} the collection count
@@ -1621,7 +1648,7 @@ class Collection extends Base {
             removedItems       = [],
             removeCountAtIndex = Neo.isNumber(removeCountOrToRemoveArray) ? removeCountOrToRemoveArray : null,
             toRemoveArray      = Array.isArray(removeCountOrToRemoveArray) ? removeCountOrToRemoveArray : null,
-            internalId, i, item, key, len;
+            batch, internalId, i, item, key, len;
 
         if (!Neo.isNumber(index) && removeCountAtIndex) {
             Logger.error(me.id + ': If index is not passed, removeCountAtIndex cannot be used')
@@ -1686,8 +1713,7 @@ class Collection extends Base {
                 key  = me.getKey(item);
 
                 if (key == null) {
-                    item[keyProperty] = key = me.keyPropertyIndex;
-                    me.keyPropertyIndex--
+                    item[keyProperty] = key = me.getNextKey(batch ??= {items: toAddArray})
                 }
 
                 // Check if the item has the symbol defined (e.g., initialized to null via RecordFactory).
@@ -1700,15 +1726,7 @@ class Collection extends Base {
 
                 if (!map.has(key) && (!hasEffectiveFilters || !me.isFilteredItem(item))) {
                     addedItems.push(item);
-                    map.set(key, item);
-
-                    if (me.trackInternalId) {
-                        internalId = me.getInternalKey(item);
-
-                        if (internalId) {
-                            me.internalIdMap.set(internalId, item)
-                        }
-                    }
+                    me.registerItem({item, key, map})
                 }
             }
 

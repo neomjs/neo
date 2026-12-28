@@ -169,6 +169,19 @@ test.describe('A saved action belongs to its current application', () => {
         expect(host.text).toBe('Change')
     });
 
+    test('generated row keys skip saved and planned deals without consuming the preview', async () => {
+        store.add([{id: -1, title: 'Ann'}, {id: -3, title: 'Bea'}]);
+
+        const result = await run([
+            {create: {title: 'Col'}, in: 'stores.deals'},
+            {create: {id: -4, title: 'Dee'}, in: 'stores.deals'},
+            {create: {title: 'Eva'}, in: 'stores.deals'}
+        ]);
+
+        expect(result.status).toBe('committed');
+        expect(result.results.map(step => step.value.id)).toEqual([-2, -4, -5])
+    });
+
     test('skipped steps neither consume a generated key nor retire a live target', async () => {
         let start  = store.keyPropertyIndex;
         let result = await run([
