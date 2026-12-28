@@ -991,8 +991,9 @@ class VDomUpdate extends Collection {
      * Triggers all pending updates that were queued to run after the specified `ownerId`'s
      * update has settled — resolved or rejected. A waiter runs its own flight either way, so a
      * failure upstream never leaves it suspended on a completion that will not come.
-     * Only an ancestor which is destroyed together with the owner runs none: some of its children are gone already,
-     * and its own `destroy()` settles its promises. Being destroyed alone is no reason: a toast still draws its fade-out.
+     * Only an ancestor which is being destroyed together with the owner runs none: it destroys its children one by one,
+     * so some are gone already, and its own `destroy()` settles its promises. A descendant does: one which draws its way
+     * out, as a toast does, goes only after that.
      * @param {String} ownerId The `id` of the component whose update has just settled.
      * @param {Object|null} [item] Already-detached phase queue. Omitted takes the live queue;
      *     an explicit null or undefined releases none. Supplying this argument never changes the live queue collection.
@@ -1007,7 +1008,8 @@ class VDomUpdate extends Collection {
         }
 
         if (item) {
-            let isOwnerDestroying = Neo.getComponent(ownerId)?.isDestroying,
+            let owner     = Neo.getComponent(ownerId),
+                ancestors = owner?.isDestroying ? Neo.manager.Component.getParentIds(owner) : [],
                 failure;
 
             for (let i = 0, len = item.children.length; i < len; i++) {
@@ -1017,7 +1019,7 @@ class VDomUpdate extends Collection {
                 if (component) {
                     try {
                         (entry.resolve || entry.reject) && me.addPromiseCallback(component.id, entry.resolve, entry.reject);
-                        isOwnerDestroying && component.isDestroying || component.update()
+                        component.isDestroying && ancestors.includes(component.id) || component.update()
                     } catch (error) {
                         failure ||= {error}
                     }

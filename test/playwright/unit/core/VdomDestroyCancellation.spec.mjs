@@ -57,6 +57,7 @@ class FadingItem extends Component {
 
     async destroy(...args) {
         this.addCls('fade-out');
+        this.isWaiting = VDomUpdate.postUpdateQueueMap.get(this.parentId)?.children.some(({childId}) => childId === this.id);
         await this.promiseUpdate();
         super.destroy(...args)
     }
@@ -339,33 +340,38 @@ test.describe('VdomLifecycle destroy cancellation boundary', () => {
     });
 
     /**
-     * The other side of it: being destroyed doesn't mean gone. The page stays, so what waits behind it still draws.
+     * The other way round: an item waits behind its page. It is whole, and goes only after it has drawn its last state.
      */
-    test('an item which draws its way out while its page updates still gets there', async () => {
-        const page            = await openPage([{module: FadingItem}]),
-              realApplyDeltas = Neo.applyDeltas,
-              sent            = Promise.withResolvers(),
-              written         = Promise.withResolvers(),
-              [item]          = page.items;
+    Object.entries({
+        'the item goes'      : item => item.destroy(),
+        'its whole page goes': item => item.parent.destroy()
+    }).forEach(([what, leave]) => {
+        test(`an item which draws its way out while its page updates gets there: ${what}`, async () => {
+            const page            = await openPage([{module: FadingItem}]),
+                  realApplyDeltas = Neo.applyDeltas,
+                  sent            = Promise.withResolvers(),
+                  written         = Promise.withResolvers(),
+                  [item]          = page.items,
+                  {id}            = item;
 
-        try {
-            Neo.applyDeltas = () => {sent.resolve(); return written.promise};
-            page.add({module: Component});
-            await sent.promise;
+            try {
+                Neo.applyDeltas = () => {sent.resolve(); return written.promise};
+                page.add({module: Component});
+                await sent.promise;
 
-            const gone = item.destroy();
+                leave(item);
+                expect(item.isWaiting, 'the item waits behind the page').toBe(true);
 
-            expect(VDomUpdate.postUpdateQueueMap.get(page.id)?.children[0].childId, 'the item waits behind the page').toBe(item.id);
+                Neo.applyDeltas = realApplyDeltas;
+                written.resolve();
 
-            Neo.applyDeltas = realApplyDeltas;
-            written.resolve();
-
-            expect(await settle(gone, 1000), 'the item draws its last state and goes').toBe('resolved');
-            expect(Neo.getComponent(item.id)).toBeFalsy()
-        } finally {
-            Neo.applyDeltas = realApplyDeltas;
-            page.destroy()
-        }
+                await expect.poll(() => Boolean(Neo.getComponent(id)), 'the item draws its last state and goes').toBe(false);
+                expect(VDomUpdate.hasPromiseCallbacks(id), 'no callback residue').toBe(false)
+            } finally {
+                Neo.applyDeltas = realApplyDeltas;
+                page.destroy()
+            }
+        })
     });
 
     /**

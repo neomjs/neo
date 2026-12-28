@@ -59,9 +59,11 @@ once if any of them changed the vdom ([set][abstract-set]).
 6. **Otherwise:** start a flight ([start][vl-uv-start]). A component that already waits for theme sheets asks first
    whether its next payload still needs them.
 
-A queued update restarts when its blocker settles ([queue][vdu-post-update], [restart][vdu-trigger-post]). If both are
-being destroyed, it ends there: a parent destroys its children one by one, and must not draw what is half gone. Its own
-`destroy()` rejects its promises.
+A queued update restarts when its blocker settles ([queue][vdu-post-update], [restart][vdu-trigger-post]). Only an
+ancestor that is being destroyed together with its blocker doesn't restart: it destroys its children one by one, and must
+not draw what is half gone. Its own `destroy()` rejects its promises. The other way round, a child that waits behind its
+parent still draws, even if both are being destroyed: a component that draws its way out, as a toast does, goes only
+after that.
 
 A flight registers with every ancestor, and leaving the registry clears it from every ancestor that holds it, so a
 component that moved while in flight releases its former ancestors too
