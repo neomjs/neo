@@ -163,6 +163,16 @@ class Model extends Base {
     }
 
     /**
+     * @summary The fields somebody declared. Inferred fields are left out, so a saved model infers again from its rows.
+     * @param {Object[]|null} value
+     * @returns {Object[]|null|undefined}
+     * @protected
+     */
+    getAuthoredFields(value) {
+        return this.fieldsInferred ? undefined : value
+    }
+
+    /**
      * Finds a field config by a given field name
      * @param {String} name
      * @returns {Object|null} The field config object or null if no match was found

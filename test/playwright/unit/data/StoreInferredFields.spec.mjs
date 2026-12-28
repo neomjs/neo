@@ -166,6 +166,61 @@ test.describe('Neo.data.Store without a model keeps the fields of its data (#252
         expect(shared.fields).toBeNull()
     });
 
+    for (const autoInitRecords of [true, false]) {
+        test(`an unedited JSON round trip keeps inferring later keys (eager=${autoInitRecords})`, async () => {
+            const original = create({autoInitRecords, data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]});
+            await original.ready();
+
+            const missing = [],
+                  saved   = JSON.stringify(original.toConfig({missing})),
+                  copy    = create(JSON.parse(saved));
+            await copy.ready();
+
+            expect(missing).toEqual([]);
+            expect(JSON.parse(saved).model).toBeUndefined();
+
+            for (const store of [original, copy]) {
+                store.add({id: 3, name: 'Gamma', done: true});
+
+                const third  = store.get(3),
+                      events = [];
+
+                store.on('recordChange', data => events.push(data.fields.map(field => field.name)));
+
+                expect(third.done).toBe(true);
+                expect(third.toJSON()).toEqual({id: 3, name: 'Gamma', done: true});
+
+                third.set({done: false});
+
+                expect(third.done).toBe(false);
+                expect(events).toEqual([['done']])
+            }
+        })
+    }
+
+    for (const autoInitRecords of [true, false]) {
+        test(`an already-inferred model passed to another store stays independent (eager=${autoInitRecords})`, async () => {
+            const original = create({autoInitRecords, data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]});
+            await original.ready();
+
+            const first  = original.get(1),
+                  other  = create({autoInitRecords, model: original.model, data: [{id: 7, tag: 1}]}),
+                  events = [];
+
+            await other.ready();
+
+            original.on('recordChange', ({record}) => events.push(['original', record.id]));
+            other.on('recordChange', ({record}) => events.push(['other', record.id]));
+
+            first.set({name: 'Edited'});
+
+            expect(original.model).not.toBe(other.model);
+            expect(original.model.fields.map(field => field.name)).toEqual(['id', 'name']);
+            expect(other.model.fields.map(field => field.name)).toEqual(['id', 'tag']);
+            expect(events).toEqual([['original', 1]])
+        })
+    }
+
     test('list.Base, tree.List, grid.Container and table.Container show the texts of a store without a model', async () => {
         const list = Neo.create(List, {
             appName: 'StoreInferredFieldsTest',

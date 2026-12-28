@@ -746,8 +746,8 @@ class Store extends Collection {
 
         let model = ClassSystemUtil.beforeSetInstance(value, Model);
 
-        // a shared field-less model would collect every store's inferred fields; give this store its own
-        if (model && !me.#ownsModel && !me.isAllItems && model.fields === null) {
+        // a shared field-less or inferred model would collect every store's inferred fields; give this store its own
+        if (model && !me.#ownsModel && !me.isAllItems && (model.fields === null || model.fieldsInferred)) {
             model         = Neo.cloneNeoInstance(model, {
                 keyProperty        : model.keyProperty,
                 trackModifiedFields: model.trackModifiedFields
