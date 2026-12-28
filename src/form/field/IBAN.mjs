@@ -97,6 +97,22 @@ class IBAN extends Text {
     }
 
     /**
+     * @summary Leaves out the pattern of `countryCode`, and lets `Text` report a pattern of its own.
+     * @param {RegExp|null} value The stored pattern
+     * @returns {String|RegExp|null|undefined}
+     * @protected
+     */
+    getAuthoredInputPattern(value) {
+        let countryPattern = this.constructor.countryCodes[this.countryCode];
+
+        if (Neo.isEqual(value, countryPattern)) {
+            return
+        }
+
+        return value === null ? (countryPattern ? null : undefined) : super.getAuthoredInputPattern(value)
+    }
+
+    /**
      * @summary Validates the field against `Text` constraints (`required`, `minLength`, `maxLength`, `inputPattern`, `validator`) and ISO 7064 MOD 97-10 check digits.
      * @param {Boolean} silent=true
      * @returns {Boolean} Returns true in case there are no client-side errors
