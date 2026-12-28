@@ -770,7 +770,7 @@ test.describe('buildScripts/util/claimResponse', () => {
 
             expect(raw).not.toMatch(/^concurrency:/m);
             expect(raw).toMatch(/\n    if: >-[\s\S]*?\n    concurrency:\n      group: claim-responder\n      cancel-in-progress: false\n      queue: max\n/);
-            expect(raw).toContain('for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs contributorPolicy.mjs contributorThroughput.mjs; do');
+            expect(raw).toContain('for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs contributorPolicy.mjs contributorThroughput.mjs heldPullRequest.mjs; do');
 
             const mockPolicyContent = async ({path: file}) => {
                 const payloads = {
@@ -972,6 +972,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimExpiry.mjs'), path.join(util, 'claimExpiry.mjs'));
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/contributorPolicy.mjs'), path.join(util, 'contributorPolicy.mjs'));
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/contributorThroughput.mjs'), path.join(util, 'contributorThroughput.mjs'));
+                        fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/heldPullRequest.mjs'), path.join(util, 'heldPullRequest.mjs'));
                         if (broken) fs.writeFileSync(path.join(util, 'contributorStanding.mjs'), 'export const = broken');
                         const fallback = await runScenario({workspace, assignedItems: oneHeld, addAssigneesImpl: async () => { throw new Error('must not assign') }});
                         expect(fallback.assignedCalls).toEqual([]);
@@ -2067,7 +2068,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(workflow.on.schedule).toEqual([{cron: '17 */6 * * *'}]);
             expect(workflow.on.workflow_call).toBeNull();
             expect(respondJob.if.replace(/\s+/g, ' ')).toContain(
-                `github.event_name == 'schedule' && github.repository == 'neomjs/neo'`
+                `github.event_name == 'schedule' && contains(fromJSON('["neomjs/neo","neomjs/neo-agent-brain","neomjs/neo-agent-institution","neomjs/devindex","neomjs/create-app"]'), github.repository)`
             );
 
             expect(respondJob.if.replace(/\s+/g, ' ')).toContain(

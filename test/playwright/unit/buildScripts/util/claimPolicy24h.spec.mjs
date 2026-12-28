@@ -196,6 +196,7 @@ function createResponderHarness({
             }
         },
         paginate: async (fn, args) => {
+            if (fn === github.rest.pulls.list)          return [];
             if (fn === github.rest.issues.listComments) return [...(commentsMap.get(args.issue_number) || [])];
             if (fn === github.rest.issues.listEvents)   return [...(eventsMap.get(args.issue_number) || [])];
             if (fn === github.rest.issues.listForRepo) {
@@ -238,6 +239,7 @@ function createResponderHarness({
                 updateComment  : async args => { updated.push(args); return {data: {}} }
             },
             pulls: {
+                list  : Symbol('listPullRequests'),
                 merge : async args => { mergeCalls.push(args); return {data: {}} },
                 update: async args => { prUpdates.push(args); return {data: {}} }
             },
@@ -1144,6 +1146,7 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                 expirySrc    = fs.readFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimExpiry.mjs'), 'utf8');
 
             expect(workflow.permissions).toMatchObject({
+                actions        : 'read',
                 checks         : 'read',
                 contents       : 'read',
                 issues         : 'write',

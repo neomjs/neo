@@ -343,7 +343,9 @@ export function evaluateContributorThroughput({
             continue
         }
 
-        const effectiveMs = (pr.isSelfFoundBug && pr.admittedByMaintainer && Number.isFinite(pr.admittedMs)) ? pr.admittedMs : pr.createdMs;
+        // A held PR can enter days after it opened. A paired claim above keeps its original clock.
+        const effectiveMs = (pr.admission === 'admitted' || (pr.isSelfFoundBug && pr.admittedByMaintainer)) &&
+                            Number.isFinite(pr.admittedMs) ? pr.admittedMs : pr.createdMs;
         if (effectiveMs <= windowStartMs || effectiveMs > atMs) continue;
 
         const matchedIssueNum = pr.linkedIssueNumbers.find(num => {
@@ -378,7 +380,11 @@ export function evaluateContributorThroughput({
         atCeiling        = orgAtCap || stockAtCap,
         orgNextMs        = orgAtCap ? computeNextEligibleMs(orgEntries, effMaxTicketsPerDay, windowMs) : -Infinity,
         combinedNextMs   = stockAtCap ? null : orgAtCap ? orgNextMs : -Infinity,
-        claimAllowed     = !atCeiling,
+        // A held PR returning against its own live claim converts that reservation. A bare assignment
+        // or a claim already paired to another PR cannot lend a second place.
+        original         = alreadyAssignedToTarget && isPositiveInt(targetIssueNumber)
+            ? allAcceptedClaims.get(issueKey(repoSlug, targetIssueNumber)) : null,
+        claimAllowed     = !atCeiling || Boolean(original && !original.convertedByPr && !stockAtCap),
         base             = {
             atCeiling, claimAllowed, isRegular: effRegular, nextEligibleAt: toIsoOrNull(combinedNextMs),
             orgAtCap, orgCount: orgEntries.length, orgNextEligibleAt: toIsoOrNull(orgNextMs), outstandingCount,
