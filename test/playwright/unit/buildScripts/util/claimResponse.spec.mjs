@@ -2076,7 +2076,8 @@ test.describe('buildScripts/util/claimResponse', () => {
             );
 
             expect(workflow.concurrency).toBeUndefined();
-            expect(Object.keys(workflow.jobs)).toEqual(['respond']);
+            expect(Object.keys(workflow.jobs)).toEqual(['release', 'respond']);
+            expect(workflow.jobs.release?.concurrency).toBeUndefined();
             expect(respondJob?.concurrency).toEqual({
                 group               : 'claim-responder',
                 'cancel-in-progress': false,
@@ -2158,7 +2159,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                         .map(([name]) => `called:${name}`)
                 ];
 
-                if (owners.length !== 1 || calledJobs.length !== 1) {
+                if (owners.length !== 1 || calledJobs.filter(job => Boolean(job?.concurrency)).length !== 1) {
                     throw new Error(`Expected exactly one claim-responder concurrency owner, found ${owners.join(', ') || 'none'}`);
                 }
 

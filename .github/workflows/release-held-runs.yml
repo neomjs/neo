@@ -1,0 +1,118 @@
+# Releases held `pull_request` workflow runs (`action_required`) for qualifying outside pull requests under
+# #25430 / #25428 / D#25422. Checks out nothing and runs no code from the pull request.
+#
+# Modes:
+# - `evaluate` (default on `pull_request_target`, `workflow_call`, and `workflow_dispatch`): requires readable
+#   `neomjs/pages` policy lists, non-paused author, non-held PR, zero protected files touched, accepted bot
+#   claim/admission proof (including for regulars), < 3 distinct released pushes in 24h, >= 1 merged org PR,
+#   and org-wide cap consistency. Polls up to 3 times within 1 minute for held `event === 'pull_request'` runs.
+# - `maintainer-release` (`workflow_dispatch` only, verified maintainer actor): approves held `pull_request`
+#   runs on a reviewed PR (used for AC-1 first-timer token verification before the org setting flips).
+#
+# Never suppresses approval step errors: any refusal from `POST /repos/{owner}/{repo}/actions/runs/{id}/approve`
+# fails the job red so a token limitation never hides behind a green run.
+name: Release held runs
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to evaluate or release
+        required: true
+        type: string
+      head_sha:
+        description: Optional 40-char head SHA guard (refuses if head moved)
+        required: false
+        type: string
+      mode:
+        description: Release mode (`evaluate` runs all 5 rules; `maintainer-release` requires maintainer actor)
+        required: false
+        default: evaluate
+        type: choice
+        options:
+          - evaluate
+          - maintainer-release
+  workflow_call:
+    inputs:
+      pr_number:
+        description: Pull request number (defaults to the triggering pull_request_target PR)
+        required: false
+        type: string
+      head_sha:
+        description: Optional 40-char head SHA guard (refuses if head moved)
+        required: false
+        type: string
+      mode:
+        description: Release mode (`evaluate` only on workflow_call)
+        required: false
+        default: evaluate
+        type: string
+
+permissions:
+  actions: write       # POST /repos/{owner}/{repo}/actions/runs/{id}/approve for held pull_request runs
+  contents: read       # fetch trusted rule modules from neomjs/neo and public policy from neomjs/pages
+  issues: read         # read PR comments, linked issue claim markers, and issue events
+  pull-requests: read  # read live PR head, files, and metadata
+
+jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_call' ||
+      (
+        github.event_name == 'pull_request_target' &&
+        github.event.pull_request.user.type != 'Bot' &&
+        !contains(fromJSON('["COLLABORATOR","MEMBER","OWNER"]'), github.event.pull_request.author_association)
+      )
+    concurrency:
+      group: release-held-runs-${{ inputs.pr_number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify defining workflow commit
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::job.workflow_sha must resolve to a full 40-character neomjs/neo commit SHA."
+            exit 1
+          fi
+
+      - name: Fetch the release modules
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          mkdir -p buildScripts/util
+          for module in claimResponse.mjs contributorStanding.mjs contributorPolicy.mjs contributorThroughput.mjs releaseHeldRuns.mjs; do
+            gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/neomjs/neo/contents/buildScripts/util/${module}?ref=${WORKFLOW_SHA}" > "buildScripts/util/${module}"
+            test -s "buildScripts/util/${module}"
+          done
+
+      - name: Evaluate and release held runs
+        id: release
+        uses: actions/github-script@v9
+        env:
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          INPUT_HEAD_SHA: ${{ inputs.head_sha }}
+          INPUT_MODE: ${{ inputs.mode }}
+        with:
+          script: |
+            const {releaseHeldRuns} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/releaseHeldRuns.mjs`);
+            const prNumber = process.env.INPUT_PR_NUMBER || context.payload.pull_request?.number;
+            const headSha  = process.env.INPUT_HEAD_SHA  || context.payload.pull_request?.head?.sha || null;
+            const mode     = process.env.INPUT_MODE      || 'evaluate';
+
+            await releaseHeldRuns({
+              at      : new Date().toISOString(),
+              context,
+              core,
+              github,
+              headSha,
+              mode,
+              prNumber
+            });

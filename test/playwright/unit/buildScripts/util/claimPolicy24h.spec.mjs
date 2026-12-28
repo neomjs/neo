@@ -1145,13 +1145,19 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                 responseSrc  = fs.readFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimResponse.mjs'), 'utf8'),
                 expirySrc    = fs.readFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimExpiry.mjs'), 'utf8');
 
-            expect(workflow.permissions).toMatchObject({
+            expect(workflow.jobs.respond.permissions).toMatchObject({
                 actions        : 'read',
                 checks         : 'read',
                 contents       : 'read',
                 issues         : 'write',
                 'pull-requests': 'write',
                 statuses       : 'read'
+            });
+            expect(workflow.jobs.release.permissions).toMatchObject({
+                actions        : 'write',
+                contents       : 'read',
+                issues         : 'read',
+                'pull-requests': 'read'
             });
             expect(mapMatch).toBeTruthy();
             expect(graphqlMatch).toBeTruthy();
