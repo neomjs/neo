@@ -698,6 +698,9 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     search: {
                         issuesAndPullRequests: async ({q}) => {
                             searchQueries.push(q);
+                            if (q.includes('help appreciated')) {
+                                return {data: {incomplete_results: false, items: [], total_count: 0}}
+                            }
                             return {
                                 data: {
                                     incomplete_results: false,
@@ -723,7 +726,8 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             // Search queries omit -linked:pr so Clause 4 alone decides open vs closed linked PRs
             expect(searchQueries).toEqual([
                 'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee',
-                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee'
+                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee',
+                'repo:neomjs/neo is:issue is:open label:"help appreciated" no:assignee'
             ]);
             expect(searchQueries.join(' ')).not.toContain('linked');
 
@@ -853,15 +857,33 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         listEvents   : Symbol('listEvents'),
                         listForRepo  : Symbol('listForRepo')
                     },
-                    repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}})},
+                    repos : {
+                        getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}}),
+                        getContent                    : async ({path: file}) => {
+                            const payloads = {
+                                'contributors/paused.json': '[]',
+                                'contributors/policy.json': JSON.stringify({
+                                    schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                    maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                    offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                }),
+                                'contributors/regulars.json': '[]'
+                            };
+                            if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                            throw Object.assign(new Error('404'), {status: 404})
+                        }
+                    },
                     search: {
-                        issuesAndPullRequests: async () => ({
-                            data: {
-                                incomplete_results: false,
-                                items             : [24738, 24757, 25011, 25012, 25013, 25014].map(number => ({number})),
-                                total_count       : 6
+                        issuesAndPullRequests: async ({q}) => {
+                            if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                            return {
+                                data: {
+                                    incomplete_results: false,
+                                    items             : [24738, 24757, 25011, 25012, 25013, 25014].map(number => ({number})),
+                                    total_count       : 6
+                                }
                             }
-                        })
+                        }
                     }
                 }
             };
@@ -1014,13 +1036,23 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         repos : {
                             getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
                             getContent                    : async ({path: file}) => {
+                                const payloads = {
+                                    'contributors/paused.json': '[]',
+                                    'contributors/policy.json': JSON.stringify({
+                                        schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                        maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                        offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                    }),
+                                    'contributors/regulars.json': '[]'
+                                };
+                                if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
                                 if (file === 'badges/optout.json') return {data: {content: Buffer.from('[]').toString('base64')}};
                                 throw Object.assign(new Error('404'), {status: 404})
                             }
                         },
                         search: {
                             issuesAndPullRequests: async ({page, q}) => {
-                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 1}};
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? 1 : 0}};
                                 searchPages.push({page: page ?? 1, q});
                                 // Simulate 2-page pagination for `help wanted` returning both the blocked candidate and the duplicate ready candidate
                                 if (q.includes('help wanted')) {
@@ -1094,9 +1126,12 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     graphql: makeGraphql(() => ({})),
                     rest   : {
                         search: {
-                            issuesAndPullRequests: async () => ({
-                                data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
-                            })
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                                return {
+                                    data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
+                                }
+                            }
                         }
                     }
                 },
@@ -1141,11 +1176,29 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                             listEvents   : Symbol('listEvents'),
                             listForRepo  : Symbol('listForRepo')
                         },
-                        repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}})},
+                        repos                         : {
+                        getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}}),
+                        getContent                    : async ({path: file}) => {
+                            const payloads = {
+                                'contributors/paused.json': '[]',
+                                'contributors/policy.json': JSON.stringify({
+                                    schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                    maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                    offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                }),
+                                'contributors/regulars.json': '[]'
+                            };
+                            if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                            throw Object.assign(new Error('404'), {status: 404})
+                        }
+                    },
                         search: {
-                            issuesAndPullRequests: async () => ({
-                                data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
-                            })
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                                return {
+                                    data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
+                                }
+                            }
                         }
                     }
                 };
@@ -1186,13 +1239,23 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         repos : {
                             getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
                             getContent                    : async ({path: file}) => {
+                                const payloads = {
+                                    'contributors/paused.json': '[]',
+                                    'contributors/policy.json': JSON.stringify({
+                                        schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                        maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                        offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                    }),
+                                    'contributors/regulars.json': '[]'
+                                };
+                                if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
                                 if (file === 'badges/optout.json') return {data: {content: Buffer.from('[]').toString('base64')}};
                                 throw Object.assign(new Error('404'), {status: 404})
                             }
                         },
                         search: {
                             issuesAndPullRequests: async ({q}) => {
-                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 1}};
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? 1 : 0}};
                                 return {data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}}
                             }
                         }
