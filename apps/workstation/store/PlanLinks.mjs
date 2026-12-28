@@ -18,13 +18,18 @@ class PlanLinks extends DependencyStore {
 
     /**
      * @summary Seeds the links once, unless records were passed in.
+     *
+     * The unfiltered projection (`allItems`) is created empty and receives the records of its owner, so it must
+     * not seed its own.
      * @param {Object} config
      */
     construct(config) {
         super.construct(config);
 
-        if (!this.getCount()) {
-            this.add(this.generateData())
+        let me = this;
+
+        if (!me.isAllItems && !me.getCount()) {
+            me.add(me.generateData())
         }
     }
 

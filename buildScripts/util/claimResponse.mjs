@@ -27,7 +27,7 @@
  * carries both.
  * @member {String[]} CURATED_LABELS
  */
-export const CURATED_LABELS = Object.freeze(['good first issue', 'help wanted']);
+export const CURATED_LABELS = Object.freeze(['good first issue', 'help wanted', 'help appreciated']);
 
 /**
  * `author_association` values that belong to the team: their comments are never claims to answer.
@@ -272,14 +272,17 @@ export function isTeamPermission(permission) {
 }
 
 /**
- * The curated label an issue carries, preferring `good first issue`, or null when it carries none.
+ * The curated label an issue carries, preferring the first matching label in `offeredLabels` (`good first issue`,
+ * `help wanted`, `help appreciated`), or null when it carries none.
  * @param {Object} issue A REST issue: `labels[].name`
+ * @param {String[]} [offeredLabels=CURATED_LABELS] Allowed offered labels from policy
  * @returns {String|null}
  */
-export function curatedLabel(issue) {
+export function curatedLabel(issue, offeredLabels = CURATED_LABELS) {
     const names = (issue?.labels || []).map(label => typeof label === 'string' ? label : label.name);
+    const list  = Array.isArray(offeredLabels) && offeredLabels.length > 0 ? offeredLabels : CURATED_LABELS;
 
-    return CURATED_LABELS.find(label => names.includes(label)) || null
+    return list.find(label => names.includes(label)) || null
 }
 
 /**
@@ -844,49 +847,36 @@ function isCapacityRefusal(reply, login) {
     return CAPACITY_REFUSAL_START.some(prefix => body.startsWith(opening + prefix))
 }
 
-/** @summary Validates a decoded `neo-claim:v1` marker object against the overlap or release wire contract. */
+/** @summary Validates a decoded `neo-claim:v1` marker object against the overlap, release, claim, or pr-admission wire contract. */
 function isValidClaimRecord(record) {
     if (!record || typeof record !== 'object') return false;
+    const hasRepo  = typeof record.repo === 'string' && REPO_PATTERN.test(record.repo),
+          hasLogin = typeof record.login === 'string' && record.login.length > 0;
 
-    if (record.kind === 'overlap') {
-        return isPositiveInt(record.issue) && isPositiveInt(record.pr) &&
-            /^(?:pr:[1-9]\d*|user:[1-9]\d*)$/.test(String(record.heldBy || ''))
+    if (record.kind === 'overlap') return isPositiveInt(record.issue) && isPositiveInt(record.pr) && /^(?:pr:[1-9]\d*|user:[1-9]\d*)$/.test(String(record.heldBy || ''));
+    if (record.kind === 'release') return hasRepo && isPositiveInt(record.issue) && isPositiveInt(record.pr) && isPositiveInt(record.to) && hasLogin;
+    if (record.kind === 'expiry') return hasRepo && isPositiveInt(record.issue) && hasLogin && typeof record.assignedAt === 'string' && Number.isFinite(Date.parse(record.assignedAt));
+    if (record.kind === 'claim') return hasRepo && isPositiveInt(record.issue) && isPositiveInt(record.commentId) && hasLogin && typeof record.effectiveAt === 'string' && Number.isFinite(Date.parse(record.effectiveAt)) && isPositiveInt(record.windowHours);
+    if (record.kind === 'extension') return isPositiveInt(record.issue) && hasLogin && typeof record.until === 'string' && Number.isFinite(parseStrictIsoMs(record.until));
+    if (record.kind === 'coordination') return hasRepo && isPositiveInt(record.issue) && isPositiveInt(record.pr) && typeof record.to === 'string' && record.to.length > 0;
+    if (record.kind === 'pr-admission') {
+        return hasRepo && isPositiveInt(record.pr) && isPositiveInt(record.actorId) &&
+            (record.outcome === 'held' || record.outcome === 'admitted') &&
+            (record.handledCommandId === null || isPositiveInt(record.handledCommandId)) &&
+            (record.reviewAfter === null || (typeof record.reviewAfter === 'string' && Number.isFinite(parseStrictIsoMs(record.reviewAfter))))
     }
-
-    if (record.kind === 'release') {
-        return typeof record.repo === 'string' && REPO_PATTERN.test(record.repo) &&
-            isPositiveInt(record.issue) && isPositiveInt(record.pr) &&
-            isPositiveInt(record.to) && typeof record.login === 'string' && record.login.length > 0
-    }
-
-    if (record.kind === 'expiry') {
-        return typeof record.repo === 'string' && REPO_PATTERN.test(record.repo) &&
-            isPositiveInt(record.issue) &&
-            typeof record.login === 'string' && record.login.length > 0 &&
-            typeof record.assignedAt === 'string' && Number.isFinite(Date.parse(record.assignedAt))
-    }
-
-    if (record.kind === 'claim') {
-        return typeof record.repo === 'string' && REPO_PATTERN.test(record.repo) &&
-            isPositiveInt(record.issue) && isPositiveInt(record.commentId) &&
-            typeof record.login === 'string' && record.login.length > 0 &&
-            typeof record.effectiveAt === 'string' && Number.isFinite(Date.parse(record.effectiveAt)) &&
-            isPositiveInt(record.windowHours)
-    }
-
-    if (record.kind === 'extension') {
-        return isPositiveInt(record.issue) &&
-            typeof record.login === 'string' && record.login.length > 0 &&
-            typeof record.until === 'string' && Number.isFinite(parseStrictIsoMs(record.until))
-    }
-
-    if (record.kind === 'coordination') {
-        return typeof record.repo === 'string' && REPO_PATTERN.test(record.repo) &&
-            isPositiveInt(record.issue) && isPositiveInt(record.pr) &&
-            typeof record.to === 'string' && record.to.length > 0
-    }
-
     return false
+}
+
+/** @summary True when `pr` carries a workflow-bot `pr-admission` hold as its latest decision and must not reserve free tickets. */
+function isThroughputHeldPr(pr, repository) {
+    if (pr?.throughputHeld === true) return true;
+    const actorId = pr?.authorId ?? pr?.user?.id;
+    const rec     = claimRecords(sortByCreation(pr?.comments || [])).findLast(r =>
+        r.kind === 'pr-admission' && lower(r.repo) === lower(repository) && r.pr === pr.number &&
+        (!isPositiveInt(actorId) || r.actorId === actorId)
+    );
+    return rec?.outcome === 'held'
 }
 
 /**
@@ -1100,6 +1090,7 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
 
     for (const pullRequest of openPullRequests) {
         if (lower(pullRequest.repository) !== lower(repository) || lower(pullRequest.author) === self) continue;
+        if (isThroughputHeldPr(pullRequest, repository)) continue;
         const prCreatedMs = Date.parse(pullRequest.createdAt),
               isLegacyPr  = Number.isFinite(prCreatedMs) ? prCreatedMs < policySinceMs : atMs < policySinceMs;
 
@@ -1229,10 +1220,12 @@ function buildAssignedBodies(options) {
  * @param {Number[]} [options.alternatives=[]] From {@link pickAlternatives}
  * @param {String} options.label The curated label the alternatives share
  * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`
+ * @param {Boolean} [options.suppressAlternatives=false] Omit curated-start invitations (at rolling throughput ceiling or unknown history)
+ * @param {String} [options.throughputNote=''] Optional inline throughput-limit note when `suppressAlternatives` is true
  * @param {Boolean} [options.welcomeBack=false] True when the claimant has a merged pull request across the organisation
  * @returns {String}
  */
-export function renderReply({assigned = false, claimant, claimLimit, commentId, heldByClaimant = [], holders: held = [], alternatives = [], label, repoUrl, welcomeBack = false}) {
+export function renderReply({assigned = false, claimant, claimLimit, commentId, heldByClaimant = [], holders: held = [], alternatives = [], label, repoUrl, suppressAlternatives = false, throughputNote = '', welcomeBack = false}) {
     if (held.length < 1 && heldByClaimant.length < 1) {
         return renderAcceptedReply({assigned, claimant, repoUrl, welcomeBack})
     }
@@ -1260,14 +1253,16 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
             holder.kind === 'assignee'     ? `it's assigned to ${person(holder.login)}` :
             holder.kind === 'pull-request' ? `#${holder.number} is open for it` :
                                              `${person(holder.login)} asked first`
-        );
+        ),
+        tail    = suppressAlternatives
+            ? (throughputNote ? ['', throughputNote] : [])
+            : ['', ...alternativeOptions({alternatives, label, repoUrl})];
 
     return [
         `Thanks, @${claimant}! This one is taken: ${formatList(reasons)}.`,
         '',
         'Please avoid opening a competing pull request while an active claim holds this issue — priority follows the first valid claim and its timely linked pull request.',
-        '',
-        ...alternativeOptions({alternatives, label, repoUrl}),
+        ...tail,
         '',
         refusal
     ].join('\n')
@@ -1275,7 +1270,8 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
 
 /**
  * @summary Replies once (with zero assignment) when a non-reporter outside contributor writes `/claim` on an open,
- * unassigned uncurated issue, stating that a maintainer decides scope and pointing to immediately claimable tickets.
+ * unassigned uncurated issue, stating that a maintainer decides scope and pointing to immediately claimable tickets
+ * unless suppressed by a rolling throughput ceiling, unknown history, or refusal silence.
  * @param {Object} options
  * @param {Number[]} [options.candidates=[]] Open unclaimed curated issue numbers
  * @param {Object} options.comment Triggering REST comment
@@ -1283,25 +1279,30 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
  * @param {Object} options.issue Target REST issue
  * @param {String} [options.label='good first issue'] Curated label for alternative list links
  * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
+ * @param {Object|null} [options.throughput=null] Optional rolling throughput evaluation
  * @returns {{assign: false, body: String}|null}
  */
-export function decideUncuratedClaim({candidates = [], comment, comments = [], issue, label = CURATED_LABELS[0], repoUrl}) {
-    if (issue?.state !== 'open' || issue.pull_request || curatedLabel(issue) || (issue.assignees || []).length > 0 ||
-        !comment?.user?.login || !isOutsideHuman(comment) || isOwnUncuratedIssue(issue, comment.user) ||
-        !isExplicitSlashClaim(comment.body)) return null;
+export function decideUncuratedClaim({candidates = [], comment, comments = [], issue, label = CURATED_LABELS[0], offeredLabels, repoUrl, throughput = null}) {
+    if (issue?.state !== 'open' || issue.pull_request || curatedLabel(issue, offeredLabels || throughput?.offeredLabels) || (issue.assignees || []).length > 0 ||
+        !comment?.user?.login || !isOutsideHuman(comment) || isOwnUncuratedIssue(issue, comment.user) || !isExplicitSlashClaim(comment.body)) return null;
 
     const marker = `${MARKER_PREFIX}uncurated:@${lower(comment.user.login)} -->`;
-    if (comments.some(other => isWorkflowBotComment(other) && other.body?.includes(marker))) return null;
+    if (comments.some(other => isWorkflowBotComment(other) && other.body?.includes(marker))) {
+        return throughput?.quietRefusals ? {assign: false, reactOnly: true, reaction: 'eyes', reason: 'already-refused-on-ticket'} : null
+    }
+    if (throughput?.refusalsSilenced) {
+        return throughput.quietRefusals ? {assign: false, reactOnly: true, reaction: 'eyes', reason: 'refusals-silenced'} : null
+    }
 
-    const alternatives = pickAlternatives({candidates, exclude: issue.number, seed: comment.user.login});
+    const suppress     = Boolean(throughput && (throughput.atCeiling || throughput.unknown || !throughput.allowed || throughput.paused)),
+          alternatives = suppress ? [] : pickAlternatives({candidates, exclude: issue.number, seed: comment.user.login}),
+          tail         = suppress ? (throughput.inlineNote ? ['', throughput.inlineNote] : []) : ['', ...alternativeOptions({alternatives, label, repoUrl})];
+
     return {
         assign: false,
         body  : [
-            `Thanks for offering to work on this, @${comment.user.login}! Because this issue does not carry a curated label (\`good first issue\` or \`help wanted\`), a maintainer decides its scope and assignment first — please wait for maintainer confirmation before starting work or opening a pull request.`,
-            '',
-            ...alternativeOptions({alternatives, label, repoUrl}),
-            '',
-            replyFooter(repoUrl, marker)
+            `Thanks for offering to work on this, @${comment.user.login}! Because this issue does not carry a curated label (\`good first issue\`, \`help wanted\`, or \`help appreciated\`), a maintainer decides its scope and assignment first — please wait for maintainer confirmation before starting work or opening a pull request.`,
+            ...tail, '', replyFooter(repoUrl, marker)
         ].join('\n')
     }
 }
@@ -1352,19 +1353,20 @@ export function decideIssueClaim({issue, comment, comments = [], repoUrl, welcom
  * @param {Number[]} [options.heldByClaimant=[]] Open curated issue numbers already assigned to `claimant`
  * @param {Number} [options.claimLimit] One by default, or two when the workflow verifies returning standing.
  * @param {String} options.repoUrl
+ * @param {Object|null} [options.throughput=null] Optional rolling 24h throughput evaluation (`allowed`, `atCeiling`, `unknown`, `refusalsSilenced`, `refusalBody`, `inlineNote`)
  * @param {Boolean} [options.welcomeBack=false] True when the workflow verified a merged pull request across the
  * organisation (`standing(count).rung` is not null). The greetings then say "welcome back".
  * @returns {{assign: Boolean, assignedBody: (String|undefined), body: String, unassign: (String[]|undefined), updateCommentId: (Number|undefined)}|null}
  * A still-blocked retry updates the workflow's existing refusal and the comment ID it covers.
  */
-export function decideClaim({comment, issue, comments = [], events = [], openPullRequests = [], candidates = [], heldByClaimant = [], claimLimit, policySince = CLAIM_24H_SINCE, repoUrl, welcomeBack = false}) {
+export function decideClaim({comment, issue, comments = [], events = [], openPullRequests = [], candidates = [], heldByClaimant = [], claimLimit, offeredLabels, policySince = CLAIM_24H_SINCE, repoUrl, throughput = null, welcomeBack = false}) {
     if (!comment?.user?.login || issue?.pull_request || !isOutsideHuman(comment)) return null;
 
-    const label = curatedLabel(issue);
+    const label = curatedLabel(issue, offeredLabels || throughput?.offeredLabels);
     if (!label) {
         return isOwnUncuratedIssue(issue, comment.user)
             ? decideIssueClaim({comment, comments, issue, repoUrl, welcomeBack})
-            : decideUncuratedClaim({candidates, comment, comments, issue, repoUrl})
+            : decideUncuratedClaim({candidates, comment, comments, issue, offeredLabels, repoUrl, throughput})
     }
 
     const
@@ -1407,13 +1409,26 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
         legacy        = eff.ms < policySinceMs,
         held          = holders({claimant, comment, comments, events, issue, openPullRequests, policySince, repository});
 
-    const otherHeld = [...new Set(heldByClaimant)].filter(number => number !== issue.number).sort((a, b) => a - b);
+    const otherHeld            = [...new Set(heldByClaimant)].filter(number => number !== issue.number).sort((a, b) => a - b),
+          gfiBlocked           = Boolean(label === 'good first issue' && throughput?.goodFirstIssueBlocked),
+          throughputBlocked    = Boolean(throughput && (!throughput.allowed || throughput.unknown || throughput.paused)),
+          suppressAlternatives = Boolean(throughput && (throughput.atCeiling || throughput.unknown || !throughput.allowed || throughput.paused)),
+          alreadyRefusedHere   = Boolean(activeReply && refusedClaim(activeReply, self));
 
-    if (held.length || otherHeld.length >= (claimLimit === 2 ? 2 : 1)) {
-        const body = renderReply({
-            claimant, claimLimit, commentId: comment.id, heldByClaimant: otherHeld, holders: held, label, repoUrl,
-            alternatives: held.length ? pickAlternatives({candidates, exclude: issue.number, seed: claimant}) : []
-        });
+    if (held.length || otherHeld.length >= (claimLimit === 2 ? 2 : 1) || throughputBlocked || gfiBlocked) {
+        if (throughput?.quietRefusals) {
+            if (alreadyRefusedHere) return {assign: false, reactOnly: true, reaction: 'eyes', reason: 'already-refused-on-ticket'};
+            if (throughput.refusalsSilenced) return {assign: false, reactOnly: true, reaction: 'eyes', reason: 'refusals-silenced'}
+        } else if (throughput?.refusalsSilenced) return null;
+
+        const useDirectBody = !held.length && otherHeld.length < (claimLimit === 2 ? 2 : 1),
+              body          = (useDirectBody && throughputBlocked && typeof throughput.refusalBody === 'string') ? throughput.refusalBody
+                  : (useDirectBody && gfiBlocked && typeof throughput.goodFirstIssueRefusalBody === 'string') ? throughput.goodFirstIssueRefusalBody
+                  : renderReply({
+                      claimant, claimLimit, commentId: comment.id, heldByClaimant: otherHeld, holders: held, label, repoUrl,
+                      alternatives: held.length && !suppressAlternatives ? pickAlternatives({candidates, exclude: issue.number, seed: claimant}) : [],
+                      suppressAlternatives, throughputNote: suppressAlternatives ? (throughput.inlineNote || '') : ''
+                  });
         return activeReply ? {assign: false, body, updateCommentId: activeReply.id} : {assign: false, body}
     }
 

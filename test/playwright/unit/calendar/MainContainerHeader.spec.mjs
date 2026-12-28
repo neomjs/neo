@@ -330,3 +330,23 @@ test.describe('header period week-start wrap', () => {
         calendar.destroy();
     });
 });
+
+test.describe('Neo.calendar.view.MainContainer baseFontSize', () => {
+    test('null takes the font size off the page', () => {
+        const calendar = Neo.create({
+            module              : MainContainer,
+            appName,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []},
+            useSettingsContainer: false
+        });
+
+        calendar.baseFontSize = 20;
+        expect(calendar.vdom.style.fontSize).toBe('20px');
+
+        calendar.baseFontSize = null;
+        expect(calendar.vdom.style.fontSize).toBeNull();
+
+        calendar.destroy()
+    })
+});

@@ -283,6 +283,32 @@ class PrefixField extends Plugin {
     }
 
     /**
+     * @summary The accept somebody chose as text without flags. A RegExp with flags stays, so data lists it as missing.
+     * @param {RegExp|String|null} value The stored accept
+     * @returns {String|RegExp|undefined} `undefined` for the class default, text for a pattern without flags, the value itself otherwise
+     * @protected
+     */
+    getAuthoredAccept(value) {
+        if (Neo.isEqual(value, this.constructor.config.accept)) {
+            return
+        }
+
+        return value instanceof RegExp && !value.flags ? value.source : value
+    }
+
+    /**
+     * @summary The slot characters somebody chose as text, nothing for the default `_`.
+     * @param {Set|null} value The stored slots
+     * @returns {String|undefined}
+     * @protected
+     */
+    getAuthoredSlots(value) {
+        let slots = value instanceof Set ? [...value].join('') : value;
+
+        return !slots || slots === '_' ? undefined : slots
+    }
+
+    /**
      * @summary Runs the owner's prior `beforeSetValue` hook and applies the active prefix mask to non-empty string values.
      * @param {*} value
      * @param {*} oldValue

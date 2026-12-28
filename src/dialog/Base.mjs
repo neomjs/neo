@@ -639,16 +639,11 @@ class Dialog extends Panel {
         rect = await me.getDomRect(me.animateTargetId);
 
         if (style.left || style.top) {
-            let tempStyle = {...style};
-
             // Ensure that the initial mounting happens outside the visible area
-            delete style.left;
-            delete style.top;
-
-            me.style = style;
+            me.style = {...style, left: null, top: null};
 
             // Silent update & ensure that a given starting position won't get lost
-            me._style = style = tempStyle
+            me._style = style
         }
 
         // rendered outside the visible area

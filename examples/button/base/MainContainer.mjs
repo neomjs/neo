@@ -194,7 +194,7 @@ class MainContainer extends ConfigurationViewport {
             module   : Button,
             badgeText: 'Badge',
             flex     : 'none',
-            handler  : data => console.log('button click =>', data.component.id),
+            handler  : {set: {badgeText: 'Clicked'}},
             height   : 50,
             iconCls  : 'fa fa-home',
             text     : 'Hello World',
@@ -202,42 +202,33 @@ class MainContainer extends ConfigurationViewport {
             width    : 150,
 
             menu: [{
-                handler: data => console.log('menu item 1 click =>', data),
                 iconCls: 'fa fa-home',
                 text   : 'Item 1'
             }, {
                 cls    : ['neo-red'],
-                handler: data => console.log('menu item 2 click =>', data),
                 iconCls: 'fa fa-user',
                 text   : 'Item 2'
             }, {
-                handler: data => console.log('menu item 3 click =>', data),
                 iconCls: 'fa fa-play',
                 text   : 'Item 3',
 
                 items: [{
-                    handler: data => console.log('menu item 4 click =>', data),
                     iconCls: 'fa fa-home',
                     text   : 'Item 4'
                 }, {
-                    handler: data => console.log('menu item 5 click =>', data),
                     iconCls: 'fa fa-user',
                     text   : 'Item 5'
                 }, {
-                    handler: data => console.log('menu item 6 click =>', data),
                     iconCls: 'fa fa-play',
                     text   : 'Item 6',
 
                     items: [{
-                        handler: data => console.log('menu item 7 click =>', data),
                         iconCls: 'fa fa-home',
                         text   : 'Item 7'
                     }, {
-                        handler: data => console.log('menu item 8 click =>', data),
                         iconCls: 'fa fa-user',
                         text   : 'Item 8'
                     }, {
-                        handler: data => console.log('menu item 9 click =>', data),
                         iconCls: 'fa fa-play',
                         text   : 'Item 9'
                     }]

@@ -481,11 +481,7 @@ class Card extends Component {
             })
         }
 
-        if (color) {
-            style['--neo-board-card-accent-color'] = color
-        } else {
-            delete style['--neo-board-card-accent-color']
-        }
+        style['--neo-board-card-accent-color'] = color || null;
 
         let
             isOverdue = vdom.cn.some(node => node?.cls?.includes?.('neo-board-card-due-date-overdue')),

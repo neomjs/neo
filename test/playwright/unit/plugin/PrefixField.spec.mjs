@@ -186,6 +186,45 @@ test.describe('Neo.plugin.PrefixField (unit)', () => {
         expect(calls).toContainEqual({op: 'unregister', id: elId, windowId: 1})
     });
 
+    test('a saved mask writes accept and slots as text, keeping the default slots out', () => {
+        const field   = createMaskedField({accept: /[0-9A-F]/, pattern: 'XX:XX', slots: 'X'}),
+              missing = [],
+              data    = field.toConfig({missing}),
+              copy    = Neo.create({...JSON.parse(JSON.stringify(data)), appName: 'NeoPluginPrefixFieldUnitTest', windowId: 1});
+
+        expect(data.plugins[0]).toMatchObject({
+            accept : '[0-9A-F]',
+            pattern: 'XX:XX',
+            slots  : 'X'
+        });
+        expect(missing.filter(path => path.startsWith('plugins[0]'))).toEqual([]);
+
+        copy.value = '1F2A';
+        expect(copy.value).toBe('1F:2A');
+        expect(copy.toConfig().plugins[0].accept).toBe('[0-9A-F]');
+        expect(copy.toConfig().plugins[0].slots).toBe('X');
+
+        const defaultSlots = createMaskedField({pattern: '__', slots: '_'}),
+              defaultData  = defaultSlots.toConfig({missing: []});
+
+        expect(defaultData.plugins[0]).not.toHaveProperty('slots');
+
+        field.destroy();
+        copy.destroy();
+        defaultSlots.destroy()
+    });
+
+    test('a mask accept with a flag is reported as missing and left out of the data', () => {
+        const field   = createMaskedField({accept: /[0-9a-f]/i, pattern: 'XX:XX', slots: 'X'}),
+              missing = [],
+              data    = field.toConfig({missing});
+
+        expect(data.plugins[0]).not.toHaveProperty('accept');
+        expect(missing).toContain('plugins[0].accept');
+
+        field.destroy()
+    });
+
     test('cross-window transfer unregisters InputMask from the old windowId and registers on the new windowId', async () => {
         const calls = [];
 

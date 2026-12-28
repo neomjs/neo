@@ -834,15 +834,7 @@ class Button extends Component {
      * @protected
      */
     callHandler(data) {
-        let me     = this,
-            action = me.handler;
-
-        if (action && typeof action === 'object') {
-            return Action.run({action, host: me, writer: 'person'})
-        }
-
-        me.bindCallback(me.handler, 'handler', me.handlerScope || me);
-        me.handler?.(data)
+        return Action.callHandler({event: data, host: this})
     }
 
     /**

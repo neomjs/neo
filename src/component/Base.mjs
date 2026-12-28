@@ -2242,26 +2242,16 @@ class Component extends Abstract {
 
 
     /**
-     * Either a string like 'color' or an array containing style attributes to remove
-     * @param {String|Array} value camelCase only
-     * @returns {Object} all styles of this.el
+     * @summary Takes styles off this component and the page, by setting them to `null` (see {@link #style_}).
+     * @param {String|String[]} value One style like 'color', or several, camelCase only
+     * @returns {Object} all styles of this component, with `null` for the removed ones
      */
     removeStyle(value) {
-        if (!Array.isArray(value)) {
-            value = [value]
-        }
+        let {style} = this,
+            keys    = [value].flat().filter(key => style[key] != null);
 
-        let {style}  = this,
-            doUpdate = false;
-
-        Object.keys(style).forEach(key => {
-            if (value.indexOf(key) > -1) {
-                delete style[key];
-                doUpdate = true
-            }
-        });
-
-        if (doUpdate) {
+        if (keys.length > 0) {
+            keys.forEach(key => {style[key] = null});
             this.style = style
         }
 
@@ -2396,15 +2386,6 @@ class Component extends Abstract {
         me.mounted = false;
 
         return Neo.applyDeltas(me.windowId, {action: 'removeNode', id: me.vdom.id})
-    }
-
-    /**
-     * Convenience shortcut for Neo.manager.Component.up
-     * @param {Object|String} config
-     * @returns {Neo.component.Base|null} The matching instance or null
-     */
-    up(config) {
-        return ComponentManager.up(this.id, config)
     }
 
     /**
