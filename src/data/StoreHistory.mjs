@@ -68,7 +68,7 @@ class StoreHistory extends History {
             changes = [],
             isUndo  = direction === 'undo',
             sealed  = false,
-            current, errors, expected, item, name;
+            current, date, errors, expected, item, name, values;
 
         for (const {after, before, key} of row.records) {
             expected = isUndo ? after : before;
@@ -87,7 +87,22 @@ class StoreHistory extends History {
             }
 
             // a thawed copy: the row is frozen, and the rows must not adopt its nested values
-            changes.push({key, values: Neo.clone(isUndo ? before : after, true)})
+            values = Neo.clone(isUndo ? before : after, true);
+
+            // Raw rows bypass RecordFactory's Date conversion.
+            if (!RecordFactory.isRecord(item)) {
+                for (name in values) {
+                    if (typeof values[name] === 'string' && store.model.getFieldType(name) === 'date') {
+                        date = new Date(values[name]);
+
+                        if (date.toJSON() === values[name]) {
+                            values[name] = date
+                        }
+                    }
+                }
+            }
+
+            changes.push({key, values})
         }
 
         try {
@@ -254,6 +269,48 @@ class StoreHistory extends History {
         }
 
         return typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string' ? value : undefined
+    }
+
+    /**
+     * @summary Requires one reversible edit per key with the same writable fields at both endpoints.
+     * The owned transaction history checks nested values for lossless JSON before binding.
+     * @param {Object[]} rows
+     * @protected
+     */
+    validateHydratedRows(rows) {
+        let {store}     = this,
+            keyProperty = store.getKeyProperty(),
+            field, keys, names;
+
+        for (const row of rows) {
+            if (!Array.isArray(row?.records) || !row.records.length) {
+                throw new TypeError('Expected a non-empty Store history step')
+            }
+
+            keys = new Set();
+
+            for (const {after, before, key} of row.records) {
+                if ((!Number.isFinite(key) && typeof key !== 'string') || keys.has(key) ||
+                    store.getCanonicalKey(key) !== key || !Neo.isObject(before) || !Neo.isObject(after)) {
+                    throw new TypeError('Expected a unique canonical key and two Store field maps')
+                }
+
+                keys.add(key);
+                names = Object.keys(before);
+
+                if (!names.length || names.length !== Object.keys(after).length) {
+                    throw new TypeError('Expected matching non-empty Store field maps')
+                }
+
+                for (const name of names) {
+                    field = store.model.getField(name);
+
+                    if (!Object.hasOwn(after, name) || !field || field.calculate || name === keyProperty) {
+                        throw new TypeError(`Expected a writable Store field at both endpoints: ${name}`)
+                    }
+                }
+            }
+        }
     }
 }
 
