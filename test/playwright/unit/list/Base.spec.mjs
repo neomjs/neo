@@ -190,7 +190,7 @@ test.describe('Neo.list.Base initial selectedIndex (#25387)', () => {
      */
     const selected = () => {
         const {selectionModel, store} = list,
-              ids = store.items.map(record => record.id);
+              ids                     = store.items.map(record => record.id);
 
         return {
             model: ids.filter(id => selectionModel.isSelected(selectionModel.getSelectionItemId(store.get(id)))),

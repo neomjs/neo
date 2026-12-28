@@ -53,7 +53,7 @@ test.describe('initial selectedIndex (#25387)', () => {
                 if (index !== null) list.selectedIndex = index;
 
                 const {selectionModel, store} = list,
-                      missing = [];
+                      missing                 = [];
 
                 return {
                     json    : JSON.stringify(list.toConfig({missing})),
