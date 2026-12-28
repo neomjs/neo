@@ -47,16 +47,29 @@ on:
     - cron: '17 */6 * * *'
   workflow_call:
 
-permissions:
-  actions: read        # a fork run waiting on approval can have no check run yet
-  checks: read         # pull request check-run rollup state for competing-PR blocked detection
-  contents: read       # responder modules at job.workflow_sha
-  issues: write        # auto-assignment and release notices on curated issues
-  pull-requests: write # notices and the held PR close/reopen cycle
-  statuses: read       # commit status rollup state for competing-PR blocked detection
-
 jobs:
+  release:
+    needs: respond
+    if: ${{ needs.respond.outputs.admitted_pr != '' && needs.respond.outputs.admitted_head != '' }}
+    permissions:
+      actions: write       # approve held pull_request runs once respond records an admission
+      contents: read       # fetch trusted rule modules from neomjs/neo and public policy from neomjs/pages
+      issues: read         # read PR comments and linked issue claim markers
+      pull-requests: read  # read live PR head and changed files
+    uses: ./.github/workflows/release-held-runs.yml
+    with:
+      pr_number: ${{ needs.respond.outputs.admitted_pr }}
+      head_sha: ${{ needs.respond.outputs.admitted_head }}
+      mode: evaluate
+
   respond:
+    permissions:
+      actions: read        # a fork run waiting on approval can have no check run yet
+      checks: read         # pull request check-run rollup state for competing-PR blocked detection
+      contents: read       # responder modules at job.workflow_sha
+      issues: write        # auto-assignment and release notices on curated issues
+      pull-requests: write # notices and the held PR close/reopen cycle
+      statuses: read       # commit status rollup state for competing-PR blocked detection
     outputs:
       admitted_pr: ${{ steps.answer.outputs.admitted_pr }}
       admitted_head: ${{ steps.answer.outputs.admitted_head }}
