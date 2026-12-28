@@ -86,11 +86,17 @@ class List extends Component {
         dragZoneConfig: null,
         /**
          * Keeps track of the focussed item index and allows bindings and programmatic changes.
-         * You can either pass the index or the related record
-         * @member {Number|Object|null} focusIndex_=null
+         * You can either pass the index or the related record.
+         * The focus belongs to the person who is there now, so the data of a list does not say it.
+         * A `bind` on `focusIndex` stays in the data.
+         * @member {Number|Object|null} focusIndex_={[isDescriptor]: true, blueprint: false, value: null}
          * @reactive
          */
-        focusIndex_: null,
+        focusIndex_: {
+            [isDescriptor]: true,
+            blueprint     : false,
+            value         : null
+        },
         /**
          * In case we are using list item headers and want to bind list item indexes to e.g. a card layout
          * for e.g. a sidenav, this config comes in handy.

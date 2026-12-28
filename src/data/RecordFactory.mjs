@@ -67,6 +67,23 @@ class RecordFactory extends Base {
     #recordWriteEpochs = new WeakMap()
 
     /**
+     * @summary Adds field accessors to an existing record class for fields a Model inferred after records exist.
+     * A model whose class was not created yet needs no work: its next class reads `model.fields`.
+     * @param {Neo.data.Model} model
+     * @param {String[]} fieldNames
+     * @protected
+     */
+    addFields(model, fieldNames) {
+        let cls = this.#recordClasses.get(model);
+
+        if (cls) {
+            fieldNames.forEach(name => {
+                this.createField({field: {name}, model, proto: cls.prototype})
+            })
+        }
+    }
+
+    /**
      * @summary Resolves field mappings (dot and `[index]` segments, preserving falsy leaves and yielding `undefined` when absent so `defaultValue` applies) and assigns model default values.
      * @param {Object}         data
      * @param {Neo.data.Model} model

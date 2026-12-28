@@ -310,7 +310,9 @@ class MagicMoveText extends Component {
                 if (me.isDestroyed || !rect) return;
 
                 me.contentHeight = rect.height;
-                me.contentWidth  = rect.width
+                me.contentWidth  = rect.width;
+
+                return me.layoutUnmeasuredText()
             }).catch(error => {
                 if (error !== Neo.isDestroyed) {
                     throw error
@@ -329,54 +331,22 @@ class MagicMoveText extends Component {
 
     /**
      * This is the main entry point for the animation when the `text` config is changed.
-     * It orchestrates the measurement and animation phases. It also contains a `try/catch`
-     * block to handle potential errors during the complex animation logic, with a single-retry
-     * mechanism to recover from transient states by clearing the cache and re-running the process.
+     * A non-empty text runs through `renderText()`, an emptied text removes the rendered characters.
      * @param {String} value    The new text value.
      * @param {String} oldValue The old text value.
      * @returns {Promise<void>}
      * @protected
      */
     async afterSetText(value, oldValue) {
-        let me               = this,
-            {measureElement} = me;
+        let me = this;
 
-        if (oldValue) {
+        // Only measured characters got painted, so only they can move or fade out
+        if (oldValue && me.chars[0]?.left !== undefined) {
             me.previousChars = me.chars
         }
 
         if (value) {
-            try {
-                me.chars = [];
-                measureElement.cn = [];
-
-                value?.split('').forEach(char => {
-                    me.chars.push({name: char});
-                    measureElement.cn.push({tag: 'span', text: char})
-                });
-
-                if (me.mounted) {
-                    await me.measureChars()
-                }
-
-                if (me.isDestroyed) return;
-
-                await me.updateChars()
-            } catch (e) {
-                if (e === Neo.isDestroyed) return;
-
-                if (!me.isRetrying) {
-                    me.isRetrying    = true;
-                    me.previousChars = [];
-
-                    // Reset a transitioning state
-                    me.visualWrapper.cn.length = 0;
-
-                    await me.afterSetText(value, oldValue)
-                }
-            }
-
-            me.isRetrying = false
+            await me.renderText(value)
         } else if (oldValue !== undefined) {
             // Clearing the text ('' or null) must remove the rendered characters as well,
             // or the previous string's spans stay in the DOM forever. The initial
@@ -488,6 +458,22 @@ class MagicMoveText extends Component {
     }
 
     /**
+     * @summary Lays out a `text` which arrived before the component could measure its characters.
+     *
+     * `renderText()` paints measured positions only. A text set before mounting therefore waits
+     * for the first DOM rect, since assigning the same value again would not fire `afterSetText()`.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async layoutUnmeasuredText() {
+        let me = this;
+
+        if (me.mounted && me.text && me.chars[0]?.left === undefined) {
+            await me.renderText(me.text)
+        }
+    }
+
+    /**
      * The first phase of the animation: calculating character positions.
      * If the positions for the current text are not in the cache, this method temporarily
      * renders the characters into a hidden div, measures their bounding rectangles,
@@ -496,8 +482,8 @@ class MagicMoveText extends Component {
      * @protected
      */
     async measureChars() {
-        let me                               = this,
-            {measureElement, measureWrapper} = me,
+        let me                                      = this,
+            {chars, measureElement, measureWrapper} = me,
             parentRect, rects, rootRect;
 
         // An empty component has nothing to measure; dropping the measurement elements
@@ -526,7 +512,8 @@ class MagicMoveText extends Component {
         await me.timeout(20);
 
         rects      = await me.getDomRect([me.id, measureWrapper.id, ...measureElement.cn.map(node => node.id)]);
-        if (me.isDestroyed) return;
+        // A newer text owns the measurement elements now and measures them itself
+        if (me.isDestroyed || me.chars !== chars) return;
         rootRect   = rects.shift();
         parentRect = rects.shift();
 
@@ -620,6 +607,54 @@ class MagicMoveText extends Component {
 
         me.measureWrapper.removeDom = true;
         me.measureElement.cn        = []
+    }
+
+    /**
+     * @summary Builds the characters of a non-empty text, measures them and animates the transition.
+     *
+     * An unmounted component only builds the characters, `layoutUnmeasuredText()` paints them once
+     * mounted. A newer text replaces `chars` and paints itself, so an outdated run stops after
+     * measuring. A failed transition gets a single retry from a cleared state.
+     * @param {String} value The text to render
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async renderText(value) {
+        let me               = this,
+            {measureElement} = me,
+            chars            = [];
+
+        try {
+            me.chars          = chars;
+            measureElement.cn = [];
+
+            value.split('').forEach(char => {
+                chars.push({name: char});
+                measureElement.cn.push({tag: 'span', text: char})
+            });
+
+            if (!me.mounted) return;
+
+            await me.measureChars();
+
+            if (me.isDestroyed || me.chars !== chars) return;
+
+            await me.updateChars()
+        } catch (e) {
+            if (e === Neo.isDestroyed) return;
+
+            if (!me.isRetrying) {
+                me.isRetrying    = true;
+                me.previousChars = [];
+
+                // Reset a transitioning state
+                me.visualWrapper.cn.length = 0;
+
+                await me.renderText(value)
+            }
+        }
+
+        me.isRetrying = false
     }
 
     /**

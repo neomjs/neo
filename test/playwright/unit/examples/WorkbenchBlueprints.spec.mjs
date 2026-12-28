@@ -44,8 +44,6 @@ const
 
         'layout/cube',
 
-        'tree',
-
         'treeAccordion'
     ],
     open      = {
@@ -78,8 +76,6 @@ const
         'dates and times': ['component/dateSelector', 'date/selectorContainer', 'form/field/date', 'form/field/time'],
 
         'grids': ['grid/container', 'grid/valueBanding'],
-
-        'menus': ['menu/panel', 'menu/tree'],
 
         'nothing, but they need their workbench to exist': ['grid/cellEditing', 'table/cellEditing'],
 
@@ -162,6 +158,24 @@ const names = fs.globSync('**/MainContainer.mjs', {cwd: examples})
 test('both lists name examples that exist', () => {
     expect(names.length).toBeGreaterThan(75);
     expect(names).toEqual(expect.arrayContaining([...functions, ...Object.values(open).flat()]))
+});
+
+test('the process example keeps its listeners and its button handler as names', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'component/process/realWorldExample/MainContainer.mjs')).href),
+        missing                      = [],
+        original                     = mount(view.createExampleComponent());
+
+    try {
+        const data = original.items[0].toConfig({missing}),
+            json   = JSON.stringify(data);
+
+        expect(missing.filter(path => /(^|\.)listeners(\.|$)|(^|\.)handler$/.test(path))).toEqual([]);
+        expect(json.match(/"up\.onRangeChange"/g)).toHaveLength(6);
+        expect(json).toContain('"handler":"up.onSaveClick"')
+    } finally {
+        original.destroy()
+    }
 });
 
 names.filter(name => !Object.values(open).flat().includes(name)).sort().forEach(name => {

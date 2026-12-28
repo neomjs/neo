@@ -620,7 +620,6 @@
  "Neo.sitemap.Component": "Neo.component.Base",
  "Neo.sitemap.Model": "Neo.data.Model",
  "Neo.sitemap.Store": "Neo.data.Store",
- "Neo.state.Expression": "Neo.core.Base",
  "Neo.state.HierarchicalDataProxy": "Neo.core.Base",
  "Neo.state.Provider": "Neo.core.Base",
  "Neo.tab.BodyContainer": "Neo.container.Base",

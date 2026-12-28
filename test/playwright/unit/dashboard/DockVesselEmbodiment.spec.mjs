@@ -266,7 +266,7 @@ test.describe('Neo.dashboard.DockVesselProxyEmbodiment (#16090)', () => {
                 const destroy = proxy.destroy.bind(proxy);
 
                 proxy.destroy = (...args) => {
-                    proxy.items = [];
+                    proxy._items = [];
                     destroy(...args)
                 };
 

@@ -3,7 +3,7 @@
 
     "buildScripts/docs/seo/generate.mjs": 1002,
 
-    "src/canvas/GraphScene.mjs": 1086,
+    "src/canvas/GraphScene.mjs": 1265,
 
     "src/collection/Base.mjs": 1003,
 
@@ -13,7 +13,7 @@
 
     "src/dashboard/dock/Workspace.mjs": 1089,
 
-    "src/data/Store.mjs": 1273,
+    "src/data/Store.mjs": 1307,
 
     "src/gantt/Container.mjs": 1186,
 

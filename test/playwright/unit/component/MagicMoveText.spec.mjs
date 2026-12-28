@@ -334,3 +334,153 @@ test.describe('Neo.component.MagicMoveText lifecycle guards', () => {
         }
     })
 });
+
+test.describe('Neo.component.MagicMoveText first layout', () => {
+    const rootRect = {bottom: 20, height: 20, left: 100, right: 200, top: 0, width: 100};
+
+    const flush = (ms=10) => new Promise(resolve => setTimeout(resolve, ms));
+
+    /**
+     * @summary Answers getDomRect() like a browser would: the root, the measure wrapper and one
+     * 10px wide span per character. Set `hold` to park the next character measurement.
+     * @param {Neo.component.MagicMoveText} component
+     * @returns {Object} The parked measurements
+     */
+    const stubDomRect = component => {
+        const stub = {hold: false, parked: []};
+
+        component.getDomRect = async target => {
+            if (!Array.isArray(target)) return {...rootRect};
+
+            const rects = target.map((id, index) => index < 2
+                ? {...rootRect}
+                : {...rootRect, left: rootRect.left + (index - 2) * 10, width: 10});
+
+            if (stub.hold) {
+                stub.hold = false;
+                return new Promise(resolve => stub.parked.push(() => resolve(rects)))
+            }
+
+            return rects
+        };
+
+        return stub
+    };
+
+    const visibleText = component => component.visualWrapper.cn.map(node => node.text).join('');
+
+    test('a text set before mount waits for the measurement and gets painted at measured positions', async () => {
+        const component = Neo.create(MagicMoveText, {appName, autoCycle: false, text: 'Hi', transitionTime: 20});
+
+        stubDomRect(component);
+
+        try {
+            await component.initVnode();
+
+            // Unmeasured characters would all land on the same spot
+            expect(component.visualWrapper.cn.length).toBe(0);
+
+            component.mounted = true;
+
+            await expect(async () => {
+                expect(component.isTransitioning).toBe(false);
+                expect(visibleText(component)).toBe('Hi')
+            }).toPass({timeout: 3000});
+
+            expect(component.visualWrapper.cn.map(node => node.style.left)).toEqual(['0px', '10px']);
+            expect(component.measureWrapper.removeDom).toBe(true);
+            expect(component.measureElement.cn.length).toBe(0)
+        } finally {
+            component.destroy()
+        }
+    });
+
+    test('a declared text equal to the first cycle entry gets painted with a single timer', async () => {
+        await withIntervalTracker(async liveIntervals => {
+            const component = Neo.create(MagicMoveText, {
+                appName,
+                autoCycle        : true,
+                autoCycleInterval: 600000,
+                cycleTexts       : ['Hi', 'Yo'],
+                text             : 'Hi',
+                transitionTime   : 20
+            });
+
+            stubDomRect(component);
+
+            try {
+                await component.initVnode();
+                component.mounted = true;
+
+                await expect(async () => {
+                    expect(component.currentIndex).toBe(1);
+                    expect(component.isTransitioning).toBe(false);
+                    expect(visibleText(component)).toBe('Hi')
+                }).toPass({timeout: 3000});
+
+                expect(component.visualWrapper.cn.map(node => node.style.left)).toEqual(['0px', '10px']);
+                expect(liveIntervals.size).toBe(1)
+            } finally {
+                component.destroy()
+            }
+
+            expect(liveIntervals.size).toBe(0)
+        })
+    });
+
+    test('a newer text arriving during the pending first measurement wins', async () => {
+        const component = Neo.create(MagicMoveText, {appName, autoCycle: false, text: 'Hi', transitionTime: 20}),
+              stub      = stubDomRect(component);
+
+        try {
+            await component.initVnode();
+
+            stub.hold         = true;
+            component.mounted = true;
+
+            await expect(() => expect(stub.parked.length).toBe(1)).toPass({timeout: 3000});
+
+            component.text = 'Yo!';
+            stub.parked[0]();
+
+            await expect(async () => {
+                expect(component.isTransitioning).toBe(false);
+                expect(visibleText(component)).toBe('Yo!')
+            }).toPass({timeout: 3000});
+
+            await flush(100);
+
+            expect(visibleText(component)).toBe('Yo!');
+            expect(component.visualWrapper.cn.map(node => node.style.left)).toEqual(['0px', '10px', '20px']);
+            expect(component.measureElement.cn.length).toBe(0)
+        } finally {
+            component.destroy()
+        }
+    });
+
+    test('a destroy during the pending first measurement paints nothing', async () => {
+        const component = Neo.create(MagicMoveText, {appName, autoCycle: false, text: 'Hi', transitionTime: 20}),
+              stub      = stubDomRect(component),
+              updates   = [];
+
+        try {
+            await component.initVnode();
+
+            stub.hold         = true;
+            component.mounted = true;
+
+            await expect(() => expect(stub.parked.length).toBe(1)).toPass({timeout: 3000});
+
+            component.updateChars = () => updates.push('updateChars');
+            component.destroy();
+            stub.parked[0]();
+
+            await flush(100);
+
+            expect(component.isDestroyed).toBe(true);
+            expect(updates).toEqual([])
+        } finally {
+            component.isDestroyed || component.destroy()
+        }
+    })
+});
