@@ -72,7 +72,7 @@ export const CONTRIBUTOR_POLICY_FILES = Object.freeze({
  * Canonical ISO-8601 UTC activation timestamp for the reconciled outside-contributor rules.
  * @member {String} DEFAULT_POLICY_SINCE
  */
-export const DEFAULT_POLICY_SINCE = '2027-01-01T00:00:00Z';
+export const DEFAULT_POLICY_SINCE = '2026-12-29T00:00:00Z';
 
 const
     MAX_REASON_LENGTH           = 240,
