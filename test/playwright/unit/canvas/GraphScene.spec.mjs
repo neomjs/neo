@@ -1005,10 +1005,12 @@ test.describe('Neo.canvas.GraphScene — focus', () => {
             return {answer, ms: performance.now() - start}
         };
 
-        // The best of a few, since another process can take the machine away from any single one. In a new scene
-        // the first search builds the adjacency, the next one reuses it
+        // The best of a few, since another process can take the machine away from any single one. A new scene searches
+        // a focus it finds at once, so none is set: then the first search builds the adjacency, the next one reuses it
         const runs = Array.from({length: 6}, () => {
+            renderer.setFocus(null);
             renderer.setScene({edges: pairs, positions: new Float32Array(count * 3)});
+            expect(renderer.scene.adjacency, 'left to the first search').toBeUndefined();
 
             return {first: time({depth: 2, nodes: [0]}), next: time({depth: 2, nodes: [1]})}
         });
