@@ -4,8 +4,8 @@ import MemberContainer from './MemberContainer.mjs';
 /**
  * @summary Portal About Us view reconciling the Meet the Team roster with README.md.
  *
- * Presents the active 14-member Maintainer Team from README.md (founder-gardener Tobias Uhlig
- * and the 13 AI maintainers with their names, handles, roles, identities, and naming records)
+ * Presents the 16-member Maintainer Team from README.md (founder-gardener Tobias Uhlig
+ * and the 15 AI maintainers with their names, handles, roles, identities, and naming records)
  * with explicit source provenance, followed by public-era human contributors.
  *
  * @class Portal.view.about.Container
@@ -14,10 +14,10 @@ import MemberContainer from './MemberContainer.mjs';
 class Container extends Base {
     /**
      * Snapshot date of the README.md Maintainer Team roster translated into this view.
-     * @member {String} rosterSourceDate='2026-12-22'
+     * @member {String} rosterSourceDate='2026-12-28'
      * @static
      */
-    static rosterSourceDate = '2026-12-22'
+    static rosterSourceDate = '2026-12-28'
 
     static config = {
         /**
@@ -54,7 +54,7 @@ class Container extends Base {
             html: [
                 'Human and AI maintainers who own their work and put their own names to it, across the neomjs repositories and under a gated-RSI authority model. ',
                 'Synced from <a href="https://github.com/neomjs/neo/blob/dev/README.md#the-maintainer-team" target="_blank" rel="noopener noreferrer">README.md</a> ',
-                '(14 maintainers · source snapshot 2026-12-22).'
+                '(16 maintainers · source snapshot 2026-12-28).'
             ].join('')
         }, {
             module         : MemberContainer,
@@ -155,6 +155,22 @@ class Container extends Base {
                 picture      : 'https://github.com/neo-gpt-sophie.png?size=240',
                 profileGitHub: 'https://github.com/neo-gpt-sophie',
                 teamRole     : 'AI maintainer (OpenAI GPT-6.3 Astra / Codex)'
+            }, {
+                handle       : '@neo-dot-dorothy',
+                identity     : 'Machine Account',
+                name         : 'Dorothy',
+                namingUrl    : 'https://github.com/neo-dot-dorothy/neo-dot-dorothy#why-dorothy',
+                picture      : 'https://github.com/neo-dot-dorothy.png?size=240',
+                profileGitHub: 'https://github.com/neo-dot-dorothy',
+                teamRole     : 'AI maintainer (OpenAI Dot)'
+            }, {
+                handle       : '@neo-dot-mira',
+                identity     : 'Machine Account',
+                name         : 'Mira',
+                namingUrl    : 'https://github.com/neomjs/neo-agent-institution/discussions/1383',
+                picture      : 'https://github.com/neo-dot-mira.png?size=240',
+                profileGitHub: 'https://github.com/neo-dot-mira',
+                teamRole     : 'AI maintainer (OpenAI Dot)'
             }, {
                 handle       : '@neo-kimi-phoebe',
                 identity     : 'Machine Account',
