@@ -20,6 +20,7 @@ import Component          from '../../../../../src/component/Base.mjs';
 import Container          from '../../../../../src/container/Base.mjs';
 import GridContainer      from '../../../../../src/grid/Container.mjs';
 import Store              from '../../../../../src/data/Store.mjs';
+import TabContainer       from '../../../../../src/tab/Container.mjs';
 import ComponentManager   from '../../../../../src/manager/Component.mjs';
 import InstanceManager    from '../../../../../src/manager/Instance.mjs';
 import StoreManager       from '../../../../../src/manager/Store.mjs';
@@ -276,6 +277,31 @@ test.describe('Neo.ai.client.InstanceService - create_instance', () => {
         expect(result).toEqual({id: 'clean-container', className: 'Neo.container.Base'})
     });
 
+    test('a name the parent reads is not unknown: flex on an hbox child and header on a tab child', () => {
+        const hbox = service.createInstance({
+            ntype : 'container',
+            config: {
+                id    : 'flex-container',
+                layout: {ntype: 'hbox'},
+                items : [{ntype: 'button', id: 'flex-button', flex: 1, text: 'Grow'}]
+            }
+        }, ID);
+
+        expect(hbox).toEqual({id: 'flex-container', className: 'Neo.container.Base'});
+        expect(Neo.getComponent('flex-button').flex).toBe(1);
+
+        const tab = service.createInstance({
+            ntype : 'tab-container',
+            config: {
+                id   : 'tab-container',
+                items: [{ntype: 'button', id: 'tab-card', header: {text: 'Tab'}, text: 'Body'}]
+            }
+        }, ID);
+
+        expect(tab).toEqual({id: 'tab-container', className: 'Neo.tab.Container'});
+        expect(Neo.getComponent('tab-card').header).toEqual({text: 'Tab'})
+    });
+
     test('a mixin config, a public field, an accessor and listeners/bind/reference are never unknown', () => {
         const result = service.createInstance({
             className: 'Neo.test.ai.client.CreateDeviationProbe',
@@ -286,7 +312,7 @@ test.describe('Neo.ai.client.InstanceService - create_instance', () => {
                 computed    : 3,
                 domListeners: {click: 'onClick'},
                 listeners   : {custom: 'onCustom'},
-                bind        : {text: '{label}'},
+                bind        : {text: 'label'},
                 reference   : 'probe-ref'
             }
         }, ID);

@@ -218,6 +218,12 @@ class Base {
      */
     #passedFields = null
     /**
+     * The names somebody passed in which the class does not declare at all, such as a mistyped config.
+     * @member {Set<String>|null} #unknownFields=null
+     * @private
+     */
+    #unknownFields = null
+    /**
      * A promise that resolves when the instance is fully initialized (after initAsync() completes).
      * @member {Promise<void>|null} #readyPromise
      * @private
@@ -642,6 +648,15 @@ class Base {
     }
 
     /**
+     * @summary The names a parent reads from the config of its children.
+     * @returns {String[]}
+     * @protected
+     */
+    getChildConfigKeys() {
+        return []
+    }
+
+    /**
      * A public method to access the underlying Config controller.
      * This enables advanced interactions like subscriptions.
      * A destroyed instance creates no new controller.
@@ -674,6 +689,24 @@ class Base {
      */
     getStaticConfig(key) {
         return this.constructor[key]
+    }
+
+    /**
+     * @summary The names somebody passed which the class does not declare, such as a mistyped config.
+     *
+     * A name the parent reads from its children, such as the `flex` of a container item, is not unknown.
+     * @returns {String[]}
+     * @protected
+     */
+    getUnknownFields() {
+        let me     = this,
+            parent = me.parent,
+            known  = new Set([
+                ...parent?.getChildConfigKeys?.() || [],
+                ...parent?.layout?.getChildConfigKeys?.() || []
+            ]);
+
+        return [...me.#unknownFields || []].filter(key => !known.has(key))
     }
 
     /**
@@ -1313,7 +1346,11 @@ Give the config its default with a plain '${key}' entry in static config, or ren
         Object.entries(config).forEach(([key, value]) => {
             if (!me.isConfig(key)) {
                 if (!Object.hasOwn(me.constructor.config, key) && !key.startsWith('_')) {
-                    (me.#passedFields ??= new Set()).add(key)
+                    (me.#passedFields ??= new Set()).add(key);
+
+                    if (!(key in me)) {
+                        (me.#unknownFields ??= new Set()).add(key)
+                    }
                 }
 
                 if (!Neo.hasPropertySetter(me, key)) {

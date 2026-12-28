@@ -77,11 +77,6 @@ class InstanceService extends Service {
      * @private
      */
     #propertyTargets = new WeakMap()
-    /**
-     * @member {WeakMap} #createClassInfo Per-class known names and config names for `create_instance` deviation checks.
-     * @private
-     */
-    #createClassInfo = new WeakMap()
 
     /**
      * Aborts the requester's open named transaction — the `abort_transaction` Neural Link tool. Discards the batch
@@ -496,6 +491,7 @@ class InstanceService extends Service {
     /**
      * @summary Collects findings for a sent array config whose created value holds nested instances.
      * @param {Object} params
+     * @param {Neo.core.Base} params.actual The created instance holding the array config.
      * @param {*} params.actualValue The created value for the array config.
      * @param {Object[]} params.findings The collected findings.
      * @param {String} params.key The config key holding the array.
@@ -503,13 +499,17 @@ class InstanceService extends Service {
      * @param {Object[]} params.sent The sent array.
      * @protected
      */
-    collectCreateArrayFindings({actualValue, findings, key, keyPath, sent}) {
+    collectCreateArrayFindings({actual, actualValue, findings, key, keyPath, sent}) {
         let me          = this,
             actualItems = Array.isArray(actualValue)
                 ? actualValue
                 : Neo.typeOf(actualValue) === 'NeoInstance' && Array.isArray(actualValue.items)
                     ? actualValue.items
                     : null;
+
+        if (key === 'items' && actual?.getCardContainer) {
+            actualItems = actual.getCardContainer()?.items || actualItems
+        }
 
         if (!actualItems) {
             return
@@ -531,7 +531,6 @@ class InstanceService extends Service {
                 me.collectCreateFindings({
                     sent  : entry.config,
                     actual: actualItem,
-                    cls   : actualItem.constructor,
                     extraClasses,
                     path  : entry.path,
                     findings
@@ -545,20 +544,25 @@ class InstanceService extends Service {
      * @param {Object} params
      * @param {Object} params.sent The sent config object at this node.
      * @param {Neo.core.Base} params.actual The created instance at this node.
-     * @param {Function} params.cls The class of `params.actual`.
      * @param {Function[]} [params.extraClasses=[]] Additional classes whose configs belong to this node.
      * @param {String} params.path The path of this node inside the sent config.
      * @param {Object[]} params.findings The collected findings.
      * @protected
      */
-    collectCreateFindings({sent, actual, cls, extraClasses=[], path, findings}) {
+    collectCreateFindings({sent, actual, extraClasses=[], path, findings}) {
         let me = this;
 
         if (!sent || typeof sent !== 'object' || Array.isArray(sent)) {
             return
         }
 
-        let info = me.getCreateClassInfo(cls, extraClasses);
+        let unknown = new Set(actual.getUnknownFields());
+
+        extraClasses.forEach(extra => extra && unknown.forEach(key => {
+            if (key in extra.prototype || Object.hasOwn(extra.config, key)) {
+                unknown.delete(key)
+            }
+        }));
 
         Object.entries(sent).forEach(([key, value]) => {
             if (key === 'className' || key === 'ntype' || key === 'module') {
@@ -567,8 +571,8 @@ class InstanceService extends Service {
 
             let keyPath = path ? `${path}.${key}` : key;
 
-            if (!info.knownNames.has(key)) {
-                let nearest = me.getCreateNearestName({cls, extraClasses, key});
+            if (unknown.has(key)) {
+                let nearest = me.getCreateNearestName({cls: actual.constructor, extraClasses, key});
 
                 findings.push({type: 'unknown', path: keyPath, ...(nearest && {nearest})});
                 return
@@ -590,13 +594,12 @@ class InstanceService extends Service {
             }
 
             if (Array.isArray(value)) {
-                me.collectCreateArrayFindings({actualValue, findings, key, keyPath, sent: value})
+                me.collectCreateArrayFindings({actual, actualValue, findings, key, keyPath, sent: value})
             } else if (Neo.typeOf(actualValue) === 'NeoInstance') {
                 if (me.shouldRecurseCreateConfig({actualValue, key, sent: value})) {
                     me.collectCreateFindings({
                         sent  : value,
                         actual: actualValue,
-                        cls   : actualValue.constructor,
                         path  : keyPath,
                         findings
                     })
@@ -609,7 +612,6 @@ class InstanceService extends Service {
                         me.collectCreateFindings({
                             sent  : item,
                             actual: actualItem,
-                            cls   : actualItem.constructor,
                             path  : `${keyPath}.${ref}`,
                             findings
                         })
@@ -875,82 +877,6 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Caches the names a class accepts for `create_instance`: its configs, accessors and pre-construct fields.
-     * @param {Function} cls The created instance's class.
-     * @param {Function[]} [extraClasses=[]] Additional classes whose configs belong to the same node.
-     * @returns {Object} `{knownNames: Set<String>, configNames: Set<String>}`.
-     * @protected
-     */
-    getCreateClassInfo(cls, extraClasses=[]) {
-        let me     = this,
-            cached = me.#createClassInfo.get(cls);
-
-        if (!cached) {
-            let knownNames  = new Set(),
-                configNames = new Set(),
-                ctor        = cls;
-
-            while (ctor && ctor !== Function.prototype) {
-                if (ctor.config) {
-                    Object.keys(ctor.config).forEach(name => {
-                        knownNames.add(name);
-                        configNames.add(name)
-                    })
-                }
-
-                let proto = ctor.prototype;
-
-                if (proto) {
-                    Object.getOwnPropertyNames(proto).forEach(name => {
-                        if (name === 'constructor') {
-                            return
-                        }
-
-                        let descriptor = Object.getOwnPropertyDescriptor(proto, name);
-
-                        if (descriptor && (typeof descriptor.get === 'function' || typeof descriptor.set === 'function')) {
-                            knownNames.add(name)
-                        }
-                    })
-                }
-
-                ctor = Object.getPrototypeOf(ctor)
-            }
-
-            try {
-                let probe = new cls();
-
-                Object.getOwnPropertyNames(probe).forEach(name => knownNames.add(name))
-            } catch {
-                // A class that cannot be probed without construct() contributes its configs and accessors only.
-            }
-
-            cached = {knownNames, configNames};
-            me.#createClassInfo.set(cls, cached)
-        }
-
-        if (extraClasses.length === 0) {
-            return cached
-        }
-
-        let knownNames  = new Set(cached.knownNames),
-            configNames = new Set(cached.configNames);
-
-        extraClasses.forEach(extra => {
-            if (!extra) {
-                return
-            }
-
-            let info = me.getCreateClassInfo(extra);
-
-            info.knownNames.forEach(name => knownNames.add(name));
-            info.configNames.forEach(name => configNames.add(name))
-        });
-
-        return {knownNames, configNames}
-    }
-
-    /**
      * @summary Names what a `create_instance` tree left different from what was sent, so an agent learns it from the answer.
      * @param {Object} params
      * @param {Object} params.sent The sent config tree.
@@ -968,7 +894,6 @@ class InstanceService extends Service {
         this.collectCreateFindings({
             sent,
             actual: instance,
-            cls   : instance.constructor,
             path  : '',
             findings
         });
@@ -1008,14 +933,16 @@ class InstanceService extends Service {
      */
     getCreateNearestName({cls, extraClasses=[], key}) {
         let me       = this,
-            info     = me.getCreateClassInfo(cls, extraClasses),
+            names    = new Set(Object.keys(cls.config || {})),
             lowerKey = key.toLowerCase(),
             best     = null,
             bestDist = Infinity,
             tied     = false,
             skip     = new Set(['className', 'module', 'ntype']);
 
-        info.configNames.forEach(name => {
+        extraClasses.forEach(extra => extra && Object.keys(extra.config || {}).forEach(name => names.add(name)));
+
+        names.forEach(name => {
             if (skip.has(name) || name.startsWith('_')) {
                 return
             }

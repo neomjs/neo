@@ -465,6 +465,15 @@ class Container extends BaseContainer {
     }
 
     /**
+     * @summary The names this container reads from the config of its items.
+     * @returns {String[]}
+     * @protected
+     */
+    getChildConfigKeys() {
+        return ['header']
+    }
+
+    /**
      * Returns the total number of tabs in the container.
      * @returns {Number} The number of tabs.
      */
