@@ -370,7 +370,13 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
 
         expect(await width(), 'a cancelled drag leaves the pane at its committed width').toBeCloseTo(400, 0);
         expect((await reported()).aria, 'a cancelled drag never exposes the uncommitted width').toBeCloseTo(400, 0);
-        expect((await reported()).state, 'a cancelled drag never commits the uncommitted width').toBeCloseTo(400, 0)
+        expect((await reported()).state, 'a cancelled drag never commits the uncommitted width').toBeCloseTo(400, 0);
+
+        // An arrow pressed right after the release continues from the dragged width
+        await drag(50);
+        await page.keyboard.press('ArrowRight');
+        await expect.poll(width, {message: 'the arrow keeps the drag before it', timeout: 5000}).toBeCloseTo(460, 0);
+        await expect.poll(async () => (await reported()).aria).toBeCloseTo(460, 0)
     });
 
     test('discrete commits work with liveResize false', async ({neo, page}) => {

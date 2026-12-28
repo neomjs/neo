@@ -413,9 +413,7 @@ class Splitter extends Component {
      */
     applyResize(value, axis, targetId) {
         let me      = this,
-            sibling = targetId
-                ? me.parent?.items.find(item => me.getLayoutElementId(item) === targetId)
-                : me.getResizeSibling();
+            sibling = me.getResizeSibling(targetId);
 
         if (!sibling || !Number.isFinite(value) || !['height', 'width'].includes(axis)) {
             return false
@@ -671,14 +669,19 @@ class Splitter extends Component {
 
 
     /**
-     * Returns the configured sibling target, if the Splitter still has one.
+     * @summary The sibling that gets resized: the one a drag has named, or the configured target.
+     * @param {String} [targetId] The id of its layout element
      * @returns {Neo.component.Base|null}
      * @protected
      */
-    getResizeSibling() {
+    getResizeSibling(targetId) {
         let me     = this,
             parent = me.parent,
             index  = parent?.indexOf(me);
+
+        if (targetId) {
+            return parent?.items.find(item => me.getLayoutElementId(item) === targetId) || null
+        }
 
         return Number.isInteger(index) ? parent.items[me.resizeTarget === 'next' ? index + 1 : index - 1] || null : null
     }
@@ -910,35 +913,26 @@ class Splitter extends Component {
     /**
      * @param {Object} data
      */
-    async onDragEnd(data) {
-        let me         = this,
-            generation = ++me.dragGeneration,
-            sibling    = null;
+    onDragEnd(data) {
+        let me = this;
+
+        me.dragGeneration++;
 
         if (!data.cancelled) {
-            let applied = me.applyResize(Number(data.resizeSize), data.resizeAxis, data.resizeTargetId);
+            let targetId = data.resizeTargetId,
+                applied  = me.applyResize(Number(data.resizeSize), data.resizeAxis, targetId);
 
             if (applied !== false) {
-                sibling = data.resizeTargetId
-                    ? me.parent?.items.find(item => me.getLayoutElementId(item) === data.resizeTargetId)
-                    : me.getResizeSibling();
-
                 me.separatorValue = applied;
-                me.syncSeparatorVdom()
+                me.syncSeparatorVdom();
+
+                // The next arrow and the measurement below wait in this queue until the new size is in the DOM
+                me.keyboardChain = me.keyboardChain.catch(() => {}).then(() => me.getResizeSibling(targetId)?.promiseUpdate()).catch(() => {})
             }
         }
 
         me.cleanupResize();
         me.dragZone.dragEnd(data);
-
-        if (sibling) {
-            // The terminal wrapperStyle write is queued to the sibling's next update. Measuring
-            // before it reaches the DOM would read pre-drag geometry and overwrite the committed
-            // separator value with the stale extent.
-            await sibling.promiseUpdate().catch(() => {})
-        }
-
-        if (generation !== me.dragGeneration || me.isDestroyed) return;
 
         // the pointer commit changed the pair's geometry: the opposite sibling's floor and the
         // parent-derived maximum the ARIA triple reports must be re-measured, not assumed
