@@ -42,6 +42,9 @@ class WorkItems extends EventStore {
 
     /**
      * @summary Seeds the plan once, unless records were passed in.
+     *
+     * The unfiltered projection (`allItems`) is created empty and receives the records of its owner, so it must
+     * not seed its own.
      * @param {Object} config
      */
     construct(config) {
@@ -51,7 +54,7 @@ class WorkItems extends EventStore {
 
         me.baseDate ??= planDay();
 
-        if (!me.getCount()) {
+        if (!me.isAllItems && !me.getCount()) {
             me.add(me.generateData(me.baseDate))
         }
     }
