@@ -148,12 +148,6 @@ class DependencyLayer extends Component {
          */
         scrollLeft_: 0,
         /**
-         * Current logical vertical scroll offset in pixels.
-         * @member {Number} scrollTop_=0
-         * @reactive
-         */
-        scrollTop_: 0,
-        /**
          * Array of dependency edge keys drawn as selected (`data-selected="true"` on the arrow, `.neo-selected` on
          * its hit path). A config, so the selection survives every re-projection. Keys match by type: `7` selects
          * the link keyed `7`, not the one keyed `'7'`.
@@ -186,12 +180,6 @@ class DependencyLayer extends Component {
          * @reactive
          */
         titleField_: 'title',
-        /**
-         * Visible center viewport height in pixels. `0` leaves vertical selection unconstrained on the base layer.
-         * @member {Number} viewportHeight_=0
-         * @reactive
-         */
-        viewportHeight_: 0,
         /**
          * Visible center viewport width in pixels.
          * @member {Number} viewportWidth_=1200
@@ -292,17 +280,29 @@ class DependencyLayer extends Component {
      */
     #routes = []
     /**
-     * The finish terminals of the last projection, from {@link #indexTerminals}; null without link creation.
-     * @member {Object|null} #terminals=null
+     * Logical vertical scroll offset in pixels, supplied by the center body via {@link #syncScrollPage}.
+     * @member {Number} #scrollTop=0
      * @private
      */
-    #terminals = null
+    #scrollTop = 0
     /**
      * Typed keys of `selectedDependencyIds` (see {@link #typedKey}) for $O(1)$ lookup during SVG arrow projection.
      * @member {Set<String>} #selectedDependencySet
      * @private
      */
     #selectedDependencySet = new Set()
+    /**
+     * The finish terminals of the last projection, from {@link #indexTerminals}; null without link creation.
+     * @member {Object|null} #terminals=null
+     * @private
+     */
+    #terminals = null
+    /**
+     * Visible center viewport height in pixels, supplied by the center body via {@link #syncScrollPage}.
+     * @member {Number} #viewportHeight=0
+     * @private
+     */
+    #viewportHeight = 0
 
     /**
      * @summary Clips a route's hit band around terminal boxes via {@link Neo.gantt.DependencyRouter.clipPathD}.
@@ -452,7 +452,7 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * True once {@link #compileRoutes} has produced a current compiled route set that has not been invalidated or cleared.
+     * True once {@link #compileRoutes} has produced a retained compiled route set that has not been invalidated or cleared.
      * @member {Boolean} hasCompiledRoutes
      * @protected
      * @readonly
@@ -582,20 +582,6 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Re-selects dependency arrows on vertical scroll when {@link #usesVerticalViewport} is enabled.
-     * @param {Number} value
-     * @param {Number} oldValue
-     * @protected
-     */
-    afterSetScrollTop(value, oldValue) {
-        let me = this;
-
-        if (oldValue !== undefined && me.isConstructed && me.usesVerticalViewport()) {
-            me.onViewportChange(oldValue)
-        }
-    }
-
-    /**
      * @summary Updates `#selectedDependencySet` and repaints arrows when `selectedDependencyIds` changes.
      * @param {Array<String|Number>|null} value    The keys of the links to draw as selected
      * @param {Array<String|Number>|null} oldValue The keys drawn as selected before
@@ -649,20 +635,6 @@ class DependencyLayer extends Component {
      */
     afterSetTitleField(value, oldValue) {
         this.onInputChange(oldValue)
-    }
-
-    /**
-     * @summary Re-selects dependency arrows on vertical viewport resize when {@link #usesVerticalViewport} is enabled.
-     * @param {Number} value
-     * @param {Number} oldValue
-     * @protected
-     */
-    afterSetViewportHeight(value, oldValue) {
-        let me = this;
-
-        if (oldValue !== undefined && me.isConstructed && me.usesVerticalViewport()) {
-            me.onViewportChange(oldValue)
-        }
     }
 
     /**
@@ -748,9 +720,12 @@ class DependencyLayer extends Component {
     /**
      * @summary Reports whether viewport-only projections (`project({viewportOnly: true})`) may reuse the routes
      * produced by the last {@link #compileRoutes} pass instead of re-reading the stores.
-     * @description Returns `false` on the base layer so standalone callers that mutate a store directly before
-     * scrolling keep full recompilation. Subclasses wired to store/axis invalidation override this (for example
-     * returning `this.hasCompiledRoutes`) to serve warm scrolls from a cached index with zero store reads.
+     * @description Returns `false` on the base layer, which releases compiled routes right after {@link #selectRoutes}
+     * so standalone callers that mutate a store directly before scrolling keep full recompilation with zero extra
+     * memory retained. Subclasses wired to store/axis invalidation override this (for example returning
+     * `this.hasCompiledRoutes`) to retain compiled routes and serve warm scrolls with zero store reads. Silent
+     * record writes (for example `record.setSilent({startDate})`) bypass store notifications and stay stale until
+     * {@link #invalidateCompiledRoutes} is called.
      * @returns {Boolean}
      * @protected
      */
@@ -1163,11 +1138,6 @@ class DependencyLayer extends Component {
         let me     = this,
             inputs = [me.dependencyStore, me.taskStore, me.timeAxis];
 
-        me.#compiledRoutes    = [];
-        me.#hasCompiledRoutes = false;
-        me.#routes            = [];
-        me.#terminals         = null;
-
         super.destroy(...args);
         for (let input of new Set(inputs)) {
             if (input && me.#ownedInputs.has(input) && !input.isDestroyed) input.destroy()
@@ -1254,9 +1224,9 @@ class DependencyLayer extends Component {
             minPx,
             pageHeight    : me.#pageHeight,
             pageOffset    : me.#pageOffset,
-            scrollTop     : me.scrollTop || 0,
+            scrollTop     : me.#scrollTop,
             totalWidth,
-            viewportHeight: me.viewportHeight || 0
+            viewportHeight: me.#viewportHeight
         }
     }
 
@@ -1424,6 +1394,11 @@ class DependencyLayer extends Component {
         me.#projectedMinPx     = viewport.minPx;
         me.#projectedMaxPx     = viewport.maxPx;
         me.#routes             = me.selectRoutes(me.#compiledRoutes, viewport);
+
+        if (!me.canReuseCompiledRoutes()) {
+            me.#compiledRoutes    = [];
+            me.#hasCompiledRoutes = false
+        }
 
         return me.renderRoutes()
     }
@@ -1665,16 +1640,16 @@ class DependencyLayer extends Component {
             view           = body.gridContainer?.view,
             height         = view?.paged ? view.rowScroll.physicalExtent : Infinity,
             offset         = body.pageOffset || 0,
-            scrollTop      = Number.isFinite(view?.scrollTop)       ? view.scrollTop       : me._scrollTop,
-            viewportHeight = Number.isFinite(view?.availableHeight) ? view.availableHeight : me._viewportHeight,
+            scrollTop      = Number.isFinite(view?.scrollTop)       ? view.scrollTop       : me.#scrollTop,
+            viewportHeight = Number.isFinite(view?.availableHeight) ? view.availableHeight : me.#viewportHeight,
             pageChanged    = height !== me.#pageHeight || offset !== me.#pageOffset,
-            vertChanged    = scrollTop !== me._scrollTop || viewportHeight !== me._viewportHeight;
+            vertChanged    = scrollTop !== me.#scrollTop || viewportHeight !== me.#viewportHeight;
 
         if (pageChanged || vertChanged) {
             me.#pageHeight     = height;
             me.#pageOffset     = offset;
-            me._scrollTop      = scrollTop;
-            me._viewportHeight = viewportHeight;
+            me.#scrollTop      = scrollTop;
+            me.#viewportHeight = viewportHeight;
 
             if (me.#hasProjectedWindow) {
                 if (me.usesVerticalViewport()) {
@@ -1740,8 +1715,8 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Reports whether vertical viewport changes (`scrollTop`, `viewportHeight`, or `syncScrollPage`)
-     * trigger viewport-only route re-selection. Returns `false` on the base layer, which clips horizontally only.
+     * @summary Reports whether vertical viewport changes delivered through {@link #syncScrollPage} trigger
+     * viewport-only route re-selection. Returns `false` on the base layer, which clips horizontally only.
      * @returns {Boolean}
      * @protected
      */

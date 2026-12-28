@@ -367,7 +367,11 @@ test('DependencyLayer protected seams allow cached 2D viewport selection with ze
     seamCalls = {compileRoutes: 0, onRoutesCompiled: 0, selectRoutes: 0};
 
     const
-        stamp = min => new Date(Date.UTC(2026, 10, 9, 0, min)),
+        stamp      = min => new Date(Date.UTC(2026, 10, 9, 0, min)),
+        scrollBody = (scrollTop, availableHeight=144, pageOffset=0, physicalExtent=240) => ({
+            pageOffset,
+            gridContainer: {view: {availableHeight, paged: true, rowScroll: {physicalExtent}, scrollTop}}
+        }),
         tasks = Neo.create(TaskStore, {data: [
             {id: 'a',    isLeaf: true, parentId: null, title: 'A',    startDate: stamp(80),  endDate: stamp(100)},
             {id: 'mid1', isLeaf: true, parentId: null, title: 'Mid1', startDate: stamp(20),  endDate: stamp(40)},
@@ -384,7 +388,7 @@ test('DependencyLayer protected seams allow cached 2D viewport selection with ze
         axis  = Neo.create(TimeAxis, {start: stamp(0), end: stamp(1000), pxPerMinute: 1}),
         layer = Neo.create(CachedViewportDependencyLayer, {
             appName, bufferPx: 0, dependencyStore: deps, rowHeight: 48,
-            taskStore: tasks, timeAxis: axis, viewportHeight: 144, viewportWidth: 400
+            taskStore: tasks, timeAxis: axis, viewportWidth: 400
         });
 
     let taskReads = 0,
@@ -396,41 +400,45 @@ test('DependencyLayer protected seams allow cached 2D viewport selection with ze
     try {
         expect(seamCalls).toEqual({compileRoutes: 1, onRoutesCompiled: 1, selectRoutes: 1});
         expect(layer.hasCompiledRoutes).toBe(true);
-        // Row 0 -> Row 4 crosses [0, 144]; Row 5 -> Row 6 sits below y=240
-        expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross']);
+        // Before the first syncScrollPage, viewportHeight is 0 (unconstrained), so both horizontal links draw
+        expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross', 'below']);
 
         tasks.getAt = (...args) => (taskReads++, origTaskGetAt(...args));
         deps.getAt  = (...args) => (depReads++,  origDepGetAt(...args));
 
-        // 1. Warm vertical scroll via scrollTop: both endpoints of 'cross' (rows 0 and 4) are off-screen, yet it crosses [48, 192]
-        layer.scrollTop = 48;
+        // 1. First body sync constrains vertical viewport to [0, 144]: Row 0 -> Row 4 crosses it, Row 5 -> Row 6 sits below y=240
+        layer.syncScrollPage(scrollBody(0, 144));
         expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross']);
         expect(seamCalls.compileRoutes).toBe(1);
         expect(taskReads).toBe(0);
         expect(depReads).toBe(0);
 
-        // 2. Warm vertical scroll via syncScrollPage(body) into rows 5-6 (including physical pageOffset)
-        layer.syncScrollPage({
-            pageOffset   : 48,
-            gridContainer: {view: {availableHeight: 144, paged: true, rowScroll: {physicalExtent: 240}, scrollTop: 240}}
-        });
-        expect(layer.scrollTop).toBe(240);
-        expect(layer.viewportHeight).toBe(144);
+        // 2. Warm vertical scroll via syncScrollPage: both endpoints of 'cross' (rows 0 and 4) are off-screen, yet it crosses [48, 192]
+        layer.syncScrollPage(scrollBody(48, 144));
+        expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross']);
+        expect(seamCalls.compileRoutes).toBe(1);
+        expect(taskReads).toBe(0);
+        expect(depReads).toBe(0);
+
+        // 3. Warm vertical scroll via syncScrollPage into rows 5-6 (including physical pageOffset)
+        layer.syncScrollPage(scrollBody(240, 144, 48));
+        expect(layer.getViewportWindow()).toMatchObject({pageHeight: 240, pageOffset: 48, scrollTop: 240, viewportHeight: 144});
         expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['below']);
         expect(seamCalls.compileRoutes).toBe(1);
         expect(taskReads).toBe(0);
         expect(depReads).toBe(0);
 
-        // 3. Warm batched horizontal + vertical viewport update (single projection, zero store reads)
+        // 4. Warm batched horizontal viewport update (single projection, zero store reads)
         const selectBeforeBatch = seamCalls.selectRoutes;
-        layer.set({scrollLeft: 600, scrollTop: 48, viewportHeight: 96, viewportWidth: 100});
+        layer.set({scrollLeft: 600, viewportWidth: 100});
         expect(layer.arrows).toEqual([]);
         expect(seamCalls.selectRoutes).toBe(selectBeforeBatch + 1);
         expect(seamCalls.compileRoutes).toBe(1);
         expect(taskReads).toBe(0);
         expect(depReads).toBe(0);
 
-        // 4. Warm pan back onto 'cross' and selection repaint without recompiling
+        // 5. Warm scroll back onto 'cross' and selection repaint without recompiling
+        layer.syncScrollPage(scrollBody(48, 96));
         layer.set({scrollLeft: 0, viewportWidth: 400});
         expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross']);
         layer.selectedDependencyIds = ['cross'];
@@ -440,24 +448,24 @@ test('DependencyLayer protected seams allow cached 2D viewport selection with ze
         expect(taskReads).toBe(0);
         expect(depReads).toBe(0);
 
-        // 5. Mixed data + viewport batch upgrades to a single full compilation
+        // 6. Mixed data + viewport batch upgrades to a single full compilation
         layer.set({rowHeight: 60, scrollLeft: 10});
         expect(seamCalls.compileRoutes).toBe(2);
         expect(seamCalls.onRoutesCompiled).toBe(2);
         expect(taskReads).toBeGreaterThan(0);
 
-        // 6. Highlight update triggers full compilation (preserving Container#syncDependencyLayer contract)
+        // 7. Highlight update triggers full compilation (preserving Container#syncDependencyLayer contract)
         layer.highlightedDependencyIds = ['cross'];
         expect(seamCalls.compileRoutes).toBe(3);
 
-        // 7. Explicit invalidation forces recompilation on the next viewport move
+        // 8. Explicit invalidation forces recompilation on the next vertical syncScrollPage
         layer.invalidateCompiledRoutes();
         expect(layer.hasCompiledRoutes).toBe(false);
-        layer.scrollTop = 60;
+        layer.syncScrollPage(scrollBody(60, 144));
         expect(seamCalls.compileRoutes).toBe(4);
         expect(layer.hasCompiledRoutes).toBe(true);
 
-        // 8. Missing required input clears cache and notifies onRoutesCompiled([])
+        // 9. Missing required input clears cache and notifies onRoutesCompiled([])
         layer.taskStore = null;
         expect(layer.hasCompiledRoutes).toBe(false);
         expect(layer.compiledIndex).toEqual([]);
@@ -485,7 +493,7 @@ test('GanttContainer mounts a caching DependencyLayer subclass, recompiles on st
         deps  = Neo.create(DependencyStore, {data: [{id: 'cross', fromId: 'a', toId: 'b', type: 'FS'}]}),
         chart = Neo.create(Gantt, {
             appName, barDraggable: false, bufferPx: 0, dependencyStore: deps, rowHeight: 48,
-            dependencyLayerConfig: {module: CachedViewportDependencyLayer, viewportHeight: 144},
+            dependencyLayerConfig: {module: CachedViewportDependencyLayer},
             store                : tasks,
             timeAxis             : {start: stamp(0), end: stamp(1000), pxPerMinute: 1, timeZone: 'UTC'},
             viewportWidth        : 400
@@ -530,7 +538,7 @@ test('GanttContainer mounts a caching DependencyLayer subclass, recompiles on st
     }
 });
 
-test('base DependencyLayer keeps standalone recompilation on scroll and ignores vertical viewport changes by default', () => {
+test('base DependencyLayer releases compiled routes when caching is off, keeps standalone recompilation on scroll, and ignores vertical viewport changes', () => {
     const
         stamp = min => new Date(Date.UTC(2026, 10, 9, 0, min)),
         tasks = Neo.create(TaskStore, {data: [
@@ -544,21 +552,46 @@ test('base DependencyLayer keeps standalone recompilation on scroll and ignores 
             taskStore: tasks, timeAxis: axis, viewportWidth: 400
         });
 
-    let   projections = 0;
-    const origProject = layer.project.bind(layer);
-    layer.project     = (...args) => (projections++, origProject(...args));
+    let   projections = 0,
+          compiles    = 0;
+    const origProject = layer.project.bind(layer),
+          origCompile = layer.compileRoutes.bind(layer);
+    layer.project       = (...args) => (projections++, origProject(...args));
+    layer.compileRoutes = (...args) => (compiles++,    origCompile(...args));
 
     try {
-        // Base layer does not re-project on vertical viewport changes
-        layer.set({scrollTop: 200, viewportHeight: 100});
+        // Base layer exposes no dead vertical-viewport configs and releases compiled routes after project()
+        expect('scrollTop_'      in DependencyLayer.config).toBe(false);
+        expect('viewportHeight_' in DependencyLayer.config).toBe(false);
+        expect(layer.hasCompiledRoutes).toBe(false);
+
+        // Switching reuse on after a base projection must still recompile because the base pass dropped its compiled array
+        layer.canReuseCompiledRoutes = () => true;
+        layer.project({viewportOnly: true});
+        expect(compiles).toBe(1);
+        expect(layer.hasCompiledRoutes).toBe(true);
+
+        // Restoring base behavior drops retained compiled routes on the next projection
+        delete layer.canReuseCompiledRoutes;
+        layer.project();
+        expect(layer.hasCompiledRoutes).toBe(false);
+        projections = 0;
+
+        // Base layer records body vertical scroll privately for subclasses without re-projecting itself
+        layer.syncScrollPage({
+            pageOffset   : 0,
+            gridContainer: {view: {availableHeight: 100, paged: false, scrollTop: 200}}
+        });
         expect(projections).toBe(0);
+        expect(layer.getViewportWindow()).toMatchObject({scrollTop: 200, viewportHeight: 100});
 
         // Standalone store mutation followed by a horizontal scroll outside the buffer still recompiles on base
         tasks.get('b').set({startDate: stamp(600), endDate: stamp(620)});
         layer.scrollLeft = 450;
         expect(projections).toBe(1);
         expect(layer.arrows).toHaveLength(1);
-        expect(DependencyLayer.pathPoints(layer.arrows[0].d).at(-1)[0]).toBe(600)
+        expect(DependencyLayer.pathPoints(layer.arrows[0].d).at(-1)[0]).toBe(600);
+        expect(layer.hasCompiledRoutes).toBe(false)
     } finally {
         layer.destroy();
         axis.destroy();
