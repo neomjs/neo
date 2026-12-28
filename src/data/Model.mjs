@@ -67,7 +67,7 @@ class Model extends Base {
          * @member {String|null} storeId=null
          * @protected
          */
-        storeId: null,
+        storeId: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Set this config to true in case you want to track modified fields.
          * Be aware that this will double the amount of data inside each record,

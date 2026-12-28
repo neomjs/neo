@@ -1,4 +1,5 @@
-import Base from '../core/Base.mjs';
+import Base          from '../core/Base.mjs';
+import {ownerConfig} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Shared class-system helpers for normalizing declarative configs into Neo.core.Base instances.
@@ -17,15 +18,27 @@ class ClassSystem extends Base {
 
     /**
      * Can get used inside beforeSet methods in case you want to create instances like stores
-     * @summary Normalizes a config object, class, or instance into a Neo.core.Base instance, applying DefaultClass when module, className, and ntype are omitted.
-     * @param {Object|Neo.core.Base|null} config
+     * @summary Normalizes a config object, class, class name, or instance into a Neo.core.Base instance, applying DefaultClass when module, className, and ntype are omitted.
+     *
+     * A new instance keeps what its owner has to do with it, so {@link Neo.core.Blueprint} can tell that from what
+     * somebody chose: the class an unnamed config gets, the values the owner added, and whether anybody asked for it.
+     * @param {Object|Neo.core.Base|String|null} config
      * @param {Neo.core.Base|String} [DefaultClass=null]
      * @param {Object} [defaultValues={}]
      * @returns {Neo.core.Base|null} instance
      */
     static beforeSetInstance(config, DefaultClass=null, defaultValues={}) {
-        let configType       = Neo.typeOf(config),
-            defaultClassName = null;
+        let isRequested      = Boolean(config),
+            NamedClass       = Neo.isString(config) ? Neo.ns(config) : null,
+            defaultClassName = null,
+            configType;
+
+        // Data names a class where code passes it
+        if (NamedClass?.isClass) {
+            config = NamedClass
+        }
+
+        configType = Neo.typeOf(config);
 
         if (Neo.isString(DefaultClass)) {
             defaultClassName = DefaultClass;
@@ -33,9 +46,9 @@ class ClassSystem extends Base {
         }
 
         if (!config && DefaultClass) {
-            config = Neo.create(DefaultClass, defaultValues)
+            config = Neo.create(DefaultClass, {...defaultValues})
         } else if (configType === 'NeoClass') {
-            config = Neo.create(config, defaultValues)
+            config = Neo.create(config, {...defaultValues})
         } else if (configType === 'Object') {
             if (config.ntype) {
                 config = Neo.ntype({
@@ -74,11 +87,15 @@ class ClassSystem extends Base {
 
                 config = Neo.create(newConfig)
             }
-        } else if (configType === 'NeoInstance') {
-            if (defaultValues?.listeners) {
+        } else {
+            if (configType === 'NeoInstance' && defaultValues?.listeners) {
                 config.on(defaultValues.listeners)
             }
+
+            return config
         }
+
+        config[ownerConfig] = {DefaultClass, defaultValues, isRequested};
 
         return config
     }

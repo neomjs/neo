@@ -1,13 +1,13 @@
-import {internalId}    from '../core/ConfigSymbols.mjs';
-import ClassSystemUtil from '../util/ClassSystem.mjs';
-import Collection      from '../collection/Base.mjs';
-import Filter          from '../collection/Filter.mjs';
-import Model           from './Model.mjs';
-import Observable      from '../core/Observable.mjs';
-import Pipeline        from './Pipeline.mjs';
-import RecordFactory   from './RecordFactory.mjs';
-import SearchFilter    from '../collection/SearchFilter.mjs';
-import StoreManager    from '../manager/Store.mjs';
+import {internalId, isDescriptor} from '../core/ConfigSymbols.mjs';
+import ClassSystemUtil            from '../util/ClassSystem.mjs';
+import Collection                 from '../collection/Base.mjs';
+import Filter                     from '../collection/Filter.mjs';
+import Model                      from './Model.mjs';
+import Observable                 from '../core/Observable.mjs';
+import Pipeline                   from './Pipeline.mjs';
+import RecordFactory              from './RecordFactory.mjs';
+import SearchFilter               from '../collection/SearchFilter.mjs';
+import StoreManager               from '../manager/Store.mjs';
 
 const
     emptyRecord          = Object.freeze({}),
@@ -226,11 +226,11 @@ class Store extends Collection {
          * True once the store has loaded or adopted a loaded source snapshot.
          * @member {Boolean} isLoaded=false
          */
-        isLoaded: false,
+        isLoaded: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * @member {Boolean} isLoading=false
          */
-        isLoading: false,
+        isLoading: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * True while any load() invocation is pending. Consumers observe this state; Store owns its writes.
          * Unlike isLoading, first progressive data does not clear it, and local data edits do not set it.
@@ -238,14 +238,24 @@ class Store extends Collection {
          * @readonly
          * @reactive
          */
-        isLoadPending_: false,
+        isLoadPending_: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * True while an active Pipeline read has delivered progressive data. Store owns this state in either
          * execution realm; later chunks preserve the current view, and settlement releases only that read.
          * @member {Boolean} isStreaming=false
          * @readonly
          */
-        isStreaming: false,
+        isStreaming: {[isDescriptor]: true, blueprint: false, value: false},
+        /**
+         * The records of {@link #data_}
+         * @member {Object[]|null} items=null
+         */
+        items: {[isDescriptor]: true, blueprint: false, value: null},
+        /**
+         * `data` keeps its rows as they came, so the generated ids stay out of it, and so does their counter.
+         * @member {Number} keyPropertyIndex=-1
+         */
+        keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
         /**
          * The schema of this store's records. For small, inline data a store may omit it: the fields are then
          * inferred from the keys of its rows, untyped, so values pass through as they are. Declare a model to get
@@ -300,7 +310,7 @@ class Store extends Collection {
          * Local stores without a data source expose their row count via `count`.
          * @member {Number} totalCount=0
          */
-        totalCount: 0,
+        totalCount: {[isDescriptor]: true, blueprint: false, value: 0},
         /**
          * True to track internalIds in a separate map for O(1) lookup
          * @member {Boolean} trackInternalId=true
@@ -317,9 +327,6 @@ class Store extends Collection {
      * @param {Object} config
      */
     construct(config) {
-        config = config || {};
-        config.itemFactory = this.assignInternalId.bind(this);
-
         super.construct(config);
 
         let me = this;
@@ -460,16 +467,14 @@ class Store extends Collection {
     afterSetData(value, oldValue) {
         let me = this;
 
-        if (me.configsApplied) {
-            if (value) {
-                if (oldValue || me.holdsRecords()) {
-                    me.clear()
-                }
-
-                me.isLoading = false;
-
-                me.add(value, me.autoInitRecords)
+        if (me.configsApplied && value) {
+            if (oldValue || me.holdsRecords()) {
+                me.clear()
             }
+
+            me.isLoading = false;
+
+            me.add(value, me.autoInitRecords)
         }
     }
 
@@ -617,7 +622,7 @@ class Store extends Collection {
     }
 
     /**
-     * Identity Provider Hook.
+     * Identity Provider Hook. {@link Neo.collection.Base} calls it for each item that it takes in.
      * Assigns a stable, globally unique 'internalId' to items (Records or Raw Objects).
      * This ensures DOM stability and security by decoupling the DOM ID from the data ID.
      * @param {Object} item
@@ -1059,6 +1064,16 @@ class Store extends Collection {
     }
 
     /**
+     * @summary The pipeline somebody chose. The one that `url` brings along is `null`, so a default of the class stays away.
+     * @param {Neo.data.Pipeline|null} value
+     * @returns {Neo.data.Pipeline|null}
+     * @protected
+     */
+    getAuthoredPipeline(value) {
+        return this.url && value?.matchesConfig({connection: {ntype: 'connection-xhr', url: this.url}}) ? null : value
+    }
+
+    /**
      * @summary Returns the already-resident record at `index` without triggering remote loads or constructing placeholders.
      *
      * On a base in-memory store every record in `items` is resident, so this delegates to {@link #getAt}. Subclasses
@@ -1185,10 +1200,7 @@ class Store extends Collection {
      * @returns {String} e.g. 'neo-record-1'
      */
     getInternalId(item) {
-        if (!item[internalId]) {
-            item[internalId] = Neo.getId('record')
-        }
-
+        this.assignInternalId(item);
         return item[internalId]
     }
 

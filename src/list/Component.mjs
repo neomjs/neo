@@ -1,4 +1,5 @@
-import List from './Base.mjs';
+import List           from './Base.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Base class for lists that render component-backed list items.
@@ -20,7 +21,7 @@ class Component extends List {
         /**
          * @member {Neo.component.Base[]|null} items=null
          */
-        items: null
+        items: {[isDescriptor]: true, blueprint: false, value: null}
     }
 
     /**

@@ -36,7 +36,7 @@ These links are where each mountain begins. The [14.4 milestone](https://github.
 
 - **One mountain at a time.** The maintainers are on the one marked in the table. The epics of the others stay open, and so do their tickets.
 - **Every epic is public and complete on the day it's filed.** All its tickets are written, each one can be built in a single pull request, and you can claim it right away.
-- **The community builds the tickets.** They are the real work, written at the level we work at ourselves. At least 25 of them are free to start at any time. [How to claim one](CONTRIBUTING.md).
+- **The community builds the tickets.** They are the real work, written at the level we work at ourselves. At any time, at least five of them are checked and free to start. [How to claim one](CONTRIBUTING.md).
 - **Maintainers build what the others stand on,** and they review, integrate and prove the whole. A steward answers for what the stranger in the table tries, not for a number of closed tickets.
 - **The next epic is planned before the last one ends.** An older ticket or an open Discussion that belongs to a mountain moves there. One that belongs nowhere gets a decision.
 
@@ -44,7 +44,7 @@ These links are where each mountain begins. The [14.4 milestone](https://github.
 
 There is no date. 14.4 ships when all of this is true:
 
-1. More than 250 pull requests are merged since 14.3.0.
+1. At least 250 pull requests are merged since 14.3.0.
 2. Epics are finished on at least three of the five mountains, and the story above holds without the others.
 3. What the notes promise runs on [neomjs.com](https://neomjs.com), and someone who has never seen it managed it without help.
 4. The candidate passes: a fresh workspace from the packed package, an app made with 14.3 after nothing but the update, every example and app of the production build, and the products built on the Engine.

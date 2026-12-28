@@ -1,4 +1,5 @@
 import EffectManager from './EffectManager.mjs';
+import {ownerConfig} from './ConfigSymbols.mjs';
 
 /**
  * @summary Reads a live instance back into the data that builds it, the way back from `Neo.create()`.
@@ -47,7 +48,8 @@ class Blueprint {
         }
 
         if (Neo.typeOf(value) === 'NeoInstance') {
-            return value.matchesConfig(baseline)
+            // A class makes itself a selection model or a store if nobody asks for one. That says nothing until it changes.
+            return value.matchesConfig(baseline ?? (value[ownerConfig]?.isRequested === false ? {} : null))
         }
 
         return Neo.isArray(value) && Neo.isArray(baseline) && value.length === baseline.length &&
@@ -57,15 +59,16 @@ class Blueprint {
     /**
      * @summary Compares an instance with the class, the class name or the config object it may have been created from.
      *
-     * The class comes first, named by the config or by the slot that holds the instance. Instances refer to each other in
-     * circles and a config does not, so the comparison ends where the config ends.
+     * The class comes first, named by the config, by the owner that created the instance or by the slot that holds it.
+     * Instances refer to each other in circles and a config does not, so the comparison ends where the config ends.
      * @param {Neo.core.Base}                    instance
      * @param {Neo.core.Base|Object|String|null} config
      * @returns {Boolean} `false` as well when nothing names a class
      */
     static matchesConfig(instance, config) {
         let given     = Neo.isObject(config) && config,
-            className = (Blueprint.resolveClass(config)?.prototype || given && instance.getBlueprintBaseline(given))?.className;
+            className = Blueprint.resolveClass(config)?.prototype.className ?? (given &&
+                (instance[ownerConfig]?.DefaultClass?.prototype.className ?? instance.getBlueprintBaseline(given).className));
 
         return className === instance.className && Blueprint.getChanges(instance, {...given, className}).length === 0
     }

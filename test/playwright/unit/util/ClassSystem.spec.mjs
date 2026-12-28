@@ -148,6 +148,27 @@ test.describe('Neo.util.ClassSystem', () => {
             expect(result).toBeNull();
         });
 
+        test('takes the name of a loaded class like the class, and passes any other string through', () => {
+            const instance = ClassSystemUtil.beforeSetInstance('Test.Unit.Util.ClassSystem.TestInstanceClass', null, {count: 17});
+
+            expect(instance).toBeInstanceOf(TestInstanceClass);
+            expect(instance.count).toBe(17);
+            instance.destroy();
+
+            ['Test.Unit.Util.ClassSystem', 'Neo.unloaded.SampleProvider', '->', ''].forEach(text => {
+                expect(ClassSystemUtil.beforeSetInstance(text)).toBe(text)
+            })
+        });
+
+        test('leaves the defaultValues of the caller as they are', () => {
+            [null, TestInstanceClass, {label: 'own'}, {ntype: 'test-unit-util-classsystem-instance'}].forEach(config => {
+                const defaultValues = {count: 5, label: 'given', size: 3};
+
+                ClassSystemUtil.beforeSetInstance(config, TestInstanceClass, defaultValues).destroy();
+                expect(defaultValues).toEqual({count: 5, label: 'given', size: 3})
+            })
+        });
+
         test('logs an actionable workspace-relative import hint and returns null when a Neo.* string DefaultClass is not loaded', () => {
             const originalError = console.error,
                   errors        = [],
