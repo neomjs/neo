@@ -1,12 +1,14 @@
 import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import SceneCanvas   from './SceneCanvas.mjs';
+import StateProvider from '../../../src/state/Provider.mjs';
 import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar       from '../../../src/toolbar/Base.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 
 /**
- * @summary A `Neo.canvas.GraphScene` on the canvas worker. Drag to orbit, scroll to zoom. The toolbar sends
+ * @summary A `Neo.canvas.GraphScene` on the canvas worker. Drag to orbit, scroll to zoom, click a node to bring it
+ * and its neighbours forward; Escape or a click on empty ground ends the focus. The toolbar sends
  * a bigger or smaller scene, flies the camera to a labelled node, loses and restores the WebGL context, and
  * reads the renderer's stats: the frame count stays still while nothing changes, and the scene comes back after
  * a restore. "100k clustered" sends a clustered graph of 100k nodes and a million edges, drawn through the level
@@ -22,6 +24,14 @@ class MainContainer extends Viewport {
          * @protected
          */
         className: 'Neo.examples.component.graphScene.MainContainer',
+        /**
+         * Escape ends the focus from anywhere on the page.
+         * @member {Object} keys
+         * @reactive
+         */
+        keys: {
+            Escape: 'onKeyEscape'
+        },
         /**
          * @member {Object} layout={ntype: 'vbox', align: 'stretch'}
          */
@@ -87,10 +97,34 @@ class MainContainer extends Viewport {
             style    : {fontFamily: 'monospace', padding: '4px 8px'},
             text     : 'drag orbits · wheel zooms'
         }, {
+            module   : Component,
+            bind     : {text: ({focused, inFocus}) => focused === null ? 'click a node to bring it and its neighbours forward' : `#${focused} and its neighbours ${inFocus.filter(node => node !== focused).map(node => `#${node}`).join(', ') || '(none)'} · Escape ends the focus`},
+            flex     : 'none',
+            reference: 'focus'
+        }, {
             module   : SceneCanvas,
+            bind     : {focused: 'focused'},
             flex     : 1,
             reference: 'canvas'
-        }]
+        }],
+        /**
+         * The node in focus, which the canvas and the focus line bind, and the nodes the renderer answered in focus.
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: StateProvider,
+            data  : {
+                focused: null,
+                inFocus: []
+            }
+        }
+    }
+
+    /**
+     * @summary Escape ends the focus.
+     */
+    onKeyEscape() {
+        this.setState('focused', null)
     }
 
     /**

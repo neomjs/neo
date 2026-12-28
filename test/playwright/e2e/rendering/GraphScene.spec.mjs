@@ -196,6 +196,56 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
 
         expect(resized.canvas[1], 'and a shorter one').toBeLessThan(drawn.canvas[1]);
         expect(resized.counts, 'a resize keeps the scene').toEqual(SCENE)
+    });
+
+    test('a click focuses the node under it and its neighbours; a drag keeps the focus; Escape or a click on empty ground ends it', async ({page}) => {
+        await sizedSceneDrawn(page);
+
+        const
+            box    = await page.locator('canvas').boundingBox(),
+            line   = page.getByText(/click a node|Escape ends the focus/),
+            centre = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2),
+            // the spiral's neighbours and the chords 21 steps away, in the order of the scene's edges
+            ofNode = '#120 and its neighbours #99, #119, #141, #121 · Escape ends the focus';
+
+        await page.getByRole('button', {name: 'Fly to #120'}).click();
+        await statsWhen(page, stats => !stats.flying && stats.camera.touched, 'the flight lands #120 at the centre');
+
+        await centre();
+        await expect(line).toHaveText(ofNode);
+
+        const focused = await statsWhen(page, stats => stats.focus?.easing === false && !stats.owed, 'the focus eases in and stops');
+
+        expect(focused.focus.nodes).toBe(5);
+
+        // wall-clock-under-test: the eased focus owes no frame once it lands
+        await page.waitForTimeout(500);
+        expect((await readStats(page)).frames, 'a landed focus draws nothing').toBe(focused.frames);
+
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 30, {steps: 8});
+        await page.mouse.up();
+        await statsWhen(page, stats => stats.frames > focused.frames, 'the drag draws');
+        await expect(line, 'a drag is no click').toHaveText(ofNode);
+
+        await page.keyboard.press('Escape');
+        await expect(line).toHaveText('click a node to bring it and its neighbours forward');
+        await statsWhen(page, stats => stats.focus === null, 'Escape ends the focus');
+
+        await page.getByRole('button', {name: 'Fly to #120'}).click();
+        await statsWhen(page, stats => !stats.flying, 'the flight lands again');
+        await centre();
+        await expect(line).toHaveText(ofNode);
+
+        // the wheel backs off to the widest view, where the sphere leaves the canvas's left edge empty
+        for (let turn = 0; turn < 4; turn++) {
+            await page.mouse.wheel(0, 600)
+        }
+
+        await page.mouse.click(box.x + 8, box.y + box.height / 2);
+        await expect(line).toHaveText('click a node to bring it and its neighbours forward');
+        await statsWhen(page, stats => stats.focus === null, 'a click on empty ground ends the focus')
     })
 });
 

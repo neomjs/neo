@@ -5,7 +5,9 @@ import {createClusteredScene, createDemoScene} from './demoScene.mjs';
  * @summary The App Worker half of the example: a `Neo.app.SharedCanvas` whose renderer is the example's
  * `Neo.canvas.GraphScene` singleton. It sends the demo scene once the canvas is ready and again whenever
  * `nodeCount` changes, carries `data-drawn` while the canvas shows the latest scene, forwards the pointer so a
- * drag orbits and the wheel zooms, and passes the renderer's stats and context controls through to the page.
+ * drag orbits and the wheel zooms, and passes the renderer's stats and context controls through to the page. A click
+ * that is no drag focuses the node under it, or ends the focus on empty ground: the node in focus is the state
+ * provider's `focused`, which `focused` binds, and the renderer's answer lands in its `inFocus`.
  *
  * @class Neo.examples.component.graphScene.SceneCanvas
  * @extends Neo.app.SharedCanvas
@@ -17,6 +19,12 @@ class SceneCanvas extends SharedCanvas {
          * @protected
          */
         className: 'Neo.examples.component.graphScene.SceneCanvas',
+        /**
+         * The node in focus with its neighbours, or `null` for none.
+         * @member {Number|null} focused_=null
+         * @reactive
+         */
+        focused_: null,
         /**
          * The number of nodes of the demo scene.
          * @member {Number} nodeCount_=240
@@ -30,9 +38,27 @@ class SceneCanvas extends SharedCanvas {
         /**
          * @member {String} rendererImportPath='examples/component/graphScene/canvas/Renderer.mjs'
          */
-        rendererImportPath: 'examples/component/graphScene/canvas/Renderer.mjs'
+        rendererImportPath: 'examples/component/graphScene/canvas/Renderer.mjs',
+        /**
+         * Focusable, so a click moves the keyboard focus to the canvas and Escape reaches the page from there.
+         * @member {Object} _vdom
+         */
+        _vdom:
+        {tag: 'canvas', tabIndex: 0}
     }
 
+    /**
+     * Where the primary button went down, in client pixels: a click farther from it was a drag.
+     * @member {Object|null} downAt=null
+     * @protected
+     */
+    downAt = null
+    /**
+     * Focus calls sent so far; see {@link #sendFocus}.
+     * @member {Number} focusesSent=0
+     * @protected
+     */
+    focusesSent = 0
     /**
      * Scenes sent so far; see {@link #drawScene}.
      * @member {Number} scenesSent=0
@@ -51,6 +77,7 @@ class SceneCanvas extends SharedCanvas {
         // mousemove and wheel are not on the main thread's global target list: local listeners, the wheel
         // non-passive so the page does not scroll while the scene zooms
         me.addDomListeners([{
+            click     : me.onClick,
             mousedown : me.onMouseDown,
             mouseleave: me.onMouseLeave,
             mousemove : {fn: me.onMouseMove, local: true},
@@ -58,6 +85,16 @@ class SceneCanvas extends SharedCanvas {
             wheel     : {fn: me.onWheel, local: true, passive: false},
             scope     : me
         }])
+    }
+
+    /**
+     * Triggered after the focused config got changed.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetFocused(value, oldValue) {
+        this.isCanvasReady && this.sendFocus()
     }
 
     /**
@@ -95,6 +132,9 @@ class SceneCanvas extends SharedCanvas {
 
         await renderer.setScene({...scene, windowId});
 
+        // the renderer searched the focus again in the new scene: the list follows
+        me.focused !== null && me.sendFocus();
+
         let drawn = await renderer.whenDrawn({windowId});
 
         if (!me.isDestroyed && sent === me.scenesSent) {
@@ -128,6 +168,31 @@ class SceneCanvas extends SharedCanvas {
     }
 
     /**
+     * @summary A click that is no drag focuses the node under it, and one on empty ground ends the focus.
+     * @param {Object} data
+     */
+    async onClick(data) {
+        let me = this, {downAt} = me, position = me.getPointerPosition(data);
+
+        if (!me.isCanvasReady || !position || downAt && Math.hypot(data.clientX - downAt.x, data.clientY - downAt.y) > 4) {
+            return
+        }
+
+        let index = await me.renderer.pick({...position, windowId: me.windowId});
+
+        me.isDestroyed || me.setState('focused', index < 0 ? null : index)
+    }
+
+    /**
+     * @summary Keeps where the button went down, so a click can tell a drag, and forwards the press.
+     * @param {Object} data
+     */
+    onMouseDown(data) {
+        this.downAt = {x: data.clientX, y: data.clientY};
+        super.onMouseDown(data)
+    }
+
+    /**
      * @summary Brings the renderer's context back.
      * @returns {Promise<void>}
      */
@@ -142,6 +207,21 @@ class SceneCanvas extends SharedCanvas {
      */
     sendClusteredScene() {
         return this.drawScene(createClusteredScene())
+    }
+
+    /**
+     * @summary Sends `focused` to the renderer, which dims the rest, and puts its answer, the node and its neighbours,
+     * into the state provider's `inFocus`. A newer focus outruns an older answer, so only the latest one lands.
+     * @returns {Promise<void>}
+     */
+    async sendFocus() {
+        let me = this, sent = ++me.focusesSent, {focused, windowId} = me;
+
+        let answer = await me.renderer.setFocus(focused === null ? {windowId} : {depth: 1, nodes: [focused], windowId});
+
+        if (!me.isDestroyed && sent === me.focusesSent) {
+            me.setState('inFocus', Array.from(answer))
+        }
     }
 
     /**
