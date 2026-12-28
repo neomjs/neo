@@ -1212,13 +1212,19 @@ class TreeStore extends Store {
         if (toAddArray) {
             let items         = Array.isArray(toAddArray) ? toAddArray : [toAddArray],
                 attachedRoots = [],
-                newRoots      = [];
+                newRoots      = [],
+                batch;
 
             if (items.length > 0) {
                 // 2a. Ingest nodes into the Structural Layer maps
                 for (i = 0, len = items.length; i < len; i++) {
-                    let data             = items[i];
-                    key                  = me.getKey(data);
+                    let data = items[i];
+                    key      = me.getKey(data);
+
+                    if (key == null) {
+                        data[me.keyProperty] = key = me.getNextKey(batch ??= {items})
+                    }
+
                     let existing         = me.#allRecordsMap.get(key),
                         oldParent        = existing ? me.normalizeParentKey(existing.parentId) : null,
                         oldCollapsed     = existing ? existing.collapsed : null,
@@ -1464,25 +1470,11 @@ class TreeStore extends Store {
                 {map}        = me,
                 registerItem = item => {
                     me.assignInternalId(item);
-                    let itemKey = me.getKey(item);
-
-                    if (itemKey == null) {
-                        item[me.keyProperty] = itemKey = me.keyPropertyIndex;
-                        me.keyPropertyIndex--
-                    }
-
                     if (Object.hasOwn(item, initialIndexSymbol)) {
                         item[initialIndexSymbol] = me.initialIndexCounter++
                     }
 
-                    map.set(itemKey, item);
-
-                    if (me.trackInternalId) {
-                        let internalKey = me.getInternalKey(item);
-                        if (internalKey) {
-                            me.internalIdMap.set(internalKey, item)
-                        }
-                    }
+                    me.registerItem({item, map})
                 };
 
             // 4a. Apply in-place replacements first so preceding siblings resolve accurately in _items

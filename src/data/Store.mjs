@@ -424,14 +424,17 @@ class Store extends Collection {
         me.inferRowFields(items);
 
         if (threshold > 0 && items.length > threshold) {
-            let   total = me.count + items.length,
-                  chunk = items.splice(0, threshold);
+            let batch = {items};
 
-            me.chunkingTotal = total;
+            for (let row of items) {
+                if (me.getKey(row) == null) row[me.keyProperty] = me.getNextKey(batch)
+            }
+
+            me.chunkingTotal = me.count + items.length;
 
             // 1. Add the first chunk. This fires 'mutate' -> 'load' (via onCollectionMutate)
             //    and triggers the initial grid render. The 'load' event will contain the final total count.
-            super.add(chunk); // Pass raw chunk directly
+            super.add(items.splice(0, threshold));
 
             // 2. Suspend events to prevent the next 'add' from firing 'load'.
             me.suspendEvents = true;
@@ -919,7 +922,7 @@ class Store extends Collection {
 
     /**
      * @summary Converts raw data object(s) into `Neo.data.Record` instance(s) of each row's model (`modelOf()`),
-     * stamping missing keys with `this.keyPropertyIndex--`.
+     * stamping missing keys with {@link #getNextKey}.
      * @param {Object|Object[]} config
      * @returns {Neo.data.Record|Neo.data.Record[]} Array in case an array was passed
      */
@@ -927,10 +930,8 @@ class Store extends Collection {
         let isArray = true;
 
         if (config) {
-            if (!Array.isArray(config)) {
-                isArray = false;
-                config  = [config]
-            }
+            isArray = Array.isArray(config);
+            if (!isArray) config = [config];
 
             let me          = this,
                 keyProperty = me.getKeyProperty(),
@@ -940,17 +941,20 @@ class Store extends Collection {
                 infer       = me.modelOf !== Store.prototype.modelOf || (me.model && (me.model.fields === null || me.model.fieldsInferred)),
                 i           = 0,
                 len         = config.length,
-                item;
+                simpleKey   = !hasMapping && !keyProperty.includes('.') && me.getKey === Store.prototype.getKey && me.modelOf === Store.prototype.modelOf,
+                batch, item, keys;
 
             for (; i < len; i++) {
                 item = config[i];
 
                 if (!RecordFactory.isRecord(item)) {
-                    if (item && !hasAutoKey && me.getKey(item) == null && (!hasMapping || Neo.nsWithArrays(keyField.mapping, false, item) == null)) {
-                        item = {
-                            ...item,
-                            [keyProperty]: me.keyPropertyIndex--
+                    if (item && !hasAutoKey && (keys ? keys[i] : me.getKey(item)) == null && (!hasMapping || Neo.nsWithArrays(keyField.mapping, false, item) == null)) {
+                        if (!keys) {
+                            keys  = config.map(row => simpleKey && row?.[keyProperty] == null && !RecordFactory.isRecord(row) ? null : me.getKey(row));
+                            batch = me.map.size || me.allItems || me.holdsRecords() || keys.some(key => key != null)
+                                ? {keys: new Set(keys)} : null
                         }
+                        item = {...item, [keyProperty]: me.getNextKey(batch)}
                     }
 
                     infer && me.inferFields(item);
@@ -1427,11 +1431,7 @@ class Store extends Collection {
 
         let items = super.insert(index, init ? me.prepareAddedItems(list) : item);
 
-        if (init) {
-            return items.map(i => me.get(me.getKey(i)))
-        }
-
-        return items
+        return init ? items.map(i => me.get(me.getKey(i))) : items
     }
 
     /**
