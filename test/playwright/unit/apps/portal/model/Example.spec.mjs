@@ -113,7 +113,15 @@ test.describe('Portal.model.Example matchesQuery', () => {
             lookFor     : 'Drag panels to a second display',
             environments: ['Desktop']
         }, ['mobile'])).toBe(false)
-    })
+    });
+
+    for (const query of ['WebMCP', 'web mcp', 'webmcp', 'WEBMCP', 'ask browser', 'sales pipeline', 'Harbor Museum']) {
+        test(`finds the sales pipeline by "${query}"`, () => {
+            const terms = Example.tokenizeSearchText(query);
+
+            expect(examples.filter(rec => Example.matchesQuery(rec, terms)).map(rec => rec.id)).toContain('board-sales-pipeline')
+        })
+    }
 });
 
 test.describe('Portal.model.Example matchesEnvironment', () => {
