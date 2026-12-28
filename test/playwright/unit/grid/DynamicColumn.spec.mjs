@@ -258,7 +258,9 @@ test.describe('Grid Dynamic Column Updates', () => {
         expect(clearCalls).toBe(0);
         expect(clearSilentCalled).toBe(1);
         expect(columnsCountAtLoad).toBe(bigGrid.columns.count);
-        expect(columnsCountAtLoad).toBeGreaterThan(11);
+        expect(columnsCountAtLoad).toBe(15);
+        expect(bigStore.model.amountColumns).toBe(15);
+        expect(bigStore.model.fields.length).toBe(15);
         expect(bigStore.count).toBe(5);
 
         bigStore.amountRows = 8;

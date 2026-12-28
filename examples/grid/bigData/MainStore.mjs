@@ -89,18 +89,22 @@ class MainStore extends Store {
     }
 
     /**
-     * Triggered after the amountColumns config got changed
+     * @summary Keeps the model's field width aligned on both construction and resize,
+     * and regenerates raw rows when resized.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetAmountColumns(value, oldValue) {
-        if (oldValue !== undefined) {
-            let me    = this,
-                data  = me.generateData(me.amountRows, value),
-                start = performance.now();
+        let me = this;
 
-            me.model.amountColumns = value;
+        if (me.model) {
+            me.model.amountColumns = value
+        }
+
+        if (oldValue !== undefined) {
+            let data  = me.generateData(me.amountRows, value),
+                start = performance.now();
 
             console.log('Start generating data and adding to collection');
 
@@ -145,6 +149,20 @@ class MainStore extends Store {
     }
 
     /**
+     * @summary Ensures the model receives the configured `amountColumns` when it initializes
+     * after `amountColumns` during fresh store construction.
+     * @param {Neo.data.Model} value
+     * @param {Neo.data.Model} oldValue
+     * @protected
+     */
+    afterSetModel(value, oldValue) {
+        super.afterSetModel(value, oldValue);
+
+        if (value) {
+            value.amountColumns = this.amountColumns
+        }
+    }
+    /**
      * @summary Draws the rows from a seeded generator, so a size opens on the same rows on every load: the first frame
      * a visitor sees is the one the catalog cover shows.
      * @param {Number} amountRows
@@ -164,7 +182,7 @@ class MainStore extends Store {
             column, record;
 
         for (; row < amountRows; row++) {
-            column = 7;
+            column = Model.firstMonthColumn;
             record = {
                 id       : row + 1,
                 counter  : Math.round(random() * 100),
@@ -173,7 +191,7 @@ class MainStore extends Store {
                 progress : Math.round(random() * 100)
             };
 
-            for (; column <= amountColumns; column++) {
+            for (; column < amountColumns; column++) {
                 record['number' + column] = Math.round(random() * 10000)
             }
 
