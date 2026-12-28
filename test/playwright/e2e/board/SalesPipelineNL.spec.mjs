@@ -102,10 +102,10 @@ test.describe('Sales pipeline example', () => {
 
     test('a real amount and owner edit reaches the card lines and the stage total', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 360, height: 740});
-        const view = await open(page, neuralLink), card = view.card('cedar-library'),
-              app  = await neuralLink.connectToApp('BoardSalesPipeline'),
+        const view            = await open(page, neuralLink), card = view.card('cedar-library'),
+              app             = await neuralLink.connectToApp('BoardSalesPipeline'),
               [{id: storeId}] = asArray(await app.findInstances({className: 'Neo.examples.board.salesPipeline.DealStore'}, ['id'])),
-              lines = card.locator('.neo-board-card-text');
+              lines           = card.locator('.neo-board-card-text');
 
         await app.callMethod(storeId, 'updateRows', [[{key: 'cedar-library', values: {amount: 12500, owner: 'Jordan'}}]]);
         await expect(lines).toHaveText(['$12,500', 'Owner: Jordan']);

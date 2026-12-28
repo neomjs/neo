@@ -38,8 +38,8 @@ async function allowReads(page) {
 
 /** @summary Reads every deal through the registry, advancing by the number of records each reply holds. */
 const readDeals = (page, limit) => page.evaluate(async limit => {
-    const api      = document.modelContext, tools = await api.getTools(), deals = [], replies = [],
-          run      = async (name, input) => {
+    const api = document.modelContext, tools = await api.getTools(), deals = [], replies = [],
+          run = async (name, input) => {
               const reply = await api.executeTool(tools.find(tool => tool.name === name), input);
               replies.push(reply.length);
               return JSON.parse(reply)
