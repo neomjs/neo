@@ -258,6 +258,12 @@ class List extends Component {
      */
     pendingCreateItemsOnMount = false
     /**
+     * True while {@link #selectedIndex} still waits for its selection model or its Store row.
+     * @member {Boolean} pendingSelectedIndex=false
+     * @protected
+     */
+    pendingSelectedIndex = false
+    /**
      * @member {String|null} itemRole=null
      */
     itemRole = null
@@ -366,7 +372,8 @@ class List extends Component {
     }
 
     /**
-     * Triggered after the headerlessSelectedIndex config got changed
+     * @summary Selects an index for which no row exists yet by leaving it to {@link #createItems}.
+     * A `selectedIndex` that was configured next to it names the row directly, so it stays in place.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
@@ -375,7 +382,12 @@ class List extends Component {
         let me = this;
 
         if (Neo.isNumber(value)) {
-            me.selectedIndex = me.store.getCount() ? me.getSelectedIndex(value) : null
+            if (me.store.getCount()) {
+                me.selectedIndex = me.getSelectedIndex(value)
+            } else if (me.isConstructed || !Neo.isNumber(me.selectedIndex)) {
+                me.selectedIndex            = null;
+                me._headerlessSelectedIndex = value // silent update, clearing selectedIndex resets it
+            }
         } else if (Neo.isNumber(oldValue)) {
             me.selectedIndex = null
         }
@@ -420,7 +432,7 @@ class List extends Component {
     }
 
     /**
-     * Triggered after the selectedIndex config got changed
+     * @summary Selects the item at the new index, or keeps the request until its model and row exist.
      * @param {Number|null} value
      * @param {Number|null} oldValue
      * @protected
@@ -430,9 +442,17 @@ class List extends Component {
             {selectionModel} = me;
 
         if (Neo.isNumber(value)) {
-            selectionModel?.selectAt(value);
-            me.headerlessSelectedIndex = me.getHeaderlessIndex(value)
+            me.pendingSelectedIndex = true;
+
+            if (me.store?.getAt(value)) {
+                me.headerlessSelectedIndex = me.getHeaderlessIndex(value)
+            } else {
+                me._headerlessSelectedIndex = null // silent update, there is no row to map yet
+            }
+
+            me.applySelectedIndex()
         } else if (Neo.isNumber(oldValue)) {
+            me.pendingSelectedIndex = false;
             selectionModel?.deselectAll();
             me.headerlessSelectedIndex = null
         }
@@ -533,6 +553,26 @@ class List extends Component {
 
             if (navigator) {
                 navigator.windowId = value
+            }
+        }
+    }
+
+    /**
+     * @summary Hands a waiting {@link #selectedIndex} to the selection model, once.
+     * Does nothing until the model is registered and the Store has the row.
+     * @protected
+     */
+    applySelectedIndex() {
+        let me                                     = this,
+            {selectedIndex, selectionModel, store} = me;
+
+        if (me.pendingSelectedIndex && selectionModel?.view && store?.getAt(selectedIndex)) {
+            // A header row moves selectedIndex to the item below it, which applies that index instead.
+            me.headerlessSelectedIndex = me.getHeaderlessIndex(selectedIndex);
+
+            if (me.pendingSelectedIndex) {
+                me.pendingSelectedIndex = false;
+                selectionModel.selectAt(selectedIndex)
             }
         }
     }
@@ -726,6 +766,8 @@ class List extends Component {
                 listItem = me.createItem(item, index);
                 listItem && vdom.cn.push(listItem)
             });
+
+            me.applySelectedIndex();
 
             if (!silent) {
                 if (me.isConstructed && (!me.vnodeInitialized || !me.mounted)) {
@@ -989,7 +1031,10 @@ class List extends Component {
     onConstructed() {
         super.onConstructed();
 
-        this.selectionModel?.register(this)
+        let me = this;
+
+        me.selectionModel?.register(me);
+        me.applySelectedIndex()
     }
 
     /**
@@ -1038,6 +1083,8 @@ class List extends Component {
      */
     onSelectionChange({deselected, records, selection}) {
         let me = this;
+
+        me.pendingSelectedIndex = false; // a newer selection wins over a waiting selectedIndex
 
         if (!me.useCheckBoxes || !me.checkedField || !me.store || me.disableSelection) {
             return
