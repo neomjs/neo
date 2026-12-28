@@ -18,10 +18,12 @@ class InstanceService extends Service {
      */
     static methodPrefixes = [
         'call_method',
+        'create_component',
         'create_instance',
         'destroy_instance',
         'find_instances',
         'get_instance_properties',
+        'remove_component',
         'set_instance_properties',
         'undo',
         'redo',
@@ -437,15 +439,20 @@ class InstanceService extends Service {
         try {
             // remove_component reverse-capture must snapshot the component's re-creatable state BEFORE destroy runs (the
             // instance is gone afterwards); create_component's capture is post-call (the new child's id is the `add`
-            // return). A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay
-            // capture nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
+            // return), so its arguments are copied BEFORE `add` consumes `ntype`/`className` from the live config.
+            // A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay capture
+            // nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
             Action.assertCanInstall({config: args, host: instance, writer: 'agent'});
-            let removeOp = me.buildRemoveReverse({context, id, method, args, undoKind, instance});
+            let
+                removeOp   = me.buildRemoveReverse({context, id, method, args, undoKind, instance}),
+                createArgs = undoKind === 'create_component' ? me.safeSerialize(args) : args;
 
             mutationStarted = true;
             let result = await scope[methodName].call(scope, ...args);
 
-            me.recordUndo(context, removeOp || me.buildCreateReverse({context, id, method, args, undoKind, result}));
+            me.recordUndo(context, removeOp || me.buildCreateReverse({
+                context, id, method, args: createArgs, undoKind, result
+            }));
             let serializedResult = me.safeSerialize(result);
 
             me.finishWritable(acquisition);
@@ -497,6 +504,44 @@ class InstanceService extends Service {
             {ok, reason} = transactionService.commit({id: stackId, txId: open.txId});
 
         return ok ? {committed: true, txId: open.txId, ops: opCount} : {committed: false, reason}
+    }
+
+    /**
+     * @summary Creates a component through the `create_component` tool's `parent.add(config)` call.
+     *
+     * The recorded forward step dispatches here on redo and replay. It repeats the server's call shape and
+     * server-stamped `undoKind`; a config that does not name a class is refused before the parent changes, so an
+     * older archive whose type `add()` consumed fails with a reason.
+     * @param {Object} params
+     * @param {String} params.parentId The target container id.
+     * @param {Object} params.config The component configuration object.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
+     */
+    createComponent({parentId, config}={}, context) {
+        if (!parentId) {
+            throw new Error('create_component: `parentId` (the target container id) is required.')
+        }
+
+        if (!config || typeof config !== 'object' || Array.isArray(config)) {
+            throw new Error('create_component: `config` must be a component configuration object.')
+        }
+
+        if (config.module && typeof config.module !== 'function') {
+            throw new Error('create_component: `module` must be a class reference, which cannot cross the Neural Link wire — declare `ntype` (e.g. "button") or `className` (e.g. "Neo.button.Base") instead.')
+        }
+
+        if (!config.module && !config.ntype && !config.className) {
+            throw new Error('create_component: `config` must declare a `module`, `ntype`, or `className` to instantiate.')
+        }
+
+        // `add` consumes `ntype`/`className` off the config it is given; pass a copy so a replay leaves its archive intact.
+        return this.callMethod({
+            id      : parentId,
+            method  : 'add',
+            args    : [this.safeSerialize(config)],
+            undoKind: 'create_component'
+        }, context)
     }
 
     /**
@@ -1051,6 +1096,29 @@ class InstanceService extends Service {
         Object.entries(value).forEach(([key, item]) => {
             this.rejectNonDataReplayValue(item, `${path}.${key}`, seen)
         })
+    }
+
+    /**
+     * @summary Removes a component through the `remove_component` tool's `destroy(true)` call.
+     *
+     * The recorded forward step dispatches here on redo and replay, repeating the server's call shape and
+     * server-stamped `undoKind`.
+     * @param {Object} params
+     * @param {String} params.componentId The component id to destroy.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
+     */
+    removeComponent({componentId}={}, context) {
+        if (!componentId) {
+            throw new Error('remove_component: `componentId` (the component to destroy) is required.')
+        }
+
+        return this.callMethod({
+            id      : componentId,
+            method  : 'destroy',
+            args    : [true],
+            undoKind: 'remove_component'
+        }, context)
     }
 
     /**
