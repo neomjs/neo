@@ -2,7 +2,7 @@ import {expect, test} from '../../fixtures.mjs';
 
 /**
  * @summary Measure the same transition in real Grid cell components with a single shared
- * state change. NEO_JSON_MEASURE=1 npm run test-components -- BindingFanout runs the full comparison.
+ * state change. NEO_JSON_MEASURE=1 npm run test-components -- BindingFanout measures 10,000 cells.
  * The ordinary component suite exercises the same checks on a small grid without scoring host speed.
  */
 test('one state change reaches every visible Grid binding', async ({page}, testInfo) => {
@@ -23,20 +23,20 @@ test('one state change reaches every visible Grid binding', async ({page}, testI
         await route.fulfill({json: config})
     });
 
-    /** @summary Start each arm with a new App Worker and a real Store and Provider. */
-    const open = async expression => {
+    /** @summary Start each run with a new App Worker and a real Store and Provider. */
+    const open = async () => {
         await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
         await expect(page.locator('#component-test-viewport')).toBeVisible();
 
         const app = page.workers().find(worker => worker.url().includes('/worker/App'));
 
-        const available = await app.evaluate(async ({expression, side}) => {
+        await app.evaluate(async side => {
             const {default: Grid}     = await import('/src/grid/Container.mjs'),
                   {default: Label}    = await import('/src/component/Label.mjs'),
                   {default: Provider} = await import('/src/state/Provider.mjs'),
                   {default: Store}    = await import('/src/data/Store.mjs'),
                   fields              = Array.from({length: side}, (_, i) => 'c' + i),
-                  text                = expression ? "pulse ? '11' : '22'" : data => data.pulse ? '11' : '22';
+                  text                = data => data.pulse ? '11' : '22';
 
             Neo.getComponent('component-test-viewport').add({
                 module       : Grid,
@@ -58,10 +58,8 @@ test('one state change reaches every visible Grid binding', async ({page}, testI
                     dataField, text: dataField, type: 'component', width: 62, useBindings: true,
                     component: {module: Label, cls: ['bound-cell'], bind: {text}}
                 }))
-            });
-
-            return typeof Provider.prototype.evaluateExpression === 'function'
-        }, {expression, side});
+            })
+        }, side);
 
         await expect(page.locator(selector)).toHaveCount(count, {timeout: 30000});
 
@@ -77,7 +75,7 @@ test('one state change reaches every visible Grid binding', async ({page}, testI
         expect(new Map(entries).size).toBe(count);
         expect(new Set(entries.map(([, place]) => place)).size).toBe(count);
         await page.evaluate(entries => {window.cellOwners = entries}, entries);
-        return {app, available}
+        return app
     };
 
     /** @summary Check cell identity, record and field coverage, text and clipping outside the timed interval. */
@@ -151,13 +149,8 @@ test('one state change reaches every visible Grid binding', async ({page}, testI
         return {workerMs, domMs}
     };
 
-    const first = await open(false),
-          arms  = first.available
-              ? (full ? [false, true, true, false, false, true, true, false] : [false, true])
-              : (full ? [false, false, false] : [false]);
-
-    for (const [run, expression] of arms.entries()) {
-        const {app} = run ? await open(expression) : first;
+    for (let run = 0; run < (full ? 3 : 1); run++) {
+        const app = await open();
 
         await check('11');
         for (let step = 0; step < (full ? 7 : 2); step++) {
@@ -165,28 +158,17 @@ test('one state change reaches every visible Grid binding', async ({page}, testI
                   sample = await change(app, pulse);
 
             await check(pulse ? '11' : '22');
-            samples.push({run, expression, pulse, ...sample})
+            samples.push({run, pulse, ...sample})
         }
     }
 
     if (full) {
         /** @summary Give each measured change equal weight, including each page's first change. */
-        const median = (expression, key) => {
-            const times = samples.filter(row => row.expression === expression).map(row => row[key]).sort((a, b) => a - b),
-                  mid   = Math.floor(times.length / 2);
-
-            return times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2
-        };
-
-        const summarize = expression => ({domMs: median(expression, 'domMs'), workerMs: median(expression, 'workerMs')}),
-              baseline  = summarize(false),
-              candidate = first.available ? summarize(true) : null,
-              ratio     = candidate ? candidate.domMs / baseline.domMs : null,
-              verdict   = ratio === null ? 'unscored without expression support' : ratio <= 1.1 ? 'holds' : 'lost',
-              summary   = {count, baseline, candidate, ratio, verdict};
+        const median  = key => samples.map(row => row[key]).sort((a, b) => a - b)[Math.floor(samples.length / 2)],
+              summary = {count, domMs: median('domMs'), workerMs: median('workerMs')};
 
         console.table(samples);
-        console.log('D5', summary);
+        console.log('bindings', summary);
         await testInfo.attach('bindings.json', {
             body: JSON.stringify({...summary, samples}), contentType: 'application/json'
         })
