@@ -189,4 +189,31 @@ test.describe('Neo.button.Segmented', () => {
         }
         expect(events).toEqual([])
     })
+
+    test('says its choices and its value as data, and no items, also after both have changed', () => {
+        const toolbar = create({
+                  choices     : [{value: 'day', text: 'Day'}, {value: 'week', text: 'Week'}],
+                  itemDefaults: {useRippleEffect: false},
+                  value       : 'week'
+              }),
+              check   = (choices, value) => {
+                  const missing = [],
+                        data    = toolbar.toConfig({missing}),
+                        copy    = create(JSON.parse(JSON.stringify(data)));
+
+                  expect(data).toMatchObject({choices, value});
+                  expect(data).not.toHaveProperty('items');
+                  expect(missing).toEqual([]);
+                  expect(copy.items.map(button => button.text)).toEqual(choices.map(choice => choice.text));
+                  expect(copy.value).toBe(value)
+              };
+
+        check([{value: 'day', text: 'Day'}, {value: 'week', text: 'Week'}], 'week');
+
+        toolbar.items[0].onClick({});
+        check([{value: 'day', text: 'Day'}, {value: 'week', text: 'Week'}], 'day');
+
+        toolbar.choices = [{value: 'month', text: 'Month'}, {value: 'day', text: 'Day'}, {value: 'year', text: 'Year'}];
+        check([{value: 'month', text: 'Month'}, {value: 'day', text: 'Day'}, {value: 'year', text: 'Year'}], 'day')
+    })
 });
