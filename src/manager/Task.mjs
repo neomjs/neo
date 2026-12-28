@@ -93,9 +93,9 @@ class Task extends Manager {
     }
 
     /**
-     * Runs one call of a task. A throw inside `run` goes to `onError`, the task keeps no timer.
+     * Runs one call of a task. A throw inside `run` stops the task first, then goes to `onError`.
      * @param {Object} task
-     * @returns {Boolean} `false` when `run` threw, so callers can stop the task
+     * @returns {Boolean} `false` when `run` threw
      * @protected
      */
     executeTask(task) {
@@ -104,6 +104,7 @@ class Task extends Manager {
             return true
         } catch (taskError) {
             Neo.logError('[Neo.util.TaskManager] Error while running task ' + task.id);
+            this.get(task.id) && this.stop(task.id);
             task.onError?.(taskError);
             return false
         }
@@ -138,7 +139,6 @@ class Task extends Manager {
 
         let fn = (task) => {
             if (!me.executeTask(task)) {
-                me.stop(task.id);
                 return
             }
 
@@ -153,9 +153,11 @@ class Task extends Manager {
             task.runner = setInterval(fn, task.interval, task)
         } catch (taskError) {
             Neo.logError('[Neo.util.TaskManager] Error while running task ' + task.id);
-            task.onError?.(taskError);
-            me.stop(task.id)
+            me.stop(task.id);
+            task.onError?.(taskError)
         }
+
+        return task
     }
 
     /**
@@ -186,7 +188,6 @@ class Task extends Manager {
 
         if (task.runOnStart) {
             if (!me.executeTask(task)) {
-                me.stop(task.id);
                 return task
             }
 
