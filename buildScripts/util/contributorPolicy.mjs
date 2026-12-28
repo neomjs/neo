@@ -75,7 +75,6 @@ export const CONTRIBUTOR_POLICY_FILES = Object.freeze({
 export const DEFAULT_POLICY_SINCE = '2027-01-01T00:00:00Z';
 
 const
-    MAX_REGULAR_MS              = 366 * 24 * 60 * 60 * 1000,
     MAX_REASON_LENGTH           = 240,
     UNCURATED_PREFIX            = '<!-- claim-responder:uncurated:@',
     DEFAULT_MAX_TICKETS_PER_DAY = 3,
@@ -258,8 +257,17 @@ export function parseRegularsList(input) {
         if (!Number.isFinite(sinceMs)) errors.push(`${prefix}: since must be a valid ISO-8601 timestamp with timezone`);
         if (!Number.isFinite(untilMs)) errors.push(`${prefix}: until must be a valid ISO-8601 timestamp with timezone`);
         if (Number.isFinite(sinceMs) && Number.isFinite(untilMs)) {
+            const
+                start      = new Date(sinceMs),
+                nextYear   = start.getUTCFullYear() + 1,
+                month      = start.getUTCMonth(),
+                maxDay     = new Date(Date.UTC(nextYear, month + 1, 0)).getUTCDate(),
+                maxUntilMs = Date.UTC(
+                    nextYear, month, Math.min(start.getUTCDate(), maxDay),
+                    start.getUTCHours(), start.getUTCMinutes(), start.getUTCSeconds(), start.getUTCMilliseconds()
+                );
             if (untilMs <= sinceMs) errors.push(`${prefix}: until must be later than since`);
-            else if ((untilMs - sinceMs) > MAX_REGULAR_MS) errors.push(`${prefix}: validity window must not exceed one year`)
+            else if (untilMs > maxUntilMs) errors.push(`${prefix}: validity window must not exceed one year`)
         }
         regulars.push({
             approvedBy : entry.approvedBy,

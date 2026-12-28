@@ -437,18 +437,25 @@ jobs:
 
             const readClaimLimit = async login => (await readStanding(login)).claimLimit;
 
-            const loadCompetingPrEligibility = async ({excludeLogins = [], issueNumber, openPullRequests}) => {
+            const loadCompetingPrEligibility = async ({at, excludeLogins = [], issue, openPullRequests}) => {
               const
-                repoLower       = `${owner}/${repo}`.toLowerCase(),
+                repoFull        = `${owner}/${repo}`,
+                repoLower       = repoFull.toLowerCase(),
+                issueNumber     = issue.number,
+                issueLabel      = curatedLabel(issue),
                 excluded        = new Set(excludeLogins.map(x => String(x || '').toLowerCase())),
                 permissions     = new Map(),
                 claimLimits     = new Map(),
                 heldByAuthorMap = new Map(),
-                authors         = [...new Set(
-                  (openPullRequests || [])
-                    .filter(pr => pr && String(pr.repository || '').toLowerCase() === repoLower && pr.author && !excluded.has(String(pr.author).toLowerCase()))
-                    .map(pr => pr.author)
-                )];
+                standingByLogin = new Map(),
+                assignedByLogin = new Map(),
+                throughputs     = new Map(),
+                prCommentsByNum = new Map(),
+                candidates      = (openPullRequests || []).filter(pr =>
+                  pr && String(pr.repository || '').toLowerCase() === repoLower &&
+                  (!pr.state || pr.state === 'OPEN') && pr.author && !excluded.has(String(pr.author).toLowerCase())
+                ),
+                authors         = [...new Set(candidates.map(pr => pr.author))];
 
               for (const login of authors) {
                 const loginLower = login.toLowerCase();
@@ -458,18 +465,80 @@ jobs:
                 permissions.set(loginLower, data.permission);
                 if (isTeamPermission(data.permission)) continue;
 
-                const [limit, assignedItems] = await Promise.all([
-                  readClaimLimit(login),
+                const [standingInfo, assignedItems] = await Promise.all([
+                  readStanding(login),
                   github.paginate(github.rest.issues.listForRepo, {assignee: login, owner, per_page: 100, repo, state: 'open'})
                 ]);
-                claimLimits.set(loginLower, limit);
+                standingByLogin.set(loginLower, standingInfo);
+                assignedByLogin.set(loginLower, assignedItems);
+                claimLimits.set(loginLower, standingInfo.claimLimit);
                 heldByAuthorMap.set(
                   loginLower,
                   assignedItems.filter(item => !item.pull_request && curatedLabel(item) && item.number !== issueNumber).map(item => item.number)
                 )
               }
 
-              return {claimLimits, heldByAuthorMap, permissions}
+              const enrichedPrs = [];
+              for (const pr of openPullRequests || []) {
+                const isCandidate = pr && String(pr.repository || '').toLowerCase() === repoLower &&
+                  (!pr.state || pr.state === 'OPEN') && pr.author && !excluded.has(String(pr.author).toLowerCase());
+                if (!isCandidate) {
+                  enrichedPrs.push(pr);
+                  continue
+                }
+                const loginLower = String(pr.author).toLowerCase();
+                if (permissions.has(loginLower) && isTeamPermission(permissions.get(loginLower))) {
+                  enrichedPrs.push(pr);
+                  continue
+                }
+
+                const restComments = await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: pr.number, per_page: 100});
+                const byId         = new Map();
+                for (const c of [...(Array.isArray(pr.comments) ? pr.comments : []), ...restComments]) {
+                  if (c && Number.isSafeInteger(c.id)) byId.set(c.id, c);
+                  else if (c) byId.set(Symbol(), c)
+                }
+                const mergedComments  = [...byId.values()];
+                const parsedAdmission = parsePrAdmission(mergedComments, {actorId: pr.authorId ?? null, pr: pr.number, repo: repoFull});
+                prCommentsByNum.set(pr.number, mergedComments);
+                enrichedPrs.push({
+                  ...pr,
+                  admission: parsedAdmission?.outcome ?? null,
+                  comments : mergedComments
+                });
+
+                if (parsedAdmission?.outcome !== 'held') {
+                  const standingInfo  = standingByLogin.get(loginLower) || {claimLimit: 1, mergedPrCount: null};
+                  const assignedItems = assignedByLogin.get(loginLower) || [];
+                  const tp            = await resolveContributorThroughput({
+                    actorId                : pr.authorId ?? null,
+                    alreadyAssignedToTarget: false,
+                    at,
+                    currentRepoAssigned    : assignedItems,
+                    github,
+                    includeClaimActivity   : true,
+                    login                  : pr.author,
+                    logger                 : core,
+                    mergedPrCount          : standingInfo.mergedPrCount,
+                    mode                   : 'pr',
+                    owner,
+                    repo,
+                    targetIssueLabel       : issueLabel,
+                    triggeringPr           : {
+                      admission         : parsedAdmission?.outcome ?? null,
+                      body              : pr.body || '',
+                      createdAt         : pr.createdAt,
+                      id                : pr.databaseId ?? pr.number,
+                      linkedIssueNumbers: [issueNumber],
+                      number            : pr.number,
+                      repository        : repoFull
+                    }
+                  });
+                  throughputs.set(pr.number, tp)
+                }
+              }
+
+              return {claimLimits, heldByAuthorMap, openPullRequests: enrichedPrs, permissions, prCommentsByNum, throughputs}
             };
 
             const applyCompetingPrFallback = async ({
@@ -484,27 +553,30 @@ jobs:
 
               let eligibility;
               try {
-                eligibility = await loadCompetingPrEligibility({excludeLogins: [priorAuthor], issueNumber: issue.number, openPullRequests})
+                eligibility = await loadCompetingPrEligibility({at, excludeLogins: [priorAuthor], issue, openPullRequests})
               } catch (error) {
                 core.warning(`Skipped competing-PR fallback on #${issue.number}: ${error.message}`);
                 return null
               }
 
               const preview = decideCompetingPrCoordination({
-                at, ...eligibility, comments, issue, openPullRequests, priorAuthor, priorPrNumber, priorReason, repoUrl
+                at, claimLimits: eligibility.claimLimits, comments, heldByAuthorMap: eligibility.heldByAuthorMap,
+                issue, openPullRequests: eligibility.openPullRequests, permissions: eligibility.permissions,
+                priorAuthor, priorPrNumber, priorReason, repoUrl, throughputs: eligibility.throughputs
               });
               if (preview.status !== 'coordinate' || !preview.candidate) return null;
 
-              const [winnerPrComments, priorPrComments] = await Promise.all([
-                github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: preview.candidate.number, per_page: 100}),
-                priorPrNumber
-                  ? github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: priorPrNumber, per_page: 100})
-                  : Promise.resolve([])
-              ]);
+              const winnerPrComments = eligibility.prCommentsByNum.get(preview.candidate.number)
+                || await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: preview.candidate.number, per_page: 100});
+              const priorPrComments  = priorPrNumber
+                ? await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: priorPrNumber, per_page: 100})
+                : [];
 
               const coord = decideCompetingPrCoordination({
-                at, ...eligibility, comments, issue, openPullRequests, priorAuthor, priorPrComments, priorPrNumber,
-                priorReason, repoUrl, winnerPrComments
+                at, claimLimits: eligibility.claimLimits, comments, heldByAuthorMap: eligibility.heldByAuthorMap,
+                issue, openPullRequests: eligibility.openPullRequests, permissions: eligibility.permissions,
+                priorAuthor, priorPrComments, priorPrNumber, priorReason, repoUrl,
+                throughputs: eligibility.throughputs, winnerPrComments
               });
               if (coord.status !== 'coordinate' || !coord.assign) return null;
 

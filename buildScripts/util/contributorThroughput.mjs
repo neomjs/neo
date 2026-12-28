@@ -213,7 +213,7 @@ export function evaluateContributorThroughput({
         manualSet.add(issueKey(entryRepo, entry.issueNumber))
     }
 
-    const tickets = new Map(), outstandingMap = new Map(), preCutClaimSet = new Set();
+    const tickets = new Map(), allAcceptedClaims = new Map(), outstandingMap = new Map(), preCutClaimSet = new Set();
 
     const addTicket = ({key, repo, source, timestampMs, untimed}) => {
         const existing = tickets.get(key);
@@ -230,6 +230,12 @@ export function evaluateContributorThroughput({
         // Withdrawn claim frees its 24h slot ONLY if no PR was opened for it.
         if (claim.withdrawn === true && claim.hasOpenedPr !== true) continue;
         if (manualSet.has(key)) continue;
+        if (claimMs <= atMs) {
+            const existingClaim = allAcceptedClaims.get(key);
+            if (!existingClaim || claimMs < existingClaim.claimMs) {
+                allAcceptedClaims.set(key, {claimMs, convertedByPr: existingClaim?.convertedByPr ?? null, key})
+            }
+        }
         if (claimMs > windowStartMs && claimMs <= atMs) addTicket({key, repo: claimRepo, source: 'claim', timestampMs: claimMs, untimed: false})
     }
 
@@ -318,13 +324,27 @@ export function evaluateContributorThroughput({
     const shouldSkipOtherPr = (pr, key) => (mode !== 'pr' || key !== triggerKey) &&
         (pr.admission === 'held' || (pr.isSelfFoundBug && !pr.admittedByMaintainer));
 
-    // Rolling 24h org-wide flow entries (1-to-1 claim conversion)
+    // Rolling 24h org-wide flow entries: pair each PR with any accepted claim BEFORE applying the 24h cutoff
+    // so a PR opened within 24h for a claim accepted >24h ago never moves the claim's daily clock forward.
     for (const pr of [...prByKey.values()].sort((a, b) => a.createdMs - b.createdMs || a.number - b.number)) {
         const prIdentity = prKey(pr.repo, pr.number);
         if (shouldSkipOtherPr(pr, prIdentity)) continue;
+        if (pr.linkedIssueNumbers.length > 0 && pr.linkedIssueNumbers.every(num => manualSet.has(issueKey(pr.repo, num)))) continue;
+
+        const pairedClaimIssueNum = pr.linkedIssueNumbers.find(num => {
+            const claimEntry = allAcceptedClaims.get(issueKey(pr.repo, num));
+            return claimEntry && (!claimEntry.convertedByPr || claimEntry.convertedByPr === prIdentity)
+        });
+        if (pairedClaimIssueNum !== undefined) {
+            const key = issueKey(pr.repo, pairedClaimIssueNum);
+            allAcceptedClaims.get(key).convertedByPr = prIdentity;
+            if (tickets.has(key)) tickets.get(key).convertedByPr = prIdentity;
+            if (mode === 'pr' && prIdentity === triggerKey) triggeringTicketKey = key;
+            continue
+        }
+
         const effectiveMs = (pr.isSelfFoundBug && pr.admittedByMaintainer && Number.isFinite(pr.admittedMs)) ? pr.admittedMs : pr.createdMs;
         if (effectiveMs <= windowStartMs || effectiveMs > atMs) continue;
-        if (pr.linkedIssueNumbers.length > 0 && pr.linkedIssueNumbers.every(num => manualSet.has(issueKey(pr.repo, num)))) continue;
 
         const matchedIssueNum = pr.linkedIssueNumbers.find(num => {
             const existing = tickets.get(issueKey(pr.repo, num));
@@ -414,8 +434,10 @@ async function listRepoPrs({github, login, owner, repo, sinceIso = null, state =
         loginLower = lower(login),
         found      = [],
         pushEntry  = item => {
-            const createdMs = parseStrictIsoMs(item.created_at);
-            if (!Number.isFinite(createdMs) || createdMs <= windowStartMs) return;
+            const createdMs = parseStrictIsoMs(item.created_at),
+                  updatedMs = parseStrictIsoMs(item.updated_at);
+            if (!Number.isFinite(createdMs)) return;
+            if (Number.isFinite(windowStartMs) && createdMs <= windowStartMs && (!Number.isFinite(updatedMs) || updatedMs <= windowStartMs)) return;
             found.push({
                 body: typeof item.body === 'string' ? item.body : '', createdAt: item.created_at,
                 id  : item.id, isDraft: Boolean(item.draft), number: item.number, repository: repoFull, state: item.state
@@ -442,7 +464,8 @@ async function listRepoPrs({github, login, owner, repo, sinceIso = null, state =
 export function buildThroughputIssuesQuery(numbers) {
     const selections = numbers.map((num, idx) => {
         if (!isPositiveInt(num)) throw new TypeError(`Invalid issue number: ${num}`);
-        return `i${idx}: issue(number: ${num}) { number state labels(first: 20) { pageInfo { hasNextPage } nodes { name } } ` +
+        return `i${idx}: issue(number: ${num}) { number state authorAssociation author { __typename login ... on User { databaseId } } ` +
+            'labels(first: 20) { pageInfo { hasNextPage } nodes { name } } ' +
             'assignees(first: 10) { pageInfo { hasNextPage } nodes { login } } ' +
             'closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { pageInfo { hasNextPage } nodes { number state merged createdAt author { login } repository { nameWithOwner } } } ' +
             'comments(last: 50) { pageInfo { hasPreviousPage } nodes { databaseId body createdAt author { __typename login } } } ' +
@@ -451,11 +474,12 @@ export function buildThroughputIssuesQuery(numbers) {
     return `query ContributorThroughputIssues($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { ${selections.join(' ')} } }`
 }
 
-/** @summary Builds a batched GraphQL query reading `pr-admission` markers and maintainer review state on recent/open PRs. */
+/** @summary Builds a batched GraphQL query reading closing-issue ownership, `pr-admission` markers, and maintainer review state on recent/open PRs. */
 export function buildThroughputPrsQuery(numbers) {
     const selections = numbers.map((num, idx) => {
         if (!isPositiveInt(num)) throw new TypeError(`Invalid PR number: ${num}`);
         return `p${idx}: pullRequest(number: ${num}) { number author { __typename login ... on User { databaseId } } ` +
+            'closingIssuesReferences(first: 10) { pageInfo { hasNextPage } nodes { number authorAssociation author { __typename login ... on User { databaseId } } labels(first: 20) { pageInfo { hasNextPage } nodes { name } } } } ' +
             'comments(last: 30) { pageInfo { hasPreviousPage } nodes { databaseId body createdAt author { __typename login } } } ' +
             'reviews(last: 20) { pageInfo { hasPreviousPage } nodes { submittedAt authorAssociation author { __typename login } } } }'
     });
@@ -576,7 +600,7 @@ export async function resolveContributorThroughput({
     };
 
     const recentSearchErr = await collectSearchPrs({
-        fallbackReason: 'org-pr-fallback-failed', q: `org:${owner} is:public is:pr author:${login} created:>=${sinceIso}`,
+        fallbackReason: 'org-pr-fallback-failed', q: `org:${owner} is:public is:pr author:${login} updated:>=${sinceIso}`,
         searchReason  : 'org-pr-search-failed', state: 'all', target: recentPrs, useWindow: true
     });
     if (recentSearchErr) return fail(recentSearchErr);
@@ -611,24 +635,63 @@ export async function resolveContributorThroughput({
         allPrCoords.get(rLower).numbers.add(pr.number)
     }
 
-    if (allPrCoords.size > 0 && typeof github.graphql === 'function') {
+    const isSameGraphqlAuthor = (issueAuthor, prAuthorId, prAuthorLogin) => {
+        if (!issueAuthor || issueAuthor.__typename === 'Bot') return false;
+        if (isPositiveInt(prAuthorId) && isPositiveInt(issueAuthor.databaseId)) return issueAuthor.databaseId === prAuthorId;
+        return Boolean(prAuthorLogin && lower(issueAuthor.login) === lower(prAuthorLogin))
+    };
+
+    if (allPrCoords.size > 0) {
+        if (typeof github.graphql !== 'function') return fail('graphql-pr-read-failed');
         for (const {numbers: numSet, repository: entryRepo} of allPrCoords.values()) {
             const [entryOwner, entryName] = entryRepo.split('/'), numbers = [...numSet].sort((a, b) => b - a);
             for (let offset = 0; offset < numbers.length; offset += GRAPHQL_BATCH) {
                 const batch = numbers.slice(offset, offset + GRAPHQL_BATCH);
-                let   res   = null;
-                try { res = await github.graphql(buildThroughputPrsQuery(batch), {owner: entryOwner, repo: entryName}) } catch { res = null }
+                let   res;
+                try { res = await github.graphql(buildThroughputPrsQuery(batch), {owner: entryOwner, repo: entryName}) }
+                catch (error) { logger?.warning?.(`Could not inspect PR admission history for ${entryRepo}: ${error.message}`); return fail('graphql-pr-read-failed') }
+
                 const repoNode = res?.repository;
-                if (!repoNode || typeof repoNode !== 'object') continue;
+                if (!repoNode || typeof repoNode !== 'object') return fail('graphql-pr-read-incomplete');
+
                 for (let idx = 0; idx < batch.length; idx++) {
                     const node = repoNode[`p${idx}`];
-                    if (!node || typeof node !== 'object' || node.number !== batch[idx]) continue;
+                    if (!node || typeof node !== 'object' || node.number !== batch[idx]) return fail('graphql-pr-read-incomplete');
+                    if (node.closingIssuesReferences?.pageInfo?.hasNextPage === true) return fail('graphql-pr-history-truncated');
+
+                    const closingNodes = (node.closingIssuesReferences?.nodes || []).filter(Boolean);
+                    if (closingNodes.some(iss => iss.labels?.pageInfo?.hasNextPage === true)) return fail('graphql-pr-history-truncated');
+
                     const
-                        comments   = sortByCreation((node.comments?.nodes || []).filter(Boolean).map(c => ({body: c.body, created_at: c.createdAt, id: c.databaseId, user: normalizeGraphqlActor(c.author)}))),
-                        prActorId  = isPositiveInt(node.author?.databaseId) ? node.author.databaseId : actorId,
-                        parsed     = parsePrAdmission(comments, {actorId: prActorId, pr: node.number, repo: entryRepo}),
-                        teamReview = (node.reviews?.nodes || []).find(r => r && TEAM_ASSOCIATIONS.includes(r.authorAssociation) && Number.isFinite(parseStrictIsoMs(r.submittedAt)));
+                        commentsTruncated = node.comments?.pageInfo?.hasPreviousPage !== false,
+                        reviewsTruncated  = node.reviews?.pageInfo?.hasPreviousPage !== false,
+                        comments          = sortByCreation((node.comments?.nodes || []).filter(Boolean).map(c => ({body: c.body, created_at: c.createdAt, id: c.databaseId, user: normalizeGraphqlActor(c.author)}))),
+                        prActorId         = isPositiveInt(node.author?.databaseId) ? node.author.databaseId : actorId,
+                        prAuthorLogin     = node.author?.login || login,
+                        parsed            = parsePrAdmission(comments, {actorId: prActorId, pr: node.number, repo: entryRepo});
+
+                    if (commentsTruncated && !parsed) return fail('graphql-pr-history-truncated');
+                    if (reviewsTruncated && !parsed) return fail('graphql-pr-history-truncated');
+
+                    const
+                        teamReviews = (node.reviews?.nodes || [])
+                            .filter(r => r && TEAM_ASSOCIATIONS.includes(r.authorAssociation) && r.author?.__typename !== 'Bot' && Number.isFinite(parseStrictIsoMs(r.submittedAt)))
+                            .sort((a, b) => parseStrictIsoMs(a.submittedAt) - parseStrictIsoMs(b.submittedAt)),
+                        earliestReview = teamReviews[0] || null,
+                        selfFoundFromRefs = closingNodes.length > 0 && closingNodes.every(iss =>
+                            !curatedLabel({labels: (iss.labels?.nodes || []).map(l => ({name: l?.name}))}, offeredLabels) &&
+                            !TEAM_ASSOCIATIONS.includes(iss.authorAssociation) &&
+                            isSameGraphqlAuthor(iss.author, prActorId, prAuthorLogin)
+                        );
+
+                    for (const iss of closingNodes) if (isPositiveInt(iss.number)) addIssueCoord(entryRepo, iss.number);
+
                     for (const existingPr of prByRepoNum.get(prKey(entryRepo, node.number)) || []) {
+                        if (closingNodes.length > 0) {
+                            existingPr.linkedIssueNumbers = [...new Set([...(existingPr.linkedIssueNumbers || []), ...closingNodes.map(i => i.number).filter(isPositiveInt)])];
+                            existingPr._checkedClosingRefs = true;
+                            if (selfFoundFromRefs) existingPr.isSelfFoundBug = true
+                        }
                         if (parsed) {
                             existingPr.admission = parsed.outcome;
                             if (parsed.outcome === 'admitted') {
@@ -636,9 +699,9 @@ export async function resolveContributorThroughput({
                                 const admittedComment = comments.find(c => c.id === parsed.commentId);
                                 if (admittedComment?.created_at) existingPr.admittedAt = admittedComment.created_at
                             }
-                        } else if (teamReview) {
+                        } else if (earliestReview) {
                             existingPr.admittedByMaintainer = true;
-                            existingPr.admittedAt           = teamReview.submittedAt
+                            existingPr.admittedAt           = earliestReview.submittedAt
                         }
                     }
                 }
@@ -646,7 +709,7 @@ export async function resolveContributorThroughput({
         }
     }
 
-    const recentClaims = [], unfulfilledReservations = [], manualAssignedIssues = [], refusedTicketKeys = new Set();
+    const recentClaims = [], unfulfilledReservations = [], manualAssignedIssues = [], refusedTicketKeys = new Set(), issueOwnershipByKey = new Map();
 
     const collectSearchIssues = async ({fallbackErr, listParams, malformedErr, q, searchErr}) => {
         try {
@@ -682,6 +745,11 @@ export async function resolveContributorThroughput({
         if (triggeringPr) {
             const trigTargets = Array.isArray(triggeringPr.linkedIssueNumbers) ? triggeringPr.linkedIssueNumbers : closeTargets(triggeringPr.body || '', repository);
             for (const num of trigTargets) addIssueCoord(repository, num)
+        }
+        for (const pr of [...recentPrs, ...openPrs]) {
+            const prTargets = Array.isArray(pr.linkedIssueNumbers) && pr.linkedIssueNumbers.length > 0
+                ? pr.linkedIssueNumbers : closeTargets(pr.body || '', pr.repository);
+            for (const num of prTargets) addIssueCoord(pr.repository, num)
         }
 
         const assignedErr = await collectSearchIssues({
@@ -735,6 +803,13 @@ export async function resolveContributorThroughput({
                             comments  = sortByCreation((node.comments?.nodes || []).filter(Boolean).map(c => ({body: c.body, created_at: c.createdAt, id: c.databaseId, user: normalizeGraphqlActor(c.author)}))),
                             timeline  = sortByCreation((node.timelineItems?.nodes || []).filter(Boolean).map(ev => ({actor: normalizeGraphqlActor(ev.actor), assignee: ev.assignee, created_at: ev.createdAt, event: ev.__typename === 'AssignedEvent' ? 'assigned' : 'unassigned'})));
 
+                        if (node.author) {
+                            issueOwnershipByKey.set(issueKey(entryRepo, node.number), {
+                                isCurated,
+                                isOwnUncurated: !isCurated && !TEAM_ASSOCIATIONS.includes(node.authorAssociation) && isSameGraphqlAuthor(node.author, actorId, login)
+                            })
+                        }
+
                         for (const c of comments) {
                             const cMs = parseStrictIsoMs(c.created_at);
                             if (Number.isFinite(cMs) && cMs > windowStartMs && cMs <= atMs && isRefusalBotComment(c, loginLower)) {
@@ -778,23 +853,25 @@ export async function resolveContributorThroughput({
                             allMarkerTimes      = [...claimRecs.map(r => parseStrictIsoMs(r.effectiveAt)), ...botAccepts.map(c => parseStrictIsoMs(c.created_at))].filter(Number.isFinite),
                             acceptTimesInWindow = allMarkerTimes.filter(ms => ms > windowStartMs && ms <= atMs),
                             latestAcceptMs      = allMarkerTimes.length > 0 ? Math.max(...allMarkerTimes) : -Infinity,
-                            withdrawnClaim      = acceptTimesInWindow.length > 0 && !assigned && comments.some(c => {
-                                const cMs = parseStrictIsoMs(c.created_at);
-                                return Number.isFinite(cMs) && cMs >= latestAcceptMs && cMs <= atMs &&
-                                    (isWithdrawalReply(c, loginLower) || (lower(c.user?.login) === loginLower && isWithdrawal(c.body)))
-                            }) && !assignEvents.some(ev => {
+                            withdrawalTimes     = comments
+                                .filter(c => isWithdrawalReply(c, loginLower) || (lower(c.user?.login) === loginLower && isWithdrawal(c.body)))
+                                .map(c => parseStrictIsoMs(c.created_at))
+                                .filter(ms => Number.isFinite(ms) && ms <= atMs),
+                            latestWithdrawMs    = withdrawalTimes.length > 0 ? Math.max(...withdrawalTimes) : -Infinity,
+                            withdrawnClaim      = allMarkerTimes.length > 0 && !assigned && latestWithdrawMs >= latestAcceptMs && !assignEvents.some(ev => {
                                 const evMs = parseStrictIsoMs(ev.created_at);
                                 return Number.isFinite(evMs) && evMs > latestAcceptMs && evMs <= atMs
                             });
 
-                        if (acceptTimesInWindow.length > 0) {
-                            recentClaims.push({effectiveAt: new Date(Math.min(...acceptTimesInWindow)).toISOString(), hasOpenedPr, issueNumber: node.number, repository: entryRepo, withdrawn: withdrawnClaim})
-                        } else if (allMarkerTimes.length > 0 && isOpen && isCurated && assigned) {
-                            recentClaims.push({effectiveAt: new Date(Math.min(...allMarkerTimes)).toISOString(), hasOpenedPr, issueNumber: node.number, repository: entryRepo, withdrawn: false})
-                        }
-
-                        if (isOpen && isCurated && assigned && !hasFulfilledPr && allMarkerTimes.length > 0) {
-                            unfulfilledReservations.push({effectiveAt: new Date(Math.min(...allMarkerTimes)).toISOString(), issueNumber: node.number, repository: entryRepo})
+                        if (allMarkerTimes.length > 0) {
+                            const activeAccepts = !withdrawnClaim && Number.isFinite(latestWithdrawMs)
+                                ? allMarkerTimes.filter(ms => ms > latestWithdrawMs)
+                                : allMarkerTimes;
+                            const effectiveMs = Math.min(...(activeAccepts.length > 0 ? activeAccepts : allMarkerTimes));
+                            recentClaims.push({effectiveAt: new Date(effectiveMs).toISOString(), hasOpenedPr, issueNumber: node.number, repository: entryRepo, withdrawn: withdrawnClaim});
+                            if (isOpen && isCurated && assigned && !hasFulfilledPr) {
+                                unfulfilledReservations.push({effectiveAt: new Date(effectiveMs).toISOString(), issueNumber: node.number, repository: entryRepo})
+                            }
                         }
                     }
 
@@ -806,6 +883,18 @@ export async function resolveContributorThroughput({
                         });
                         if (!probe.allowed) { earlyStop = true; break }
                     }
+                }
+            }
+        }
+
+        // Propagate self-found uncurated issue ownership onto any PR whose closingIssuesReferences was empty but body linked inspected issues.
+        for (const prList of prByRepoNum.values()) {
+            for (const pr of prList) {
+                if (pr._checkedClosingRefs || pr.isSelfFoundBug) continue;
+                const targets = Array.isArray(pr.linkedIssueNumbers) && pr.linkedIssueNumbers.length > 0
+                    ? pr.linkedIssueNumbers : closeTargets(pr.body || '', pr.repository);
+                if (targets.length > 0 && targets.every(num => issueOwnershipByKey.get(issueKey(pr.repository, num))?.isOwnUncurated === true)) {
+                    pr.isSelfFoundBug = true
                 }
             }
         }

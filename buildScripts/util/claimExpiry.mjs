@@ -202,6 +202,21 @@ export function selectCompetingPrCandidate({
         if (pr.historyIncomplete === true) {
             return {candidate: null, eligible: [], reason: 'incomplete-pr-history', rejected, status: 'unknown'}
         }
+        if (pr.admissionUnknown === true) {
+            return {candidate: null, eligible: [], reason: 'incomplete-pr-admission', rejected, status: 'unknown'}
+        }
+
+        const prAdmissionRec = Array.isArray(pr.comments)
+            ? claimRecords(sortByCreation(pr.comments)).findLast(rec =>
+                rec.kind === 'pr-admission' && lower(rec.repo) === repoLower &&
+                rec.pr === pr.number && (!isPositiveInt(pr.authorId) || rec.actorId === pr.authorId)
+            )
+            : null;
+        const prAdmission = pr.admission ?? prAdmissionRec?.outcome ?? null;
+        if (prAdmission === 'held') {
+            rejected.push({number: pr.number, reason: 'pr-held'});
+            continue
+        }
 
         const createdMs = Date.parse(pr.createdAt);
         if (!Number.isFinite(createdMs)) {
@@ -250,7 +265,7 @@ export function selectCompetingPrCandidate({
         }
 
         if (throughputs !== undefined) {
-            const tp = lookupMap(throughputs, authorLower);
+            const tp = lookupMap(throughputs, pr.number) ?? lookupMap(throughputs, String(pr.number)) ?? lookupMap(throughputs, authorLower);
             if (!tp || tp.unknown || tp.status === 'unknown') {
                 return {candidate: null, eligible: [], reason: 'incomplete-throughput', rejected, status: 'unknown'}
             }
@@ -341,13 +356,13 @@ export function renderCoordinationNotice({
  */
 export function decideCompetingPrCoordination({
     at, claimLimits, comments = [], heldByAuthorMap, issue, openPullRequests = [], permissions,
-    priorAuthor, priorPrComments = [], priorPrNumber = null, priorReason = 'expired-24h', repoUrl, winnerPrComments = []
+    priorAuthor, priorPrComments = [], priorPrNumber = null, priorReason = 'expired-24h', repoUrl, throughputs, winnerPrComments = []
 }) {
     const repository = new URL(repoUrl).pathname.slice(1),
           repoLower  = lower(repository),
           selection  = selectCompetingPrCandidate({
               at, claimLimits, excludeLogins: priorAuthor ? [priorAuthor] : [],
-              heldByAuthorMap, issue, openPullRequests, permissions, repository
+              heldByAuthorMap, issue, openPullRequests, permissions, repository, throughputs
           });
 
     if (selection.status !== 'selected') {
@@ -403,7 +418,7 @@ export function decideCompetingPrCoordination({
  */
 export function decideScheduledExpiry({
     claimLimits, comments, events, heldByAuthorMap, issue, now, openPullRequests, permissions,
-    policySince = CLAIM_24H_SINCE, repoUrl
+    policySince = CLAIM_24H_SINCE, repoUrl, throughputs
 }) {
     const nowMs = typeof now === 'number' ? now : Date.parse(now);
     if (!Number.isFinite(nowMs)) throw new Error(`Invalid scheduled sweep timestamp: ${now}`);
@@ -595,7 +610,8 @@ export function decideScheduledExpiry({
             priorAuthor  : primary.assignee,
             priorPrNumber: primary.expiredPr?.number ?? null,
             priorReason  : primary.reason,
-            repoUrl
+            repoUrl,
+            throughputs
         });
         if (coord.status === 'coordinate' || coord.status === 'unknown') {
             fallback = coord

@@ -129,7 +129,7 @@ jobs:
                 at                  : pullRequest.merged_at || new Date().toISOString(),
                 excludeOpenPr       : {number: pullRequest.number, repository: `${owner}/${repo}`},
                 github,
-                includeClaimActivity: false,
+                includeClaimActivity: true,
                 login,
                 logger              : core,
                 mode                : 'claim',

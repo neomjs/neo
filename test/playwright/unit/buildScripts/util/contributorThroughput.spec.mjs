@@ -9,6 +9,7 @@ import {
     MAX_REFUSALS_PER_DAY,
     MAX_TICKETS_PER_DAY,
     buildThroughputIssuesQuery,
+    buildThroughputPrsQuery,
     evaluateContributorThroughput,
     hasPrAdmissionOutcome,
     hasThroughputNotice,
@@ -45,7 +46,12 @@ import {
     replyMarker
 } from '../../../../../buildScripts/util/claimResponse.mjs';
 import {decideClaimHint}                                     from '../../../../../buildScripts/util/claimGuidance.mjs';
-import {decidePullRequestTarget, selectCompetingPrCandidate} from '../../../../../buildScripts/util/claimExpiry.mjs';
+import {
+    decideCompetingPrCoordination,
+    decidePullRequestTarget,
+    decideScheduledExpiry,
+    selectCompetingPrCandidate
+} from '../../../../../buildScripts/util/claimExpiry.mjs';
 import {decideMergeComment}                                  from '../../../../../buildScripts/util/contributorStanding.mjs';
 
 const
@@ -988,6 +994,719 @@ test.describe('reconciled contributor policy, throughput limits, and pr-admissio
             });
             expect(pausedRefusal).toContain('contributors/paused.json');
             expect(pausedRefusal).toContain('<!-- claim-refused:123 -->');
+        });
+    });
+
+    test.describe('Round-1 review regressions: withdrawal/expiry fallback, cutoff pairing, self-found persistence, PR history truncation, and merge-comment full count', () => {
+        test('RA-1: withdrawal and expiry fallback exclude held PRs, admit admitted control, and fail closed on incomplete history', async () => {
+            const
+                raw          = fs.readFileSync(WORKFLOW_PATH, 'utf8'),
+                script       = raw.split('script: |\n')[1].split('\n').map(line => line.slice(12)).join('\n'),
+                runWf        = new (Object.getPrototypeOf(async function () {}).constructor)('github', 'context', 'core', script),
+                jan2ClaimAt  = '2027-01-02T10:00:00Z',
+                jan2PrAt     = '2027-01-02T12:00:00Z',
+                jan2Withdraw = '2027-01-02T14:00:00Z',
+                heldMarker   = prAdmissionMarker({actorId: 82, handledCommandId: null, outcome: 'held', pr: 25107, repo: REPO_FULL, reviewAfter: '2027-01-03T12:00:00.000Z'}),
+                admitMarker  = prAdmissionMarker({actorId: 82, handledCommandId: 901, outcome: 'admitted', pr: 25107, repo: REPO_FULL, reviewAfter: null}),
+                heldBotCmt   = makeComment('github-actions[bot]', '2027-01-02T12:05:00Z', `Held.\n\n${heldMarker}`, {id: 9501, type: 'Bot'}),
+                admitBotCmt  = makeComment('github-actions[bot]', '2027-01-02T13:00:00Z', `Admitted.\n\n${admitMarker}`, {id: 9502, type: 'Bot'});
+
+            const runWithdrawalReplay = async ({bobPrComments = [], commentsTruncated = false, prGraphqlThrows = false}) => {
+                const
+                    claimCmt    = makeComment('alice', jan2ClaimAt, '/claim', {id: 8201, userId: 81}),
+                    withdrawCmt = makeComment('alice', jan2Withdraw, '/unclaim', {id: 8202, userId: 81}),
+                    assignEv    = {assignee: {login: 'alice'}, created_at: '2027-01-02T10:00:10Z', event: 'assigned'},
+                    issue       = {assignees: [{id: 81, login: 'alice'}], labels: [{name: 'help wanted'}], number: 24949, state: 'open'},
+                    bobPrNode   = {
+                        additions: 42, author: {__typename: 'User', databaseId: 82, login: 'bob'}, body: 'Resolves #24949', changedFiles: 2,
+                        comments : {
+                            nodes   : bobPrComments.map(c => ({author: {__typename: c.user.type, login: c.user.login.replace(/\[bot\]$/, '')}, body: c.body, createdAt: c.created_at, databaseId: c.id})),
+                            pageInfo: {hasPreviousPage: commentsTruncated}
+                        },
+                        commits         : {nodes: [], pageInfo: {hasPreviousPage: false}}, createdAt: jan2PrAt,
+                        databaseId      : 7001, deletions: 4, isDraft: false, mergeStateStatus: 'CLEAN', mergeable: 'MERGEABLE', merged: false, number: 25107,
+                        repository      : {nameWithOwner: REPO_FULL}, reviews: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                        state           : 'OPEN', statusCheckRollup: {state: 'SUCCESS'}, timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                        userContentEdits: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                    },
+                    commentsMap = new Map([[24949, [claimCmt, withdrawCmt]], [25107, [...bobPrComments]]]),
+                    assigned    = [],
+                    unassigned  = [],
+                    created     = [];
+
+                const github = {
+                    graphql: async (query, vars) => {
+                        if (query.includes('ContributorThroughputPrs')) {
+                            if (prGraphqlThrows) throw new Error('PR GraphQL unavailable');
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(p\d+):\s*pullRequest\(number:\s*(\d+)\)/g)) {
+                                const num = Number(m[2]);
+                                repoObj[m[1]] = {
+                                    author                 : {__typename: 'User', databaseId: 82, login: 'bob'},
+                                    closingIssuesReferences: {nodes: [{author: {__typename: 'User', databaseId: 1, login: 'maint'}, authorAssociation: 'MEMBER', labels: {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}}, number: 24949}], pageInfo: {hasNextPage: false}},
+                                    comments               : {nodes: bobPrNode.comments.nodes, pageInfo: {hasPreviousPage: commentsTruncated}},
+                                    number                 : num,
+                                    reviews                : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        if (query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                                    author                        : {__typename: 'User', databaseId: 1, login: 'maint'},
+                                    authorAssociation             : 'MEMBER',
+                                    closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                                    comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels                        : {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                                    number                        : Number(m[2]),
+                                    state                         : 'OPEN',
+                                    timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [bobPrNode], pageInfo: {endCursor: null, hasNextPage: false}}}}}
+                    },
+                    paginate: async (fn, args) => {
+                        if (fn === github.rest.issues.listComments) return [...(commentsMap.get(args.issue_number) || [])];
+                        if (fn === github.rest.issues.listEvents) return [assignEv];
+                        if (fn === github.rest.issues.listForRepo) {
+                            if (args.creator === 'bob') return [{body: 'Resolves #24949', created_at: jan2PrAt, id: 7001, number: 25107, pull_request: {}, state: 'open'}];
+                            return []
+                        }
+                        return []
+                    },
+                    rest: {
+                        issues: {
+                            addAssignees   : async args => { assigned.push(args); issue.assignees.push({id: 82, login: args.assignees[0]}); return {data: issue} },
+                            createComment  : async args => { created.push(args); return {data: {id: 9900 + created.length}} },
+                            get            : async () => ({data: {...issue, assignees: [...issue.assignees]}}),
+                            listComments   : Symbol('lc'), listEvents: Symbol('le'), listForRepo: Symbol('lfr'),
+                            removeAssignees: async args => {
+                                unassigned.push(args);
+                                issue.assignees = issue.assignees.filter(a => !args.assignees.includes(a.login));
+                                return {data: issue}
+                            }
+                        },
+                        repos : {
+                            getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
+                            getContent                    : async ({path: file}) => file.endsWith('policy.json') ? b64(DEFAULT_POLICY) : b64([])
+                        },
+                        search: {
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.includes('is:pr') && q.includes('author:bob')) {
+                                    return {data: {incomplete_results: false, items: [{body: 'Resolves #24949', created_at: jan2PrAt, id: 7001, number: 25107, repository_url: `https://api.github.com/repos/${REPO_FULL}`, state: 'open'}], total_count: 1}}
+                                }
+                                return {data: {incomplete_results: false, items: [], total_count: 0}}
+                            }
+                        }
+                    }
+                };
+
+                const prev = process.env.GITHUB_WORKSPACE;
+                process.env.GITHUB_WORKSPACE = process.cwd();
+                try {
+                    await runWf(github, {eventName: 'issue_comment', payload: {action: 'created', comment: withdrawCmt, issue: {number: 24949, state: 'open'}}, repo: {owner: 'neomjs', repo: 'neo'}}, {info: () => {}, warning: () => {}})
+                } finally {
+                    if (prev === undefined) delete process.env.GITHUB_WORKSPACE; else process.env.GITHUB_WORKSPACE = prev
+                }
+                return {assigned, created, unassigned}
+            };
+
+            // 1. Held PR stays out of reassignment on withdrawal
+            const heldRes = await runWithdrawalReplay({bobPrComments: [heldBotCmt]});
+            expect(heldRes.unassigned).toHaveLength(1);
+            expect(heldRes.assigned).toEqual([]);
+            expect(heldRes.created.some(c => c.body.includes('Claim coordination update'))).toBe(false);
+
+            // 2. Admitted control receives custody and coordination notices
+            const admittedRes = await runWithdrawalReplay({bobPrComments: [heldBotCmt, admitBotCmt]});
+            expect(admittedRes.unassigned).toHaveLength(1);
+            expect(admittedRes.assigned).toEqual([{assignees: ['bob'], issue_number: 24949, owner: 'neomjs', repo: 'neo'}]);
+            expect(admittedRes.created.some(c => c.issue_number === 24949 && c.body.includes('Claim coordination update'))).toBe(true);
+            expect(admittedRes.created.some(c => c.issue_number === 25107 && c.body.includes('Custody grants review priority only'))).toBe(true);
+
+            // 3. Incomplete history (truncated comments OR throwing PR GraphQL) fails closed with zero reassignment
+            const truncRes = await runWithdrawalReplay({bobPrComments: [], commentsTruncated: true});
+            expect(truncRes.unassigned).toHaveLength(1);
+            expect(truncRes.assigned).toEqual([]);
+
+            const errRes = await runWithdrawalReplay({bobPrComments: [], prGraphqlThrows: true});
+            expect(errRes.unassigned).toHaveLength(1);
+            expect(errRes.assigned).toEqual([]);
+
+            // 4. Scheduled expiry also forwards `throughputs` and rejects held PRs cleanly
+            const expiredDecision = decideScheduledExpiry({
+                claimLimits     : {bob: 1},
+                comments        : [makeComment('alice', '2027-01-01T10:00:00Z', '/claim', {id: 8201, userId: 81})],
+                events          : [{assignee: {login: 'alice'}, created_at: '2027-01-01T10:00:10Z', event: 'assigned'}],
+                heldByAuthorMap : {bob: []},
+                issue           : {assignees: [{id: 81, login: 'alice'}], labels: [{name: 'help wanted'}], number: 24949, state: 'open'},
+                now             : '2027-01-02T12:00:00Z',
+                openPullRequests: [{
+                    additions        : 40, author: 'bob', authorId: 82, body: 'Resolves #24949', changedFiles: 2,
+                    comments         : [heldBotCmt], createdAt: '2027-01-02T11:00:00Z', deletions: 2, isDraft: false,
+                    mergeStateStatus : 'CLEAN', mergeable: 'MERGEABLE', number: 25107, repository: REPO_FULL, state: 'OPEN',
+                    statusCheckRollup: {state: 'SUCCESS'}
+                }],
+                permissions: {alice: 'read', bob: 'read'},
+                repoUrl    : REPO_URL,
+                throughputs: new Map([[25107, {allowed: true, status: 'ok'}]])
+            });
+            expect(expiredDecision.releases).toHaveLength(1);
+            expect(expiredDecision.fallback).toBeUndefined();
+            const directHeldCoord = decideCompetingPrCoordination({
+                at              : '2027-01-02T12:00:00Z',
+                claimLimits     : {bob: 1},
+                comments        : [],
+                heldByAuthorMap : {bob: []},
+                issue           : {assignees: [], labels: [{name: 'help wanted'}], number: 24949, state: 'open'},
+                openPullRequests: [{
+                    additions        : 40, author: 'bob', authorId: 82, body: 'Resolves #24949', changedFiles: 2,
+                    comments         : [heldBotCmt], createdAt: '2027-01-02T11:00:00Z', deletions: 2, isDraft: false,
+                    mergeStateStatus : 'CLEAN', mergeable: 'MERGEABLE', number: 25107, repository: REPO_FULL, state: 'OPEN',
+                    statusCheckRollup: {state: 'SUCCESS'}
+                }],
+                permissions: {bob: 'read'},
+                priorAuthor: 'alice',
+                repoUrl    : REPO_URL,
+                throughputs: new Map([[25107, {allowed: false, overLimit: true, status: 'ok'}]])
+            });
+            expect(directHeldCoord.status).toBe('none');
+            expect(directHeldCoord.assign).toBeNull()
+        });
+
+        test('RA-2: pairs accepted claims with linked PRs BEFORE applying the 24h cutoff in both evaluator and collector', async () => {
+            const
+                at          = '2027-01-03T12:00:00Z',
+                claim25hAgo = '2027-01-02T11:00:00Z',
+                pr23hAgo    = '2027-01-02T13:00:00Z',
+                claim4hAgo  = '2027-01-03T08:00:00Z',
+                claim3hAgo  = '2027-01-03T09:00:00Z',
+                ps          = policyStateFixture();
+
+            // 1. Direct evaluator: 25h-old accepted claim + 23h-old linked open PR + two recent claims -> 2 daily slots (NOT 3!)
+            const evalRes = evaluateContributorThroughput({
+                actorId     : 55001,
+                at,
+                mode        : 'claim',
+                openPrs     : [{createdAt: pr23hAgo, linkedIssueNumbers: [26010], number: 26101, repository: REPO_FULL, state: 'OPEN'}],
+                policyState : ps,
+                recentClaims: [
+                    {effectiveAt: claim25hAgo, hasOpenedPr: true, issueNumber: 26010, repository: REPO_FULL},
+                    {effectiveAt: claim4hAgo, hasOpenedPr: false, issueNumber: 26011, repository: REPO_FULL},
+                    {effectiveAt: claim3hAgo, hasOpenedPr: false, issueNumber: 26012, repository: REPO_FULL}
+                ],
+                recentPrs              : [{createdAt: pr23hAgo, linkedIssueNumbers: [26010], number: 26101, repository: REPO_FULL, state: 'OPEN'}],
+                repository             : REPO_FULL,
+                unfulfilledReservations: [{effectiveAt: claim3hAgo, issueNumber: 26012, repository: REPO_FULL}]
+            });
+            expect(evalRes).toMatchObject({
+                allowed         : true,
+                atCeiling       : false,
+                orgAtCap        : false,
+                orgCount        : 2,
+                outstandingCount: 2,
+                stockAtCap      : false
+            });
+
+            // 2. Collector boundary: the target ticket was claimed 25h ago (absent from commenter search) and closed by a linked pull request opened 23h ago
+            const makeAcceptedIssueNode = (num, effectiveAt, {assigned = true, linkedPr = null, state = 'OPEN'} = {}) => ({
+                assignees                     : {nodes: assigned ? [{login: 'dev'}] : [], pageInfo: {hasNextPage: false}},
+                author                        : {__typename: 'User', databaseId: 1, login: 'maint'},
+                authorAssociation             : 'MEMBER',
+                closedByPullRequestsReferences: {
+                    nodes   : linkedPr ? [linkedPr] : [],
+                    pageInfo: {hasNextPage: false}
+                },
+                comments                      : {
+                    nodes   : [{
+                        author    : {__typename: 'Bot', login: 'github-actions'},
+                        body      : `Assigned!\n\n${claimReceiptMarker({commentId: 2000 + num, effectiveAt, issue: num, login: 'dev', repo: REPO_FULL})}`,
+                        createdAt : effectiveAt,
+                        databaseId: 3000 + num
+                    }],
+                    pageInfo: {hasPreviousPage: false}
+                },
+                labels       : {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                number       : num,
+                state,
+                timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+            });
+
+            const issueNodes = new Map([
+                [26010, makeAcceptedIssueNode(26010, claim25hAgo, {assigned: true, linkedPr: {author: {login: 'dev'}, createdAt: pr23hAgo, merged: false, number: 26101, repository: {nameWithOwner: REPO_FULL}, state: 'OPEN'}})],
+                [26011, makeAcceptedIssueNode(26011, claim4hAgo,  {assigned: false, state: 'CLOSED'})],
+                [26012, makeAcceptedIssueNode(26012, claim3hAgo,  {assigned: true, state: 'OPEN'})]
+            ]);
+
+            const github = {
+                graphql: async query => {
+                    if (query.includes('ContributorThroughputPrs')) {
+                        return {
+                            repository: {
+                                p0: {
+                                    author                 : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                                    closingIssuesReferences: {nodes: [{author: {__typename: 'User', databaseId: 1, login: 'maint'}, authorAssociation: 'MEMBER', labels: {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}}, number: 26010}], pageInfo: {hasNextPage: false}},
+                                    comments               : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    number                 : 26101,
+                                    reviews                : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                        }
+                    }
+                    const repoObj = {};
+                    for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                        repoObj[m[1]] = issueNodes.get(Number(m[2]))
+                    }
+                    return {repository: repoObj}
+                },
+                paginate: async () => [],
+                rest    : {
+                    issues: {listForRepo: Symbol('lfr')},
+                    repos : {getContent: async ({path: file}) => file.endsWith('policy.json') ? b64(DEFAULT_POLICY) : b64([])},
+                    search: {
+                        issuesAndPullRequests: async ({q}) => {
+                            if (q.includes('is:pr')) {
+                                return {data: {incomplete_results: false, items: [{body: 'Resolves #26010', created_at: pr23hAgo, id: 9101, number: 26101, repository_url: `https://api.github.com/repos/${REPO_FULL}`, state: 'open'}], total_count: 1}}
+                            }
+                            if (q.includes('assignee:dev')) {
+                                return {data: {incomplete_results: false, items: [{number: 26012, repository_url: `https://api.github.com/repos/${REPO_FULL}`}], total_count: 1}}
+                            }
+                            if (q.includes('commenter:dev')) {
+                                // The older ticket is intentionally absent from commenter search (last commented 25h ago).
+                                return {data: {incomplete_results: false, items: [26011, 26012].map(number => ({number, repository_url: `https://api.github.com/repos/${REPO_FULL}`})), total_count: 2}}
+                            }
+                            return {data: {incomplete_results: false, items: [], total_count: 0}}
+                        }
+                    }
+                }
+            };
+
+            const colRes = await resolveContributorThroughput({
+                actorId: 55001, at, github, login: 'dev', mode: 'claim', owner: 'neomjs', repo: 'neo'
+            });
+            expect(colRes).toMatchObject({
+                allowed         : true,
+                orgAtCap        : false,
+                orgCount        : 2,
+                outstandingCount: 2,
+                status          : 'ok'
+            })
+        });
+
+        test('RA-3: collector preserves self-found uncurated bug status across history reads (0/0 before admission, 1/1 from admission, including delayed decision)', async () => {
+            expect(buildThroughputPrsQuery([26201])).toContain('closingIssuesReferences');
+
+            const runSelfFoundRead = async ({at, prCreatedAt, prState = 'open', prUpdatedAt = prCreatedAt, reviews = [], useClosingRefs = true}) => {
+                const github = {
+                    graphql: async query => {
+                        if (query.includes('ContributorThroughputPrs')) {
+                            return {
+                                repository: {
+                                    p0: {
+                                        author                 : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                                        closingIssuesReferences: {
+                                            nodes   : useClosingRefs ? [{
+                                                author           : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                                                authorAssociation: 'NONE',
+                                                labels           : {nodes: [{name: 'bug'}], pageInfo: {hasNextPage: false}},
+                                                number           : 26200
+                                            }] : [],
+                                            pageInfo: {hasNextPage: false}
+                                        },
+                                        comments: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                        number  : 26201,
+                                        reviews : {nodes: reviews, pageInfo: {hasPreviousPage: false}}
+                                    }
+                                }
+                            }
+                        }
+                        return {
+                            repository: {
+                                i0: {
+                                    assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                                    author                        : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                                    authorAssociation             : 'NONE',
+                                    closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                                    comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels                        : {nodes: [{name: 'bug'}], pageInfo: {hasNextPage: false}},
+                                    number                        : 26200,
+                                    state                         : prState === 'open' ? 'OPEN' : 'CLOSED',
+                                    timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                        }
+                    },
+                    paginate: async () => [],
+                    rest    : {
+                        issues: {listForRepo: Symbol('lfr')},
+                        repos : {getContent: async ({path: file}) => file.endsWith('policy.json') ? b64(DEFAULT_POLICY) : b64([])},
+                        search: {
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.includes('is:pr') && (!q.includes('is:open') || prState === 'open')) {
+                                    return {
+                                        data: {
+                                            incomplete_results: false,
+                                            items             : [{
+                                                body          : 'Resolves #26200',
+                                                created_at    : prCreatedAt,
+                                                id            : 9201,
+                                                number        : 26201,
+                                                repository_url: `https://api.github.com/repos/${REPO_FULL}`,
+                                                state         : prState,
+                                                updated_at    : prUpdatedAt
+                                            }],
+                                            total_count       : 1
+                                        }
+                                    }
+                                }
+                                return {data: {incomplete_results: false, items: [], total_count: 0}}
+                            }
+                        }
+                    }
+                };
+                return resolveContributorThroughput({
+                    actorId: 55001, at, github, login: 'dev', mode: 'claim', owner: 'neomjs', repo: 'neo'
+                })
+            };
+
+            // 1. Before maintainer admission (via closingIssuesReferences AND via body-fallback issue inspection) -> 0/0
+            const beforeAdmit = await runSelfFoundRead({at: '2027-01-02T14:00:00Z', prCreatedAt: '2027-01-02T12:00:00Z'});
+            expect(beforeAdmit).toMatchObject({allowed: true, orgCount: 0, outstandingCount: 0, status: 'ok'});
+
+            const beforeAdmitFallback = await runSelfFoundRead({at: '2027-01-02T14:00:00Z', prCreatedAt: '2027-01-02T12:00:00Z', useClosingRefs: false});
+            expect(beforeAdmitFallback).toMatchObject({allowed: true, orgCount: 0, outstandingCount: 0, status: 'ok'});
+
+            // 2. After same-window maintainer admission -> 1/1
+            const afterAdmit = await runSelfFoundRead({
+                at         : '2027-01-02T14:00:00Z',
+                prCreatedAt: '2027-01-02T12:00:00Z',
+                reviews    : [{author: {__typename: 'User', login: 'neo-gpt-sophie'}, authorAssociation: 'MEMBER', submittedAt: '2027-01-02T13:00:00Z'}]
+            });
+            expect(afterAdmit).toMatchObject({allowed: true, orgCount: 1, outstandingCount: 1, status: 'ok'});
+
+            // 3. Delayed decision: PR opened 30h ago, admitted 2h ago -> 1/1 while open, 1/0 after merge
+            const delayedOpen = await runSelfFoundRead({
+                at         : '2027-01-03T18:00:00Z',
+                prCreatedAt: '2027-01-02T12:00:00Z',
+                prUpdatedAt: '2027-01-03T16:00:00Z',
+                reviews    : [{author: {__typename: 'User', login: 'neo-gpt-sophie'}, authorAssociation: 'MEMBER', submittedAt: '2027-01-03T16:00:00Z'}]
+            });
+            expect(delayedOpen).toMatchObject({allowed: true, orgCount: 1, outstandingCount: 1, status: 'ok'});
+
+            const delayedMerged = await runSelfFoundRead({
+                at         : '2027-01-03T18:00:00Z',
+                prCreatedAt: '2027-01-02T12:00:00Z',
+                prState    : 'closed',
+                prUpdatedAt: '2027-01-03T17:00:00Z',
+                reviews    : [{author: {__typename: 'User', login: 'neo-gpt-sophie'}, authorAssociation: 'MEMBER', submittedAt: '2027-01-03T16:00:00Z'}]
+            });
+            expect(delayedMerged).toMatchObject({allowed: true, orgCount: 1, outstandingCount: 0, status: 'ok'})
+        });
+
+        test('RA-4: missing or truncated PR history fails closed as unknown while complete empty history stays ok', async () => {
+            const
+                heldMarker = prAdmissionMarker({actorId: 55001, handledCommandId: null, outcome: 'held', pr: 26301, repo: REPO_FULL, reviewAfter: null}),
+                runPrProbe = async ({graphqlImpl}) => {
+                    const github = {
+                        graphql : graphqlImpl,
+                        paginate: async () => [],
+                        rest    : {
+                            issues: {listForRepo: Symbol('lfr')},
+                            repos : {getContent: async ({path: file}) => file.endsWith('policy.json') ? b64(DEFAULT_POLICY) : b64([])},
+                            search: {
+                                issuesAndPullRequests: async ({q}) => {
+                                    if (q.includes('is:pr')) {
+                                        return {data: {incomplete_results: false, items: [{body: 'Fix detail', created_at: '2027-01-02T10:00:00Z', id: 9301, number: 26301, repository_url: `https://api.github.com/repos/${REPO_FULL}`, state: 'open'}], total_count: 1}}
+                                    }
+                                    return {data: {incomplete_results: false, items: [], total_count: 0}}
+                                }
+                            }
+                        }
+                    };
+                    return resolveContributorThroughput({
+                        actorId: 55001, at: POST_CUT_AT, github, login: 'dev', mode: 'claim', owner: 'neomjs', repo: 'neo'
+                    })
+                };
+
+            // Control 1: Held marker with complete history -> 0/0 ok
+            const heldRes = await runPrProbe({
+                graphqlImpl: async () => ({
+                    repository: {
+                        p0: {
+                            author                 : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                            closingIssuesReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                            comments               : {nodes: [{author: {__typename: 'Bot', login: 'github-actions'}, body: heldMarker, createdAt: '2027-01-02T10:01:00Z', databaseId: 4001}], pageInfo: {hasPreviousPage: false}},
+                            number                 : 26301,
+                            reviews                : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                        }
+                    }
+                })
+            });
+            expect(heldRes).toMatchObject({orgCount: 0, outstandingCount: 0, status: 'ok', unknown: false});
+
+            // Control 2: Complete empty PR history -> 1/1 ok
+            const emptyRes = await runPrProbe({
+                graphqlImpl: async () => ({
+                    repository: {
+                        p0: {
+                            author                 : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                            closingIssuesReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                            comments               : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                            number                 : 26301,
+                            reviews                : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                        }
+                    }
+                })
+            });
+            expect(emptyRes).toMatchObject({orgCount: 1, outstandingCount: 1, status: 'ok', unknown: false});
+
+            // Failure 1: Throwing PR GraphQL query -> unknown
+            const threwRes = await runPrProbe({graphqlImpl: async () => { throw new Error('GraphQL timeout') }});
+            expect(threwRes).toMatchObject({reason: 'graphql-pr-read-failed', status: 'unknown', unknown: true});
+
+            // Failure 2: Truncated comments page without marker -> unknown
+            const truncCommentsRes = await runPrProbe({
+                graphqlImpl: async () => ({
+                    repository: {
+                        p0: {
+                            author                 : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                            closingIssuesReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                            comments               : {nodes: [], pageInfo: {hasPreviousPage: true}},
+                            number                 : 26301,
+                            reviews                : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                        }
+                    }
+                })
+            });
+            expect(truncCommentsRes).toMatchObject({reason: 'graphql-pr-history-truncated', status: 'unknown', unknown: true});
+
+            // Failure 3: Truncated reviews page without marker -> unknown
+            const truncReviewsRes = await runPrProbe({
+                graphqlImpl: async () => ({
+                    repository: {
+                        p0: {
+                            author                 : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                            closingIssuesReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                            comments               : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                            number                 : 26301,
+                            reviews                : {nodes: [], pageInfo: {hasPreviousPage: true}}
+                        }
+                    }
+                })
+            });
+            expect(truncReviewsRes).toMatchObject({reason: 'graphql-pr-history-truncated', status: 'unknown', unknown: true});
+
+            // Failure 4: Truncated closingIssuesReferences -> unknown
+            const truncClosingRes = await runPrProbe({
+                graphqlImpl: async () => ({
+                    repository: {
+                        p0: {
+                            author                 : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                            closingIssuesReferences: {nodes: [], pageInfo: {hasNextPage: true}},
+                            comments               : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                            number                 : 26301,
+                            reviews                : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                        }
+                    }
+                })
+            });
+            expect(truncClosingRes).toMatchObject({reason: 'graphql-pr-history-truncated', status: 'unknown', unknown: true})
+        });
+
+        test('RA-5: live merge-comment.yml uses full claim activity count and suppresses invitations at 3/24h ceiling', async () => {
+            const
+                raw    = fs.readFileSync(MERGE_WF_PATH, 'utf8'),
+                body   = raw.split('script: |\n')[1],
+                indent = body.match(/^ */)[0].length,
+                script = body.split('\n').map(line => line.slice(indent)).join('\n'),
+                runWf  = new (Object.getPrototypeOf(async function () {}).constructor)('github', 'context', 'core', script);
+
+            const runMergeReplay = async ({otherClaimIssues}) => {
+                const
+                    mergedAt       = '2027-01-03T12:00:00Z',
+                    created        = [],
+                    warnings       = [],
+                    coldReadyCalls = [];
+
+                const makeClaimNode = (num, ts) => ({
+                    assignees                     : {nodes: [{login: 'dev'}], pageInfo: {hasNextPage: false}},
+                    author                        : {__typename: 'User', databaseId: 1, login: 'maint'},
+                    authorAssociation             : 'MEMBER',
+                    closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                    comments                      : {
+                        nodes   : [{
+                            author    : {__typename: 'Bot', login: 'github-actions'},
+                            body      : `Assigned!\n\n${claimReceiptMarker({commentId: 4000 + num, effectiveAt: ts, issue: num, login: 'dev', repo: REPO_FULL})}`,
+                            createdAt : ts,
+                            databaseId: 5000 + num
+                        }],
+                        pageInfo: {hasPreviousPage: false}
+                    },
+                    labels       : {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                    number       : num,
+                    state        : 'OPEN',
+                    timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                });
+
+                const issueMap = new Map(otherClaimIssues.map(({num, ts}) => [num, makeClaimNode(num, ts)]));
+                issueMap.set(26400, {
+                    assignees                     : {nodes: [{login: 'dev'}], pageInfo: {hasNextPage: false}},
+                    author                        : {__typename: 'User', databaseId: 1, login: 'maint'},
+                    authorAssociation             : 'MEMBER',
+                    closedByPullRequestsReferences: {nodes: [{author: {login: 'dev'}, createdAt: '2027-01-03T10:00:00Z', merged: true, number: 26401, repository: {nameWithOwner: REPO_FULL}, state: 'MERGED'}], pageInfo: {hasNextPage: false}},
+                    comments                      : {
+                        nodes   : [{
+                            author    : {__typename: 'Bot', login: 'github-actions'},
+                            body      : `Assigned!\n\n${claimReceiptMarker({commentId: 4400, effectiveAt: '2027-01-03T09:00:00Z', issue: 26400, login: 'dev', repo: REPO_FULL})}`,
+                            createdAt : '2027-01-03T09:00:00Z',
+                            databaseId: 5400
+                        }],
+                        pageInfo: {hasPreviousPage: false}
+                    },
+                    labels       : {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                    number       : 26400,
+                    state        : 'CLOSED',
+                    timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                });
+
+                const github = {
+                    graphql: async query => {
+                        if (query.includes('ContributorThroughputPrs')) {
+                            return {
+                                repository: {
+                                    p0: {
+                                        author                 : {__typename: 'User', databaseId: 55001, login: 'dev'},
+                                        closingIssuesReferences: {nodes: [{author: {__typename: 'User', databaseId: 1, login: 'maint'}, authorAssociation: 'MEMBER', labels: {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}}, number: 26400}], pageInfo: {hasNextPage: false}},
+                                        comments               : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                        number                 : 26401,
+                                        reviews                : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                    }
+                                }
+                            }
+                        }
+                        if (query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                repoObj[m[1]] = issueMap.get(Number(m[2]))
+                            }
+                            return {repository: repoObj}
+                        }
+                        if (query.includes('ColdReadyCandidates')) {
+                            coldReadyCalls.push(query);
+                            return {
+                                repository: {
+                                    i0       : {
+                                        assignees : {nodes: [], pageInfo: {hasNextPage: false}}, author: {__typename: 'User', login: 'maint'}, authorAssociation: 'MEMBER',
+                                        blockedBy : {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0}, blocking: {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
+                                        body      : 'Ready ticket.', closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                                        comments  : {nodes: [], pageInfo: {hasPreviousPage: false}}, createdAt: '2027-01-01T10:00:00Z',
+                                        databaseId: 7999, labels: {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                                        number    : 26499, state: 'OPEN', timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                    },
+                                    isPrivate: false
+                                }
+                            }
+                        }
+                        return {repository: {pullRequest: {closingIssuesReferences: {nodes: [{labels: {nodes: [{name: 'help wanted'}]}}], pageInfo: {hasNextPage: false}}}}}
+                    },
+                    paginate: async fn => {
+                        if (fn === github.rest.issues.listComments) return [];
+                        return []
+                    },
+                    rest: {
+                        issues: {
+                            createComment: async args => { created.push(args); return {data: {id: 8801}} },
+                            listComments : Symbol('lc'), listForRepo: Symbol('lfr')
+                        },
+                        pulls: {listFiles: async () => ({data: [{filename: 'src/data/Store.mjs'}]})},
+                        repos: {
+                            getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
+                            getContent                    : async ({path: file}) => {
+                                if (file.endsWith('policy.json')) return b64(DEFAULT_POLICY);
+                                if (file.endsWith('optout.json')) return b64([]);
+                                if (file.startsWith('badges/')) return {data: []};
+                                return b64([])
+                            }
+                        },
+                        search: {
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.includes('is:merged')) return {data: {incomplete_results: false, items: [], total_count: 1}};
+                                if (q.includes('is:pr') && !q.includes('is:open')) {
+                                    return {data: {incomplete_results: false, items: [{body: 'Resolves #26400', created_at: '2027-01-03T10:00:00Z', id: 9401, number: 26401, repository_url: `https://api.github.com/repos/${REPO_FULL}`, state: 'closed', updated_at: mergedAt}], total_count: 1}}
+                                }
+                                if (q.includes('assignee:dev')) {
+                                    const items = otherClaimIssues.map(({num}) => ({number: num, repository_url: `https://api.github.com/repos/${REPO_FULL}`}));
+                                    return {data: {incomplete_results: false, items, total_count: items.length}}
+                                }
+                                if (q.includes('commenter:dev')) {
+                                    const items = [26400, ...otherClaimIssues.map(c => c.num)].map(number => ({number, repository_url: `https://api.github.com/repos/${REPO_FULL}`}));
+                                    return {data: {incomplete_results: false, items, total_count: items.length}}
+                                }
+                                if (q.includes('no:assignee')) {
+                                    return {data: {incomplete_results: false, items: [{labels: [{name: 'help wanted'}], number: 26499, title: 'Ready ticket'}], total_count: 1}}
+                                }
+                                return {data: {incomplete_results: false, items: [], total_count: 0}}
+                            }
+                        }
+                    }
+                };
+
+                const
+                    summary   = {addCodeBlock() { return this }, addHeading() { return this }, write: async () => {}},
+                    prevWs    = process.env.GITHUB_WORKSPACE,
+                    prevFetch = process.env.FETCH_OUTCOME;
+                process.env.GITHUB_WORKSPACE = process.cwd();
+                process.env.FETCH_OUTCOME    = 'success';
+                try {
+                    await runWf(
+                        github,
+                        {
+                            eventName: 'pull_request_target',
+                            payload  : {
+                                pull_request: {
+                                    author_association: 'CONTRIBUTOR', body: 'Resolves #26400', created_at: '2027-01-03T10:00:00Z',
+                                    merged            : true, merged_at: mergedAt, number: 26401, state: 'closed',
+                                    user              : {id: 55001, login: 'dev', type: 'User'}
+                                }
+                            },
+                            repo     : {owner: 'neomjs', repo: 'neo'}
+                        },
+                        {info: () => {}, summary, warning: msg => warnings.push(msg)}
+                    )
+                } finally {
+                    if (prevWs === undefined) delete process.env.GITHUB_WORKSPACE; else process.env.GITHUB_WORKSPACE = prevWs;
+                    if (prevFetch === undefined) delete process.env.FETCH_OUTCOME; else process.env.FETCH_OUTCOME = prevFetch
+                }
+                return {coldReadyCalls, created, warnings}
+            };
+
+            // 1 just-merged ticket + 2 accepted unpaired claims in last 24h -> 3 daily / 2 open -> suppresses invitation!
+            const atCeilingRes = await runMergeReplay({
+                otherClaimIssues: [
+                    {num: 26402, ts: '2027-01-03T10:30:00Z'},
+                    {num: 26403, ts: '2027-01-03T11:00:00Z'}
+                ]
+            });
+            expect(atCeilingRes.warnings).toEqual([]);
+            expect(atCeilingRes.coldReadyCalls).toEqual([]);
+            expect(atCeilingRes.created).toHaveLength(1);
+            expect(atCeilingRes.created[0].body).toContain('Contributor pace limit');
+            expect(atCeilingRes.created[0].body).not.toContain('Next, if you want one');
+            expect(atCeilingRes.created[0].body).not.toContain('#26499');
+
+            // Control: 1 just-merged ticket + 1 accepted unpaired claim -> 2 daily / 1 open -> invites next ticket!
+            const belowCapRes = await runMergeReplay({
+                otherClaimIssues: [{num: 26402, ts: '2027-01-03T10:30:00Z'}]
+            });
+            expect(belowCapRes.warnings).toEqual([]);
+            expect(belowCapRes.created).toHaveLength(1);
+            expect(belowCapRes.created[0].body).toContain('Next, if you want one');
+            expect(belowCapRes.created[0].body).toContain('#26499')
         });
     });
 });
