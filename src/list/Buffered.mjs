@@ -447,6 +447,7 @@ class Buffered extends ComponentList {
         ];
 
         me.captureScrollAnchor();
+        me.applyHeaderlessSelectedIndex();
         me.applySelectedIndex();
         me.selectionModel?.restoreSelection(true);
 

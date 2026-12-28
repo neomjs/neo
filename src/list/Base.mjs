@@ -558,6 +558,21 @@ class List extends Component {
     }
 
     /**
+     * @summary Maps a waiting {@link #headerlessSelectedIndex} to {@link #selectedIndex}.
+     * In case it was set before the store was loaded, selectedIndex can be null and the wanted selection is not
+     * initially there.
+     * @protected
+     */
+    applyHeaderlessSelectedIndex() {
+        let me                        = this,
+            {headerlessSelectedIndex} = me;
+
+        if (Neo.isNumber(headerlessSelectedIndex) && !Neo.isNumber(me.selectedIndex)) {
+            me.afterSetHeaderlessSelectedIndex(headerlessSelectedIndex, null)
+        }
+    }
+
+    /**
      * @summary Hands a waiting {@link #selectedIndex} to the selection model, once.
      * Does nothing until the model is registered and the Store has the row.
      * @protected
@@ -746,16 +761,11 @@ class List extends Component {
      * @param {Boolean} silent=false
      */
     createItems(silent=false) {
-        let me                        = this,
-            {headerlessSelectedIndex} = me,
-            vdom                      = me.getVdomRoot(),
+        let me   = this,
+            vdom = me.getVdomRoot(),
             listItem;
 
-        // in case we set headerlessSelectedIndex before the store was loaded, selectedIndex can be null
-        // and the wanted selection is not initially there
-        if (Neo.isNumber(headerlessSelectedIndex) && !Neo.isNumber(me.selectedIndex)) {
-            me.afterSetHeaderlessSelectedIndex(headerlessSelectedIndex, null)
-        }
+        me.applyHeaderlessSelectedIndex();
 
         if (!(me.animate && !me.getPlugin('list-animate'))) {
             vdom.cn = [];

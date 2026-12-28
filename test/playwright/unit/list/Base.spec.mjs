@@ -277,6 +277,28 @@ test.describe('Neo.list.Base initial selectedIndex (#25387)', () => {
         expect(list.selectedIndex).toBe(0)
     });
 
+    for (const [name, module] of [['Base', List], ['Buffered', BufferedList]]) {
+        for (const useHeaders of [false, true]) {
+            test(`${name} lets a newer headerless choice replace a waiting index, useHeaders ${useHeaders}`, () => {
+                create({itemHeight: 20, selectedIndex: 2, useHeaders}, [], module);
+
+                let changes = 0;
+                list.selectionModel.on('selectionChange', () => {changes++});
+
+                list.headerlessSelectedIndex = 0;
+                list.store.data              = useHeaders ? headerRows : rows;
+
+                expect(selected().model).toEqual(['1']);
+                expect(list.selectedIndex).toBe(useHeaders ? 1 : 0);
+                expect(changes).toBe(1);
+
+                list.createItems();
+                expect(selected().model).toEqual(['1']);
+                expect(changes).toBe(1)
+            })
+        }
+    }
+
     test('a selection in the model wins over an index that has no row yet', () => {
         create({selectedIndex: 2}, rows.slice(0, 2));
         list.selectionModel.select(list.store.get('1'));
