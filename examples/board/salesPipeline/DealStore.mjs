@@ -22,20 +22,13 @@ const deals = [
 class DealStore extends Store {
     static config = {
         className  : 'Neo.examples.board.salesPipeline.DealStore',
+        /**
+         * The opening deals, which a caller-supplied `data` array replaces.
+         * @member {Object[]} data
+         */
+        data       : deals,
         keyProperty: 'id',
         model      : DealModel
-    }
-
-    /**
-     * @summary Seeds the example unless the caller supplied deals.
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-
-        if (!this.items?.length) {
-            this.resetDeals()
-        }
     }
 
     /** @summary Restores the original deal values and stage order in one store load. */
