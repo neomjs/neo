@@ -31,9 +31,6 @@ const
     examples  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../examples'),
     workbench = /^import (ConfigurationViewport|StatesViewport) /m,
     functions = [
-        'button/segmented',
-        'button/split',
-
         'component/carousel',
 
         'form/field/fileupload',

@@ -182,6 +182,14 @@ class Segmented extends Toolbar {
     }
 
     /**
+     * @summary Says no children, since the buttons come from {@link #choices}.
+     * @param {Array|null} items
+     * @returns {undefined}
+     * @protected
+     */
+    getAuthoredItems(items) {}
+
+    /**
      * @summary Resolves the initial choice after both configs are available and before Toolbar creates its children.
      * @protected
      */
