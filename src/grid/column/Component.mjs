@@ -158,7 +158,11 @@ class Component extends Column {
             // Bindings belong to the global UI state, not iterating record state.
             delete componentConfig.bind;
 
-            component.set(componentConfig, silent)
+            component.set(componentConfig, silent);
+
+            if (componentConfig.items !== undefined) {
+                me.cellDepth = Math.max(me.cellDepth, TreeBuilder.getComponentDepth(component))
+            }
         } else {
             component = Neo.create({
                 hideMode: me.hideMode,

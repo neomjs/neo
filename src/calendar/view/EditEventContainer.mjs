@@ -205,7 +205,7 @@ class EditEventContainer extends FormContainer {
             };
 
         if (record) {
-            me.items = [{
+            me._items = [{
                 module              : TextField,
                 clearToOriginalValue: true,
                 flex                : 'none',
