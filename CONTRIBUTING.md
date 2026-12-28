@@ -13,6 +13,8 @@ We welcome your contribution. We design meaningful issues, research the problem,
 3. Comment `/claim` once, and the bot puts your name on it.
 4. If it names somebody else, take another one.
 
+You can work with or without an agent.
+
 ## Which starting point is yours?
 
 Two different things get called "getting started", and picking the wrong one costs an evening:
@@ -171,7 +173,7 @@ independently: this one as the `neo.mjs` npm package, the Brain as container ima
 3. **Claim before you start — how claims, limits, and test runs work.**
    We can prepare only so many tickets a week, and these limits keep some of them free for the next person who comes.
 
-   These changes begin on the date published in the [contributor policy](https://github.com/neomjs/neo/issues/25428). Until then the current rules apply, and earlier claims and pull requests keep their terms.
+   **Rules from 1 January 2027, 00:00 UTC.** These changes begin on 1 January 2027, 00:00 UTC ([contributor policy](https://github.com/neomjs/neo/issues/25428)). Until then the current rules apply, and earlier claims and pull requests keep their terms.
 
    - **Accepted claims open CI and review.** Comment `/claim` on a free curated issue (`good first issue`, `help appreciated`, or `help wanted`). Priority belongs to the **first valid eligible claim comment** within the issue's current reopen epoch (if a non-claim comment is edited into `/claim`, the edit timestamp governs; assignment records custody without extending or resetting the clock). If you open a qualifying pull request for an unclaimed curated issue without claiming first, the bot grants the claim on the spot if you are eligible. **Fixing a bug you ran into yourself needs no prior claim:** a maintainer checks the pull request first, and once admitted it counts like an accepted claim. On uncurated issues, a maintainer decides scope and assignment first; commenting `/claim` on an open, unassigned uncurated issue posts one automatic note pointing to curated issues, with no assignment.
    - **Limits across repositories and what never counts.** You can claim up to **3 curated tickets in any 24 hours** across all public `neomjs` repositories and hold up to **3 open curated tickets at a time** across them (counted when the claim is accepted; a claim and its pull request count once, and an accepted claim stays safe while waiting for review). Inside this repository, you can hold **1 open curated claim** at a time, or **2** once you have five merged pull requests across public `neomjs` repositories. **What never counts against these limits:** bugs you report, ideas and Discussions you join, and more work on a pull request you already have open.
