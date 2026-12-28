@@ -45,12 +45,12 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         controller = null
     });
 
-    test('validates edition slugs strictly and defaults empty queries to engine-14-3', () => {
+    test('validates edition slugs strictly and defaults empty queries to preview-01', () => {
         controller = createController();
 
-        expect(controller.normalizeEditionSlug(null)).toBe('engine-14-3');
-        expect(controller.normalizeEditionSlug('')).toBe('engine-14-3');
-        expect(controller.normalizeEditionSlug('  ')).toBe('engine-14-3');
+        expect(controller.normalizeEditionSlug(null)).toBe('preview-01');
+        expect(controller.normalizeEditionSlug('')).toBe('preview-01');
+        expect(controller.normalizeEditionSlug('  ')).toBe('preview-01');
         expect(controller.normalizeEditionSlug('preview-01')).toBe('preview-01');
         expect(controller.normalizeEditionSlug(['preview-01', 'release-14-2'])).toBe('release-14-2');
 
@@ -397,7 +397,7 @@ test.describe('GalleryBook standalone host controller and catalog registration',
             expect(stateUpdates.at(-1)).toMatchObject({
                 editionSummary  : 'Preview 01 · 1 themed plate',
                 failed          : false,
-                isDefaultEdition: false,
+                isDefaultEdition: true,
                 ready           : true,
                 status          : ''
             });

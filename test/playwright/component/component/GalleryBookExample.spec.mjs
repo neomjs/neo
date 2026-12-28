@@ -74,7 +74,7 @@ test.describe('Standalone GalleryBook example', () => {
 
     test('a reader can choose Working Light, share a chapter and return to Preview 01', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
-        await page.goto(route + '?edition=preview-01&theme=neo-theme-neo-dark');
+        await page.goto(route + '?theme=neo-theme-neo-dark');
 
         const selector = page.locator('.neo-gallery-book-edition-selector'),
               book     = page.locator('.neo-gallery-book');
@@ -278,10 +278,10 @@ test.describe('Standalone GalleryBook example', () => {
         }
     });
 
-    test('opens Preview 01 cover, navigates via controls and Contents, and keeps history duplicate-free', async ({page}) => {
+    test('opens Preview 01 cover by default, navigates via controls and Contents, and keeps history duplicate-free', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.setViewportSize({width: 1280, height: 860});
-        await page.goto(`${route}?edition=preview-01`);
+        await page.goto(route);
 
         const book = page.locator('.neo-gallery-book');
 
@@ -423,8 +423,8 @@ test.describe('Standalone GalleryBook example', () => {
 
         await page.goto(`${route}?edition=../escape`);
         await expect(page.getByText(/lowercase letters, digits, and hyphens/i)).toBeVisible();
-        await page.getByRole('button', {name: 'Open Neo.mjs 14.3'}).click();
-        await expect(page.locator('.neo-gallery-book .neo-book-folio')).toHaveText('Cover / 32')
+        await page.getByRole('button', {name: 'Open Preview 01'}).click();
+        await expect(page.locator('.neo-gallery-book .neo-book-folio')).toHaveText('Cover / 6')
     });
 
     test('keeps the rendered book bound to the current edition across Back and Forward when an abandoned fetch settles late', async ({page, context}) => {
@@ -467,10 +467,10 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(page.getByText('Could not load edition "unavailable-review".')).toBeVisible();
         await expect(book).toBeHidden();
 
-        await page.getByRole('button', {name: 'Open Neo.mjs 14.3'}).click();
+        await page.getByRole('button', {name: 'Open Preview 01'}).click();
         await expect(book).toBeVisible();
-        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 32');
-        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('engine-14-3');
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
 
         await page.goBack();
         await heldRequestReady;
@@ -479,18 +479,18 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(book).toBeHidden();
 
         await page.goForward();
-        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('engine-14-3');
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
         await expect(book).toBeVisible();
-        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 32');
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
         await expect(page.locator('.neo-gallery-book-example-status')).toBeHidden();
-        await expect(page.locator('.neo-gallery-book-example-subtitle')).toHaveText('Neo.mjs 14.3 · Live Docs & Worker Physics · 32 themed plates');
+        await expect(page.locator('.neo-gallery-book-example-subtitle')).toHaveText('Preview 01 · 6 themed plates');
 
         releaseHeldRequest();
         await heldRequestDone;
 
         await book.getByRole('button', {name: 'Open book'}).click();
-        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 32');
-        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('engine-14-3');
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
         await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('contents');
         await expect(book).toBeVisible();
         await expect(page.getByText('Could not load edition "unavailable-review".')).toBeHidden();
@@ -908,27 +908,55 @@ test.describe('Standalone GalleryBook example', () => {
         })
     });
 
-    test('edition selector defaults to Neo.mjs 14.3 with 4 production editions and supports keyboard navigation and responsive header layout', async ({page}) => {
+    test('preserves saved page-only bookmark URLs by defaulting to Preview 01 with requested page and theme', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?page=finance-light&theme=neo-theme-neo-dark`);
+
+        const book     = page.locator('.neo-gallery-book'),
+              selector = page.getByRole('button', {name: 'Edition: Preview 01', exact: true});
+
+        await expect(selector).toBeVisible({timeout: 15000});
+        await expect(page.locator('body')).toHaveClass(/neo-theme-neo-dark/);
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect(book.getByRole('heading', {level: 3, name: 'Market Desk · Blue Slate Light'})).toBeVisible();
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
+        await expect.poll(() => new URL(page.url()).searchParams.get('theme')).toBe('neo-theme-neo-dark');
+
+        await selector.click();
+        const menu = page.getByRole('menu');
+        await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+            'Neo.mjs 14.3',
+            'Neo.mjs 14.2',
+            'Working Light',
+            'Preview 01✓'
+        ]);
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+        await expect(selector).toBeFocused()
+    });
+
+    test('edition selector defaults to Preview 01 with 4 production editions newest-first and supports keyboard navigation', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
 
         for (const [width, height] of [[1440, 900], [390, 844]]) {
             await page.setViewportSize({width, height});
             await page.goto(`${route}?theme=neo-theme-neo-light`);
 
-            const selector = page.getByRole('button', {name: 'Edition: Neo.mjs 14.3', exact: true}),
+            const selector = page.getByRole('button', {name: 'Edition: Preview 01', exact: true}),
                   nav      = page.getByRole('navigation', {name: 'Book navigation'});
 
             await expect(selector).toBeVisible({timeout: 15000});
             await expect(selector).toHaveAttribute('aria-haspopup', 'menu');
             await expect(selector).toHaveAttribute('aria-expanded', 'false');
-            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.3', exact: true})).toBeVisible();
+            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Theme studies', exact: true})).toBeVisible();
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
             for (const label of ['Previous', 'Next', 'Contents']) {
                 await expect(nav.getByRole('button', {name: label})).toBeVisible()
             }
 
-            // Open with Space, verify 4 production editions, navigate with ArrowDown, select Neo.mjs 14.2 with Enter
+            // Open with Space, verify 4 production editions newest-first, select Neo.mjs 14.3 with Enter
             await selector.focus();
             await page.keyboard.press('Space');
 
@@ -936,24 +964,23 @@ test.describe('Standalone GalleryBook example', () => {
             await expect(menu).toBeVisible();
             await expect(selector).toHaveAttribute('aria-expanded', 'true');
             await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
-                'Neo.mjs 14.3✓',
+                'Neo.mjs 14.3',
                 'Neo.mjs 14.2',
                 'Working Light',
-                'Preview 01'
+                'Preview 01✓'
             ]);
 
             await page.keyboard.press('ArrowDown');
-            await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('ArrowUp');
-        await page.keyboard.press('Enter');
+            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('Enter');
 
             await expect(menu).toBeHidden();
-            const updatedSelector = page.getByRole('button', {name: 'Edition: Neo.mjs 14.2', exact: true});
+            const updatedSelector = page.getByRole('button', {name: 'Edition: Neo.mjs 14.3', exact: true});
             await expect(updatedSelector).toBeFocused();
             await expect(updatedSelector).toHaveAttribute('aria-expanded', 'false');
-            await expect(page).toHaveURL(/[?&]edition=engine-14-2(?:&|$)/);
+            await expect(page).toHaveURL(/[?&]edition=engine-14-3(?:&|$)/);
             await expect(page).toHaveURL(/[?&]theme=neo-theme-neo-light(?:&|$)/);
-            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.2', exact: true})).toBeVisible();
+            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.3', exact: true})).toBeVisible({timeout: 15000});
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         }
     });
@@ -984,33 +1011,62 @@ test.describe('Standalone GalleryBook example', () => {
             })
         });
 
-        await page.setViewportSize({width: 1440, height: 900});
-        await page.goto(`${route}?theme=neo-theme-neo-light`);
+        for (const [width, height] of [[1440, 900], [390, 844]]) {
+            await page.setViewportSize({width, height});
+            await page.goto(`${route}?theme=neo-theme-neo-light`);
 
-        const selector = page.getByRole('button', {name: 'Edition: Neo.mjs 14.3', exact: true});
-        await expect(selector).toBeVisible({timeout: 15000});
+            const selector = page.getByRole('button', {name: 'Edition: Preview 01', exact: true}),
+                  nav      = page.getByRole('navigation', {name: 'Book navigation'});
 
-        await selector.focus();
-        await page.keyboard.press('Space');
+            await expect(selector).toBeVisible({timeout: 15000});
 
-        const menu = page.getByRole('menu');
-        await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
-            'Test Edition 5',
-            'Neo.mjs 14.3✓',
-            'Neo.mjs 14.2',
-            'Working Light',
-            'Preview 01'
-        ]);
+            await selector.focus();
+            await page.keyboard.press('Space');
 
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('ArrowUp');
-        await page.keyboard.press('Enter');
-        await expect(menu).toBeHidden();
+            const menu = page.getByRole('menu');
+            await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+                'Test Edition 5',
+                'Neo.mjs 14.3',
+                'Neo.mjs 14.2',
+                'Working Light',
+                'Preview 01✓'
+            ]);
 
-        const updatedSelector = page.getByRole('button', {name: 'Edition: Test Edition 5', exact: true});
-        await expect(updatedSelector).toBeFocused();
-        await expect(page).toHaveURL(/[?&]edition=test-edition-5(?:&|$)/);
-        await expect(page).toHaveURL(/[?&]theme=neo-theme-neo-light(?:&|$)/);
-        await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Test Edition 5', exact: true})).toBeVisible()
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('Enter');
+            await expect(menu).toBeHidden();
+
+            const updatedSelector = page.getByRole('button', {name: 'Edition: Test Edition 5', exact: true});
+            await expect(updatedSelector).toBeFocused();
+            await expect(page).toHaveURL(/[?&]edition=test-edition-5(?:&|$)/);
+            await expect(page).toHaveURL(/[?&]theme=neo-theme-neo-light(?:&|$)/);
+            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Test Edition 5', exact: true})).toBeVisible();
+
+            // Verify zero horizontal overflow and header/navigation controls stay within viewport bounds.
+            const overflow = await page.evaluate(() => ({
+                scrollWidth: document.documentElement.scrollWidth,
+                clientWidth: document.documentElement.clientWidth
+            }));
+            expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+
+            const selectorBox = await updatedSelector.boundingBox();
+            expect(selectorBox).not.toBeNull();
+            expect(selectorBox.x).toBeGreaterThanOrEqual(0);
+            expect(selectorBox.x + selectorBox.width).toBeLessThanOrEqual(width);
+
+            for (const label of ['Previous', 'Next', 'Contents']) {
+                const btn = nav.getByRole('button', {name: label});
+                await expect(btn).toBeVisible();
+                const box = await btn.boundingBox();
+                expect(box, `${label} boundingBox at ${width}x${height}`).not.toBeNull();
+                expect(box.width, `${label} width`).toBeGreaterThan(0);
+                expect(box.height, `${label} height`).toBeGreaterThan(0);
+                expect(box.x, `${label} left`).toBeGreaterThanOrEqual(0);
+                expect(box.y, `${label} top`).toBeGreaterThanOrEqual(0);
+                expect(box.x + box.width, `${label} right`).toBeLessThanOrEqual(width);
+                expect(box.y + box.height, `${label} bottom`).toBeLessThanOrEqual(height)
+            }
+        }
     })
 });
