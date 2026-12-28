@@ -73,6 +73,100 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         await expect(page.locator('canvas')).toBeVisible({timeout: 30000})
     });
 
+    test('four parts reproduce the whole demo scene', async ({page}, testInfo) => {
+        await sizedSceneDrawn(page);
+
+        const worker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(worker, page.workers().map(item => item.url()).join(', ')).toBeTruthy();
+
+        const {errors, images, max, scales, seam} = await worker.evaluate(async () => {
+            const
+                renderer = Neo.examples.component.graphScene.Renderer,
+                {gl}     = renderer,
+                width    = 800,
+                height   = 600,
+                w        = width / 2,
+                h        = height / 2,
+                parts    = new Uint8Array(width * height * 4),
+                scales   = [],
+                // Read in one worker task before a host resize or buffer presentation can intervene.
+                draw     = (width, height, view) => {
+                    renderer.updateSize({width, height});
+                    renderer.setView(view);
+                    renderer.render();
+                    scales.push(renderer.pointScale());
+
+                    const pixels = new Uint8Array(width * height * 4);
+
+                    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                    return pixels
+                },
+                whole = draw(width, height, null);
+
+            for (const y of [0, h]) {
+                for (const x of [0, w]) {
+                    const pixels = draw(w, h, {height, width, x, y});
+
+                    // WebGL reads rows from the bottom.
+                    for (let row = 0; row < h; row++) {
+                        parts.set(pixels.subarray(row * w * 4, (row + 1) * w * 4), ((h - y + row) * width + x) * 4)
+                    }
+                }
+            }
+
+            let max = 0, errors = 0;
+
+            for (let i = 0; i < whole.length; i++) {
+                const delta = Math.abs(whole[i] - parts[i]);
+
+                max = Math.max(max, delta);
+                if (delta > 2) errors++
+            }
+
+            // Isolate a near name above a single point. Only glyphs can paint the rows above the gap.
+            renderer.setScene({positions: [0, 0, 0], sizes: [4], names: {texts: ['Across the seam']}});
+            renderer.camera.dist = renderer.fittedDistance * 0.5;
+            renderer.camera.touched = true;
+
+            const seam = [0, w].map(x => {
+                const pixels = draw(w, height, {height, width, x, y: 0});
+
+                return pixels.subarray((h + 8) * w * 4).some(value => value > 0)
+            });
+
+            const images = await Promise.all([whole, parts].map(async pixels => {
+                const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d'),
+                      frame  = context.createImageData(width, height);
+
+                for (let row = 0; row < height; row++) {
+                    frame.data.set(pixels.subarray(row * width * 4, (row + 1) * width * 4), (height - row - 1) * width * 4)
+                }
+
+                // WebGL supplies premultiplied colour. Show it on opaque black.
+                for (let i = 3; i < frame.data.length; i += 4) {
+                    frame.data[i] = 255
+                }
+
+                context.putImageData(frame, 0, 0);
+                const reader = new globalThis.FileReaderSync();
+
+                return reader.readAsDataURL(await canvas.convertToBlob()).split(',')[1]
+            }));
+
+            return {errors, images, max, scales, seam}
+        });
+
+        for (const [index, name] of ['whole', 'four-parts'].entries()) {
+            await testInfo.attach(name, {body: Buffer.from(images[index], 'base64'), contentType: 'image/png'})
+        }
+
+        testInfo.annotations.push({type: 'Maximum RGBA difference', description: String(max)});
+        expect(scales).toEqual(Array(7).fill(1.5));
+        expect(seam).toEqual([true, true]);
+        expect(max, `${errors} channels outside tolerance`).toBeLessThanOrEqual(2)
+    });
+
     test('a scene draws on arrival and nothing while idle; a drag orbits; the buffer is the size times the ratio', async ({page}) => {
         let drawn = await sizedSceneDrawn(page);
 

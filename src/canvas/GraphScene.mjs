@@ -228,6 +228,7 @@ class GraphScene extends Base {
                 'setFocus',
                 'setScene',
                 'setTheme',
+                'setView',
                 'updateMouseState',
                 'updateSize',
                 'whenDrawn'
@@ -240,6 +241,12 @@ class GraphScene extends Base {
          * @member {Object} sceneStyle={beadAlpha: 0.55, beadSize: 24, beadsPerLeg: 18, edgeAlpha: 0.4, nodeAlpha: 0.95, pathAlpha: 0.9}
          */
         sceneStyle: {beadAlpha: 0.55, beadSize: 24, beadsPerLeg: 18, edgeAlpha: 0.4, nodeAlpha: 0.95, pathAlpha: 0.9},
+        /**
+         * @summary Full picture dimensions and the canvas's top-left offset in CSS pixels, or null to fit the canvas.
+         * @member {Object|null} view_=null
+         * @reactive
+         */
+        view_: null,
         /**
          * The wheel's range as multiples of the fitted distance, and the zoom per wheel delta unit.
          * @member {Object} zoom={max: 3.75, min: 0.5, speed: 0.0015}
@@ -745,6 +752,35 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Crops a column-major projection to a rectangle measured from the picture's top left.
+     * @param {Float32Array} M Full projection
+     * @param {Object} options
+     * @param {Object} options.full Picture dimensions in pixels
+     * @param {Object} options.part Canvas rectangle in the same units
+     * @returns {Float32Array}
+     */
+    static viewMatrix(M, {full, part: {height, width, x = 0, y = 0}}) {
+        if (!x && !y && width === full.width && height === full.height) {
+            return M
+        }
+
+        let
+            result = M.slice(),
+            sx     = full.width / width,
+            sy     = full.height / height,
+            dx     = (full.width - width - 2 * x) / width,
+            dy     = (height - full.height + 2 * y) / height;
+
+        // Translate by clip w before the perspective divide. Depth and point size stay unchanged.
+        for (let i = 0; i < 16; i += 4) {
+            result[i]     = sx * M[i]     + dx * M[i + 3];
+            result[i + 1] = sy * M[i + 1] + dy * M[i + 3]
+        }
+
+        return result
+    }
+
+    /**
      * @summary The node nearest a surface position whose projected centre lies within the radius.
      * @param {Object} options
      * @param {Float32Array} options.M The model-view-projection
@@ -1111,6 +1147,29 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Full drawing-buffer dimensions and canvas origin, with the CSS coordinates used for input.
+     * @returns {Object}
+     * @protected
+     */
+    get picture() {
+        let {canvasSize, gl, view} = this, ratio = canvasSize?.devicePixelRatio || 1;
+
+        if (!view) {
+            let {height, width} = gl?.canvas ?? canvasSize ?? {height: 1, width: 1};
+
+            return {css: canvasSize, height, width, x: 0, y: 0}
+        }
+
+        return {
+            css   : view,
+            height: Math.max(1, Math.floor(view.height * ratio)),
+            width : Math.max(1, Math.floor(view.width * ratio)),
+            x     : Math.floor((view.x ?? 0) * ratio),
+            y     : Math.floor((view.y ?? 0) * ratio)
+        }
+    }
+
+    /**
      * Triggered after the focus config got changed: searches the new focus and eases to it.
      * @param {Object|null} value
      * @param {Object|null} oldValue
@@ -1131,6 +1190,17 @@ class GraphScene extends Base {
      * @protected
      */
     afterSetLodLevel(value, oldValue) {
+        this.requestFrame()
+    }
+
+    /**
+     * @summary Reframes an untouched camera and schedules the new part.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetView(value, oldValue) {
+        this.fit();
         this.requestFrame()
     }
 
@@ -1233,7 +1303,7 @@ class GraphScene extends Base {
 
         me.set({
             contextLost: false, drawnLabels: [], flightPlan: null, focus: null, focusDims: null, focusPlan: null,
-            focusShare : 1, focused: null, frames: 0, labelProgram: null, program: null, restores: 0, scene: null
+            focusShare : 1, focused: null, frames: 0, labelProgram: null, program: null, restores: 0, scene: null, view: null
         })
     }
 
@@ -1381,7 +1451,7 @@ class GraphScene extends Base {
         me.set({
             gpu         : debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
             labelProgram: me.compile(LABEL_SHADERS, ['uAlpha', 'uAtlas']),
-            program     : me.compile()
+            program     : {...me.compile(), viewport: gl.getParameter(gl.MAX_VIEWPORT_DIMS)}
         });
 
         gl.enable(gl.BLEND);
@@ -1574,22 +1644,24 @@ class GraphScene extends Base {
      * @param {Object} data
      */
     onWheel(data) {
-        let me = this, {camera, canvasSize, fittedDistance, gl, mouse, zoom} = me, delta = data.wheel?.deltaY || 0;
+        let me = this, {camera, canvasSize, fittedDistance, mouse, zoom} = me, delta = data.wheel?.deltaY || 0;
 
         // the step's distance, held within the zoom range
         let dist = Math.min(fittedDistance * zoom.max, Math.max(fittedDistance * zoom.min, camera.dist * Math.exp(delta * zoom.speed)));
 
         // `mouse` holds this report's position, or the last one when the report carries none
         if (me.zoomToPointer && canvasSize && mouse.x !== -1000 && mouse.y !== -1000) {
+            let {css, height, width} = me.picture;
+
             camera.target = me.constructor.zoomTarget({
-                aspect: gl ? gl.canvas.width / gl.canvas.height : canvasSize.width / canvasSize.height,
+                aspect: width / height,
                 camera,
                 dist,
                 fov   : me.fov,
-                height: canvasSize.height,
-                width : canvasSize.width,
-                x     : mouse.x,
-                y     : mouse.y
+                height: css.height,
+                width : css.width,
+                x     : mouse.x + (css.x ?? 0),
+                y     : mouse.y + (css.y ?? 0)
             })
         }
 
@@ -1615,14 +1687,16 @@ class GraphScene extends Base {
             return -1
         }
 
+        let {css} = me.picture;
+
         return me.constructor.pickNearest({
-            M        : me.matrix(),
-            height   : canvasSize.height,
+            M        : me.matrix(false),
+            height   : css.height,
             positions: scene.positions,
             radius   : me.pickRadius,
-            width    : canvasSize.width,
-            x,
-            y
+            width    : css.width,
+            x        : x + (css.x ?? 0),
+            y        : y + (css.y ?? 0)
         })
     }
 
@@ -1649,10 +1723,18 @@ class GraphScene extends Base {
         gl.clear(gl.COLOR_BUFFER_BIT);
 
         if (program && surfaces) {
-            let {level, near} = me.getLodPlan();
+            let
+                {level, near} = me.getLodPlan(),
+                full          = me.view && me.picture,
+                translate     = full && full.width <= program.viewport[0] && full.height <= program.viewport[1];
 
             gl.useProgram(program.id);
-            gl.uniformMatrix4fv(program.uMvp, false, me.matrix());
+            if (translate) {
+                // Clipping line endpoints at a seam changes rasterization along the entire line.
+                gl.viewport(-full.x, gl.canvas.height + full.y - full.height, full.width, full.height)
+            }
+
+            gl.uniformMatrix4fv(program.uMvp, false, me.matrix(!translate));
             gl.uniform1f(program.uDist, camera.dist);
             gl.uniform1f(program.uDim, me.focusStyle.dim);
             gl.uniform1f(program.uFocus, me.focusShare);
@@ -1686,6 +1768,11 @@ class GraphScene extends Base {
                 gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, path.buffer);
                 gl.drawElements(gl.LINE_STRIP, path.count, gl.UNSIGNED_INT, 0)
             });
+
+            if (translate) {
+                gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+                gl.uniformMatrix4fv(program.uMvp, false, me.matrix())
+            }
 
             gl.uniform1f(program.uRound, 1);
 
@@ -1761,6 +1848,21 @@ class GraphScene extends Base {
         me.upload();
         me.fit();
         me.requestFrame()
+    }
+
+    /**
+     * @summary Remote entry selecting a part in CSS pixels. Null or a routing key alone restores the whole canvas.
+     * @param {Object|null} view
+     * @param {Number} view.height Full picture height
+     * @param {Number} view.width Full picture width
+     * @param {Number} view.x Canvas left
+     * @param {Number} view.y Canvas top
+     * @param {String} [view.windowId] Routing only
+     */
+    setView(view) {
+        let {height, width, x = 0, y = 0} = view ?? {};
+
+        this.view = width == null ? null : {height, width, x, y}
     }
 
     /**
@@ -2074,10 +2176,10 @@ class GraphScene extends Base {
      * @protected
      */
     fit() {
-        let me = this, {camera, gl, sphere} = me;
+        let me = this, {camera, gl, picture, sphere} = me;
 
         if (gl && gl.canvas.height) {
-            me.fittedDistance = me.constructor.fitDistance({aspect: gl.canvas.width / gl.canvas.height, fill: me.fill, fov: me.fov, radius: sphere.radius});
+            me.fittedDistance = me.constructor.fitDistance({aspect: picture.width / picture.height, fill: me.fill, fov: me.fov, radius: sphere.radius});
 
             if (!camera.touched) {
                 camera.dist   = me.fittedDistance;
@@ -2103,13 +2205,13 @@ class GraphScene extends Base {
         let
             me               = this,
             {camera, scene}  = me,
-            {height, width}  = me.gl.canvas,
+            {height, width}  = me.picture,
             {gap, lift, max} = me.labelStyle,
             atlas            = me.surfaces?.labels,
             level            = me.getLodLevel(),
             share            = level === 'far' ? 0 : me.getNearShare(),
             ratio            = me.canvasSize?.devicePixelRatio || 1,
-            M                = me.matrix(),
+            M                = me.matrix(false),
             at               = point => me.constructor.project(M, point[0], point[1], point[2], width, height),
             // a point's depth relative to the camera distance is its clip w over that distance
             depthOf          = ([x, y, z]) => (M[3] * x + M[7] * y + M[11] * z + M[15]) / camera.dist,
@@ -2163,6 +2265,22 @@ class GraphScene extends Base {
 
         let placed = me.constructor.placeLabels({anchors: candidates.map(label => label.centre), boxes: candidates.map(label => label.box), gap: gap * ratio, height, max, width}).map(index => candidates[index]);
 
+        if (me.view) {
+            // Resolve competition globally before clipping. Both neighbours draw a box that straddles their seam.
+            let {canvas} = me.gl, {x, y} = me.picture;
+
+            placed = placed.filter(({box: [w, h], centre, point}) => {
+                centre[0] -= x;
+                centre[1] -= y;
+                point[0]  -= x;
+                point[1]  -= y;
+
+                let left = Math.round(centre[0] - w / 2), top = Math.round(centre[1] - h / 2);
+
+                return left < canvas.width && top < canvas.height && left + w > 0 && top + h > 0
+            })
+        }
+
         return {
             names: placed.filter(label => label.label === undefined),
             own  : placed.filter(label => label.label !== undefined),
@@ -2186,14 +2304,25 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary The current camera's model-view-projection over the drawing buffer's aspect.
+     * @summary The camera projection for this canvas or the full picture.
+     * @param {Boolean} [crop=true] Apply the canvas offset and extent
      * @returns {Float32Array}
      * @protected
      */
-    matrix() {
-        let {camera, fov, gl} = this;
+    matrix(crop = true) {
+        let
+            me     = this,
+            full   = me.picture,
+            aspect = me.gl || me.view ? full.width / full.height : 1,
+            M      = me.constructor.orbitMatrix(me.camera, aspect, me.fov);
 
-        return this.constructor.orbitMatrix(camera, gl ? gl.canvas.width / gl.canvas.height : 1, fov)
+        if (crop && me.view && me.gl) {
+            let {height, width} = me.gl.canvas;
+
+            return me.constructor.viewMatrix(M, {full, part: {height, width, x: full.x, y: full.y}})
+        }
+
+        return M
     }
 
     /**
@@ -2229,9 +2358,9 @@ class GraphScene extends Base {
      * @protected
      */
     pointScale() {
-        let {canvas} = this.gl;
+        let {height, width} = this.picture;
 
-        return Math.min(canvas.width, canvas.height) / 400
+        return Math.min(width, height) / 400
     }
 
     /**
