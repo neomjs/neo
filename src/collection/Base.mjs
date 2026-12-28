@@ -626,7 +626,10 @@ class Collection extends Base {
             me.allItems?.clearSilent();
         }
 
-        me._items.splice(0, me.count);
+        let removedItems = me._items.splice(0),
+            unfiltered   = !me.allItems;
+
+        unfiltered && removedItems.length && me.onItemsRemoved?.(removedItems);
         me.map.clear();
         me.internalIdMap?.clear();
         me._count = 0;
@@ -1691,16 +1694,15 @@ class Collection extends Base {
                 removedItems.forEach(e => {
                     map.delete(me.getKey(e));
 
-                    if (me.trackInternalId) {
-                        internalId = me.getInternalKey(e);
-
-                        if (internalId) {
-                            me.internalIdMap.delete(internalId)
-                        }
+                    if (me.trackInternalId && (internalId = me.getInternalKey(e))) {
+                        me.internalIdMap.delete(internalId)
                     }
                 })
             }
         }
+
+        // Only the unfiltered population knows which removals actually happened, even inside a silent bracket.
+        removedItems.length && !me.allItems && me.onItemsRemoved?.(removedItems);
 
         if (toAddArray && (len = toAddArray.length) > 0) {
             let hasEffectiveFilters = me._filters.some(filter => filter.effective);

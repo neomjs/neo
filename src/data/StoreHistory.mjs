@@ -26,6 +26,13 @@ class StoreHistory extends History {
     }
 
     /**
+     * @summary Only retained steps keep proofs alive. Tokens reference no records and never enter step data.
+     * @member {WeakMap}
+     * @private
+     */
+    #memberships = new WeakMap()
+
+    /**
      * @summary Makes this history its own participant.
      * @param {Object} config
      */
@@ -33,6 +40,15 @@ class StoreHistory extends History {
         super.construct(config);
 
         this.participant = this
+    }
+
+    /**
+     * @summary Binds a live edit to the exact frozen step before synchronous delivery.
+     * @param {Object} row Plain Store step
+     * @returns {Boolean} Whether history recorded the edit
+     */
+    append(row) {
+        return Boolean(this.appendRow(row, retained => this.bindMemberships(retained)))
     }
 
     /**
@@ -48,6 +64,7 @@ class StoreHistory extends History {
     apply({direction, row, seal}) {
         let me      = this,
             {store} = me,
+            proofs  = me.#memberships.get(row),
             changes = [],
             isUndo  = direction === 'undo',
             sealed  = false,
@@ -57,7 +74,7 @@ class StoreHistory extends History {
             expected = isUndo ? after : before;
             item     = store.getRow(key);
 
-            if (item === undefined) {
+            if (!store.hasMembership(key, proofs?.[changes.length])) {
                 return {reason: 'stale', status: 'refused'}
             }
 
@@ -90,6 +107,29 @@ class StoreHistory extends History {
         errors.forEach(error => Neo.logError(error));
 
         return {status: 'committed'}
+    }
+
+    /**
+     * @summary Captures each target once. A missing target stays unbound even if its key returns.
+     * @param {Object} row Frozen step
+     * @protected
+     */
+    bindMemberships(row) {
+        let me = this;
+
+        me.#memberships.set(row, row.records.map(({key}) => me.store.captureMembership(key)))
+    }
+
+    /**
+     * @summary Binds both sides of an admitted recovery before publication. Candidate steps have fresh
+     * identities, so abandoning a failed candidate leaves every previous association intact.
+     * @param {Object[]} retainedRows Frozen transaction steps
+     * @protected
+     */
+    onHydratedRows(retainedRows) {
+        for (const row of retainedRows) {
+            this.bindMemberships(row)
+        }
     }
 
     /**

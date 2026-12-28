@@ -139,3 +139,63 @@ test.describe('Neo.form.field.IBAN — validate() per countryCode and MOD 97-10 
         field.destroy()
     });
 });
+
+test.describe('Neo.form.field.IBAN — user-supplied inputPattern', () => {
+    const createField = config => Neo.create(IBAN, {appName, ...config});
+
+    test('a supplied pattern survives creation without a countryCode', () => {
+        const inputPattern = /^\d$/,
+              field        = createField({inputPattern, value: 'abc'});
+
+        expect(field.inputPattern).toBe(inputPattern);
+        expect(field.validate(), 'abc should not match a single-digit pattern').toBe(false);
+
+        field.destroy()
+    });
+
+    test('a country pattern wins, and clearing the country restores the supplied pattern', () => {
+        const inputPattern = /^\d$/,
+              field        = createField({inputPattern, value: 'DE89370400440532013000'});
+
+        field.countryCode = 'DE';
+        expect(field.inputPattern).toBe(IBAN.countryCodes.DE);
+        expect(field.validate()).toBe(true);
+
+        field.countryCode = null;
+        expect(field.inputPattern, 'clearing the country must restore the supplied pattern, not keep the German one').toBe(inputPattern);
+
+        field.value = 'abc';
+        expect(field.validate()).toBe(false);
+
+        field.destroy()
+    });
+
+    test('a country pattern also wins when both are supplied at creation', () => {
+        const field = createField({countryCode: 'DE', inputPattern: /^\d$/, value: 'DE89370400440532013000'});
+
+        expect(field.inputPattern).toBe(IBAN.countryCodes.DE);
+        expect(field.validate()).toBe(true);
+
+        field.destroy()
+    });
+
+    test('an unknown country uses the supplied pattern', () => {
+        const inputPattern = /^\d$/,
+              field        = createField({countryCode: 'US', inputPattern, value: 'abc'});
+
+        expect(field.inputPattern).toBe(inputPattern);
+        expect(field.validate()).toBe(false);
+
+        field.destroy()
+    });
+
+    test('without a supplied pattern or a country, no pattern is applied', () => {
+        const field = createField({value: 'DE89370400440532013000'});
+
+        expect(field.countryCode).toBe(null);
+        expect(field.inputPattern).toBe(null);
+        expect(field.validate(), 'a valid IBAN passes; MOD 97-10 still applies to non-empty values').toBe(true);
+
+        field.destroy()
+    });
+});

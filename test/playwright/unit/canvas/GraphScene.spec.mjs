@@ -9,13 +9,14 @@ import {setup} from '../../setup.mjs';
 
 setup({appConfig: {name: 'CanvasGraphSceneTest'}});
 
-import {test, expect}     from '@playwright/test';
-import Neo                from '../../../../src/Neo.mjs';
-import * as core          from '../../../../src/core/_export.mjs';
-import InstanceManager    from '../../../../src/manager/Instance.mjs';
-import GraphScene         from '../../../../src/canvas/GraphScene.mjs';
-import RemoteMethodAccess from '../../../../src/worker/mixin/RemoteMethodAccess.mjs';
-import SharedCanvas       from '../../../../src/app/SharedCanvas.mjs';
+import {test, expect}       from '@playwright/test';
+import Neo                  from '../../../../src/Neo.mjs';
+import * as core            from '../../../../src/core/_export.mjs';
+import InstanceManager      from '../../../../src/manager/Instance.mjs';
+import GraphScene           from '../../../../src/canvas/GraphScene.mjs';
+import RemoteMethodAccess   from '../../../../src/worker/mixin/RemoteMethodAccess.mjs';
+import SharedCanvas         from '../../../../src/app/SharedCanvas.mjs';
+import {createSeededRandom} from '../../../../src/util/Random.mjs';
 
 const FOV = 0.9;
 
@@ -46,6 +47,29 @@ const createContext = (width = 300, height = 150) => {
 };
 
 test.describe('Neo.canvas.GraphScene — the math', () => {
+    test('a part projects 100 seeded points at their full positions minus its offset', () => {
+        const
+            full   = {height: 731, width: 1097},
+            part   = {height: 263, width: 421, x: 187, y: 305},
+            M      = GraphScene.orbitMatrix({dist: 5, pitch: 0.4, target: [1, 0, -1], yaw: 1.1}, full.width / full.height, FOV),
+            before = M.slice(),
+            crop   = GraphScene.viewMatrix(M, {full, part}),
+            random = createSeededRandom(25157);
+
+        expect(GraphScene.viewMatrix(M, {full, part: full})).toEqual(before);
+        expect(M).toEqual(before);
+
+        for (let i = 0; i < 100; i++) {
+            const
+                point  = Array.from({length: 3}, () => random() * 2 - 1),
+                [x, y] = GraphScene.project(M, ...point, full.width, full.height),
+                local  = GraphScene.project(crop, ...point, part.width, part.height);
+
+            expect(local[0]).toBeCloseTo(x - part.x, 3);
+            expect(local[1]).toBeCloseTo(y - part.y, 3)
+        }
+    });
+
     test('the orbit target projects to the surface centre, wherever the target is', () => {
         for (const target of [[0, 0, 0], [5, -3, 12]]) {
             const M = GraphScene.orbitMatrix({dist: 4, pitch: 0.4, target, yaw: 1.1}, 2, FOV);
@@ -248,6 +272,52 @@ test.describe('Neo.canvas.GraphScene — the renderer without a GL context', () 
 
     test.afterEach(() => {
         renderer.destroy()
+    });
+
+    test('a routed view refits and owes a frame, and null restores the canvas', () => {
+        renderer.context = createContext();
+        renderer.updateSize({height: 300, width: 150, devicePixelRatio: 2});
+
+        const original = renderer.matrix(), distance = renderer.fittedDistance;
+
+        expect(renderer.remote.app).toContain('setView');
+        renderer.isPaused = false;
+        renderer.setView({height: 400, width: 600, x: 200, y: 50, windowId: 'window-1'});
+        renderer.isPaused = true;
+
+        expect(renderer.getStats().owed).toBe(true);
+        expect(renderer.view).toEqual({height: 400, width: 600, x: 200, y: 50});
+        expect(renderer.camera.dist).toBeCloseTo(distance / 2);
+        expect(renderer.pointScale()).toBe(2);
+        expect(GraphScene.project(renderer.matrix(), ...renderer.camera.target, 300, 600).map(Math.round)).toEqual([200, 300]);
+
+        renderer.setView(null);
+        expect(renderer.matrix()).toEqual(original);
+        expect(renderer.pointScale()).toBe(0.75)
+    });
+
+    test('picking and zooming at a local CSS position match the full picture at double density', () => {
+        const
+            full = {height: 600, width: 800, devicePixelRatio: 2},
+            part = {height: 320, width: 260, devicePixelRatio: 2},
+            view = {height: 600, width: 800, x: 310, y: 170},
+            run  = (size, view, x, y) => {
+                renderer.camera.touched = false;
+                renderer.updateSize(size);
+                renderer.setView(view);
+                expect(renderer.pick({x, y})).toBe(0);
+                expect(renderer.pick({x: x + 20, y})).toBe(-1);
+                renderer.updateMouseState({x, y, wheel: {deltaY: -100}});
+                return {dist: renderer.camera.dist, target: [...renderer.camera.target]}
+            };
+
+        renderer.context = createContext();
+        renderer.setScene({positions: [0, 0, 0]});
+
+        const whole = run(full, null, 410, 305);
+
+        expect(whole.target).not.toEqual([0, 0, 0]);
+        expect(run(part, view, 100, 135)).toEqual(whole)
     });
 
     test('a requested frame is owed until it runs', async () => {
@@ -753,6 +823,21 @@ test.describe('Neo.canvas.GraphScene — the near look', () => {
         renderer.destroy()
     });
 
+    test('a name crossing a seam wins the same collision in both parts', () => {
+        renderer.setScene({positions: [0, 0, 0,  0, 0, 0], names: {texts: ['crossing', 'hidden']}});
+        renderer.camera.dist *= 0.5;
+        renderer.camera.touched = true;
+
+        const [whole] = renderer.frameLabels().names;
+
+        renderer.updateSize({width: 600, height: 800});
+
+        for (const x of [0, 600]) {
+            renderer.setView({height: 800, width: 1200, x, y: 0});
+            expect(renderer.frameLabels().names).toEqual([{...whole, centre: [600 - x, whole.centre[1]], point: [600 - x, 400]}])
+        }
+    });
+
     test('names pair one text with every node, a missing one empty, and settle with their colours; a count that does not fit is refused', () => {
         const {names} = renderer.normalizeScene({positions: [0, 0, 0,  1, 1, 1], names: {texts: ['a', null], color: '#123456'}});
 
@@ -999,21 +1084,28 @@ test.describe('Neo.canvas.GraphScene — focus', () => {
             pairs[i] = seed % count
         }
 
-        renderer.setScene({edges: pairs, positions: new Float32Array(count * 3)});
-
         const time = focus => {
             const start = performance.now(), answer = renderer.setFocus(focus);
 
             return {answer, ms: performance.now() - start}
         };
 
-        // the first search builds the adjacency, the next ones reuse it
-        const first = time({depth: 2, nodes: [0]}), next = time({depth: 2, nodes: [1]});
+        // The best of a few, since another process can take the machine away from any single one. A new scene searches
+        // a focus it finds at once, so none is set: then the first search builds the adjacency, the next one reuses it
+        const runs = Array.from({length: 6}, () => {
+            renderer.setFocus(null);
+            renderer.setScene({edges: pairs, positions: new Float32Array(count * 3)});
+            expect(renderer.scene.adjacency, 'left to the first search').toBeUndefined();
 
-        test.info().annotations.push({type: 'depth-2 focus, 100k nodes, 1M edges', description: `first ${first.ms.toFixed(1)} ms, next ${next.ms.toFixed(1)} ms`});
+            return {first: time({depth: 2, nodes: [0]}), next: time({depth: 2, nodes: [1]})}
+        });
 
-        expect(first.answer.length, 'about 1 + 20 + 400 nodes').toBeGreaterThan(300);
-        expect(first.ms).toBeLessThan(50)
+        const best = name => Math.min(...runs.map(run => run[name].ms));
+
+        test.info().annotations.push({type: 'depth-2 focus, 100k nodes, 1M edges', description: `first ${best('first').toFixed(1)} ms, next ${best('next').toFixed(1)} ms`});
+
+        expect(runs[0].first.answer.length, 'about 1 + 20 + 400 nodes').toBeGreaterThan(300);
+        expect(best('first')).toBeLessThan(50)
     });
 
     test('setFocus answers the nodes in focus and eases the rest to dimmed; null or the routing key alone ends it', () => {
@@ -1029,17 +1121,30 @@ test.describe('Neo.canvas.GraphScene — focus', () => {
         expect(from(), 'the first focus eases from nothing dimmed').toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
         expect(renderer.getStats().focus).toEqual({easing: true, nodes: 3});
 
-        renderer.stepFocus();
-        expect(renderer.focusShare, 'the clock starts at the first step').toBe(0);
+        // The test owns the clock: between two steps a busy machine loses more time than the share allows
+        let time = 1000;
 
-        renderer.focusPlan.start -= renderer.focusStyle.duration / 2;
-        renderer.stepFocus();
-        expect(renderer.focusShare, 'halfway eased in and out').toBeCloseTo(0.5, 2);
+        performance.now = () => time;
 
-        renderer.focusPlan.start -= renderer.focusStyle.duration;
-        renderer.stepFocus();
-        expect(renderer.focusShare).toBe(1);
-        expect(renderer.focusPlan, 'the last step ends it, so no frame is owed to it').toBeNull();
+        try {
+            renderer.stepFocus();
+            expect(renderer.focusShare, 'the clock starts at the first step').toBe(0);
+
+            time += renderer.focusStyle.duration / 4;
+            renderer.stepFocus();
+            expect(renderer.focusShare, 'eased in').toBeCloseTo(0.15625, 5);
+
+            time += renderer.focusStyle.duration / 4;
+            renderer.stepFocus();
+            expect(renderer.focusShare, 'halfway').toBe(0.5);
+
+            time += renderer.focusStyle.duration;
+            renderer.stepFocus();
+            expect(renderer.focusShare).toBe(1);
+            expect(renderer.focusPlan, 'the last step ends it, so no frame is owed to it').toBeNull()
+        } finally {
+            delete performance.now
+        }
 
         expect([...renderer.setFocus(null)]).toEqual([]);
         expect(renderer.focused).toBeNull();

@@ -63,6 +63,26 @@ test.describe('Sales pipeline example', () => {
         await expect(advance).toBeEnabled()
     });
 
+    for (const key of ['Enter', 'Space']) {
+        test(`a second ${key} resets the visible advance without refocusing the toolbar`, async ({page, neuralLink}) => {
+            const view    = await open(page, neuralLink),
+                  advance = page.getByRole('button', {name: 'Advance Harbor Museum'});
+
+            await advance.focus();
+            await page.keyboard.press(key);
+            // Wait for the changed controls and amount, never for the focus we are testing.
+            await page.waitForFunction(() =>
+                document.querySelector('.sales-pipeline-advance').disabled &&
+                !document.querySelector('.sales-pipeline-reset').disabled &&
+                document.querySelector('[id$="__col__negotiation"] .neo-board-column-summary').textContent === '$52,000'
+            );
+            await page.keyboard.press(key);
+            await expect(advance).toBeFocused();
+            await expect(page.locator('[id$="__live"]')).toContainText('Sales pipeline reset to opening deals');
+            expect(await expectTotals(view)).toEqual({discovery: 25000, proposal: 30000, negotiation: 34000, won: 36000})
+        })
+    }
+
     test('pointer drag moves a deal and both stage totals', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 1440, height: 900});
         const view   = await open(page, neuralLink), initial = await expectTotals(view),
