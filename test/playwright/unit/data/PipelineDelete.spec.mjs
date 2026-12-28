@@ -177,26 +177,31 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
         })
     }
 
-    test('a connection gets nothing but the params for every write', async () => {
-        const calls = [];
+    for (const [name, Parent] of [['connection.Base', Connection], ['core.Base', Neo.core.Base]]) {
+        test(`a custom connection on ${name} gets nothing but the params for every operation`, async () => {
+            const calls = [];
 
-        class CustomConnection extends Connection {
-            static config = {className: 'Test.Unit.Data.PipelineDelete.CustomConnection'}
+            class CustomConnection extends Parent {
+                static observable = true
 
-            async create(...args) {calls.push(['create', ...args])}
-            async delete(...args) {calls.push(['delete', ...args])}
-            async update(...args) {calls.push(['update', ...args])}
-        }
+                static config = {className: `Test.Unit.Data.PipelineDelete.${name}`}
 
-        const params   = {id: 1, url: '/posts'},
-              pipeline = await createPipeline(Neo.create(Neo.setupClass(CustomConnection)));
+                async create(...args) {calls.push(['create', ...args])}
+                async delete(...args) {calls.push(['delete', ...args])}
+                async read(...args)   {calls.push(['read',   ...args])}
+                async update(...args) {calls.push(['update', ...args])}
+            }
 
-        for (const operation of ['create', 'update', 'delete']) {
-            await pipeline[operation](params);
-            expect(calls.at(-1)).toEqual([operation, params]);
-            expect(calls.at(-1)[1]).toBe(params)
-        }
-    });
+            const params   = {id: 1, url: '/posts'},
+                  pipeline = await createPipeline(Neo.create(Neo.setupClass(CustomConnection)));
+
+            for (const operation of ['create', 'read', 'update', 'delete']) {
+                await pipeline[operation](params);
+                expect(calls.at(-1)).toEqual([operation, params]);
+                expect(calls.at(-1)[1]).toBe(params)
+            }
+        })
+    }
 
     test('a Fetch pipeline sends its CRUD to the url of the connection', async () => {
         const connection = Neo.create(FetchConnection, {url: '/users?tenant=5'}),
@@ -230,9 +235,11 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
         const pipeline = await createPipeline(Neo.create(FetchConnection, {url: '/users'}));
 
         await pipeline.delete({data: {reason: 'spam'}, id: 1, url: '/posts'});
+        await pipeline.delete({constructor: 'retail', id: 2, url: '/posts'});
 
         expect(requests).toEqual([
-            {body: '{"reason":"spam"}', headers: {'content-type': 'application/json'}, method: 'DELETE', url: '/posts?id=1'}
+            {body: '{"reason":"spam"}', headers: {'content-type': 'application/json'}, method: 'DELETE', url: '/posts?id=1'},
+            {body: undefined, headers: {}, method: 'DELETE', url: '/posts?constructor=retail&id=2'}
         ])
     });
 
@@ -260,8 +267,13 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
 
         class BarePayload extends null {}
 
+        class RoleParams extends URLSearchParams {
+            isPrototypeOf() {return false}
+        }
+
         const bare     = Object.create(BarePayload.prototype),
               form     = new FormData(),
+              roles    = new RoleParams({role: 'member'}),
               tag      = {[Symbol.toStringTag]: 'Tagged'},
               text     = new TextPayload(),
               pipeline = await createPipeline(Neo.create(FetchConnection, {url: '/users'}));
@@ -279,16 +291,18 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
 
         requests.length = 0;
 
-        for (const data of [form, text, bare, null]) {
+        for (const data of [form, text, bare, roles, null]) {
             await pipeline.create({data})
         }
 
-        [form, text, bare, null].forEach((data, index) => {
+        [form, text, bare, roles, null].forEach((data, index) => {
             expect(requests[index].body).toBe(data);
             expect(requests[index].headers).toEqual({})
         });
 
-        expect(await new Request('https://neo.test', {body: requests[1].body, method: 'POST'}).text()).toBe('sample')
+        for (const [index, sent] of [[1, 'sample'], [3, 'role=member']]) {
+            expect(await new Request('https://neo.test', {body: requests[index].body, method: 'POST'}).text()).toBe(sent)
+        }
     });
 
     test('a JSON body keeps a content type which the request or the connection sets', async () => {

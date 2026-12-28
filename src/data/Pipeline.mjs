@@ -870,7 +870,10 @@ class Pipeline extends Base {
             if (operation === 'execute') {
                 if (connection.execute) invoke = () => connection.execute(method, params);
                 else if (typeof connection[method] === 'function') invoke = () => connection[method](params)
-            } else if (operation === 'read' || connection[operation]) invoke = () => connection.runOperation(operation, params)
+            } else if (operation === 'read' || connection[operation]) {
+                // A custom connection does not have to extend connection.Base
+                invoke = () => connection.runOperation ? connection.runOperation(operation, params) : connection[operation](params)
+            }
         }
         if (invoke) {
             if (context) {
