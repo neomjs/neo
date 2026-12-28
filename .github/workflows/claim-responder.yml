@@ -2,7 +2,7 @@
 # replies under the canonical 24-hour contributor claim & pace contract (#25428 / D#25422 /
 # neomjs/neo-agent-brain#adr:capacity-aware-runway-reviewer-routing-and-fair-claims):
 #
-# - `schedule`: Engine-only (`neomjs/neo`) sweep reusing this job's `claim-responder` concurrency group. Lists open
+# - `schedule`: checks held pull requests in the caller repository. The Engine additionally lists open
 #   curated issues with assignees, verifies outside-claimant eligibility, collaborator permissions, comment edit
 #   history, PR readiness/link/review/commit state, and pre-activation 3-day grandfathering; re-reads full state
 #   immediately before removal, verifies removal before posting one deduplicated notice per expired assignment,
@@ -10,7 +10,8 @@
 #   unprotected expiry, fails closed with zero writes on incomplete reads, and writes a step summary.
 # - `issues` (`opened`): thanks an outside reporter who offers to fix their uncurated issue and asks them to wait for
 #   maintainer triage and assignment. Non-claim issue bodies get nothing.
-# - `issue_comment` (`created`): reads public limits, regulars, and paused lists from `neomjs/pages` (`contributors/`),
+# - `issue_comment` (`created`): the author's /claim can admit or return a held PR. Only confirmed admissions
+#   produce the PR number and head for release. Reads public limits, regulars and pauses from `neomjs/pages`,
 #   enforces 3 curated tickets per rolling 24h and 3 open curated tickets across all public `neomjs` repos (active
 #   regulars skip only the two limits of 3; paused accounts get no automatic claim; `< 5` merged PRs required on
 #   `good first issue` at claim acceptance; marker-only claim counting; withdrawn claims refund 24h only when no PR
@@ -25,7 +26,7 @@
 #
 # Security & visibility boundary: `pull_request_target` runs with repository write permissions against fork PRs, so
 # this workflow accepts direct Engine events and `workflow_call` with zero inputs, verifies `job.workflow_sha` is a
-# full 40-character commit SHA, and fetches ONLY the six pure/read-only rule modules from `neomjs/neo` at
+# full 40-character commit SHA, and fetches only the responder modules from `neomjs/neo` at
 # `${{ job.workflow_sha }}` through the contents API (making the running script and rule modules one reviewed commit by
 # construction). It has no checkout step, never reads caller repository or pull request head files, treats event fields
 # strictly as data, reads `neomjs/pages` `contributors/{policy,regulars,paused}.json` on `main` via `GITHUB_TOKEN`,
@@ -45,18 +46,28 @@ on:
   workflow_call:
 
 permissions:
+  actions: read        # a fork run waiting on approval can have no check run yet
   checks: read         # pull request check-run rollup state for competing-PR blocked detection
-  contents: read       # the four rule modules, read at job.workflow_sha through the contents API
+  contents: read       # responder modules at job.workflow_sha
   issues: write        # auto-assignment and release notices on curated issues
-  pull-requests: write # overlap and residual-scope notices on pull requests
+  pull-requests: write # notices and the held PR close/reopen cycle
   statuses: read       # commit status rollup state for competing-PR blocked detection
 
 jobs:
   respond:
+    outputs:
+      admitted_pr: ${{ steps.answer.outputs.admitted_pr }}
+      admitted_head: ${{ steps.answer.outputs.admitted_head }}
     if: >-
       (
         github.event_name == 'schedule' &&
-        github.repository == 'neomjs/neo'
+        contains(fromJSON('["neomjs/neo","neomjs/neo-agent-brain","neomjs/neo-agent-institution","neomjs/devindex","neomjs/create-app"]'), github.repository)
+      ) || (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request &&
+        github.event.comment.user.type == 'User' &&
+        github.event.comment.user.id == github.event.issue.user.id &&
+        contains(github.event.comment.body, '/claim')
       ) || (
         github.event_name == 'issues' &&
         github.event.action == 'opened' &&
@@ -109,13 +120,14 @@ jobs:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           mkdir -p buildScripts/util
-          for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs contributorPolicy.mjs contributorThroughput.mjs; do
+          for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs contributorPolicy.mjs contributorThroughput.mjs heldPullRequest.mjs; do
             gh api -H 'Accept: application/vnd.github.raw' \
               "repos/neomjs/neo/contents/buildScripts/util/${module}?ref=${WORKFLOW_SHA}" > "buildScripts/util/${module}"
             test -s "buildScripts/util/${module}"
           done
 
       - name: Answer the claim
+        id: answer
         uses: actions/github-script@v9
         env:
           NEO_CLAIM_RELEASE_SINCE: ${{ vars.NEO_CLAIM_RELEASE_SINCE }}
@@ -136,6 +148,7 @@ jobs:
               hasThroughputNotice, parsePrAdmission, renderClaimThroughputRefusal, renderGoodFirstIssueRefusal,
               renderPrThroughputNotice, resolveContributorThroughput
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorThroughput.mjs`);
+            const {expireHeldPullRequests, returnHeldPullRequest} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/heldPullRequest.mjs`);
             const {owner, repo} = context.repo;
 
             const reactSilently = async (commentId, content = 'eyes') => {
@@ -435,8 +448,6 @@ jobs:
               return {claimLimit, mergedPrCount, welcomeBack}
             };
 
-            const readClaimLimit = async login => (await readStanding(login)).claimLimit;
-
             const loadCompetingPrEligibility = async ({at, excludeLogins = [], issue, openPullRequests}) => {
               const
                 repoFull        = `${owner}/${repo}`,
@@ -627,12 +638,30 @@ jobs:
               }
             };
 
+            if (context.eventName === 'issue_comment' && context.payload.issue?.pull_request) {
+              const result = await returnHeldPullRequest({
+                at: new Date().toISOString(), context, core, github, loadTargetState, readStanding,
+                rerun: Number(process.env.GITHUB_RUN_ATTEMPT) > 1
+              });
+              if (result.action === 'admit') {
+                core.setOutput('admitted_pr', result.number);
+                core.setOutput('admitted_head', result.head)
+              }
+              return
+            }
+
             if (context.eventName === 'schedule') {
               const
                 repoFull = `${owner}/${repo}`,
                 repoUrl  = `https://github.com/${owner}/${repo}`,
                 sweepAt  = new Date().toISOString();
 
+              try {
+                const closed = await expireHeldPullRequests({at: sweepAt, core, github, scope: context.repo});
+                core.info(`Closed ${closed.length} inactive held pull requests.`)
+              } catch (error) {
+                core.setFailed(`Held pull request sweep interrupted: ${error.message}`)
+              }
               if (repoFull.toLowerCase() !== 'neomjs/neo') {
                 core.info(`No scheduled claim sweep outside neomjs/neo (${repoFull}).`);
                 return
@@ -1047,6 +1076,10 @@ jobs:
                 ]);
                 const claimLimit      = standingInfo.claimLimit;
                 const priorAdmission  = parsePrAdmission(prComments, {actorId: pullRequest.user.id, pr: pullRequest.number, repo: repoFull});
+                if (priorAdmission?.outcome === 'held') {
+                  core.info('A held PR needs its author to comment /claim before it can take a ticket.');
+                  return
+                }
                 prCommentsCache       = prComments;
                 prThroughput          = await resolveContributorThroughput({
                   actorId                : pullRequest.user.id,
