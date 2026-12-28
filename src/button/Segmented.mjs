@@ -183,7 +183,7 @@ class Segmented extends Toolbar {
 
     /**
      * @summary Says no children, since the buttons come from {@link #choices}.
-     * @param {Array|null} items
+     * @param {Array|null} items The generated buttons, which stay out of the data
      * @returns {undefined}
      * @protected
      */
