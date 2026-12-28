@@ -5,7 +5,7 @@ import * as yaml            from 'js-yaml';
 import {claimReceiptMarker} from '../../../../../buildScripts/util/claimResponse.mjs';
 import {prAdmissionMarker}  from '../../../../../buildScripts/util/contributorPolicy.mjs';
 import {
-    DEFAULT_PROTECTED_FILES, countReleasedPushesIn24h, decideReleaseHeldRuns,
+    DEFAULT_PROTECTED_FILES, classifyPrRun, countReleasedPushesIn24h, decideReleaseHeldRuns,
     findProtectedFiles, hasAcceptedIssueClaim, matchesProtectedPattern, releaseHeldRuns
 } from '../../../../../buildScripts/util/releaseHeldRuns.mjs';
 
@@ -41,22 +41,24 @@ function makePolicy(overrides = {}) {
 
 /** @summary Creates a mock Octokit harness recording every search, list, and approve call. */
 function createHarness({
-    repo             = 'neo',
-    prOverrides      = {},
-    policy           = makePolicy(),
-    regulars         = [],
-    paused           = [],
-    policyFailPath   = null,
-    prComments       = null,
-    prFiles          = [{filename: 'src/util/Example.mjs'}],
-    issueState       = null,
-    mergedCount      = 2,
-    recentRuns       = [],
-    headRunsByPoll   = null,
-    openPrsForCap    = [],
-    actorPermission  = 'write',
-    authorPermission = 'none',
-    approveImpl      = null
+    repo                 = 'neo',
+    prOverrides          = {},
+    policy               = makePolicy(),
+    regulars             = [],
+    paused               = [],
+    policyFailPath       = null,
+    prComments           = null,
+    prFiles              = [{filename: 'src/util/Example.mjs'}],
+    issueState           = null,
+    mergedCount          = 2,
+    recentRuns           = [],
+    recentRunsTotalCount = null,
+    headRunsByPoll       = null,
+    headShaByPoll        = null,
+    openPrsForCap        = [],
+    actorPermission      = 'write',
+    authorPermission     = 'none',
+    approveImpl          = null
 } = {}) {
     const repoFull = `neomjs/${repo}`,
           pr       = {
@@ -87,10 +89,12 @@ function createHarness({
               head_repository: pr.head.repo,
               head_sha       : pr.head.sha,
               id             : 70001,
+              pull_requests  : [],
               status         : 'action_required'
           }]],
-          calls    = {approved: [], infos: [], listFiles: 0, listRuns: 0, searches: [], sleeps: []};
-    let pollIdx = 0;
+          calls    = {approved: [], infos: [], listFiles: 0, listRunArgs: [], listRuns: 0, searches: [], sleeps: []};
+    let pollIdx    = 0,
+        prGetCount = 0;
 
     const toGqlComment = c => ({
         author    : c.user?.type === 'Bot'
@@ -150,12 +154,22 @@ function createHarness({
             actions: {
                 listWorkflowRunsForRepo: async args => {
                     calls.listRuns++;
+                    calls.listRunArgs.push(args);
                     if (args.head_sha) {
                         const slice = polls[Math.min(pollIdx, polls.length - 1)] ?? [];
                         pollIdx++;
                         return {data: {total_count: slice.length, workflow_runs: slice}}
                     }
-                    return {data: {total_count: recentRuns.length, workflow_runs: recentRuns}}
+                    const page     = args.page ?? 1,
+                          perPage  = args.per_page ?? 100,
+                          start    = (page - 1) * perPage,
+                          pageRuns = recentRuns.slice(start, start + perPage);
+                    return {
+                        data: {
+                            total_count  : recentRunsTotalCount ?? recentRuns.length,
+                            workflow_runs: pageRuns
+                        }
+                    }
                 }
             },
             issues: {
@@ -187,7 +201,14 @@ function createHarness({
                 })
             },
             pulls: {
-                get      : async () => ({data: pr}),
+                get: async () => {
+                    const callIndex = prGetCount++;
+                    if (headShaByPoll && callIndex > 0) {
+                        const sha = headShaByPoll[Math.min(callIndex - 1, headShaByPoll.length - 1)];
+                        return {data: {...pr, head: {...pr.head, sha}}}
+                    }
+                    return {data: pr}
+                },
                 listFiles: async () => {
                     calls.listFiles++;
                     return {data: prFiles}
@@ -264,8 +285,14 @@ test.describe('Release held runs (#25430)', () => {
             mergedCount   : 0,
             prComments    : [],
             headRunsByPoll: [[
-                {conclusion: 'action_required', event: 'pull_request_review', head_sha: SHA_1, id: 70099, status: 'action_required'},
-                {conclusion: 'action_required', event: 'pull_request',        head_sha: SHA_1, id: 70001, status: 'action_required'}
+                {
+                    conclusion     : 'action_required', event: 'pull_request_review', head_branch: 'fix-25901',
+                    head_repository: {full_name: 'outside-dev/neo'}, head_sha: SHA_1, id: 70099, pull_requests: [], status: 'action_required'
+                },
+                {
+                    conclusion     : 'action_required', event: 'pull_request', head_branch: 'fix-25901',
+                    head_repository: {full_name: 'outside-dev/neo'}, head_sha: SHA_1, id: 70001, pull_requests: [], status: 'action_required'
+                }
             ]]
         });
         const res = await releaseHeldRuns({
@@ -516,20 +543,48 @@ test.describe('Release held runs (#25430)', () => {
         expect(paused.calls.approved).toEqual([])
     });
 
-    test('polls up to 3 times within a minute for delayed held runs and stops if head moves', async () => {
-        const delayed = createHarness({
+    test('polls across the bounded window for staggered held runs without double-approving and stops if head moves', async () => {
+        const runForPr = (id, sha = SHA_1) => ({
+            conclusion     : 'action_required',
+            created_at     : '2026-12-28T18:31:05Z',
+            event          : 'pull_request',
+            head_branch    : 'fix-25901',
+            head_repository: {full_name: 'outside-dev/neo'},
+            head_sha       : sha,
+            id,
+            pull_requests  : [],
+            status         : 'action_required'
+        });
+
+        // Staggered arrival: run 71001 appears on poll 1, run 71002 arrives on poll 2 alongside 71001 -> each approved once.
+        const staggered = createHarness({
             headRunsByPoll: [
-                [],
-                [{conclusion: 'action_required', event: 'pull_request', head_sha: SHA_1, id: 71002, status: 'action_required'}]
+                [runForPr(71001)],
+                [runForPr(71001), runForPr(71002)],
+                [runForPr(71002)]
             ]
         });
         const res = await releaseHeldRuns({
-            at      : NOW_ISO, context: {eventName: 'pull_request_target', repo: delayed.scope},
-            core    : delayed.core, github: delayed.github, pollAttempts: 3, pollDelayMs: 20_000,
-            prNumber: delayed.pr.number, sleep: delayed.sleep
+            at      : NOW_ISO, context: {eventName: 'pull_request_target', repo: staggered.scope},
+            core    : staggered.core, github: staggered.github, pollAttempts: 3, pollDelayMs: 20_000,
+            prNumber: staggered.pr.number, sleep: staggered.sleep
         });
-        expect(res).toMatchObject({action: 'released', approvedRunIds: [71002], attempts: 2});
-        expect(delayed.calls.sleeps).toEqual([20_000]);
+        expect(res).toMatchObject({action: 'released', approvedRunIds: [71001, 71002], attempts: 2});
+        expect(staggered.calls.approved).toEqual([71001, 71002]);
+        expect(staggered.calls.sleeps).toEqual([20_000, 20_000]);
+
+        // Head moves between poll 1 and poll 2 -> stops immediately without approving poll 2's run.
+        const moved = createHarness({
+            headRunsByPoll: [[runForPr(71001)], [runForPr(71002)]],
+            headShaByPoll : [SHA_1, SHA_2]
+        });
+        const movedRes = await releaseHeldRuns({
+            at      : NOW_ISO, context: {eventName: 'pull_request_target', repo: moved.scope},
+            core    : moved.core, github: moved.github, pollAttempts: 3, pollDelayMs: 20_000,
+            prNumber: moved.pr.number, sleep: moved.sleep
+        });
+        expect(movedRes).toMatchObject({action: 'hold', approvedRunIds: [71001], reason: 'head-changed'});
+        expect(moved.calls.approved).toEqual([71001]);
 
         const neverArrived = createHarness({headRunsByPoll: [[], [], []]});
         const noneRes      = await releaseHeldRuns({
@@ -539,6 +594,90 @@ test.describe('Release held runs (#25430)', () => {
         });
         expect(noneRes).toMatchObject({action: 'none', attempts: 3, reason: 'no-held-runs'});
         expect(neverArrived.calls.sleeps).toEqual([20_000, 20_000])
+    });
+
+    test('binds push accounting and approval to the same PR, respects empty-array fork shapes, and holds ambiguous runs', async () => {
+        const coords = {headBranch: 'fix-25901', headRepoFullName: 'outside-dev/neo', prNumber: 25999};
+
+        // Explicit PR association wins even on the same SHA/branch; empty pull_requests uses fork+branch; missing coords are ambiguous.
+        expect(classifyPrRun({event: 'pull_request', head_branch: 'fix-25901', head_repository: {full_name: 'outside-dev/neo'}, pull_requests: [{number: 25888}]}, coords)).toBe('other');
+        expect(classifyPrRun({event: 'pull_request', head_branch: 'fix-25901', head_repository: {full_name: 'outside-dev/neo'}, pull_requests: []}, coords)).toBe('match');
+        expect(classifyPrRun({event: 'pull_request', head_branch: 'other-branch', head_repository: {full_name: 'outside-dev/neo'}, pull_requests: []}, coords)).toBe('other');
+        expect(classifyPrRun({event: 'pull_request', head_branch: 'fix-25901', pull_requests: []}, coords)).toBe('ambiguous');
+
+        // Another PR's completed run on SHA_4 does NOT make the target PR's 4th push look already released.
+        const sharedShaCount = countReleasedPushesIn24h([
+            {conclusion: 'success', created_at: '2026-12-28T18:10:00Z', event: 'pull_request', head_branch: 'fix-25901', head_repository: {full_name: 'outside-dev/neo'}, head_sha: SHA_1, id: 1, pull_requests: [], status: 'completed'},
+            {conclusion: 'success', created_at: '2026-12-28T18:20:00Z', event: 'pull_request', head_branch: 'fix-25901', head_repository: {full_name: 'outside-dev/neo'}, head_sha: SHA_2, id: 2, pull_requests: [], status: 'completed'},
+            {conclusion: 'success', created_at: '2026-12-28T18:30:00Z', event: 'pull_request', head_branch: 'fix-25901', head_repository: {full_name: 'outside-dev/neo'}, head_sha: SHA_3, id: 3, pull_requests: [], status: 'completed'},
+            {conclusion: 'success', created_at: '2026-12-28T18:40:00Z', event: 'pull_request', head_branch: 'other-pr',  head_repository: {full_name: 'other-dev/neo'},   head_sha: SHA_4, id: 4, pull_requests: [{number: 25888}], status: 'completed'}
+        ], {atMs: Date.parse(NOW_ISO), currentHeadSha: SHA_4, ...coords});
+        expect(sharedShaCount).toMatchObject({alreadyReleasedHead: false, ambiguous: false, releasedCount: 3});
+
+        // Approval on a shared SHA approves ONLY the run matching the target PR (empty pull_requests + matching fork/branch).
+        const sharedApproval = createHarness({
+            headRunsByPoll: [[
+                {conclusion: 'action_required', event: 'pull_request', head_branch: 'fix-25901', head_repository: {full_name: 'outside-dev/neo'}, head_sha: SHA_1, id: 72001, pull_requests: [{number: 25888}], status: 'action_required'},
+                {conclusion: 'action_required', event: 'pull_request', head_branch: 'other-pr',  head_repository: {full_name: 'other-dev/neo'},   head_sha: SHA_1, id: 72002, pull_requests: [], status: 'action_required'},
+                {conclusion: 'action_required', event: 'pull_request', head_branch: 'fix-25901', head_repository: {full_name: 'outside-dev/neo'}, head_sha: SHA_1, id: 72003, pull_requests: [], status: 'action_required'}
+            ]]
+        });
+        const sharedRes = await releaseHeldRuns({
+            at      : NOW_ISO, context: {eventName: 'pull_request_target', repo: sharedApproval.scope},
+            core    : sharedApproval.core, github: sharedApproval.github, pollAttempts: 1,
+            prNumber: sharedApproval.pr.number, sleep: sharedApproval.sleep
+        });
+        expect(sharedRes).toMatchObject({action: 'released', approvedRunIds: [72003]});
+        expect(sharedApproval.calls.approved).toEqual([72003]);
+
+        // Ambiguous held run (empty pull_requests and missing head_repository) holds for a maintainer.
+        const ambiguousApproval = createHarness({
+            headRunsByPoll: [[
+                {conclusion: 'action_required', event: 'pull_request', head_branch: 'fix-25901', head_sha: SHA_1, id: 72004, pull_requests: [], status: 'action_required'}
+            ]]
+        });
+        expect((await releaseHeldRuns({
+            at      : NOW_ISO, context: {eventName: 'pull_request_target', repo: ambiguousApproval.scope},
+            core    : ambiguousApproval.core, github: ambiguousApproval.github, pollAttempts: 1,
+            prNumber: ambiguousApproval.pr.number, sleep: ambiguousApproval.sleep
+        })).reason).toBe('ambiguous-run-ownership');
+        expect(ambiguousApproval.calls.approved).toEqual([])
+    });
+
+    test('uses a consistent created_at 24h window, bounds the query by branch, and holds when run search hits the 1000-result cap', async () => {
+        // Run created 2 min before cutoff and started 2 min after cutoff is outside the created_at 24h window (matches API filter).
+        const boundaryCount = countReleasedPushesIn24h([{
+            conclusion     : 'success',
+            created_at     : '2026-12-27T18:58:00Z',
+            event          : 'pull_request',
+            head_branch    : 'fix-25901',
+            head_repository: {full_name: 'outside-dev/neo'},
+            head_sha       : SHA_1,
+            id             : 63001,
+            pull_requests  : [],
+            run_started_at : '2026-12-27T19:02:00Z',
+            status         : 'completed'
+        }], {atMs: Date.parse(NOW_ISO), currentHeadSha: SHA_2, headBranch: 'fix-25901', headRepoFullName: 'outside-dev/neo', prNumber: 25999});
+        expect(boundaryCount).toMatchObject({releasedCount: 0, releasedShas: []});
+
+        // Bounded query filters by branch and created >= cutoff; total_count > 1000 fails closed as run-history-incomplete.
+        const truncated = createHarness({
+            prOverrides         : {head: {ref: 'fix-25901', repo: {full_name: 'outside-dev/neo'}, sha: SHA_4}},
+            recentRuns          : [],
+            recentRunsTotalCount: 1001
+        });
+        const truncRes = await releaseHeldRuns({
+            at      : NOW_ISO, context: {eventName: 'pull_request_target', repo: truncated.scope},
+            core    : truncated.core, github: truncated.github, pollAttempts: 1,
+            prNumber: truncated.pr.number, sleep: truncated.sleep
+        });
+        expect(truncRes.reason).toBe('run-history-incomplete');
+        expect(truncated.calls.approved).toEqual([]);
+        expect(truncated.calls.listRunArgs[0]).toMatchObject({
+            branch : 'fix-25901',
+            created: '>=2026-12-27T19:00:00Z',
+            event  : 'pull_request'
+        })
     });
 
     test('actual release-held-runs.yml script, workflow_call contract, module list, and claim-responder handoff stay coherent', async () => {
@@ -574,43 +713,127 @@ test.describe('Release held runs (#25430)', () => {
             pr_number: '${{ needs.respond.outputs.admitted_pr }}'
         });
 
-        // Execute the live workflow script step directly for a calling repository (`neomjs/devindex`).
+        // Evaluate both workflow job `if:` conditions on PR /claim comment vs ordinary issue comment vs pull_request_target.
+        const evalJobIf = (expr, {github, inputs = {}, needs = {}}) => {
+            const fromJSON = str => JSON.parse(str),
+                  contains = (haystack, needle) => Array.isArray(haystack)
+                      ? haystack.includes(needle)
+                      : String(haystack ?? '').includes(String(needle ?? '')),
+                  js       = expr
+                      .replace(/\$\{\{|\}\}/g, '')
+                      .replace(/github\.event\.issue\.labels\.\*\.name/g, '(github.event?.issue?.labels?.map(l => l.name) ?? [])')
+                      .replace(/github\.event\.issue\.pull_request/g, 'Boolean(github.event?.issue?.pull_request)')
+                      .replace(/github\.event\.pull_request\.user\.type/g, 'github.event?.pull_request?.user?.type')
+                      .replace(/github\.event\.pull_request\.author_association/g, 'github.event?.pull_request?.author_association')
+                      .replace(/github\.event\.comment\.user\.type/g, 'github.event?.comment?.user?.type')
+                      .replace(/github\.event\.comment\.user\.id/g, 'github.event?.comment?.user?.id')
+                      .replace(/github\.event\.comment\.user\.login/g, 'github.event?.comment?.user?.login')
+                      .replace(/github\.event\.comment\.author_association/g, 'github.event?.comment?.author_association')
+                      .replace(/github\.event\.comment\.body/g, 'github.event?.comment?.body')
+                      .replace(/github\.event\.issue\.user\.id/g, 'github.event?.issue?.user?.id')
+                      .replace(/github\.event\.issue\.user\.login/g, 'github.event?.issue?.user?.login')
+                      .replace(/github\.event\.issue\.state/g, 'github.event?.issue?.state')
+                      .replace(/github\.event\.issue\.user\.type/g, 'github.event?.issue?.user?.type')
+                      .replace(/github\.event\.issue\.author_association/g, 'github.event?.issue?.author_association')
+                      .replace(/github\.event\.action/g, 'github.event?.action');
+            return Boolean(new Function('github', 'inputs', 'needs', 'fromJSON', 'contains', `return (${js})`)(github, inputs, needs, fromJSON, contains))
+        };
+
+        // Returned held PR comment (`/claim` on PR): caller retains `issue_comment` across workflow_call.
+        const prCommentCtx = {
+            github: {
+                event     : {comment: {body: '/claim', user: {id: 4201, login: 'outside-dev', type: 'User'}}, issue: {pull_request: {url: 'https://api.github.com/repos/neomjs/neo/pulls/25999'}, state: 'open', user: {id: 4201, login: 'outside-dev', type: 'User'}}},
+                event_name: 'issue_comment',
+                repository: 'neomjs/neo'
+            },
+            inputs: {head_sha: SHA_1, mode: 'evaluate', pr_number: '25999'},
+            needs : {respond: {outputs: {admitted_head: SHA_1, admitted_pr: '25999'}}}
+        };
+        expect(evalJobIf(claimWf.jobs.respond.if, prCommentCtx)).toBe(true);
+        expect(evalJobIf(claimWf.jobs.release.if, prCommentCtx)).toBe(true);
+        expect(evalJobIf(workflow.jobs.release.if, prCommentCtx)).toBe(true);
+
+        // Ordinary issue comment (not a PR): release-held-runs job condition MUST evaluate false.
+        const plainIssueCtx = {
+            github: {
+                event     : {comment: {body: '/claim', user: {id: 4201, login: 'outside-dev', type: 'User'}}, issue: {labels: [{name: 'good first issue'}], state: 'open', user: {id: 1, login: 'tobiu', type: 'User'}}},
+                event_name: 'issue_comment',
+                repository: 'neomjs/neo'
+            },
+            inputs: {head_sha: SHA_1, mode: 'evaluate', pr_number: '25999'},
+            needs : {respond: {outputs: {admitted_head: '', admitted_pr: ''}}}
+        };
+        expect(evalJobIf(claimWf.jobs.release.if, plainIssueCtx)).toBe(false);
+        expect(evalJobIf(workflow.jobs.release.if, plainIssueCtx)).toBe(false);
+
+        // Execute the live workflow script step directly with the retained `issue_comment` caller event on a calling repo (`neomjs/devindex`).
         const scriptStep    = workflow.jobs.release.steps.find(step => step.id === 'release'),
               AsyncFunction = Object.getPrototypeOf(async function () {}).constructor,
               runScript     = new AsyncFunction('github', 'context', 'core', 'process', scriptStep.with.script),
-              caller        = createHarness({repo: 'devindex'});
+              caller        = createHarness({repo: 'devindex'}),
+              origTimeout   = globalThis.setTimeout;
 
-        await runScript(
-            caller.github,
-            {actor: 'outside-dev', eventName: 'workflow_call', payload: {}, repo: caller.scope},
-            caller.core,
-            {env: {GITHUB_WORKSPACE: ROOT, INPUT_HEAD_SHA: SHA_1, INPUT_MODE: 'evaluate', INPUT_PR_NUMBER: String(caller.pr.number)}}
-        );
+        globalThis.setTimeout = fn => origTimeout(fn, 0);
+        try {
+            await runScript(
+                caller.github,
+                {actor: 'outside-dev', eventName: 'issue_comment', payload: {issue: {pull_request: {}}}, repo: caller.scope},
+                caller.core,
+                {env: {GITHUB_WORKSPACE: ROOT, INPUT_HEAD_SHA: SHA_1, INPUT_MODE: 'evaluate', INPUT_PR_NUMBER: String(caller.pr.number)}}
+            )
+        } finally {
+            globalThis.setTimeout = origTimeout
+        }
         expect(caller.calls.approved).toEqual([70001])
     });
 
-    test('hasAcceptedIssueClaim rejects withdrawn or unassigned claims and raw assigned events without bot markers', () => {
+    test('hasAcceptedIssueClaim keeps accepted claims across relabeling while rejecting withdrawal, unassignment, reopen, and raw assigned events', () => {
         const issue   = {labels: [{name: 'good first issue'}], number: 25901, state: 'open'},
               marker  = claimReceiptMarker({commentId: 101, effectiveAt: '2026-12-28T18:05:00Z', issue: 25901, login: AUTHOR.login, repo: 'neomjs/neo'}),
               botPost = {body: `Accepted\n${marker}`, created_at: '2026-12-28T18:05:10Z', id: 5501, user: BOT};
 
         expect(hasAcceptedIssueClaim({
-            atMs         : Date.parse(NOW_ISO), comments: [botPost], events: [], issue, login: AUTHOR.login,
-            offeredLabels: ['good first issue'], repo: 'neomjs/neo'
+            atMs: Date.parse(NOW_ISO), comments: [botPost], events: [], issue, login: AUTHOR.login, repo: 'neomjs/neo'
         })).toBe(true);
+
+        // Relabeling (removing the offered label after the bot accepted the claim) still preserves the accepted claim.
+        expect(hasAcceptedIssueClaim({
+            atMs    : Date.parse(NOW_ISO),
+            comments: [botPost],
+            events  : [],
+            issue   : {labels: [], number: 25901, state: 'open'},
+            login   : AUTHOR.login,
+            repo    : 'neomjs/neo'
+        })).toBe(true);
+
+        // Reopened after claim -> false.
+        expect(hasAcceptedIssueClaim({
+            atMs    : Date.parse(NOW_ISO),
+            comments: [botPost],
+            events  : [{created_at: '2026-12-28T18:10:00Z', event: 'reopened'}],
+            issue   : {labels: [], number: 25901, state: 'open'},
+            login   : AUTHOR.login,
+            repo    : 'neomjs/neo'
+        })).toBe(false);
 
         // Unassigned after claim -> false.
         expect(hasAcceptedIssueClaim({
-            atMs  : Date.parse(NOW_ISO), comments: [botPost],
-            events: [{assignee: AUTHOR, created_at: '2026-12-28T18:10:00Z', event: 'unassigned'}],
-            issue, login: AUTHOR.login, offeredLabels: ['good first issue'], repo: 'neomjs/neo'
+            atMs    : Date.parse(NOW_ISO),
+            comments: [botPost],
+            events  : [{assignee: AUTHOR, created_at: '2026-12-28T18:10:00Z', event: 'unassigned'}],
+            issue,
+            login   : AUTHOR.login,
+            repo    : 'neomjs/neo'
         })).toBe(false);
 
         // Withdrawn after claim -> false.
         expect(hasAcceptedIssueClaim({
             atMs    : Date.parse(NOW_ISO),
             comments: [botPost, {body: '/unclaim', created_at: '2026-12-28T18:10:00Z', id: 5502, user: AUTHOR}],
-            events  : [], issue, login: AUTHOR.login, offeredLabels: ['good first issue'], repo: 'neomjs/neo'
+            events  : [],
+            issue,
+            login   : AUTHOR.login,
+            repo    : 'neomjs/neo'
         })).toBe(false);
 
         // Pure decision function stays fail-closed on incomplete file lists.

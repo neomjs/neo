@@ -1,5 +1,5 @@
 import {
-    claimRecords, closeTargets, curatedLabel, hasUnassignedAfter, hasWithdrawalAfter,
+    claimRecords, closeTargets, hasUnassignedAfter, hasWithdrawalAfter,
     isOutsideHuman, isPositiveInt, isTeamPermission, isWorkflowBotComment, latestReopenEpochMs,
     lower, parseStrictIsoMs, sortByCreation
 } from './claimResponse.mjs';
@@ -10,8 +10,10 @@ import {resolveOrgMergedPrCount}      from './contributorStanding.mjs';
 import {resolveContributorThroughput} from './contributorThroughput.mjs';
 
 const
-    SHA_RE = /^[0-9a-f]{40}$/i,
-    MODES  = new Set(['evaluate', 'maintainer-release']);
+    SHA_RE                 = /^[0-9a-f]{40}$/i,
+    MODES                  = new Set(['evaluate', 'maintainer-release']),
+    MAX_RUN_SEARCH_RESULTS = 1000,
+    MAX_RUN_SEARCH_PAGES   = 10;
 
 export const DEFAULT_PROTECTED_FILES = Object.freeze([
     '.github/**',
@@ -89,26 +91,44 @@ function isHeldRun(run) {
     return run?.status === 'action_required' || run?.conclusion === 'action_required'
 }
 
-/** @summary Reports whether an `event === 'pull_request'` workflow run belongs to the target pull request. */
-function belongsToPr(run, {prNumber, headBranch, headRepoFullName, currentHeadSha}) {
-    if (!run || run.event !== 'pull_request') return false;
-    if (currentHeadSha && run.head_sha === currentHeadSha) return true;
-    if (Array.isArray(run.pull_requests) && run.pull_requests.some(item => item?.number === prNumber)) return true;
-    if (headBranch && headRepoFullName &&
-        run.head_branch === headBranch &&
-        lower(run.head_repository?.full_name) === lower(headRepoFullName)) {
-        return true
+/**
+ * @summary Classifies whether an `event === 'pull_request'` workflow run belongs to the target pull request.
+ * Explicit `run.pull_requests` associations take precedence (never matching a run bound to another PR, even on a
+ * shared commit SHA). When `pull_requests` is empty (the live fork `action_required` shape), matches strictly on
+ * both `head_branch` and `head_repository.full_name`; returns `'ambiguous'` when ownership coordinates are missing.
+ * @param {Object} run     Workflow run entry
+ * @param {Object} target  Target pull request coordinates
+ * @returns {'match'|'other'|'ambiguous'}
+ */
+export function classifyPrRun(run, {prNumber, headBranch = null, headRepoFullName = null} = {}) {
+    if (!run || run.event !== 'pull_request') return 'other';
+
+    if (Array.isArray(run.pull_requests) && run.pull_requests.length > 0) {
+        return run.pull_requests.some(item => item?.number === prNumber) ? 'match' : 'other'
     }
-    return false
+
+    const runBranch = typeof run.head_branch === 'string' && run.head_branch ? run.head_branch : null,
+          runRepo   = typeof run.head_repository?.full_name === 'string' && run.head_repository.full_name
+              ? run.head_repository.full_name
+              : null;
+
+    if (headBranch && headRepoFullName && runBranch && runRepo) {
+        return runBranch === headBranch && lower(runRepo) === lower(headRepoFullName) ? 'match' : 'other'
+    }
+
+    if (runBranch && headBranch && runBranch !== headBranch) return 'other';
+    if (runRepo && headRepoFullName && lower(runRepo) !== lower(headRepoFullName)) return 'other';
+
+    return 'ambiguous'
 }
 
 /**
- * @summary Counts distinct released `head_sha` pushes for this pull request inside the rolling 24-hour window.
- * Non-`pull_request` events and still-held (`action_required`) runs are ignored; same-SHA re-triggers (such as
- * PR body edits) share one SHA and count as zero additional pushes.
+ * @summary Counts distinct released `head_sha` pushes for this pull request inside the rolling 24-hour window,
+ * using `created_at` consistently with GitHub's `created` run-list filter. Flags ambiguous non-held runs so
+ * callers can fail closed rather than under-counting or conflating shared commits across PRs.
  * @param {Object[]} runs    Workflow runs from `listWorkflowRunsForRepo`
  * @param {Object}   options Matching PR coordinates and window bounds
- * @returns {{alreadyReleasedHead: Boolean, releasedCount: Number, releasedShas: String[]}}
+ * @returns {{alreadyReleasedHead: Boolean, ambiguous: Boolean, releasedCount: Number, releasedShas: String[]}}
  */
 export function countReleasedPushesIn24h(runs = [], {
     atMs,
@@ -120,28 +140,73 @@ export function countReleasedPushesIn24h(runs = [], {
 } = {}) {
     const cutoff       = atMs - windowMs,
           releasedShas = new Set();
+    let ambiguous = false;
 
     for (const run of runs) {
-        if (!belongsToPr(run, {prNumber, headBranch, headRepoFullName, currentHeadSha})) continue;
+        if (!run || run.event !== 'pull_request') continue;
         if (isHeldRun(run) || !SHA_RE.test(run.head_sha ?? '')) continue;
 
-        const ts = parseStrictIsoMs(run.run_started_at ?? run.created_at);
-        if (!Number.isFinite(ts) || ts <= cutoff || ts > atMs) continue;
+        const ts = parseStrictIsoMs(run.created_at);
+        if (!Number.isFinite(ts) || ts < cutoff || ts > atMs) continue;
+
+        const ownership = classifyPrRun(run, {prNumber, headBranch, headRepoFullName});
+        if (ownership === 'other') continue;
+        if (ownership === 'ambiguous') {
+            ambiguous = true;
+            continue
+        }
 
         releasedShas.add(run.head_sha)
     }
 
     return {
         alreadyReleasedHead: Boolean(currentHeadSha && releasedShas.has(currentHeadSha)),
+        ambiguous,
         releasedCount      : releasedShas.size,
         releasedShas       : [...releasedShas]
     }
 }
 
 /**
- * @summary Checks whether a linked offered issue carries a live `github-actions[bot]` accepted claim marker for
+ * @summary Paginates `listWorkflowRunsForRepo` with explicit completeness verification against GitHub's 1,000-result
+ * filtered-search cap so truncation fails closed instead of silently under-counting pushes or missing held runs.
+ * @param {Object} options Octokit client, repository scope, and query filters
+ * @returns {Promise<{complete: Boolean, runs: Object[], totalCount: Number|null}>}
+ */
+async function listBoundedWorkflowRuns({github, params, scope}) {
+    const runs       = [];
+    let   totalCount = null;
+
+    for (let page = 1; page <= MAX_RUN_SEARCH_PAGES; page++) {
+        const {data} = await github.rest.actions.listWorkflowRunsForRepo({
+                  ...scope,
+                  ...params,
+                  page,
+                  per_page: 100
+              }),
+              pageRuns = Array.isArray(data?.workflow_runs) ? data.workflow_runs : null;
+
+        if (!pageRuns || !Number.isInteger(data?.total_count) || data.total_count < 0) {
+            return {complete: false, runs, totalCount: null}
+        }
+        totalCount = data.total_count;
+        if (totalCount > MAX_RUN_SEARCH_RESULTS) {
+            return {complete: false, runs, totalCount}
+        }
+        runs.push(...pageRuns);
+        if (runs.length >= totalCount || pageRuns.length < 100) {
+            return {complete: runs.length >= totalCount, runs, totalCount}
+        }
+    }
+
+    return {complete: totalCount !== null && runs.length >= totalCount, runs, totalCount}
+}
+
+/**
+ * @summary Checks whether a linked open issue carries a live `github-actions[bot]` accepted claim marker for
  * `login` (never trusting raw GitHub `assigned` events) that was neither withdrawn nor unassigned afterward.
- * @param {Object} options Issue state, comments, events, login, offered labels, repository, and timestamp
+ * Preserves an already-accepted claim even if a maintainer later removes the offered label.
+ * @param {Object} options Issue state, comments, events, login, repository, and timestamp
  * @returns {Boolean}
  */
 export function hasAcceptedIssueClaim({
@@ -150,10 +215,9 @@ export function hasAcceptedIssueClaim({
     events = [],
     issue,
     login,
-    offeredLabels,
     repo
 } = {}) {
-    if (!issue || issue.state !== 'open' || issue.pull_request || !curatedLabel(issue, offeredLabels)) return false;
+    if (!issue || issue.state !== 'open' || issue.pull_request) return false;
 
     const ordered    = sortByCreation(Array.isArray(comments) ? comments : []),
           loginLower = lower(login),
@@ -200,6 +264,7 @@ export function decideReleaseHeldRuns({
     prFiles         = [],
     repo,
     runs            = [],
+    runsComplete    = true,
     targetIssues    = [],
     throughput      = null
 }) {
@@ -249,11 +314,10 @@ export function decideReleaseHeldRuns({
           acceptedByIssue = !acceptedByPr && targetIssues.some(entry =>
               hasAcceptedIssueClaim({
                   atMs,
-                  comments     : entry.comments,
-                  events       : entry.events,
-                  issue        : entry.issue,
-                  login        : pr.user.login,
-                  offeredLabels: policyState.policy.offeredLabels,
+                  comments: entry.comments,
+                  events  : entry.events,
+                  issue   : entry.issue,
+                  login   : pr.user.login,
                   repo
               })
           );
@@ -261,6 +325,9 @@ export function decideReleaseHeldRuns({
         return {action: 'hold', reason: 'no-accepted-claim'}
     }
 
+    if (!runsComplete) {
+        return {action: 'hold', reason: 'run-history-incomplete'}
+    }
     const pushState = countReleasedPushesIn24h(runs, {
         atMs,
         currentHeadSha  : pr.head.sha,
@@ -268,6 +335,9 @@ export function decideReleaseHeldRuns({
         headRepoFullName: pr.head.repo?.full_name ?? null,
         prNumber        : pr.number
     });
+    if (pushState.ambiguous) {
+        return {action: 'hold', reason: 'ambiguous-run-ownership', detail: pushState}
+    }
     if (!pushState.alreadyReleasedHead && pushState.releasedCount >= policyState.policy.maxReleasedPushesPerDay) {
         return {action: 'hold', reason: 'push-limit-exceeded', detail: pushState}
     }
@@ -413,29 +483,37 @@ export async function releaseHeldRuns({
             const atMs = parseStrictIsoMs(at);
             if (!targetIssues.some(entry => hasAcceptedIssueClaim({
                 atMs,
-                comments     : entry.comments,
-                events       : entry.events,
-                issue        : entry.issue,
-                login        : pr.user.login,
-                offeredLabels: policyState.policy.offeredLabels,
-                repo         : repoFull
+                comments: entry.comments,
+                events  : entry.events,
+                issue   : entry.issue,
+                login   : pr.user.login,
+                repo    : repoFull
             }))) {
                 return logOutcome(core, num, pr.head.sha, {action: 'hold', reason: 'no-accepted-claim'})
             }
         }
 
-        const atMs       = parseStrictIsoMs(at),
-              sinceIso   = new Date(atMs - PUSH_WINDOW_MS).toISOString().replace(/\.\d{3}Z$/, 'Z'),
-              recentRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-                  ...scope, created: `>=${sinceIso}`, event: 'pull_request', per_page: 100
-              }),
-              pushCheck   = countReleasedPushesIn24h(recentRuns, {
+        const atMs        = parseStrictIsoMs(at),
+              sinceIso    = new Date(atMs - PUSH_WINDOW_MS).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+              historyArgs = {created: `>=${sinceIso}`, event: 'pull_request'};
+        if (pr.head.ref) historyArgs.branch = pr.head.ref;
+
+        const history = await listBoundedWorkflowRuns({github, params: historyArgs, scope});
+        if (!history.complete) {
+            return logOutcome(core, num, pr.head.sha, {action: 'hold', reason: 'run-history-incomplete'})
+        }
+
+        const recentRuns = history.runs,
+              pushCheck  = countReleasedPushesIn24h(recentRuns, {
                   atMs,
                   currentHeadSha  : pr.head.sha,
                   headBranch      : pr.head.ref,
                   headRepoFullName: pr.head.repo?.full_name ?? null,
                   prNumber        : num
               });
+        if (pushCheck.ambiguous) {
+            return logOutcome(core, num, pr.head.sha, {action: 'hold', reason: 'ambiguous-run-ownership', detail: pushCheck})
+        }
         if (!pushCheck.alreadyReleasedHead && pushCheck.releasedCount >= policyState.policy.maxReleasedPushesPerDay) {
             return logOutcome(core, num, pr.head.sha, {action: 'hold', reason: 'push-limit-exceeded', detail: pushCheck})
         }
@@ -496,6 +574,7 @@ export async function releaseHeldRuns({
             prFiles,
             repo           : repoFull,
             runs           : recentRuns,
+            runsComplete   : history.complete,
             targetIssues,
             throughput
         });
@@ -504,45 +583,83 @@ export async function releaseHeldRuns({
         }
     }
 
-    const totalAttempts = Math.max(1, Number(pollAttempts) || DEFAULT_POLL_ATTEMPTS);
+    const totalAttempts = Math.max(1, Number(pollAttempts) || DEFAULT_POLL_ATTEMPTS),
+          approvedIds   = new Set(),
+          prCoords      = {
+              headBranch      : pr.head.ref,
+              headRepoFullName: pr.head.repo?.full_name ?? null,
+              prNumber        : num
+          };
+    let   lastApprovalAttempt = 0;
+
     for (let attempt = 1; attempt <= totalAttempts; attempt++) {
         const {data: livePr} = await github.rest.pulls.get({...scope, pull_number: num});
         if (!livePr || livePr.state !== 'open' || livePr.head?.sha !== pr.head.sha) {
-            return logOutcome(core, num, pr.head.sha, {action: 'hold', reason: 'head-changed'})
+            return logOutcome(core, num, pr.head.sha, {
+                action        : 'hold',
+                approvedRunIds: [...approvedIds],
+                reason        : 'head-changed'
+            })
         }
 
-        const headRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-                  ...scope, event: 'pull_request', head_sha: pr.head.sha, per_page: 100
-              }),
-              heldRuns = headRuns.filter(run =>
-                  run?.event === 'pull_request' &&
-                  run.head_sha === pr.head.sha &&
-                  isHeldRun(run) &&
-                  isPositiveInt(run.id)
-              );
-
-        if (heldRuns.length > 0) {
-            const approvedRunIds = [];
-            for (const run of heldRuns) {
-                await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/approve', {
-                    ...scope,
-                    run_id: run.id
-                });
-                approvedRunIds.push(run.id)
-            }
+        const headHistory = await listBoundedWorkflowRuns({
+            github,
+            params: {event: 'pull_request', head_sha: pr.head.sha},
+            scope
+        });
+        if (!headHistory.complete) {
             return logOutcome(core, num, pr.head.sha, {
-                action  : 'released',
-                approvedRunIds,
-                attempts: attempt,
-                head    : pr.head.sha,
-                mode,
-                number  : num
+                action        : 'hold',
+                approvedRunIds: [...approvedIds],
+                reason        : 'run-history-incomplete'
             })
+        }
+
+        const toApprove = [];
+        for (const run of headHistory.runs) {
+            if (!run || run.event !== 'pull_request' || run.head_sha !== pr.head.sha ||
+                !isHeldRun(run) || !isPositiveInt(run.id)) continue;
+
+            const ownership = classifyPrRun(run, prCoords);
+            if (ownership === 'ambiguous') {
+                return logOutcome(core, num, pr.head.sha, {
+                    action        : 'hold',
+                    approvedRunIds: [...approvedIds],
+                    reason        : 'ambiguous-run-ownership'
+                })
+            }
+            if (ownership === 'match' && !approvedIds.has(run.id)) {
+                toApprove.push(run)
+            }
+        }
+
+        for (const run of toApprove) {
+            await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/approve', {
+                ...scope,
+                run_id: run.id
+            });
+            approvedIds.add(run.id);
+            lastApprovalAttempt = attempt
+        }
+
+        if (approvedIds.size > 0 && toApprove.length === 0) {
+            break
         }
 
         if (attempt < totalAttempts) {
             await sleep(pollDelayMs)
         }
+    }
+
+    if (approvedIds.size > 0) {
+        return logOutcome(core, num, pr.head.sha, {
+            action        : 'released',
+            approvedRunIds: [...approvedIds],
+            attempts      : lastApprovalAttempt,
+            head          : pr.head.sha,
+            mode,
+            number        : num
+        })
     }
 
     return logOutcome(core, num, pr.head.sha, {
