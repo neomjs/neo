@@ -1,5 +1,9 @@
 [
     {
+        "path": "examples/board/salesPipeline/browserReads",
+        "why": "The Sales Pipeline card launches this page; its source link stays on the board both pages share."
+    },
+    {
         "path": "examples/button/effect",
         "why": "listed before the check"
     },

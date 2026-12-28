@@ -187,8 +187,13 @@
         }
 
         .neo-board-card {
-            gap    : 3px;
+            gap    : 3px 6px;
             padding: 9px 7px;
+
+            /* The amount and the owner share a line where they fit */
+            > .neo-board-card-text {
+                flex: 0 1 auto;
+            }
         }
 
         .neo-board-card-title {

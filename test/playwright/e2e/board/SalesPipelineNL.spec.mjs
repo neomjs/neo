@@ -100,6 +100,24 @@ test.describe('Sales pipeline example', () => {
         await expect(page.getByRole('button', {name: 'Advance Harbor Museum'})).not.toBeFocused()
     });
 
+    test('a real amount and owner edit reaches the card lines and the stage total', async ({page, neuralLink}) => {
+        await page.setViewportSize({width: 360, height: 740});
+        const view            = await open(page, neuralLink), card = view.card('cedar-library'),
+              app             = await neuralLink.connectToApp('BoardSalesPipeline'),
+              [{id: storeId}] = asArray(await app.findInstances({className: 'Neo.examples.board.salesPipeline.DealStore'}, ['id'])),
+              lines           = card.locator('.neo-board-card-text');
+
+        await app.callMethod(storeId, 'updateRows', [[{key: 'cedar-library', values: {amount: 12500, owner: 'Jordan'}}]]);
+        await expect(lines).toHaveText(['$12,500', 'Owner: Jordan']);
+        await expect(view.column('discovery').locator('.neo-board-column-summary')).toHaveText('$27,500');
+
+        const [amount, owner] = await Promise.all([lines.nth(0).boundingBox(), lines.nth(1).boundingBox()]);
+        expect(owner.x, 'the owner stands beside the amount on a phone').toBeGreaterThan(amount.x + amount.width);
+
+        await page.getByRole('button', {name: 'Reset', exact: true}).click();
+        await expect(lines).toHaveText(['$10,000', 'Owner: Avery'])
+    });
+
     for (const theme of themes) {
         test(`opens with reconciled totals on mobile in ${theme}`, async ({page, neuralLink}) => {
             await page.setViewportSize({width: 390, height: 844});
