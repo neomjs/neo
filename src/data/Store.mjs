@@ -2134,12 +2134,14 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Runs synchronous mutations under an explicit write origin and restores the prior origin afterwards.
+     * @summary Runs synchronous mutations under an explicit write origin on the owning Store and restores the prior
+     * origin afterwards.
      *
      * Marks `recordChange`, `rowsChange`, and record-observer publications emitted during `fn` with `origin`.
      * Non-local origins (`'history'`, `'hydrate'`, `'sync'`) suppress recording new {@link #history} undo steps
-     * while preserving reactive view and observer notifications. Throws if `origin` is invalid or `fn` returns
-     * a thenable so an async boundary can never leak a store-wide write origin.
+     * while preserving reactive view and observer notifications. Must be called on the owning Store rather than an
+     * internal `allItems` projection mirror. Throws if `this.isAllItems` is true, `origin` is invalid, or `fn` returns
+     * a Promise/thenable so an async boundary can never leak a store-wide write origin or start deferred work.
      * @param {String}   origin One of `'local'`, `'history'`, `'hydrate'`, or `'sync'`
      * @param {Function} fn     Synchronous callback whose writes run under `origin`
      * @returns {*} The synchronous return value of `fn`
@@ -2147,6 +2149,7 @@ class Store extends Collection {
     runWithWriteOrigin(origin, fn) {
         let me = this, previous = me.writeOrigin, result;
 
+        if (me.isAllItems) throw new TypeError(`${me.className}: runWithWriteOrigin must be called on the owning Store, not its allItems projection`);
         if (!me.constructor.validWriteOrigins.has(origin)) throw new TypeError(`${me.className}: invalid writeOrigin "${origin}"`);
         if (typeof fn !== 'function') throw new TypeError(`${me.className}: runWithWriteOrigin expects a synchronous function`);
 
@@ -2155,7 +2158,12 @@ class Store extends Collection {
         try {
             result = fn();
             if (result && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function') {
-                Promise.resolve(result).catch(() => {});
+                // Only native Promises need unhandled-rejection suppression; Promise.resolve() invokes a custom thenable's .then().
+                if (result instanceof Promise) {
+                    try {
+                        Promise.prototype.then.call(result, undefined, () => {})
+                    } catch {}
+                }
                 throw new TypeError(`${me.className}: runWithWriteOrigin callback must be synchronous`)
             }
             return result

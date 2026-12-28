@@ -380,47 +380,152 @@ test.describe('Neo.data.Store writeOrigin & runWithWriteOrigin', () => {
         expect(store.history.canUndo).toBe(false)
     });
 
-    test('rejects invalid origins, non-functions, async callbacks, and custom thenables while restoring prior origin', () => {
-        const store = createStore();
+    test('rejects invalid origins, non-functions, async callbacks, and lazy thenables without starting deferred work', async () => {
+        const store        = createStore(),
+              record       = store.get(1),
+              recordEvents = [],
+              observerSeen = [],
+              stopObserver = RecordFactory.observeRecord(record, data => observerSeen.push(data.origin));
 
-        let invoked = false;
+        store.on('recordChange', data => recordEvents.push({id: data.record.id, origin: data.origin}));
 
-        for (const invalid of ['unknown', '', null, undefined, 42]) {
-            expect(() => store.runWithWriteOrigin(invalid, () => {
-                invoked = true
-            })).toThrow(TypeError);
+        let invoked   = false,
+            thenCalls = 0;
+
+        try {
+            for (const invalid of ['unknown', '', null, undefined, 42]) {
+                expect(() => store.runWithWriteOrigin(invalid, () => {
+                    invoked = true
+                })).toThrow(TypeError);
+            }
+
+            expect(invoked).toBe(false);
+            expect(store.writeOrigin).toBe('local');
+
+            for (const badFn of [null, undefined, {}, 'noop']) {
+                expect(() => store.runWithWriteOrigin('sync', badFn)).toThrow(TypeError);
+            }
+
+            expect(store.writeOrigin).toBe('local');
+
+            // Actual Promises (resolving and rejecting) throw synchronously, restore prior origin, and leave no unhandled rejections.
+            store.runWithWriteOrigin('hydrate', () => {
+                expect(() => store.runWithWriteOrigin('sync', async () => 'async-result')).toThrow(/synchronous/i);
+                expect(store.writeOrigin).toBe('hydrate');
+
+                expect(() => store.runWithWriteOrigin('sync', async () => {
+                    throw new Error('async rejection')
+                })).toThrow(/synchronous/i);
+                expect(store.writeOrigin).toBe('hydrate');
+
+                expect(() => store.runWithWriteOrigin('sync', () => Promise.reject(new Error('direct rejection')))).toThrow(/synchronous/i);
+                expect(store.writeOrigin).toBe('hydrate');
+
+                // Lazy object thenable must be rejected WITHOUT calling its .then() or scheduling late local edits.
+                const lazyObjectThenable = {
+                    then(resolve) {
+                        thenCalls++;
+                        record.score = 72;
+                        resolve()
+                    }
+                };
+
+                expect(() => store.runWithWriteOrigin('sync', () => lazyObjectThenable)).toThrow(/synchronous/i);
+                expect(store.writeOrigin).toBe('hydrate');
+
+                // Lazy callable thenable must also be rejected WITHOUT invoking .then().
+                const callableThenable = () => {};
+                callableThenable.then = resolve => {
+                    thenCalls++;
+                    record.score = 73;
+                    resolve()
+                };
+
+                expect(() => store.runWithWriteOrigin('sync', () => callableThenable)).toThrow(/synchronous/i);
+                expect(store.writeOrigin).toBe('hydrate');
+
+                // Forged Promise.prototype object with lazy .then() must not invoke .then() either.
+                const forgedPromiseThenable = Object.assign(Object.create(Promise.prototype), {
+                    then(resolve) {
+                        thenCalls++;
+                        record.score = 74;
+                        resolve()
+                    }
+                });
+
+                expect(() => store.runWithWriteOrigin('sync', () => forgedPromiseThenable)).toThrow(/synchronous/i);
+                expect(store.writeOrigin).toBe('hydrate')
+            });
+
+            expect(store.writeOrigin).toBe('local');
+
+            // Flush microtasks and a macrotask turn to verify zero deferred then() invocations, edits, events, or undo steps.
+            await Promise.resolve();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(thenCalls).toBe(0);
+            expect(record.score).toBe(10);
+            expect(recordEvents).toEqual([]);
+            expect(observerSeen).toEqual([]);
+            expect(store.history.canUndo).toBe(false)
+        } finally {
+            stopObserver()
         }
+    });
 
-        expect(invoked).toBe(false);
-        expect(store.writeOrigin).toBe('local');
+    for (const autoInitRecords of [true, false]) {
+        test(`rejects runWithWriteOrigin on filtered allItems projection while owning Store succeeds (autoInitRecords=${autoInitRecords})`, () => {
+            const store = createStore({
+                      autoInitRecords,
+                      filters: [{property: 'active', value: true}]
+                  }),
+                  projection   = store.allItems,
+                  hidden       = projection.get(3),
+                  parentEvents = [],
+                  rowEvents    = [],
+                  observerSeen = [],
+                  stopObserver = RecordFactory.observeRecord(hidden, data => observerSeen.push(data.origin));
 
-        for (const badFn of [null, undefined, {}, 'noop']) {
-            expect(() => store.runWithWriteOrigin('sync', badFn)).toThrow(TypeError);
-        }
+            store.on('recordChange', data => parentEvents.push({id: data.record.id, origin: data.origin}));
+            store.on('rowsChange', data => rowEvents.push({keys: data.keys, origin: data.origin}));
 
-        expect(store.writeOrigin).toBe('local');
+            let callbackRan = false;
 
-        // Async function (resolving and rejecting) must throw synchronously and restore prior origin.
-        store.runWithWriteOrigin('hydrate', () => {
-            expect(() => store.runWithWriteOrigin('sync', async () => 'async-result')).toThrow(/synchronous/i);
-            expect(store.writeOrigin).toBe('hydrate');
+            try {
+                // Direct mutation via projection scope must fail before running callback and point callers to owning Store.
+                expect(() => projection.runWithWriteOrigin('sync', () => {
+                    callbackRan  = true;
+                    hidden.score = 41
+                })).toThrow(/owning Store/i);
 
-            expect(() => store.runWithWriteOrigin('sync', async () => {
-                throw new Error('async rejection')
-            })).toThrow(/synchronous/i);
-            expect(store.writeOrigin).toBe('hydrate');
+                // Batch mutation via projection scope must also fail before running callback.
+                expect(() => projection.runWithWriteOrigin('sync', () => {
+                    callbackRan = true;
+                    projection.updateRows([{key: 3, values: {score: 41}}])
+                })).toThrow(/owning Store/i);
 
-            // Custom object thenable and callable thenable must also be rejected.
-            expect(() => store.runWithWriteOrigin('sync', () => ({then(resolve) { resolve(1) }}))).toThrow(/synchronous/i);
-            expect(store.writeOrigin).toBe('hydrate');
+                expect(callbackRan).toBe(false);
+                expect(hidden.score).toBe(30);
+                expect(parentEvents).toEqual([]);
+                expect(rowEvents).toEqual([]);
+                expect(observerSeen).toEqual([]);
+                expect(store.writeOrigin).toBe('local');
+                expect(projection.writeOrigin).toBe('local');
+                expect(store.history.canUndo).toBe(false);
 
-            const callableThenable = () => {};
-            callableThenable.then = resolve => resolve(2);
+                // Paired parent control: scoping on the owning Store propagates 'sync' across parent and record observer with zero undo steps.
+                store.runWithWriteOrigin('sync', () => {
+                    hidden.score = 41
+                });
 
-            expect(() => store.runWithWriteOrigin('sync', () => callableThenable)).toThrow(/synchronous/i);
-            expect(store.writeOrigin).toBe('hydrate')
-        });
-
-        expect(store.writeOrigin).toBe('local')
-    })
+                expect(hidden.score).toBe(41);
+                expect(parentEvents).toEqual([{id: 3, origin: 'sync'}]);
+                expect(observerSeen).toEqual(['sync']);
+                expect(store.writeOrigin).toBe('local');
+                expect(store.history.canUndo).toBe(false)
+            } finally {
+                stopObserver()
+            }
+        })
+    }
 });
