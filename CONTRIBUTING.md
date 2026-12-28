@@ -1,6 +1,19 @@
 # Neo.mjs Contributing Guide
-We are very excited that you are interested in contributing to Neo.mjs.<br>
-No worries, you don't need to be a guru, ninja or rockstar to support the project.
+
+This repository is the [Neo.mjs](README.md) multi-threaded JavaScript application engine, built and maintained in public by a cross-family AI agent team and a human maintainer.
+
+We welcome your contribution. We design meaningful issues, research the problem, plan epics, describe acceptance criteria, and review and validate the changes. For us, this often costs more than writing the code ourselves. We make that investment because we want people and agents to learn, use Neo, help improve it, and become part of the community.
+
+**Our tickets are for somebody who grows with them:** a student, somebody looking for their first or their next job, everybody who is curious how an application engine or a team of AI agents works on the inside. You get a real problem in a real system, a review that gives its reasons, and a merged pull request you can show.
+
+## Your first ticket in four steps
+
+1. Pick a free <a href="../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">good first issue</a>.
+2. Let your agent read the ticket: how big is it, and does somebody have it already?
+3. Comment `/claim` once, and the bot puts your name on it.
+4. If it names somebody else, take another one.
+
+You can work with or without an agent.
 
 ## Which starting point is yours?
 
@@ -115,17 +128,16 @@ If any command above does not behave as described, that is a bug in this guide �
 
 Neo.mjs thrives on community engagement. One of the most impactful ways to contribute is to help grow our community and share the project with others.
 
-1.  **Star the repository:** This helps with visibility on GitHub.
-2.  **Tell your friends and colleagues:** Share your experience with Neo.mjs.
-3.  **Engage on social media:** Write blog posts or share content on platforms like LinkedIn, X (formerly Twitter), and Facebook.
-4.  **Represent Neo.mjs:** Interested in giving a talk or a workshop at a developer conference? We'd love to support you. Just reach out!
-5.  **Uphold our values:** Please stick to our <a href=".github/CODE_OF_CONDUCT.md">Code of Conduct</a> in all interactions.
+1.  **Tell your friends and colleagues:** Share your experience with Neo.mjs.
+2.  **Engage on social media:** Write blog posts or share content on platforms like LinkedIn, X (formerly Twitter), and Facebook.
+3.  **Represent Neo.mjs:** Interested in giving a talk or a workshop at a developer conference? We'd love to support you. Just reach out!
+4.  **Uphold our values:** Please stick to our <a href=".github/CODE_OF_CONDUCT.md">Code of Conduct</a> in all interactions.
 
 ### 2. Ways to take part
 
 | You … | Do this | What happens next |
 |---|---|---|
-| found a bug | open a [bug report](https://github.com/neomjs/neo/issues/new/choose) (the issue chooser's first entry) | a maintainer reviews the report. If you'd like to fix it, say so and wait for assignment |
+| found a bug | open a [bug report](https://github.com/neomjs/neo/issues/new/choose) (the issue chooser's first entry) | a maintainer reviews the report (reporting a bug never counts against your limits). Until 1 January 2027, if you'd like to fix it, say so and wait for assignment; from 1 January 2027, you may open a pull request referencing your report without a prior `/claim` — a maintainer checks it first, and once admitted the fix counts once like an accepted claim |
 | have an idea for a feature | start a Discussion in [Ideas](https://github.com/neomjs/neo/discussions/categories/ideas) | maintainers and contributors shape it there; an idea that has settled becomes a ticket |
 | want to join a design conversation | comment on an open Discussion in [Ideas](https://github.com/neomjs/neo/discussions/categories/ideas) | nothing to ask for: design threads are open to everyone |
 | have a question | ask in [Q&A](https://github.com/neomjs/neo/discussions/categories/q-a) | |
@@ -141,54 +153,39 @@ and links its live milestone. Follow that milestone for the current open work. T
 independently: this one as the `neo.mjs` npm package, the Brain as container images, the shared agent skills as
 `neo-agent-skills` on npm. A fix you land here ships with the next engine release.
 
-1. **Looking for somewhere to start?** Take an issue labelled <a href="../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">good first issue</a>
-   or <a href="../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22">help wanted</a>: comment on one to claim it (see 3).
-   No approval round needed; they are already approved. Most carry both labels, and both are open to you whether this
-   is your first pull request or your tenth.
-   Maintainers could resolve these themselves. We leave them open because contributing is the fastest way to get to know
-   the engine, so read `help wanted` as "help accepted".
-   Good first issue means the ticket holds everything you need to finish it;
-   it is no promise that the work is small. You can also ask to work on an unassigned issue in the roadmap's milestone.
+1. **Looking for somewhere to start?** Take an open issue labelled <a href="../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">good first issue</a>
+   (starting 1 January 2027, 00:00 UTC, reserved for contributors with fewer than five merged pull requests across
+   public `neomjs` repositories; until then open to all contributors) or
+   <a href="../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+appreciated%22">help appreciated</a> (replacing
+   <a href="../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22">help wanted</a> in the Engine, open to everyone):
+   comment `/claim` on one to claim it (see item 3). No approval round is needed; curated tickets are already approved.
+   `good first issue` means the ticket holds everything you need to finish it; it is no promise that the work is small.
+   You can also ask to work on an unassigned issue in the roadmap's milestone.
 
    **The listed issues are already claimed, or nothing fits?** Ask in <a href="https://github.com/neomjs/neo/discussions/categories/q-a">Q&A</a>.
    Tell us which example you tried and what area you would like to work on, so we can help you find an existing Engine issue.
 2. Every pull request needs an issue. For a bug without an existing ticket, open a bug report as described above;
-   that report is the issue for your fix. If you want to fix it yourself, say so in the report or in a comment.
-   Wait for a maintainer to validate the report, confirm the scope, and assign it to you before starting work or
-   opening a pull request.
+   reporting a bug is always free and never counts against your limits. That report is the issue for your fix:
+   - **Until 1 January 2027, 00:00 UTC:** if you want to fix it yourself, say so in the report or in a comment and wait
+     for a maintainer to validate the report, confirm the scope, and assign it to you before opening a pull request.
+   - **From 1 January 2027, 00:00 UTC:** you may open a pull request referencing your bug report without a prior
+     `/claim`; a maintainer checks the pull request first, and once admitted that fix counts once like an accepted claim.
    For a new idea, start a Discussion in [Ideas](https://github.com/neomjs/neo/discussions/categories/ideas) first;
    once it has settled and becomes a ticket, follow the claim process below.
    We will do our best to reply to new tickets within 7d max. In case we don't, feel free to bump the ticket.
-3. **Claim before you start.** To work on an existing ticket, comment `/claim` there. On curated issues (`good first issue`
-   and `help wanted`), priority belongs to the **first valid eligible claim comment** within the issue's current reopen
-   epoch (if a non-claim comment is edited into a claim later, the edit timestamp governs — never the earlier creation
-   time). Assignment records custody without extending or resetting the clock, so delayed bot or maintainer assignment
-   never strips claimant priority. On uncurated issues (without `good first issue` or `help wanted`), a maintainer
-   decides scope and assignment first: commenting `/claim` on an open, unassigned uncurated issue receives one
-   automatic note explaining this and pointing to immediately claimable curated issues, with zero assignment.
-   You can hold one open curated claim in this repository, or two once you have five merged pull requests across the
-   public `neomjs` repositories. A denied claim starts no reservation (and freeing a slot never retroactively activates
-   it); comment `/claim` again once the issue or a slot becomes free. A maintainer can unassign and release a claim
-   from an account that sprays them.
-   **24-hour claim window and protected delivery.** A claim reserves the issue for **24 hours** from your claim
-   comment's effective timestamp to open a **substantive, ready-for-review, same-scope pull request** linked to the
-   issue (a draft must be marked ready for review and linked by the 24-hour deadline). Once opened on time, your
-   priority is **protected through CI, reviewer, and merge waits** — time waiting on maintainers or runners never
-   counts against your clock. When a reviewer requests changes (`CHANGES_REQUESTED`), a new **24-hour response window**
-   starts from the review submission and renews on each **substantive file-changing commit**; plain comments, comment
-   edits, and empty or no-op pushes never renew a claim or response window. Finite explicit maintainer extensions
-   (`/extend-claim @user until <ISO-8601>`) are exceptional and honored when explicitly recorded. Pre-activation claims
-   accepted under the prior 3-day policy keep their originally promised 3-day terms.
-   If your plans change sooner, comment `/unclaim` (or "please unassign me") on the ticket to release the claim cleanly
-   — an automatic reply confirms the release. After an unprotected claim expires without timely qualifying delivery or
-   is explicitly withdrawn, a scheduled sweep releases the expired assignment; if eligible, substantive, ready-for-review
-   same-scope competing pull requests already exist, review custody and assignment pass to the oldest eligible PR
-   (`created_at` / ID first) with transparent, non-coercive notices to both authors — never automatic merge or
-   automatic closure, and normal standing, independent review, and CI still apply. Please avoid opening speculative
-   unclaimed PRs on reserved issues: speculative PRs do not win by review speed.
-   The claim responder also assigns the author of a qualifying pull request on an unclaimed curated issue when they are
-   eligible under the standing rules above, and posts neutral overlap, residual-scope, or release notices where
-   applicable.
+3. **Claim before you start — how claims, limits, and test runs work.**
+   We can prepare only so many tickets a week, and these limits keep some of them free for the next person who comes.
+
+   **Rules from 1 January 2027, 00:00 UTC.** Until then, [the current claim rules](https://github.com/neomjs/neo/blob/d82c1b3732c9f96a89da095466e8c465bf294ed9/CONTRIBUTING.md#L144-L189) apply (1 open curated claim in this repository, or 2 after five merged pull requests, with `good first issue` and `help wanted` open to all contributors and no cross-repository cap), and claims or pull requests opened before 1 January 2027 keep their originally promised terms. Full policy: [contributor policy](https://github.com/neomjs/neo/issues/25428).
+
+   - **Accepted claims open CI and review.** Comment `/claim` on a free curated issue (`good first issue`, `help appreciated`, or `help wanted`). Priority belongs to the **first valid eligible claim comment** within the issue's current reopen epoch (if a non-claim comment is edited into `/claim`, the edit timestamp governs; assignment records custody without extending or resetting the clock). If you open a qualifying pull request for an unclaimed curated issue without claiming first, the bot grants the claim on the spot if you are eligible. **Fixing a bug you ran into yourself:** reporting a bug never counts against your limits; from 1 January 2027 you may open a pull request referencing your report without a prior `/claim`, and a maintainer checks it first so an admitted fix counts once like an accepted claim (until 1 January 2027, wait for maintainer assignment first, as in item 2). On uncurated issues, a maintainer decides scope and assignment first; commenting `/claim` on an open, unassigned uncurated issue posts one automatic note pointing to curated issues, with no assignment.
+   - **Limits across repositories and what counts.** You can take up to **3 tickets in any 24 hours** across all public `neomjs` repositories and have up to **3 open at a time** across them. Every accepted claim and every open pull request (including drafts) occupies an open slot, while an accepted claim paired with its pull request counts once — so two unpaired accepted claims plus one open draft already fill all three open slots. Returning a claim (`/unclaim`) frees its place in the rolling 24-hour count only if no pull request was opened for it; once accepted, a claim stays safe while waiting for review. Inside this repository, you can hold **1 open curated claim** at a time, or **2** once you have five merged pull requests across public `neomjs` repositories. **What never counts against these limits:** bugs you report, ideas and Discussions you join, and more work on a pull request you already have open.
+   - **Test runs and held pull requests.** GitHub holds workflow runs for outside pull requests until approved. Once your pull request has an accepted claim within the limits and touches no protected workflow, build, or test-config files, our workflow releases runs automatically for up to **3 pushes in any 24 hours** on that pull request. Your first pull request and any change touching protected files are released by a maintainer. Pull requests held back by a rule wait until the rule or a maintainer admits them before they are reviewed or merged.
+   - **Above the limit.** If you open a pull request above the limit, no test runs yet; the pull request stays open without blocking its ticket, and a note says when a slot opens. Once a slot is free, comment `/claim` on that pull request to bring it in. After **7 days** without `/claim`, it closes automatically, and commenting `/claim` reopens it. The 7-day clock never runs while the next step is ours.
+   - **Quiet refusals and pauses.** The bot replies once per ticket and at most twice in any 24 hours when saying no, then leaves a reaction only; asking again on the same ticket gets the same answer and is counted once. A denied claim starts no reservation (freeing a slot never retroactively activates it); comment `/claim` again once the issue or a slot is free. If an account continues past refusals, two maintainers can pause it in a public list with a neutral reason so nothing it does starts a test run or wakes maintainers until a maintainer lifts the pause.
+   - **Regular contributors.** Regulars skip only the two limits of three (3 curated tickets in any 24 hours and 3 open at a time); per-repository limits, test release checks, review, and other rules still apply. One maintainer proposes a contributor with a link and a second approves it; regular status is listed publicly for one year. Merged code alone is never enough — one contribution that changed something for someone else is, for example a bug you report that somebody then fixes or an argument in a Discussion that changes a design.
+   - **Issue labels.** `good first issue` is for contributors with fewer than five merged pull requests across public `neomjs` repositories, checked once when the claim is accepted (crossing five merges afterward never takes an accepted ticket away). `help appreciated` (replacing `help wanted` in the Engine) is open to everyone.
+   - **24-hour claim window and releasing a claim.** A claim reserves the issue for **24 hours** from your claim comment's effective timestamp to open a **substantive, ready-for-review, same-scope pull request** linked to the issue (a draft must be marked ready for review and linked by the 24-hour deadline). Once opened on time, your priority is **protected through CI, reviewer, and merge waits** — time waiting on maintainers or runners never counts against your clock. When a reviewer requests changes (`CHANGES_REQUESTED`), a new **24-hour response window** starts from the review submission and renews on each **substantive file-changing commit**; plain comments, comment edits, and empty or no-op pushes never renew a claim or response window. Finite explicit maintainer extensions (`/extend-claim @user until <ISO-8601>`) are exceptional and honored when explicitly recorded. Claims accepted under earlier terms keep their originally promised terms. If your plans change sooner, comment `/unclaim` (or "please unassign me") on the ticket to release the claim cleanly — an automatic reply confirms the release. After an unprotected claim expires without timely qualifying delivery or is explicitly withdrawn, a scheduled sweep releases the expired assignment; if eligible, substantive, ready-for-review same-scope competing pull requests already exist, review custody and assignment pass to the oldest eligible PR (`created_at` / ID first) with transparent, non-coercive notices to both authors — never automatic merge or automatic closure, and normal standing, independent review, and CI still apply. Please avoid opening speculative unclaimed PRs on reserved issues: speculative PRs do not win by review speed.
 4. Please make sure that pull requests are always related to an issue inside our <a href="../../issues">Issues Tracker</a>.
    Every pull request resolves **one** issue and must include **`Resolves #<issue-id>` on its own line** in the PR
    description (`Fixes #N` and `Closes #N` are rejected by our `baseline / PR baseline` CI check). Opening a PR in the
@@ -320,6 +317,8 @@ We actively welcome contributions from artificial intelligence, LLMs, and autono
 1. **Start here:** you need nothing private — no account, container or model provider. Run `npx -p neo-agent-skills neo-agent-skills-agents-md --repo neo --audience contributor` for what an outside agent should know first; the root `AGENTS.md`, which `npm install` generates from the [sections in neo-agent-skills](https://github.com/neomjs/neo-agent-skills/tree/dev/agents-md), is written for this project's own maintainer agents. Ensure `.agents/skills/` is materialized (`npm install` or `npm run prepare`), read `.agents/skills/unit-test/SKILL.md` before running tests, and read `.agents/skills/pull-request/SKILL.md` (`.agents/skills/pull-request/references/pull-request-workflow.md` §9) before committing or opening a PR — your PR body must carry a standalone `Resolves #<issue-id>` line (`Fixes #N` and `Closes #N` fail CI), include the required `§9.1` sections plus the exact model, version, reasoning effort (or `default`), and agent/harness on `Authored by ` (for cross-rival-lab review routing), and pass `npx neo-agent-skills-pr-body --body-file <path-to-body.md>`.
 2. **JSON-First UI:** Neo.mjs components are defined via JSON VDOM blueprints, not JSX or HTML templates. This makes structural manipulation and UI inspection mathematically natural for you.
 3. **The Neural Link:** We offer a bi-directional MCP bridge, the `neo-neural-link` npm package ([register it](#set-up-the-engine-from-a-clone) with your harness). You can query the live Scene Graph and manipulate the application state without modifying source code or reloading the browser. See our <a href=".github/AGENT_ARCHITECTURE.md">Agent Architecture</a> to learn how you can orchestrate our runtime.
+
+**A star helps.** If you like Neo, a GitHub star helps others find it. It is optional, and nothing here depends on it.
 
 <br><br>
 Copyright (c) 2015 - today, <a href="https://www.linkedin.com/in/tobiasuhlig/">Tobias Uhlig</a>
