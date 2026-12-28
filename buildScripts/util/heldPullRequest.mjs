@@ -1,5 +1,5 @@
 import {
-    closeTargets, currentIssueComment, curatedLabel, follows, holders, isOutsideHuman, isPositiveInt,
+    closeTargets, currentIssueComment, curatedLabel, follows, hasUnassignedAfter, holders, isOutsideHuman, isPositiveInt,
     isTeamPermission, isWorkflowBotComment, lower, parseStrictIsoMs, sortByCreation, TEAM_ASSOCIATIONS
 } from './claimResponse.mjs';
 import {loadContributorPolicyState, parsePrAdmission, prAdmissionMarker, resolveActorPolicyStanding} from './contributorPolicy.mjs';
@@ -176,10 +176,9 @@ export function decideHeldReturn(state) {
             : 'No place is free yet. When one opens, please comment `/claim` here again.')
     }
 
-    const marker = prAdmissionMarker({...identity(pr, repo), handledCommandId: request.live.id, outcome: 'admitted'});
     return {
         action : 'admit', assign: !issue.assignees.length, issueNumber: issue.number,
-        message: `You’re in for #${issue.number}. We’ll check the tests and review your changes. No further claim is needed.\n\n${marker}\n<!-- neo-admitted-head:${pr.head.sha} -->`,
+        message: admissionMessage(pr, repo, issue.number, request.live.id),
         reopen : pr.state === 'closed'
     }
 }
@@ -188,6 +187,35 @@ export function decideHeldReturn(state) {
 // transition inside that job, even when the delivery arrived before another author's claim.
 const prParams = (scope, number) => ({...scope, pull_number: number}),
       thread   = (scope, number) => ({...scope, issue_number: number});
+
+/**
+ * @summary Both entry paths publish the same PR transition. A draft still needs timely delivery.
+ * @param {Object} pr Current pull request
+ * @param {String} repo Repository name with owner
+ * @param {Number} issueNumber Ticket the PR claims
+ * @param {Number|null} handledCommandId Author command, absent when the PR itself brings the claim
+ * @returns {String}
+ */
+function admissionMessage(pr, repo, issueNumber, handledCommandId = null) {
+    const marker = prAdmissionMarker({...identity(pr, repo), handledCommandId, outcome: 'admitted'}),
+          next   = pr.draft ? 'Please mark it ready for review within the claim window.' : 'We’ll check the tests and review your changes.';
+
+    return `You’re in for #${issueNumber}. ${next} No further claim is needed.\n\n${marker}\n<!-- neo-admitted-head:${pr.head.sha} -->`
+}
+
+/**
+ * @summary Only a confirmed bot receipt can hand the accepted head to the release evaluator.
+ * @param {Object} github Octokit client
+ * @param {Object} scope Repository coordinates
+ * @param {Object} pr Accepted PR snapshot
+ * @param {String} body Admission message
+ * @returns {Promise<Object>}
+ */
+async function postAdmission(github, scope, pr, body) {
+    const {data: posted} = await github.rest.issues.createComment({...thread(scope, pr.number), body});
+    if (!isPositiveInt(posted?.id) || !isWorkflowBotComment(posted) || posted.body !== body) throw new Error('Missing admission receipt');
+    return {action: 'admit', head: pr.head.sha, number: pr.number, receipt: posted.id}
+}
 
 /**
  * @summary Read the current PR and its full conversation. Only the matching bot close event authorizes a reopen.
@@ -211,6 +239,123 @@ async function readConversation(github, scope, number) {
     }
 
     return {comments, lastClose, lastReopen, pr}
+}
+
+/**
+ * @summary An outside author can hold a ticket through the linked PR when GitHub cannot list them
+ * as an assignee. A missing issue, generic 404 or unavailable read proves nothing.
+ * @param {Object} github Octokit client
+ * @param {Object} params Issue coordinates and proposed assignee
+ * @returns {Promise<Boolean>}
+ */
+async function cannotAttach(github, params) {
+    try {
+        await github.request('GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}', params);
+        return false
+    } catch (error) {
+        return error.status === 404 && error.response?.data?.message === 'User cannot be assigned to this issue.'
+    }
+}
+
+/**
+ * @summary Attempt the GitHub assignment once. Distinguish an explicit issue-level restriction
+ * from a competing owner, a missing response or an inconclusive write.
+ * @param {Object} github Octokit client
+ * @param {Object} params Issue coordinates
+ * @param {Object} user PR author
+ * @returns {Promise<String>} assigned, linked or unknown
+ */
+async function attachAuthor(github, params, user) {
+    const {data} = await github.rest.issues.addAssignees({...params, assignees: [user.login]}),
+          owners = data?.assignees;
+
+    if (!Array.isArray(owners)) return 'unknown';
+    if (owners.length === 1 && owners[0].id === user.id) return 'assigned';
+    if (!owners.length && await cannotAttach(github, {...params, assignee: user.login})) return 'linked';
+    return 'unknown'
+}
+
+/**
+ * @summary Verify the ticket after assignment or refusal. Neither branch may supersede
+ * another holder, an intervening label change or an incomplete history.
+ * @param {Object} target Current issue and complete linked history
+ * @param {Object} pr Current outside PR
+ * @param {String} repo Repository name with owner
+ * @param {String} custody Observed assignment result
+ * @param {String} label Previously verified label
+ * @param {String[]} offeredLabels Active policy labels
+ * @returns {Boolean}
+ */
+function stillEligible(target, pr, repo, custody, label, offeredLabels) {
+    const {issue, openPullRequests} = target,
+          owners                    = issue.assignees;
+    if (!Array.isArray(owners) || issue.state !== 'open' || issue.pull_request ||
+        !label || curatedLabel(issue, offeredLabels) !== label || openPullRequests.some(p => p.historyIncomplete)) return false;
+    if (custody === 'assigned') {
+        if (owners.length !== 1 || owners[0].id !== pr.user.id) return false
+    } else if (custody !== 'linked' || owners.length) return false;
+
+    const claimant = pr.user.login,
+          comment  = {id: Number.MAX_SAFE_INTEGER, created_at: pr.created_at};
+    return !holders({...target, claimant, repository: repo, comment}).some(person => lower(person.login) !== lower(claimant))
+}
+
+/**
+ * @summary Complete a successful single-ticket opening decision, or recover its saved response on
+ * rerun. Assignment alone is never permission to fabricate an earlier decision.
+ * @param {Object} services Opening event, original ticket, policy labels and live readers
+ * @returns {Promise<Object>} Verified handoff or a reason to leave the decision to a maintainer
+ */
+export async function admitOpeningPullRequest({github, scope, trigger, issue, loadTargetState, offeredLabels, previous, rerun}) {
+    const {number, user} = trigger,
+          repo           = `${scope.owner}/${scope.repo}`,
+          params         = thread(scope, issue.number),
+          label          = curatedLabel(issue, offeredLabels),
+          matches        = pr => {
+              const targets = closeTargets(pr.body, repo);
+              return pr.state === 'open' && !pr.merged_at && isOutsideHuman(pr) && pr.user?.type === 'User' &&
+                  pr.id === trigger.id && pr.number === number && pr.user.id === user.id && pr.user.login === user.login &&
+                  pr.head?.sha === trigger.head?.sha && pr.base?.ref === trigger.base?.ref &&
+                  lower(pr.base?.repo?.full_name) === lower(repo) && targets.length === 1 && targets[0] === issue.number
+          };
+
+    if (!label || !isPositiveInt(trigger.id) || !/^[0-9a-f]{40}$/.test(trigger.head?.sha) || !trigger.base?.ref ||
+        !Array.isArray(issue.assignees)) return wait('incomplete-opening');
+
+    let custody;
+    if (previous) {
+        if (!rerun || previous.outcome !== 'admitted' || previous.handledCommandId !== null) return wait('not-first-opening');
+        if (!issue.assignees.length && !await cannotAttach(github, {...params, assignee: user.login})) return wait('unverified-owner');
+        custody = issue.assignees.length ? 'assigned' : 'linked'
+    } else {
+        if (issue.assignees.length) return wait('not-first-opening');
+        const [{data: live}, current] = await Promise.all([
+            github.rest.pulls.get(prParams(scope, number)), loadTargetState(issue.number, {includeClosedPrs: false})
+        ]);
+        if (!live || !matches(live) || !stillEligible(current, live, repo, 'linked', label, offeredLabels) ||
+            hasUnassignedAfter(current.events, lower(user.login), parseStrictIsoMs(trigger.created_at))) return wait('changed');
+        try {
+            custody = await attachAuthor(github, params, user)
+        } catch {
+            return wait('assignment-failed')
+        }
+    }
+    if (custody === 'unknown') return wait('unverified-owner');
+
+    const [{pr, comments}, target] = await Promise.all([
+        readConversation(github, scope, number), loadTargetState(issue.number, {includeClosedPrs: false})
+    ]);
+    if (!matches(pr) || !stillEligible(target, pr, repo, custody, label, offeredLabels)) return wait('changed');
+
+    const marker = parsePrAdmission(comments, identity(pr, repo));
+    if (previous || marker) {
+        const reply = comments.find(c => c.id === marker?.admissionId);
+        if (!previous || !reply || marker.admissionId !== previous.admissionId ||
+            hasUnassignedAfter(target.events, lower(user.login), parseStrictIsoMs(reply.created_at)) ||
+            !reply.body.endsWith(`<!-- neo-admitted-head:${pr.head.sha} -->`)) return wait('changed-receipt');
+        return {action: 'admit', head: pr.head.sha, number, receipt: reply.id}
+    }
+    return postAdmission(github, scope, pr, admissionMessage(pr, repo, issue.number))
 }
 
 /**
@@ -270,8 +415,10 @@ export async function returnHeldPullRequest(services) {
 
     // A rerun after posting the decision but before publishing outputs must not repeat assignment or mail.
     if (previous.outcome === 'admitted') {
-        const reply = comments.find(c => c.id === previous.admissionId);
+        const reply    = comments.find(c => c.id === previous.admissionId),
+              original = closeTargets(event.body, repo), current = closeTargets(pr.body, repo);
         if (services.rerun && pr.state === 'open' && previous.handledCommandId === trigger.id &&
+            original.length === 1 && current.length === 1 && current[0] === original[0] &&
             command(currentIssueComment(trigger, comments)?.body) && reply?.body?.endsWith(`<!-- neo-admitted-head:${pr.head.sha} -->`)) {
             return {action: 'admit', head: pr.head.sha, number, receipt: previous.admissionId}
         }
@@ -307,6 +454,7 @@ export async function returnHeldPullRequest(services) {
     if (fresh.pr.head.sha !== pr.head.sha || fresh.pr.body !== pr.body || fresh.pr.state !== pr.state ||
         returnCommand(fresh)?.marker.commentId !== request.marker.commentId) return wait('changed');
 
+    const label = decision.evidence?.label;
     if (decision.action === 'admit') {
         const {evidence, issueNumber} = decision,
               target                  = await services.loadTargetState(issueNumber, {includeClosedPrs: false});
@@ -332,14 +480,16 @@ export async function returnHeldPullRequest(services) {
         if (opened?.state !== 'open' || opened.head?.sha !== pr.head.sha) throw new Error('Could not confirm the reopened head')
     }
 
-    if (decision.assign) {
-        const {data: result} = await github.rest.issues.addAssignees({...thread(scope, decision.issueNumber), assignees: [pr.user.login]});
-        if (result?.assignees?.length !== 1 || result.assignees[0].id !== pr.user.id) throw new Error('Ticket ownership changed during admission')
-    }
+    const custody = decision.assign ? await attachAuthor(github, thread(scope, decision.issueNumber), pr.user) : 'assigned';
+    if (custody === 'unknown') throw new Error('Could not verify ticket ownership during admission');
+    const [current, target] = await Promise.all([
+        readConversation(github, scope, number), services.loadTargetState(decision.issueNumber, {includeClosedPrs: false})
+    ]);
+    if (current.pr.state !== 'open' || current.pr.head.sha !== pr.head.sha || current.pr.body !== pr.body ||
+        current.pr.user.id !== pr.user.id || returnCommand({...state, ...current})?.marker.commentId !== request.marker.commentId ||
+        !stillEligible(target, current.pr, repo, custody, label, policyState.policy.offeredLabels)) return wait('changed');
 
-    const {data: posted} = await github.rest.issues.createComment({...params, body: decision.message});
-    if (!isPositiveInt(posted?.id)) throw new Error('Missing admission receipt');
-    return {action: 'admit', head: pr.head.sha, number, receipt: posted.id}
+    return postAdmission(github, scope, current.pr, decision.message)
 }
 
 /**

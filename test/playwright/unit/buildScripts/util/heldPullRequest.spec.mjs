@@ -138,7 +138,7 @@ function fixture({age = 25, other = 0} = {}) {
                 checks : {listForRef: async () => []},
                 search : {
                     issuesAndPullRequests: async ({q}) => {
-                        const items = q.includes('is:pr') ? otherPrs : [];
+                        const items = q.includes('is:pr') && !q.includes('is:merged') ? otherPrs : [];
                         return {data: {incomplete_results: false, items, total_count: items.length}}
                     }
                 },
@@ -253,12 +253,13 @@ test('only this bot closure can reopen and the current ticket owner wins', async
  * @param {Object} f The simulated repository
  * @param {Object} context The delivered event
  * @param {Number} age Hours since the hold
+ * @param {Number} [attempt=1] GitHub workflow attempt, independent of event redelivery
  * @returns {Promise<void>}
  */
-function runJob(f, context, age) {
+function runJob(f, context, age, attempt = 1) {
     const step = workflow.jobs.respond.steps.find(s => s.id === 'answer'),
           run  = new (Object.getPrototypeOf(async function() {}).constructor)('github', 'context', 'core', 'Date', 'process', step.with.script),
-          env  = {GITHUB_RUN_ATTEMPT: '1', GITHUB_WORKSPACE: process.cwd()};
+          env  = {GITHUB_RUN_ATTEMPT: String(attempt), GITHUB_WORKSPACE: process.cwd()};
     class Clock extends Date {
         constructor(...args) { super(...(args.length ? args : [time(age)])) }
         static now() { return start + age * hour }
@@ -266,6 +267,197 @@ function runJob(f, context, age) {
 
     return run(f.github, context, f.core, Clock, {env})
 }
+
+/**
+ * @summary A real opening event has no earlier hold or command. Keep the event snapshot separate from
+ * the live PR so a new push, a retarget and a repeated delivery can be distinguished.
+ * @param {String} [name='neo'] Calling repository
+ * @param {Number} [other=0] Existing open PRs by this author
+ * @returns {Object} Local state and a runner for the queued job
+ */
+function opening(name = 'neo', other = 0) {
+    const f       = fixture({age: 1, other}),
+          repo    = {...scope, repo: name},
+          github  = f.github,
+          graphql = github.graphql,
+          page    = nodes => ({nodes, pageInfo: {hasNextPage: false, hasPreviousPage: false}});
+
+    f.comments.length = 0;
+    Object.assign(f.pr, {
+        base      : {ref: name === 'create-app' ? 'main' : 'dev', repo: {full_name: 'neomjs/' + name}},
+        created_at: policy.since, draft: false, id: 311101
+    });
+    github.graphql = async (query, vars) => {
+        if (!query.includes('query ContributorThroughputIssues')) return graphql(query, vars);
+        const {ticket} = f;
+        return {repository: {i0: {
+            assignees        : page(ticket.assignees), author: {__typename: 'User', databaseId: 55, login: 'owner'},
+            authorAssociation: 'MEMBER', closedByPullRequestsReferences: page([]), comments: page([]),
+            labels           : page(ticket.labels), number: ticket.number, state: 'OPEN', timelineItems: page([])
+        }}}
+    };
+    github.rest.issues.listForRepo = async q => q.assignee && f.ticket.assignees.some(a => a.id === author.id) ? [f.ticket] : [];
+    const event = structuredClone(f.pr);
+    return {
+        ...f, event,
+        read: () => parsePrAdmission(f.comments, {...target, repo: 'neomjs/' + name}),
+        run : (attempt = 1) => runJob(f, {eventName: 'pull_request_target', repo, payload: {action: 'opened', pull_request: event}}, 1, attempt)
+    }
+}
+
+test('one free opening at the policy boundary records its own admission across callers', async () => {
+    for (const repo of ['neo', 'neo-agent-brain', 'neo-agent-institution', 'devindex', 'create-app']) {
+        const f = opening(repo);
+        await f.run();
+        await f.run();
+        expect(f.writes.map(([k]) => k)).toEqual(['assign', 'reply', 'admitted_pr', 'admitted_head']);
+        expect(f.writes.slice(-2)).toEqual([['admitted_pr', f.pr.number], ['admitted_head', f.pr.head.sha]]);
+        expect(f.read()).toMatchObject({outcome: 'admitted', handledCommandId: null, admissionId: f.comments[0].id});
+        expect(f.comments[0].body).toContain('#25901')
+    }
+});
+
+/**
+ * @summary Model the issue-specific GitHub refusal for a contributor who has only spoken on the PR.
+ * @param {Object} f Caller fixture
+ * @param {String} repo Repository name
+ */
+function refuseAttachment(f, repo) {
+    f.github.rest.issues.addAssignees = async () => ({data: structuredClone(f.ticket)});
+    f.github.request = async (path, params) => {
+        expect(path).toBe('GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}');
+        expect(params).toMatchObject({owner: 'neomjs', repo, issue_number: f.ticket.number, assignee: author.login});
+        throw Object.assign(new Error('Cannot attach'), {status: 404, response: {data: {message: 'User cannot be assigned to this issue.'}}})
+    }
+}
+
+test('the issue-specific refusal preserves a linked PR without pretending GitHub attached its author', async () => {
+    const f = opening('create-app');
+    f.event.draft = f.pr.draft = true;
+    refuseAttachment(f, 'create-app');
+    await f.run();
+    expect(f.ticket.assignees).toEqual([]);
+    expect(f.read()?.outcome).toBe('admitted');
+    expect(f.comments[0].body).toMatch(/ready for review/i);
+    expect(f.writes.map(([k]) => k)).toEqual(['reply', 'admitted_pr', 'admitted_head'])
+});
+
+test('a PR author GitHub cannot attach can still return on an open or bot-closed hold', async () => {
+    for (const closed of [false, true]) {
+        const f = fixture({age: 169});
+        if (closed) await f.sweep();
+        refuseAttachment(f, 'neo');
+        const request = row(9200000001, 169, '/claim');
+        expect((await f.ask(request)).action).toBe('admit');
+        expect(f.pr.state).toBe('open');
+        expect(f.ticket.assignees).toEqual([]);
+        expect(parsePrAdmission(f.comments, target)).toMatchObject({outcome: 'admitted', handledCommandId: request.id});
+        expect((await f.ask(request)).action).toBe('wait')
+    }
+});
+
+test('a competing owner or push during the attachment check stops a stale decision', async () => {
+    for (const entry of ['opening', 'return']) {
+        for (const change of ['owner', 'push']) {
+            const f = entry === 'opening' ? opening() : fixture();
+            refuseAttachment(f, 'neo');
+            const check = f.github.request;
+            f.github.request = async (...args) => {
+                if (change === 'owner') f.ticket.assignees = [{id: 55, login: 'other', type: 'User'}];
+                else f.pr.head.sha = 'b'.repeat(40);
+                return check(...args)
+            };
+            if (entry === 'opening') await f.run();
+            else expect((await f.ask()).action).toBe('wait');
+            expect(f.writes).toEqual([])
+        }
+    }
+});
+
+test('a paused author and an over-limit author never get an opening handoff', async () => {
+    for (const paused of [true, false]) {
+        const f = opening('neo', paused ? 0 : 3);
+        f.pr.created_at = f.event.created_at = time(0);
+        const read  = f.github.rest.repos.getContent;
+        const entry = {id: author.id, login: author.login, decidedBy: ['neo-opus-ada', 'neo-gemini-maryam'],
+            reason: 'Temporary pause', since: policy.since};
+        if (paused) f.github.rest.repos.getContent = async options => options.path.endsWith('paused.json')
+            ? {data: {content: Buffer.from(JSON.stringify([entry])).toString('base64'), encoding: 'base64'}} : read(options);
+        await f.run();
+        expect(f.read()?.outcome, paused ? 'paused' : 'over limit').toBe('held');
+        expect(f.writes.map(([k]) => k)).toEqual(['reply']);
+        if (paused) expect(f.comments[0].body).toContain('paused')
+    }
+});
+
+test('an interrupted opening handoff recovers the original head once the receipt exists', async () => {
+    const f = opening();
+    f.core.setOutput = () => { throw new Error('interrupted handoff') };
+    await expect(f.run()).rejects.toThrow('interrupted handoff');
+    f.core.setOutput = (key, value) => f.writes.push([key, value]);
+    await f.run(2);
+    expect(f.writes.map(([k]) => k)).toEqual(['assign', 'reply', 'admitted_pr', 'admitted_head']);
+    f.pr.head.sha = 'b'.repeat(40);
+    await f.run(3);
+    f.pr.head.sha = f.event.head.sha;
+    f.pr.body = 'Resolves #25902';
+    await f.run(4);
+    f.pr.body = f.event.body;
+    f.events.push({event: 'unassigned', assignee: author, created_at: time(2)});
+    await f.run(5);
+    expect(f.writes).toHaveLength(4)
+});
+
+test('a late opening cannot take a ticket that changed hands during the first read', async () => {
+    const f     = opening(), get = f.github.rest.issues.get;
+    let   reads = 0;
+    f.github.rest.issues.get = async () => {
+        if (++reads === 2) f.ticket.assignees = [{id: 55, login: 'other', type: 'User'}];
+        return get()
+    };
+    await f.run();
+    expect(f.writes).toEqual([]);
+    expect(f.ticket.assignees[0].login).toBe('other')
+});
+
+test('a saved return command cannot hand off another ticket on an unchanged head', async () => {
+    const f = fixture(), original = f.service(command);
+    expect((await f.ask()).action).toBe('admit');
+    f.pr.body = 'Resolves #25902';
+    expect((await returnHeldPullRequest({...original, rerun: true})).action).toBe('wait');
+    expect(f.writes).toHaveLength(2)
+});
+
+test('a stale opening cannot assign on behalf of another head, target, branch or author', async () => {
+    for (const change of [{head: {sha: 'b'.repeat(40)}}, {body: 'Resolves #25902'}, {state: 'closed'},
+        {base: {ref: 'main', repo: {full_name: 'neomjs/neo'}}}, {user: {...author, id: 55}}]) {
+        const f = opening();
+        Object.assign(f.pr, change);
+        await f.run();
+        expect(f.writes, JSON.stringify(change)).toEqual([])
+    }
+});
+
+test('no automatic new admission for old, unverified, previously claimed, held or self-reported work', async () => {
+    for (const kind of ['before', 'missing', 'occupied', 'already', 'unoffered', 'held', 'unknown', 'write-failed', 'generic-404']) {
+        const f = opening();
+        if (kind === 'before') f.event.created_at = f.pr.created_at = '2026-12-31T23:59:59Z';
+        if (kind === 'missing') f.github.rest.search.issuesAndPullRequests = async () => ({data: {incomplete_results: true}});
+        if (kind === 'occupied') f.ticket.assignees = [{login: 'other', id: 8, type: 'User'}];
+        if (kind === 'already') f.ticket.assignees = [author];
+        if (kind === 'unoffered') Object.assign(f.ticket, {labels: [], user: author});
+        if (kind === 'held') f.comments.push(hold);
+        if (kind === 'write-failed') f.github.rest.issues.addAssignees = async () => { throw new Error('assignment failed') };
+        if (kind === 'unknown' || kind === 'generic-404') {
+            f.github.rest.issues.addAssignees = async () => ({data: structuredClone(f.ticket)});
+            f.github.request = async () => { throw Object.assign(new Error('No evidence'), {status: kind === 'unknown' ? 403 : 404}) }
+        }
+        await f.run();
+        expect(f.read()?.outcome, kind).not.toBe('admitted');
+        expect(f.writes.filter(([k]) => k.startsWith('admitted_')), kind).toEqual([]);
+        if (kind === 'before') expect(f.writes).toEqual([['assign', f.ticket.number]])
+    }
+});
 
 test('the actual queued job handles two deliveries once and leaves the adjacent question alone', async () => {
     const

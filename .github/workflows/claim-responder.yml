@@ -10,8 +10,10 @@
 #   unprotected expiry, fails closed with zero writes on incomplete reads, and writes a step summary.
 # - `issues` (`opened`): thanks an outside reporter who offers to fix their uncurated issue and asks them to wait for
 #   maintainer triage and assignment. Non-claim issue bodies get nothing.
-# - `issue_comment` (`created`): the author's /claim can admit or return a held PR. Only confirmed admissions
-#   produce the PR number and head for release. Reads public limits, regulars and pauses from `neomjs/pages`,
+# - A qualifying first PR for a free ticket can bring its own claim, including when GitHub cannot list
+#   its author as an assignee. Opening and returning a PR both hand off the confirmed number and head.
+# - `issue_comment` (`created`): the author's /claim can admit or return a held PR.
+#   Reads public limits, regulars and pauses from `neomjs/pages`,
 #   enforces 3 curated tickets per rolling 24h and 3 open curated tickets across all public `neomjs` repos (active
 #   regulars skip only the two limits of 3; paused accounts get no automatic claim; `< 5` merged PRs required on
 #   `good first issue` at claim acceptance; marker-only claim counting; withdrawn claims refund 24h only when no PR
@@ -148,7 +150,7 @@ jobs:
               hasThroughputNotice, parsePrAdmission, renderClaimThroughputRefusal, renderGoodFirstIssueRefusal,
               renderPrThroughputNotice, resolveContributorThroughput
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorThroughput.mjs`);
-            const {expireHeldPullRequests, returnHeldPullRequest} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/heldPullRequest.mjs`);
+            const {admitOpeningPullRequest, expireHeldPullRequests, returnHeldPullRequest} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/heldPullRequest.mjs`);
             const {owner, repo} = context.repo;
 
             const reactSilently = async (commentId, content = 'eyes') => {
@@ -638,16 +640,18 @@ jobs:
               }
             };
 
-            if (context.eventName === 'issue_comment' && context.payload.issue?.pull_request) {
-              const result = await returnHeldPullRequest({
-                at: new Date().toISOString(), context, core, github, loadTargetState, readStanding,
-                rerun: Number(process.env.GITHUB_RUN_ATTEMPT) > 1
-              });
+            const rerun = Number(process.env.GITHUB_RUN_ATTEMPT) > 1;
+            const publishAdmission = result => {
               if (result.action === 'admit') {
                 core.setOutput('admitted_pr', result.number);
                 core.setOutput('admitted_head', result.head)
               }
-              return
+            };
+
+            if (context.eventName === 'issue_comment' && context.payload.issue?.pull_request) {
+              return publishAdmission(await returnHeldPullRequest({
+                at: new Date().toISOString(), context, core, github, loadTargetState, readStanding, rerun
+              }))
             }
 
             if (context.eventName === 'schedule') {
@@ -1113,7 +1117,7 @@ jobs:
                   const heldByAuthor = assignedIssues
                     .filter(item => !item.pull_request && curatedLabel(item, prThroughput.offeredLabels) && !removedSet.has(item.number))
                     .map(item => item.number);
-                  additions = {claimLimit, heldByAuthor, prComments};
+                  additions = {claimLimit, heldByAuthor, prComments, priorAdmission};
                 }
               }
 
@@ -1155,7 +1159,7 @@ jobs:
                 return
               }
 
-              const {claimLimit, heldByAuthor, prComments} = additions;
+              const {claimLimit, heldByAuthor, prComments, priorAdmission} = additions;
               const suppressPrAlternatives = Boolean(prThroughput && (prThroughput.atCeiling || prThroughput.overLimit || prThroughput.unknown || prThroughput.claimAllowed === false));
 
               for (const issueNumber of curatedAdditions) {
@@ -1175,6 +1179,18 @@ jobs:
                   repoUrl,
                   throughput        : prThroughput
                 });
+
+                if (action === 'opened' && added.length === 1 && prThroughput.policyEffective &&
+                    prThroughput.allowed && !shouldHoldPr && (priorAdmission || (decision?.assign && !state.issue.assignees?.length))) {
+                  const result = await admitOpeningPullRequest({
+                    github, scope: context.repo, trigger: pullRequest, issue: state.issue, loadTargetState,
+                    offeredLabels: prThroughput.offeredLabels, previous: priorAdmission, rerun
+                  });
+                  if (result.action === 'wait' && result.reason !== 'not-first-opening') {
+                    core.warning(`PR #${pullRequest.number} needs an admission check: ${result.reason}`)
+                  }
+                  return publishAdmission(result)
+                }
 
                 if (!decision) {
                   continue
