@@ -1,9 +1,9 @@
-import fs                                                                from 'node:fs';
-import {test, expect}                                                    from '@playwright/test';
-import * as yaml                                                         from 'js-yaml';
-import {evaluateContributorThroughput}                                   from '../../../../../buildScripts/util/contributorThroughput.mjs';
-import {parsePrAdmission, prAdmissionMarker}                             from '../../../../../buildScripts/util/contributorPolicy.mjs';
-import {decideHeldExpiry, expireHeldPullRequests, returnHeldPullRequest} from '../../../../../buildScripts/util/heldPullRequest.mjs';
+import fs                                                                                  from 'node:fs';
+import {test, expect}                                                                      from '@playwright/test';
+import * as yaml                                                                           from 'js-yaml';
+import {evaluateContributorThroughput}                                                     from '../../../../../buildScripts/util/contributorThroughput.mjs';
+import {parsePrAdmission, prAdmissionMarker}                                               from '../../../../../buildScripts/util/contributorPolicy.mjs';
+import {decideHeldExpiry, decideHeldReturn, expireHeldPullRequests, returnHeldPullRequest} from '../../../../../buildScripts/util/heldPullRequest.mjs';
 
 const
     workflow = yaml.load(fs.readFileSync('.github/workflows/claim-responder.yml', 'utf8')),
@@ -284,25 +284,53 @@ test('the actual queued job handles two deliveries once and leaves the adjacent 
     expect(f.comments).toContainEqual(question)
 });
 
-test('the scheduled job verifies each caller and never closes a fork waiting on us with an empty check rollup', async () => {
+test('the same unreleased fork runs allow expiry only while the author owes the next step', async () => {
     for (const repo of ['neo', 'neo-agent-brain', 'neo-agent-institution', 'devindex', 'create-app']) {
-        const f       = fixture({age: 169}),
-              context = {eventName: 'schedule', payload: {}, repo: {...scope, repo}},
-              marker  = prAdmissionMarker({...target, repo: 'neomjs/' + repo, outcome: 'held'});
-        f.comments[0] = {...hold, body: marker};
-        const list = f.github.rest.actions.listWorkflowRunsForRepo;
-        f.github.rest.actions.listWorkflowRunsForRepo = async params => {
-            expect(params).toMatchObject({repo, head_sha: f.pr.head.sha, event: 'pull_request'});
-            const pending = {head_sha: f.pr.head.sha, status: 'completed', conclusion: 'action_required'};
-            return {data: {total_count: 1, workflow_runs: [pending]}}
-        };
-        await runJob(f, context, 169);
-        expect(f.writes).toEqual([]);
-        f.github.rest.actions.listWorkflowRunsForRepo = list;
-        await runJob(f, context, 169);
-        expect(f.writes.map(([kind]) => kind)).toEqual(['reply', 'state']);
-        expect(f.pr.state).toBe('closed')
+        for (const admitted of [false, true]) {
+            const f       = fixture({age: 168}),
+                  context = {eventName: 'schedule', payload: {}, repo: {...scope, repo}},
+                  here    = {...target, repo: 'neomjs/' + repo};
+
+            f.comments[0] = {...hold, body: prAdmissionMarker({...here, outcome: 'held'})};
+            if (admitted) f.comments.push(row(8000000008, 2, prAdmissionMarker({...here, outcome: 'admitted'}), bot));
+            f.github.rest.actions.listWorkflowRunsForRepo = async params => {
+                expect(params).toMatchObject({repo, head_sha: f.pr.head.sha, event: 'pull_request'});
+                const runs = Array.from({length: 6}, (_, i) => ({
+                    id: 5100 + i, event: 'pull_request', head_sha: f.pr.head.sha, status: 'completed', conclusion: 'action_required'
+                }));
+                return {data: {total_count: runs.length, workflow_runs: runs}}
+            };
+            await runJob(f, context, 168);
+            expect(f.writes.map(([kind]) => kind)).toEqual(admitted ? [] : ['reply', 'state']);
+            expect(f.pr.state).toBe(admitted ? 'open' : 'closed')
+        }
     }
+});
+
+test('queued or executed fork runs protect a held PR even alongside unreleased runs', () => {
+    const pending = {event: 'pull_request', status: 'completed', conclusion: 'action_required'};
+    for (const conclusion of ['success', 'failure', 'timed_out', 'startup_failure', null]) {
+        expect(expiry({runs: [pending, {...pending, conclusion}]}).action).toBe('wait');
+        expect(expiry({runs: [{...pending, conclusion}]}).action).toBe('wait')
+    }
+    for (const status of ['queued', 'in_progress']) {
+        expect(expiry({runs: [{...pending, status, conclusion: null}]}).action).toBe('wait')
+    }
+    expect(expiry({runs: [{...pending, event: 'pull_request_review'}]}).action).toBe('wait');
+    expect(expiry({runs: ['skipped', 'cancelled'].map(conclusion => ({...pending, conclusion}))}).action).toBe('close');
+    expect(expiry({runs: [pending], checks: [{status: 'completed', conclusion: 'action_required'}]}).action).toBe('wait');
+    expect(expiry({runs: [pending], statuses: [{state: 'pending'}]}).action).toBe('wait')
+});
+
+test('the local limit uses the published label list on other assigned issues', () => {
+    const decide = name => decideHeldReturn({
+        assigned   : [{number: 26000, labels: [{name}]}], at: time(25), claimLimit: 1, comments: [hold, command],
+        policyState: {...policyState, policy: {...policy, offeredLabels: ['good first issue', 'help appreciated']}},
+        pr         : heldPr(), repo, target: {issue: issue(), comments: [], events: [], openPullRequests: []},
+        throughput : {claimAllowed: true}, trigger: command
+    });
+    expect(decide('help wanted').action).toBe('admit');
+    expect(decide('help appreciated').action).toBe('reply')
 });
 
 test('a ticket relabelled for newcomers while counting needs a fresh eligibility check', async () => {

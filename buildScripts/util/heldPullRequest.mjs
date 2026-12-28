@@ -93,10 +93,14 @@ export function decideHeldExpiry(state) {
     if (![reviews, checks, runs, statuses, pr.requested_reviewers].every(Array.isArray) ||
         !Array.isArray(pr.requested_teams)) return wait('incomplete');
 
+    // On a held fork, GitHub parks pull_request workflows at completed/action_required until admission.
+    // An actual check requesting action, or a run that started work, puts the next step on us.
     if (pr.requested_reviewers.length || pr.requested_teams.length ||
         reviews.some(r => !r?.author_association || TEAM_ASSOCIATIONS.includes(r.author_association)) ||
         statuses.some(s => !s?.state || s.state === 'pending') ||
-        [...checks, ...runs].some(c => c?.status !== 'completed' || !c.conclusion || c.conclusion === 'action_required')) {
+        checks.some(c => c?.status !== 'completed' || !c.conclusion || c.conclusion === 'action_required') ||
+        runs.some(r => r?.event !== 'pull_request' || r.status !== 'completed' ||
+            !['action_required', 'skipped', 'cancelled'].includes(r.conclusion))) {
         return wait('project-turn')
     }
 
@@ -163,7 +167,8 @@ export function decideHeldReturn(state) {
     if (label === 'good first issue' && throughput.goodFirstIssueBlocked) {
         return throughput.goodFirstIssueUnknown ? unread() : retry('This ticket is reserved for newcomers. A maintainer can help you choose another ticket.')
     }
-    const others = assigned.filter(item => !item.pull_request && item.number !== issue.number && curatedLabel(item));
+    const others = assigned.filter(item => !item.pull_request && item.number !== issue.number &&
+        curatedLabel(item, state.policyState.policy.offeredLabels));
     if (others.length >= claimLimit) return retry('Finish or return another ticket in this repository, then comment `/claim` here again.');
     if (!throughput.claimAllowed) {
         return retry(throughput.nextEligibleAt && !throughput.stockAtCap
