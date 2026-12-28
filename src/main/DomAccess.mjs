@@ -1522,26 +1522,26 @@ class DomAccess extends Base {
      * picker on the body or a submenu beside its menu, leaves before its owner or after it. The read therefore settles
      * once the departing element has left the document with focus on the body, or when `timeout` passes. A pair of
      * buttons can stay mounted: settle as soon as the source disables and its successor is enabled, in either order.
-     * Only the original destination can receive that handoff, even if a replacement reuses its id. Focus is
+     * While the source stays mounted, only the original button can receive that handoff. Once the source leaves,
+     * the destination can be redrawn under its id. Focus is
      * lost when it fell to the body, or when the element still holds it at the timeout; a focus that still lives on
      * elsewhere then is the user's. The promise resolves the read itself, not its answer: a caller applies it in the
      * same step as its focus, since a later mutation observer or microtask can move focus after the settle.
-     * @param {String}        id                    The departing element
-     * @param {Number|Object} [options]             Timeout in ms or handoff options
-     * @param {String}        [options.targetId]    The destination element id
-     * @param {Number}        [options.timeout=200] Maximum wait in ms
+     * @param {String} id                    The departing element
+     * @param {Object} [options]             Handoff options
+     * @param {String} [options.targetId]    The destination element id
+     * @param {Number} [options.timeout=200] Maximum wait in ms
      * @returns {Promise<Function>} Resolves `() => Boolean`, true while focus is lost
      * @protected
      */
-    settleFocusDeparture(id, options={}) {
-        let {targetId, timeout=200} = Neo.isNumber(options) ? {timeout: options} : options,
-            me      = this,
+    settleFocusDeparture(id, {targetId, timeout=200}={}) {
+        let me      = this,
             node    = me.getElement(id),
             target  = node?.localName === 'button' && targetId && me.getElement(targetId),
             buttons = target?.localName === 'button',
             onBody  = () => !document.activeElement || document.activeElement === document.body,
             ready   = () => node?.isConnected ? buttons && node.disabled && target.isConnected && !target.matches(':disabled') : onBody(),
-            lost    = () => (!buttons || me.getElement(targetId) === target) &&
+            lost    = () => (!buttons || !node.isConnected || me.getElement(targetId) === target) &&
                 (onBody() || Boolean(node?.isConnected && node.contains(document.activeElement))),
             handoff = () => (!buttons || ready()) && lost();
 

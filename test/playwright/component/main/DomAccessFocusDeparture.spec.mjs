@@ -170,16 +170,26 @@ test.describe('Neo.main.DomAccess: focus handed back from a departure', () => {
         })
     }
 
-    test('a numeric departure timeout still returns a live focus check', async ({page}) => {
-        expect(await page.evaluate(async () => {
-            document.getElementById('fd-other').focus();
-            const lost   = await Neo.main.DomAccess.settleFocusDeparture('fd-other', 0),
-                  before = lost();
+    for (const removed of [true, false]) {
+        test(`a redrawn target takes focus only after a real departure (removed: ${removed})`, async ({page}) => {
+            const focused = await page.evaluate(async removed => {
+                const source = document.getElementById('fd-other'),
+                      target = document.getElementById('fd-target'),
+                      redraw = target.cloneNode(true);
 
-            document.getElementById('fd-inner').focus();
-            return [before, lost()]
-        })).toEqual([true, false])
-    });
+                source.focus();
+                const pending = Neo.main.DomAccess.focus({id: target.id, restoreFrom: source.id});
+
+                target.replaceWith(redraw);
+                if (removed) source.remove();
+                else source.disabled = true;
+                await pending;
+                return document.activeElement === redraw
+            }, removed);
+
+            expect(focused).toBe(removed)
+        })
+    }
 
     test.describe('focus deferred across visibility staging', () => {
         test('focuses inside a visibility-hidden wrapper once revealed', async ({page}) => {
