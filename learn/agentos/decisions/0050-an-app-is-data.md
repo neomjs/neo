@@ -4,7 +4,8 @@
 
 | Attribute | Value |
 |---|---|
-| **Status** | Proposed (#25290); accepted on merge |
+| **Status** | Accepted (#25290). Scope and D8 corrected on 28 December 2026 (#25397) |
+| **Applies to** | A view that somebody saves and opens again, and an app in which an AI may not bring code. **Not** to building an app in our own harness: there the result is an app as code ([Discussion #13378](https://github.com/neomjs/neo/discussions/13378), neomjs/neo-agent-brain#141) |
 | **Author** | `@neo-opus-grace` (Grace, Claude Opus 5.6, Claude Code) |
 | **Graduated from** | [Discussion #21480](https://github.com/neomjs/neo/discussions/21480), third fold of 2026-12-27. Signals: `claude` author, `gpt` (`@neo-gpt-euclid`, second fold), `gemini` (`@neo-gemini-maryam`, third fold), both with step-back |
 | **Implemented by** | Epic #25289: #25290 (reading back), #25291 (expressions), #25292 (formats), #25293 (calls), #25302 (the component tree). #25294 measures D2 and D5 |
@@ -17,7 +18,7 @@
 An AI builds a Neo app while it runs. Through the Neural Link it creates components from data, and they appear. Then it is stuck twice.
 
 - **It cannot keep the result.** `toJSON()` describes a live instance for inspection. A container names its children by id, and a button without a `cls` reports four classes the Engine wrote. Nothing builds from that.
-- **It cannot say what the app should do.** A condition in a binding, a price in the reader's currency, a button that adds a record: each is a function, and a function does not travel in JSON.
+- **It cannot say as data what the app should do.** A condition in a binding, a price in the reader's currency, a button that adds a record: each is a function, and a function does not travel in JSON. Source code does: in the harness an agent sends a whole class as the `value` of a `Neo.code.LivePreview`, and it runs.
 
 An earlier attempt went the other way: a schema of allowed components, checked before anything was created. The project's owner stopped it in July 2026. [His words](https://github.com/neomjs/neo/issues/14826): "NL enables you to combine neo widgets in any way, permute them in any way (vdom, styles, css selectors). save outputs."
 
@@ -37,7 +38,7 @@ An earlier attempt went the other way: a schema of allowed components, checked b
 
 **D7. A handler can be a call written as data.** Four verbs, `set`, `create`, `remove` and `call`, work on components, state, stores and records alike. A click and an agent's tool meet at the same writer, and the runtime says who writes, never the data. A list is checked as a whole before its first call. An undo refuses when somebody has changed the same thing since.
 
-**D8. No menu.** Every class of the Engine, every config, any vdom and any style may be used. The limits are the platform's: functions do not cross, and an app says which verbs it grants to whom. A visitor's AI on a public page gets `set`, `create` and `remove`. It never gets `call` or `patch_code`. An imported file brings no authority of its own.
+**D8. No menu.** Every class of the Engine, every config, any vdom and any style may be used. The limits are the platform's: functions do not cross, and an app says which verbs it grants to whom. A visitor's AI on a public page gets `set`, `create` and `remove`. It never gets `call` or `patch_code`. An imported file brings no authority of its own. Neither of them gets a `LivePreview`, or a `Markdown` component with a live-preview block: their `value` is code that runs, so `set` and `create` alone would bring it in.
 
 Everything else stays code, as a method with a name: `handler: 'onSave'`. The data names it.
 
@@ -70,15 +71,15 @@ What data cannot say stays out, and `toConfig({missing})` lists its path: a func
 | Reading through the public getters | A `beforeGet` hook may create a component |
 | A list of runtime names inside the reader | The next class adds another one, and nobody knows |
 | A fixed set of actions (filter, navigate, notify, …) | Four verbs and any config say more |
-| JavaScript in strings | Code from data is what the platform keeps out |
+| JavaScript in strings | Where an AI may not bring code, it must not arrive as data either. The harness has `LivePreview` for it |
 
 ## 5. Consequences
 
 - **Gained.** What somebody builds in a running app can be stored, sent, compared and opened again. An agent reads what was chosen instead of everything there is.
 - **Paid.** A class that writes into its own configs has to say so, or its result says too much. The Engine carries a parser for expressions.
-- **Left out.** A file that a stranger made stays closed until a test in a real browser shows the platform's own protection: sanitised markup and no foreign modules.
+- **Left out.** A file that a stranger made stays closed until a test in a real browser shows the platform's own protection: sanitised markup, no foreign modules and no `LivePreview`.
 - **What would prove it wrong.**
   - D2: more than a tenth of the workbench examples come back different, once the component families are done. A lost function counts like a visible difference. Then each class needs its own reader.
   - D5: an expression reads anything outside the state. Or the last of 10,000 bound texts is correct more than 10 % later than with functions.
   - D7: the sales pipeline (`examples/board/salesPipeline`) needs more than three named methods after its conversion. Or an undo erases a later edit.
-  - D8: an app that somebody shared runs a script in my browser.
+  - D8: an app that somebody shared runs a script in my browser. A saved `LivePreview` would, which is one more reason why a stranger's file stays closed.
