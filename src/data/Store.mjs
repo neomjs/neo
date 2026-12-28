@@ -112,6 +112,12 @@ class Store extends Collection {
      */
     #keyChanges = new Map();
     /**
+     * @summary Weak row keys share one lifetime across the Store and its unfiltered mirror.
+     * @member {WeakMap}
+     * @private
+     */
+    #memberships = new WeakMap();
+    /**
      * True while the current Model was created by this Store from a class or config; a passed instance stays its
      * owner's to retire.
      * @member {Boolean} #ownsModel=false
@@ -759,6 +765,23 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Captures the current held row without hydrating it. The opaque token retains no row,
+     * survives projection changes and expires on removal or Store destruction.
+     * @param {Number|String} key Row key
+     * @returns {Symbol|null} Local membership or null for a missing row
+     */
+    captureMembership(key) {
+        let me   = this,
+            item = me.getRow(key);
+
+        if (!item) return null;
+
+        if (!me.#memberships.has(item)) me.#memberships.set(item, Symbol());
+
+        return me.#memberships.get(item)
+    }
+
+    /**
      * Overrides collection.Base:doSort() to handle "Turbo Mode" (autoInitRecords: false).
      * In this mode, items are raw objects which may lack the canonical field names used by Sorters.
      * This method "soft hydrates" the raw items by resolving and caching the sort values.
@@ -769,24 +792,8 @@ class Store extends Collection {
     doSort(items=this._items, silent=false) {
         let me = this;
 
-        if (!me.autoInitRecords && me.model?.hasComplexFields && me.sorters.length > 0) {
-            let
-                sortProperties = me.sorters.map(s => s.property),
-                len            = sortProperties.length;
-
-            items.forEach(item => {
-                // Ensure item is not already a Record (mixed mode safety)
-                if (!RecordFactory.isRecord(item)) {
-                    for (let i = 0; i < len; i++) {
-                        let property = sortProperties[i];
-
-                        // Only resolve if the property is missing on the raw object
-                        if (!Object.hasOwn(item, property)) {
-                            me.resolveField(item, property)
-                        }
-                    }
-                }
-            })
+        if (!me.autoInitRecords && me.model?.hasComplexFields && me.sorters.length) {
+            me.resolveProjectionFields(items, me.sorters.map(sorter => sorter.property))
         }
 
         super.doSort(items, silent)
@@ -816,6 +823,7 @@ class Store extends Collection {
         me.getSource()?.un('load', me.onSourceLoad, me);
         me.allItems?.un('recordChange', me.onAllItemsRecordChange, me);
         me.allItems?.un('recordBaselineChange', me.onRecordBaselineChange, me);
+        me.#memberships   = new WeakMap();
         me.#resolvedModel = null;
         me.#streamingReads.clear();
         me.isStreaming = false;
@@ -883,6 +891,8 @@ class Store extends Collection {
 
         let allItems = super.createAllItems(config);
 
+        allItems.#memberships = me.#memberships;
+
         allItems.on('recordChange', me.onAllItemsRecordChange, me);
         allItems.on('recordBaselineChange', me.onRecordBaselineChange, me);
 
@@ -944,33 +954,10 @@ class Store extends Collection {
     filter(silent=false) {
         let me = this;
 
-        if (!me.autoInitRecords && me.model?.hasComplexFields && me.filters.length > 0) {
-            let
-                activeFilters    = me.filters.filter(f => f.effective),
-                filterProperties = activeFilters.flatMap(f => f.fields || (f.property === null ? [] : [f.property])),
-                len              = filterProperties.length;
+        if (!me.autoInitRecords && me.model?.hasComplexFields && me.filters.length) {
+            let fields = me.filters.filter(f => f.effective).flatMap(f => f.fields || (f.property === null ? [] : [f.property]));
 
-            if (len > 0) {
-                // We iterate over allItems (unfiltered source) or current items depending on state,
-                // but Collection.filter() uses allItems if it exists. Ideally we hydrate the source.
-                // Since we can't easily know which source Collection.filter will use without duplicating logic,
-                // we will hydrate both if they exist, or just the active one.
-                // Safest bet: Hydrate the source that filter() will use.
-                // Collection.filter uses: items = me.allItems?._items || me._items
-                let itemsToHydrate = me.allItems ? me.allItems._items : me._items;
-
-                itemsToHydrate.forEach(item => {
-                    if (!RecordFactory.isRecord(item)) {
-                        for (let i = 0; i < len; i++) {
-                            let property = filterProperties[i];
-
-                            if (!Object.hasOwn(item, property)) {
-                                me.resolveField(item, property)
-                            }
-                        }
-                    }
-                })
-            }
+            fields.length && me.resolveProjectionFields((me.allItems || me)._items, fields)
         }
 
         super.filter(silent)
@@ -1254,6 +1241,16 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Checks uninterrupted membership without minting proof for a replacement.
+     * @param {Number|String} key   Row key
+     * @param {Symbol|null}   token Result of captureMembership()
+     * @returns {Boolean}
+     */
+    hasMembership(key, token) {
+        return Boolean(token && this.#memberships.get(this.getRow(key)) === token)
+    }
+
+    /**
      * @summary What an eager-mode `add` / `insert` hands to the splice: records, created BEFORE the
      * mutation runs.
      *
@@ -1309,19 +1306,22 @@ class Store extends Collection {
                     if (itemIndex !== -1) {
                         collection._items[itemIndex] = record
                     }
-                    if (collection.map.has(pk)) {
-                        collection.map.set(pk, record)
-                    } else if (collection.map.has(rawKey)) {
-                        collection.map.delete(rawKey);
-                        collection.map.set(pk, record)
-                    } else if (collection.map.has(rawPropertyKey)) {
-                        collection.map.delete(rawPropertyKey);
-                        collection.map.set(pk, record)
+                    let {map} = collection;
+
+                    if (map.has(pk) || map.delete(rawKey) || map.delete(rawPropertyKey)) {
+                        map.set(pk, record)
                     }
                     if (collection.trackInternalId && internalKey && collection.internalIdMap.has(internalKey)) {
                         collection.internalIdMap.set(internalKey, record)
                     }
                 };
+
+            let token = me.#memberships.get(item);
+
+            if (token) {
+                me.#memberships.delete(item);
+                me.#memberships.set(record, token)
+            }
 
             // Hidden/filtered items are absent from me.map and do not bleed into the active projection map.
             healCollection(me, index === undefined ? me.indexOf(item) : index);
@@ -1798,6 +1798,17 @@ class Store extends Collection {
             me.load()
         } else {
             super.onFilterChange(opts)
+        }
+    }
+
+    /**
+     * @summary Expires actual removals before reinsertion, even during silent updates.
+     * @param {Iterable} items Removed rows
+     * @protected
+     */
+    onItemsRemoved(items) {
+        for (const item of items) {
+            this.#memberships.delete(item)
         }
     }
 
@@ -2538,6 +2549,22 @@ class Store extends Collection {
         }
 
         return value
+    }
+
+    /**
+     * @summary Resolves missing filter or sort fields without converting raw rows to Records.
+     * @param {Object[]} items  Rows to project
+     * @param {String[]} fields Filter or sort fields
+     * @protected
+     */
+    resolveProjectionFields(items, fields) {
+        for (const item of items) {
+            if (!RecordFactory.isRecord(item)) {
+                for (const field of fields) {
+                    if (!Object.hasOwn(item, field)) this.resolveField(item, field)
+                }
+            }
+        }
     }
 
     /**

@@ -126,17 +126,31 @@ class History extends Base {
      * @returns {Boolean} False while a row is applied
      */
     append(row) {
+        return Boolean(this.appendRow(row))
+    }
+
+    /**
+     * @summary Binds local state to the retained frozen copy before flags publish. A binding failure rolls
+     * back this admission or propagates to the owner of an outer admission.
+     * @param {Object}   row          Plain step descriptor
+     * @param {Function} [onAdmitted] Receives the retained step synchronously
+     * @returns {Object|null} The same step, or null during replay
+     * @protected
+     */
+    appendRow(row, onAdmitted) {
         let me  = this,
-            own = !me.#admission;
+            own = !me.#admission,
+            retained;
 
         if (me.#applying) {
-            return false
+            return null
         }
 
         me.admit();
 
         try {
-            me.#history.append(row)
+            retained = me.#history.append(row);
+            onAdmitted?.(retained)
         } catch (error) {
             own && me.revert();
             throw error
@@ -145,7 +159,7 @@ class History extends Base {
         me.setFlags();
         own && me.deliver();
 
-        return true
+        return retained
     }
 
     /**
