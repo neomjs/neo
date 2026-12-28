@@ -27,12 +27,11 @@ import TextFieldExample               from '../../../../examples/form/field/text
 const
     examples  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../examples'),
     workbench = /^import (ConfigurationViewport|StatesViewport) /m,
-    // Not the first example of any class, except the tree, which works alone as long as nothing is dropped
+    // Not the first example of any class
     needsWorkbench = {
         'component/process/realWorldExample': 'a small app: its parts report to the view',
         'grid/cellEditing'                  : 'its countries come from the state provider of the view',
-        'table/cellEditing'                 : 'its countries come from the state provider of the view',
-        tree                                : 'a dropped track lands in the playlist under the tree'
+        'table/cellEditing'                 : 'its countries come from the state provider of the view'
     },
     // The main thread addons a viewport calls, installed per test: another spec file of the worker may delete them
     stubs = {
