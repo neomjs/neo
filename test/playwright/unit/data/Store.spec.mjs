@@ -206,12 +206,15 @@ test.describe('Neo.data.Store equal data assignment loading flag', () => {
         ]) {
             test(`${label} leaves an idle store idle and later edits reapply (eager=${autoInitRecords})`, async () => {
                 await createStore(autoInitRecords, {history: {}});
-                const heldRow = store.get('A'), loads = [];
+                const heldRow = store.getRow('A'), loads = [];
                 store.on('load', () => loads.push(1));
 
                 assign(store);
 
-                expect(store.get('A'), 'the same row object survives').toBe(heldRow);
+                expect(store.getRow('A'), 'the same row object survives').toBe(heldRow);
+                if (!autoInitRecords) {
+                    expect(RecordFactory.isRecord(store.getRow('A')), 'the assignment keeps the Turbo row raw').toBe(false)
+                }
                 expect(store.isLoading, 'isLoading stays false').toBe(false);
                 expect(loads, 'no load event from the assignment').toHaveLength(0);
                 expect(store.history.canUndo, 'no history step from the assignment').toBe(false);
@@ -220,11 +223,36 @@ test.describe('Neo.data.Store equal data assignment loading flag', () => {
 
                 store.updateRows([{key: 'A', values: {rank: 9}}]);
                 expect(ids(), 'after the rank edit').toEqual(['B', 'A']);
+                if (!autoInitRecords) {
+                    expect(RecordFactory.isRecord(store.getRow('A')), 'the rank edit keeps the Turbo row raw').toBe(false)
+                }
 
                 store.updateRows([{key: 'A', values: {active: false}}]);
-                expect(ids(), 'after the active edit').toEqual(['B'])
+                expect(ids(), 'after the active edit').toEqual(['B']);
+                if (!autoInitRecords) {
+                    expect(RecordFactory.isRecord(store.getRow('A')), 'the active edit keeps the Turbo row raw').toBe(false)
+                }
             });
         }
+
+        test(`an accepted assignment keeps synchronous data subscribers from republishing the old rows (eager=${autoInitRecords})`, async () => {
+            await createStore(autoInitRecords);
+            const loads = [];
+            store.on('load', ({items}) => loads.push(items.map(item => item.id)));
+            store.getConfig('data').subscribe({
+                id: 'store-spec-data-subscriber',
+                fn: () => {
+                    if (!store.isLoading) {
+                        store.add([{id: 'x'}])
+                    }
+                }
+            });
+
+            store.data = [{id: 'c'}];
+
+            expect(loads).toEqual([['c']]);
+            expect(store.isLoading).toBe(false)
+        });
 
         test(`undo and redo replay the edits after an equal assignment (eager=${autoInitRecords})`, async () => {
             await createStore(autoInitRecords, {history: {}});
@@ -298,9 +326,19 @@ test.describe('Neo.data.Store equal data assignment loading flag', () => {
         expect(store.isLoading).toBe(true);
         expect(store.isLoadPending).toBe(true);
 
+        store.pipeline.fire('data', initialData());
+
+        const rows = store.items;
+        expect(ids()).toEqual(['A', 'B']);
+        expect(store.isLoading).toBe(false);
+        expect(store.isStreaming).toBe(true);
+        expect(store.isLoadPending).toBe(true);
+
         store.setData(store.data);
 
-        expect(store.isLoading, 'the equal assignment does not clear the pending load').toBe(true);
+        expect(store.items).toEqual(rows);
+        expect(store.isLoading, 'the equal assignment preserves the progressive loading state').toBe(false);
+        expect(store.isStreaming, 'the equal assignment preserves streaming').toBe(true);
         expect(store.isLoadPending, 'the request stays pending').toBe(true);
 
         read.resolve({data: initialData(), totalCount: 2});
