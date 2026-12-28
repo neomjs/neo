@@ -15,13 +15,13 @@ setup({
     }
 });
 
-import { test, expect }     from '@playwright/test';
-import Neo                  from '../../../../src/Neo.mjs';
-import * as core            from '../../../../src/core/_export.mjs';
-import Container            from '../../../../src/container/Base.mjs';
-import Button               from '../../../../src/button/Base.mjs';
-import DomApiVnodeCreator   from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
-import VdomHelper           from '../../../../src/vdom/Helper.mjs';
+import { test, expect }   from '@playwright/test';
+import Neo                from '../../../../src/Neo.mjs';
+import * as core          from '../../../../src/core/_export.mjs';
+import Container          from '../../../../src/container/Base.mjs';
+import Button             from '../../../../src/button/Base.mjs';
+import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
+import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 
 /**
  * @summary Creates a button box whose items are ordered A, B, C, with unique ids per suffix.
@@ -105,10 +105,10 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
     });
 
     test('Moving C to the front and A to the end reorders the same instances and VDOM references once', async () => {
-        const frontBox = createBox('front'),
+        const frontBox                 = createBox('front'),
               [frontA, frontB, frontC] = frontBox.items,
-              frontResult = frontBox.insert(0, frontC),
-              frontOrder  = [frontC, frontA, frontB];
+              frontResult              = frontBox.insert(0, frontC),
+              frontOrder               = [frontC, frontA, frontB];
 
         try {
             expect(frontResult).toBe(frontC);
@@ -121,10 +121,10 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
             frontBox.destroy()
         }
 
-        const endBox = createBox('end'),
+        const endBox             = createBox('end'),
               [endA, endB, endC] = endBox.items,
-              endResult = endBox.insert(2, endA),
-              endOrder  = [endB, endC, endA];
+              endResult          = endBox.insert(2, endA),
+              endOrder           = [endB, endC, endA];
 
         try {
             expect(endResult).toBe(endA);
@@ -139,7 +139,7 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
     });
 
     test('Appending an existing first child moves it to the end once and the current slot stays a no-op', () => {
-        const box = createBox('append'),
+        const box                    = createBox('append'),
               [first, second, third] = box.items;
 
         try {
@@ -162,15 +162,15 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
     });
 
     test('A silent move updates both orders and the caller update draws one copy of each', async () => {
-        const box = createBox('silent'),
+        const box                    = createBox('silent'),
               [first, second, third] = box.items,
-              order = [third, first, second];
+              order                  = [third, first, second];
 
         await box.initVnode();
         box.mounted = true;
 
-        let updateCalls = 0;
-        const update  = box.update;
+        let   updateCalls = 0;
+        const update      = box.update;
 
         box.update = function(...args) {
             updateCalls++;
@@ -188,8 +188,8 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
             box.update();
 
             const {deltas} = await box.promiseUpdate(),
-                  actions   = deltas.filter(delta => delta.action),
-                  childIds  = box.vnode.childNodes.map(node => node.id);
+                  actions  = deltas.filter(delta => delta.action),
+                  childIds = box.vnode.childNodes.map(node => node.id);
 
             expect(actions.some(delta => delta.action === 'moveNode' && delta.id === third.id)).toBe(true);
             expect(actions.filter(delta => delta.action === 'insertNode')).toEqual([]);
