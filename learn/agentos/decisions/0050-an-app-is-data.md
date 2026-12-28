@@ -38,7 +38,12 @@ An earlier attempt went the other way: a schema of allowed components, checked b
 
 **D7. A handler can be a call written as data.** Four verbs, `set`, `create`, `remove` and `call`, work on components, state, stores and records alike. A click and an agent's tool meet at the same writer, and the runtime says who writes, never the data. A list is checked as a whole before its first call. An undo refuses when somebody has changed the same thing since.
 
-**D8. No menu.** Every class of the Engine, every config, any vdom and any style may be used. The limits are the platform's: functions do not cross, and an app says which verbs it grants to whom. A visitor's AI on a public page gets `set`, `create` and `remove`. It never gets `call` or `patch_code`. An imported file brings no authority of its own. Neither of them gets a `LivePreview`, or a `Markdown` component with a live-preview block: their `value` is code that runs, so `set` and `create` alone would bring it in.
+**D8. No menu for the author, and the app's own choice for everybody else.**
+
+- **Whoever writes a view** may use every class of the Engine, every config, any vdom and any style. The only limit is the platform's: functions do not cross.
+- **A visitor's AI in a running app** may do nothing until the app says so. The app chooses which types, instances and configs it exposes, and whether they can be read or changed. For changes, `set`, `create` and `remove` are the most it can grant. A page that offers reading only grants none of them and follows this record.
+- **Never granted to a visitor's AI:** `call`, `patch_code`, and a `LivePreview` or a `Markdown` component with a live-preview block. The `value` of these two is code that runs, so `set` and `create` alone would bring it in.
+- **An imported file** brings no authority of its own, and neither of these two components.
 
 Everything else stays code, as a method with a name: `handler: 'onSave'`. The data names it.
 
