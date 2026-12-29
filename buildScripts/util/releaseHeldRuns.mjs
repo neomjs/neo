@@ -1,10 +1,8 @@
 import {
-    claimRecords, closeTargets, hasUnassignedAfter, hasWithdrawalAfter,
-    isOutsideHuman, isPositiveInt, isTeamPermission, isWorkflowBotComment, latestReopenEpochMs,
-    lower, parseStrictIsoMs, sortByCreation
+    closeTargets, isOutsideHuman, isPositiveInt, isTeamPermission, lower, parseStrictIsoMs
 } from './claimResponse.mjs';
 import {
-    loadContributorPolicyState, parsePrAdmission, resolveActorPolicyStanding
+    hasAcceptedIssueClaim, loadContributorPolicyState, parsePrAdmission, resolveActorPolicyStanding
 } from './contributorPolicy.mjs';
 import {resolveOrgMergedPrCount}      from './contributorStanding.mjs';
 import {resolveContributorThroughput} from './contributorThroughput.mjs';
@@ -203,50 +201,6 @@ async function listBoundedWorkflowRuns({github, params, scope}) {
 }
 
 /**
- * @summary Checks whether a linked open issue carries a live `github-actions[bot]` accepted claim marker for
- * `login` (never trusting raw GitHub `assigned` events) that was neither withdrawn nor unassigned afterward.
- * Preserves an already-accepted claim even if a maintainer later removes the offered label.
- * @param {Object} options Issue state, comments, events, login, repository, and timestamp
- * @returns {Boolean}
- */
-export function hasAcceptedIssueClaim({
-    atMs = Date.now(),
-    comments = [],
-    events = [],
-    issue,
-    login,
-    repo
-} = {}) {
-    if (!issue || issue.state !== 'open' || issue.pull_request) return false;
-
-    const ordered    = sortByCreation(Array.isArray(comments) ? comments : []),
-          loginLower = lower(login),
-          repoLower  = lower(repo),
-          epochMs    = latestReopenEpochMs(events, atMs),
-          claims     = claimRecords(ordered).filter(record =>
-              record.kind === 'claim' &&
-              record.issue === issue.number &&
-              lower(record.repo) === repoLower &&
-              lower(record.login) === loginLower
-          );
-
-    if (!claims.length) return false;
-
-    const latest     = claims.at(-1),
-          botComment = ordered.find(c => c.id === latest.commentId && isWorkflowBotComment(c));
-    if (!botComment) return false;
-
-    const claimMs = parseStrictIsoMs(latest.effectiveAt ?? botComment.created_at);
-    if (!Number.isFinite(claimMs) || claimMs < epochMs) return false;
-    if (hasUnassignedAfter(events, loginLower, claimMs)) return false;
-
-    const ownComments = ordered.filter(c => lower(c?.user?.login) === loginLower);
-    if (hasWithdrawalAfter(ownComments, loginLower, botComment, claimMs)) return false;
-
-    return true
-}
-
-/**
  * @summary Pure evaluation of whether held `pull_request` runs on `pr` may be released automatically.
  * @param {Object} state Collected PR, policy, claim, file, merged-PR, push-history, and throughput facts
  * @returns {{action: 'release'|'hold', reason: String, detail?: Object}}
@@ -310,14 +264,25 @@ export function decideReleaseHeldRuns({
         return {action: 'hold', reason: 'protected-files', detail: {protectedFiles: protectedHits}}
     }
 
-    const acceptedByPr    = prAdmission?.outcome === 'admitted',
+    const currentPrEntry = {
+              author      : pr.user.login,
+              body        : pr.body || '',
+              changedFiles: Number.isFinite(pr.changed_files) ? pr.changed_files : prFiles.length,
+              createdAt   : pr.created_at,
+              isDraft     : Boolean(pr.draft),
+              number      : pr.number,
+              repository  : repo
+          },
+          acceptedByPr    = prAdmission?.outcome === 'admitted',
           acceptedByIssue = !acceptedByPr && targetIssues.some(entry =>
               hasAcceptedIssueClaim({
                   atMs,
-                  comments: entry.comments,
-                  events  : entry.events,
-                  issue   : entry.issue,
-                  login   : pr.user.login,
+                  comments        : entry.comments,
+                  events          : entry.events,
+                  issue           : entry.issue,
+                  login           : pr.user.login,
+                  openPullRequests: entry.openPullRequests ?? [currentPrEntry],
+                  policySince     : policyState.policy.since,
                   repo
               })
           );
@@ -480,14 +445,25 @@ export async function releaseHeldRuns({
                     // Unreadable linked issue simply fails to provide claim proof.
                 }
             }
-            const atMs = parseStrictIsoMs(at);
+            const atMs           = parseStrictIsoMs(at),
+                  currentPrEntry = {
+                      author      : pr.user.login,
+                      body        : pr.body || '',
+                      changedFiles: Number.isFinite(pr.changed_files) ? pr.changed_files : prFiles.length,
+                      createdAt   : pr.created_at,
+                      isDraft     : Boolean(pr.draft),
+                      number      : pr.number,
+                      repository  : repoFull
+                  };
             if (!targetIssues.some(entry => hasAcceptedIssueClaim({
                 atMs,
-                comments: entry.comments,
-                events  : entry.events,
-                issue   : entry.issue,
-                login   : pr.user.login,
-                repo    : repoFull
+                comments        : entry.comments,
+                events          : entry.events,
+                issue           : entry.issue,
+                login           : pr.user.login,
+                openPullRequests: entry.openPullRequests ?? [currentPrEntry],
+                policySince     : policyState.policy.since,
+                repo            : repoFull
             }))) {
                 return logOutcome(core, num, pr.head.sha, {action: 'hold', reason: 'no-accepted-claim'})
             }

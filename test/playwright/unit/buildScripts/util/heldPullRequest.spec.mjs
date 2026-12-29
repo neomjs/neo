@@ -1,12 +1,16 @@
-import fs                                    from 'node:fs';
-import {test, expect}                        from '@playwright/test';
-import * as yaml                             from 'js-yaml';
-import {claimReceiptMarker}                  from '../../../../../buildScripts/util/claimResponse.mjs';
-import {evaluateContributorThroughput}       from '../../../../../buildScripts/util/contributorThroughput.mjs';
-import {parsePrAdmission, prAdmissionMarker} from '../../../../../buildScripts/util/contributorPolicy.mjs';
+import fs                              from 'node:fs';
+import {test, expect}                  from '@playwright/test';
+import * as yaml                       from 'js-yaml';
+import {decideScheduledExpiry}         from '../../../../../buildScripts/util/claimExpiry.mjs';
+import {claimReceiptMarker}            from '../../../../../buildScripts/util/claimResponse.mjs';
+import {evaluateContributorThroughput} from '../../../../../buildScripts/util/contributorThroughput.mjs';
+import {
+    HELD_WAIT_MAINTAINER_MARKER, hasAcceptedIssueClaim, parsePrAdmission, prAdmissionMarker,
+    renderPrThroughputNotice
+} from '../../../../../buildScripts/util/contributorPolicy.mjs';
 import {
     decideHeldExpiry, decideHeldReturn, decideOpeningPullRequest, expireHeldPullRequests,
-    hasAcceptedClaimForIssue, returnHeldPullRequest
+    returnHeldPullRequest
 } from '../../../../../buildScripts/util/heldPullRequest.mjs';
 
 const
@@ -122,12 +126,14 @@ function acceptedClaimComment(issueNumber = 25901, {claimCommentId = 7000000001,
  * @param {Object} options Amount of other open work, prior claim state, and the time of this visit
  * @returns {Object} The observable PR, comments, outbox and workflow hosts
  */
-function fixture({age = 25, claimed = true, other = 0, repoName = repo} = {}) {
+function fixture({age = 25, claimed = true, claimHour = null, other = 0, repoName = repo} = {}) {
     const
+        claimAt        = claimHour ?? (age - 2),
         comments       = [hold],
         events         = [],
-        ticketComments = claimed ? [acceptedClaimComment(25901, {repoName})] : [],
-        ticketEvents   = claimed ? [{actor: bot, assignee: author, created_at: time(-2), event: 'assigned'}] : [],
+        ticketComments = claimed ? [acceptedClaimComment(25901, {h: claimAt, repoName})] : [],
+        // Real GitHub REST `assigned` events put the assignee in `actor` and who performed the assignment in `assigner`.
+        ticketEvents   = claimed ? [{actor: author, assigner: bot, assignee: author, created_at: time(claimAt), event: 'assigned'}] : [],
         writes         = [],
         pr             = heldPr(),
         ticket         = issue(),
@@ -342,16 +348,16 @@ function runJob(f, context, age, attempt = 1) {
  * @param {Object} [opts] Optional `{claimed}` flag (defaults to true so prior-claim handoff tests start claimed)
  * @returns {Object} Local state and a runner for the queued job
  */
-function opening(name = 'neo', other = 0, {claimed = true} = {}) {
+function opening(name = 'neo', other = 0, {claimed = true, claimHour = -1} = {}) {
     const repoFull = 'neomjs/' + name,
-          f        = fixture({age: 1, claimed, other, repoName: repoFull}),
+          f        = fixture({age: 1, claimed, claimHour, other, repoName: repoFull}),
           repoRef  = {...scope, repo: name},
           github   = f.github;
 
     f.comments.length = 0;
     Object.assign(f.pr, {
         base      : {ref: name === 'create-app' ? 'main' : 'dev', repo: {full_name: repoFull}},
-        created_at: policy.since, draft: false, id: 311101
+        created_at: time(0), draft: false, id: 311101
     });
     github.rest.issues.listForRepo = async q => q.assignee && f.ticket.assignees.some(a => a.id === author.id) ? [f.ticket] : [];
     const event = structuredClone(f.pr);
@@ -575,7 +581,7 @@ test('the local limit uses the published label list on other assigned issues', (
         assigned   : [{number: 26000, labels: [{name}]}], at: time(25), claimLimit: 1, comments: [hold, command],
         policyState: {...policyState, policy: {...policy, offeredLabels: ['good first issue', 'help appreciated']}},
         pr         : heldPr(), repo,
-        target     : {comments: [acceptedClaimComment(25901)], events: [], issue: {...issue(), assignees: [author]}, openPullRequests: []},
+        target     : {comments: [acceptedClaimComment(25901, {h: 24})], events: [], issue: {...issue(), assignees: [author]}, openPullRequests: []},
         throughput : {claimAllowed: true}, trigger: command
     });
     expect(decide('help wanted').action).toBe('admit');
@@ -814,9 +820,9 @@ test.describe('claim-first PR admission & every held-outcome explanation (#25463
         const g = fixture({claimed: false});
         Object.assign(g.ticket, {labels: [], user: {id: 999, login: 'someone-else', type: 'User'}});
         expect((await g.ask(row(9300000001, 25, '/claim'))).action).toBe('reply');
-        // Once a maintainer assigns the uncurated issue (actor.type === 'User'), reconsideration checks live authority and admits.
+        // Once a maintainer assigns the uncurated issue (REST `assigner.type === 'User'`, `actor` = assignee), reconsideration admits.
         g.ticket.assignees = [author];
-        g.ticketEvents.push({actor: {id: 1, login: 'tobiu', type: 'User'}, assignee: author, created_at: time(25), event: 'assigned'});
+        g.ticketEvents.push({actor: author, assigner: {id: 1, login: 'tobiu', type: 'User'}, assignee: author, created_at: time(25), event: 'assigned'});
         expect((await g.ask(row(9300000002, 26, '/claim'))).action).toBe('admit');
 
         // Self-reported uncurated bug preserves maintainer triage (neither implicitly admitted nor silenced by outcome: held).
@@ -827,30 +833,233 @@ test.describe('claim-first PR admission & every held-outcome explanation (#25463
         expect(selfBug.writes).toEqual([])
     });
 
-    test('AC-1/AC-5: hasAcceptedClaimForIssue honors canonical bot claims, pre-cutover claims, and manual maintainer assignments while rejecting bare bot assignments', () => {
+    test('AC-1/AC-5/RA-1: hasAcceptedIssueClaim uses REST assigner (not actor), honoring bot receipts, pre-cutover claims, and manual maintainer assignments while rejecting bare post-cutover bot assignments', () => {
         const openTicket = {assignees: [author], labels: [{name: 'help wanted'}], number: 25901, state: 'open'};
-        expect(hasAcceptedClaimForIssue({
-            atMs : Date.parse(time(1)), comments: [acceptedClaimComment(25901)], events: [],
+        expect(hasAcceptedIssueClaim({
+            atMs : Date.parse(time(1)), comments: [acceptedClaimComment(25901, {h: 0})], events: [],
             issue: openTicket, login: author.login, policySince: policy.since, repo
         })).toBe(true);
-        // Bare post-cutover bot assignment without a claim marker is rejected.
-        expect(hasAcceptedClaimForIssue({
+        // Real GitHub REST shape for a bare post-cutover bot assignment: `actor` is the assignee (`User`), `assigner` is `github-actions[bot]` (`Bot`) -> MUST be rejected!
+        expect(hasAcceptedIssueClaim({
             atMs  : Date.parse(time(1)), comments: [],
-            events: [{actor: bot, assignee: author, created_at: time(0), event: 'assigned'}],
+            events: [{actor: author, assigner: bot, assignee: author, created_at: time(0), event: 'assigned'}],
             issue : openTicket, login: author.login, policySince: policy.since, repo
         })).toBe(false);
-        // Manual human maintainer assignment is honored.
-        expect(hasAcceptedClaimForIssue({
+        // Missing `assigner` on a post-cutover assigned event fails closed (never falls back to `actor`).
+        expect(hasAcceptedIssueClaim({
             atMs  : Date.parse(time(1)), comments: [],
-            events: [{actor: {id: 1, login: 'tobiu', type: 'User'}, assignee: author, created_at: time(0), event: 'assigned'}],
+            events: [{actor: author, assignee: author, created_at: time(0), event: 'assigned'}],
+            issue : openTicket, login: author.login, policySince: policy.since, repo
+        })).toBe(false);
+        // Real GitHub REST shape for manual human maintainer assignment (`actor` = assignee, `assigner` = maintainer `User`).
+        expect(hasAcceptedIssueClaim({
+            atMs  : Date.parse(time(1)), comments: [],
+            events: [{actor: author, assigner: {id: 1, login: 'tobiu', type: 'User'}, assignee: author, created_at: time(0), event: 'assigned'}],
             issue : openTicket, login: author.login, policySince: policy.since, repo
         })).toBe(true);
-        // Pre-cutover assignment is honored without retroactive revocation.
-        expect(hasAcceptedClaimForIssue({
+        // Pre-cutover assignment (even bot-assigned) is honored without retroactive revocation when not expired by scheduled sweep.
+        expect(hasAcceptedIssueClaim({
             atMs  : Date.parse(time(1)), comments: [],
-            events: [{actor: bot, assignee: author, created_at: '2026-12-28T10:00:00Z', event: 'assigned'}],
+            events: [{actor: author, assigner: bot, assignee: author, created_at: '2026-12-28T10:00:00Z', event: 'assigned'}],
             issue : openTicket, login: author.login, policySince: policy.since, repo
         })).toBe(true)
+    });
+
+    test('RA-2: opening or returning after a 24h claim ran out gets the held notice (matching decideScheduledExpiry), never "You\'re in"', async () => {
+        const
+            claimMsg = row(7000000001, 0, '/claim', author),
+            botMsg   = acceptedClaimComment(25901, {claimCommentId: claimMsg.id, h: 0}),
+            assignEv = {actor: author, assigner: bot, assignee: author, created_at: time(0), event: 'assigned'},
+            latePr   = {
+                author      : author.login,
+                body        : 'Resolves #25901',
+                changedFiles: 2,
+                createdAt   : time(25),
+                isDraft     : false,
+                number      : target.pr,
+                repository  : repo,
+                state       : 'OPEN'
+            };
+
+        // 1. At 25 h (before the 29 h scheduled sweep), the claim has already run out: decideScheduledExpiry releases it at 29 h,
+        //    and opening at 25 h holds with the return path instead of posting "You're in".
+        const sweepAt29h = decideScheduledExpiry({
+            comments        : [claimMsg, botMsg],
+            events          : [assignEv],
+            issue           : {...issue(), assignees: [author]},
+            now             : time(29),
+            openPullRequests: [latePr],
+            permissions     : new Map([[author.login, 'read']]),
+            repoUrl         : 'https://github.com/neomjs/neo'
+        });
+        expect(sweepAt29h.releases.map(r => r.assignee)).toEqual([author.login]);
+
+        const lateOpen = opening('neo', 0, {claimed: true, claimHour: 0});
+        lateOpen.ticketComments.unshift(claimMsg);
+        lateOpen.pr.created_at = lateOpen.event.created_at = time(25);
+        await lateOpen.run(1, 'opened');
+        expect(lateOpen.read()?.outcome).toBe('held');
+        expect(lateOpen.writes.map(([k]) => k)).toEqual(['reply']);
+        expect(lateOpen.comments[0].body).not.toContain('You’re in');
+        expect(lateOpen.comments[0].body).toContain('`/claim` on #25901');
+
+        // 2. Returning a held PR on an expired 25h-old claim also stays held (cannot admit without a fresh accepted claim).
+        const lateReturn = fixture({age: 25, claimed: true, claimHour: 0});
+        lateReturn.ticketComments.unshift(claimMsg);
+        expect((await lateReturn.ask()).action).toBe('reply');
+        expect(lateReturn.writes[0][1]).toContain('`/claim` on #25901');
+
+        // 3. A finite maintainer extension keeps the claim alive at 25 h in BOTH decideScheduledExpiry and opening admission.
+        const extension = {
+            ...row(7000000009, 20, `/extend-claim @${author.login} until ${time(48)}`, {id: 1, login: 'tobiu', type: 'User'}),
+            author_association: 'OWNER'
+        };
+        const extendedSweep = decideScheduledExpiry({
+            comments        : [claimMsg, botMsg, extension],
+            events          : [assignEv],
+            issue           : {...issue(), assignees: [author]},
+            now             : time(29),
+            openPullRequests: [latePr],
+            permissions     : new Map([[author.login, 'read']]),
+            repoUrl         : 'https://github.com/neomjs/neo'
+        });
+        expect(extendedSweep.releases).toEqual([]);
+
+        const extendedOpen = opening('neo', 0, {claimed: true, claimHour: 0});
+        extendedOpen.ticketComments.unshift(claimMsg);
+        extendedOpen.ticketComments.push(extension);
+        extendedOpen.pr.created_at = extendedOpen.event.created_at = time(25);
+        await extendedOpen.run(1, 'opened');
+        expect(extendedOpen.read()?.outcome).toBe('admitted');
+        expect(extendedOpen.writes.map(([k]) => k)).toEqual(['reply', 'admitted_pr', 'admitted_head'])
+    });
+
+    test('RA-3: every rendered held notice round-trips through decideHeldExpiry — maintainer-turn holds never close while author-action holds expire cleanly', () => {
+        const base = {
+            actorId                : author.id,
+            author                 : author.login,
+            claimLimit             : 1,
+            goodFirstIssueMaxMerges: 5,
+            heldByAuthor           : [25909],
+            holders                : [{id: 88, kind: 'assignee', login: 'active-owner'}],
+            issueNumber            : 25901,
+            maxOpenTickets         : 3,
+            maxTicketsPerDay       : 3,
+            prNumber               : target.pr,
+            repo,
+            repoUrl                : 'https://github.com/neomjs/neo',
+            targetNumbers          : [25901, 25902]
+        };
+
+        // Maintainer-turn holds MUST NOT close after 8 days of author silence.
+        for (const reason of ['uncurated-target', 'unknown', 'closed-target', 'paused']) {
+            const body   = renderPrThroughputNotice({...base, paused: reason === 'paused', reason}),
+                  notice = row(8000000001, 0, body, bot);
+            expect(body, reason).toContain(HELD_WAIT_MAINTAINER_MARKER);
+            expect(decideHeldExpiry({
+                at      : time(192),
+                checks  : [],
+                comments: [notice],
+                policyState,
+                pr      : heldPr(),
+                repo,
+                reviews : [],
+                runs    : [],
+                statuses: []
+            }), reason).toEqual({action: 'wait', reason: 'project-turn'})
+        }
+
+        // Author-action holds DO close cleanly once 7 days elapse after the hold (or after reviewAfter).
+        for (const [label, opts, closeAtHours] of [
+            ['no-accepted-claim', {reason: 'no-accepted-claim'}, 168],
+            ['occupied',          {reason: 'occupied'},          168],
+            ['good-first-issue',  {goodFirstIssueBlocked: true, reason: 'good-first-issue'}, 168],
+            ['repo-claim-cap',    {reason: 'repo-claim-cap'},    168],
+            ['missing-target',    {reason: 'missing-target', targetNumbers: []}, 168],
+            ['ambiguous-target',  {reason: 'ambiguous-target'},  168],
+            ['over-limit-stock',  {reason: 'over-limit', stockOver: true}, 168],
+            ['over-limit-daily',  {reason: 'over-limit', reviewEligibleAt: time(24), stockOver: false}, 192]
+        ]) {
+            const body   = renderPrThroughputNotice({...base, ...opts}),
+                  notice = row(8000000001, 0, body, bot);
+            expect(body, label).not.toContain(HELD_WAIT_MAINTAINER_MARKER);
+            expect(decideHeldExpiry({
+                at      : time(closeAtHours - 1),
+                checks  : [],
+                comments: [notice],
+                policyState,
+                pr      : heldPr(),
+                repo,
+                reviews : [],
+                runs    : [],
+                statuses: []
+            }).action, `${label} before deadline`).toBe('wait');
+            expect(decideHeldExpiry({
+                at      : time(closeAtHours),
+                checks  : [],
+                comments: [notice],
+                policyState,
+                pr      : heldPr(),
+                repo,
+                reviews : [],
+                runs    : [],
+                statuses: []
+            }).action, `${label} at deadline`).toBe('close')
+        }
+    });
+
+    test('RA-4: a close target naming a pull request or a missing number (even when GraphQL fails with "Could not resolve to an Issue" without 404) gets its held notice without failing the job', async () => {
+        // 1. Close target is the number of another pull request: REST returns `pull_request: {}` while GraphQL rejects with "Could not resolve to an Issue".
+        const prTarget = opening('neo', 0, {claimed: false});
+        prTarget.event.body = prTarget.pr.body = 'Resolves #25999';
+        prTarget.github.rest.issues.get = async ({issue_number}) => ({
+            data: {assignees: [], labels: [], number: issue_number, pull_request: {url: 'https://api.github.com/repos/neomjs/neo/pulls/25999'}, state: 'open'}
+        });
+        const origGraphql1 = prTarget.github.graphql;
+        prTarget.github.graphql = async (query, vars) => {
+            if (query.includes('closedByPullRequestsReferences(first: $first') || query.includes('issue(number: 25999)')) {
+                const err = new Error(`Could not resolve to an Issue with the number of ${vars?.number ?? 25999}.`);
+                err.errors = [{message: err.message, type: 'NOT_FOUND'}];
+                throw err
+            }
+            return origGraphql1(query, vars)
+        };
+        await prTarget.run(1, 'opened');
+        expect(prTarget.read()?.outcome).toBe('held');
+        expect(prTarget.writes.map(([k]) => k)).toEqual(['reply']);
+        expect(prTarget.comments[0].body).toContain('#25999 is not an open issue');
+        expect(prTarget.comments[0].body).toContain(HELD_WAIT_MAINTAINER_MARKER);
+
+        // 2. Non-existent number where GraphQL answers "Could not resolve to an Issue" without a REST 404.
+        const missingGql = opening('neo', 0, {claimed: false});
+        missingGql.event.body = missingGql.pr.body = 'Resolves #99999';
+        missingGql.github.rest.issues.get = async ({issue_number}) => ({
+            data: {assignees: [], labels: [], number: issue_number, state: 'open'}
+        });
+        const origGraphql2 = missingGql.github.graphql;
+        missingGql.github.graphql = async (query, vars) => {
+            if (query.includes('closedByPullRequestsReferences(first: $first') || query.includes('issue(number: 99999)')) {
+                const err = new Error(`Could not resolve to an Issue with the number of ${vars?.number ?? 99999}.`);
+                err.errors = [{message: err.message, type: 'NOT_FOUND'}];
+                throw err
+            }
+            return origGraphql2(query, vars)
+        };
+        await missingGql.run(1, 'opened');
+        expect(missingGql.read()?.outcome).toBe('held');
+        expect(missingGql.writes.map(([k]) => k)).toEqual(['reply']);
+        expect(missingGql.comments[0].body).toContain('#99999 is not an open issue');
+
+        // 3. Non-existent number where REST throws 404.
+        const missingRest = opening('neo', 0, {claimed: false});
+        missingRest.event.body = missingRest.pr.body = 'Resolves #99998';
+        missingRest.github.rest.issues.get = async () => {
+            throw Object.assign(new Error('Not Found'), {status: 404})
+        };
+        await missingRest.run(1, 'opened');
+        expect(missingRest.read()?.outcome).toBe('held');
+        expect(missingRest.writes.map(([k]) => k)).toEqual(['reply']);
+        expect(missingRest.comments[0].body).toContain('#99998 is not an open issue')
     });
 
     test('AC-5: CONTRIBUTING.md leads with claim-first acceptance, distinguishes submitted/held/accepted, and states both explicit return/claim edge cases', () => {

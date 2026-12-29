@@ -304,8 +304,9 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
             issueA = curatedIssue({assignees: [{login: 'outside-dev'}], number: 19143}),
             issueB = curatedIssue({number: 20691}),
             events = new Map([[19143, [{
-                actor     : {login: 'github-actions[bot]', type: 'Bot'},
-                assignee  : {login: 'outside-dev'},
+                actor     : {login: 'outside-dev', type: 'User'},
+                assigner  : {login: 'github-actions[bot]', type: 'Bot'},
+                assignee  : {login: 'outside-dev', type: 'User'},
                 created_at: '2026-11-16T01:55:00Z',
                 event     : 'assigned'
             }]]]);

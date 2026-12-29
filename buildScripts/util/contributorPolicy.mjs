@@ -1,11 +1,12 @@
 /**
  * @module buildScripts/util/contributorPolicy
  * @summary Reads and validates the public `neomjs/pages` contributor policy, regulars, and paused lists, evaluates
- * per-account standing and `policy.since` activation, and encodes/decodes the canonical `neo-claim:v1`
- * `kind: "pr-admission"` transition wire marker.
+ * per-account standing, `policy.since` activation, and unexpired accepted-claim ownership (`hasAcceptedIssueClaim`),
+ * and encodes/decodes the canonical `neo-claim:v1` `kind: "pr-admission"` transition wire marker.
  *
- * @description Shared by `buildScripts/util/contributorThroughput.mjs`, `.github/workflows/claim-responder.yml`, and
- * `.github/workflows/merge-comment.yml` (and downstream held-PR/CI consumers).
+ * @description Shared by `buildScripts/util/contributorThroughput.mjs`, `buildScripts/util/heldPullRequest.mjs`,
+ * `buildScripts/util/releaseHeldRuns.mjs`, `.github/workflows/claim-responder.yml`,
+ * `.github/workflows/release-held-runs.yml`, and `.github/workflows/merge-comment.yml`.
  *
  * - **Public source of truth (`neomjs/pages` `main`):**
  *   - `contributors/policy.json`: single source for `since`, `maxTicketsPerDay`, `maxOpenTickets`,
@@ -28,15 +29,30 @@
  */
 
 import {
+    CLAIM_24H_SINCE,
+    CLAIM_WINDOW_HOURS,
+    LEGACY_CLAIM_WINDOW_DAYS,
     REPO_PATTERN,
     claimRecords,
+    curatedLabel,
+    evaluateClaimState,
+    evaluatePullRequestQualification,
+    hasUnassignedAfter,
+    hasWithdrawalAfter,
+    isClaimReply,
     isPositiveInt,
+    isWithdrawal,
+    isWithdrawnOutsideAssignee,
     isWorkflowBotComment,
+    latestReopenEpochMs,
     lower,
+    openPrsBy,
+    parseFiniteExtension,
     parseStrictIsoMs,
     refusedClaim,
     replyFooter,
     replyMarker,
+    resolvePolicySinceMs,
     sortByCreation
 } from './claimResponse.mjs';
 
@@ -74,13 +90,24 @@ export const CONTRIBUTOR_POLICY_FILES = Object.freeze({
  */
 export const DEFAULT_POLICY_SINCE = '2026-12-29T00:00:00Z';
 
+/**
+ * HTML marker embedded in workflow-bot held notices whose next step belongs to maintainers (`closed-target`,
+ * `uncurated-target`, `unknown`, `paused`) so `decideHeldExpiry` never runs the 7-day silence clock on our wait.
+ * @member {String} HELD_WAIT_MAINTAINER_MARKER
+ */
+export const HELD_WAIT_MAINTAINER_MARKER = '<!-- neo-held-wait:maintainer -->';
+
 const
-    MAX_REASON_LENGTH           = 240,
-    UNCURATED_PREFIX            = '<!-- claim-responder:uncurated:@',
-    DEFAULT_MAX_TICKETS_PER_DAY = 3,
-    DEFAULT_MAX_OPEN_TICKETS    = 3,
-    DEFAULT_GFI_MAX_MERGES      = 5,
-    POLICY_INT_KEYS             = Object.freeze([
+    HOUR_MS                      = 60 * 60 * 1000,
+    DAY_MS                       = 24 * HOUR_MS,
+    LEGACY_PROMISE_TEXT          = 'reserves this issue for 3 days',
+    MAINTAINER_WAIT_HOLD_REASONS = new Set(['closed-target', 'paused', 'uncurated-target', 'unknown']),
+    MAX_REASON_LENGTH            = 240,
+    UNCURATED_PREFIX             = '<!-- claim-responder:uncurated:@',
+    DEFAULT_MAX_TICKETS_PER_DAY  = 3,
+    DEFAULT_MAX_OPEN_TICKETS     = 3,
+    DEFAULT_GFI_MAX_MERGES       = 5,
+    POLICY_INT_KEYS              = Object.freeze([
         'maxTicketsPerDay',
         'maxOpenTickets',
         'maxReleasedPushesPerDay',
@@ -677,6 +704,184 @@ export function parsePrAdmission(prComments, {actorId = null, pr, repo} = {}) {
 }
 
 /**
+ * @summary Single canonical predicate checking whether `login` currently holds an accepted, unexpired claim on open
+ * issue `issue`, shared by PR opening, held-PR return, and CI held-run release:
+ * (1) a live `github-actions[bot]` `neo-claim:v1` `kind: "claim"` receipt in the current reopen epoch,
+ * (2) a grandfathered pre-cutover bot acceptance reply (`created_at < policySince`), or
+ * (3) an active explicit manual maintainer assignment (`assigner.type === 'User'` on REST issue events — never
+ *     reading `actor`, which REST populates with the assignee) or pre-cutover assignment (`created_at < policySince`).
+ * Unbacked post-cutover bot assignments, withdrawn or unassigned claims, and claims that `decideScheduledExpiry`
+ * would release at `atMs` (expired 24-hour / 3-day window or expired review-response window without a timely
+ * qualifying pull request or finite extension) never qualify.
+ * @param {Object} options
+ * @param {Number|String} [options.atMs=Date.now()] Evaluation timestamp (epoch ms or strict ISO-8601)
+ * @param {String|null} [options.claim24hSince=CLAIM_24H_SINCE] 24-hour claim window activation boundary
+ * @param {Object[]} [options.comments=[]] Issue comments in REST shape
+ * @param {Object[]} [options.events=[]] Issue events in REST shape (`assigned`, `unassigned`, `reopened`, `assigner`, `assignee`, `created_at`)
+ * @param {Object} options.issue Target REST issue payload
+ * @param {String} options.login Contributor login
+ * @param {Object[]} [options.openPullRequests=[]] Open pull requests targeting `issue`
+ * @param {String} [options.policySince=DEFAULT_POLICY_SINCE] Claim-first policy activation timestamp
+ * @param {String} options.repo Repository `owner/name`
+ * @returns {Boolean}
+ */
+export function hasAcceptedIssueClaim({
+    atMs             = Date.now(),
+    claim24hSince    = CLAIM_24H_SINCE,
+    comments         = [],
+    events           = [],
+    issue,
+    login,
+    openPullRequests = [],
+    policySince      = DEFAULT_POLICY_SINCE,
+    repo
+} = {}) {
+    if (!issue || issue.state !== 'open' || issue.pull_request || !isPositiveInt(issue.number) || !login || !repo) return false;
+
+    const evalMs = parseStrictIsoMs(atMs);
+    if (!Number.isFinite(evalMs)) return false;
+
+    const
+        ordered       = sortByCreation(Array.isArray(comments) ? comments : []),
+        sortedEvents  = sortByCreation(Array.isArray(events) ? events : []),
+        loginLower    = lower(login),
+        repoLower     = lower(repo),
+        epochMs       = latestReopenEpochMs(sortedEvents, evalMs),
+        policySinceMs = parseStrictIsoMs(policySince),
+        claim24hMs    = resolvePolicySinceMs(claim24hSince),
+        ownComments   = ordered.filter(c => lower(c?.user?.login) === loginLower),
+        botComments   = ordered.filter(isWorkflowBotComment),
+        assignEvents  = sortedEvents.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === loginLower);
+
+    let proof = null;
+
+    // 1. Canonical bot claim receipt (`neo-claim:v1` `kind: "claim"`).
+    const claims = claimRecords(ordered).filter(record =>
+        record.kind === 'claim' && record.issue === issue.number &&
+        lower(record.repo) === repoLower && lower(record.login) === loginLower
+    );
+    if (claims.length) {
+        const latest     = claims.at(-1),
+              botComment = ordered.find(c => c.id === latest.commentId && isWorkflowBotComment(c)),
+              claimMs    = botComment ? parseStrictIsoMs(latest.effectiveAt ?? botComment.created_at) : NaN;
+        if (botComment && Number.isFinite(claimMs) && claimMs >= epochMs &&
+            !hasUnassignedAfter(sortedEvents, loginLower, claimMs) &&
+            !hasWithdrawalAfter(ownComments, loginLower, botComment, claimMs)) {
+            proof = {
+                claimStartMs: claimMs,
+                kind        : 'claim-receipt',
+                windowHours : isPositiveInt(latest.windowHours) ? latest.windowHours : CLAIM_WINDOW_HOURS
+            }
+        }
+    }
+
+    // 2. Pre-cutover accepted bot claim reply (preserved without retroactive revocation).
+    if (!proof && Number.isFinite(policySinceMs)) {
+        const preCutReply = ordered.findLast(c => isClaimReply(c, loginLower) && !refusedClaim(c, loginLower));
+        if (preCutReply) {
+            const replyMs = parseStrictIsoMs(preCutReply.created_at);
+            if (Number.isFinite(replyMs) && replyMs >= epochMs && replyMs < policySinceMs &&
+                !hasUnassignedAfter(sortedEvents, loginLower, replyMs) &&
+                !hasWithdrawalAfter(ownComments, loginLower, preCutReply, replyMs)) {
+                proof = {claimStartMs: replyMs, kind: 'pre-cutover-reply', windowHours: CLAIM_WINDOW_HOURS}
+            }
+        }
+    }
+
+    // 3. Explicit manual maintainer assignment (REST `assigner.type === 'User'`) or pre-cutover assignment.
+    if (!proof) {
+        const isAssigned = (issue.assignees || []).some(a => lower(a?.login) === loginLower);
+        if (isAssigned && !isWithdrawnOutsideAssignee(loginLower, {comments: ordered, events: sortedEvents, issue})) {
+            const latestAssign = assignEvents.at(-1),
+                  assignMs     = latestAssign ? parseStrictIsoMs(latestAssign.created_at) : NaN;
+            if (latestAssign && Number.isFinite(assignMs) && assignMs >= epochMs &&
+                !hasUnassignedAfter(sortedEvents, loginLower, assignMs) &&
+                (latestAssign.assigner?.type === 'User' || (Number.isFinite(policySinceMs) && assignMs < policySinceMs))) {
+                proof = {claimStartMs: assignMs, kind: 'assigned', windowHours: CLAIM_WINDOW_HOURS}
+            }
+        }
+    }
+
+    if (!proof) return false;
+
+    const isCurated = Boolean(curatedLabel(issue));
+    if (proof.kind === 'assigned' && !isCurated) return true;
+
+    const claimState = evaluateClaimState({
+        at              : evalMs,
+        claimant        : login,
+        comments        : ordered,
+        events          : sortedEvents,
+        issue,
+        openPullRequests: Array.isArray(openPullRequests) ? openPullRequests : [],
+        policySince     : claim24hSince,
+        repository      : repo
+    });
+    if (['expired', 'review-response-expired', 'withdrawn'].includes(claimState.status)) {
+        return false
+    }
+
+    if (proof.kind === 'assigned') return true;
+
+    const
+        claimStartMs  = proof.claimStartMs,
+        legacyPromise = botComments.some(reply => isClaimReply(reply, loginLower) && !refusedClaim(reply, loginLower) &&
+            parseStrictIsoMs(reply.created_at) >= claimStartMs &&
+            String(reply.body || '').toLowerCase().includes(LEGACY_PROMISE_TEXT)),
+        ext           = parseFiniteExtension(ordered, {afterMs: claimStartMs, atMs: evalMs, issueNumber: issue.number, login}),
+        ownPrs        = openPrsBy(Array.isArray(openPullRequests) ? openPullRequests : [], repoLower, loginLower);
+
+    if (claimStartMs < claim24hMs || legacyPromise) {
+        if (ownPrs.length > 0) return true;
+        const epochAssign   = assignEvents.filter(ev => parseStrictIsoMs(ev.created_at) >= epochMs),
+              activityTimes = [
+                  claimStartMs,
+                  ...ownComments
+                      .filter(c => {
+                          const ms = parseStrictIsoMs(c.created_at);
+                          return Number.isFinite(ms) && ms >= epochMs && ms <= evalMs && !isWithdrawal(c.body)
+                      })
+                      .map(c => parseStrictIsoMs(c.created_at)),
+                  ...epochAssign
+                      .filter(ev => {
+                          const ms = parseStrictIsoMs(ev.created_at);
+                          return Number.isFinite(ms) && ms <= evalMs
+                      })
+                      .map(ev => parseStrictIsoMs(ev.created_at)),
+                  ...(lower(issue?.user?.login) === loginLower && Number.isFinite(parseStrictIsoMs(issue?.created_at)) &&
+                      parseStrictIsoMs(issue.created_at) >= epochMs ? [parseStrictIsoMs(issue.created_at)] : [])
+              ].filter(Number.isFinite);
+        const lastActivityMs = Math.max(...activityTimes),
+              deadlineMs     = Math.max(lastActivityMs + LEGACY_CLAIM_WINDOW_DAYS * DAY_MS, ext?.untilMs ?? -Infinity);
+        return evalMs <= deadlineMs
+    }
+
+    const
+        baseDeadlineMs      = claimStartMs + proof.windowHours * HOUR_MS,
+        effectiveDeadlineMs = Math.max(baseDeadlineMs, ext?.untilMs ?? -Infinity);
+
+    let expiredReview = false;
+
+    for (const pr of ownPrs) {
+        const evalPr = evaluatePullRequestQualification(pr, {
+            atMs            : evalMs,
+            claimantLogin   : login,
+            deadlineMs      : baseDeadlineMs,
+            extensionUntilMs: ext?.untilMs ?? null,
+            issueNumber     : issue.number,
+            repository      : repo
+        });
+        if (evalPr.unknown) return false;
+        if (evalPr.qualified) return true;
+        if (evalPr.status === 'review-response-expired') expiredReview = true
+    }
+
+    if (expiredReview) return false;
+
+    return evalMs <= effectiveDeadlineMs
+}
+
+/**
  * @summary Reports whether the latest valid `pr-admission` transition on `repo#pr` is `held`.
  * @param {Object[]} prComments Pull request comments
  * @param {Object} target `{repo, pr, actorId?}`
@@ -809,7 +1014,9 @@ function formatHolderDescriptions(held = []) {
  * `kind: "pr-admission"` marker (`outcome: "held"`, `handledCommandId`, `reviewAfter`).
  * Explicitly distinguishes submitted, held, and accepted status: states that the PR is held and not accepted for CI,
  * review, or merge, confers no reservation or priority, explains the current reason, and gives the fair return path
- * without inventing dates or requiring a replacement pull request.
+ * without inventing dates or requiring a replacement pull request. Appends {@link HELD_WAIT_MAINTAINER_MARKER} when
+ * the next step belongs to maintainers (`closed-target`, `uncurated-target`, `unknown`, `paused`) so `decideHeldExpiry`
+ * never closes the pull request while waiting on us.
  * @param {Object} options
  * @returns {String}
  */
@@ -826,7 +1033,10 @@ export function renderPrThroughputNotice({
             ? reviewEligibleAt
             : null,
         marker               = prAdmissionMarker({actorId, handledCommandId, outcome: 'held', pr: prNumber, repo, reviewAfter: effectiveReviewAfter}),
-        footer               = replyFooter(repoUrl, marker, {kind: 'notice'}),
+        markers              = MAINTAINER_WAIT_HOLD_REASONS.has(effectiveReason)
+            ? `${marker}\n${HELD_WAIT_MAINTAINER_MARKER}`
+            : marker,
+        footer               = replyFooter(repoUrl, markers, {kind: 'notice'}),
         statusLine           = `Thanks for submitting #${prNumber}, @${author} — this pull request is currently **held** (not accepted for CI, review, or merge) and stays open without creating a reservation or priority.`,
         reply                = lines => [...lines, '', footer].join('\n');
 

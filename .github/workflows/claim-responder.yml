@@ -163,13 +163,14 @@ jobs:
               renderScheduledExpirySummary
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimExpiry.mjs`);
             const {decideClaimHint} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimGuidance.mjs`);
+            const {hasAcceptedIssueClaim} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorPolicy.mjs`);
             const {
               hasThroughputNotice, parsePrAdmission, renderClaimThroughputRefusal, renderGoodFirstIssueRefusal,
-              renderPrThroughputNotice, resolveContributorThroughput
+              resolveContributorThroughput
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorThroughput.mjs`);
             const {
               admitOpeningPullRequest, decideOpeningPullRequest, expireHeldPullRequests,
-              hasAcceptedClaimForIssue, returnHeldPullRequest
+              returnHeldPullRequest
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/heldPullRequest.mjs`);
             const {owner, repo} = context.repo;
 
@@ -252,6 +253,15 @@ jobs:
               return mapped
             };
 
+            const isNotFoundIssueError = error => {
+              if (!error) return false;
+              if (error.notFound === true || Number(error.status ?? error.response?.status) === 404) return true;
+              if (Array.isArray(error.errors) && error.errors.some(entry =>
+                entry?.type === 'NOT_FOUND' || /Could not resolve to an Issue/i.test(String(entry?.message || ''))
+              )) return true;
+              return /Not Found|Could not resolve to an Issue/i.test(String(error.message || ''))
+            };
+
             const loadCompleteLinkedPrRefs = async (issueNumber, {includeClosedPrs = false, pageSize = 50} = {}) => {
               const
                 collected   = [],
@@ -326,7 +336,12 @@ jobs:
                     }
                   }`, {after, first: pageSize, includeClosedPrs, number: issueNumber, owner, repo});
                 } catch (error) {
-                  throw new Error(`Incomplete state read for #${issueNumber}: ${error.message}`)
+                  const wrapped = new Error(`Incomplete state read for #${issueNumber}: ${error.message}`);
+                  if (isNotFoundIssueError(error)) {
+                    wrapped.notFound = true;
+                    wrapped.status   = 404
+                  }
+                  throw wrapped
                 }
 
                 const
@@ -636,14 +651,20 @@ jobs:
             };
 
             const loadTargetState = async (issueNumber, {includeClosedPrs = true} = {}) => {
-              const [{data: issue}, rawComments, events, linkedNodes] = await Promise.all([
-                github.rest.issues.get({owner, repo, issue_number: issueNumber}),
+              const {data: issue} = await github.rest.issues.get({owner, repo, issue_number: issueNumber});
+              if (!issue || typeof issue !== 'object' || issue.number !== issueNumber) {
+                throw new Error(`Incomplete state read for #${issueNumber}`)
+              }
+              // Pull requests resolve on REST `/issues/{number}` with `pull_request` set, while GraphQL `issue(number:)` fails with "Could not resolve to an Issue".
+              if (issue.pull_request) {
+                return {comments: [], events: [], issue, mergedPullRequests: [], openPullRequests: []}
+              }
+              const [rawComments, events, linkedNodes] = await Promise.all([
                 github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: issueNumber, per_page: 100}),
                 github.paginate(github.rest.issues.listEvents,   {owner, repo, issue_number: issueNumber, per_page: 100}),
                 loadCompleteLinkedPrRefs(issueNumber, {includeClosedPrs, pageSize: 50})
               ]);
-              if (!issue || typeof issue !== 'object' || issue.number !== issueNumber ||
-                !Array.isArray(rawComments) || !Array.isArray(events)) {
+              if (!Array.isArray(rawComments) || !Array.isArray(events)) {
                 throw new Error(`Incomplete state read for #${issueNumber}`)
               }
               const comments = await enrichEditedComments(rawComments);
@@ -1061,7 +1082,7 @@ jobs:
                 try {
                   stateByIssue.set(issueNumber, await loadTargetState(issueNumber))
                 } catch (error) {
-                  if (Number(error?.status ?? error?.response?.status) === 404 || /Not Found/i.test(String(error?.message || ''))) {
+                  if (isNotFoundIssueError(error)) {
                     stateByIssue.set(issueNumber, {notFound: true})
                   } else {
                     throw error
@@ -1100,13 +1121,14 @@ jobs:
                 const gfiTargets = curatedCurrent.filter(num => curatedLabel(stateByIssue.get(num)?.issue) === 'good first issue');
                 const alreadyAssignedToGfi = gfiTargets.length > 0 && gfiTargets.every(num => {
                   const st = stateByIssue.get(num);
-                  return Boolean(st?.issue && hasAcceptedClaimForIssue({
-                    atMs    : evaluateAtMs,
-                    comments: st.comments,
-                    events  : st.events,
-                    issue   : st.issue,
-                    login   : pullRequest.user.login,
-                    repo    : repoFull
+                  return Boolean(st?.issue && hasAcceptedIssueClaim({
+                    atMs            : evaluateAtMs,
+                    comments        : st.comments,
+                    events          : st.events,
+                    issue           : st.issue,
+                    login           : pullRequest.user.login,
+                    openPullRequests: st.openPullRequests,
+                    repo            : repoFull
                   }))
                 });
                 const [standingInfo, prComments, assignedIssues] = await Promise.all([
@@ -1126,6 +1148,10 @@ jobs:
                   core.info('A held PR needs its author to comment /claim before it can take a ticket.');
                   return
                 }
+                const validIssueTargets = currentTargets.filter(num => {
+                  const st = stateByIssue.get(num);
+                  return Boolean(st?.issue && !st.issue.pull_request)
+                });
                 prCommentsCache = prComments;
                 prThroughput    = await resolveContributorThroughput({
                   actorId                : pullRequest.user.id,
@@ -1147,7 +1173,7 @@ jobs:
                     createdAt         : pullRequest.created_at,
                     id                : pullRequest.id,
                     isSelfFoundBug,
-                    linkedIssueNumbers: currentTargets,
+                    linkedIssueNumbers: validIssueTargets,
                     number            : pullRequest.number,
                     repository        : repoFull
                   }
@@ -1200,9 +1226,8 @@ jobs:
                 const targetState = stateByIssue.get(openingDecision.issueNumber);
                 if (targetState?.issue) {
                   const result = await admitOpeningPullRequest({
-                    github, scope: context.repo, trigger: pullRequest, issue: targetState.issue, loadTargetState,
-                    offeredLabels: prThroughput.offeredLabels, policySince: prThroughput.policySince,
-                    previous: prPriorAdmission, rerun
+                    at: evaluateAt, github, scope: context.repo, trigger: pullRequest, issue: targetState.issue,
+                    loadTargetState, policySince: prThroughput.policySince, previous: prPriorAdmission, rerun
                   });
                   if (result.action === 'wait' && result.reason !== 'not-first-opening') {
                     core.warning(`PR #${pullRequest.number} needs an admission check: ${result.reason}`)

@@ -1,12 +1,11 @@
 import {
-    claimRecords, closeTargets, currentIssueComment, curatedLabel, follows, hasUnassignedAfter, hasWithdrawalAfter,
-    holders, isClaimReply, isOutsideHuman, isOwnUncuratedIssue, isPositiveInt, isTeamPermission,
-    isWithdrawnOutsideAssignee, isWorkflowBotComment, latestReopenEpochMs, lower, parseStrictIsoMs, refusedClaim,
-    sortByCreation, TEAM_ASSOCIATIONS
+    closeTargets, currentIssueComment, curatedLabel, follows, hasUnassignedAfter,
+    holders, isOutsideHuman, isOwnUncuratedIssue, isPositiveInt, isTeamPermission,
+    isWorkflowBotComment, lower, parseStrictIsoMs, sortByCreation, TEAM_ASSOCIATIONS
 } from './claimResponse.mjs';
 import {
-    DEFAULT_POLICY_SINCE, loadContributorPolicyState, parsePrAdmission, prAdmissionMarker,
-    renderPrThroughputNotice, resolveActorPolicyStanding
+    DEFAULT_POLICY_SINCE, HELD_WAIT_MAINTAINER_MARKER, hasAcceptedIssueClaim, loadContributorPolicyState,
+    parsePrAdmission, prAdmissionMarker, renderPrThroughputNotice, resolveActorPolicyStanding
 } from './contributorPolicy.mjs';
 import {resolveContributorThroughput} from './contributorThroughput.mjs';
 
@@ -17,74 +16,6 @@ const
     wait     = reason => ({action: 'wait', reason}),
     retry    = (message, needsMaintainer = false) => ({action: 'reply', message, needsMaintainer}),
     unread   = () => retry('I could not verify the ticket or your available places. A maintainer needs to check. You can also try `/claim` here again.', true);
-
-/**
- * @summary Checks whether `login` currently holds an accepted claim on open issue `issue`:
- * (1) a live `github-actions[bot]` `neo-claim:v1` `kind: "claim"` receipt in the current reopen epoch,
- * (2) a grandfathered pre-cutover bot acceptance reply (`created_at < policySince`), or
- * (3) an active explicit manual maintainer assignment (`actor.type === 'User'`) or pre-cutover assignment.
- * Unbacked post-cutover bot assignments and withdrawn or unassigned claims never qualify.
- * @param {Object} options
- * @returns {Boolean}
- */
-export function hasAcceptedClaimForIssue({
-    atMs = Date.now(), comments = [], events = [], issue, login, policySince = DEFAULT_POLICY_SINCE, repo
-} = {}) {
-    if (!issue || issue.state !== 'open' || issue.pull_request || !isPositiveInt(issue.number) || !login || !repo) return false;
-
-    const
-        ordered       = sortByCreation(Array.isArray(comments) ? comments : []),
-        sortedEvents  = sortByCreation(Array.isArray(events) ? events : []),
-        loginLower    = lower(login),
-        repoLower     = lower(repo),
-        epochMs       = latestReopenEpochMs(sortedEvents, atMs),
-        policySinceMs = parseStrictIsoMs(policySince),
-        ownComments   = ordered.filter(c => lower(c?.user?.login) === loginLower);
-
-    // 1. Canonical bot claim receipt (`neo-claim:v1` `kind: "claim"`).
-    const claims = claimRecords(ordered).filter(record =>
-        record.kind === 'claim' && record.issue === issue.number &&
-        lower(record.repo) === repoLower && lower(record.login) === loginLower
-    );
-    if (claims.length) {
-        const latest     = claims.at(-1),
-              botComment = ordered.find(c => c.id === latest.commentId && isWorkflowBotComment(c)),
-              claimMs    = botComment ? parseStrictIsoMs(latest.effectiveAt ?? botComment.created_at) : NaN;
-        if (botComment && Number.isFinite(claimMs) && claimMs >= epochMs &&
-            !hasUnassignedAfter(sortedEvents, loginLower, claimMs) &&
-            !hasWithdrawalAfter(ownComments, loginLower, botComment, claimMs)) {
-            return true
-        }
-    }
-
-    // 2. Pre-cutover accepted bot claim reply (preserved without retroactive revocation).
-    if (Number.isFinite(policySinceMs)) {
-        const preCutReply = ordered.findLast(c => isClaimReply(c, loginLower) && !refusedClaim(c, loginLower));
-        if (preCutReply) {
-            const replyMs = parseStrictIsoMs(preCutReply.created_at);
-            if (Number.isFinite(replyMs) && replyMs >= epochMs && replyMs < policySinceMs &&
-                !hasUnassignedAfter(sortedEvents, loginLower, replyMs) &&
-                !hasWithdrawalAfter(ownComments, loginLower, preCutReply, replyMs)) {
-                return true
-            }
-        }
-    }
-
-    // 3. Explicit manual maintainer assignment (`actor.type === 'User'`) or pre-cutover assignment.
-    const isAssigned = (issue.assignees || []).some(a => lower(a?.login) === loginLower);
-    if (isAssigned && !isWithdrawnOutsideAssignee(loginLower, {comments: ordered, events: sortedEvents, issue})) {
-        const assignEvents = sortedEvents.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === loginLower),
-              latestAssign = assignEvents.at(-1),
-              assignMs     = latestAssign ? parseStrictIsoMs(latestAssign.created_at) : NaN;
-        if (latestAssign && Number.isFinite(assignMs) && assignMs >= epochMs &&
-            !hasUnassignedAfter(sortedEvents, loginLower, assignMs) &&
-            (latestAssign.actor?.type === 'User' || (Number.isFinite(policySinceMs) && assignMs < policySinceMs))) {
-            return true
-        }
-    }
-
-    return false
-}
 
 /**
  * @summary Only a current hold on this PR and author can be acted upon. An admission, including on an earlier
@@ -154,7 +85,8 @@ function closeStamp(marker, head) {
 
 /**
  * @summary Decide expiry from affirmative evidence of author silence. Reviews, unanswered questions, a pending
- * maintainer release, a new head or an incomplete read must never be treated as author inactivity.
+ * maintainer release, a held notice leaving the next step to maintainers ({@link HELD_WAIT_MAINTAINER_MARKER}),
+ * a new head or an incomplete read must never be treated as author inactivity.
  * @param {Object} state Current PR, all comments, reviews, checks and policy
  * @returns {Object} Either wait or close, including the precise hold to explain
  */
@@ -163,6 +95,9 @@ export function decideHeldExpiry(state) {
           held                                                             = currentHold(state);
 
     if (!held || pr.state !== 'open') return wait('not-held');
+    if (isWorkflowBotComment(held.notice) && held.notice.body?.includes(HELD_WAIT_MAINTAINER_MARKER)) {
+        return wait('project-turn')
+    }
     if (![reviews, checks, runs, statuses, pr.requested_reviewers].every(Array.isArray) ||
         !Array.isArray(pr.requested_teams)) return wait('incomplete');
 
@@ -228,9 +163,9 @@ export function decideHeldReturn(state) {
         label         = curatedLabel(issue, state.policyState.policy.offeredLabels),
         claimant      = pr.user.login,
         atMs          = parseStrictIsoMs(at),
-        acceptedClaim = hasAcceptedClaimForIssue({
+        acceptedClaim = hasAcceptedIssueClaim({
             atMs, comments: target.comments, events: target.events, issue, login: claimant,
-            policySince: state.policyState.policy.since, repo
+            openPullRequests: target.openPullRequests, policySince: state.policyState.policy.since, repo
         }),
         other         = issue.assignees.find(a => a.id !== pr.user.id && lower(a.login) !== lower(claimant)) ||
             holders({...target, claimant, comment: {...request.live, created_at: at}, repository: repo})
@@ -407,7 +342,7 @@ export function decideOpeningPullRequest({
 
     // Check active competing holder before over-limit so a reserved ticket never implies a quota slot grants access.
     if (singleState?.issue && singleState.issue.state === 'open' && !singleState.issue.pull_request) {
-        const boundary    = {id: Number.MAX_SAFE_INTEGER, created_at: pullRequest.created_at},
+        const boundary    = {id: Number.MAX_SAFE_INTEGER, created_at: at || pullRequest.created_at},
               activeOther = holders({
                   claimant        : author,
                   comment         : boundary,
@@ -425,23 +360,24 @@ export function decideOpeningPullRequest({
     if (targets.length > 1) return hold('ambiguous-target');
 
     if (singleState?.notFound) return hold('closed-target');
-    if (!singleState?.issue || prThroughput.unknown) return hold('unknown');
-
-    const {issue} = singleState;
-    if (issue.state !== 'open' || issue.pull_request) {
+    if (singleState?.issue && (singleState.issue.state !== 'open' || singleState.issue.pull_request)) {
         const mergedOthers = (singleState.mergedPullRequests || []).filter(pr =>
             pr.number !== pullRequest.number && lower(pr.repository) === lower(repo)
         );
         return hold('closed-target', {mergedPullRequests: mergedOthers})
     }
+    if (!singleState?.issue || prThroughput.unknown) return hold('unknown');
 
-    const acceptedClaim = hasAcceptedClaimForIssue({
+    const {issue} = singleState;
+
+    const acceptedClaim = hasAcceptedIssueClaim({
         atMs,
-        comments   : singleState.comments || [],
-        events     : singleState.events || [],
+        comments        : singleState.comments || [],
+        events          : singleState.events || [],
         issue,
-        login      : author,
-        policySince: prThroughput.policySince || policySince,
+        login           : author,
+        openPullRequests: singleState.openPullRequests || [],
+        policySince     : prThroughput.policySince || policySince,
         repo
     });
 
@@ -471,7 +407,7 @@ export function decideOpeningPullRequest({
  * @returns {Promise<Object>} Verified handoff or a reason to leave the decision to a maintainer
  */
 export async function admitOpeningPullRequest({
-    github, scope, trigger, issue, loadTargetState, offeredLabels, policySince = DEFAULT_POLICY_SINCE, previous, rerun
+    at = null, github, scope, trigger, issue, loadTargetState, policySince = DEFAULT_POLICY_SINCE, previous, rerun
 }) {
     const {number, user} = trigger,
           repo           = `${scope.owner}/${scope.repo}`,
@@ -496,12 +432,13 @@ export async function admitOpeningPullRequest({
     if (!matches(pr) || target.issue?.state !== 'open' || target.issue.pull_request ||
         target.openPullRequests.some(p => p.historyIncomplete)) return wait('changed');
 
-    const accepted = hasAcceptedClaimForIssue({
-        atMs    : parseStrictIsoMs(pr.created_at),
-        comments: target.comments,
-        events  : target.events,
-        issue   : target.issue,
-        login   : user.login,
+    const accepted = hasAcceptedIssueClaim({
+        atMs            : parseStrictIsoMs(at || pr.created_at),
+        comments        : target.comments,
+        events          : target.events,
+        issue           : target.issue,
+        login           : user.login,
+        openPullRequests: target.openPullRequests,
         policySince,
         repo
     });
@@ -509,7 +446,7 @@ export async function admitOpeningPullRequest({
 
     const otherHolder = holders({
         claimant        : user.login,
-        comment         : {id: Number.MAX_SAFE_INTEGER, created_at: pr.created_at},
+        comment         : {id: Number.MAX_SAFE_INTEGER, created_at: at || pr.created_at},
         comments        : target.comments,
         events          : target.events,
         issue           : target.issue,
@@ -545,17 +482,18 @@ async function evaluateReturn(state, {github, scope, loadTargetState, readStandi
           {login, id} = pr.user,
           target      = await loadTargetState(issueNumber, {includeClosedPrs: false}),
           label       = curatedLabel(target.issue, policyState.policy.offeredLabels),
-          accepted    = hasAcceptedClaimForIssue({
-              atMs       : parseStrictIsoMs(at),
-              comments   : target.comments,
-              events     : target.events,
-              issue      : target.issue,
+          accepted    = hasAcceptedIssueClaim({
+              atMs            : parseStrictIsoMs(at),
+              comments        : target.comments,
+              events          : target.events,
+              issue           : target.issue,
               login,
-              policySince: policyState.policy.since,
+              openPullRequests: target.openPullRequests,
+              policySince     : policyState.policy.since,
               repo
           });
 
-    if (target.issue.state !== 'open' || (!label && !accepted)) return decideHeldReturn({...state, target});
+    if (target.issue.state !== 'open' || target.issue.pull_request || (!label && !accepted)) return decideHeldReturn({...state, target});
 
     const {claimLimit, mergedPrCount} = await readStanding(login),
           assigned                    = await github.paginate(github.rest.issues.listForRepo, {...scope, assignee: login, state: 'open', per_page: 100}),
@@ -662,13 +600,14 @@ export async function returnHeldPullRequest(services) {
     const [current, target] = await Promise.all([
         readConversation(github, scope, number), services.loadTargetState(decision.issueNumber, {includeClosedPrs: false})
     ]);
-    const stillAccepted = hasAcceptedClaimForIssue({
-        atMs       : parseStrictIsoMs(at),
-        comments   : target.comments,
-        events     : target.events,
-        issue      : target.issue,
-        login      : pr.user.login,
-        policySince: policyState.policy.since,
+    const stillAccepted = hasAcceptedIssueClaim({
+        atMs            : parseStrictIsoMs(at),
+        comments        : target.comments,
+        events          : target.events,
+        issue           : target.issue,
+        login           : pr.user.login,
+        openPullRequests: target.openPullRequests,
+        policySince     : policyState.policy.since,
         repo
     });
     const otherHolder = holders({
