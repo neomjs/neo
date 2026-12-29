@@ -60,19 +60,28 @@ which is the single key registry for the grid.
 | Model | Keys | Behaviour |
 |---|---|---|
 | `Neo.selection.grid.RowModel` | Up, Down | Move the selected row by one record, wrapping at both ends |
+| `Neo.selection.grid.RowModel` | Home, End, with or without Ctrl | Select the first or the last row |
+| `Neo.selection.grid.RowModel` | PageUp, PageDown | Move the selected row by one screen of rows, stopping at both ends |
 | `Neo.selection.grid.RowModel` in a tree grid | Left, Right | Collapse or expand the selected parent row. Nothing happens on a leaf, with no selection, or with more than one selected row |
 | `Neo.selection.grid.CellModel` | Up, Down, Left, Right | Move the selected cell by one record or one column |
-| `Neo.selection.grid.CellRowModel` | Arrow keys | Cell movement from `CellModel`, with the row following the cell |
-| `Neo.selection.grid.CellColumnModel` | Arrow keys | Cell movement from `CellModel`, with the column following the cell |
-| `Neo.selection.grid.CellColumnRowModel` | Arrow keys | Cell movement from `CellModel`, with row and column following the cell |
+| `Neo.selection.grid.CellModel` | Home, End | Select the first or the last cell of the row |
+| `Neo.selection.grid.CellModel` | Ctrl+Home, Ctrl+End | Select the first cell of the first row, or the last cell of the last row |
+| `Neo.selection.grid.CellModel` | PageUp, PageDown | Move the selected cell by one screen of rows in its column, stopping at both ends |
+| `Neo.selection.grid.CellRowModel` | Same as `CellModel` | Cell movement from `CellModel`, with the row following the cell |
+| `Neo.selection.grid.CellColumnModel` | Same as `CellModel` | Cell movement from `CellModel`, with the column following the cell |
+| `Neo.selection.grid.CellColumnRowModel` | Same as `CellModel` | Cell movement from `CellModel`, with row and column following the cell |
 | `Neo.selection.grid.ColumnModel` | Left, Right | Move the selected column by one |
 
-Arrow navigation pauses while an editor owns the keyboard. Inputs keep their own arrow keys, and an open
-edit must commit or return to its invalid editor before selection can move. That gate lives in
+Navigation pauses while an editor owns the keyboard. Inputs keep their own keys, and an open edit must
+commit or return to its invalid editor before selection can move. That gate lives in
 `src/selection/grid/BaseModel.mjs`.
 
-The grid selection models do not register Home, End, PageUp, PageDown or Space. If your application needs
-those keys, it must add them itself.
+Browsers scroll with Home, End, PageUp and PageDown themselves. A model that handles them names them in its
+`workerKeys` config, and the view passes the names to the main thread, which then keeps the browser from
+scrolling as well. `ColumnModel` names none, so there and in a grid without a selection model these keys scroll
+the grid and select nothing.
+
+The grid selection models do not register Space. If your application needs that key, it must add it itself.
 
 ### Header menus
 
@@ -171,12 +180,12 @@ point when you place a grid in a page.
 - Custom cell components: a component column renders your component inside the cell. Its focus order,
   labels and keyboard behaviour are yours. One boundary is easy to miss. Arrow keys pressed inside your
   component still reach the view key registry, because only descendants of the grid editor are exempt in
-  `src/selection/grid/BaseModel.mjs`. If your controls need their own arrow keys, stop those events or
-  expect selection to move.
+  `src/selection/grid/BaseModel.mjs`. Home, End and the page keys do as well, except from an input, select or
+  textarea. If your controls need these keys, stop those events or expect selection to move.
 - Keyboard entry: decide how a keyboard user reaches arrow key selection, since the view itself is not Tab
   reachable.
-- Extra keys: Home, End, PageUp, PageDown and Space selection are not registered by the grid models. Add
-  them in the application if your users expect them.
+- Extra keys: Space selection is not registered by the grid models. Add it in the application if your users
+  expect it.
 - Announcements: provide a live region if sort, filter or result changes must be announced.
 - Theme contrast: check your theme tokens against WCAG contrast ratios, including selected and hover
   states.
@@ -208,5 +217,6 @@ in the browser and screen reader pair, which automated checks cannot settle.
 | Search toolbar scope, labels and inactive query explanation | `src/grid/SearchToolbar.mjs` | `test/playwright/unit/grid/SearchToolbar.spec.mjs` |
 | View owned focus across bodies, pointer modality ring behaviour | `src/grid/View.mjs`, `src/grid/Body.mjs` | `test/playwright/e2e/grid/GridViewFocus.spec.mjs` |
 | Arrow navigation scrolls the selected cell into sight | `src/selection/grid/CellModel.mjs` | `test/playwright/e2e/grid/KeyboardNavigationScroll.spec.mjs` |
+| Home, End and the page keys reach their row or cell and keep it in sight | `src/selection/grid/RowModel.mjs`, `src/selection/grid/CellModel.mjs` | `test/playwright/e2e/grid/KeyboardJumps.spec.mjs` |
 | Pooled rows do not keep stale selection state | `src/selection/grid/BaseModel.mjs` | `test/playwright/unit/grid/ClearedPoolRowSelection.spec.mjs` |
 | Sort state on the columnheader | `src/grid/header/Button.mjs` | `test/playwright/unit/grid/HeaderButtonSortable.spec.mjs` |

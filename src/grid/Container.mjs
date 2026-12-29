@@ -243,7 +243,7 @@ class GridContainer extends BaseContainer {
          */
         useInternalId_: true,
         /**
-         * Enable/disable the high-performance GridRowScrollPinning addon.
+         * True pins the rows to the view while the user drags the scrollbar thumb, see `Neo.main.addon.GridRowScrollPinning`.
          * @member {Boolean} useRowScrollPinning_=true
          * @reactive
          */
@@ -689,14 +689,11 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     afterSetContentSizedRows(value, oldValue) {
-        let {scrollManager, view} = this;
+        let {view} = this;
 
         if (view) {
             view.contentSizedRows = value
         }
-
-        // The scroll corrections of content-sized rows need the row scroll addon, also with pinning off
-        scrollManager?.mounted && scrollManager.updateRowScrollPinningAddon(scrollManager.usesRowScrollAddon)
     }
 
     /**
