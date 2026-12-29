@@ -315,7 +315,7 @@ test.describe('Neo.ai.client.InstanceService — named-transaction batching', ()
             ]
         }, ID);
 
-        expect(result).toEqual({replayed: false, reason: 'replay-denied: denied', sourceArchiveId: 'archive-denied'});
+        expect(result).toEqual({replayed: false, applied: 1, reason: 'replay-denied: denied', sourceArchiveId: 'archive-denied'});
         expect(transactionService.stackOf({id: ID})).toEqual({open: null, committed: [], redo: []})
     });
 

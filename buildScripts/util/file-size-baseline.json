@@ -3,9 +3,11 @@
 
     "buildScripts/docs/seo/generate.mjs": 1002,
 
+    "src/ai/client/InstanceService.mjs": 2165,
+
     "src/canvas/GraphScene.mjs": 1336,
 
-    "src/collection/Base.mjs": 1040,
+    "src/collection/Base.mjs": 1169,
 
     "src/component/Base.mjs": 1060,
 

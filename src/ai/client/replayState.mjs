@@ -856,16 +856,34 @@ export async function replayLegacyCursor({action, context, service, targets}) {
                 continue
             }
 
-            let replayContext = {
+            // Projection evidence and both endpoint images travel heap-locally with the replay dispatch.
+            let projection     = op.projection ?? op.endpoint?.projection,
+                sourceEndpoint = action === 'undo' ? op.endpoint : {
+                    target: op.endpoint?.target,
+                    values: op.reverse.args.properties
+                },
+                targetEndpoint = action === 'undo' ? {
+                    target: op.endpoint?.target,
+                    values: op.reverse.args.properties
+                } : op.endpoint,
+                replayContext  = {
                     ...context,
                     ...op.endpoint?.grant?.writer && {actionWriter: op.endpoint.grant.writer},
-                    undoReplay: true
+                    undoReplay: true,
+                    ...(projection ? {
+                        replayAction        : action,
+                        replayProjection    : projection,
+                        replaySourceEndpoint: sourceEndpoint,
+                        replayTargetEndpoint: targetEndpoint
+                    } : {})
                 },
-                result        = await service.client.handleRequest(op[direction].tool, op[direction].args, replayContext);
+                result         = await service.client.handleRequest(op[direction].tool, op[direction].args, replayContext);
 
             if (!txSvc.isReplayCurrent({action, id, tx})) return {[flag]: false, reason: 'stale-transaction'};
             if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
-                throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
+                let error = new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused');
+                error.applied = result.applied === true;
+                throw error
             }
         }
 
@@ -878,7 +896,11 @@ export async function replayLegacyCursor({action, context, service, targets}) {
         });
         if (reason) return {[flag]: false, reason}
     } catch (error) {
-        return {[flag]: false, reason: `${action}-denied: ${error.message}`}
+        return {
+            [flag]: false,
+            reason: `${action}-denied: ${error.message}`,
+            ...(error.applied ? {applied: true} : {})
+        }
     } finally {
         destroyStagedInstances(stagedInstances)
     }

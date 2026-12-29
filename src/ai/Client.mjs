@@ -555,7 +555,7 @@ class Client extends Base {
                 me.sendResponse(jsonrpc.id, result)
             } catch (e) {
                 console.error('Neo.ai.Client: Failed to handle message', e);
-                me.sendError(jsonrpc.id, e.message, e.stack)
+                me.sendError(jsonrpc.id, e.message, e.stack, e.applied)
             }
         }
     }
@@ -729,8 +729,9 @@ class Client extends Base {
      * @param {Number|String} id
      * @param {String} message
      * @param {String} [stack]
+     * @param {Boolean} [applied] The writer's own publication state, forwarded when the failure carries one
      */
-    sendError(id, message, stack) {
+    sendError(id, message, stack, applied) {
         if (this.isConnected) {
             this.socket.sendMessage({
                 jsonrpc: '2.0',
@@ -738,7 +739,7 @@ class Client extends Base {
                 error  : {
                     code: -32603, // Internal error
                     message,
-                    data: {stack}
+                    data: {stack, ...(typeof applied === 'boolean' ? {applied} : {})}
                 }
             })
         }
