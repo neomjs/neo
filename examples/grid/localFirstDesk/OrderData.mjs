@@ -14,7 +14,7 @@ const ACCOUNTS = Object.freeze([
     'Helvetia Precision AG',
     'Kansai Photonics KK',
     'Cascadia Robotics Inc.',
-    'Rheinmetall Sensorik',
+    'Nordlicht Sensorik',
     'Solent Harbor Systems',
     'Aarhus Wind Telemetry',
     'Atacama Array Observatory',

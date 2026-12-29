@@ -1,5 +1,6 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 import Fetch               from '../../../src/data/connection/Fetch.mjs';
+import {generateUUID}      from '../../../src/util/UUID.mjs';
 import OrderData           from './OrderData.mjs';
 import Outbox              from '../../../src/data/Outbox.mjs';
 import OutboxConflicts     from '../../../src/data/OutboxConflicts.mjs';
@@ -43,11 +44,23 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * OrderStore instance subscribed to `pendingChange` so detach works even after borrower parent detachment.
+     * @member {Neo.examples.grid.localFirstDesk.OrderStore|null} #boundPendingStore=null
+     * @private
+     */
+    #boundPendingStore = null
+    /**
      * Cleanup callbacks returned by `observeConfig` subscriptions on the owner Outbox.
      * @member {Function[]} #configObservers=[]
      * @private
      */
     #configObservers = []
+    /**
+     * Last `localHydrate` summary emitted during the active `hydrateOrSeedOrders()` pass.
+     * @member {Object|null} #lastHydrateSummary=null
+     * @private
+     */
+    #lastHydrateSummary = null
     /**
      * Single owner `Neo.data.Outbox` draining persisted OfflineJournal mutations on Window 1.
      * @member {Neo.data.Outbox|null} outbox=null
@@ -177,6 +190,15 @@ class MainContainerController extends ComponentController {
 
         me.#configObservers = [];
 
+        if (me.#boundPendingStore && !me.#boundPendingStore.isDestroyed) {
+            me.#boundPendingStore.un({
+                pendingChange: me.onStorePendingChange,
+                scope        : me
+            })
+        }
+
+        me.#boundPendingStore = null;
+
         if (!me.isBorrower()) {
             let store = me.getStore('orders');
 
@@ -289,18 +311,24 @@ class MainContainerController extends ComponentController {
 
     /**
      * @summary Hydrates existing orders from Data-worker IndexedDB via `store.load()`, seeding deterministic rows once
-     * on a brand-new database so subsequent cold restarts hydrate offline automatically.
+     * on a brand-new database so subsequent cold restarts hydrate offline automatically, and records wall-clock
+     * Time-to-Usable around the full `store.load()` call separately from `localHydrate` journal replay duration.
      * @returns {Promise<void>}
      */
     async hydrateOrSeedOrders() {
         let me    = this,
-            store = me.getStore('orders');
+            store = me.getStore('orders'),
+            now   = () => typeof performance?.now === 'function' ? performance.now() : Date.now();
 
         if (!store || store.isDestroyed || me.isBorrower()) {
             return
         }
 
         try {
+            me.#lastHydrateSummary = null;
+
+            let loadStart = now();
+
             await store.load({storeName: OrderData.RECORDS_STORE});
 
             if (me.isDestroyed || store.isDestroyed) {
@@ -320,8 +348,45 @@ class MainContainerController extends ComponentController {
                     return
                 }
 
-                await store.load({storeName: OrderData.RECORDS_STORE})
+                me.#lastHydrateSummary = null;
+                loadStart              = now();
+
+                await store.load({storeName: OrderData.RECORDS_STORE});
+
+                if (me.isDestroyed || store.isDestroyed) {
+                    return
+                }
             }
+
+            let timeToUsableMs = Math.round(Math.max(0, now() - loadStart) * 10) / 10,
+                hydrateSummary = me.#lastHydrateSummary,
+                replayMs       = hydrateSummary ? Math.round(hydrateSummary.durationMs * 10) / 10 : 0,
+                replayedOps    = hydrateSummary?.replayedOps ?? 0,
+                historyDepth   = hydrateSummary?.historyDepth ?? 0,
+                recordCount    = store.count;
+
+            await me.refreshPendingOrderIds();
+
+            if (me.isDestroyed || me.component?.isDestroyed) {
+                return
+            }
+
+            let pendingCount = store.offlineJournal?.pendingCount ?? 0;
+
+            me.getStateProvider().setData({
+                historyDepth,
+                hydrateDurationMs: timeToUsableMs,
+                lastReceipt      : replayedOps > 0
+                    ? `Cold loaded ${integerFormatter.format(recordCount)} orders in ${timeToUsableMs.toFixed(1)} ms (journal replay ${replayMs.toFixed(1)} ms) · Replayed ${replayedOps} pending offline ${replayedOps === 1 ? 'edit' : 'edits'} · Restored ${historyDepth} Undo/Redo ${historyDepth === 1 ? 'step' : 'steps'}. Double-click any Quantity cell to edit.`
+                    : `Loaded ${integerFormatter.format(recordCount)} orders from IndexedDB in ${timeToUsableMs.toFixed(1)} ms (journal replay ${replayMs.toFixed(1)} ms). Double-click any Quantity cell to edit offline.`,
+                pendingCount,
+                replayDurationMs: replayMs,
+                replayedOps,
+                timeToUsableMs,
+                totalOrders     : recordCount
+            });
+
+            me.syncHistoryState()
         } catch (error) {
             if (!me.isDestroyed && !me.component?.isDestroyed) {
                 me.getStateProvider().setData({
@@ -346,7 +411,16 @@ class MainContainerController extends ComponentController {
     onComponentConstructed() {
         super.onComponentConstructed();
 
-        let me = this;
+        let me    = this,
+            store = me.getStore('orders');
+
+        if (store) {
+            me.#boundPendingStore = store;
+            store.on({
+                pendingChange: me.onStorePendingChange,
+                scope        : me
+            })
+        }
 
         if (!me.isBorrower()) {
             me.attachOwnerLifecycle();
@@ -457,7 +531,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @summary Records measured `localHydrate` Time-to-Usable, replayed journal count, and recovered history depth.
+     * @summary Captures measured `localHydrate` journal replay duration, replayed op count, and recovered history depth.
      * @param {Object} data
      * @param {Number} data.durationMs
      * @param {Number} data.historyDepth
@@ -471,21 +545,15 @@ class MainContainerController extends ComponentController {
             return
         }
 
-        let store        = me.getStore('orders'),
-            pendingCount = store?.offlineJournal?.pendingCount ?? 0,
-            roundedMs    = Math.round(durationMs * 10) / 10;
+        let replayMs = Math.round(durationMs * 10) / 10;
 
-        me.refreshPendingOrderIds();
+        me.#lastHydrateSummary = {durationMs, historyDepth, recordCount, replayedOps};
 
         me.getStateProvider().setData({
             historyDepth,
-            hydrateDurationMs: roundedMs,
-            lastReceipt      : replayedOps > 0
-                ? `Cold hydrated ${integerFormatter.format(recordCount)} orders in ${roundedMs.toFixed(1)} ms · Replayed ${replayedOps} pending offline ${replayedOps === 1 ? 'edit' : 'edits'} · Restored ${historyDepth} Undo/Redo ${historyDepth === 1 ? 'step' : 'steps'}. Double-click any Quantity cell to edit.`
-                : `Hydrated ${integerFormatter.format(recordCount)} orders from IndexedDB in ${roundedMs.toFixed(1)} ms. Double-click any Quantity cell to edit offline.`,
-            pendingCount,
+            replayDurationMs: replayMs,
             replayedOps,
-            totalOrders      : recordCount
+            totalOrders     : recordCount
         });
 
         me.syncHistoryState()
@@ -602,15 +670,19 @@ class MainContainerController extends ComponentController {
             return
         }
 
-        if (code === 'CONFLICT') {
+        if (code === 'NEO_OUTBOX_CONFLICT' || code === 'CONFLICT') {
             me.getStateProvider().setData({hasConflict: true});
             return
         }
 
-        let statusText = status ? ` (HTTP ${status})` : '';
+        let statusText = status ? ` (HTTP ${status})` : '',
+            detail     = error?.message
+                || error?.statusText
+                || error?.data?.error
+                || (typeof error === 'string' ? error : JSON.stringify(error));
 
         me.getStateProvider().setData({
-            lastReceipt: `Sync error [${code}]${statusText}: ${error?.message || String(error)}`
+            lastReceipt: `Sync error [${code}]${statusText}: ${detail}`
         })
     }
 
@@ -649,7 +721,17 @@ class MainContainerController extends ComponentController {
             return
         }
 
+        let outboxWasActive = Boolean(me.outbox && !me.outbox.isDestroyed);
+
+        if (outboxWasActive) {
+            me.outbox.pause()
+        }
+
         try {
+            if (journal && !journal.isDestroyed) {
+                await journal.flush().catch(() => {})
+            }
+
             await store.pipeline.delete({all: true, storeName: OrderData.RECORDS_STORE});
 
             if (journal?.connection) {
@@ -657,21 +739,49 @@ class MainContainerController extends ComponentController {
                 await journal.connection.clear({storeName: OrderData.META_STORE})
             }
 
-            store.history?.clear();
-            store.pendingOrderIds?.clear();
+            if (store.history && !store.history.isDestroyed) {
+                store.history.hydrateState({
+                    cursor  : -1,
+                    depth   : store.history.depth,
+                    rows    : [],
+                    sequence: 0,
+                    version : 1
+                })
+            }
+
+            store.setPendingOrderIds?.([]);
             store.clear();
+
+            if (journal && !journal.isDestroyed) {
+                journal.recoveryId = generateUUID();
+                await journal.getPendingEntries()
+            }
+
+            if (outboxWasActive && me.outbox && !me.outbox.isDestroyed) {
+                me.outbox.journal = null;
+                me.outbox.journal = journal;
+                me.outbox.resume()
+            }
 
             if (!me.isDestroyed && !me.component?.isDestroyed) {
                 me.getStateProvider().setData({
+                    canRedo       : false,
+                    canUndo       : false,
                     conflictDetail: '',
                     hasConflict   : false,
+                    historyDepth  : 0,
                     pendingCount  : 0,
-                    replayedOps   : 0
+                    replayedOps   : 0,
+                    syncState     : 'idle'
                 })
             }
 
             await me.hydrateOrSeedOrders()
         } catch (error) {
+            if (outboxWasActive && me.outbox && !me.outbox.isDestroyed) {
+                me.outbox.resume()
+            }
+
             if (!me.isDestroyed && !me.component?.isDestroyed) {
                 me.getStateProvider().setData({
                     lastReceipt: `Reset Local DB failed: ${error?.message || String(error)}`
@@ -696,6 +806,17 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * @summary Redraws this window's Grid whenever the shared `OrderStore` pending-edit set changes.
+     */
+    onStorePendingChange() {
+        let me = this;
+
+        if (!me.isDestroyed && !me.component?.isDestroyed) {
+            me.getReference('grid')?.view?.createViewData?.(false, true)
+        }
+    }
+
+    /**
      * @summary Updates the live edit receipt whenever a row's quantity changes from either window.
      * @param {Object}   data
      * @param {Object[]} data.fields
@@ -708,13 +829,18 @@ class MainContainerController extends ComponentController {
             return
         }
 
+        let store = me.getStore('orders');
+
+        if (store?.writeOrigin === 'sync' || store?.writeOrigin === 'hydrate') {
+            return
+        }
+
         let qtyChange     = fields?.find(field => field.name === 'quantity'),
             formattedLine = currencyFormatter.format(record.lineTotal),
-            qtyText       = qtyChange ? `${qtyChange.oldValue} → ${record.quantity}` : `${record.quantity}`,
-            store         = me.getStore('orders');
+            qtyText       = qtyChange ? `${qtyChange.oldValue} → ${record.quantity}` : `${record.quantity}`;
 
-        if (record?.orderId && store?.pendingOrderIds) {
-            store.pendingOrderIds.add(record.orderId)
+        if (record?.orderId) {
+            store?.markOrderPending?.(record.orderId)
         }
 
         me.syncHistoryState();
@@ -847,14 +973,59 @@ class MainContainerController extends ComponentController {
                 }
             }
 
-            let prev    = store.pendingOrderIds,
-                changed = prev.size !== nextIds.size || [...nextIds].some(id => !prev.has(id));
+            store.setPendingOrderIds?.(nextIds)
+        } catch {}
+    }
 
-            if (changed) {
-                store.pendingOrderIds = nextIds;
-                me.getReference('grid')?.view?.createViewData?.(false, true)
+    /**
+     * @summary Restores persisted `'conflict'` status and server baseline details from durable Outbox plans when a
+     * head-of-line entry remains blocked under `'reject-conflict'` (e.g. after a repeated Sync Now click or restart).
+     * @returns {Promise<Boolean>}
+     * @protected
+     */
+    async restorePersistedConflictState() {
+        let me      = this,
+            outbox  = me.outbox,
+            journal = me.getStore('orders')?.offlineJournal;
+
+        if (!outbox || outbox.isDestroyed || !journal || journal.isDestroyed) {
+            return false
+        }
+
+        try {
+            let entries = await journal.getPendingEntries();
+
+            for (const entry of entries) {
+                let plan = await outbox.loadDispatchPlan(entry.opId);
+
+                if (!plan?.records) {
+                    continue
+                }
+
+                let conflicted = plan.records.find(item => item?.state === 'conflict');
+
+                if (conflicted) {
+                    let serverRecord = conflicted.lastError?.serverRecord || null,
+                        keyLabel     = String(conflicted.key ?? 'record'),
+                        detail       = serverRecord?.quantity !== undefined
+                            ? ` (server quantity: ${serverRecord.quantity})`
+                            : '',
+                        policy       = outbox.getConflictPolicyName?.() || 'reject-conflict';
+
+                    if (!me.isDestroyed && !me.component?.isDestroyed) {
+                        me.getStateProvider().setData({
+                            conflictDetail: `${keyLabel}${detail}`,
+                            hasConflict   : true,
+                            lastReceipt   : `Conflict on ${keyLabel} under '${policy}'${detail}. Switch policy or resolve on the server, then click Sync Now.`
+                        })
+                    }
+
+                    return true
+                }
             }
         } catch {}
+
+        return false
     }
 
     /**
@@ -950,12 +1121,20 @@ class MainContainerController extends ComponentController {
 
         me.configureOutboxPipeline(syncUrl);
 
-        stateProvider.setData({
-            conflictDetail: '',
-            hasConflict   : false
-        });
+        let result = await me.outbox.flush();
 
-        return await me.outbox.flush()
+        if (!me.isDestroyed && !me.component?.isDestroyed) {
+            if (result?.syncState === 'idle' && result?.pendingCount === 0) {
+                stateProvider.setData({
+                    conflictDetail: '',
+                    hasConflict   : false
+                })
+            } else if (result?.syncState === 'error' && !stateProvider.getData('hasConflict')) {
+                await me.restorePersistedConflictState()
+            }
+        }
+
+        return result
     }
 
     /**

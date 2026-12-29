@@ -102,6 +102,49 @@ class OrderStore extends Store {
      * @member {Set<String>} pendingOrderIds=new Set()
      */
     pendingOrderIds = new Set()
+
+    /**
+     * @summary Marks a single order key as locally pending and notifies every mounted window subscribed to this store.
+     * @param {String} orderId
+     * @returns {Boolean} True when the key was newly added
+     */
+    markOrderPending(orderId) {
+        let me = this;
+
+        if (!orderId) {
+            return false
+        }
+
+        let key = String(orderId);
+
+        if (me.pendingOrderIds.has(key)) {
+            return false
+        }
+
+        me.pendingOrderIds.add(key);
+        me.fire('pendingChange', {pendingOrderIds: me.pendingOrderIds});
+        return true
+    }
+
+    /**
+     * @summary Replaces the shared pending order key set and notifies every mounted window when membership changes.
+     * @param {Iterable<String>} nextIds
+     * @returns {Boolean} True when membership changed
+     */
+    setPendingOrderIds(nextIds) {
+        let me      = this,
+            next    = new Set(nextIds),
+            prev    = me.pendingOrderIds,
+            changed = prev.size !== next.size || [...next].some(id => !prev.has(id));
+
+        if (!changed) {
+            return false
+        }
+
+        me.pendingOrderIds = next;
+        me.fire('pendingChange', {pendingOrderIds: me.pendingOrderIds});
+        return true
+    }
 }
 
 export default Neo.setupClass(OrderStore);

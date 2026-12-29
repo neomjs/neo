@@ -223,6 +223,90 @@ test.describe('Neo.main.addon.FrameTelemetry', () => {
         })
     });
 
+    test('resets RAF baseline across hidden-tab pauses so background time never inflates maxMs', () => {
+        delete globalThis.PerformanceObserver;
+
+        const originalDocument = globalThis.document;
+        const listeners        = new Map();
+        const mockDoc          = {
+            hidden: false,
+            addEventListener(type, fn) {
+                if (!listeners.has(type)) listeners.set(type, new Set());
+                listeners.get(type).add(fn)
+            },
+            removeEventListener(type, fn) {
+                listeners.get(type)?.delete(fn)
+            },
+            dispatch(type) {
+                for (const fn of [...(listeners.get(type) || [])]) fn({type})
+            }
+        };
+
+        globalThis.document = mockDoc;
+
+        try {
+            addon = Neo.create(FrameTelemetry, {sampleLimit: 300});
+            addon.start({reset: true});
+
+            expect(listeners.get('visibilitychange')?.size).toBe(1);
+
+            let now = 1000;
+            tickRaf(now);
+
+            // 100 foreground frames at 16 ms
+            for (let i = 0; i < 100; i++) {
+                now += 16;
+                tickRaf(now)
+            }
+
+            // Tab goes hidden for 8 seconds
+            mockDoc.hidden = true;
+            mockDoc.dispatch('visibilitychange');
+
+            now += 8000;
+
+            // Tab returns to foreground
+            mockDoc.hidden = false;
+            mockDoc.dispatch('visibilitychange');
+
+            // First resumed frame re-establishes baseline; 100 more foreground frames at 16 ms
+            tickRaf(now);
+
+            for (let i = 0; i < 100; i++) {
+                now += 16;
+                tickRaf(now)
+            }
+
+            const snapshot = addon.getSnapshot();
+
+            expect(snapshot.sampleCount).toBe(200);
+            expect(snapshot.raf).toEqual({
+                maxMs: 16,
+                p50Ms: 16,
+                p95Ms: 16
+            });
+
+            // Hidden RAF tick (if fired while hidden) is also ignored without recording a delta
+            mockDoc.hidden = true;
+            now += 5000;
+            tickRaf(now);
+            mockDoc.hidden = false;
+            now += 16;
+            tickRaf(now);
+            now += 16;
+            tickRaf(now);
+
+            expect(addon.getSnapshot().raf.maxMs).toBe(16);
+
+            addon.stop();
+            expect(listeners.get('visibilitychange')?.size).toBe(0)
+        } finally {
+            originalDocument === undefined
+                ? delete globalThis.document
+                : globalThis.document = originalDocument
+        }
+    });
+
     test('examples/grid/localFirstDesk neo-config.json opts into FrameTelemetry and SharedWorkers', () => {
         const cfgPath = path.resolve(process.cwd(), 'examples/grid/localFirstDesk/neo-config.json');
         const cfg     = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));

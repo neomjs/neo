@@ -36,9 +36,11 @@ class MainContainerStateProvider extends StateProvider {
             longTaskSummary  : 'Checking…',
             pendingCount     : 0,
             rafSummary       : 'Measuring…',
+            replayDurationMs : null,
             replayedOps      : 0,
             syncState        : 'idle',
             syncUrl          : '',
+            timeToUsableMs   : null,
             totalOrders      : 0
         },
         /**

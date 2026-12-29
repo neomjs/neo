@@ -398,17 +398,43 @@ test.describe('examples/grid/localFirstDesk single-owner multi-window, cold-rest
         expect(connection.stats.createCalls).toBe(createsBefore);
 
         // 3. Edit made via Borrower updates Owner live + persists once to OfflineJournal + Undo/Redo shared
-        const rec       = borrower1Grid.store.get('ORD-000001');
-        const beforeQty = rec.quantity;
-        const nextQty   = beforeQty === 25 ? 30 : 25;
+        const ownerViewRedraws    = [];
+        const borrowerViewRedraws = [];
+        const origOwnerCreate     = ownerGrid.view.createViewData.bind(ownerGrid.view);
+        const origBorrowerCreate  = borrower1Grid.view.createViewData.bind(borrower1Grid.view);
+
+        ownerGrid.view.createViewData    = (...args) => { ownerViewRedraws.push(args); return origOwnerCreate(...args) };
+        borrower1Grid.view.createViewData = (...args) => { borrowerViewRedraws.push(args); return origBorrowerCreate(...args) };
+
+        const ownerQtyCol    = ownerGrid.columns.get('quantity');
+        const borrowerQtyCol = borrower1Grid.columns.get('quantity');
+        const rec            = borrower1Grid.store.get('ORD-000001');
+        const beforeQty      = rec.quantity;
+        const nextQty        = beforeQty === 25 ? 30 : 25;
 
         rec.set({quantity: nextQty});
         await ownerStore.offlineJournal.flush();
 
         expect(ownerGrid.store.get('ORD-000001').quantity).toBe(nextQty);
         expect(ownerStore.offlineJournal.pendingCount).toBe(1);
+        expect(ownerStore.pendingOrderIds.has('ORD-000001')).toBe(true);
+        // Both Owner and Borrower grids received the shared pendingChange redraw
+        expect(ownerViewRedraws.length).toBeGreaterThanOrEqual(1);
+        expect(borrowerViewRedraws.length).toBeGreaterThanOrEqual(1);
+        expect(ownerQtyCol.renderer({gridContainer: ownerGrid,        record: rec, value: nextQty})[0].text).toBe(`● ${nextQty}`);
+        expect(borrowerQtyCol.renderer({gridContainer: borrower1Grid, record: rec, value: nextQty})[0].text).toBe(`● ${nextQty}`);
         expect(owner.getStateProvider().getData('canUndo')).toBe(true);
         expect(borrower1.getReference('undoButton').disabled).toBe(false);
+
+        // Clearing pendingOrderIds (as on sync) redraws BOTH Owner and Borrower grids and drops the amber dot
+        const ownerRedrawsBeforeClear    = ownerViewRedraws.length;
+        const borrowerRedrawsBeforeClear = borrowerViewRedraws.length;
+        ownerStore.setPendingOrderIds([]);
+        expect(ownerViewRedraws.length).toBeGreaterThan(ownerRedrawsBeforeClear);
+        expect(borrowerViewRedraws.length).toBeGreaterThan(borrowerRedrawsBeforeClear);
+        expect(ownerQtyCol.renderer({gridContainer: ownerGrid,        record: rec, value: nextQty})[0].text).toBe(String(nextQty));
+        expect(borrowerQtyCol.renderer({gridContainer: borrower1Grid, record: rec, value: nextQty})[0].text).toBe(String(nextQty));
+        ownerStore.markOrderPending('ORD-000001');
 
         // Undo from Borrower reverts Owner's shared Store
         borrower1.controller.onUndoClick();
@@ -479,7 +505,8 @@ test.describe('examples/grid/localFirstDesk single-owner multi-window, cold-rest
         expect(store2.get('ORD-000002').quantity).toBe(edited);
         expect(sp2.getData('replayedOps')).toBe(1);
         expect(sp2.getData('historyDepth')).toBe(1);
-        expect(sp2.getData('hydrateDurationMs')).not.toBeNull();
+        expect(sp2.getData('timeToUsableMs')).not.toBeNull();
+        expect(sp2.getData('replayDurationMs')).not.toBeNull();
         expect(sp2.getData('canUndo')).toBe(true);
         expect(sp2.getData('pendingCount')).toBe(1);
 
@@ -488,7 +515,88 @@ test.describe('examples/grid/localFirstDesk single-owner multi-window, cold-rest
         expect(store2.get('ORD-000002').quantity).toBe(origQty)
     });
 
-    test('Sync Status Pill surfaces Outbox 409 Conflict cleanly under reject-conflict and reconciles under server-wins', async () => {
+    test('Time to usable measures full store.load() wall time rather than only localHydrate replay time', async () => {
+        const seed       = OrderData.generateOrders(15);
+        const connection = createMemoryConnection({initialRecords: seed});
+        const origRead   = connection.read.bind(connection);
+
+        connection.read = async params => {
+            const targetStore = params?.storeName ?? params?.params?.storeName ?? OrderData.RECORDS_STORE;
+
+            if (targetStore === OrderData.RECORDS_STORE) {
+                await new Promise(resolve => setTimeout(resolve, 60))
+            }
+
+            return origRead(params)
+        };
+
+        const owner = await createOwnerDesk(connection, {rowCount: 15, windowId: 'win-timing'});
+        const sp    = owner.getStateProvider();
+
+        await expect.poll(() => sp.getData('timeToUsableMs'), {timeout: 5000}).not.toBeNull();
+
+        expect(sp.getData('timeToUsableMs')).toBeGreaterThanOrEqual(50);
+        expect(sp.getData('replayDurationMs')).toBeLessThan(sp.getData('timeToUsableMs'));
+        expect(sp.getData('lastReceipt')).toContain('journal replay');
+        expect(owner.getReference('subtitleLabel').text).toContain('15 local orders')
+    });
+
+    test('Reset local DB clears edits, history, pending dots, and journal session cleanly and survives cold restart', async () => {
+        const connection = createMemoryConnection();
+        const owner      = await createOwnerDesk(connection, {rowCount: 20, windowId: 'win-reset-1'});
+        const store      = owner.getStateProvider().getStore('orders');
+        const sp         = owner.getStateProvider();
+        const pill       = owner.getReference('syncStatusPill');
+
+        const orig1 = store.get('ORD-000001').quantity;
+        const orig2 = store.get('ORD-000002').quantity;
+
+        store.get('ORD-000001').set({quantity: orig1 + 5});
+        store.get('ORD-000002').set({quantity: orig2 + 7});
+        await store.offlineJournal.flush();
+
+        expect(pill.text).toBe('2 Pending Offline');
+        expect(sp.getData('historyDepth')).toBe(2);
+        expect(store.pendingOrderIds.size).toBe(2);
+
+        // Invoke the real Reset local DB handler
+        await owner.controller.onResetLocalDbClick();
+
+        expect(sp.getData('lastReceipt')).not.toContain('Reset Local DB failed');
+        expect(pill.text).toBe('Synced');
+        expect(sp.getData('pendingCount')).toBe(0);
+        expect(sp.getData('historyDepth')).toBe(0);
+        expect(sp.getData('canUndo')).toBe(false);
+        expect(sp.getData('canRedo')).toBe(false);
+        expect(store.pendingOrderIds.size).toBe(0);
+        expect(store.get('ORD-000001').quantity).toBe(orig1);
+        expect(store.get('ORD-000002').quantity).toBe(orig2);
+
+        // Next edit after reset cleanly records 1 Pending Offline with 1 history step
+        const afterResetQty = orig1 + 11;
+        store.get('ORD-000001').set({quantity: afterResetQty});
+        await store.offlineJournal.flush();
+
+        expect(pill.text).toBe('1 Pending Offline');
+        expect(sp.getData('pendingCount')).toBe(1);
+        expect(sp.getData('historyDepth')).toBe(1);
+
+        owner.destroy();
+
+        // Cold restart restores ONLY the post-reset edit (pre-reset edits and history remain gone)
+        const restarted = await createOwnerDesk(connection, {rowCount: 20, windowId: 'win-reset-2'});
+        const store2    = restarted.getStateProvider().getStore('orders');
+        const sp2       = restarted.getStateProvider();
+
+        expect(store2.get('ORD-000001').quantity).toBe(afterResetQty);
+        expect(store2.get('ORD-000002').quantity).toBe(orig2);
+        expect(sp2.getData('replayedOps')).toBe(1);
+        expect(sp2.getData('historyDepth')).toBe(1);
+        expect(sp2.getData('pendingCount')).toBe(1);
+        expect(restarted.getReference('syncStatusPill').text).toBe('1 Pending Offline')
+    });
+
+    test('Sync Status Pill preserves Conflict and server quantity when Sync now is clicked after an auto-drained 409 Conflict', async () => {
         const seed   = OrderData.generateOrders(10);
         const server = new ReconciliationServer({
             records: Object.fromEntries(seed.map(row => [row.orderId, structuredClone(row)]))
@@ -505,34 +613,48 @@ test.describe('examples/grid/localFirstDesk single-owner multi-window, cold-rest
         });
 
         const store = owner.getStateProvider().getStore('orders');
+        const sp    = owner.getStateProvider();
         const pill  = owner.getReference('syncStatusPill');
 
-        // Make a local offline edit on ORD-000001
-        store.get('ORD-000001').set({quantity: 77});
+        // First sync attaches outbox.pipeline (visitor path: outbox now auto-drains subsequent edits)
+        store.get('ORD-000001').set({quantity: 61});
+        await store.offlineJournal.flush();
+        await owner.controller.onSyncNowClick();
+
+        expect(pill.text).toBe('Synced');
+        expect(sp.getData('pendingCount')).toBe(0);
+
+        // Mutate ORD-000002 concurrently on the server, then edit it locally -> auto-drain hits 409 Conflict
+        server.mutateServerRecord('ORD-000002', {quantity: 99});
+        store.get('ORD-000002').set({quantity: 77});
         await store.offlineJournal.flush();
 
-        expect(pill.text).toBe('1 Pending Offline');
-
-        // Mutate the same row concurrently on the server to force a real HTTP 409 Conflict
-        server.mutateServerRecord('ORD-000001', {quantity: 99});
-
-        // Default policy is 'reject-conflict'
-        await owner.controller.syncNow();
-
-        expect(owner.getStateProvider().getData('hasConflict')).toBe(true);
+        await expect.poll(() => sp.getData('hasConflict'), {timeout: 5000}).toBe(true);
         expect(pill.text).toBe('Conflict');
         expect(pill.cls).toContain('is-conflict');
+        expect(sp.getData('lastReceipt')).toContain('server quantity: 99');
+        expect(sp.getData('lastReceipt')).not.toContain('[object Object]');
+        expect(sp.getData('lastReceipt')).not.toContain('Sync error [NEO_OUTBOX_CONFLICT]');
 
-        // Cycle conflict policy to 'server-wins' and sync again -> resolves cleanly
+        // Pressing "Sync now" again while still under reject-conflict must NOT clear Conflict or overwrite receipt
+        await owner.controller.onSyncNowClick();
+
+        expect(sp.getData('hasConflict')).toBe(true);
+        expect(pill.text).toBe('Conflict');
+        expect(pill.cls).toContain('is-conflict');
+        expect(sp.getData('lastReceipt')).toContain('server quantity: 99');
+
+        // Cycle conflict policy to 'server-wins' and sync again -> resolves cleanly and clears pending dots
         owner.controller.onCycleConflictPolicyClick();
-        expect(owner.getStateProvider().getData('conflictPolicy')).toBe('server-wins');
+        expect(sp.getData('conflictPolicy')).toBe('server-wins');
 
-        await owner.controller.syncNow();
+        await owner.controller.onSyncNowClick();
 
-        expect(owner.getStateProvider().getData('hasConflict')).toBe(false);
-        expect(owner.getStateProvider().getData('pendingCount')).toBe(0);
+        expect(sp.getData('hasConflict')).toBe(false);
+        expect(sp.getData('pendingCount')).toBe(0);
+        expect(store.pendingOrderIds.size).toBe(0);
         expect(pill.text).toBe('Synced');
-        expect(store.get('ORD-000001').quantity).toBe(99)
+        expect(store.get('ORD-000002').quantity).toBe(99)
     });
 
     test('DeskView supports declarative [mergeFrom] child customization and live set() updates without copying methods', () => {

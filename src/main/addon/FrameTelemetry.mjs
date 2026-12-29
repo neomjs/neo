@@ -86,6 +86,12 @@ class FrameTelemetry extends Base {
      */
     #boundOnFrame = null
     /**
+     * Bound document `visibilitychange` listener clearing the RAF baseline across background pauses.
+     * @member {Function|null} #boundOnVisibilityChange=null
+     * @private
+     */
+    #boundOnVisibilityChange = null
+    /**
      * Rolling window of positive RAF frame intervals in milliseconds.
      * @member {Number[]} #frameIntervals=[]
      * @private
@@ -275,7 +281,9 @@ class FrameTelemetry extends Base {
             return
         }
 
-        if (Number.isFinite(timestamp)) {
+        if (typeof document !== 'undefined' && document.hidden === true) {
+            me.#lastTimestamp = null
+        } else if (Number.isFinite(timestamp)) {
             if (me.#lastTimestamp !== null) {
                 let delta = timestamp - me.#lastTimestamp;
 
@@ -330,6 +338,15 @@ class FrameTelemetry extends Base {
                 me.#totalBlockingMs += duration - threshold
             }
         }
+    }
+
+    /**
+     * @summary Clears the previous RAF timestamp on page visibility changes so backgrounded tab pauses
+     * never register as a giant single-frame stall upon returning to the foreground.
+     * @protected
+     */
+    onVisibilityChange() {
+        this.#lastTimestamp = null
     }
 
     /**
@@ -421,6 +438,14 @@ class FrameTelemetry extends Base {
             me.#boundOnFrame = me.onAnimationFrame.bind(me)
         }
 
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            if (!me.#boundOnVisibilityChange) {
+                me.#boundOnVisibilityChange = me.onVisibilityChange.bind(me)
+            }
+
+            document.addEventListener('visibilitychange', me.#boundOnVisibilityChange)
+        }
+
         me.#rafId = requestAnimationFrame(me.#boundOnFrame)
     }
 
@@ -458,6 +483,10 @@ class FrameTelemetry extends Base {
 
         if (me.#rafId !== null && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(me.#rafId)
+        }
+
+        if (me.#boundOnVisibilityChange && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+            document.removeEventListener('visibilitychange', me.#boundOnVisibilityChange)
         }
 
         me.#rafId         = null;

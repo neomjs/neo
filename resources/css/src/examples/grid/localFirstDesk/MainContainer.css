@@ -46,6 +46,10 @@ body:has(.neo-examples-grid-local-first-desk) .neo-dragproxy [class*=neo-theme-]
         background-color: transparent;
         gap             : 12px;
 
+        .local-desk-heading-copy {
+            background-color: transparent;
+        }
+
         .local-desk-title {
             color         : var(--local-desk-title);
             font-size     : 22px;
@@ -53,6 +57,7 @@ body:has(.neo-examples-grid-local-first-desk) .neo-dragproxy [class*=neo-theme-]
             letter-spacing: -0.02em;
             line-height   : 1.2;
             margin        : 0 0 4px;
+            white-space   : normal;
         }
 
         .local-desk-subtitle {
@@ -60,6 +65,7 @@ body:has(.neo-examples-grid-local-first-desk) .neo-dragproxy [class*=neo-theme-]
             font-size  : 13px;
             line-height: 1.45;
             margin     : 0;
+            white-space: normal;
         }
     }
 

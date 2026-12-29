@@ -21,6 +21,6 @@ A 2-minute live demonstration of Neo.mjs local-first persistence, single-owner m
 4. **Close All Windows & Cold-Restart Offline:**
    Close Window 2 (verifying Window 1 keeps its store intact), then close Window 1 completely. Reopen `examples/grid/localFirstDesk/index.html` while still offline.
    - `Store#load()` hydrates the baseline rows from Data-worker IndexedDB, replays pending journal entries in ascending `seq` order, and restores `StoreHistory` Undo/Redo depth automatically.
-   - Check the **Telemetry Bar** for honest measured `localHydrate` Time-to-Usable (`durationMs`), `replayedOps`, and live main-thread `p50 / p95 / max` RAF frame intervals and Long Tasks from `Neo.main.addon.FrameTelemetry`.
+   - Check the **Telemetry Bar** for honest measured **Time to usable** (full `Store#load()` wall time across Data-worker IndexedDB read + replay), the `localHydrate` journal replay duration (`replayDurationMs`) and `replayedOps`, and live main-thread `p50 / p95 / max` RAF frame intervals and Long Tasks from `Neo.main.addon.FrameTelemetry`.
 5. **Reconcile & Observe Conflicts (Optional Local Server):**
    Point **Sync URL** at a local reconciliation endpoint (e.g. `test/playwright/util/ReconciliationServer.mjs`), select a conflict policy (`reject-conflict`, `server-wins`, or `client-wins`), and click **Sync now**. On HTTP `409 Conflict` under `reject-conflict`, the Sync Status Pill switches to **Conflict** with the conflicted order key and server baseline details.

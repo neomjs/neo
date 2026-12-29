@@ -122,12 +122,23 @@ class DeskView extends Container {
                     items      : [{
                         cls     : ['local-desk-heading-copy'],
                         flex    : 1,
+                        layout  : {ntype: 'vbox'},
                         minWidth: 0,
-                        module  : Component,
-                        vdom    : {cn: [
-                            {cls: ['local-desk-title'],    tag: 'h1', text: 'Local-first order desk'},
-                            {cls: ['local-desk-subtitle'], tag: 'p',  text: 'Edit 50,000 local orders offline across shared windows, undo or redo, close every window, and cold-restart intact.'}
-                        ]}
+                        module  : Container,
+                        items   : [{
+                            cls   : ['local-desk-title'],
+                            module: Label,
+                            tag   : 'h1',
+                            text  : 'Local-first order desk'
+                        }, {
+                            bind: {
+                                text: data => `Edit ${integerFormatter.format(data.totalOrders || OrderData.DEFAULT_ORDER_COUNT)} local orders offline across shared windows, undo or redo, close every window, and cold-restart intact.`
+                            },
+                            cls      : ['local-desk-subtitle'],
+                            module   : Label,
+                            reference: 'subtitleLabel',
+                            tag      : 'p'
+                        }]
                     }, {
                         bind: {
                             cls : data => data.isBorrower
@@ -289,11 +300,11 @@ class DeskView extends Container {
                         items : [{
                             cls   : ['local-desk-metric-label'],
                             module: Label,
-                            text  : 'Time to usable (local hydrate)'
+                            text  : 'Time to usable (store load)'
                         }, {
                             bind: {
-                                text: data => data.hydrateDurationMs !== null
-                                    ? `${Number(data.hydrateDurationMs).toFixed(1)} ms · ${integerFormatter.format(data.totalOrders)} rows`
+                                text: data => data.timeToUsableMs !== null
+                                    ? `${Number(data.timeToUsableMs).toFixed(1)} ms · ${integerFormatter.format(data.totalOrders)} rows`
                                     : 'Loading…'
                             },
                             cls      : ['local-desk-metric-value'],
