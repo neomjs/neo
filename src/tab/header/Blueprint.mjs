@@ -6,6 +6,7 @@ import StringUtil from '../../util/String.mjs';
  */
 const HeaderBlueprint = {
     /**
+     * @summary Compares the header shorthand against the corresponding normalized configs.
      * @param {Neo.component.Base} button
      * @param {Object}             baseline A fresh baseline for the header
      * @returns {Object}
@@ -45,7 +46,7 @@ const HeaderBlueprint = {
      * @returns {Object}
      */
     root(button, root, childCount, rendered={}) {
-        let href      = !button._editRoute && button._route ? StringUtil.toRouteHref(button._route, button.windowId) : button._url,
+        let href      = !button.editRoute && button._route ? StringUtil.toRouteHref(button._route, button.windowId) : button._url,
             generated = {
                 'aria-controls'    : button._cardId,
                 'aria-current'     : button._ariaCurrent,

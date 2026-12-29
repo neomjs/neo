@@ -76,7 +76,7 @@ class EffectTabButton extends EffectButton {
         let me = this;
 
         return HeaderBlueprint.owns(me)
-            ? HeaderBlueprint.root(me, value, me.getVdomChildren().length, {type: me._url || !me._editRoute && me._route ? null : 'button'})
+            ? HeaderBlueprint.root(me, value, me.getVdomChildren().length, {type: me._url || !me.editRoute && me._route ? null : 'button'})
             : super.getAuthoredVdom(value)
     }
 

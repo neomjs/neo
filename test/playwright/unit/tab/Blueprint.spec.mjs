@@ -272,6 +272,35 @@ test.describe('Neo.tab.Container blueprints', () => {
         }
     });
 
+    test('a standard tab that edits the current route keeps its generated button markup implicit', () => {
+        const tabs = build({items: [{header: {editRoute: true, route: '/settings'}}]});
+
+        expect(tabs.getTabAtIndex(0).vdom.tag).toBe('button');
+        expect(tabs.toConfig().items[0].header).toEqual({editRoute: true, route: '/settings'})
+    });
+
+    test('an effect tab edits the current route by default without serializing generated button markup', () => {
+        const tabs = build({items: [{header: {module: EffectButton, route: '/settings'}}]});
+
+        expect(tabs.getTabAtIndex(0).vdom).toMatchObject({tag: 'button', type: 'button'});
+        expect(tabs.toConfig().items[0].header).toEqual({className: EffectButton.prototype.className, route: '/settings'})
+    });
+
+    test('both tab buttons round-trip non-editing routes as links without authored markup', () => {
+        for (const module of [HeaderButton, EffectButton]) {
+            const tabs = build({items: [{header: {module, editRoute: false, route: '/settings'}}]}),
+                  root = tabs.getTabAtIndex(0).vdom,
+                  data = tabs.toConfig(),
+                  copy = build(JSON.parse(JSON.stringify(data)));
+
+            expect(root.tag).toBe('a');
+            expect(root.href).toContain('/settings');
+            expect(data.items[0].header.vdom).toBeUndefined();
+            expect(copy.getTabAtIndex(0).vdom).toMatchObject({tag: 'a', href: root.href});
+            expect(copy.toConfig()).toEqual(data)
+        }
+    });
+
     test('authored root attributes survive rebuilding a tab with a standard button', () => {
         const tabs   = build({items: [{header: {text: 'Docs', vdom: {tabIndex: 0}}}]}),
               button = tabs.getTabAtIndex(0);
