@@ -46,6 +46,41 @@ sequenceDiagram
 
 To enable streaming, give your Store a `pipeline`: a `Neo.data.connection.Stream` pointed at a `.jsonl` resource, and a `Neo.data.parser.Stream` that turns its bytes into chunks of records.
 
+### Reading a POST stream
+
+Use `read()` directly when an endpoint streams its response to a POST. The request body can be a plain object or array,
+which is sent as JSON, or a native fetch body such as a string or FormData. An explicit content type is preserved.
+
+```javascript
+import StreamConnection from '../../../src/data/connection/Stream.mjs';
+
+const connection = Neo.create(StreamConnection, {url: '/api/stream'}),
+      controller = new AbortController(),
+      {stream, aborted} = await connection.read({
+          method: 'POST',
+          body  : {prompt: 'Hello'},
+          signal: controller.signal
+      });
+
+if (!aborted) {
+    const reader = stream.getReader();
+    try {
+        for (;;) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            // Consume the bytes in value.
+        }
+    } finally {
+        reader.releaseLock()
+    }
+}
+```
+
+The default method is GET. A read can override the connection URL and method. A signal cancels only its own read,
+while `connection.abort()` cancels all open reads on that connection, including streams still being consumed.
+A read aborted before its response resolves returns `{aborted: true}`; an already returned stream signals an
+`AbortError` while being read.
+
 ### 1. The Store Configuration
 
 ```javascript

@@ -258,19 +258,9 @@ class Fetch extends Base {
      * @protected
      */
     async write(method, {body, data=body, headers, url, [pipelineParams]: marker, ...query}={}) {
-        let me    = this,
-            proto = data && typeof data === 'object' ? Object.getPrototypeOf(data) : undefined;
+        let me = this;
 
-        // The Object.prototype of any realm is a root which owns isPrototypeOf. Neo.isObject() misses a field named constructor.
-        if (Array.isArray(data) || proto === null ||
-            (proto && Object.getPrototypeOf(proto) === null && Object.hasOwn(proto, 'isPrototypeOf'))) {
-            data    = JSON.stringify(data);
-            // A record, since the response hands the headers back and a Headers instance cannot cross workers
-            headers = {
-                ...(!new Headers(me.defaultHeaders ?? undefined).has('Content-Type') && {'content-type': 'application/json'}),
-                ...Object.fromEntries(new Headers(headers ?? undefined))
-            }
-        }
+        ({body: data, headers} = me.prepareBody({body: data, headers, defaultHeaders: me.defaultHeaders}));
 
         return me.request(me.appendParams(url || me.url, query), {headers}, method, data)
     }
