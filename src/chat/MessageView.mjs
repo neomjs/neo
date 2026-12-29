@@ -5,6 +5,7 @@ import Container                 from '../container/Base.mjs';
 import FilePart                  from './part/File.mjs';
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
 import TextPart                  from './part/Text.mjs';
+import ToolCallPart              from './part/ToolCall.mjs';
 import UnknownPart               from './part/Unknown.mjs';
 
 /**
@@ -20,6 +21,15 @@ import UnknownPart               from './part/Unknown.mjs';
  * @extends Neo.container.Base
  */
 class MessageView extends Container {
+    /**
+     * Associates each shared {@link #expandedParts} Set with a companion Set of `(recordId, partId)`
+     * keys that have already auto-opened on failure so collapsed failed tool calls stay collapsed across
+     * pooled row swaps and surplus child recreation without leaking memory.
+     * @member {WeakMap<Set<String>, Set<String>>} autoOpenedByExpandedParts
+     * @protected
+     * @static
+     */
+    static autoOpenedByExpandedParts = new WeakMap()
     /**
      * @member {Object} i18n English defaults and translator context for chat message chrome and actions.
      */
@@ -193,17 +203,18 @@ class MessageView extends Container {
         layout: 'base',
         /**
          * Maps message part `type` strings to part component configs (`{module, ...}`). Deep-merged so
-         * apps can register custom part types alongside the built-in `file` and `text` renderers;
+         * apps can register custom part types alongside the built-in `file`, `text`, and `toolCall` renderers;
          * unregistered types fall back to {@link Neo.chat.part.Unknown}.
-         * @member {Object} partModules_={[isDescriptor]: true, merge: 'deep', value: {file: {module: FilePart}, text: {module: TextPart}}}
+         * @member {Object} partModules_={[isDescriptor]: true, merge: 'deep', value: {file: {module: FilePart}, text: {module: TextPart}, toolCall: {module: ToolCallPart}}}
          * @reactive
          */
         partModules_: {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : {
-                file: {module: FilePart},
-                text: {module: TextPart}
+                file    : {module: FilePart},
+                text    : {module: TextPart},
+                toolCall: {module: ToolCallPart}
             }
         },
         /**
@@ -401,6 +412,29 @@ class MessageView extends Container {
      */
     getAuthoredItems() {
         return undefined
+    }
+
+    /**
+     * @summary Returns the shared auto-opened-on-failure Set associated with {@link #expandedParts}.
+     * @returns {Set<String>|null}
+     * @protected
+     */
+    getAutoOpenedParts() {
+        let {expandedParts} = this;
+
+        if (!expandedParts) {
+            return null
+        }
+
+        let map  = MessageView.autoOpenedByExpandedParts,
+            seen = map.get(expandedParts);
+
+        if (!seen) {
+            seen = new Set();
+            map.set(expandedParts, seen)
+        }
+
+        return seen
     }
 
     /**
@@ -617,15 +651,16 @@ class MessageView extends Container {
             return
         }
 
-        let slot    = me.#slotState.get(data.component),
-            partKey = slot?.partKey ?? me.getPartKey({
+        let slot     = me.#slotState.get(data.component),
+            expanded = data.expanded ?? data.value,
+            partKey  = slot?.partKey ?? me.getPartKey({
                 index : me.getPartsContainer()?.indexOf(data.component) ?? 0,
                 part  : data.part,
                 record: data.record ?? me.record
             });
 
         if (partKey) {
-            if (data.expanded) {
+            if (expanded) {
                 me.expandedParts.add(partKey)
             } else {
                 me.expandedParts.delete(partKey)
@@ -666,10 +701,11 @@ class MessageView extends Container {
             {record}          = me,
             nextParts         = Array.isArray(record?.parts) ? record.parts : [],
             nextLen           = nextParts.length,
+            autoOpenedParts   = me.getAutoOpenedParts(),
             explicitInstances = new Set(),
             kept              = new Set(),
             structureDirty    = false,
-            canReuse, child, config, configChanged, hasExpanded, i, insertConfig,
+            canReuse, child, config, configChanged, hasAutoOpened, hasExpanded, i, insertConfig,
             isExpanded, nextConfig, part, partKey, patch, prevEntry, recordSwitched,
             targetClass, targetClassName, tracksDisclosure;
 
@@ -691,6 +727,7 @@ class MessageView extends Container {
             targetClass      = config.module?.isClass ? config.module : (targetClassName ? Neo.ns(targetClassName) : null);
             child            = partsContainer.items[i];
             partKey          = me.getPartKey({index: i, part, record});
+            hasAutoOpened    = Boolean(autoOpenedParts && targetClass?.config && 'autoOpenedParts' in targetClass.config);
             hasExpanded      = me.hasExpandedConfig(targetClass);
             tracksDisclosure = Boolean(hasExpanded && partKey && me.expandedParts);
             isExpanded       = tracksDisclosure && me.expandedParts.has(partKey);
@@ -708,10 +745,16 @@ class MessageView extends Container {
                 recordSwitched = prevEntry?.record !== record
                     && (prevEntry?.record?.id ?? prevEntry?.record) !== (record?.id ?? record);
 
+                me.#slotState.set(child, {config, index: i, part, partKey, record});
+
                 if (configChanged) {
                     nextConfig        = Neo.clone(config, true, true);
                     nextConfig.part   = part;
                     nextConfig.record = record;
+
+                    if (hasAutoOpened && nextConfig.autoOpenedParts === undefined) {
+                        nextConfig.autoOpenedParts = autoOpenedParts
+                    }
 
                     if (tracksDisclosure) {
                         nextConfig.expanded = isExpanded
@@ -729,8 +772,26 @@ class MessageView extends Container {
                         me.#syncingExpanded = false
                     }
 
+                    if (tracksDisclosure && child.expanded !== isExpanded) {
+                        if (child.expanded) {
+                            me.expandedParts.add(partKey)
+                        } else {
+                            me.expandedParts.delete(partKey)
+                        }
+                    }
+
                     structureDirty = true
                 } else {
+                    if (tracksDisclosure && child.expanded !== isExpanded) {
+                        me.#syncingExpanded = true;
+
+                        try {
+                            child.expanded = isExpanded
+                        } finally {
+                            me.#syncingExpanded = false
+                        }
+                    }
+
                     patch = {};
 
                     if (prevEntry.record !== record) {
@@ -741,22 +802,10 @@ class MessageView extends Container {
                         patch.part = part
                     }
 
-                    if (tracksDisclosure && child.expanded !== isExpanded) {
-                        patch.expanded = isExpanded
-                    }
-
                     if (Object.keys(patch).length > 0) {
-                        me.#syncingExpanded = true;
-
-                        try {
-                            child.set(patch)
-                        } finally {
-                            me.#syncingExpanded = false
-                        }
+                        child.set(patch)
                     }
                 }
-
-                me.#slotState.set(child, {config, index: i, part, partKey, record})
             } else {
                 if (child) {
                     me.unbindPartChild(child);
@@ -767,6 +816,10 @@ class MessageView extends Container {
                 insertConfig.part   = part;
                 insertConfig.record = record;
 
+                if (hasAutoOpened && insertConfig.autoOpenedParts === undefined) {
+                    insertConfig.autoOpenedParts = autoOpenedParts
+                }
+
                 if (tracksDisclosure) {
                     insertConfig.expanded = isExpanded
                 }
@@ -775,6 +828,11 @@ class MessageView extends Container {
                 kept.add(child);
                 me.bindPartChild(child);
                 me.#slotState.set(child, {config, index: i, part, partKey, record});
+
+                if (tracksDisclosure && child.expanded && !isExpanded) {
+                    me.expandedParts.add(partKey)
+                }
+
                 structureDirty = true
             }
         }

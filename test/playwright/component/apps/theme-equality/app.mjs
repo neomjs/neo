@@ -200,7 +200,18 @@ export const onStart = () => {
                         id       : 'eq-chat-msg-1',
                         parts    : [
                             {text: 'Theme equality preview with **Markdown**.', type: 'text'},
-                            {id: 'eq-tc-1', name: 'inspect_theme', status: 'done', type: 'toolCall'}
+                            {
+                                args      : '{"theme":"neo"}',
+                                endedAt   : '2024-07-21T12:00:01.200Z',
+                                id        : 'eq-tc-1',
+                                name      : 'inspect_theme',
+                                parsedArgs: {theme: 'neo'},
+                                result    : '{"ok":true}',
+                                startedAt : '2024-07-21T12:00:00.000Z',
+                                status    : 'done',
+                                type      : 'toolCall'
+                            },
+                            {id: 'eq-unk-1', name: 'custom_widget', type: 'customWidget'}
                         ],
                         role  : 'assistant',
                         status: 'streaming'
