@@ -293,6 +293,7 @@
  "Neo.data.History": "Neo.core.Base",
  "Neo.data.Model": "Neo.core.Base",
  "Neo.data.OfflineJournal": "Neo.core.Base",
+ "Neo.data.Outbox": "Neo.core.Base",
  "Neo.data.Pipeline": "Neo.core.Base",
  "Neo.data.RecordFactory": "Neo.core.Base",
  "Neo.data.Store": "Neo.collection.Base",
