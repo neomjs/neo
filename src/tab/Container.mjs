@@ -1,5 +1,6 @@
 import BaseContainer  from '../container/Base.mjs';
 import BodyContainer  from './BodyContainer.mjs';
+import EffectManager  from '../core/EffectManager.mjs';
 import HeaderButton   from './header/Button.mjs';
 import HeaderToolbar  from './header/Toolbar.mjs';
 import NeoArray       from '../util/Array.mjs';
@@ -97,7 +98,7 @@ class Container extends BaseContainer {
          * @member {Object|null} layout=null
          * @reactive
          */
-        layout: null,
+        layout: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * True to not apply a background effect to the tab header container
          * @member {Boolean} plain_=true
@@ -152,6 +153,13 @@ class Container extends BaseContainer {
         useActiveTabIndicator_: true
     }
 
+    /**
+     * @summary The three ids before {@link #createItems} generates any of them. These non-reactive fields
+     * have already been assigned and removed from `originalConfig` by `core.Base#setFields`.
+     * @member {Object|null} authoredPartIds=null
+     * @protected
+     */
+    authoredPartIds = null
     /**
      * The button of the tab inserted last, which becomes active once it has mounted.
      * @member {String|null} insertedTabId=null
@@ -371,6 +379,12 @@ class Container extends BaseContainer {
             tabButtons                                                = [],
             tabComponents                                             = [];
 
+        me.authoredPartIds ??= {
+            bodyContainerId: me.bodyContainerId,
+            tabBarId       : me.tabBarId,
+            tabStripId     : me.tabStripId
+        };
+
         Object.assign(me, {
             bodyContainerId: me.bodyContainerId || Neo.getId('container'),
             tabBarId       : me.tabBarId        || Neo.getId('tab-header-toolbar'),
@@ -445,6 +459,79 @@ class Container extends BaseContainer {
      */
     getActiveCard() {
         return this.getCardContainer()?.items[this.activeIndex] || null
+    }
+
+    /**
+     * @summary Keeps a body id somebody chose, rather than the id generated for the live body.
+     * @returns {String|null|undefined}
+     * @protected
+     */
+    getAuthoredBodyContainerId() {
+        return this.authoredPartIds?.bodyContainerId
+    }
+
+    /**
+     * @summary The defaults were moved to the body when the container built its inner parts.
+     * @returns {Object|null|undefined}
+     * @protected
+     */
+    getAuthoredItemDefaults() {
+        return this.getCardContainer()?.itemDefaults
+    }
+
+    /**
+     * @summary The authored children are the body's cards, not the header bar, strip and body.
+     * @returns {Array|null|undefined}
+     * @protected
+     */
+    getAuthoredItems() {
+        let body = this.getCardContainer();
+
+        return body?.getAuthoredItems(body.items)
+    }
+
+    /**
+     * @summary Keeps only the header bar id somebody chose.
+     * @returns {String|null|undefined}
+     * @protected
+     */
+    getAuthoredTabBarId() {
+        return this.authoredPartIds?.tabBarId
+    }
+
+    /**
+     * @summary Keeps only the tab strip id somebody chose.
+     * @returns {String|null|undefined}
+     * @protected
+     */
+    getAuthoredTabStripId() {
+        return this.authoredPartIds?.tabStripId
+    }
+
+    /**
+     * @summary A default card matches only when its live tab header matches too. The card still holds its
+     * initial header config, so comparing the cards alone can elide the whole items array after a header changes.
+     * @param {Object} [config]
+     * @returns {Object}
+     * @protected
+     */
+    getBlueprintBaseline(config) {
+        let me       = this,
+            baseline = super.getBlueprintBaseline(config),
+            tabs     = me.getTabButtons();
+
+        if (tabs.length && tabs.length === baseline.items?.length) {
+            if (tabs.some((tab, index) => !tab.matchesConfig(baseline.items[index]?.header || {}))) {
+                baseline.items = null
+            } else {
+                // Header identity was checked on the button. The card still holds the config it was created from.
+                baseline.items.forEach((card, index) => {
+                    if (Neo.isObject(card)) card.header = me.getCard(index)?.header
+                })
+            }
+        }
+
+        return baseline
     }
 
     /**
@@ -533,9 +620,10 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Creates the configuration object for a single tab button. It merges a default configuration
+     * @summary Creates the configuration object for a single tab button. It merges a default configuration
      * (including the module, index, and tab activation/close listeners) with the
-     * user-provided configuration from the item's `header` property.
+     * user-provided configuration from the item's `header` property. A header naming its class by
+     * `className` or `ntype` does not take the default module.
      * @param {Object} config The user-provided configuration from `item.header`.
      * @param {Number} index The index of this tab button.
      * @returns {Object} The merged configuration object for the tab button.
@@ -557,6 +645,10 @@ class Container extends BaseContainer {
                 scope  : me
             }]
         };
+
+        if (config?.className || config?.ntype) {
+            delete defaultConfig.module
+        }
 
         return {...defaultConfig, ...config}
     }
@@ -886,6 +978,45 @@ class Container extends BaseContainer {
         }
 
         return card
+    }
+
+    /**
+     * @summary Reads the live header of each card instead of the header config that created it.
+     * @param {Object} [options] See {@link Neo.core.Base#toConfig}
+     * @returns {Object}
+     */
+    toConfig({missing=[], owners=[], path=''}={}) {
+        let me          = this,
+            cardMissing = [],
+            itemPath    = path ? `${path}.items` : 'items';
+
+        EffectManager.pauseTracking();
+
+        try {
+            let data = super.toConfig({missing: cardMissing, owners, path});
+
+            data.items?.forEach((card, index) => {
+                let tab        = me.getTabAtIndex(index),
+                    headerPath = `${itemPath}[${index}].header`;
+
+                if (tab) {
+                    // The initial header has been superseded; any missing values must describe the live one instead.
+                    cardMissing = cardMissing.filter(key => key !== headerPath && !key.startsWith(`${headerPath}.`) && !key.startsWith(`${headerPath}[`));
+                    let header = tab.toConfig({missing: cardMissing, owners: [...owners, me], path: headerPath});
+
+                    if (Object.keys(header).length) {
+                        card.header = header
+                    } else {
+                        delete card.header
+                    }
+                }
+            });
+
+            missing.push(...cardMissing);
+            return data
+        } finally {
+            EffectManager.resumeTracking()
+        }
     }
 
     /**

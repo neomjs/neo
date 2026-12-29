@@ -1,4 +1,6 @@
-import EffectButton from '../../button/Effect.mjs';
+import EffectButton    from '../../button/Effect.mjs';
+import HeaderBlueprint from './Blueprint.mjs';
+import {isDescriptor}  from '../../core/ConfigSymbols.mjs';
 
 /**
  * @summary Effect-button variant of the semantic tab header button (`role="tab"`).
@@ -28,7 +30,7 @@ class EffectTabButton extends EffectButton {
          * @member {String|null} cardId_=null
          * @reactive
          */
-        cardId_: null,
+        cardId_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Opts this tab into pointer and Delete-key closing through its TabContainer.
          * @member {Boolean} closable_=false
@@ -62,6 +64,30 @@ class EffectTabButton extends EffectButton {
      */
     afterSetUseActiveTabIndicator(value, oldValue) {
         this.updateUseActiveTabIndicator()
+    }
+
+    /**
+     * @summary The root markup without the selection, close control and other structure this button renders.
+     * @param {Object} value
+     * @returns {Object|undefined}
+     * @protected
+     */
+    getAuthoredVdom(value) {
+        let me = this;
+
+        return HeaderBlueprint.owns(me)
+            ? HeaderBlueprint.root(me, value, me.getVdomChildren().length, {type: me._url || !me.editRoute && me._route ? null : 'button'})
+            : super.getAuthoredVdom(value)
+    }
+
+    /**
+     * @summary Compares a header's shorthand with the form its configs actually store.
+     * @param {Object} [config]
+     * @returns {Object}
+     * @protected
+     */
+    getBlueprintBaseline(config) {
+        return HeaderBlueprint.baseline(this, super.getBlueprintBaseline(config))
     }
 
     /**

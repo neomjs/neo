@@ -31,6 +31,22 @@ class Blueprint extends Base {
     }
 
     /**
+     * @summary Cleans a component's own markup, or the root attributes left after a subclass removes its chrome.
+     * @param {Object} value
+     * @returns {Object}
+     * @protected
+     */
+    cleanBlueprintVdom(value) {
+        let me    = this,
+            data  = me.removeGeneratedIds(Neo.clone(value, true, true)),
+            style = Object.entries(data.style || {}).filter(([name, item]) =>
+                [me._style, me._wrapperStyle, me.getEngineStyles()].every(styles => styles?.[name] !== item));
+
+        return Object.fromEntries(Object.entries({...data, style: Object.fromEntries(style)}).filter(([key, item]) =>
+            !['cls', 'id', 'removeDom'].includes(key) && !CoreBlueprint.isBlank(item) && !(me.isConfig(key) && me[`_${key}`] === item)))
+    }
+
+    /**
      * @param {String[]|null} value
      * @returns {String[]|null}
      * @protected
@@ -89,20 +105,12 @@ class Blueprint extends Base {
      * @protected
      */
     getAuthoredVdom(value) {
-        let me = this,
-            data, style;
-
         // A plain component has no structure, so whatever stands in its vdom was put there. Other classes draw their own.
-        if (me.className !== 'Neo.component.Base' && !me.originalConfig?.vdom) {
-            return
+        let me = this;
+
+        if (me.className === 'Neo.component.Base' || me.originalConfig?.vdom) {
+            return me.cleanBlueprintVdom(value)
         }
-
-        data  = me.removeGeneratedIds(Neo.clone(value, true, true));
-        style = Object.entries(data.style || {}).filter(([name, item]) =>
-            [me._style, me._wrapperStyle, me.getEngineStyles()].every(styles => styles?.[name] !== item));
-
-        return Object.fromEntries(Object.entries({...data, style: Object.fromEntries(style)}).filter(([key, item]) =>
-            !['cls', 'id', 'removeDom'].includes(key) && !CoreBlueprint.isBlank(item) && !(me.isConfig(key) && me[`_${key}`] === item)))
     }
 
     /**
@@ -142,14 +150,18 @@ class Blueprint extends Base {
      * @protected
      */
     getBlueprintBaseline(config) {
-        let slot = this.parent?.getSlotDefaults?.(this);
+        let slot     = this.parent?.getSlotDefaults?.(this),
+            baseline = super.getBlueprintBaseline({
+                style       : null,
+                wrapperStyle: null,
+                ...slot && {...slot, className: CoreBlueprint.resolveClass(slot)?.prototype.className},
+                ...config
+            });
 
-        return super.getBlueprintBaseline({
-            style       : null,
-            wrapperStyle: null,
-            ...slot && {...slot, className: CoreBlueprint.resolveClass(slot)?.prototype.className},
-            ...config
-        })
+        if (Neo.isString(baseline.cls))        baseline.cls        = [baseline.cls];
+        if (Neo.isString(baseline.wrapperCls)) baseline.wrapperCls = [baseline.wrapperCls];
+
+        return baseline
     }
 
     /**
@@ -233,7 +245,7 @@ class Blueprint extends Base {
             own     = [...me.baseCls || [], ...me.getStateCls()],
             written = [me.originalConfig?.[key], me.constructor.config[key]].flat();
 
-        return value?.filter(name => written.includes(name) || !name.startsWith('neo-') && !own.includes(name)) ?? null
+        return (Neo.isString(value) ? [value] : value)?.filter(name => written.includes(name) || !name.startsWith('neo-') && !own.includes(name)) ?? null
     }
 
     /**

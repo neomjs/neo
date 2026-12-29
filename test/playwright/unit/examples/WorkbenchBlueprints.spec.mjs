@@ -39,6 +39,8 @@ const
 
         'layout/cube',
 
+        'tab/container',
+
         'treeAccordion'
     ],
     open      = {
@@ -70,9 +72,7 @@ const
 
         'nothing, but they need their workbench to exist': ['grid/cellEditing', 'table/cellEditing'],
 
-        'panels and accordions': ['container/accordion'],
-
-        'tabs': ['tab/container']
+        'panels and accordions': ['container/accordion']
     },
     // The main thread addons a viewport calls, installed per test: another spec file of the worker may delete them
     stubs = {
@@ -217,6 +217,32 @@ test('the process example keeps its listeners and its button handler as names', 
         expect(missing.filter(path => /(^|\.)listeners(\.|$)|(^|\.)handler$/.test(path))).toEqual([]);
         expect(json.match(/"up\.onRangeChange"/g)).toHaveLength(6);
         expect(json).toContain('"handler":"up.onSaveClick"')
+    } finally {
+        original.destroy()
+    }
+});
+
+test('the tab example saves its cards, not the toolbar, strip or body', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'tab/container/MainContainer.mjs')).href),
+        authored                     = view.createExampleComponent(),
+        original                     = mount(view.createExampleComponent()),
+        missing                      = [];
+
+    try {
+        const data = original.items[0].toConfig({missing});
+
+        expect(data.items).toEqual(authored.items.map(item => ({
+            ...item,
+            header: {...item.header, iconCls: item.header.iconCls.split(' ')}
+        })));
+        expect(data.itemDefaults).toEqual(authored.itemDefaults);
+        expect(data.headerActions).toEqual(authored.headerActions);
+        expect(data.headerToolbar).toEqual({plugins: [{className: 'Neo.tab.plugin.Overflow'}]});
+        for (const key of ['layout', 'bodyContainerId', 'tabBarId', 'tabStripId']) {
+            expect(data).not.toHaveProperty(key)
+        }
+        expect(missing).toEqual(['listeners.headerAction'])
     } finally {
         original.destroy()
     }
