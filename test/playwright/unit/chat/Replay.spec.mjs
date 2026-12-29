@@ -23,7 +23,140 @@ const __filename     = fileURLToPath(import.meta.url),
       repoRoot       = path.resolve(__dirname, '../../../..'),
       fixturePath    = path.join(__dirname, 'fixtures/recorded-run.jsonl'),
       recordingsDir  = path.join(repoRoot, 'resources/examples/chat'),
-      recordingFiles = ['long-answer.jsonl', 'tool-calls.jsonl', 'approval-flow.jsonl'];
+      recordingFiles = [
+          'long-answer.jsonl',
+          'tool-calls.jsonl',
+          'approval-flow-request.jsonl',
+          'approval-flow-resume.jsonl'
+      ],
+      isNonEmptyStr  = value => typeof value === 'string' && value.length > 0,
+      isPlainObject  = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value),
+      isJsonPointer  = value => typeof value === 'string' && /^(\/([^/~]|~[01])*)*$/.test(value),
+      textRoles      = new Set(['developer', 'system', 'assistant', 'user']),
+      patchOps       = new Set(['add', 'remove', 'replace', 'move', 'copy', 'test']);
+
+/**
+ * Required fields and structural checks per AG-UI 1.0 event type (from @ag-ui/core generated schemas).
+ */
+const agUiEventSchemas = {
+    ACTIVITY_DELTA           : {required: {activityType: isNonEmptyStr, messageId: isNonEmptyStr, patch: Array.isArray}},
+    ACTIVITY_SNAPSHOT        : {required: {activityType: isNonEmptyStr, content: isPlainObject, messageId: isNonEmptyStr}},
+    CUSTOM                   : {required: {name: isNonEmptyStr, value: value => value !== undefined}},
+    MESSAGES_SNAPSHOT        : {required: {messages: Array.isArray}},
+    RAW                      : {required: {event: value => value !== undefined}},
+    REASONING_ENCRYPTED_VALUE: {required: {encryptedValue: isNonEmptyStr, entityId: isNonEmptyStr, subtype: value => value === 'tool-call' || value === 'message'}},
+    REASONING_END            : {required: {messageId: isNonEmptyStr}},
+    REASONING_MESSAGE_CHUNK  : {required: {}},
+    REASONING_MESSAGE_CONTENT: {required: {delta: value => typeof value === 'string', messageId: isNonEmptyStr}},
+    REASONING_MESSAGE_END    : {required: {messageId: isNonEmptyStr}},
+    REASONING_MESSAGE_START  : {required: {messageId: isNonEmptyStr, role: value => value === 'reasoning'}},
+    REASONING_START          : {required: {messageId: isNonEmptyStr}},
+    RUN_ERROR                : {required: {message: isNonEmptyStr}},
+    RUN_FINISHED             : {
+        required: {runId: isNonEmptyStr, threadId: isNonEmptyStr},
+        validate(event) {
+            if (event.outcome === undefined) return [];
+            const errors = [];
+
+            if (!isPlainObject(event.outcome)) {
+                return ['RUN_FINISHED.outcome must be an object']
+            }
+
+            if (event.outcome.type === 'interrupt') {
+                if (!Array.isArray(event.outcome.interrupts) || event.outcome.interrupts.length === 0) {
+                    errors.push('RUN_FINISHED interrupt outcome requires a non-empty interrupts array')
+                } else {
+                    for (const [idx, item] of event.outcome.interrupts.entries()) {
+                        if (!isPlainObject(item) || !isNonEmptyStr(item.id) || !isNonEmptyStr(item.reason)) {
+                            errors.push(`RUN_FINISHED.outcome.interrupts[${idx}] requires string id and reason`)
+                        }
+                    }
+                }
+            } else if (event.outcome.type !== 'success' && event.outcome.type !== 'cancelled') {
+                errors.push(`RUN_FINISHED.outcome.type "${event.outcome.type}" is not valid AG-UI`)
+            }
+
+            return errors
+        }
+    },
+    RUN_STARTED: {required: {runId: isNonEmptyStr, threadId: isNonEmptyStr}},
+    STATE_DELTA: {
+        required: {delta: Array.isArray},
+        validate(event) {
+            const errors = [];
+
+            for (const [idx, op] of event.delta.entries()) {
+                if (!isPlainObject(op) || !patchOps.has(op.op) || !isJsonPointer(op.path)) {
+                    errors.push(`STATE_DELTA.delta[${idx}] must be a valid RFC 6902 operation`);
+                    continue
+                }
+                if ((op.op === 'add' || op.op === 'replace' || op.op === 'test') && op.value === undefined) {
+                    errors.push(`STATE_DELTA.delta[${idx}] (${op.op}) requires value`)
+                }
+                if ((op.op === 'move' || op.op === 'copy') && !isJsonPointer(op.from)) {
+                    errors.push(`STATE_DELTA.delta[${idx}] (${op.op}) requires JSON Pointer from`)
+                }
+            }
+
+            return errors
+        }
+    },
+    STATE_SNAPSHOT      : {required: {snapshot: value => value !== undefined}},
+    STEP_FINISHED       : {required: {stepName: isNonEmptyStr}},
+    STEP_STARTED        : {required: {stepName: isNonEmptyStr}},
+    TEXT_MESSAGE_CHUNK  : {required: {}},
+    TEXT_MESSAGE_CONTENT: {required: {delta: value => typeof value === 'string', messageId: isNonEmptyStr}},
+    TEXT_MESSAGE_END    : {required: {messageId: isNonEmptyStr}},
+    TEXT_MESSAGE_START  : {
+        required: {messageId: isNonEmptyStr},
+        validate(event) {
+            return event.role !== undefined && !textRoles.has(event.role)
+                ? [`TEXT_MESSAGE_START.role "${event.role}" is not a valid AG-UI text role`]
+                : []
+        }
+    },
+    TOOL_CALL_ARGS  : {required: {delta: value => typeof value === 'string', toolCallId: isNonEmptyStr}},
+    TOOL_CALL_CHUNK : {required: {}},
+    TOOL_CALL_END   : {required: {toolCallId: isNonEmptyStr}},
+    TOOL_CALL_RESULT: {
+        required: {
+            content   : value => typeof value === 'string' || Array.isArray(value),
+            messageId : isNonEmptyStr,
+            toolCallId: isNonEmptyStr
+        }
+    },
+    TOOL_CALL_START     : {required: {toolCallId: isNonEmptyStr, toolCallName: isNonEmptyStr}}
+};
+
+function validateAgUiEvent(event) {
+    const errors = [];
+
+    if (!isPlainObject(event) || !isNonEmptyStr(event.type)) {
+        return ['Event must be an object with a non-empty string type']
+    }
+
+    const schema = agUiEventSchemas[event.type];
+
+    if (!schema) {
+        return [`Unknown AG-UI event type "${event.type}"`]
+    }
+
+    for (const [field, check] of Object.entries(schema.required)) {
+        if (!Object.hasOwn(event, field) || !check(event[field])) {
+            errors.push(`${event.type} missing or invalid required field "${field}"`)
+        }
+    }
+
+    if (event.metadata !== undefined && !isPlainObject(event.metadata)) {
+        errors.push(`${event.type}.metadata must be a plain object`)
+    }
+
+    if (schema.validate) {
+        errors.push(...schema.validate(event))
+    }
+
+    return errors
+}
 
 function readJsonl(filePath) {
     return fs.readFileSync(filePath, 'utf8')
@@ -410,28 +543,65 @@ test.describe('Neo.chat.agent.Replay', () => {
             }
         }
 
-        // 3. Abort while loadEvents(url) is in flight
+        // 3. Abort while loadEvents(url) is in flight resolves immediately without waiting for load to finish
         {
-            let resolveLoad;
-
             const controller = new AbortController(),
                   deliveries = [],
+                  slowLoadMs = 1500,
+                  abortAtMs  = 50,
                   agent      = Neo.create(ReplayAgent, {speed: 0, url: '/mock/run.jsonl'});
 
+            let loadTimer, abortTimer;
+
             agent.loadEvents = () => new Promise(resolve => {
-                resolveLoad = resolve
+                loadTimer = setTimeout(() => resolve(sampleEvents), slowLoadMs)
             });
 
             try {
-                const runPromise = agent.run({runId: 'r-load', threadId: 't-1'}, {
+                const startedAt  = Date.now(),
+                      runPromise = agent.run({runId: 'r-load', threadId: 't-1'}, {
+                          onEvents: batch => deliveries.push(batch),
+                          signal  : controller.signal
+                      });
+
+                abortTimer = setTimeout(() => controller.abort('cancelled-while-loading'), abortAtMs);
+                await runPromise;
+
+                const elapsedMs = Date.now() - startedAt;
+
+                expect(deliveries).toEqual([]);
+                expect(elapsedMs).toBeLessThan(400)
+            } finally {
+                clearTimeout(abortTimer);
+                clearTimeout(loadTimer);
+                agent.destroy()
+            }
+        }
+
+        // 4. Late rejection from loadEvents(url) after signal abort does not throw or leak unhandled rejections
+        {
+            let rejectLoad;
+
+            const controller = new AbortController(),
+                  deliveries = [],
+                  agent      = Neo.create(ReplayAgent, {speed: 0, url: '/mock/failing-run.jsonl'});
+
+            agent.loadEvents = () => new Promise((_, reject) => {
+                rejectLoad = reject
+            });
+
+            try {
+                const runPromise = agent.run({runId: 'r-load-reject', threadId: 't-1'}, {
                     onEvents: batch => deliveries.push(batch),
                     signal  : controller.signal
                 });
 
                 await flushMicrotasks();
-                controller.abort('cancelled-while-loading');
-                resolveLoad(sampleEvents);
+                controller.abort('cancelled-before-failure');
                 await runPromise;
+
+                rejectLoad(new Error('late network error'));
+                await flushMicrotasks();
 
                 expect(deliveries).toEqual([])
             } finally {
@@ -664,6 +834,13 @@ test.describe('Neo.chat.agent.Replay', () => {
     test('bundled resources/examples/chat/*.jsonl recordings are valid, clean AG-UI and reduce cleanly through EventReducer', async () => {
         const forbiddenPathRegex = /(\/Users\/|\/home\/|\b[A-Za-z]:\\\\)/;
 
+        // Sanity-check the AG-UI schema validator itself against missing required fields
+        expect(validateAgUiEvent({
+            type      : 'TOOL_CALL_RESULT',
+            toolCallId: 'tc-1',
+            content   : '{}'
+        })).toEqual(['TOOL_CALL_RESULT missing or invalid required field "messageId"']);
+
         for (const filename of recordingFiles) {
             const fullPath = path.join(recordingsDir, filename),
                   rawText  = fs.readFileSync(fullPath, 'utf8'),
@@ -672,15 +849,24 @@ test.describe('Neo.chat.agent.Replay', () => {
 
             expect(rawText).not.toMatch(forbiddenPathRegex);
             expect(events.length).toBeGreaterThan(5);
+            expect(events[0].type).toBe('RUN_STARTED');
+            expect(events.at(-1).type).toBe('RUN_FINISHED');
+            expect(events.filter(e => e.type === 'RUN_STARTED')).toHaveLength(1);
+            expect(events.filter(e => e.type === 'RUN_FINISHED')).toHaveLength(1);
 
             let prevTs = -Infinity;
 
-            for (const event of events) {
-                expect(typeof event.type).toBe('string');
-                expect(typeof event.timestamp).toBe('number');
-                expect(Number.isFinite(event.timestamp)).toBe(true);
+            for (const [idx, event] of events.entries()) {
+                expect(validateAgUiEvent(event), `${filename}:${idx + 1}`).toEqual([]);
+                expect(Number.isInteger(event.timestamp), `${filename}:${idx + 1} integer timestamp`).toBe(true);
                 expect(event.timestamp).toBeGreaterThanOrEqual(prevTs);
-                prevTs = event.timestamp
+                prevTs = event.timestamp;
+
+                if (event.outcome?.type === 'interrupt') {
+                    for (const item of event.outcome.interrupts) {
+                        expect(item.expiresAt, `${filename}:${idx + 1} should not carry a fixed expiresAt`).toBeUndefined()
+                    }
+                }
             }
         }
 
@@ -751,67 +937,145 @@ test.describe('Neo.chat.agent.Replay', () => {
                 }
             }
 
-            // 3. approval-flow.jsonl: asks for an approval interrupt, then continues after approval
+            // 3. approval-flow-request.jsonl + approval-flow-resume.jsonl: asks, waits, then resumes on input.resume
             {
-                const events  = readJsonl(path.join(recordingsDir, 'approval-flow.jsonl')),
-                      clock   = createFakeClock({autoAdvance: true}),
-                      store   = Neo.create(MessagesStore),
-                      reducer = Neo.create(EventReducer, {store}),
-                      agent   = Neo.create(ReplayAgent, {events, speed: 1});
-
-                let sawWaitingInterrupt = false;
+                const requestEvents = readJsonl(path.join(recordingsDir, 'approval-flow-request.jsonl')),
+                      resumeEvents  = readJsonl(path.join(recordingsDir, 'approval-flow-resume.jsonl')),
+                      clock         = createFakeClock({autoAdvance: true}),
+                      store         = Neo.create(MessagesStore),
+                      reducer       = Neo.create(EventReducer, {store}),
+                      agent         = Neo.create(ReplayAgent, {runs: [requestEvents, resumeEvents], speed: 1}),
+                      resumeBatches = [];
 
                 agent.now     = () => clock.now();
                 agent.timeout = (ms, opts) => clock.timeout(ms, opts);
 
                 try {
+                    // Run 1 (Ask): ends cleanly at the approval interrupt without applying the migration
                     await agent.run({runId: 'appr-1', threadId: 't-appr'}, {
+                        onEvents: batch => reducer.apply(batch)
+                    });
+
+                    // Wait: advance clock and verify the approval answer has NOT arrived yet
+                    clock.jump(10000);
+                    expect(store.count).toBe(1);
+
+                    let msg1      = store.get('appr-1:msg-approval-1'),
+                        toolPart  = msg1.parts.find(p => p.type === 'toolCall'),
+                        interrupt = msg1.parts.find(p => p.type === 'interrupt');
+
+                    expect(msg1.status).toBe('complete');
+                    expect(msg1.parts.find(p => p.type === 'text').text).not.toContain('Approval received');
+                    expect(toolPart).toMatchObject({
+                        id    : 'appr-1:tc-apply-migration',
+                        name  : 'apply_migration',
+                        result: null,
+                        status: 'waiting'
+                    });
+                    expect(interrupt).toMatchObject({
+                        expiresAt : null,
+                        id        : 'appr-1:int-approve-migration',
+                        reason    : 'approval_required',
+                        resolution: null,
+                        toolCallId: 'appr-1:tc-apply-migration'
+                    });
+
+                    // Run 2 (Answer): Session#resolveInterrupt() calls run() with a new runId and input.resume
+                    await agent.run({
+                        resume  : [{interruptId: interrupt.id, payload: {approved: true}, status: 'resolved'}],
+                        runId   : 'appr-2',
+                        threadId: 't-appr'
+                    }, {
                         onEvents(batch) {
-                            reducer.apply(batch);
-
-                            const msg1      = store.get('appr-1:msg-approval-1'),
-                                  toolPart  = msg1?.parts.find(p => p.type === 'toolCall'),
-                                  interrupt = msg1?.parts.find(p => p.type === 'interrupt');
-
-                            if (toolPart?.status === 'waiting' && interrupt?.toolCallId === 'appr-1:tc-apply-migration') {
-                                sawWaitingInterrupt = true
-                            }
+                            resumeBatches.push(...batch);
+                            reducer.apply(batch)
                         }
                     });
 
-                    expect(sawWaitingInterrupt).toBe(true);
+                    // Resumed run carries its own runId while keeping the paused run's id prefix
+                    expect(resumeBatches[0]).toMatchObject({runId: 'appr-2', threadId: 't-appr', type: 'RUN_STARTED'});
+                    expect(resumeBatches.at(-1)).toMatchObject({runId: 'appr-2', threadId: 't-appr', type: 'RUN_FINISHED'});
+                    expect(resumeBatches.find(e => e.type === 'TOOL_CALL_RESULT')).toMatchObject({
+                        messageId : 'appr-1:msg-tool-apply-migration',
+                        toolCallId: 'appr-1:tc-apply-migration'
+                    });
+
                     expect(store.count).toBe(2);
+                    msg1     = store.get('appr-1:msg-approval-1');
+                    toolPart = msg1.parts.find(p => p.type === 'toolCall');
 
-                    const [msg1, msg2] = store.items,
-                          toolPart     = msg1.parts.find(p => p.type === 'toolCall'),
-                          interrupt    = msg1.parts.find(p => p.type === 'interrupt');
+                    const msg2 = store.get('appr-1:msg-approval-2');
 
-                    expect(msg1.status).toBe('complete');
                     expect(toolPart).toMatchObject({
                         id    : 'appr-1:tc-apply-migration',
                         name  : 'apply_migration',
                         status: 'done'
                     });
                     expect(JSON.parse(toolPart.result)).toMatchObject({applied: true, version: '2026.05.1'});
-                    expect(interrupt).toMatchObject({
-                        id        : 'appr-1:int-approve-migration',
-                        reason    : 'approval_required',
-                        toolCallId: 'appr-1:tc-apply-migration'
-                    });
                     expect(msg2.status).toBe('complete');
                     expect(msg2.parts[0].text).toContain('Approval received');
 
-                    // Replaying approval-flow a second time in the same conversation keeps both flows distinct
-                    await agent.run({runId: 'appr-2', threadId: 't-appr'}, {
+                    // Replaying the two-run approval flow a second time stays distinct from the first flow
+                    await agent.run({runId: 'appr-3', threadId: 't-appr'}, {
+                        onEvents: batch => reducer.apply(batch)
+                    });
+
+                    expect(store.count).toBe(3);
+                    expect(store.get('appr-3:msg-approval-1').parts.find(p => p.type === 'toolCall').status).toBe('waiting');
+
+                    await agent.run({
+                        resume  : [{interruptId: 'appr-3:int-approve-migration', payload: {approved: true}, status: 'resolved'}],
+                        runId   : 'appr-4',
+                        threadId: 't-appr'
+                    }, {
                         onEvents: batch => reducer.apply(batch)
                     });
 
                     expect(store.count).toBe(4);
-                    expect(store.get('appr-2:msg-approval-1').parts.find(p => p.type === 'toolCall').status).toBe('done')
+                    expect(store.get('appr-3:msg-approval-1').parts.find(p => p.type === 'toolCall').status).toBe('done')
                 } finally {
                     agent.destroy();
                     reducer.destroy();
                     store.destroy()
+                }
+            }
+
+            // 4. Interleaved threads: resuming an earlier interrupt still matches its original run prefix
+            {
+                const requestEvents = readJsonl(path.join(recordingsDir, 'approval-flow-request.jsonl')),
+                      resumeEvents  = readJsonl(path.join(recordingsDir, 'approval-flow-resume.jsonl')),
+                      longEvents    = readJsonl(path.join(recordingsDir, 'long-answer.jsonl')),
+                      storeA        = Neo.create(MessagesStore),
+                      reducerA      = Neo.create(EventReducer, {store: storeA}),
+                      storeB        = Neo.create(MessagesStore),
+                      reducerB      = Neo.create(EventReducer, {store: storeB}),
+                      agent         = Neo.create(ReplayAgent, {runs: [requestEvents, longEvents, resumeEvents], speed: 0});
+
+                try {
+                    await agent.run({runId: 'thread-a-1', threadId: 'thread-a'}, {
+                        onEvents: batch => reducerA.apply(batch)
+                    });
+                    await agent.run({runId: 'thread-b-1', threadId: 'thread-b'}, {
+                        onEvents: batch => reducerB.apply(batch)
+                    });
+                    await agent.run({
+                        resume  : [{interruptId: 'thread-a-1:int-approve-migration', payload: {approved: true}, status: 'resolved'}],
+                        runId   : 'thread-a-2',
+                        threadId: 'thread-a'
+                    }, {
+                        onEvents: batch => reducerA.apply(batch)
+                    });
+
+                    const toolPart = storeA.get('thread-a-1:msg-approval-1').parts.find(p => p.type === 'toolCall');
+
+                    expect(toolPart).toMatchObject({id: 'thread-a-1:tc-apply-migration', status: 'done'});
+                    expect(JSON.parse(toolPart.result)).toMatchObject({applied: true, version: '2026.05.1'})
+                } finally {
+                    agent.destroy();
+                    reducerA.destroy();
+                    storeA.destroy();
+                    reducerB.destroy();
+                    storeB.destroy()
                 }
             }
 

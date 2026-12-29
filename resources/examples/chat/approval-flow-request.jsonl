@@ -14,13 +14,4 @@
 {"type":"TOOL_CALL_ARGS","toolCallId":"tc-apply-migration","delta":"\"version\":\"2026.05.1\",\"dryRun\":false}","timestamp":1770003001210}
 {"type":"TOOL_CALL_END","toolCallId":"tc-apply-migration","timestamp":1770003001300}
 {"type":"STATE_DELTA","delta":[{"op":"replace","path":"/phase","value":"awaiting_approval"}],"timestamp":1770003001360}
-{"type":"RUN_FINISHED","threadId":"thread-approval-flow","runId":"run-approval-1","outcome":{"type":"interrupt","interrupts":[{"id":"int-approve-migration","reason":"approval_required","message":"Apply migration 2026.05.1 to staging-eu-1?","toolCallId":"tc-apply-migration","responseSchema":{"type":"object","properties":{"approved":{"type":"boolean"}},"required":["approved"]},"expiresAt":"2026-06-01T12:00:00.000Z","metadata":{"risk":"medium"}}]},"metadata":{"finishReason":"interrupt"},"timestamp":1770003001420}
-{"type":"RUN_STARTED","threadId":"thread-approval-flow","runId":"run-approval-2","timestamp":1770003002900}
-{"type":"STATE_DELTA","delta":[{"op":"replace","path":"/approved","value":true},{"op":"replace","path":"/phase","value":"applying"}],"timestamp":1770003002960}
-{"type":"TOOL_CALL_RESULT","toolCallId":"tc-apply-migration","content":"{\"applied\":true,\"cluster\":\"staging-eu-1\",\"version\":\"2026.05.1\",\"elapsedMs\":640}","timestamp":1770003003560}
-{"type":"STATE_DELTA","delta":[{"op":"replace","path":"/phase","value":"complete"}],"timestamp":1770003003640}
-{"type":"TEXT_MESSAGE_START","messageId":"msg-approval-2","role":"assistant","timestamp":1770003003740}
-{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-approval-2","delta":"Approval received. ","timestamp":1770003003840}
-{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-approval-2","delta":"Migration `2026.05.1` has been applied to `staging-eu-1` in 640 ms with zero errors.","timestamp":1770003004040}
-{"type":"TEXT_MESSAGE_END","messageId":"msg-approval-2","metadata":{"model":"demo-replay","tokens":{"completion":64,"prompt":112,"total":176}},"timestamp":1770003004140}
-{"type":"RUN_FINISHED","threadId":"thread-approval-flow","runId":"run-approval-2","timestamp":1770003004220}
+{"type":"RUN_FINISHED","threadId":"thread-approval-flow","runId":"run-approval-1","outcome":{"type":"interrupt","interrupts":[{"id":"int-approve-migration","reason":"approval_required","message":"Apply migration 2026.05.1 to staging-eu-1?","toolCallId":"tc-apply-migration","responseSchema":{"type":"object","properties":{"approved":{"type":"boolean"}},"required":["approved"]},"metadata":{"risk":"medium"}}]},"metadata":{"finishReason":"interrupt"},"timestamp":1770003001420}

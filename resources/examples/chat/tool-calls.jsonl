@@ -17,9 +17,9 @@
 {"type":"TOOL_CALL_START","toolCallId":"tc-migrations","toolCallName":"list_open_migrations","parentMessageId":"msg-tools-1","timestamp":1770002001390}
 {"type":"TOOL_CALL_ARGS","toolCallId":"tc-migrations","delta":"{\"cluster\":\"staging-eu-1\"}","timestamp":1770002001470}
 {"type":"TOOL_CALL_END","toolCallId":"tc-migrations","timestamp":1770002001540}
-{"type":"TOOL_CALL_RESULT","toolCallId":"tc-build","content":"{\"status\":\"passing\",\"durationSec\":42,\"suites\":18}","timestamp":1770002001920}
-{"type":"TOOL_CALL_RESULT","toolCallId":"tc-metrics","content":"{\"error\":\"ECONNREFUSED\",\"message\":\"Metrics collector on staging-eu-1 did not respond within 5000ms\"}","isError":true,"timestamp":1770002002460}
-{"type":"TOOL_CALL_RESULT","toolCallId":"tc-migrations","content":"{\"applied\":18,\"pending\":0}","timestamp":1770002002680}
+{"type":"TOOL_CALL_RESULT","messageId":"msg-tool-build","toolCallId":"tc-build","content":"{\"status\":\"passing\",\"durationSec\":42,\"suites\":18}","timestamp":1770002001920}
+{"type":"TOOL_CALL_RESULT","messageId":"msg-tool-metrics","toolCallId":"tc-metrics","content":"{\"error\":\"ECONNREFUSED\",\"message\":\"Metrics collector on staging-eu-1 did not respond within 5000ms\"}","isError":true,"timestamp":1770002002460}
+{"type":"TOOL_CALL_RESULT","messageId":"msg-tool-migrations","toolCallId":"tc-migrations","content":"{\"applied\":18,\"pending\":0}","timestamp":1770002002680}
 {"type":"TEXT_MESSAGE_START","messageId":"msg-tools-2","role":"assistant","timestamp":1770002002900}
 {"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-tools-2","delta":"Two of the three checks passed, and one failed:\n\n","timestamp":1770002002990}
 {"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-tools-2","delta":"- **Build status (`check_build_status`):** Passing across all 18 suites in 42 s.\n","timestamp":1770002003110}
