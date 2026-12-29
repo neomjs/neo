@@ -70,17 +70,19 @@ class Blueprint extends Base {
     }
 
     /**
-     * @summary The style without what `scrollable`, and `hidden` with `hideMode: 'visibility'`, write there.
+     * @summary The style without what `scrollable`, `hidden` with `hideMode: 'visibility'` and the plugins write there.
+     * A plugin names the styles it writes into its owner with `getOwnerStyle()`, see {@link Neo.plugin.Popover}.
      * @param {Object|null} value
      * @returns {Object}
      * @protected
      */
     getAuthoredStyle(value) {
-        let {_hidden, _scrollable} = this,
-            overflow               = `overflow${Neo.isString(_scrollable) ? Neo.capitalize(_scrollable) : ''}`;
+        let {_hidden, _plugins, _scrollable} = this,
+            overflow                         = `overflow${Neo.isString(_scrollable) ? Neo.capitalize(_scrollable) : ''}`,
+            plugins                          = Object.assign({}, ..._plugins?.map(plugin => plugin.getOwnerStyle?.()) || []);
 
         return this.withoutEngineStyles({
-            engine: {..._hidden && {visibility: 'hidden'}, ..._scrollable && {[overflow]: 'auto'}},
+            engine: {...plugins, ..._hidden && {visibility: 'hidden'}, ..._scrollable && {[overflow]: 'auto'}},
             key   : 'style',
             value
         })

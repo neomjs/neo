@@ -974,12 +974,13 @@ class Container extends Component {
      * @summary The children somebody wrote. A class that builds its `items` itself overrides this method.
      *
      * An item whose module has not been loaded is still a config, with what {@link #createItem} has written into it.
+     * An item with `isPluginItem` was added by a plugin, which adds it again, see {@link Neo.plugin.Popover}.
      * @param {Array|null} items
      * @returns {Array|null|undefined}
      * @protected
      */
     getAuthoredItems(items) {
-        return items?.map(item => {
+        return items?.filter(item => !item?.isPluginItem).map(item => {
             if (Neo.typeOf(item) !== 'Object') {
                 return item
             }
