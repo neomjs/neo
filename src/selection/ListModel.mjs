@@ -35,12 +35,6 @@ class ListModel extends Model {
      * Placeholder method to get overridden by class extension list menu.ListModel
      * @param {Object} data
      */
-    onKeyDownEscape(data) {}
-
-    /**
-     * Placeholder method to get overridden by class extension list menu.ListModel
-     * @param {Object} data
-     */
     onKeyDownDown(data) {}
 
     /**
@@ -48,6 +42,12 @@ class ListModel extends Model {
      * @param {Object} data
      */
     onKeyDownEnter(data) {}
+
+    /**
+     * Placeholder method to get overridden by class extension list menu.ListModel
+     * @param {Object} data
+     */
+    onKeyDownEscape(data) {}
 
     /**
      * Placeholder method to get overridden by class extension list menu.ListModel

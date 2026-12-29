@@ -1,41 +1,21 @@
 {
   "src/selection/AccordionModel.mjs": {
-    "max-positional-params": ["AccordionModel.deselect","AccordionModel.select"],
-    "prefer-me-alias": ["AccordionModel.annotateItem","AccordionModel.deselect","AccordionModel.deselectAll","AccordionModel.select"]
+    "max-positional-params": ["AccordionModel.deselect","AccordionModel.select"]
   },
   "src/selection/DateSelectorModel.mjs": {
-    "max-positional-params": ["DateSelectorModel.select"],
-    "method-order": ["DateSelectorModel.clearNavigation","DateSelectorModel.navigate"],
-    "prefer-me-alias": ["DateSelectorModel.clearNavigation","DateSelectorModel.getCellDate","DateSelectorModel.navigate","DateSelectorModel.onKeyDownEnter","DateSelectorModel.toJSON"]
-  },
-  "src/selection/GalleryModel.mjs": {
-    "method-order": ["GalleryModel.getItemVdomId"]
-  },
-  "src/selection/HelixModel.mjs": {
-    "method-order": ["HelixModel.getItemVdomId"]
+    "max-positional-params": ["DateSelectorModel.select"]
   },
   "src/selection/ListModel.mjs": {
-    "max-positional-params": ["ListModel.select"],
-    "method-order": ["ListModel.onKeyDownDown"]
+    "max-positional-params": ["ListModel.select"]
   },
   "src/selection/Model.mjs": {
-    "max-positional-params": ["Model.deselect","Model.select"],
-    "method-jsdoc": ["Model.beforeSetView"],
-    "method-order": ["Model.addDomListener","Model.getItemVdomId","Model.getSelectionItemId","Model.getSelectionRecord","Model.toJSON"]
+    "max-positional-params": ["Model.deselect","Model.select"]
   },
   "src/selection/TreeAccordionModel.mjs": {
     "max-positional-params": ["TreeAccordionModel.toggleCollapsed"]
   },
   "src/selection/grid/BaseModel.mjs": {
     "max-positional-params": ["BaseModel.applyCellSelection","BaseModel.deselect","BaseModel.select","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
-    "method-order": ["BaseModel.deselect","BaseModel.deselectAllRows","BaseModel.getCellCls","BaseModel.selectRow","BaseModel.toJSON","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
-    "no-private-methods": ["BaseModel.#getItemLookup"],
-    "prefer-me-alias": ["BaseModel.toJSON"]
-  },
-  "src/selection/grid/RowModel.mjs": {
-    "method-order": ["RowModel.onNavKeyRow"]
-  },
-  "src/selection/table/RowModel.mjs": {
-    "method-order": ["RowModel.addDomListener"]
+    "no-private-methods": ["BaseModel.#getItemLookup"]
   }
 }
