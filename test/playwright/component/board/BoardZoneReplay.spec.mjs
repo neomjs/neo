@@ -1,6 +1,8 @@
 import {test, expect} from '@playwright/test';
 
-const example = '/examples/board/salesPipeline/';
+const example           = '/examples/board/salesPipeline/';
+const generatedZoneKey  = /"(?:columnSortZone|sortZone)":/;
+const generatedZonePath = /(?:^|\.)(?:columnSortZone|sortZone)(?:\.|$)/;
 /**
  * @summary Opens Sales Pipeline in a fresh App Worker, optionally replaying a saved mainView config.
  * @param {Object} browser @param {String} baseURL @param {String} [saved]
@@ -62,8 +64,9 @@ test.describe('Board zone replay', () => {
         const source = await open(browser, baseURL), before = await read(source.app);
         expect(before.sortZone).toMatchObject({owner: true, callable: true});
         expect(before.columnSortZone).toBeNull(); expect(before.columnsResortable).toBe(false);
-        expect(before.boardConfig.columnsResortable).toBe(false); expect(before.json).not.toMatch(/"(?:column)?sortZone":/);
-        expect(before.missing.filter(path => /sortZone/.test(path))).toEqual([]);
+        expect(before.boardConfig.columnsResortable).toBe(false); expect(before.boardConfig).not.toHaveProperty('sortZone'); expect(before.boardConfig).not.toHaveProperty('columnSortZone');
+        expect(before.json).not.toMatch(generatedZoneKey);
+        expect(before.missing.filter(path => generatedZonePath.test(path))).toEqual([]);
         await source.page.close();
         const reopened = await open(browser, baseURL, before.json), state = await read(reopened.app);
         expect(reopened.page).not.toBe(source.page); expect(state.sortZone).toMatchObject({owner: true, callable: true});
@@ -71,8 +74,9 @@ test.describe('Board zone replay', () => {
         await drag(reopened.page, `[id="${state.boardId}__card__harbor-museum"]`, `[id="${state.boardId}__col__negotiation"]`);
         await expect.poll(() => reopened.app.evaluate(key => Object.values(Neo.apps)[0].mainView.getReference('board').store.get(key)?.status, 'harbor-museum')).toBe('negotiation');
         const saved = await read(reopened.app);
-        expect(saved.boardConfig.columnsResortable).toBe(false); expect(saved.json).not.toMatch(/"(?:column)?sortZone":/);
-        expect(saved.missing.filter(path => /sortZone/.test(path))).toEqual([]);
+        expect(saved.boardConfig.columnsResortable).toBe(false); expect(saved.boardConfig).not.toHaveProperty('sortZone'); expect(saved.boardConfig).not.toHaveProperty('columnSortZone');
+        expect(saved.json).not.toMatch(generatedZoneKey);
+        expect(saved.missing.filter(path => generatedZonePath.test(path))).toEqual([]);
         await reopened.page.close();
         const second = await open(browser, baseURL, saved.json), final = await read(second.app);
         expect(second.page).not.toBe(reopened.page); expect(final.sortZone).toMatchObject({owner: true, callable: true});
@@ -87,11 +91,13 @@ test.describe('Board zone replay', () => {
         expect(before.sortZone).toMatchObject({owner: true, callable: true});
         expect(before.columnSortZone).toMatchObject({owner: true, callable: true});
         expect(before.columnsResortable).toBe(true); expect(before.columnOrder).toEqual(['discovery', 'proposal', 'negotiation', 'won']);
-        expect(before.json).not.toMatch(/"(?:column)?sortZone":/); expect(before.missing.filter(path => /sortZone/.test(path))).toEqual([]);
+        expect(before.boardConfig).not.toHaveProperty('sortZone'); expect(before.boardConfig).not.toHaveProperty('columnSortZone');
+        expect(before.json).not.toMatch(generatedZoneKey); expect(before.missing.filter(path => generatedZonePath.test(path))).toEqual([]);
         await source.page.close();
         const reopened = await open(browser, baseURL, before.json), state = await read(reopened.app, true);
         expect(reopened.page).not.toBe(source.page); expect(state.sortZone).toMatchObject({owner: true, callable: true});
         expect(state.columnSortZone).toMatchObject({owner: true, callable: true}); expect(state.columnOrder).toEqual(before.columnOrder);
+        expect(state.boardConfig).not.toHaveProperty('sortZone'); expect(state.boardConfig).not.toHaveProperty('columnSortZone');
         await drag(reopened.page, `[id="${state.boardId}__card__harbor-museum"]`, `[id="${state.boardId}__col__negotiation"]`);
         await expect.poll(() => reopened.app.evaluate(key => Object.values(Neo.apps)[0].mainView.getReference('board').store.get(key)?.status, 'harbor-museum')).toBe('negotiation');
         await drag(reopened.page, `[id="${state.boardId}__col__negotiation"] .neo-board-column-header`, `[id="${state.boardId}__col__discovery"] .neo-board-column-header`, 80, 24);

@@ -540,7 +540,7 @@ test.describe('Neo.board.Container', () => {
         expect(sortZone.owner).toBe(board); expect(columnSortZone.owner).toBe(board);
         expect(data).not.toHaveProperty('sortZone'); expect(data).not.toHaveProperty('columnSortZone');
         expect(json).not.toContain(sortZone.id); expect(json).not.toContain(columnSortZone.id);
-        expect(missing.filter(path => /sortZone/.test(path))).toEqual([]);
+        expect(missing.filter(path => /(?:^|\.)(?:columnSortZone|sortZone)(?:\.|$)/.test(path))).toEqual([]);
         expect(data).toMatchObject({columnSortZoneConfig: {dragHandleSelector: '.column-handle'}, sortZoneConfig: {dragHandleSelector: '.card-handle'}});
         expect(board.sortZone).toBe(sortZone); expect(board.columnSortZone).toBe(columnSortZone);
         expect(typeof sortZone.adjustItemCls).toBe('function'); expect(typeof sortZone.armCard).toBe('function');
@@ -554,7 +554,7 @@ test.describe('Neo.board.Container', () => {
         expect(board.sortZone).toBeNull(); expect(board.columnSortZone).toBeNull();
         expect(data).toMatchObject({columnsResortable: false, dragResortable: false});
         expect(data).not.toHaveProperty('sortZone'); expect(data).not.toHaveProperty('columnSortZone');
-        expect(missing.filter(path => /sortZone/.test(path))).toEqual([]);
+        expect(missing.filter(path => /(?:^|\.)(?:columnSortZone|sortZone)(?:\.|$)/.test(path))).toEqual([]);
         board.destroy();
         board = createBoard({store, columnsResortable: false});
         for (let i = 0; i < 40 && !board.sortZone; i++) await new Promise(resolve => setTimeout(resolve, 5));
