@@ -656,7 +656,7 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         expect(result.cutBrightPixels, 'AC-5: A2 label renders dense crisp foreground pixels').toBeGreaterThan(400)
     });
 
-    test('Save as picture menu populates a valid blob download link and revokes replaced object URLs', async ({page}) => {
+    test('Save as picture menu populates a valid blob download link and revokes replaced object URLs', async ({page, workerErrors}) => {
         await sizedSceneDrawn(page);
 
         await page.getByRole('button', {name: 'Save as picture'}).click();
@@ -703,7 +703,240 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
             }
         }, firstHref);
 
-        expect(revoked, 'prior object URL is revoked on replacement').toBe(true)
+        expect(revoked, 'prior object URL is revoked on replacement').toBe(true);
+
+        // A rejected export (lost context) surfaces an error without replacing the last good download link.
+        workerErrors.expect(/cannot export a poster without a live WebGL2 context/);
+        const secondHref = await link.getAttribute('href');
+
+        await page.getByRole('button', {name: 'Lose context'}).click();
+        await expect.poll(async () => {
+            await page.getByRole('button', {name: 'Read stats'}).click();
+            return page.locator('.graph-scene-stats').textContent()
+        }).toContain('context lost');
+
+        await page.getByRole('button', {name: 'Save as picture'}).click();
+        await page.getByText('Link preview (1,200 × 630)').click();
+
+        await expect(page.locator('.graph-scene-stats')).toContainText('save failed', {timeout: 10000});
+        await expect(link).toBeVisible();
+        await expect(link).toHaveAttribute('href', secondHref);
+
+        const stillFetchable = await page.evaluate(async url => {
+            const response = await fetch(url);
+            return response.ok && (await response.blob()).size > 0
+        }, secondHref);
+
+        expect(stillFetchable, 'last good download URL stays intact after a rejected export').toBe(true);
+        await page.getByRole('button', {name: 'Restore context'}).click()
+    });
+
+    test('poster export preserves active setView crop, rejects superseded or torn-down exports cleanly, and validates options', async ({page}, testInfo) => {
+        const pageErrors = [];
+
+        page.on('pageerror', error => pageErrors.push(error.message));
+        await sizedSceneDrawn(page);
+
+        const worker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(worker).toBeTruthy();
+
+        const result = await worker.evaluate(async () => {
+            const
+                renderer = Neo.examples.component.graphScene.Renderer,
+                {gl}     = renderer,
+                width    = gl.canvas.width,
+                height   = gl.canvas.height,
+                ratio    = renderer.canvasSize?.devicePixelRatio || 1;
+
+            const decodeBlob = async blob => {
+                const
+                    bitmap = await createImageBitmap(blob),
+                    canvas = new OffscreenCanvas(bitmap.width, bitmap.height),
+                    ctx    = canvas.getContext('2d');
+
+                ctx.drawImage(bitmap, 0, 0);
+                const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+
+                bitmap.close();
+                return {data, height: canvas.height, width: canvas.width}
+            };
+
+            const countNonEmpty = img => {
+                let count = 0;
+
+                for (let i = 3; i < img.data.length; i += 4) {
+                    if (img.data[i] > 0) count++
+                }
+
+                return count
+            };
+
+            // Cropped setView matches the live canvas pixel-for-pixel within 2/255.
+            const cssW = Math.round(width / ratio),
+                  cssH = Math.round(height / ratio);
+
+            renderer.setView({height: cssH * 2, width: cssW * 2, x: cssW, y: 0});
+            await renderer.whenDrawn();
+            renderer.render();
+
+            const liveCrop = new Uint8Array(width * height * 4);
+
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, liveCrop);
+
+            const cropBlob = await renderer.toBlob({background: null, height, width}),
+                  cropImg  = await decodeBlob(cropBlob);
+
+            let cropMaxDiff = 0, cropErrors = 0, cropNonEmpty = 0;
+
+            for (let row = 0; row < height; row++) {
+                const
+                    liveRow = (height - 1 - row) * width * 4,
+                    expRow  = row * width * 4;
+
+                for (let x = 0; x < width; x++) {
+                    const
+                        li = liveRow + x * 4,
+                        ei = expRow + x * 4,
+                        ea = cropImg.data[ei + 3];
+
+                    if (ea > 0) cropNonEmpty++;
+
+                    const
+                        epR = ea === 255 ? cropImg.data[ei]     : Math.round(cropImg.data[ei]     * ea / 255),
+                        epG = ea === 255 ? cropImg.data[ei + 1] : Math.round(cropImg.data[ei + 1] * ea / 255),
+                        epB = ea === 255 ? cropImg.data[ei + 2] : Math.round(cropImg.data[ei + 2] * ea / 255),
+                        d   = Math.max(
+                            Math.abs(liveCrop[li]     - epR),
+                            Math.abs(liveCrop[li + 1] - epG),
+                            Math.abs(liveCrop[li + 2] - epB),
+                            Math.abs(liveCrop[li + 3] - ea)
+                        );
+
+                    if (d > cropMaxDiff) cropMaxDiff = d;
+                    if (d > 2) cropErrors++
+                }
+            }
+
+            // Reset view before generation-isolation and option-validation checks.
+            renderer.setView(null);
+            await renderer.whenDrawn();
+
+            // Interleaved setScene during multi-tile export rejects cleanly with zero GL errors.
+            const makeScene = nodeCount => {
+                const positions = new Float32Array(nodeCount * 3),
+                      colors    = new Float32Array(nodeCount * 3),
+                      sizes     = new Float32Array(nodeCount),
+                      edges     = new Uint32Array(nodeCount * 2);
+
+                for (let i = 0; i < nodeCount; i++) {
+                    const a = i * 0.37;
+
+                    positions[i * 3]     = Math.cos(a) * (1 + (i % 5) * 0.2);
+                    positions[i * 3 + 1] = Math.sin(a) * (1 + (i % 5) * 0.2);
+                    positions[i * 3 + 2] = ((i % 11) - 5) * 0.12;
+                    colors[i * 3]        = 0.4;
+                    colors[i * 3 + 1]    = 0.7;
+                    colors[i * 3 + 2]    = 1.0;
+                    sizes[i]             = 14;
+                    edges[i * 2]         = i;
+                    edges[i * 2 + 1]     = (i + 1) % nodeCount
+                }
+
+                return {colors, edges, positions, sizes}
+            };
+
+            while (gl.getError() !== 0) {}
+
+            let   sceneReplaceError = null;
+            const pendingReplace    = renderer.toBlob({background: null, height, tileSize: 384, width});
+
+            renderer.setScene(makeScene(1200));
+
+            try {
+                await pendingReplace
+            } catch (error) {
+                sceneReplaceError = {code: error.code, message: error.message}
+            }
+
+            const glErrorAfterReplace = gl.getError();
+
+            await renderer.whenDrawn();
+
+            const afterReplaceBlob     = await renderer.toBlob({background: null, height, tileSize: 384, width}),
+                  afterReplaceNonEmpty = countNonEmpty(await decodeBlob(afterReplaceBlob));
+
+            // Interleaved setFocus during multi-tile export rejects cleanly with zero GL errors.
+            let   focusChangeError = null;
+            const pendingFocus     = renderer.toBlob({background: null, height, tileSize: 384, width});
+
+            renderer.setFocus({depth: 1, nodes: [0]});
+
+            try {
+                await pendingFocus
+            } catch (error) {
+                focusChangeError = {code: error.code, message: error.message}
+            }
+
+            const glErrorAfterFocus = gl.getError();
+
+            // Malformed tile options and oversized dimensions reject with actionable ceilings.
+            let nanTileError = null;
+
+            try {
+                await renderer.toBlob({height: 4961, tileSize: Number.NaN, width: 7016})
+            } catch (error) {
+                nanTileError = {code: error.code, message: error.message}
+            }
+
+            let oversizedError = null;
+
+            try {
+                await renderer.toBlob({height: 10000, width: 20000})
+            } catch (error) {
+                oversizedError = {code: error.code, maxWorkingSize: error.maxWorkingSize, message: error.message}
+            }
+
+            // Public teardown (clearGraph) during pending export rejects cleanly with no unhandled errors.
+            let   teardownError = null;
+            const pendingDrop   = renderer.toBlob({background: null, height, tileSize: 384, width});
+
+            renderer.clearGraph();
+
+            try {
+                await pendingDrop
+            } catch (error) {
+                teardownError = {code: error.code, message: error.message}
+            }
+
+            return {
+                afterReplaceNonEmpty,
+                cropErrors,
+                cropMaxDiff,
+                cropNonEmpty,
+                focusChangeError,
+                glErrorAfterFocus,
+                glErrorAfterReplace,
+                nanTileError,
+                oversizedError,
+                sceneReplaceError,
+                teardownError
+            }
+        });
+
+        testInfo.annotations.push({type: 'Cropped setView max diff', description: `${result.cropMaxDiff} (${result.cropNonEmpty} non-empty px)`});
+        expect(pageErrors).toEqual([]);
+        expect(result.cropNonEmpty, 'cropped view poster contains rendered pixels').toBeGreaterThan(500);
+        expect(result.cropMaxDiff, `${result.cropErrors} cropped pixels outside <= 2/255 tolerance`).toBeLessThanOrEqual(2);
+        expect(result.sceneReplaceError?.code).toBe('EXPORT_SUPERSEDED');
+        expect(result.glErrorAfterReplace, 'zero GL errors after superseded scene replacement').toBe(0);
+        expect(result.afterReplaceNonEmpty, 'subsequent export on new scene succeeds cleanly').toBeGreaterThan(1000);
+        expect(result.focusChangeError?.code).toBe('EXPORT_SUPERSEDED');
+        expect(result.glErrorAfterFocus, 'zero GL errors after superseded focus change').toBe(0);
+        expect(result.nanTileError?.code).toBe('POSTER_INVALID_TILE_OPTIONS');
+        expect(result.oversizedError?.code).toBe('POSTER_SIZE_EXCEEDED');
+        expect(result.oversizedError?.message).toMatch(/largest working size is \d+x\d+/);
+        expect(result.teardownError?.code).toBe('EXPORT_ABORTED')
     })
 });
 

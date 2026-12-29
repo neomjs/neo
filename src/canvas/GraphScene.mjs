@@ -1107,6 +1107,13 @@ class GraphScene extends Base {
      */
     scene = null
     /**
+     * Monotonic generation incremented whenever uploaded GPU geometry or focus buffers change or dispose,
+     * allowing async offscreen exports to detect superseding scene/focus updates across worker yields.
+     * @member {Number} sceneGeneration=0
+     * @protected
+     */
+    sceneGeneration = 0
+    /**
      * The bounding sphere of the current scene.
      * @member {Object} sphere={center: [0, 0, 0], radius: 1}
      */
@@ -1225,6 +1232,7 @@ class GraphScene extends Base {
         }
 
         me.focused = focused;
+        me.sceneGeneration++;
 
         // a scene never focused needs no pairs: its vertex array reads `0, 0`
         if (!scene || !focusDims && !focused?.length) {
@@ -1232,8 +1240,7 @@ class GraphScene extends Base {
             return
         }
 
-        let
-            count = scene.count,
+        let count = scene.count,
             dims  = new Float32Array(count * 2),
             eases = ease && me.focusStyle.duration > 0,
             kept  = focusDims?.length === count * 2;
@@ -2036,7 +2043,8 @@ class GraphScene extends Base {
             [surfaces.bundles, surfaces.edges, ...surfaces.paths].forEach(index => index && gl.deleteBuffer(index.buffer))
         }
 
-        this.surfaces = null
+        this.surfaces = null;
+        this.sceneGeneration++
     }
 
     /**
@@ -2219,8 +2227,7 @@ class GraphScene extends Base {
      * @protected
      */
     frameLabels() {
-        let
-            me               = this,
+        let me               = this,
             {camera, scene}  = me,
             {height, width}  = me.picture,
             {gap, lift, max} = me.labelStyle,
@@ -2240,8 +2247,7 @@ class GraphScene extends Base {
             names            = [];
 
         if (atlas) {
-            let
-                {nodes, texts} = scene.labels,
+            let {nodes, texts} = scene.labels,
                 points         = me.constructor.labelAnchors({lod: level === 'far' ? scene.lod : null, nodes, positions: scene.positions}),
                 anchors        = Array.from(nodes, (node, label) => atlas.origins[label] ? at(points.subarray(label * 3, label * 3 + 3)) : null),
                 radii          = floor > 0 ? Array.from(nodes, (node, label) => floor / Math.max(depthOf(points.subarray(label * 3, label * 3 + 3)), 0.1) / 2) : null,

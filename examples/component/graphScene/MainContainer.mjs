@@ -246,7 +246,19 @@ class MainContainer extends Viewport {
         }
 
         let exportId = ++me.pictureExports,
-            blob     = await me.getReference('canvas').toBlob({background: null, height: preset.height, width: preset.width});
+            blob;
+
+        try {
+            blob = await me.getReference('canvas').toBlob({background: null, height: preset.height, width: preset.width})
+        } catch (error) {
+            if (!me.isDestroyed && exportId === me.pictureExports) {
+                let line = me.getReference('stats');
+
+                line.text = `save failed · ${error?.message || error}`
+            }
+
+            return
+        }
 
         if (me.isDestroyed || exportId !== me.pictureExports) {
             return

@@ -2,40 +2,67 @@
  * @module Neo.util.canvas.PosterExport
  * @summary Pure internal tiled poster renderer for `Neo.canvas.GraphScene`.
  *
- * Partitions an output picture into WebGL2 framebuffer tiles (`<= 2,048` px per side), yields between tiles so
- * the Canvas Worker stays responsive, expands lines to screen-space ribbons and large points to instanced
- * billboards above live scale, composites premultiplied tiles over transparent or solid backgrounds, and draws
- * globally placed high-DPI labels once onto the output `OffscreenCanvas`.
+ * Partitions an output picture into WebGL2 framebuffer tiles (`<= 2,048` px per side including padding), preserves
+ * any active `setView` projection/scaling/label window, enforces a single scene/focus generation boundary across
+ * every worker yield, expands lines to screen-space ribbons and large points to instanced billboards above live
+ * scale, composites premultiplied tiles over transparent or solid backgrounds, and draws globally placed high-DPI
+ * labels once onto the output `OffscreenCanvas` or streaming PNG buffer.
  */
 
 import {encodeAsync} from './PngEncoder.mjs';
+import {
+    blendSpriteRgba,
+    compositeTile,
+    computeMaxPointSize,
+    computeMaxWorkingSize,
+    createPosterError,
+    fitText,
+    MAX_PIXELS,
+    MAX_SIDE,
+    MAX_TILE_PADDING,
+    MAX_TILE_SIZE,
+    MAX_TILES,
+    MIN_TILE_SIZE,
+    packPathSegments,
+    packSegments,
+    parseBackground,
+    planTiles,
+    probeMaxAllocatableSize,
+    probeMaxFramebufferTileSize,
+    resolveTilePadding,
+    validateDimensions,
+    validateTileOptions
+} from './PosterPlan.mjs';
+
+export {
+    compositeTile,
+    computeMaxPointSize,
+    computeMaxWorkingSize,
+    createPosterError,
+    fitText,
+    MAX_PIXELS,
+    MAX_SIDE,
+    MAX_TILE_PADDING,
+    MAX_TILE_SIZE,
+    MAX_TILES,
+    MIN_TILE_SIZE,
+    packPathSegments,
+    packSegments,
+    parseBackground,
+    planTiles,
+    probeMaxAllocatableSize,
+    probeMaxFramebufferTileSize,
+    resolveTilePadding,
+    validateDimensions,
+    validateTileOptions
+};
 
 const
-    DEFAULT_MULTI_TILE_SIZE = 1024,
-    INV_ALPHA               = Float32Array.from({length: 256}, (item, alpha) => alpha ? 255 / alpha : 0),
-    PNG_ASYNC_PIXELS        = 4_000_000,
-    RIBBON_QUAD             = new Float32Array([0, -0.5,  1, -0.5,  0, 0.5,  1, 0.5]),
-    RIBBON_SCALE_THRESHOLD  = 1.25,
-    SEGMENT_CHUNK_SIZE      = 16_384,
-    UNIT_QUAD               = new Float32Array([-0.5, -0.5,  0.5, -0.5,  -0.5, 0.5,  0.5, 0.5]);
-
-/**
- * Maximum poster area in pixels (64M px, comfortably covering A2 at 300 dpi: 7,016 x 4,961).
- * @type {Number}
- */
-export const MAX_PIXELS = 67_108_864;
-
-/**
- * Maximum poster width or height in pixels.
- * @type {Number}
- */
-export const MAX_SIDE = 16_384;
-
-/**
- * Maximum WebGL framebuffer tile edge length in pixels.
- * @type {Number}
- */
-export const MAX_TILE_SIZE = 2048;
+    PNG_ASYNC_PIXELS       = 4_000_000,
+    RIBBON_QUAD            = new Float32Array([0, -0.5,  1, -0.5,  0, 0.5,  1, 0.5]),
+    RIBBON_SCALE_THRESHOLD = 1.25,
+    SEGMENT_CHUNK_SIZE     = 16_384,
+    UNIT_QUAD              = new Float32Array([-0.5, -0.5,  0.5, -0.5,  -0.5, 0.5,  0.5, 0.5]);
 
 /**
  * Instanced screen-space circle billboards matching `GraphScene`'s round point SDF without
@@ -178,157 +205,6 @@ void main() {
 };
 
 /**
- * @summary Flips bottom-up premultiplied WebGL pixels into top-down straight RGBA bytes,
- * compositing cleanly over an optional background colour.
- * @param {Object} options
- * @param {Number[]|null} [options.background=null] `[r, g, b, a]` background colour, or `null` for transparent
- * @param {Uint8ClampedArray|Uint8Array} options.dest Destination RGBA buffer
- * @param {Number} [options.destOffset=0] Starting byte offset into `dest`
- * @param {Number|null} [options.destStride=null] Row width in pixels of `dest` (defaults to `width`)
- * @param {Number} options.height Tile height in pixels
- * @param {Uint8Array} options.pixels Bottom-up premultiplied RGBA source bytes
- * @param {Number} options.width Tile width in pixels
- */
-export function compositeTile({background = null, dest, destOffset = 0, destStride = null, height, pixels, width}) {
-    let stride = destStride ?? width;
-
-    if (!background) {
-        for (let row = 0; row < height; row++) {
-            let srcRow = row * width * 4,
-                dstRow = destOffset + (height - 1 - row) * stride * 4;
-
-            for (let x = 0; x < width; x++) {
-                let s = srcRow + x * 4,
-                    d = dstRow + x * 4,
-                    a = pixels[s + 3];
-
-                if (a === 0) {
-                    dest[d]     = 0;
-                    dest[d + 1] = 0;
-                    dest[d + 2] = 0;
-                    dest[d + 3] = 0
-                } else if (a === 255) {
-                    dest[d]     = pixels[s];
-                    dest[d + 1] = pixels[s + 1];
-                    dest[d + 2] = pixels[s + 2];
-                    dest[d + 3] = 255
-                } else {
-                    let inv = INV_ALPHA[a];
-
-                    dest[d]     = Math.min(255, Math.round(pixels[s]     * inv));
-                    dest[d + 1] = Math.min(255, Math.round(pixels[s + 1] * inv));
-                    dest[d + 2] = Math.min(255, Math.round(pixels[s + 2] * inv));
-                    dest[d + 3] = a
-                }
-            }
-        }
-
-        return
-    }
-
-    let [bgR, bgG, bgB, bgA] = background;
-
-    if (bgA === 255) {
-        for (let row = 0; row < height; row++) {
-            let srcRow = row * width * 4,
-                dstRow = destOffset + (height - 1 - row) * stride * 4;
-
-            for (let x = 0; x < width; x++) {
-                let s = srcRow + x * 4,
-                    d = dstRow + x * 4,
-                    a = pixels[s + 3];
-
-                if (a === 0) {
-                    dest[d]     = bgR;
-                    dest[d + 1] = bgG;
-                    dest[d + 2] = bgB;
-                    dest[d + 3] = 255
-                } else if (a === 255) {
-                    dest[d]     = pixels[s];
-                    dest[d + 1] = pixels[s + 1];
-                    dest[d + 2] = pixels[s + 2];
-                    dest[d + 3] = 255
-                } else {
-                    let inv = 1 - a / 255;
-
-                    dest[d]     = Math.min(255, Math.round(pixels[s]     + bgR * inv));
-                    dest[d + 1] = Math.min(255, Math.round(pixels[s + 1] + bgG * inv));
-                    dest[d + 2] = Math.min(255, Math.round(pixels[s + 2] + bgB * inv));
-                    dest[d + 3] = 255
-                }
-            }
-        }
-
-        return
-    }
-
-    let da   = bgA / 255,
-        bgRp = bgR * da,
-        bgGp = bgG * da,
-        bgBp = bgB * da;
-
-    for (let row = 0; row < height; row++) {
-        let srcRow = row * width * 4,
-            dstRow = destOffset + (height - 1 - row) * stride * 4;
-
-        for (let x = 0; x < width; x++) {
-            let s    = srcRow + x * 4,
-                d    = dstRow + x * 4,
-                sa   = pixels[s + 3] / 255,
-                inv  = 1 - sa,
-                outA = sa + da * inv;
-
-            if (outA <= 0) {
-                dest[d]     = 0;
-                dest[d + 1] = 0;
-                dest[d + 2] = 0;
-                dest[d + 3] = 0
-            } else {
-                dest[d]     = Math.min(255, Math.round((pixels[s]     + bgRp * inv) / outA));
-                dest[d + 1] = Math.min(255, Math.round((pixels[s + 1] + bgGp * inv) / outA));
-                dest[d + 2] = Math.min(255, Math.round((pixels[s + 2] + bgBp * inv) / outA));
-                dest[d + 3] = Math.min(255, Math.round(outA * 255))
-            }
-        }
-    }
-}
-
-/**
- * @summary Computes the maximum drawn point diameter in poster pixels across a set of in-frustum 3D points.
- * @param {Object} options
- * @param {Number} options.dist Camera orbit distance
- * @param {Number} options.floor Near-look floor in poster pixels
- * @param {Float32Array} options.M Full-picture model-view-projection matrix
- * @param {Float32Array} options.positions `x, y, z` per point
- * @param {Number} options.scale Poster point scale
- * @param {Float32Array} options.sizes One size per point
- * @returns {Number}
- */
-export function computeMaxPointSize({dist, floor, M, positions, scale, sizes}) {
-    let count   = sizes.length,
-        maxDiam = 0;
-
-    for (let i = 0; i < count; i++) {
-        let x  = positions[i * 3],
-            y  = positions[i * 3 + 1],
-            z  = positions[i * 3 + 2],
-            cz = M[2] * x + M[6] * y + M[10] * z + M[14],
-            cw = M[3] * x + M[7] * y + M[11] * z + M[15];
-
-        if (cw > 0 && cz >= -cw && cz <= cw) {
-            let depth = cw / dist,
-                diam  = Math.max(sizes[i] * scale, floor) / Math.max(depth, 0.1);
-
-            if (diam > maxDiam) {
-                maxDiam = diam
-            }
-        }
-    }
-
-    return maxDiam
-}
-
-/**
  * @summary Creates a temporary instanced VAO pairing a surface's existing GPU point buffers with a unit quad.
  * @param {Object} options
  * @param {WebGL2RenderingContext} options.gl
@@ -409,9 +285,9 @@ function createRibbonVao({gl, quadBuffer}) {
  * @param {Number} options.dist Camera orbit distance
  * @param {Number} options.floor Near-look floor in poster pixels
  * @param {Number} options.focusShare Focus ease share
- * @param {Number[]} options.fullSize `[width, height]`
+ * @param {Number[]} options.fullSize `[fullWidth, fullHeight]`
  * @param {WebGL2RenderingContext} options.gl
- * @param {Float32Array} options.M Full-picture MVP matrix
+ * @param {Float32Array} options.MFull Full-picture MVP matrix
  * @param {Float32Array} options.Mtile Tile-cropped MVP matrix
  * @param {Object} options.program Standard `GraphScene` program
  * @param {Number} options.scale Poster point scale
@@ -421,7 +297,7 @@ function createRibbonVao({gl, quadBuffer}) {
  */
 function drawPoints({
     alpha, billboard, billboardVao, dim, dist, floor, focusShare, fullSize,
-    gl, M, Mtile, program, scale, surface, tileRect, useBillboards
+    gl, MFull, Mtile, program, scale, surface, tileRect, useBillboards
 }) {
     if (!surface?.count) {
         return
@@ -429,7 +305,7 @@ function drawPoints({
 
     if (useBillboards) {
         gl.useProgram(billboard.id);
-        gl.uniformMatrix4fv(billboard.uMvp, false, M);
+        gl.uniformMatrix4fv(billboard.uMvp, false, MFull);
         gl.uniform2f(billboard.uFullSize, fullSize[0], fullSize[1]);
         gl.uniform4f(billboard.uTileRect, tileRect[0], tileRect[1], tileRect[2], tileRect[3]);
         gl.uniform1f(billboard.uDist, dist);
@@ -464,14 +340,14 @@ function drawPoints({
  * @param {Number} options.dim Focus dim opacity share
  * @param {Number} options.dist Camera orbit distance
  * @param {Number} options.focusShare Focus ease share
- * @param {Number[]} options.fullSize `[width, height]`
+ * @param {Number[]} options.fullSize `[fullWidth, fullHeight]`
  * @param {WebGL2RenderingContext} options.gl
  * @param {Number} options.lineWidth Ribbon stroke width in poster pixels
- * @param {Float32Array} options.M Full-picture MVP matrix
+ * @param {Float32Array} options.MFull Full-picture MVP matrix
  * @param {Object} options.ribbon `{buffer, program, vao}`
  * @param {Number[]} options.tileRect `[x, y, width, height]` in full-picture pixels
  */
-function drawRibbonSegments({alpha, data, dim, dist, focusShare, fullSize, gl, lineWidth, M, ribbon, tileRect}) {
+function drawRibbonSegments({alpha, data, dim, dist, focusShare, fullSize, gl, lineWidth, MFull, ribbon, tileRect}) {
     let total = data.length / 16;
 
     if (!total) {
@@ -481,7 +357,7 @@ function drawRibbonSegments({alpha, data, dim, dist, focusShare, fullSize, gl, l
     let {buffer, program, vao} = ribbon;
 
     gl.useProgram(program.id);
-    gl.uniformMatrix4fv(program.uMvp, false, M);
+    gl.uniformMatrix4fv(program.uMvp, false, MFull);
     gl.uniform2f(program.uFullSize, fullSize[0], fullSize[1]);
     gl.uniform4f(program.uTileRect, tileRect[0], tileRect[1], tileRect[2], tileRect[3]);
     gl.uniform1f(program.uDist, dist);
@@ -502,267 +378,47 @@ function drawRibbonSegments({alpha, data, dim, dist, focusShare, fullSize, gl, l
 }
 
 /**
- * @summary Truncates a text string with an ellipsis so its measured width fits within `maxWidth`.
+ * @summary Places and renders all snapshotted scene labels and near-look names globally across the full picture,
+ * then clips and draws the active view crop onto the output 2D context or flat RGBA buffer.
  * @param {Object} options
- * @param {OffscreenCanvasRenderingContext2D} options.context Configured 2D canvas context
- * @param {Number} options.maxWidth Available width in pixels
- * @param {String} options.text Label text
- * @returns {String}
- */
-export function fitText({context, maxWidth, text}) {
-    if (context.measureText(text).width <= maxWidth) {
-        return text
-    }
-
-    let chars = [...text],
-        low   = 0,
-        high  = chars.length;
-
-    while (low < high) {
-        let middle = (low + high + 1) >> 1;
-
-        if (context.measureText(chars.slice(0, middle).join('') + '…').width <= maxWidth) {
-            low = middle
-        } else {
-            high = middle - 1
-        }
-    }
-
-    return chars.slice(0, low).join('') + '…'
-}
-
-/**
- * @summary Writes one segment's endpoints, colours, and optional focus dims into a packed 16-float ribbon slot.
- * @param {Float32Array} out Destination buffer
- * @param {Number} base Starting float index
- * @param {Number} a Start vertex index
- * @param {Number} b End vertex index
- * @param {Float32Array} positions Vertex `x, y, z` array
- * @param {Float32Array} colors Vertex `r, g, b` array
- * @param {Float32Array|null} focusDims Optional vertex `from, to` focus dims
- */
-function writeSegment(out, base, a, b, positions, colors, focusDims) {
-    out[base]     = positions[a * 3];     out[base + 1]  = positions[a * 3 + 1]; out[base + 2]  = positions[a * 3 + 2];
-    out[base + 3] = positions[b * 3];     out[base + 4]  = positions[b * 3 + 1]; out[base + 5]  = positions[b * 3 + 2];
-    out[base + 6] = colors[a * 3];        out[base + 7]  = colors[a * 3 + 1];    out[base + 8]  = colors[a * 3 + 2];
-    out[base + 9] = colors[b * 3];        out[base + 10] = colors[b * 3 + 1];    out[base + 11] = colors[b * 3 + 2];
-
-    if (focusDims) {
-        out[base + 12] = focusDims[a * 2]; out[base + 13] = focusDims[a * 2 + 1];
-        out[base + 14] = focusDims[b * 2]; out[base + 15] = focusDims[b * 2 + 1]
-    }
-}
-
-/**
- * @summary Packs a path's consecutive node legs into segment instance floats (`16` floats per leg).
- * @param {Object} options
- * @param {Float32Array} options.colors `r, g, b` per node
- * @param {Float32Array|null} [options.focusDims=null] `from, to` per node
- * @param {Uint32Array} options.path Node index sequence
- * @param {Float32Array} options.positions `x, y, z` per node
- * @returns {Float32Array}
- */
-export function packPathSegments({colors, focusDims = null, path, positions}) {
-    let legs = Math.max(0, path.length - 1),
-        out  = new Float32Array(legs * 16);
-
-    for (let leg = 0; leg < legs; leg++) {
-        writeSegment(out, leg * 16, path[leg], path[leg + 1], positions, colors, focusDims)
-    }
-
-    return out
-}
-
-/**
- * @summary Packs index-pair segments into ribbon instance floats (`16` floats per segment).
- * @param {Object} options
- * @param {Float32Array} options.colors `r, g, b` per vertex
- * @param {Float32Array|null} [options.focusDims=null] `from, to` per vertex
- * @param {Uint32Array} options.indices Vertex index pairs
- * @param {Number|null} [options.pairCount=null] Pairs to pack (defaults to all remaining pairs)
- * @param {Number} [options.pairOffset=0] Starting pair index
- * @param {Float32Array} options.positions `x, y, z` per vertex
- * @returns {Float32Array}
- */
-export function packSegments({colors, focusDims = null, indices, pairCount = null, pairOffset = 0, positions}) {
-    let totalPairs = Math.floor(indices.length / 2),
-        count      = Math.max(0, Math.min(pairCount ?? (totalPairs - pairOffset), totalPairs - pairOffset)),
-        out        = new Float32Array(count * 16);
-
-    for (let i = 0; i < count; i++) {
-        let idx = (pairOffset + i) * 2;
-
-        writeSegment(out, i * 16, indices[idx], indices[idx + 1], positions, colors, focusDims)
-    }
-
-    return out
-}
-
-/**
- * @summary Parses any CSS colour string into `[r, g, b, a]` bytes, or `null` for transparent / omitted ground.
- * @param {String|null|undefined} background
- * @returns {Number[]|null}
- */
-export function parseBackground(background) {
-    if (background == null || background === '' || background === 'transparent') {
-        return null
-    }
-
-    let canvas = new OffscreenCanvas(1, 1),
-        ctx    = canvas.getContext('2d');
-
-    ctx.clearRect(0, 0, 1, 1);
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, 1, 1);
-
-    let data = ctx.getImageData(0, 0, 1, 1).data;
-
-    return data[3] === 0 ? null : [data[0], data[1], data[2], data[3]]
-}
-
-/**
- * @summary Partitions a `(width, height)` poster into non-overlapping tiles of at most `maxTileSize` per side,
- * supporting an optional `{x, y}` grid shift (`tileOrigin`) for seam-invariance verification.
- * @param {Object} options
- * @param {Number} options.height Poster height in pixels
- * @param {Number} [options.maxTileSize=2048] Device-capped maximum tile edge length
- * @param {Object|null} [options.tileOrigin=null] Optional `{x, y}` grid origin shift
- * @param {Number|null} [options.tileSize=null] Optional explicit tile edge cap
- * @param {Number} options.width Poster width in pixels
- * @returns {{step: Number, tiles: Array<{height: Number, width: Number, x: Number, y: Number}>}}
- */
-export function planTiles({height, maxTileSize = MAX_TILE_SIZE, tileOrigin = null, tileSize = null, width}) {
-    let cap   = Math.max(1, Math.min(MAX_TILE_SIZE, Math.floor(maxTileSize))),
-        shift = tileOrigin && ((tileOrigin.x ?? 0) !== 0 || (tileOrigin.y ?? 0) !== 0),
-        step;
-
-    if (tileSize != null) {
-        step = Math.max(1, Math.min(cap, Math.floor(tileSize)))
-    } else if (!shift && width <= cap && height <= cap) {
-        step = cap
-    } else {
-        step = Math.min(cap, DEFAULT_MULTI_TILE_SIZE)
-    }
-
-    let ox = shift ? ((Math.floor(tileOrigin.x ?? 0) % step) + step) % step : 0,
-        oy = shift ? ((Math.floor(tileOrigin.y ?? 0) % step) + step) % step : 0,
-        xs = [0],
-        ys = [0];
-
-    for (let x = ox || step; x < width; x += step) {
-        xs.push(x)
-    }
-
-    for (let y = oy || step; y < height; y += step) {
-        ys.push(y)
-    }
-
-    let tiles = [];
-
-    for (let row = 0; row < ys.length; row++) {
-        let ty = ys[row],
-            th = (row + 1 < ys.length ? ys[row + 1] : height) - ty;
-
-        for (let col = 0; col < xs.length; col++) {
-            let tx = xs[col],
-                tw = (col + 1 < xs.length ? xs[col + 1] : width) - tx;
-
-            tiles.push({height: th, width: tw, x: tx, y: ty})
-        }
-    }
-
-    return {step, tiles}
-}
-
-/**
- * @summary Alpha-blends a straight-RGBA label sprite onto a flat poster RGBA buffer (`source-over`).
- * @param {Object} options
- * @param {Number} options.alpha Layer opacity (`0..1`)
- * @param {Uint8ClampedArray} options.dest Destination poster RGBA buffer
- * @param {Number} options.destHeight Poster height in pixels
- * @param {Number} options.destWidth Poster width in pixels
- * @param {Number} options.h Sprite height in pixels
- * @param {Uint8ClampedArray} options.src Sprite RGBA pixels
- * @param {Number} options.w Sprite width in pixels
- * @param {Number} options.x0 Destination left coordinate
- * @param {Number} options.y0 Destination top coordinate
- */
-function blendSpriteRgba({alpha, dest, destHeight, destWidth, h, src, w, x0, y0}) {
-    let startX = Math.max(0, -x0),
-        startY = Math.max(0, -y0),
-        endX   = Math.min(w, destWidth  - x0),
-        endY   = Math.min(h, destHeight - y0);
-
-    for (let sy = startY; sy < endY; sy++) {
-        let srcRow = sy * w * 4,
-            dstRow = ((y0 + sy) * destWidth + x0) * 4;
-
-        for (let sx = startX; sx < endX; sx++) {
-            let s  = srcRow + sx * 4,
-                sa = (src[s + 3] / 255) * alpha;
-
-            if (sa <= 0) {
-                continue
-            }
-
-            let d = dstRow + sx * 4;
-
-            if (sa >= 1) {
-                dest[d]     = src[s];
-                dest[d + 1] = src[s + 1];
-                dest[d + 2] = src[s + 2];
-                dest[d + 3] = 255
-            } else {
-                let da   = dest[d + 3] / 255,
-                    inv  = 1 - sa,
-                    outA = sa + da * inv;
-
-                if (outA > 0) {
-                    dest[d]     = Math.min(255, Math.round((src[s]     * sa + dest[d]     * da * inv) / outA));
-                    dest[d + 1] = Math.min(255, Math.round((src[s + 1] * sa + dest[d + 1] * da * inv) / outA));
-                    dest[d + 2] = Math.min(255, Math.round((src[s + 2] * sa + dest[d + 2] * da * inv) / outA));
-                    dest[d + 3] = Math.min(255, Math.round(outA * 255))
-                }
-            }
-        }
-    }
-}
-
-/**
- * @summary Places and renders all scene labels and near-look names once globally onto the output 2D context
- * or flat RGBA buffer, scaled proportionally by `effectiveRatio` so poster text stays crisp and seamless across tiles.
- * @param {Object} options
+ * @param {Function} options.assertValid Generation guard invoked after every yield
  * @param {Object} options.camera Camera snapshot
+ * @param {Number} options.cropX Full-picture crop left offset in poster pixels
+ * @param {Number} options.cropY Full-picture crop top offset in poster pixels
  * @param {OffscreenCanvasRenderingContext2D|null} [options.ctx=null] Output 2D canvas context
  * @param {Number} options.effectiveRatio Drawing ratio (`devicePixelRatio * posterScale`)
  * @param {Number} options.floor Near-look point floor in poster pixels
  * @param {Float32Array|null} options.focusDims Focus dim pairs snapshot
  * @param {Uint32Array|null} options.focused Focused node indices snapshot
- * @param {Number} options.height Poster height in pixels
+ * @param {Number} options.fullHeight Full picture height in poster pixels
+ * @param {Number} options.fullWidth Full picture width in poster pixels
+ * @param {Function} options.GraphScene Static math constructor
+ * @param {Number} options.height Output poster height in pixels
+ * @param {Object} options.labelStyle Snapshotted label style
  * @param {String} options.level Active LOD level
- * @param {Float32Array} options.M Full-picture MVP matrix
- * @param {Object} options.renderer `GraphScene` instance
+ * @param {Float32Array} options.MFull Full-picture MVP matrix
+ * @param {Object} options.nearStyle Snapshotted near-look style
  * @param {Uint8ClampedArray|null} [options.rgba=null] Optional flat poster RGBA destination buffer
  * @param {Number} options.scale Poster point scale
+ * @param {Object} options.scene Snapshotted scene object (never re-read from the live renderer)
  * @param {Number} options.share Near-look arrival share (`0..1`)
- * @param {Number} options.width Poster width in pixels
+ * @param {Number} options.width Output poster width in pixels
  * @param {Function|null} [options.yieldTask=null] Optional async yield invoked between label chunks
  * @returns {Promise<void>}
  */
 async function renderLabels({
-    camera, ctx = null, effectiveRatio, floor, focusDims, focused, height, level, M, renderer, rgba = null, scale, share, width, yieldTask
+    assertValid, camera, cropX, cropY, ctx = null, effectiveRatio, floor, focusDims, focused,
+    fullHeight, fullWidth, GraphScene, height, labelStyle, level, MFull, nearStyle, rgba = null,
+    scale, scene, share, width, yieldTask
 }) {
-    let {scene} = renderer;
-
     if (!scene || (!scene.labels?.nodes.length && (!scene.names || share <= 0))) {
         return
     }
 
-    let GraphScene                                      = renderer.constructor,
-        {family, gap, lift, max, outline, size, weight} = renderer.labelStyle,
+    let {family, gap, lift, max, outline, size, weight} = labelStyle,
         pad                                             = Math.ceil(outline * effectiveRatio) + 1,
-        at                                              = point => GraphScene.project(M, point[0], point[1], point[2], width, height),
-        depthOf                                         = ([x, y, z]) => (M[3] * x + M[7] * y + M[11] * z + M[15]) / camera.dist,
+        at                                              = point => GraphScene.project(MFull, point[0], point[1], point[2], fullWidth, fullHeight),
+        depthOf                                         = ([x, y, z]) => (MFull[3] * x + MFull[7] * y + MFull[11] * z + MFull[15]) / camera.dist,
         dims                                            = focused?.length ? focusDims : null,
         dimmed                                          = node => dims?.[node * 2 + 1] === 1,
         measureCanvas                                   = new OffscreenCanvas(1, 1),
@@ -799,11 +455,11 @@ async function renderLabels({
         let {positions, sizes}              = scene,
             {color, outline: stroke, texts} = scene.names,
             labelled                        = new Set(scene.labels?.nodes),
-            cellWidth                       = Math.ceil(renderer.nearStyle.width * effectiveRatio) + 2 * pad,
+            cellWidth                       = Math.ceil(nearStyle.width * effectiveRatio) + 2 * pad,
             cellHeight                      = Math.ceil(size * effectiveRatio * 1.3) + 2 * pad,
             room                            = cellWidth - 2 * pad,
             font                            = `${weight} ${size * effectiveRatio}px ${family}`,
-            {candidates}                    = renderer.nearStyle,
+            {candidates}                    = nearStyle,
             named                           = node => texts[node] !== '' && !labelled.has(node),
             nodes                           = GraphScene.nearestNodes({accept: node => named(node) && !dimmed(node), limit: candidates, positions, target: camera.target});
 
@@ -836,14 +492,35 @@ async function renderLabels({
 
     dims && (candidates = [...candidates.filter(label => !dimmed(label.node)), ...candidates.filter(label => dimmed(label.node))]);
 
-    let placed     = GraphScene.placeLabels({anchors: candidates.map(label => label.centre), boxes: candidates.map(label => label.box), gap: gap * effectiveRatio, height, max, width}).map(index => candidates[index]),
-        scratch    = new OffscreenCanvas(1, 1),
+    let placed = GraphScene.placeLabels({
+        anchors: candidates.map(label => label.centre),
+        boxes  : candidates.map(label => label.box),
+        gap    : gap * effectiveRatio,
+        height : fullHeight,
+        max,
+        width  : fullWidth
+    }).map(index => candidates[index]);
+
+    if (cropX || cropY || fullWidth !== width || fullHeight !== height) {
+        placed = placed.filter(({box: [w, h], centre}) => {
+            centre[0] -= cropX;
+            centre[1] -= cropY;
+
+            let left = Math.round(centre[0] - w / 2),
+                top  = Math.round(centre[1] - h / 2);
+
+            return left < width && top < height && left + w > 0 && top + h > 0
+        })
+    }
+
+    let scratch    = new OffscreenCanvas(1, 1),
         sCtx       = scratch.getContext('2d'),
         chunkStart = performance.now();
 
     for (let {alpha, box: [w, h], centre: [x, y], color, font, room, stroke, text} of placed) {
         if (yieldTask && performance.now() - chunkStart > 16) {
             await yieldTask();
+            assertValid();
             chunkStart = performance.now()
         }
 
@@ -922,34 +599,71 @@ function saveGlState(gl) {
 }
 
 /**
- * @summary Validates poster pixel dimensions as positive integers within the device-supported envelope.
- * @param {Object} options
- * @param {String} [options.className='Neo.canvas.GraphScene'] Prefix for error messages
- * @param {Number} options.height Requested height in pixels
- * @param {Number} [options.maxPixels=67108864] Maximum supported pixel area
- * @param {Number} [options.maxSide=16384] Maximum supported side length in pixels
- * @param {Number} options.width Requested width in pixels
- * @returns {{height: Number, width: Number}}
- * @throws {Error} when dimensions are not positive integers or exceed the maximum working limits
- */
-export function validateDimensions({className = 'Neo.canvas.GraphScene', height, maxPixels = MAX_PIXELS, maxSide = MAX_SIDE, width}) {
-    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
-        throw new Error(`${className}: poster width and height must be positive integers, got ${width}x${height}`)
-    }
-
-    if (width > maxSide || height > maxSide || width * height > maxPixels) {
-        throw new Error(`${className}: requested poster ${width}x${height} exceeds maximum supported size (max side ${maxSide} px, max area ${maxPixels} px)`)
-    }
-
-    return {height, width}
-}
-
-/**
  * @summary Yields one macrotask turn so interactive frames and worker messages interleave between tiles.
  * @returns {Promise<void>}
  */
 export function yieldTask() {
     return new Promise(resolve => setTimeout(resolve, 0))
+}
+
+/**
+ * @summary Allocates either a flat RGBA buffer for streaming PNG or a 2D `OffscreenCanvas`, throwing an actionable
+ * device-size error with the probed largest allocatable size on failure.
+ * @param {Object} options
+ * @param {String} options.className Prefix for error messages
+ * @param {Number} options.height Output height in pixels
+ * @param {Boolean} options.useStreamingPng True when allocating a flat RGBA byte buffer
+ * @param {Number} options.width Output width in pixels
+ * @returns {{outCanvas: OffscreenCanvas|null, outCtx: OffscreenCanvasRenderingContext2D|null, outRgba: Uint8ClampedArray|null}}
+ */
+function allocatePosterSurface({className, height, useStreamingPng, width}) {
+    let outCanvas = null,
+        outCtx    = null,
+        outRgba   = null,
+        cause     = null;
+
+    try {
+        if (useStreamingPng) {
+            outRgba = new Uint8ClampedArray(width * height * 4)
+        } else {
+            outCanvas = new OffscreenCanvas(width, height);
+            outCtx    = outCanvas.getContext('2d', {willReadFrequently: true})
+        }
+    } catch (error) {
+        cause = error
+    }
+
+    if (cause || (!useStreamingPng && !outCtx)) {
+        let working = probeMaxAllocatableSize({
+            canAllocate(w, h) {
+                if (useStreamingPng) {
+                    new Uint8ClampedArray(w * h * 4);
+                    return true
+                }
+
+                let probe = new OffscreenCanvas(w, h),
+                    ctx   = probe.getContext('2d', {willReadFrequently: true});
+
+                probe.width  = 0;
+                probe.height = 0;
+
+                return Boolean(ctx)
+            },
+            height,
+            width
+        });
+
+        throw createPosterError(
+            `${className}: device could not allocate ${width}x${height} poster (policy ceiling ${MAX_SIDE} px / ${MAX_PIXELS} px); largest working size on this device is ${working.width}x${working.height}${cause ? ` (${cause.message})` : ''}`,
+            'POSTER_ALLOCATION_FAILED',
+            {
+                maxWorkingSize: working,
+                policyLimit   : {maxPixels: MAX_PIXELS, maxSide: MAX_SIDE}
+            }
+        )
+    }
+
+    return {outCanvas, outCtx, outRgba}
 }
 
 /**
@@ -961,7 +675,7 @@ export function yieldTask() {
  * @param {Number} options.height Output height in pixels
  * @param {Number} [options.quality] Encoder quality for lossy formats
  * @param {Object|null} [options.tileOrigin=null] Optional `{x, y}` tile grid offset in pixels
- * @param {Number|null} [options.tileSize=null] Optional tile edge length cap in pixels
+ * @param {Number|null} [options.tileSize=null] Optional tile edge length cap in pixels (`64..2048`)
  * @param {String} [options.type='image/png'] Output MIME type
  * @param {Number} options.width Output width in pixels
  * @returns {Promise<Blob>}
@@ -969,36 +683,56 @@ export function yieldTask() {
 export async function exportPosterBlob(renderer, {background = null, height, quality, tileOrigin = null, tileSize = null, type = 'image/png', width} = {}) {
     let {gl, program, scene, surfaces} = renderer;
 
-    if (!gl || renderer.contextLost || !program) {
-        throw new Error(`${renderer.className}: cannot export a poster without a live WebGL2 context`)
+    if (renderer.isDestroyed || !gl || renderer.contextLost || gl.isContextLost?.() || !program) {
+        throw createPosterError(`${renderer.className}: cannot export a poster without a live WebGL2 context`, 'EXPORT_ABORTED')
     }
 
-    let dims            = validateDimensions({className: renderer.className, height, width}),
+    validateTileOptions({className: renderer.className, tileOrigin, tileSize});
+
+    let maxVp     = gl.getParameter(gl.MAX_VIEWPORT_DIMS),
+        maxFboDim = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE), maxVp[0], maxVp[1]),
+        tileCap   = Math.min(MAX_TILE_SIZE, Math.floor(maxFboDim));
+
+    if (tileCap < MIN_TILE_SIZE) {
+        throw createPosterError(
+            `${renderer.className}: WebGL2 device framebuffer limit (${maxFboDim} px) is below minimum tile size (${MIN_TILE_SIZE} px); largest working size is 0x0`,
+            'POSTER_FRAMEBUFFER_INCOMPLETE',
+            {maxWorkingSize: {height: 0, width: 0}, maxWorkingTileSize: 0}
+        )
+    }
+
+    let deviceMaxSide   = Math.min(MAX_SIDE, tileCap * Math.floor(Math.sqrt(MAX_TILES))),
+        dims            = validateDimensions({className: renderer.className, deviceMaxSide, height, width}),
         bg              = parseBackground(background),
-        useStreamingPng = type === 'image/png' && dims.width * dims.height > PNG_ASYNC_PIXELS && typeof CompressionStream === 'function',
-        outCanvas       = null,
-        outCtx          = null,
-        outRgba         = null;
+        useStreamingPng = type === 'image/png' && dims.width * dims.height > PNG_ASYNC_PIXELS && typeof CompressionStream === 'function';
 
     width  = dims.width;
     height = dims.height;
 
-    try {
-        if (useStreamingPng) {
-            outRgba = new Uint8ClampedArray(width * height * 4)
-        } else {
-            outCanvas = new OffscreenCanvas(width, height);
-            outCtx    = outCanvas.getContext('2d', {willReadFrequently: true})
+    let startGeneration = renderer.sceneGeneration ?? 0,
+        startScene      = scene,
+        startSurfaces   = surfaces,
+        startProgram    = program;
+
+    const assertValid = () => {
+        if (renderer.isDestroyed || !renderer.gl || renderer.gl !== gl || renderer.contextLost || gl.isContextLost?.() || renderer.program !== startProgram) {
+            throw createPosterError(
+                `${renderer.className}: poster export aborted because the renderer was torn down or lost its WebGL2 context`,
+                'EXPORT_ABORTED'
+            )
         }
-    } catch (error) {
-        throw new Error(`${renderer.className}: device could not allocate ${width}x${height} poster (max side ${MAX_SIDE} px, max area ${MAX_PIXELS} px): ${error.message}`)
-    }
 
-    if (!useStreamingPng && !outCtx) {
-        throw new Error(`${renderer.className}: device could not create a 2D context for ${width}x${height} poster (max side ${MAX_SIDE} px, max area ${MAX_PIXELS} px)`)
-    }
+        if ((renderer.sceneGeneration ?? 0) !== startGeneration || renderer.scene !== startScene || renderer.surfaces !== startSurfaces) {
+            throw createPosterError(
+                `${renderer.className}: poster export aborted because the scene or focus changed during export`,
+                'EXPORT_SUPERSEDED'
+            )
+        }
+    };
 
-    if (!scene || !surfaces) {
+    let {outCanvas, outCtx, outRgba} = allocatePosterSurface({className: renderer.className, height, useStreamingPng, width});
+
+    if (!startScene || !startSurfaces) {
         if (useStreamingPng) {
             bg && new Uint32Array(outRgba.buffer).fill((bg[0] | (bg[1] << 8) | (bg[2] << 16) | (bg[3] << 24)) >>> 0);
             return await encodeAsync({height, rgba: outRgba, width, yieldTask})
@@ -1008,55 +742,79 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
         return outCanvas.convertToBlob({quality, type})
     }
 
-    if (useStreamingPng) {
-        await yieldTask()
-    }
-
-    let GraphScene                                   = renderer.constructor,
-        camera                                       = {...renderer.camera, target: [...renderer.camera.target]},
-        picture                                      = renderer.picture,
-        baseWidth                                    = Math.max(1, picture.width),
-        baseHeight                                   = Math.max(1, picture.height),
-        baseRatio                                    = renderer.canvasSize?.devicePixelRatio || 1,
-        posterScale                                  = Math.min(width, height) / Math.min(baseWidth, baseHeight),
-        effectiveRatio                               = baseRatio * posterScale,
-        scale                                        = Math.min(width, height) / 400,
-        {level, near}                                = renderer.getLodPlan(),
-        share                                        = level === 'far' ? 0 : renderer.getNearShare(),
-        floor                                        = level === 'far' ? 0 : renderer.nearFloor() * posterScale,
-        {dim}                                        = renderer.focusStyle,
-        {focusDims, focused, focusShare, sceneStyle} = renderer,
-        M                                            = GraphScene.orbitMatrix(camera, width / height, renderer.fov),
-        maxVp                                        = gl.getParameter(gl.MAX_VIEWPORT_DIMS),
-        maxFboDim                                    = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE), maxVp[0], maxVp[1]),
-        glMaxPointSize                               = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1],
-        activePositions                              = level === 'far' ? scene.lod.centroids : scene.positions,
-        activeSizes                                  = level === 'far' ? scene.lod.sizes     : scene.sizes,
-        activeFloor                                  = level === 'far' ? 0                   : floor,
-        maxPointSize                                 = computeMaxPointSize({dist: camera.dist, floor: activeFloor, M, positions: activePositions, scale, sizes: activeSizes}),
-        beadMax                                      = surfaces.beads.count ? computeMaxPointSize({
+    let GraphScene     = renderer.constructor,
+        camera         = {...renderer.camera, target: [...renderer.camera.target]},
+        activeView     = renderer.view ? {...renderer.view} : null,
+        picture        = renderer.picture,
+        canvasW        = Math.max(1, gl.canvas.width),
+        canvasH        = Math.max(1, gl.canvas.height),
+        baseRatio      = renderer.canvasSize?.devicePixelRatio || 1,
+        sx             = width  / canvasW,
+        sy             = height / canvasH,
+        posterScale    = Math.min(width, height) / Math.min(canvasW, canvasH),
+        effectiveRatio = baseRatio * posterScale,
+        fullWidth      = activeView ? picture.width  * sx : width,
+        fullHeight     = activeView ? picture.height * sy : height,
+        cropX          = activeView ? picture.x      * sx : 0,
+        cropY          = activeView ? picture.y      * sy : 0,
+        scale          = Math.min(fullWidth, fullHeight) / 400,
+        {level, near}  = renderer.getLodPlan(),
+        nearList       = [...near],
+        share          = level === 'far' ? 0 : renderer.getNearShare(),
+        floor          = level === 'far' ? 0 : renderer.nearFloor() * posterScale,
+        {dim}          = renderer.focusStyle,
+        focusDims      = renderer.focusDims ? new Float32Array(renderer.focusDims) : null,
+        focused        = renderer.focused   ? new Uint32Array(renderer.focused)    : null,
+        focusShare     = renderer.focusShare,
+        labelStyle     = {...renderer.labelStyle},
+        nearStyle      = {...renderer.nearStyle},
+        sceneStyle     = {...renderer.sceneStyle},
+        MFull          = GraphScene.orbitMatrix(camera, fullWidth / fullHeight, renderer.fov),
+        MView          = activeView
+            ? GraphScene.viewMatrix(MFull, {
+                full: {height: fullHeight, width: fullWidth},
+                part: {height, width, x: cropX, y: cropY}
+            })
+            : MFull,
+        glMaxPointSize  = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1],
+        activePositions = level === 'far' ? startScene.lod.centroids : startScene.positions,
+        activeSizes     = level === 'far' ? startScene.lod.sizes     : startScene.sizes,
+        activeFloor     = level === 'far' ? 0                        : floor,
+        maxPointSize    = computeMaxPointSize({dist: camera.dist, floor: activeFloor, M: MView, positions: activePositions, scale, sizes: activeSizes}),
+        beadMax         = startSurfaces.beads.count ? computeMaxPointSize({
             dist     : camera.dist,
             floor    : 0,
-            M,
-            positions: GraphScene.sampleLegs({beadsPerLeg: sceneStyle.beadsPerLeg, paths: scene.paths, values: scene.positions, width: 3}),
+            M        : MView,
+            positions: GraphScene.sampleLegs({beadsPerLeg: sceneStyle.beadsPerLeg, paths: startScene.paths, values: startScene.positions, width: 3}),
             scale,
-            sizes    : new Float32Array(surfaces.beads.count).fill(sceneStyle.beadSize)
+            sizes    : new Float32Array(startSurfaces.beads.count).fill(sceneStyle.beadSize)
         }) : 0,
-        largestPoint      = Math.max(maxPointSize, beadMax),
-        useRibbons        = posterScale > RIBBON_SCALE_THRESHOLD,
-        useBillboards     = useRibbons || largestPoint > glMaxPointSize,
-        shift             = tileOrigin && ((tileOrigin.x ?? 0) !== 0 || (tileOrigin.y ?? 0) !== 0),
-        singleTile        = !shift && tileSize == null && width <= Math.min(MAX_TILE_SIZE, maxFboDim) && height <= Math.min(MAX_TILE_SIZE, maxFboDim),
-        pad               = singleTile || useBillboards ? 0 : Math.min(Math.floor((maxFboDim - 64) / 2), Math.ceil(largestPoint / 2) + 4),
-        {tiles}           = singleTile
+        largestPoint    = Math.max(maxPointSize, beadMax),
+        useRibbons      = posterScale > RIBBON_SCALE_THRESHOLD,
+        shift           = tileOrigin && ((tileOrigin.x ?? 0) !== 0 || (tileOrigin.y ?? 0) !== 0),
+        singleTile      = !shift && tileSize == null && width <= tileCap && height <= tileCap,
+        paddingPlan     = resolveTilePadding({
+            largestPoint,
+            maxFboDim,
+            singleTile,
+            useBillboards: useRibbons || largestPoint > glMaxPointSize
+        }),
+        pad             = paddingPlan.pad,
+        useBillboards   = paddingPlan.useBillboards,
+        {tiles}         = singleTile
             ? {tiles: [{height, width, x: 0, y: 0}]}
-            : planTiles({height, maxTileSize: Math.min(MAX_TILE_SIZE, maxFboDim - 2 * pad), tileOrigin, tileSize, width}),
-        maxTileW          = Math.max(...tiles.map(tile => tile.width)),
-        maxTileH          = Math.max(...tiles.map(tile => tile.height)),
-        fboW              = maxTileW + 2 * pad,
-        fboH              = maxTileH + 2 * pad,
-        lineWidth         = Math.max(1, posterScale),
-        resources         = {buffers: [], fbo: null, programs: [], texture: null, vaos: []};
+            : planTiles({className: renderer.className, height, maxTileSize: paddingPlan.maxTileInner, tileOrigin, tileSize, width}),
+        maxTileW        = Math.max(...tiles.map(tile => tile.width)),
+        maxTileH        = Math.max(...tiles.map(tile => tile.height)),
+        fboW            = maxTileW + 2 * pad,
+        fboH            = maxTileH + 2 * pad,
+        lineWidth       = Math.max(1, posterScale),
+        resources       = {buffers: [], fbo: null, programs: [], texture: null, vaos: []};
+
+    if (useStreamingPng) {
+        await yieldTask();
+        assertValid()
+    }
 
     try {
         let fbo = gl.createFramebuffer(),
@@ -1077,13 +835,28 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
 
         if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-            throw new Error(`${renderer.className}: offscreen framebuffer ${fboW}x${fboH} is incomplete`)
+            let workingTile = probeMaxFramebufferTileSize({fbo, gl, maxCandidate: Math.max(fboW, fboH) - 1, tex}),
+                workingMax  = workingTile >= MIN_TILE_SIZE
+                    ? computeMaxWorkingSize({
+                        height,
+                        maxPixels: MAX_PIXELS,
+                        maxSide  : Math.min(MAX_SIDE, workingTile * Math.floor(Math.sqrt(MAX_TILES))),
+                        width
+                    })
+                    : {height: 0, width: 0};
+
+            throw createPosterError(
+                `${renderer.className}: offscreen framebuffer ${fboW}x${fboH} is incomplete on this WebGL2 device; largest working tile size is ${workingTile}x${workingTile}, largest working size is ${workingMax.width}x${workingMax.height}`,
+                'POSTER_FRAMEBUFFER_INCOMPLETE',
+                {maxWorkingSize: workingMax, maxWorkingTileSize: workingTile}
+            )
         }
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
         if (tiles.length > 1) {
-            await yieldTask()
+            await yieldTask();
+            assertValid()
         }
 
         let billboard      = null,
@@ -1093,7 +866,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             bundleSegments = null,
             edgeSegments   = null,
             pathSegments   = null,
-            pointsSurface  = level === 'far' ? surfaces.clusters : surfaces.nodes;
+            pointsSurface  = level === 'far' ? startSurfaces.clusters : startSurfaces.nodes;
 
         if (useBillboards) {
             let quadBuf = gl.createBuffer();
@@ -1106,8 +879,8 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             resources.buffers.push(quadBuf);
             resources.programs.push(billboard.id);
 
-            if (surfaces.beads.count) {
-                beadsVao = createBillboardVao({gl, quadBuffer: quadBuf, surface: surfaces.beads});
+            if (startSurfaces.beads.count) {
+                beadsVao = createBillboardVao({gl, quadBuffer: quadBuf, surface: startSurfaces.beads});
                 resources.vaos.push(beadsVao)
             }
 
@@ -1115,7 +888,8 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             resources.vaos.push(pointsVao);
 
             if (tiles.length > 1) {
-                await yieldTask()
+                await yieldTask();
+                assertValid()
             }
         }
 
@@ -1135,33 +909,34 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             resources.vaos.push(ribbonVao.vao);
 
             if (tiles.length > 1) {
-                await yieldTask()
+                await yieldTask();
+                assertValid()
             }
 
             if (level !== 'full') {
                 bundleSegments = packSegments({
-                    colors   : scene.lod.colors,
-                    indices  : scene.lod.bundles,
-                    positions: scene.lod.centroids
+                    colors   : startScene.lod.colors,
+                    indices  : startScene.lod.bundles,
+                    positions: startScene.lod.centroids
                 })
             }
 
             if (level === 'full') {
                 edgeSegments = packSegments({
-                    colors   : scene.colors,
+                    colors   : startScene.colors,
                     focusDims,
-                    indices  : scene.edges,
-                    positions: scene.positions
+                    indices  : startScene.edges,
+                    positions: startScene.positions
                 })
-            } else if (near.length) {
-                let {ranges} = scene.lod,
-                    chunks   = near.map(cluster => packSegments({
-                        colors    : scene.colors,
+            } else if (nearList.length) {
+                let {ranges} = startScene.lod,
+                    chunks   = nearList.map(cluster => packSegments({
+                        colors    : startScene.colors,
                         focusDims,
-                        indices   : scene.edges,
+                        indices   : startScene.edges,
                         pairCount : ranges[cluster * 2 + 1] / 2,
                         pairOffset: ranges[cluster * 2] / 2,
-                        positions : scene.positions
+                        positions : startScene.positions
                     })),
                     totalLen = chunks.reduce((sum, chunk) => sum + chunk.length, 0),
                     merged   = new Float32Array(totalLen),
@@ -1175,35 +950,39 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                 edgeSegments = merged
             }
 
-            pathSegments = scene.paths.map(path => packPathSegments({
-                colors   : scene.colors,
+            pathSegments = startScene.paths.map(path => packPathSegments({
+                colors   : startScene.colors,
                 focusDims,
                 path,
-                positions: scene.positions
+                positions: startScene.positions
             }));
 
             if (tiles.length > 1) {
-                await yieldTask()
+                await yieldTask();
+                assertValid()
             }
         }
 
         let tilePixels = new Uint8Array(maxTileW * maxTileH * 4),
             imgData    = outCtx ? outCtx.createImageData(maxTileW, maxTileH) : null,
-            fullSize   = [width, height],
-            canFullVp  = !useRibbons && width <= maxVp[0] && height <= maxVp[1];
+            fullSize   = [fullWidth, fullHeight],
+            canFullVp  = !useRibbons && fullWidth <= maxVp[0] && fullHeight <= maxVp[1];
 
         for (let index = 0; index < tiles.length; index++) {
-            if (renderer.contextLost) {
-                throw new Error(`${renderer.className}: WebGL2 context lost during poster export`)
-            }
+            assertValid();
 
             let tile      = tiles[index],
                 renderW   = tile.width  + 2 * pad,
                 renderH   = tile.height + 2 * pad,
                 px        = tile.x - pad,
                 py        = tile.y - pad,
-                tileRect  = [px, py, renderW, renderH],
-                Mtile     = GraphScene.viewMatrix(M, {full: {height, width}, part: {height: renderH, width: renderW, x: px, y: py}}),
+                fullTileX = cropX + px,
+                fullTileY = cropY + py,
+                tileRect  = [fullTileX, fullTileY, renderW, renderH],
+                Mtile     = GraphScene.viewMatrix(MFull, {
+                    full: {height: fullHeight, width: fullWidth},
+                    part: {height: renderH, width: renderW, x: fullTileX, y: fullTileY}
+                }),
                 pixelView = tilePixels.subarray(0, tile.width * tile.height * 4),
                 glState   = saveGlState(gl);
 
@@ -1218,58 +997,58 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                 if (useRibbons) {
                     bundleSegments && drawRibbonSegments({
                         alpha: sceneStyle.edgeAlpha, data: bundleSegments, dim, dist: camera.dist, focusShare,
-                        fullSize, gl, lineWidth, M, ribbon, tileRect
+                        fullSize, gl, lineWidth, MFull, ribbon, tileRect
                     });
 
                     edgeSegments && drawRibbonSegments({
                         alpha: sceneStyle.edgeAlpha, data: edgeSegments, dim, dist: camera.dist, focusShare,
-                        fullSize, gl, lineWidth, M, ribbon, tileRect
+                        fullSize, gl, lineWidth, MFull, ribbon, tileRect
                     });
 
                     pathSegments.forEach(segments => drawRibbonSegments({
                         alpha: sceneStyle.pathAlpha, data: segments, dim, dist: camera.dist, focusShare,
-                        fullSize, gl, lineWidth, M, ribbon, tileRect
+                        fullSize, gl, lineWidth, MFull, ribbon, tileRect
                     }))
                 } else {
-                    let translate = !singleTile && canFullVp;
+                    let translate = (Boolean(activeView) || !singleTile) && canFullVp;
 
-                    gl.useProgram(program.id);
+                    gl.useProgram(startProgram.id);
 
                     if (translate) {
-                        gl.viewport(-px, renderH + py - height, width, height)
+                        gl.viewport(-fullTileX, renderH + fullTileY - fullHeight, fullWidth, fullHeight)
                     }
 
-                    gl.uniformMatrix4fv(program.uMvp, false, translate ? M : Mtile);
-                    gl.uniform1f(program.uDist, camera.dist);
-                    gl.uniform1f(program.uDim, dim);
-                    gl.uniform1f(program.uFocus, focusShare);
-                    gl.uniform1f(program.uFloor, 0);
-                    gl.uniform1f(program.uScale, scale);
-                    gl.uniform1f(program.uRound, 0);
-                    gl.uniform1f(program.uAlpha, sceneStyle.edgeAlpha);
+                    gl.uniformMatrix4fv(startProgram.uMvp, false, translate ? MFull : Mtile);
+                    gl.uniform1f(startProgram.uDist, camera.dist);
+                    gl.uniform1f(startProgram.uDim, dim);
+                    gl.uniform1f(startProgram.uFocus, focusShare);
+                    gl.uniform1f(startProgram.uFloor, 0);
+                    gl.uniform1f(startProgram.uScale, scale);
+                    gl.uniform1f(startProgram.uRound, 0);
+                    gl.uniform1f(startProgram.uAlpha, sceneStyle.edgeAlpha);
 
                     if (level !== 'full') {
-                        gl.bindVertexArray(surfaces.clusters.vao);
-                        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, surfaces.bundles.buffer);
-                        gl.drawElements(gl.LINES, surfaces.bundles.count, gl.UNSIGNED_INT, 0)
+                        gl.bindVertexArray(startSurfaces.clusters.vao);
+                        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, startSurfaces.bundles.buffer);
+                        gl.drawElements(gl.LINES, startSurfaces.bundles.count, gl.UNSIGNED_INT, 0)
                     }
 
-                    gl.bindVertexArray(surfaces.nodes.vao);
-                    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, surfaces.edges.buffer);
+                    gl.bindVertexArray(startSurfaces.nodes.vao);
+                    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, startSurfaces.edges.buffer);
 
                     if (level === 'full') {
-                        gl.drawElements(gl.LINES, surfaces.edges.count, gl.UNSIGNED_INT, 0)
+                        gl.drawElements(gl.LINES, startSurfaces.edges.count, gl.UNSIGNED_INT, 0)
                     } else {
-                        near.forEach(cluster => {
-                            let {ranges} = scene.lod,
+                        nearList.forEach(cluster => {
+                            let {ranges} = startScene.lod,
                                 count    = ranges[cluster * 2 + 1];
 
                             count && gl.drawElements(gl.LINES, count, gl.UNSIGNED_INT, ranges[cluster * 2] * 4)
                         })
                     }
 
-                    gl.uniform1f(program.uAlpha, sceneStyle.pathAlpha);
-                    surfaces.paths.forEach(path => {
+                    gl.uniform1f(startProgram.uAlpha, sceneStyle.pathAlpha);
+                    startSurfaces.paths.forEach(path => {
                         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, path.buffer);
                         gl.drawElements(gl.LINE_STRIP, path.count, gl.UNSIGNED_INT, 0)
                     });
@@ -1281,13 +1060,13 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
 
                 drawPoints({
                     alpha: sceneStyle.beadAlpha, billboard, billboardVao: beadsVao, dim, dist: camera.dist,
-                    floor: 0, focusShare, fullSize, gl, M, Mtile, program, scale, surface: surfaces.beads,
+                    floor: 0, focusShare, fullSize, gl, MFull, Mtile, program: startProgram, scale, surface: startSurfaces.beads,
                     tileRect, useBillboards
                 });
 
                 drawPoints({
                     alpha: sceneStyle.nodeAlpha, billboard, billboardVao: pointsVao, dim, dist: camera.dist,
-                    floor: activeFloor, focusShare, fullSize, gl, M, Mtile, program, scale, surface: pointsSurface,
+                    floor: activeFloor, focusShare, fullSize, gl, MFull, Mtile, program: startProgram, scale, surface: pointsSurface,
                     tileRect, useBillboards
                 });
 
@@ -1302,10 +1081,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
 
             if (tiles.length > 1) {
                 await yieldTask();
-
-                if (renderer.contextLost) {
-                    throw new Error(`${renderer.className}: WebGL2 context lost during poster export`)
-                }
+                assertValid();
 
                 let readState = saveGlState(gl);
 
@@ -1316,7 +1092,8 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                     restoreGlState({gl, state: readState})
                 }
 
-                await yieldTask()
+                await yieldTask();
+                assertValid()
             }
 
             if (outRgba) {
@@ -1343,27 +1120,36 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             }
 
             if (tiles.length > 1) {
-                await yieldTask()
+                await yieldTask();
+                assertValid()
             }
         }
 
         await renderLabels({
-            camera, ctx: outCtx, effectiveRatio, floor: activeFloor, focusDims, focused,
-            height, level, M, renderer, rgba: outRgba, scale, share, width,
+            assertValid, camera, cropX, cropY, ctx: outCtx, effectiveRatio, floor: activeFloor, focusDims, focused,
+            fullHeight, fullWidth, GraphScene, height, labelStyle, level, MFull, nearStyle, rgba: outRgba,
+            scale, scene: startScene, share, width,
             yieldTask: tiles.length > 1 ? yieldTask : null
         });
 
         if (tiles.length > 1) {
-            await yieldTask()
+            await yieldTask();
+            assertValid()
         }
 
         if (useStreamingPng) {
-            return await encodeAsync({height, rgba: outRgba, width, yieldTask})
+            let blob = await encodeAsync({height, rgba: outRgba, width, yieldTask});
+
+            assertValid();
+            return blob
         }
 
-        return outCanvas.convertToBlob({quality, type})
+        let blob = await outCanvas.convertToBlob({quality, type});
+
+        assertValid();
+        return blob
     } finally {
-        if (gl && !renderer.contextLost) {
+        if (gl && !renderer.contextLost && !gl.isContextLost?.()) {
             resources.vaos.forEach(vao => gl.deleteVertexArray(vao));
             resources.buffers.forEach(buffer => gl.deleteBuffer(buffer));
             resources.programs.forEach(id => gl.deleteProgram(id));

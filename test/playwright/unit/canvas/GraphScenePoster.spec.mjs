@@ -1,9 +1,10 @@
 /**
  * @file test/playwright/unit/canvas/GraphScenePoster.spec.mjs
- * @summary Unit-tests `src/util/canvas/PosterExport.mjs`, `src/util/canvas/PngEncoder.mjs`, and
- * `GraphScene#toBlob` without a GL context: zero unplanned `Neo.ns` class registration, remote exposure,
- * dimension & device limit validation, tile planning with shifted `tileOrigin`, segment packing,
- * premultiplied compositing over transparent and opaque grounds, point-size bounds, and PNG chunk CRC-32.
+ * @summary Unit-tests `src/util/canvas/PosterExport.mjs`, `src/util/canvas/PosterPlan.mjs`,
+ * `src/util/canvas/PngEncoder.mjs`, and `GraphScene#toBlob` without a GL context: zero unplanned
+ * `Neo.ns` class registration, remote exposure, policy vs device dimension validation, malformed
+ * tile option & tile-count bounds, FBO 2048 padding/billboard promotion, allocation & incomplete-FBO
+ * working-size probing, shifted `tileOrigin` grids, segment packing, compositing, and PNG CRC-32.
  */
 
 import {setup} from '../../setup.mjs';
@@ -18,12 +19,22 @@ import {crc32, pngChunk} from '../../../../src/util/canvas/PngEncoder.mjs';
 import {
     compositeTile,
     computeMaxPointSize,
+    computeMaxWorkingSize,
+    exportPosterBlob,
+    MAX_TILE_PADDING,
+    MAX_TILE_SIZE,
+    MAX_TILES,
+    MIN_TILE_SIZE,
     packPathSegments,
     packSegments,
     planTiles,
-    validateDimensions
+    probeMaxAllocatableSize,
+    probeMaxFramebufferTileSize,
+    resolveTilePadding,
+    validateDimensions,
+    validateTileOptions
 } from '../../../../src/util/canvas/PosterExport.mjs';
-import Renderer               from '../../../../examples/component/graphScene/canvas/Renderer.mjs';
+import Renderer from '../../../../examples/component/graphScene/canvas/Renderer.mjs';
 
 /**
  * @summary Asserts that a tile set partitions `[0, width) x [0, height)` with zero gaps and zero overlaps.
@@ -65,6 +76,7 @@ test.describe('GraphScene poster export helpers — namespace hygiene, validatio
         expect(Neo.ns('Neo.canvas.graphScene.PosterExport')).toBeUndefined();
         expect(Neo.ns('Neo.canvas.graphScene.PngEncoder')).toBeUndefined();
         expect(Neo.ns('Neo.util.canvas.PosterExport')).toBeUndefined();
+        expect(Neo.ns('Neo.util.canvas.PosterPlan')).toBeUndefined();
         expect(Neo.ns('Neo.util.canvas.PngEncoder')).toBeUndefined()
     });
 
@@ -79,7 +91,7 @@ test.describe('GraphScene poster export helpers — namespace hygiene, validatio
         }
     });
 
-    test('validateDimensions permits A2 300 dpi and rejects invalid or oversized dimensions naming limits', () => {
+    test('validateDimensions distinguishes policy vs device limits and names the largest working size', () => {
         expect(validateDimensions({height: 4961, width: 7016})).toEqual({height: 4961, width: 7016});
         expect(validateDimensions({height: 2160, width: 3840})).toEqual({height: 2160, width: 3840});
 
@@ -88,10 +100,215 @@ test.describe('GraphScene poster export helpers — namespace hygiene, validatio
         expect(() => validateDimensions({height: 100.5, width: 100})).toThrow(/positive integers/);
         expect(() => validateDimensions({height: 100, width: Number.NaN})).toThrow(/positive integers/);
 
-        expect(() => validateDimensions({height: 100, width: 20000}))
-            .toThrow(/max side 16384 px, max area 67108864 px/);
-        expect(() => validateDimensions({height: 10000, width: 10000}))
-            .toThrow(/max side 16384 px, max area 67108864 px/)
+        let policyErr;
+
+        try {
+            validateDimensions({height: 10000, width: 20000})
+        } catch (error) {
+            policyErr = error
+        }
+
+        expect(policyErr?.code).toBe('POSTER_SIZE_EXCEEDED');
+        expect(policyErr?.message).toMatch(/policy ceiling \(max side 16384 px, max area 67108864 px\)/);
+        expect(policyErr?.message).toMatch(/largest working size is \d+x\d+/);
+        expect(policyErr?.maxWorkingSize.width * policyErr?.maxWorkingSize.height).toBeLessThanOrEqual(67_108_864);
+        expect(policyErr?.maxWorkingSize.width).toBeLessThanOrEqual(16_384);
+
+        let deviceErr;
+
+        try {
+            validateDimensions({deviceMaxSide: 4096, height: 3000, width: 6000})
+        } catch (error) {
+            deviceErr = error
+        }
+
+        expect(deviceErr?.code).toBe('POSTER_SIZE_EXCEEDED');
+        expect(deviceErr?.message).toMatch(/device limit \(max side 4096 px/);
+        expect(deviceErr?.maxWorkingSize).toEqual({height: 2048, width: 4096});
+        expect(computeMaxWorkingSize({height: 10000, maxPixels: 67_108_864, maxSide: 16_384, width: 10000}))
+            .toEqual({height: 8192, width: 8192})
+    });
+
+    test('validateTileOptions and planTiles reject malformed tile settings and excessive tile counts', () => {
+        for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 0, -64, 12.5, '512', MIN_TILE_SIZE - 1, MAX_TILE_SIZE + 1]) {
+            expect(() => validateTileOptions({tileSize: bad})).toThrow(/tileSize must be an integer/);
+            expect(() => planTiles({height: 4961, tileSize: bad, width: 7016})).toThrow(/tileSize must be an integer/)
+        }
+
+        for (const badOrigin of ['bad', [0, 0], {x: Number.NaN, y: 0}, {x: 0, y: Number.POSITIVE_INFINITY}]) {
+            expect(() => planTiles({height: 1000, tileOrigin: badOrigin, width: 1000})).toThrow(/tileOrigin/)
+        }
+
+        let tooManyErr;
+
+        try {
+            planTiles({height: 4961, tileSize: MIN_TILE_SIZE, width: 7016})
+        } catch (error) {
+            tooManyErr = error
+        }
+
+        expect(tooManyErr?.code).toBe('POSTER_TOO_MANY_TILES');
+        expect(tooManyErr?.tileCount).toBeGreaterThan(MAX_TILES)
+    });
+
+    test('resolveTilePadding bounds FBO side to <= 2048 and promotes huge points to zero-pad billboards', () => {
+        const normal = resolveTilePadding({largestPoint: 40, maxFboDim: 4096, singleTile: false, useBillboards: false});
+
+        expect(normal.useBillboards).toBe(false);
+        expect(normal.pad).toBe(24);
+        expect(normal.maxTileInner + 2 * normal.pad).toBeLessThanOrEqual(MAX_TILE_SIZE);
+
+        const huge = resolveTilePadding({largestPoint: MAX_TILE_PADDING * 2 + 20, maxFboDim: 4096, singleTile: false, useBillboards: false});
+
+        expect(huge.useBillboards).toBe(true);
+        expect(huge.pad).toBe(0);
+        expect(huge.maxTileInner).toBe(MAX_TILE_SIZE);
+
+        const tightDevice = resolveTilePadding({largestPoint: 40, maxFboDim: 512, singleTile: false, useBillboards: false});
+
+        expect(tightDevice.maxTileInner + 2 * tightDevice.pad).toBeLessThanOrEqual(512)
+    });
+
+    test('probeMaxAllocatableSize and probeMaxFramebufferTileSize report accurate working device ceilings', async () => {
+        const probed = probeMaxAllocatableSize({
+            canAllocate: (w, h) => w * h <= 2_000_000,
+            height     : 2000,
+            width      : 4000
+        });
+
+        expect(probed.width * probed.height).toBeLessThanOrEqual(2_000_000);
+        expect(probed.width).toBeGreaterThanOrEqual(1990);
+        expect(probed.height).toBeGreaterThanOrEqual(995);
+
+        let lastTexSide = 0;
+
+        const mockGl = {
+            ALIASED_POINT_SIZE_RANGE: 1,
+            CLAMP_TO_EDGE           : 2,
+            COLOR_ATTACHMENT0       : 3,
+            FRAMEBUFFER             : 4,
+            FRAMEBUFFER_COMPLETE    : 0x8CD5,
+            FRAMEBUFFER_INCOMPLETE  : 0x8CD6,
+            MAX_RENDERBUFFER_SIZE   : 5,
+            MAX_TEXTURE_SIZE        : 6,
+            MAX_VIEWPORT_DIMS       : 7,
+            NEAREST                 : 8,
+            RGBA                    : 9,
+            RGBA8                   : 10,
+            TEXTURE_2D              : 11,
+            TEXTURE_MAG_FILTER      : 12,
+            TEXTURE_MIN_FILTER      : 13,
+            TEXTURE_WRAP_S          : 14,
+            TEXTURE_WRAP_T          : 15,
+            UNSIGNED_BYTE           : 16,
+            bindFramebuffer() {},
+            bindTexture() {},
+            canvas                  : {height: 600, width: 800},
+            checkFramebufferStatus() {
+                return lastTexSide <= 512 ? this.FRAMEBUFFER_COMPLETE : this.FRAMEBUFFER_INCOMPLETE
+            },
+            createFramebuffer: () => ({id: 'fbo'}),
+            createTexture    : () => ({id: 'tex'}),
+            deleteFramebuffer() {},
+            deleteTexture() {},
+            framebufferTexture2D() {},
+            getParameter(key) {
+                if (key === this.MAX_VIEWPORT_DIMS) return [4096, 4096];
+                if (key === this.ALIASED_POINT_SIZE_RANGE) return [1, 64];
+                return 4096
+            },
+            isContextLost: () => false,
+            texImage2D(target, level, internalFormat, width, height) {
+                lastTexSide = Math.max(width, height)
+            },
+            texParameteri() {}
+        };
+
+        expect(probeMaxFramebufferTileSize({fbo: {}, gl: mockGl, maxCandidate: 1024, tex: {}})).toBe(512);
+
+        const fakeRenderer = {
+            camera      : {dist: 4, pitch: 0, target: [0, 0, 0], yaw: 0},
+            canvasSize  : {devicePixelRatio: 1, height: 600, width: 800},
+            className   : 'Neo.canvas.GraphScene',
+            constructor : GraphScene,
+            contextLost : false,
+            focusDims   : null,
+            focused     : null,
+            focusShare  : 1,
+            focusStyle  : {dim: 0.2},
+            fov         : 0.9,
+            getLodPlan  : () => ({level: 'full', near: []}),
+            getNearShare: () => 0,
+            gl          : mockGl,
+            isDestroyed : false,
+            labelStyle  : {family: 'sans-serif', gap: 4, lift: 4, max: 32, outline: 2, size: 12, weight: 600},
+            nearFloor   : () => 0,
+            nearStyle   : {candidates: 8, width: 120},
+            picture     : {height: 600, width: 800, x: 0, y: 0},
+            program     : {id: 'prog'},
+            scene       : {
+                colors   : new Float32Array([1, 1, 1]),
+                edges    : new Uint32Array(0),
+                paths    : [],
+                positions: new Float32Array([0, 0, 0]),
+                sizes    : new Float32Array([10])
+            },
+            sceneGeneration: 1,
+            sceneStyle     : {beadAlpha: 1, beadSize: 4, beadsPerLeg: 1, edgeAlpha: 1, nodeAlpha: 1, pathAlpha: 1},
+            surfaces       : {beads: {count: 0}, clusters: {count: 0}, edges: {count: 0}, nodes: {count: 1}, paths: []},
+            view           : null
+        };
+
+        let fboErr, allocErr;
+        const origOffscreenCanvas = globalThis.OffscreenCanvas;
+
+        // First verify allocation failure probes working device size cleanly when OffscreenCanvas refuses > 400x400.
+        globalThis.OffscreenCanvas = class {
+            constructor(w, h) {
+                if (w > 400 || h > 400) throw new RangeError('canvas backing store too large');
+                this.width  = w;
+                this.height = h
+            }
+
+            getContext() {
+                return {}
+            }
+        };
+
+        try {
+            await exportPosterBlob(fakeRenderer, {height: 800, width: 800})
+        } catch (error) {
+            allocErr = error
+        }
+
+        // Next verify incomplete framebuffer probes largest working WebGL2 tile size (512x512) and poster ceiling.
+        globalThis.OffscreenCanvas = class {
+            constructor(w, h) {
+                this.width  = w;
+                this.height = h
+            }
+
+            getContext() {
+                return {}
+            }
+        };
+
+        try {
+            await exportPosterBlob(fakeRenderer, {height: 800, width: 800})
+        } catch (error) {
+            fboErr = error
+        } finally {
+            globalThis.OffscreenCanvas = origOffscreenCanvas
+        }
+
+        expect(allocErr?.code).toBe('POSTER_ALLOCATION_FAILED');
+        expect(allocErr?.maxWorkingSize).toEqual({height: 400, width: 400});
+        expect(allocErr?.message).toMatch(/largest working size on this device is 400x400/);
+
+        expect(fboErr?.code).toBe('POSTER_FRAMEBUFFER_INCOMPLETE');
+        expect(fboErr?.maxWorkingTileSize).toBe(512);
+        expect(fboErr?.message).toMatch(/largest working tile size is 512x512/);
+        expect(fboErr?.maxWorkingSize.width).toBeGreaterThan(0)
     });
 
     test('GraphScene#toBlob rejects cleanly when no live WebGL2 context exists', async () => {
