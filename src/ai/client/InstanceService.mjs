@@ -418,6 +418,14 @@ class InstanceService extends Service {
      * values. Returns `null` for a legacy / unattributed write (no writer identity ⇒ no per-writer undo stack) or an
      * unresolvable target, so {@link #recordUndo} no-ops. The reverse is a re-dispatchable validated tool descriptor —
      * data-not-code, per the Neural Link capability boundary.
+     * @description When the whole-value JSON capture diverges, a projection write classifies per key
+     * ({@link #isReferenceRestorable}): a key whose divergence is exactly the identity-fidelity class — members the
+     * deep clone keeps by reference (functions, Neo instances) — keeps its LIVE reference as the restore value
+     * instead of invalidating the capture, and the op carries those references heap-locally in `referenceRestore`
+     * so the replay can restore the exact reference. Fidelity for such a member is identity
+     * (restored === captured), which the read-back comparisons already verify for clone-kept references. Any other
+     * divergence — a data-loss class neither a clone nor a reference restore can serve — invalidates the capture
+     * exactly as before. Non-projection writes keep the all-or-nothing JSON capture.
      * @param {Object} params
      * @param {Object|null} params.context  The Bridge-stamped `{agentId, sessionId}` writer pair.
      * @param {String} params.id
@@ -425,10 +433,11 @@ class InstanceService extends Service {
      * @param {Object} params.properties
      * @param {Object} [params.capture] Per-write capture-integrity tracker; a contained preflight throw
      * sets `tainted` because the read may have mutated live state before throwing.
+     * @param {Boolean} [params.referenceArm=false] True for projection writes, admitting the reference-restore arm.
      * @returns {Object|null} A reverse-record op, or `null` when the write is not capturable.
      * @protected
      */
-    buildSetReverse({context, id, instance, properties, capture}) {
+    buildSetReverse({context, id, instance, properties, capture, referenceArm=false}) {
         if (!context?.agentId || !context?.sessionId) {
             return null
         }
@@ -439,7 +448,7 @@ class InstanceService extends Service {
             return null
         }
 
-        let me = this, oldValues;
+        let me = this, oldValues, referenceRestore = null;
 
         try {
             let {values} = me.getPropertyEndpoint(instance, properties);
@@ -450,7 +459,40 @@ class InstanceService extends Service {
                 if (!(key in instance)) delete values[key]
             }
             oldValues = JSON.parse(JSON.stringify(values));
-            if (!Neo.isEqual(values, oldValues)) oldValues = null
+
+            if (!Neo.isEqual(values, oldValues)) {
+                if (!referenceArm) {
+                    oldValues = null
+                } else {
+                    // Per-key classification after a whole-value divergence. A key the JSON capture carried
+                    // faithfully keeps its JSON shape; a key whose divergence is exactly the identity class
+                    // keeps its live reference; anything else invalidates the capture as before. The hasOwn
+                    // guard matters: a key the JSON capture DROPPED reads back undefined on both sides, and
+                    // undefined === undefined must not pass as a faithful capture.
+                    let restored = {};
+
+                    for (const key of Object.keys(values)) {
+                        if (Object.hasOwn(oldValues, key) && Neo.isEqual(values[key], oldValues[key])) {
+                            restored[key] = oldValues[key];
+                            continue
+                        }
+
+                        let members = [];
+
+                        if (!me.isReferenceRestorable({value: values[key], seen: new WeakSet(), members})) {
+                            oldValues = null;
+                            break
+                        }
+
+                        (referenceRestore ??= {})[key] = {members, value: values[key]};
+                        restored[key] = values[key]
+                    }
+
+                    if (oldValues) {
+                        oldValues = restored
+                    }
+                }
+            }
         } catch {
             // The preflight read the live graph through user-invocable code (getters, Proxy traps); a read
             // that threw may have mutated live state before throwing, so this write can no longer certify
@@ -465,6 +507,7 @@ class InstanceService extends Service {
             targetSubtreePath,
             forward     : {tool: 'set_instance_properties', args: {id, properties}},
             reverse     : {tool: 'set_instance_properties', args: {id, properties: oldValues}},
+            ...referenceRestore && {referenceRestore},
             label       : `set ${Object.keys(properties).join(', ')} on ${id}`
         }
     }
@@ -552,6 +595,16 @@ class InstanceService extends Service {
         let node = new Map();
 
         node.set(capturedPrototype, Object.getPrototypeOf(value));
+
+        // Mirror the clone's traversal depth: only plain objects and arrays are deep-walked key-by-key.
+        // Neo instances are kept by reference and Maps, Sets, Dates and the other copied types are
+        // shallow-copied, so their internals stand outside the captured basis on both sides of every
+        // comparison — the node records its prototype identity and nothing deeper. This also bounds the
+        // walk for reference-restored values, whose instance members would otherwise pull their whole
+        // object graph (listener scopes included) into the basis.
+        if (Neo.typeOf(value) !== 'Object' && !Array.isArray(value)) {
+            return node
+        }
 
         if (Array.isArray(value)) {
             let lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
@@ -2325,6 +2378,118 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Whether a pre-write value's JSON capture divergence is exactly the identity-fidelity class.
+     * @description The reference-restore arm admits a replaced value whose JSON capture diverges only because
+     * its members are kept BY REFERENCE by {@link Neo.clone} — functions and Neo instances — so the rollback
+     * evidence can keep the live reference and fidelity for those members is identity (restored === captured)
+     * rather than value equality. The walk mirrors the clone's traversal depth: plain objects and arrays are
+     * walked key-by-key through descriptors (never invoking a getter), Neo instances are admitted whole without
+     * walking their internals (the clone keeps them by reference, so their internals stand outside the captured
+     * evidence on both sides of every comparison), and anything the clone copies BY VALUE while JSON
+     * misrepresents — Dates, Maps, Sets, undefined/symbol/bigint members — is a data-loss class the arm does
+     * not admit, exactly as are the shapes {@link #hasUnevidencedKey} marks (Symbol keys, array expandos,
+     * nonenumerable or accessor members, inherited indices): for those neither a clone nor a reference restore
+     * can serve the rollback, and the write keeps its pre-mutation refusal. A cycle fails closed: the JSON
+     * preflight already throws on plain cycles, so a cycle reaching this walk can only run through a
+     * kept-by-reference member, and refusing is the conservative residue.
+     * @param {Object} params
+     * @param {*} params.value The pre-write value whose JSON capture diverged
+     * @param {WeakSet} [params.seen] Cycle guard
+     * @param {Array|null} [params.members] Collects the identity-class member references (functions, Neo instances)
+     * @returns {Boolean} True when every diverging member is kept by reference by the deep clone
+     * @protected
+     */
+    isReferenceRestorable({value, seen=new WeakSet(), members=null}) {
+        if (value === null) {
+            return true
+        }
+
+        let me   = this,
+            type = typeof value;
+
+        if (type === 'string' || type === 'number' || type === 'boolean') {
+            return true
+        }
+
+        // undefined, symbol and bigint values are dropped by JSON — a data-loss class, not identity.
+        if (type !== 'object' && type !== 'function') {
+            return false
+        }
+
+        // Functions are kept by reference by the clone — the identity-fidelity class.
+        if (type === 'function') {
+            members?.push(value);
+            return true
+        }
+
+        if (seen.has(value)) {
+            return false
+        }
+
+        seen.add(value);
+
+        let neoType = Neo.typeOf(value);
+
+        // Neo instances are kept by reference by the deep clone — identity class; internals not walked.
+        if (neoType === 'NeoInstance') {
+            members?.push(value);
+            return true
+        }
+
+        // Dates, Maps, Sets and the other copied types are cloned by value while JSON misrepresents
+        // them — a data-loss class, not identity.
+        if (neoType !== 'Object' && neoType !== 'Array') {
+            return false
+        }
+
+        if (Array.isArray(value)) {
+            for (let key of Reflect.ownKeys(value)) {
+                // An expando or Symbol key is dropped by the clone's index-only copy — data loss.
+                if (key !== 'length' && (typeof key === 'symbol' || !me.isArrayIndex(key))) {
+                    return false
+                }
+            }
+
+            for (let index = 0; index < value.length; index++) {
+                if (index in value) {
+                    let descriptor = Object.getOwnPropertyDescriptor(value, index);
+
+                    // An inherited, nonenumerable or accessor index is flattened by the clone — not identity.
+                    if (!descriptor || !descriptor.enumerable || descriptor.get || descriptor.set) {
+                        return false
+                    }
+
+                    if (!me.isReferenceRestorable({value: descriptor.value, seen, members})) {
+                        return false
+                    }
+                }
+            }
+
+            return true
+        }
+
+        for (let key of Reflect.ownKeys(value)) {
+            // Symbol keys are dropped by JSON — data loss.
+            if (typeof key === 'symbol') {
+                return false
+            }
+
+            let descriptor = Object.getOwnPropertyDescriptor(value, key);
+
+            // Nonenumerable and accessor members are dropped or flattened by JSON — data loss.
+            if (!descriptor || !descriptor.enumerable || descriptor.get || descriptor.set) {
+                return false
+            }
+
+            if (!me.isReferenceRestorable({value: descriptor.value, seen, members})) {
+                return false
+            }
+        }
+
+        return true
+    }
+
+    /**
      * Lists the requester's transaction history — the `list_transactions` Neural Link tool (read-only audit view).
      *
      * A non-consuming projection of the writer's undo state ({@link Neo.ai.TransactionService#stackOf}): the
@@ -3323,7 +3488,7 @@ class InstanceService extends Service {
                 reason = me.getProjectionSnapshotConflict({id, instance, snapshot: sourceSnapshot}) ||
                     me.getProjectionEndpointConflict({id, instance, properties, endpoint: context.replaySourceEndpoint})
             } else {
-                undoOp     = me.buildSetReverse({context, id, instance, properties, capture});
+                undoOp     = me.buildSetReverse({context, id, instance, properties, capture, referenceArm: true});
                 inputNames = me.getProjectionInputNames(instance, properties);
 
                 // Hook-independent refusal conditions are checked before the rollback-evidence capture:
@@ -3614,7 +3779,11 @@ class InstanceService extends Service {
 
                 afterEndpoint = me.getPropertyEndpoint(instance, endpointProperties);
                 undoOp.endpoint = afterEndpoint;
-                undoOp.projection = {before: beforeSnapshot, after: afterSnapshot};
+                // The reference-restore arm's captured references travel heap-locally inside the projection
+                // evidence (the archived reverse descriptor stays data-not-code — a JSON clone at record
+                // time), so the replay can substitute them back and restore the exact reference.
+                undoOp.projection = {before: beforeSnapshot, after: afterSnapshot,
+                    ...undoOp.referenceRestore && {referenceRestore: undoOp.referenceRestore}};
 
                 let validation = transactionService.revalidateReservation({reservation, op: undoOp});
 

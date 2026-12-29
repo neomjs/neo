@@ -22,6 +22,7 @@ import ComponentManager   from '../../../../../src/manager/Component.mjs'; // bi
 import InstanceManager    from '../../../../../src/manager/Instance.mjs';  // binds Neo.get + registers instances
 import InstanceService    from '../../../../../src/ai/client/InstanceService.mjs';
 import Store              from '../../../../../src/data/Store.mjs';
+import SearchFilter       from '../../../../../src/collection/SearchFilter.mjs';
 import TreeStore          from '../../../../../src/data/TreeStore.mjs';
 import TransactionService from '../../../../../src/ai/TransactionService.mjs';
 import WriteGuard         from '../../../../../src/ai/WriteGuard.mjs';
@@ -5148,5 +5149,149 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
             delete store.set;
             delete transactionService.reserve
         }
+    })
+
+    test.describe('reference-restore arm — identity-fidelity rollback members', () => {
+        // The grid SearchToolbar installs a SearchFilter subclass instance whose change listener the
+        // collection attaches with the store as scope, so the pre-write filters value is not
+        // JSON-representable. The reference-restore arm admits the write with identity fidelity for the
+        // instance members instead of refusing it.
+        const installSearchFilter = store => {
+            store.filters = [{module: SearchFilter, ownerRole: 'grid-search', property: null, value: '',
+                fields: ['id', 'status'], fieldText: ''}];
+            return store.filters[0]
+        };
+
+        test('a projection write over an instance-bearing current filters value is admitted', async () => {
+            const store = createStore(false, threeRows());
+            await store.ready();
+
+            const installed = installSearchFilter(store),
+                  log       = recordEvents(store),
+                  outcome   = write(store, {filters: [{property: 'status', value: 'healthy'}]});
+
+            expect(outcome.success).toBe(true);
+            expect(ids(store)).toEqual([1, 3]);
+            expect(eventNames(log)).toEqual(['filter']);
+            expect(stack().committed).toHaveLength(1);
+            // The replaced instance was retired at commit — the collection destroys replaced rules.
+            expect(installed.isDestroyed).toBe(true);
+            expect(store.filters).toHaveLength(1);
+            expect(store.filters[0].className).toBe('Neo.collection.Filter')
+        });
+
+        test('a failed write over an instance-bearing filters value rolls back to the exact reference', async () => {
+            // autoInitRecords: true — with false the rows carry an own Symbol key (the internal id), which
+            // hasUnevidencedKey marks and the data key refuses for that pre-existing reason alone.
+            const store = createStore(true, threeRows());
+            await store.ready();
+
+            const installed    = installSearchFilter(store),
+                  before       = ids(store),
+                  set          = store.set,
+                  fail         = service.failWritable,
+                  dispositions = [];
+            let calls = 0;
+
+            // Arm the setter: apply, then throw — the write mutates and then fails.
+            store.set = function(...args) {
+                const result = set.apply(this, args);
+                if (++calls === 1) throw new Error('setter applied then threw');
+                return result
+            };
+            service.failWritable = function(...args) {
+                dispositions.push(args[2]);
+                return fail.apply(this, args)
+            };
+
+            try {
+                let outcome;
+                try {
+                    outcome = write(store, {data: threeRows(), filters: [{property: 'status', value: 'healthy'}]})
+                } catch (error) {
+                    outcome = {threw: error.message}
+                }
+
+                expect(outcome.success ?? false).toBe(false);
+                expect(dispositions).toContain('rollback-complete');
+                // Identity, not a re-creation: the projection transaction restore hands back the exact instance.
+                expect(store.filters[0]).toBe(installed);
+                expect(installed.isDestroyed).toBeFalsy();
+                expect(ids(store)).toEqual(before);
+                expect(stack().committed).toHaveLength(0)
+            } finally {
+                service.failWritable = fail;
+                delete store.set
+            }
+        });
+
+        test('the recorded undo restores the exact reference for a surviving identity-class member', async () => {
+            const store = createStore(false, threeRows());
+            await store.ready();
+
+            const handler = () => 'original',
+                  payload = {handler, label: 'original'};
+            store.payload = payload;
+
+            const outcome = write(store, {filters: [{property: 'status', value: 'healthy'}], payload: ['replacement']});
+            expect(outcome.success).toBe(true);
+            expect(store.payload).toEqual(['replacement']);
+
+            const undo = await service.undo({}, ID);
+            expect(undo.undone).toBe(true);
+            // Identity fidelity: the exact captured object and its function member come back, not a JSON shape.
+            expect(store.payload).toBe(payload);
+            expect(store.payload.handler).toBe(handler);
+            expect(store.payload.label).toBe('original');
+            expect(ids(store)).toEqual([1, 2, 3]);
+            expect(store.filters).toHaveLength(0)
+        });
+
+        test('the recorded undo refuses honestly before mutation when the captured reference did not survive commit', async () => {
+            const store = createStore(false, threeRows());
+            await store.ready();
+
+            const installed = installSearchFilter(store),
+                  outcome   = write(store, {filters: [{property: 'status', value: 'healthy'}]});
+            expect(outcome.success).toBe(true);
+            expect(installed.isDestroyed).toBe(true);
+
+            const afterWrite  = ids(store),
+                  filterAfter = store.filters[0],
+                  undo        = await service.undo({}, ID);
+
+            expect(undo.undone).toBe(false);
+            expect(undo.reason).toBe(`reference-restore-unavailable: ${store.id}.filters`);
+            // Pre-mutation refusal: the post-write state is untouched and the history entry is kept.
+            expect(ids(store)).toEqual(afterWrite);
+            expect(store.filters).toHaveLength(1);
+            expect(store.filters[0]).toBe(filterAfter);
+            expect(stack().committed).toHaveLength(1)
+        });
+
+        test('a data-loss-class member still refuses the write before mutation', async () => {
+            const store = createStore(false, threeRows());
+            await store.ready();
+
+            store.payload = {keep: 1, dropped: undefined};
+
+            const outcome = write(store, {filters: [{property: 'status', value: 'healthy'}], payload: ['replacement']});
+            expect(outcome.success).toBe(false);
+            expect(outcome.reason).toMatch(/^inverse-unavailable/);
+            expect(store.payload.keep).toBe(1);
+            expect(ids(store)).toEqual([1, 2, 3]);
+            expect(stack().committed).toHaveLength(0);
+
+            const store2 = createStore(false, threeRows());
+            await store2.ready();
+            store2.payload = {when: new Date(0)};
+
+            const outcome2 = write(store2, {filters: [{property: 'status', value: 'healthy'}], payload: ['replacement']});
+            expect(outcome2.success).toBe(false);
+            expect(outcome2.reason).toMatch(/^inverse-unavailable/);
+            expect(store2.payload.when instanceof Date).toBe(true);
+            expect(ids(store2)).toEqual([1, 2, 3]);
+            expect(stack().committed).toHaveLength(0)
+        });
     })
 })

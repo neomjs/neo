@@ -838,6 +838,42 @@ export async function replayLegacyCursor({action, context, service, targets}) {
         direction       = action === 'undo' ? 'reverse' : 'forward',
         stagedInstances = null;
 
+    // Reference-restore arm: an op whose pre-write value carried identity-class members (functions, live
+    // instances) keeps those members' LIVE references heap-locally in the projection evidence — the archived
+    // reverse descriptor stays data-not-code (a JSON clone at record time). The replay substitutes the
+    // captured references back into the reverse args, so the undo restores the exact reference (identity
+    // fidelity: restored === captured) instead of re-dispatching the lossy JSON shape. A captured reference
+    // that did not survive until the replay — a collection retires its replaced rule instances at commit —
+    // refuses the replay BEFORE any mutation rather than silently restoring a lossy re-creation.
+    for (let op of ops) {
+        let referenceRestore = (op.projection ?? op.endpoint?.projection)?.referenceRestore;
+
+        if (!referenceRestore) {
+            continue
+        }
+
+        for (let key of Object.keys(referenceRestore)) {
+            let {members, value} = referenceRestore[key],
+                dead             = !Object.hasOwn(op.reverse.args.properties, key);
+
+            for (let member of members) {
+                if (dead) break;
+
+                try {
+                    dead = member?.isDestroyed === true
+                } catch {
+                    dead = true
+                }
+            }
+
+            if (dead) {
+                return {[flag]: false, reason: `reference-restore-unavailable: ${op.forward.args.id}.${key}`}
+            }
+
+            op.reverse.args.properties[key] = value
+        }
+    }
+
     try {
         let reason = service.getReplayConflict(ops, action);
 
