@@ -1,0 +1,33 @@
+{"type":"RUN_STARTED","threadId":"thread-demo-1","runId":"run-demo-1","timestamp":1770000000000}
+{"type":"STATE_SNAPSHOT","snapshot":{"step":"planning","activeTools":[]},"timestamp":1770000000050}
+{"type":"REASONING_START","messageId":"reason-1","timestamp":1770000000100}
+{"type":"REASONING_MESSAGE_START","messageId":"reason-1","role":"reasoning","timestamp":1770000000100}
+{"type":"REASONING_MESSAGE_CONTENT","messageId":"reason-1","delta":"Check weather and local time in parallel. "}
+{"type":"REASONING_MESSAGE_CONTENT","messageId":"reason-1","delta":"Then prepare the staging deployment confirmation."}
+{"type":"REASONING_MESSAGE_END","messageId":"reason-1","timestamp":1770000000400}
+{"type":"REASONING_END","messageId":"reason-1","timestamp":1770000000400}
+{"type":"TEXT_MESSAGE_START","messageId":"msg-1","role":"assistant","timestamp":1770000000500}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-1","delta":"Checking "}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-1","delta":"Berlin weather "}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-1","delta":"and current time now."}
+{"type":"TEXT_MESSAGE_END","messageId":"msg-1","timestamp":1770000000800,"metadata":{"tokens":{"prompt":120}}}
+{"type":"TOOL_CALL_START","toolCallId":"tc-weather","toolCallName":"get_weather","parentMessageId":"msg-1","timestamp":1770000000900}
+{"type":"TOOL_CALL_START","toolCallId":"tc-time","toolCallName":"get_time","parentMessageId":"msg-1","timestamp":1770000000910}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-weather","delta":"{\"city\":"}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-time","delta":"{\"tz\":"}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-weather","delta":"\"Berlin\","}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-time","delta":"\"Europe/Berlin\"}"}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-weather","delta":"\"units\":\"metric\"}"}
+{"type":"TOOL_CALL_END","toolCallId":"tc-weather","timestamp":1770000001100}
+{"type":"TOOL_CALL_END","toolCallId":"tc-time","timestamp":1770000001120}
+{"type":"TOOL_CALL_RESULT","toolCallId":"tc-weather","content":"{\"tempC\":14,\"condition\":\"clear\"}","timestamp":1770000001400}
+{"type":"TOOL_CALL_RESULT","toolCallId":"tc-time","content":"{\"iso\":\"2026-05-01T10:00:00+02:00\"}","timestamp":1770000001420}
+{"type":"STATE_DELTA","delta":[{"op":"replace","path":"/step","value":"awaiting_approval"}],"timestamp":1770000001500}
+{"type":"TEXT_MESSAGE_START","messageId":"msg-2","role":"assistant","timestamp":1770000001600}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-2","delta":"Berlin is 14C and clear. "}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-2","delta":"Ready to deploy to staging once approved."}
+{"type":"TEXT_MESSAGE_END","messageId":"msg-2","timestamp":1770000001900,"metadata":{"model":"demo-agent","tokens":{"completion":48,"prompt":120,"total":168}}}
+{"type":"TOOL_CALL_START","toolCallId":"tc-deploy","toolCallName":"deploy_staging","parentMessageId":"msg-2","timestamp":1770000002000}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-deploy","delta":"{\"env\":\"staging\",\"dryRun\":false}"}
+{"type":"TOOL_CALL_END","toolCallId":"tc-deploy","timestamp":1770000002100}
+{"type":"RUN_FINISHED","threadId":"thread-demo-1","runId":"run-demo-1","outcome":"interrupt","interrupt":{"id":"int-1","reason":"approval_required","message":"Approve deployment to staging?","toolCallId":"tc-deploy","responseSchema":{"type":"object","properties":{"approved":{"type":"boolean"}},"required":["approved"]},"expiresAt":"2026-06-01T12:00:00.000Z","metadata":{"risk":"medium"}},"metadata":{"finishReason":"interrupt"},"timestamp":1770000002200}
