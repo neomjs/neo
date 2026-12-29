@@ -238,6 +238,15 @@ class Flexbox extends Base {
     }
 
     /**
+     * @summary The names this layout reads from the config of its items.
+     * @returns {String[]}
+     * @protected
+     */
+    getChildConfigKeys() {
+        return ['flex']
+    }
+
+    /**
      * @returns {Object}
      * @protected
      */
