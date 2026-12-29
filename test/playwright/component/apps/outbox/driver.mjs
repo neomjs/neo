@@ -679,4 +679,153 @@ if (action === 'destroy') {
         syncErrors,
         syncedCount
     }
+} else if (action === 'ra1-late-first-claim') {
+    cleanupActive();
+
+    const mode = query.get('mode') || 'create-only';
+
+    const createDbConn = name => Neo.create(IndexedDB, {
+        dbName      : name,
+        objectStores: multiStoreSchema,
+        storeName   : 'records',
+        version     : 1
+    });
+
+    // Seed Cedar 41 / North 52
+    const seedConn  = createDbConn(dbName);
+    const seedStore = Neo.create(Store, {
+        data: [
+            {id: 'Cedar', name: 'Cedar', score: 10, status: 'open'},
+            {id: 'North', name: 'North', score: 20, status: 'open'}
+        ],
+        history: null,
+        model  : createModel()
+    });
+    const seedJournal = Neo.create(OfflineJournal, {connection: seedConn, history: null, store: seedStore});
+
+    seedStore.updateRows([
+        {key: 'Cedar', values: {score: 41, status: 'updated'}},
+        {key: 'North', values: {score: 52, status: 'updated'}}
+    ]);
+    await seedJournal.flush();
+
+    const [entry] = await seedJournal.getPendingEntries();
+
+    seedJournal.destroy();
+    seedStore.destroy();
+    seedConn.destroy();
+
+    const connA     = createDbConn(dbName);
+    const connB     = createDbConn(dbName);
+    const journalA  = Neo.create(OfflineJournal, {connection: connA});
+    const journalB  = Neo.create(OfflineJournal, {connection: connB});
+    const pipelineA = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const pipelineB = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const outboxA   = Neo.create(Outbox, {baseDelayMs: 60000, journal: journalA, leaseTimeoutMs: 15000, pipeline: pipelineA});
+    const outboxB   = Neo.create(Outbox, {baseDelayMs: 60000, journal: journalB, leaseTimeoutMs: 15000, pipeline: pipelineB});
+
+    await Promise.all([journalA.getPendingEntries(), journalB.getPendingEntries()]);
+
+    let releaseB, reachedGate;
+    const gateReached = new Promise(resolve => { reachedGate = resolve });
+    const gateRelease = new Promise(resolve => { releaseB    = resolve });
+
+    if (mode === 'create-only') {
+        const origSave = outboxB.saveDispatchPlan.bind(outboxB);
+        let   heldOnce = false;
+
+        outboxB.saveDispatchPlan = async (plan, options) => {
+            if (!heldOnce && options?.createOnly) {
+                heldOnce = true;
+                reachedGate();
+                await gateRelease
+            }
+
+            return origSave(plan, options)
+        }
+    } else if (mode === 'pending-read') {
+        const origGetPending = journalB.getPendingEntries.bind(journalB);
+        let   heldOnce       = false;
+
+        journalB.getPendingEntries = async (...args) => {
+            const rows = await origGetPending(...args);
+
+            if (!heldOnce) {
+                heldOnce = true;
+                reachedGate();
+                await gateRelease
+            }
+
+            return rows
+        }
+    } else if (mode === 'empty-plan') {
+        const origLoad = outboxB.loadDispatchPlan.bind(outboxB);
+        let   heldOnce = false;
+
+        outboxB.loadDispatchPlan = async (...args) => {
+            const loaded = await origLoad(...args);
+
+            if (!heldOnce && !loaded) {
+                heldOnce = true;
+                reachedGate();
+                await gateRelease
+            }
+
+            return loaded
+        }
+    }
+
+    const flushBPromise = outboxB.flush();
+
+    await gateReached;
+
+    // A flushes twice: Cedar applies + loses ACK -> Cedar retries with original opId -> North applies -> acked & plan deleted
+    const resA1 = await outboxA.flush();
+    const resA2 = await outboxA.flush();
+
+    const journalRowsAfterA = (await connA.read({storeName: 'journal'})).data;
+    const planAfterA        = await outboxA.loadDispatchPlan(entry.opId);
+
+    // Release delayed B
+    releaseB();
+    const resB = await flushBPromise;
+
+    outboxA.destroy();
+    outboxB.destroy();
+    pipelineA.destroy();
+    pipelineB.destroy();
+    journalA.destroy();
+    journalB.destroy();
+    connA.destroy();
+    connB.destroy();
+
+    // Reopen fresh connection to verify persisted journal & meta state
+    const connC     = createDbConn(dbName);
+    const journalC  = Neo.create(OfflineJournal, {connection: connC});
+    const pipelineC = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const outboxC   = Neo.create(Outbox, {journal: journalC, pipeline: pipelineC});
+
+    const pendingOnReopen = await journalC.getPendingEntries();
+    const allJournalRows  = (await connC.read({storeName: 'journal'})).data;
+    const planOnReopen    = await outboxC.loadDispatchPlan(entry.opId);
+    const resC            = await outboxC.flush();
+
+    outboxC.destroy();
+    pipelineC.destroy();
+    journalC.destroy();
+    connC.destroy();
+
+    view.receipt = {
+        entryOpId         : entry.opId,
+        journalStateAfterA: journalRowsAfterA.find(row => row.opId === entry.opId)?.state ?? null,
+        journalStateReopen: allJournalRows.find(row => row.opId === entry.opId)?.state ?? null,
+        mode,
+        pendingReopenCount: pendingOnReopen.length,
+        planAfterA,
+        planOnReopen,
+        resA1,
+        resA2,
+        resB,
+        resC
+    }
 }

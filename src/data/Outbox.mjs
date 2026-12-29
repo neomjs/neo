@@ -682,6 +682,11 @@ class Outbox extends Base {
                 } else {
                     stopped = true;
                     if (['leased', 'paused', 'rebound', 'stale'].includes(outcome.status) && !me.isDestroyed) me.syncState = 'idle';
+                    if (outcome.status === 'stale' && me.isBindingActive(binding)) {
+                        let remaining = await binding.journal.getPendingEntries();
+
+                        if (me.isBindingActive(binding)) me.updatePendingCount(remaining.length)
+                    }
                     if ((outcome.status === 'offline' || outcome.status === 'leased') && me.isBindingActive(binding) && outcome.retryDelayMs > 0) {
                         me.scheduleRetry(outcome.retryDelayMs)
                     }
@@ -749,10 +754,11 @@ class Outbox extends Base {
     }
 
     /**
-     * @summary Loads an existing durable dispatch plan for `entry.opId` or atomically persists a freshly minted plan.
+     * @summary Loads an existing durable dispatch plan for `entry.opId` or atomically persists a freshly minted plan
+     * while the journal entry is still `'pending'`, returning `null` if another coordinator already settled the entry.
      * @param {Object}      entry          Pending journal entry
      * @param {Object|null} [binding=null] Immutable delivery binding snapshot
-     * @returns {Promise<Object>}
+     * @returns {Promise<Object|null>}
      * @protected
      */
     async ensureDispatchPlan(entry, binding=null) {
@@ -767,6 +773,10 @@ class Outbox extends Base {
         let candidate = me.createDispatchPlan(entry),
             saved     = await me.saveDispatchPlan(candidate, {binding, createOnly: true, expectedRevision: 0}),
             nextPlan  = saved && Object.hasOwn(saved, 'plan') ? saved.plan : saved;
+
+        if (saved && Object.hasOwn(saved, 'committed') && !saved.committed && !nextPlan) {
+            return null
+        }
 
         return nextPlan || candidate
     }
@@ -1048,6 +1058,8 @@ class Outbox extends Base {
             return {ackedRecords, status: 'error'}
         }
 
+        if (!plan) return {ackedRecords, status: 'stale'};
+
         for (let i = 0; i < plan.records.length; i++) {
             if (!me.isBindingActive(binding)) return {ackedRecords, status: me.getInactiveStatus()};
 
@@ -1252,14 +1264,23 @@ class Outbox extends Base {
      */
     async saveDispatchPlan(plan, options=null) {
         let me      = this,
-            binding = options?.binding || {connection: me.journal?.connection || null, planStoreName: me.getPlanStoreName()},
-            isCas   = Boolean(options && (options.createOnly || options.expectedRevision !== undefined));
+            binding = options?.binding || {
+                connection      : me.journal?.connection       || null,
+                journal         : me.journal                   || null,
+                journalStoreName: me.journal?.journalStoreName || 'journal',
+                planStoreName   : me.getPlanStoreName()
+            },
+            isCas               = Boolean(options && (options.createOnly || options.expectedRevision !== undefined)),
+            requirePendingEntry = (options?.createOnly || options?.acquireLease)
+                ? {opId: plan.entryOpId ?? null, seq: plan.entrySeq ?? null}
+                : null;
 
         if (!binding.connection) return isCas ? {committed: false, plan: null} : null;
 
         let outcome = await me.transactDispatchPlan({
             binding,
             planId : plan.id,
+            requirePendingEntry,
             mutator: existing => {
                 let now         = Date.now(),
                     existingRev = Number.isInteger(existing?.revision) ? existing.revision : 0,
@@ -1296,7 +1317,7 @@ class Outbox extends Base {
             }
         });
 
-        if (isCas) return {committed: Boolean(outcome?.committed), plan: outcome?.plan ?? null};
+        if (isCas) return {committed: Boolean(outcome?.committed), plan: outcome?.plan ?? null, ...(outcome?.staleEntry ? {staleEntry: true} : {})};
 
         if (outcome?.plan) {
             plan.revision  = outcome.plan.revision;
@@ -1346,17 +1367,23 @@ class Outbox extends Base {
     }
 
     /**
-     * @summary Executes an atomic read-modify-write dispatch plan transaction on IndexedDB or a serialized mock lock queue.
-     * @param {Object}   [data={}]    Transaction options
-     * @param {Object}   data.binding Immutable delivery binding snapshot
-     * @param {Function} data.mutator Synchronous callback `(existing) => {committed, plan, record?, write}`
-     * @param {String}   data.planId  Persisted dispatch plan key
-     * @returns {Promise<{committed: Boolean, plan: Object|null, record?: Object, write: Boolean}>}
+     * @summary Executes an atomic read-modify-write dispatch plan transaction on IndexedDB or a serialized mock lock queue,
+     * optionally verifying within the same transaction that the parent journal entry is still `'pending'`.
+     * @param {Object}      [data={}]                   Transaction options
+     * @param {Object}      data.binding                Immutable delivery binding snapshot
+     * @param {Function}    data.mutator                Synchronous callback `(existing) => {committed, plan, record?, write}`
+     * @param {String}      data.planId                 Persisted dispatch plan key
+     * @param {Object|null} [data.requirePendingEntry]  Optional `{opId, seq}` parent journal entry that must still be `'pending'`
+     * @returns {Promise<{committed: Boolean, plan: Object|null, record?: Object, staleEntry?: Boolean, write: Boolean}>}
      * @protected
      */
-    async transactDispatchPlan({binding, mutator, planId}={}) {
-        let connection = binding?.connection,
-            storeName  = binding?.planStoreName || this.getPlanStoreName();
+    async transactDispatchPlan({binding, mutator, planId, requirePendingEntry=null}={}) {
+        let me               = this,
+            connection       = binding?.connection,
+            storeName        = binding?.planStoreName    || me.getPlanStoreName(),
+            journalStoreName = binding?.journalStoreName || me.journal?.journalStoreName || 'journal',
+            checkPending     = Boolean(requirePendingEntry && (Number.isInteger(requirePendingEntry.seq) || requirePendingEntry.opId)),
+            isPendingRow     = row => Boolean(row && row.state === 'pending' && (!requirePendingEntry.opId || row.opId === requirePendingEntry.opId));
 
         if (!connection) return {committed: false, plan: null, write: false};
 
@@ -1370,15 +1397,36 @@ class Outbox extends Base {
                 throw err
             }
 
+            if (checkPending && !db.objectStoreNames.contains(journalStoreName)) {
+                return {committed: false, plan: null, staleEntry: true, write: false}
+            }
+
             return new Promise((resolve, reject) => {
-                let tx      = db.transaction(storeName, 'readwrite'),
-                    store   = tx.objectStore(storeName),
-                    settled = false,
-                    outcome = {committed: false, plan: null, write: false},
-                    fail    = err => {
+                let storeNames = checkPending && journalStoreName !== storeName ? [journalStoreName, storeName] : [storeName],
+                    tx         = db.transaction(storeNames, 'readwrite'),
+                    store      = tx.objectStore(storeName),
+                    settled    = false,
+                    outcome    = {committed: false, plan: null, write: false},
+                    fail       = err => {
                         if (!settled) {
                             settled = true;
                             reject(typeof connection.normalizeError === 'function' ? connection.normalizeError(err) : err)
+                        }
+                    },
+                    runPlan    = () => {
+                        let getReq = store.get(planId);
+
+                        getReq.onerror   = () => fail(getReq.error);
+                        getReq.onsuccess = () => {
+                            try {
+                                let existing = getReq.result ?? null;
+
+                                outcome = mutator(existing) || {committed: false, plan: existing, write: false};
+                                if (outcome.write) store.put(outcome.record).onerror = e => fail(e.target.error)
+                            } catch (err) {
+                                try { tx.abort() } catch {}
+                                fail(err)
+                            }
                         }
                     };
 
@@ -1386,19 +1434,30 @@ class Outbox extends Base {
                 tx.onabort    = () => fail(tx.error || {code: 'NEO_INDEXEDDB_ABORTED', message: 'IndexedDB transaction aborted'});
                 tx.onerror    = () => fail(tx.error);
 
-                let getReq = store.get(planId);
+                if (checkPending) {
+                    let journalStore = tx.objectStore(journalStoreName),
+                        entryReq     = Number.isInteger(requirePendingEntry.seq)
+                            ? journalStore.get(requirePendingEntry.seq)
+                            : journalStore.indexNames.contains('opId')
+                                ? journalStore.index('opId').get(requirePendingEntry.opId)
+                                : null;
 
-                getReq.onerror   = () => fail(getReq.error);
-                getReq.onsuccess = () => {
-                    try {
-                        let existing = getReq.result ?? null;
-
-                        outcome = mutator(existing) || {committed: false, plan: existing, write: false};
-                        if (outcome.write) store.put(outcome.record).onerror = e => fail(e.target.error)
-                    } catch (err) {
-                        try { tx.abort() } catch {}
-                        fail(err)
+                    if (!entryReq) {
+                        outcome = {committed: false, plan: null, staleEntry: true, write: false};
+                        return
                     }
+
+                    entryReq.onerror   = () => fail(entryReq.error);
+                    entryReq.onsuccess = () => {
+                        if (!isPendingRow(entryReq.result ?? null)) {
+                            outcome = {committed: false, plan: null, staleEntry: true, write: false};
+                            return
+                        }
+
+                        runPlan()
+                    }
+                } else {
+                    runPlan()
                 }
             })
         }
@@ -1410,6 +1469,14 @@ class Outbox extends Base {
         let lockKey = `${storeName}:${planId}`,
             prev    = locks.get(lockKey) || Promise.resolve(),
             run     = async () => {
+                if (checkPending) {
+                    let journalRow = Number.isInteger(requirePendingEntry.seq)
+                        ? (await connection.read({key: requirePendingEntry.seq, storeName: journalStoreName}))?.data?.[0] ?? null
+                        : ((await connection.read({storeName: journalStoreName}))?.data || []).find(item => item?.opId === requirePendingEntry.opId) ?? null;
+
+                    if (!isPendingRow(journalRow)) return {committed: false, plan: null, staleEntry: true, write: false}
+                }
+
                 let existing = (await connection.read({key: planId, storeName}))?.data?.[0] ?? null,
                     outcome  = mutator(existing) || {committed: false, plan: existing, write: false};
 

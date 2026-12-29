@@ -1179,6 +1179,15 @@ test.describe('Neo.data.Outbox', () => {
         expect(resANorth.syncState).toBe('idle');
         expect(aEvents.errors).toHaveLength(0);
         expect(await journalB.getPendingEntries()).toHaveLength(0);
-        expect(await outboxB.loadDispatchPlan(entry.opId)).toBeNull()
+        expect(await outboxB.loadDispatchPlan(entry.opId)).toBeNull();
+
+        // Third check: createOnly and acquireLease refuse atomically once the journal entry is acked
+        const stalePlan     = outboxA.createDispatchPlan(entry);
+        const createRefused = await outboxA.saveDispatchPlan(stalePlan, {createOnly: true, expectedRevision: 0});
+        const leaseRefused  = await outboxA.saveDispatchPlan(stalePlan, {acquireLease: true, expectedRevision: 1, memberIndex: 0});
+
+        expect(createRefused).toEqual({committed: false, plan: null, staleEntry: true});
+        expect(leaseRefused).toEqual({committed: false, plan: null, staleEntry: true});
+        expect(await outboxA.loadDispatchPlan(entry.opId)).toBeNull()
     })
 });

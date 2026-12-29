@@ -233,6 +233,67 @@ test.describe('Neo.data.Outbox in real browser IndexedDB and Fetch', () => {
         expect(snap.records.North.score).toBe(52)
     });
 
+    test('RA-1: delayed second reader reaching plan creation after first reader recovered sends no fourth PATCH and leaves no stale plan', async ({page}) => {
+        const pageErrors = [];
+
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.goto(FIXTURE);
+        await page.waitForSelector('#outbox-viewport', {state: 'attached'});
+
+        for (const mode of ['create-only', 'pending-read', 'empty-plan']) {
+            const dbName = nextDbName(`ra1-late-${mode}`);
+            const server = await startServer();
+
+            server.injectNextAckDrop();
+
+            await drive(page, {action: 'ra1-late-first-claim', baseUrl: server.url, dbName, mode});
+            const r = await readReceipt(page);
+
+            expect(pageErrors).toEqual([]);
+            expect(r.journalStateAfterA).toBe('acked');
+            expect(r.planAfterA).toBeNull();
+            expect(r.resA1).toEqual({
+                ackedEntries: 0,
+                ackedRecords: 0,
+                pendingCount: 1,
+                syncState   : 'offline'
+            });
+            expect(r.resA2).toEqual({
+                ackedEntries: 1,
+                ackedRecords: 2,
+                pendingCount: 0,
+                syncState   : 'idle'
+            });
+
+            // Delayed reader B must refuse plan creation atomically and leave zero stale plan or conflict
+            expect(r.resB).toEqual({
+                ackedEntries: 0,
+                ackedRecords: 0,
+                pendingCount: 0,
+                syncState   : 'idle'
+            });
+            expect(r.journalStateReopen).toBe('acked');
+            expect(r.pendingReopenCount).toBe(0);
+            expect(r.planOnReopen).toBeNull();
+            expect(r.resC.syncState).toBe('idle');
+
+            const log          = server.getAuditLog();
+            const cedarEntries = log.filter(item => item.key === 'Cedar');
+            const cedarOpIds   = new Set(cedarEntries.map(item => item.opId));
+            const conflicts    = log.filter(item => item.outcome === 'conflict');
+
+            expect(log).toHaveLength(3);
+            expect(cedarOpIds.size).toBe(1);
+            expect(conflicts).toHaveLength(0);
+            expect(server.appliedOpCount).toBe(2);
+
+            const snap = await (await fetch(`${server.url}/records`)).json();
+            expect(snap.records.Cedar.score).toBe(41);
+            expect(snap.records.North.score).toBe(52)
+        }
+    });
+
     test('RA-2: rebinding pipeline or journal.connection or pausing after lease claim never delivers to wrong target or reports false sync', async ({page}) => {
         const pageErrors = [];
 
