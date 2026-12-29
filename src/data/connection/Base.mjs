@@ -113,6 +113,37 @@ class Base extends CoreBase {
     }
 
     /**
+     * @summary Prepares a request body without changing non-JSON body types.
+     * Explicit content types, including connection defaults, take precedence.
+     * @param {Object} [options={}] Request body and headers.
+     * @param {*} [options.body] Body to prepare.
+     * @param {HeadersInit} [options.headers] Request headers.
+     * @param {HeadersInit} [options.defaultHeaders] Connection headers.
+     * @returns {Object} The body and headers to send.
+     * @protected
+     */
+    prepareBody({body, headers, defaultHeaders}={}) {
+        let proto = body && typeof body === 'object' ? Object.getPrototypeOf(body) : undefined;
+
+        // Recognize plain objects from other realms, including objects with a constructor field.
+        if (Array.isArray(body) || proto === null ||
+            (proto && Object.getPrototypeOf(proto) === null && Object.hasOwn(proto, 'isPrototypeOf'))) {
+            body = JSON.stringify(body);
+
+            let requestHeaders = new Headers(headers ?? undefined);
+
+            if (!requestHeaders.has('content-type') && !new Headers(defaultHeaders ?? undefined).has('content-type')) {
+                requestHeaders.set('content-type', 'application/json')
+            }
+
+            // Fetch returns these headers in request metadata, which must also cross workers.
+            headers = Object.fromEntries(requestHeaders)
+        }
+
+        return {body, headers}
+    }
+
+    /**
      * @param {Object} [params]
      * @returns {Promise<any>}
      */
