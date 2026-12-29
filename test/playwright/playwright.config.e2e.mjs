@@ -103,7 +103,7 @@ export default defineConfig({
     },
 
     webServer: {
-        command: `node ./e2e/globalSetup.mjs && npm run server-start -- --port ${PORT} --no-open`,
+        command: `node ./e2e/globalSetup.mjs && npm run server-start -- --port ${PORT} --no-open --no-auto-refresh`,
         url    : `http://localhost:${PORT}`,
         // NEVER reuse: an already-listening server from a foreign clone satisfies the readiness URL
         // and silently serves the wrong tree to every spec (false reds AND, worse, false greens).

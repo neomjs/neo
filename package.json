@@ -71,7 +71,7 @@
         "preversion"                           : "npm run check-theme-completeness",
         "resolve-sha"                          : "node ./buildScripts/util/resolve-sha.mjs",
         "seat:start"                           : "node ./buildScripts/helpers/seatStart.mjs",
-        "server-start"                         : "node ./buildScripts/util/fileServer.mjs --open",
+        "server-start"                         : "node ./buildScripts/util/fileServer.mjs --open --auto-refresh",
         "test"                                 : "playwright test -c test/playwright/playwright.config.mjs",
         "test-clipboard"                       : "playwright test -c test/playwright/playwright.config.clipboard.mjs",
         "test-components"                      : "playwright test -c test/playwright/playwright.config.component.mjs",
