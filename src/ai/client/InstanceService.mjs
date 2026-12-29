@@ -1,6 +1,13 @@
 import Action              from '../../manager/Action.mjs';
 import Service             from './Service.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
+import {
+    executeReversibleAction,
+    getPropertyEndpoint,
+    getReplayConflict,
+    getReplayValue,
+    replayLegacyCursor
+}                          from './replayState.mjs';
 
 /**
  * @summary JSON-RPC service creating JSON-addressable Neo instances and replaying undo/redo records across dock and non-dock sessions.
@@ -801,6 +808,16 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Executes one runtime-authorized reversible component action and captures its guarded inverse.
+     * @param {Object} data Action invocation context, resolved target, verb, and writer
+     * @returns {{reversible: Boolean, value: Object}}
+     * @protected
+     */
+    executeReversibleAction(data) {
+        return executeReversibleAction({...data, service: this, targets: this.#propertyTargets})
+    }
+
+    /**
      * Finds instances matching a selector.
      * @param {Object} params
      * @param {Object} params.selector
@@ -1010,58 +1027,18 @@ class InstanceService extends Service {
      * @protected
      */
     getPropertyEndpoint(instance, properties) {
-        let targets = this.#propertyTargets,
-            values  = {};
-
-        if (!targets.has(instance)) targets.set(instance, Neo.getId('property-target'));
-
-        for (const key of Object.keys(properties)) {
-            values[key] = this.getReplayValue(instance, key)
-        }
-
-        return {target: targets.get(instance), values}
+        return getPropertyEndpoint(this.#propertyTargets, instance, properties)
     }
 
     /**
-     * @summary Checks a replay before its first dispatch. Repeated edits must join at each intermediate value,
-     * while only the first encounter of a property in replay order reads the live target.
-     * @param {Object[]} ops Operations in replay order
+     * @summary Checks a replay before its first dispatch across property and structural endpoints.
+     * @param {Object[]} ops    Operations in replay order
      * @param {String}   action Undo or redo
-     * @returns {String|null} The conflicting target and property, without disclosing either value
+     * @returns {String|null} The conflicting target or reason, without disclosing private values
      * @protected
      */
     getReplayConflict(ops, action) {
-        let projected = new Map(),
-            targets   = this.#propertyTargets,
-            undo      = action === 'undo';
-
-        for (const {endpoint, forward, reverse} of ops) {
-            if (!endpoint) continue;
-
-            let {id, properties} = forward.args,
-                instance         = Neo.get(id),
-                after            = endpoint.values,
-                before           = reverse.args.properties,
-                values           = projected.get(id) ?? new Map();
-
-            projected.set(id, values);
-
-            for (const key of Object.keys(properties)) {
-                // Unknown names were reported to the writer. Undo leaves their values alone.
-                let original = Object.hasOwn(before, key) ? before[key] : after[key],
-                    expected = undo ? after[key] : original;
-
-                if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
-                    !Object.hasOwn(after, key) ||
-                    !Neo.isEqual(values.has(key) ? values.get(key) : this.getReplayValue(instance, key), expected)) {
-                    return `stale-property: ${id}.${key}`
-                }
-
-                values.set(key, undo ? original : after[key])
-            }
-        }
-
-        return null
+        return getReplayConflict({action, ops, targets: this.#propertyTargets})
     }
 
     /**
@@ -1073,29 +1050,7 @@ class InstanceService extends Service {
      * @protected
      */
     getReplayValue(instance, key) {
-        let value = instance[key];
-
-        if (!Array.isArray(value) || key !== 'filters' && key !== 'sorters') return value;
-
-        let cls    = key === 'filters' ? Neo.collection?.Filter : Neo.collection?.Sorter,
-            result = [];
-
-        for (const item of value) {
-            if (!cls || item?.constructor !== cls) return value;
-
-            let config = {};
-
-            for (const name of Object.keys(cls.config)) {
-                if (!Object.hasOwn(Neo.core.Base.config, name) &&
-                    !['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'].includes(name)) {
-                    config[name] = item[name]
-                }
-            }
-
-            result.push(config)
-        }
-
-        return result
+        return getReplayValue(instance, key)
     }
 
     /**
@@ -1217,48 +1172,14 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Refuses stale property endpoints before dispatch and replays under the current caller.
-     * A refusal names the changed property and leaves both cursor branches available.
+     * @summary Refuses stale property or structural endpoints before dispatch and replays under the current caller.
+     * A refusal names the conflicting target and leaves both cursor branches available.
      * @param {String} action undo or redo.
      * @param {Object|null} context Current caller identity
      * @returns {Promise<Object>} The cursor outcome or a refusal with its reason
      */
     async moveLegacyCursor(action, context) {
-        let me      = this,
-            flag    = action === 'undo' ? 'undone' : 'redone',
-            service = me.client?.transactionService;
-        if (!me.transactionOwner(context)) return {[flag]: false, reason: 'no-writer-identity'};
-        if (!service) return {[flag]: false, reason: 'no-transaction-service'};
-        let id = {agentId: context.agentId, sessionId: context.sessionId},
-            tx = service.peekReplay({action, id});
-        if (!tx) return {[flag]: false, reason: `nothing-to-${action}`};
-        let {ops} = tx, direction = action === 'undo' ? 'reverse' : 'forward';
-        try {
-            let reason = me.getReplayConflict(ops, action);
-
-            if (reason) return {[flag]: false, reason};
-
-            for (const op of ops) {
-                // A previous dispatch awaited its acknowledgement. Recheck before writing the next target.
-                if (op !== ops[0] && (reason = me.getReplayConflict([op], action))) {
-                    return {[flag]: false, reason}
-                }
-
-                let result = await me.client.handleRequest(op[direction].tool, op[direction].args, {...context, undoReplay: true});
-                if (!service.isReplayCurrent({action, id, tx})) return {[flag]: false, reason: 'stale-transaction'};
-                if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
-                    throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
-                }
-            }
-
-            // A setter or observer may have changed a replayed value during publication.
-            reason = me.getReplayConflict(ops.reverse(), action === 'undo' ? 'redo' : 'undo');
-            if (reason) return {[flag]: false, reason}
-        } catch (error) {
-            return {[flag]: false, reason: `${action}-denied: ${error.message}`}
-        }
-        let {txId} = service[action]({id});
-        return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
+        return replayLegacyCursor({action, context, service: this, targets: this.#propertyTargets})
     }
 
     /**
@@ -1607,7 +1528,7 @@ class InstanceService extends Service {
             throw new Error(`Instance not found: ${id}`)
         }
 
-        Action.assertCanInstall({config: properties, host: instance, writer: 'agent'});
+        Action.assertCanInstall({config: properties, host: instance, writer: context?.actionWriter || 'agent'});
         let acquisition = me.assertWritable(context, id);
 
         let mutationStarted = false;

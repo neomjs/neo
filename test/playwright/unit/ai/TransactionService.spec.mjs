@@ -358,4 +358,86 @@ test.describe('Neo.ai.TransactionService — in-heap per-session undo stack', ()
         // undo returns reverses last-first (['b','a']); redo returns forwards first-first
         expect(s.redo({id: ID}).forwardOps.map(o => o.sequenceId)).toEqual(['a', 'b']);
     });
+
+    test('canRecord preflights payload UTF-8 bytes, op-count cap, and structural endpoints without mutating stack state', () => {
+        const s            = svc({maxOpsPerTransaction: 1, maxOpPayloadBytes: 256}),
+              structuralOp = {
+                  sequenceId       : 's-1',
+                  originWriter     : ID,
+                  targetSubtreePath: ['root', 'bar'],
+                  forward          : {tool: 'action_create_component', args: {componentId: 'btn-1', index: 1, parentId: 'bar'}},
+                  reverse          : {tool: 'action_remove_component', args: {componentId: 'btn-1', index: 1, parentId: 'bar'}},
+                  label            : 'create btn-1',
+                  endpoint         : {kind: 'structural', action: 'create', componentId: 'btn-1', target: 't-1'}
+              };
+
+        expect(s.canRecord({id: {}, op: structuralOp})).toEqual({ok: false, reason: 'invalid-session-or-tx'});
+        expect(s.canRecord({id: ID, op: structuralOp})).toEqual({ok: true, reason: null});
+        expect(s.stackOf({id: ID})).toEqual({open: null, committed: [], redo: []});
+
+        // Multibyte UTF-8 exceeding byte cap even when string length < cap
+        const multibyteOp = {
+            ...structuralOp,
+            forward: {tool: 'action_create_component', args: {text: 'ø'.repeat(150)}}
+        };
+        expect(s.canRecord({id: ID, op: multibyteOp})).toEqual({ok: false, reason: 'max-op-payload-bytes'});
+
+        // Open batch op-count cap is enforced in preflight
+        s.begin({id: ID, txId: 'tx-cap'});
+        expect(s.record({id: ID, txId: 'tx-cap', op: structuralOp})).toEqual({ok: true, reason: null});
+        expect(s.canRecord({id: ID, op: {...structuralOp, sequenceId: 's-2'}}))
+            .toEqual({ok: false, reason: 'max-ops-per-transaction'});
+
+        // Non-structural endpoint still requires reverse.args.properties
+        expect(s.canRecord({
+            id: ID2,
+            op: {...structuralOp, endpoint: {target: 't-1', values: {text: 'hi'}}}
+        })).toEqual({ok: false, reason: 'op-not-serializable'})
+    });
+
+    test('rebindTarget updates only the calling writer across open, committed, and redo without leaking endpoints', () => {
+        const s        = svc(),
+              makeProp = (seq, target, writer) => ({
+                  ...op(1, seq),
+                  originWriter: writer,
+                  endpoint    : {target, values: {x: 1}}
+              }),
+              makeStruct = (seq, target, beforeTarget, writer) => ({
+                  sequenceId       : seq,
+                  originWriter     : writer,
+                  targetSubtreePath: ['root', 'bar'],
+                  forward          : {tool: 'action_create_component', args: {componentId: 'btn-1', index: 1, parentId: 'bar'}},
+                  reverse          : {tool: 'action_remove_component', args: {componentId: 'btn-1', index: 1, parentId: 'bar'}},
+                  label            : 'create btn-1',
+                  endpoint         : {kind: 'structural', action: 'create', componentId: 'btn-1', target, beforeTarget}
+              });
+
+        // Writer A: committed (t1), committed-other (t9), redo (t1), open (beforeTarget: t1)
+        commitOne(s, ID, 'a-1', makeProp('a-1', 't-1', ID));
+        commitOne(s, ID, 'a-other', makeProp('a-other', 't-9', ID));
+        commitOne(s, ID, 'a-redo', makeStruct('a-redo', 't-1', null, ID));
+        s.undo({id: ID}); // moves a-redo to redo branch
+        s.begin({id: ID, txId: 'a-open'});
+        s.record({id: ID, txId: 'a-open', op: makeStruct('a-open', 't-5', 't-1', ID)});
+
+        // Writer B: committed (t1) — must NOT be touched by writer A rebind
+        commitOne(s, ID2, 'b-1', makeProp('b-1', 't-1', ID2));
+
+        expect(s.rebindTarget({id: ID, fromTarget: 't-1', toTarget: 't-2'})).toEqual({rebound: 3});
+
+        // Verify A's redo got t-2, A's committed a-1 got t-2, A's a-other stayed t-9, A's open got beforeTarget t-2
+        expect(s.peekReplay({action: 'redo', id: ID}).ops[0].endpoint.target).toBe('t-2');
+        expect(s.peekReplay({action: 'undo', id: ID}).ops[0].endpoint.target).toBe('t-9');
+        s.undo({id: ID}); // pop a-other
+        expect(s.peekReplay({action: 'undo', id: ID}).ops[0].endpoint.target).toBe('t-2');
+        s.commit({id: ID, txId: 'a-open'});
+        expect(s.peekReplay({action: 'undo', id: ID}).ops[0].endpoint.beforeTarget).toBe('t-2');
+
+        // Writer B stayed on t-1!
+        expect(s.peekReplay({action: 'undo', id: ID2}).ops[0].endpoint.target).toBe('t-1');
+
+        // Exported stackOf never exposes endpoint or tokens
+        expect(JSON.stringify(s.stackOf({id: ID}))).not.toContain('t-2');
+        expect(JSON.stringify([...s.sessions.values()])).not.toContain('t-2')
+    });
 });

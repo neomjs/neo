@@ -79,6 +79,12 @@ class AddColumnButton extends Button {
      */
     menuGeneration = 0
     /**
+     * True while {@link #syncLabel} writes the chart's default label so {@link #afterSetText} keeps following it.
+     * @member {Boolean} #syncingLabel=false
+     * @private
+     */
+    #syncingLabel = false
+    /**
      * True unless the caller configured custom button text, allowing `gantt.labels.addColumn` to drive the label.
      * @member {Boolean} usesDefaultLabel=true
      * @protected
@@ -131,6 +137,22 @@ class AddColumnButton extends Button {
     }
 
     /**
+     * @summary Records an explicit runtime text change so subsequent chart rebinds preserve the authored label.
+     * @param {Object[]|String|null} value    The new button label
+     * @param {Object[]|String|null} oldValue The previous button label
+     * @protected
+     */
+    afterSetText(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && !me.#syncingLabel) {
+            me.usesDefaultLabel = !value
+        }
+
+        super.afterSetText(value, oldValue)
+    }
+
+    /**
      * @summary Attaches `Escape` focus return once to the current floating menu list.
      * @param {Neo.menu.List} list
      * @protected
@@ -142,6 +164,28 @@ class AddColumnButton extends Button {
             me.boundMenuList = list;
             list.addDomListeners({keydown: me.onMenuKeyDown, scope: me})
         }
+    }
+
+    /**
+     * @summary Reports the resolved Gantt label as the default `text` only while this button follows the chart.
+     *
+     * Explicit `text` (even `'Add column'`) uses a `null` baseline so {@link #toConfig} keeps the authored choice
+     * across chart switches and round-trips.
+     * @param {Object} [config] What the owner's default says about this instance
+     * @returns {Object}
+     * @protected
+     */
+    getBlueprintBaseline(config) {
+        let me       = this,
+            baseline = super.getBlueprintBaseline(config);
+
+        if (!config || !Object.hasOwn(config, 'text')) {
+            baseline.text = me.usesDefaultLabel
+                ? me.resolveGantt()?.labels?.addColumn || me.constructor.config.text
+                : null
+        }
+
+        return baseline
     }
 
     /**
@@ -249,7 +293,12 @@ class AddColumnButton extends Button {
             label = me.resolveGantt()?.labels?.addColumn;
 
         if (label && me.usesDefaultLabel) {
-            me.text = label
+            me.#syncingLabel = true;
+            try {
+                me.text = label
+            } finally {
+                me.#syncingLabel = false
+            }
         }
     }
 
