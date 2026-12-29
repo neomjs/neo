@@ -52,7 +52,7 @@ class AuthInterceptor extends InterceptorBase {
 Neo.setupClass(AuthInterceptor);
 
 /**
- * @summary Subclass exercising `getRequestBody` override to inject `protocolVersion`.
+ * @summary Subclass exercising `getRequestBody` override to customize `protocolVersion`.
  * @class Test.Unit.Chat.AgUi.VersionedAgUi
  * @extends Neo.chat.agent.AgUi
  */
@@ -62,14 +62,14 @@ class VersionedAgUi extends AgUi {
     }
 
     /**
-     * @summary Injects `protocolVersion: '1.0'` into every outgoing `RunAgentInput` payload.
+     * @summary Overrides `protocolVersion` in every outgoing `RunAgentInput` payload.
      * @param {Object} input AG-UI `RunAgentInput` payload
      * @returns {Object} Customized `RunAgentInput` body
      */
     getRequestBody(input) {
         return {
             ...super.getRequestBody(input),
-            protocolVersion: '1.0'
+            protocolVersion: '2.0'
         }
     }
 }
@@ -326,7 +326,7 @@ test.describe('Neo.chat.agent.AgUi', () => {
                 customHeaderAgent.destroy()
             }
 
-            // Subclass override injects protocolVersion: '1.0' while preserving base RunAgentInput fields
+            // Subclass override customizes protocolVersion while preserving base RunAgentInput fields
             const versioned = Neo.create(VersionedAgUi, {url: srv.url});
 
             try {
@@ -335,7 +335,7 @@ test.describe('Neo.chat.agent.AgUi', () => {
                     context        : [],
                     forwardedProps : {},
                     messages       : [{content: 'Ping', id: 'u3', role: 'user'}],
-                    protocolVersion: '1.0',
+                    protocolVersion: '2.0',
                     runId          : 'r3',
                     threadId       : 't3',
                     tools          : []
@@ -346,6 +346,141 @@ test.describe('Neo.chat.agent.AgUi', () => {
         } finally {
             baseAgent.destroy()
         }
+    });
+
+    test('defaults protocolVersion to 1.0 and forwards parentRunId, non-object forwardedProps, and unknown fields intact', async () => {
+        const posted = [];
+
+        const srv = await trackServer(async (req, res) => {
+            const body = JSON.parse(await readBody(req));
+            posted.push(body);
+
+            res.writeHead(200, {'Content-Type': 'text/event-stream'});
+            res.end(toSse([
+                {runId: body.runId, threadId: body.threadId, type: 'RUN_STARTED'},
+                {runId: body.runId, threadId: body.threadId, type: 'RUN_FINISHED'}
+            ]))
+        });
+
+        const agent = Neo.create(AgUi, {url: srv.url});
+
+        try {
+            await agent.run({
+                customExtension: {v: 2},
+                forwardedProps : ['a', 'b'],
+                messages       : [{content: 'Hi', id: 'u1', role: 'user'}],
+                parentRunId    : 'parent-run-1',
+                runId          : 'run-pass',
+                threadId       : 'thread-pass'
+            });
+
+            expect(posted).toHaveLength(1);
+            expect(posted[0]).toEqual({
+                context        : [],
+                customExtension: {v: 2},
+                forwardedProps : ['a', 'b'],
+                messages       : [{content: 'Hi', id: 'u1', role: 'user'}],
+                parentRunId    : 'parent-run-1',
+                protocolVersion: '1.0',
+                runId          : 'run-pass',
+                threadId       : 'thread-pass',
+                tools          : []
+            });
+
+            // Null input safely produces defaults including protocolVersion: '1.0' and generated ids
+            await agent.run(null);
+
+            expect(posted).toHaveLength(2);
+            expect(posted[1]).toMatchObject({
+                context        : [],
+                forwardedProps : {},
+                messages       : [],
+                protocolVersion: '1.0',
+                tools          : []
+            });
+            expect(typeof posted[1].runId).toBe('string');
+            expect(posted[1].runId.length).toBeGreaterThan(0);
+            expect(typeof posted[1].threadId).toBe('string');
+            expect(posted[1].threadId.length).toBeGreaterThan(0)
+        } finally {
+            agent.destroy()
+        }
+    });
+
+    test('destroy() aborts in-flight streaming runs, closes the server connection, and resolves run() promptly', async () => {
+        let serverHits     = 0,
+            closedObserved = false,
+            resolveServerClose,
+            resolveFirstChunk;
+
+        const serverClosed = new Promise(resolve => { resolveServerClose = resolve }),
+              firstChunk   = new Promise(resolve => { resolveFirstChunk = resolve });
+
+        const srv = await trackServer(async (req, res) => {
+            serverHits++;
+            await readBody(req);
+            res.writeHead(200, {'Content-Type': 'text/event-stream'});
+            res.write(toSse([
+                {runId: 'r-destroy', threadId: 't-destroy', type: 'RUN_STARTED'},
+                {messageId: 'm-destroy', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'Streaming...', messageId: 'm-destroy', type: 'TEXT_MESSAGE_CONTENT'}
+            ]));
+
+            const interval = setInterval(() => {
+                if (!res.writableEnded) {
+                    res.write(': keepalive\n\n')
+                }
+            }, 25);
+
+            const onClose = () => {
+                clearInterval(interval);
+                closedObserved = true;
+                resolveServerClose()
+            };
+
+            res.on('close', onClose);
+            req.on('close', onClose)
+        });
+
+        const agent    = Neo.create(AgUi, {url: srv.url}),
+              received = [];
+        let destroyed          = false,
+            eventsAfterDestroy = 0;
+
+        const runPromise = agent.run(
+            {messages: [{content: 'Stream forever', id: 'u1', role: 'user'}], runId: 'r-destroy', threadId: 't-destroy'},
+            {
+                onEvents: events => {
+                    if (destroyed) {
+                        eventsAfterDestroy += events.length;
+                        return
+                    }
+                    received.push(...events);
+                    if (events.some(e => e.type === 'TEXT_MESSAGE_CONTENT')) {
+                        resolveFirstChunk()
+                    }
+                }
+            }
+        );
+
+        await firstChunk;
+        destroyed = true;
+        agent.destroy();
+
+        const completed = await Promise.race([
+            Promise.all([runPromise, serverClosed]).then(() => true),
+            new Promise(resolve => setTimeout(() => resolve(false), 2000))
+        ]);
+
+        expect(completed).toBe(true);
+        expect(closedObserved).toBe(true);
+        expect(eventsAfterDestroy).toBe(0);
+        expect(agent.isDestroyed).toBe(true);
+        expect(received.map(e => e.type)).toEqual(['RUN_STARTED', 'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT']);
+
+        // Calling run() on an already-destroyed agent resolves cleanly without opening a request
+        await agent.run({messages: [{content: 'After destroy', id: 'u2', role: 'user'}]});
+        expect(serverHits).toBe(1)
     });
 
     test('converts HTTP 401 and HTTP 500 responses into RUN_ERROR carrying status code in Session', async () => {

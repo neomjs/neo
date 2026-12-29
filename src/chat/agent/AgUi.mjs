@@ -19,9 +19,9 @@ import {isDescriptor}    from '../../core/ConfigSymbols.mjs';
  * own backend proxy that attaches credentials server-side, or inject short-lived session credentials through
  * {@link #pipelineConfig} `interceptors`.
  *
- * Subclasses override {@link #getRequestBody} to customize the posted wire payload (for example injecting
- * `protocolVersion: '1.0'`), {@link #buildHeaders} for request headers, {@link #mergeTools} for tool descriptors,
- * {@link #createPipeline} for pipeline construction, or {@link #extractEvents} for custom SSE payload unwrapping.
+ * Subclasses override {@link #getRequestBody} to customize the posted wire payload, {@link #buildHeaders} for request
+ * headers, {@link #mergeTools} for tool descriptors, {@link #createPipeline} for pipeline construction, or
+ * {@link #extractEvents} for custom SSE payload unwrapping.
  *
  * @class Neo.chat.agent.AgUi
  * @extends Neo.chat.agent.Base
@@ -80,6 +80,13 @@ class AgUi extends Base {
     }
 
     /**
+     * Active per-run abort controllers aborted on {@link #destroy}.
+     * @member {Set<AbortController>} #activeRuns
+     * @private
+     */
+    #activeRuns = new Set()
+
+    /**
      * @summary Builds the HTTP header map for one run, defaulting `Accept` to `text/event-stream` without clobbering caller headers.
      * @param {Object} input AG-UI `RunAgentInput` payload
      * @returns {Object} Shallow-copied headers object for the stream request
@@ -110,6 +117,19 @@ class AgUi extends Base {
     }
 
     /**
+     * @summary Aborts every in-flight run before tearing down the agent instance.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        for (const controller of this.#activeRuns) {
+            controller.abort()
+        }
+
+        this.#activeRuns.clear();
+        super.destroy(...args)
+    }
+
+    /**
      * @summary Delivers a non-empty AG-UI event array to `onEvents` unless destroyed or aborted.
      * @param {Object}           data          Delivery payload
      * @param {Object[]}         data.events   AG-UI events to deliver
@@ -119,58 +139,39 @@ class AgUi extends Base {
      * @protected
      */
     emitEvents({events, onEvents, signal}) {
-        if (!this.isDestroyed && !signal?.aborted && Neo.isFunction(onEvents) && events.length > 0) {
+        if (!this.isDestroying && !this.isDestroyed && !signal?.aborted && Neo.isFunction(onEvents) && events.length > 0) {
             onEvents(events)
         }
     }
 
     /**
      * @summary Unwraps an {@link Neo.data.parser.EventStream} batch and keeps valid AG-UI event objects.
-     * @param {*} payload Parsed SSE item or batch emitted by the pipeline
-     * @returns {Object[]} Ordered valid AG-UI event objects with string `type` fields
+     * @param {*} payload Parsed SSE batch emitted by the pipeline
+     * @returns {Object[]} Ordered valid AG-UI event objects with truthy `type` fields
      * @protected
      */
     extractEvents(payload) {
-        if (payload == null) return [];
-
-        let events = [],
-            items  = Array.isArray(payload) ? payload : [payload],
-            event;
-
-        for (const item of items) {
-            event = item && typeof item === 'object' && typeof item.type !== 'string' && Object.hasOwn(item, 'data')
-                ? item.data
-                : item;
-
-            if (event && typeof event === 'object' && typeof event.type === 'string' && event.type.length > 0) {
-                events.push(event)
-            }
-        }
-
-        return events
+        return Array.isArray(payload) ? payload.map(item => item?.data).filter(event => event?.type) : []
     }
 
     /**
-     * @summary Builds the outgoing AG-UI `RunAgentInput` JSON body for one run.
-     * Override in subclasses to customize the posted wire payload (for example injecting `protocolVersion: '1.0'`).
+     * @summary Builds the outgoing AG-UI `RunAgentInput` JSON body, preserving all input fields and defaulting `protocolVersion` to `'1.0'`.
      * @param {Object} [input={}] AG-UI `RunAgentInput` payload
      * @returns {Object} Outgoing `RunAgentInput` request body
      */
     getRequestBody(input={}) {
-        let body = {
-            context       : Array.isArray(input?.context) ? input.context : [],
-            forwardedProps: Neo.isObject(input?.forwardedProps) ? input.forwardedProps : {},
-            messages      : Array.isArray(input?.messages) ? input.messages : [],
-            runId         : typeof input?.runId === 'string' && input.runId.length > 0 ? input.runId : generateUUID(),
-            threadId      : typeof input?.threadId === 'string' && input.threadId.length > 0 ? input.threadId : generateUUID(),
-            tools         : this.mergeTools(input)
-        };
+        let payload = input ?? {};
 
-        if (input?.protocolVersion != null)       body.protocolVersion = input.protocolVersion;
-        if (input?.resume          != null)       body.resume          = input.resume;
-        if (input?.state           !== undefined) body.state           = input.state;
-
-        return body
+        return {
+            context        : [],
+            forwardedProps : {},
+            messages       : [],
+            protocolVersion: '1.0',
+            ...payload,
+            runId   : payload.runId    || generateUUID(),
+            threadId: payload.threadId || generateUUID(),
+            tools   : this.mergeTools(payload)
+        }
     }
 
     /**
@@ -180,34 +181,12 @@ class AgUi extends Base {
      * @protected
      */
     mergeTools(input) {
-        let combined = [],
-            seen     = new Map(),
-            entry, name;
-
-        for (const list of [this.tools, input?.tools]) {
-            if (!Array.isArray(list)) continue;
-
-            for (const item of list) {
-                if (!Neo.isObject(item) || typeof item.name !== 'string' || item.name.length === 0) continue;
-
-                entry = {...item};
-                name  = entry.name;
-
-                if (seen.has(name)) {
-                    combined[seen.get(name)] = entry
-                } else {
-                    seen.set(name, combined.length);
-                    combined.push(entry)
-                }
-            }
-        }
-
-        return combined
+        return [...new Map([...(this.tools || []), ...(input?.tools || [])].map(tool => [tool.name, tool])).values()]
     }
 
     /**
      * @summary Executes one AG-UI HTTP+SSE run and forwards parsed AG-UI event batches to `onEvents`.
-     * Resolves when the stream completes, fails with `RUN_ERROR`, or is cancelled via `signal`.
+     * Resolves when the stream completes, fails with `RUN_ERROR`, is cancelled via `signal`, or the agent is destroyed.
      * @param {Object}      [input={}]         AG-UI `RunAgentInput` payload
      * @param {Object}      [options={}]       Streaming callbacks and cancellation options
      * @param {Function}    [options.onEvents] Callback invoked with each ordered AG-UI event array
@@ -216,9 +195,10 @@ class AgUi extends Base {
      */
     async run(input={}, {onEvents, signal}={}) {
         let me               = this,
-            aborted          = false,
             sawTerminalEvent = false,
-            body, headers, onAbort, onData, pipeline, result, runId;
+            body, controller, headers, onData, onExternalAbort, onRunAbort, pipeline, result, runId, runSignal;
+
+        if (me.isDestroying || me.isDestroyed) return;
 
         if (!me.url) {
             throw new Error('Neo.chat.agent.AgUi: url config is required')
@@ -226,18 +206,18 @@ class AgUi extends Base {
 
         if (signal?.aborted) return;
 
-        body     = me.getRequestBody(input);
-        headers  = me.buildHeaders(input);
-        runId    = body?.runId || input?.runId || null;
-        pipeline = me.createPipeline();
+        body       = me.getRequestBody(input);
+        headers    = me.buildHeaders(input);
+        runId      = body?.runId || input?.runId || null;
+        pipeline   = me.createPipeline();
+        controller = new AbortController();
+        runSignal  = controller.signal;
 
-        onAbort = () => {
-            aborted = true;
-            pipeline.connection?.abort?.()
-        };
+        onExternalAbort = () => controller.abort(signal.reason);
+        onRunAbort      = () => pipeline.connection?.abort?.();
 
         onData = payload => {
-            if (aborted || signal?.aborted) return;
+            if (runSignal.aborted || me.isDestroying || me.isDestroyed) return;
 
             let events = me.extractEvents(payload);
 
@@ -249,25 +229,27 @@ class AgUi extends Base {
                 }
             }
 
-            me.emitEvents({events, onEvents, signal})
+            me.emitEvents({events, onEvents, signal: runSignal})
         };
 
-        signal?.addEventListener('abort', onAbort, {once: true});
+        me.#activeRuns.add(controller);
+        signal?.addEventListener('abort', onExternalAbort, {once: true});
+        runSignal.addEventListener('abort', onRunAbort, {once: true});
         pipeline.on('data', onData);
 
         try {
             await pipeline.ready();
-            if (aborted || signal?.aborted) return;
+            if (runSignal.aborted || me.isDestroying || me.isDestroyed) return;
 
             result = await pipeline.read({
                 body,
                 headers,
                 method: 'POST',
-                signal,
+                signal: runSignal,
                 url   : me.url
             });
 
-            if (aborted || signal?.aborted || result?.aborted) return;
+            if (runSignal.aborted || result?.aborted) return;
 
             if (!sawTerminalEvent) {
                 me.emitEvents({
@@ -278,11 +260,11 @@ class AgUi extends Base {
                         type   : 'RUN_ERROR'
                     }],
                     onEvents,
-                    signal
+                    signal: runSignal
                 })
             }
         } catch (error) {
-            if (aborted || signal?.aborted || error?.name === 'AbortError') return;
+            if (runSignal.aborted || error?.name === 'AbortError') return;
 
             if (!sawTerminalEvent) {
                 me.emitEvents({
@@ -293,11 +275,13 @@ class AgUi extends Base {
                         type   : 'RUN_ERROR'
                     }],
                     onEvents,
-                    signal
+                    signal: runSignal
                 })
             }
         } finally {
-            signal?.removeEventListener('abort', onAbort);
+            me.#activeRuns.delete(controller);
+            signal?.removeEventListener('abort', onExternalAbort);
+            runSignal.removeEventListener('abort', onRunAbort);
             pipeline.un('data', onData);
             pipeline.destroy()
         }
