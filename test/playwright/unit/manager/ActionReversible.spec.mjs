@@ -67,6 +67,34 @@ class DecoratingButton extends Button {
 DecoratingButton = Neo.setupClass(DecoratingButton);
 
 /**
+ * @summary Button subclass whose text decoration can be toggled after admission to verify replay-time divergence refusal.
+ * @class Test.Unit.Manager.ActionReversible.ToggleDecoratingButton
+ * @extends Neo.button.Base
+ */
+class ToggleDecoratingButton extends Button {
+    /**
+     * @member {Boolean} decorate=false
+     * @static
+     */
+    static decorate = false
+
+    static config = {
+        className: 'Test.Unit.Manager.ActionReversible.ToggleDecoratingButton',
+        ntype    : 'action-reversible-toggle-decorating-button'
+    }
+
+    /**
+     * @param {String|null} value
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetText(value) {
+        return ToggleDecoratingButton.decorate && typeof value === 'string' ? value + '!' : value
+    }
+}
+ToggleDecoratingButton = Neo.setupClass(ToggleDecoratingButton);
+
+/**
  * @summary Button subclass whose `beforeSetText` expands a short string past the history payload budget.
  * @class Test.Unit.Manager.ActionReversible.ExpandingButton
  * @extends Neo.button.Base
@@ -958,47 +986,107 @@ test.describe('Reversible structural and property component actions (#25364)', (
         expect(restored.text).toBe('Approve')
     });
 
-    test('RA-2: verifies detached reconstruction before insertion for decorating setters and mutated itemDefaults', async () => {
+    test('RA-2: refuses non-idempotent DecoratingButton create/remove pre-mutation and verifies detached reconstruction before insertion', async () => {
         const events = [];
         bar.on('insert', data => events.push({type: 'insert', data}));
+        bar.on('remove', data => events.push({type: 'remove', data}));
 
-        // (a) Decorating Button subclass whose beforeSetText appends '!'
-        const createdDec = await runRev({
-            create: {ntype: 'action-reversible-decorating-button', reference: 'dec-btn', text: 'Approve'},
+        // (a) DecoratingButton create refuses pre-mutation (never promises reversible: true or strands Redo at 0/1)
+        const beforeCreateCount = Neo.manager.Instance.count;
+        const refusedCreate     = await runRev({
+            create: {ntype: 'action-reversible-decorating-button', reference: 'dec-create', text: 'Approve'},
             in    : 'bar'
         }, {index: 1});
+        await bar.promiseUpdate();
+        await Promise.resolve();
 
-        expect(createdDec.status).toBe('committed');
-        const decId = createdDec.results[0].value.id;
-        expect(bar.items[1].text).toBe('Approve!');
-
-        expect((await runRev({remove: 'dec-btn'})).status).toBe('committed');
+        expect(refusedCreate.status).toBe('refused');
+        expect(refusedCreate.results).toEqual([]);
+        expect(events).toEqual([]);
         expect(bar.items).toEqual([clearBtn, statusLabel]);
+        expect(bar.getReference('dec-create')).toBeNull();
+        expect(Neo.manager.Instance.count).toBe(beforeCreateCount);
+        expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(0);
+        expect(transactionService.stackOf({id: writerA}).redo).toHaveLength(0);
+
+        // (b) Mounted DecoratingButton (including explicit authored id) refuses remove pre-mutation without losing live id
+        const mountedDec = bar.insert(1, {
+            module   : DecoratingButton,
+            id       : 'explicit-decorating-btn',
+            reference: 'dec-remove',
+            text     : 'Approve'
+        });
+        expect(mountedDec.text).toBe('Approve!');
         await bar.promiseUpdate();
         await Promise.resolve();
         events.length = 0;
 
-        const beforeDecCount = Neo.manager.Instance.count,
-              beforeDecStack = transactionService.stackOf({id: writerA});
-
-        const refusedDec = await service.undo({}, writerA);
+        const beforeRemoveCount = Neo.manager.Instance.count;
+        const refusedRemove     = await runRev({remove: 'dec-remove'});
         await bar.promiseUpdate();
         await Promise.resolve();
 
-        expect(refusedDec.undone).toBe(false);
+        expect(refusedRemove.status).toBe('refused');
+        expect(refusedRemove.results).toEqual([]);
         expect(events).toEqual([]);
-        expect(bar.items).toEqual([clearBtn, statusLabel]);
-        expect(Neo.get(decId)).toBeNull();
-        expect(Neo.getComponent(decId)).toBeNull();
-        expect(Neo.manager.Instance.count).toBe(beforeDecCount);
-        expect(transactionService.stackOf({id: writerA})).toEqual(beforeDecStack);
-        expect(beforeDecStack.committed).toHaveLength(2);
-        expect(beforeDecStack.redo).toHaveLength(0);
+        expect(bar.items).toEqual([clearBtn, mountedDec, statusLabel]);
+        expect(Neo.get('explicit-decorating-btn')).toBe(mountedDec);
+        expect(Neo.getComponent('explicit-decorating-btn')).toBe(mountedDec);
+        expect(Neo.manager.Instance.count).toBe(beforeRemoveCount);
+        expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(0);
+        bar.remove(mountedDec);
+        events.length = 0;
 
-        // Reset stack for (b)
+        // (c) Post-admission decorator change (ToggleDecoratingButton) refuses Undo detached before insertion
+        ToggleDecoratingButton.decorate = false;
+        try {
+            const createdToggle = await runRev({
+                create: {ntype: 'action-reversible-toggle-decorating-button', reference: 'toggle-btn', text: 'Approve'},
+                in    : 'bar'
+            }, {index: 1});
+
+            expect(createdToggle.status).toBe('committed');
+            const toggleId = createdToggle.results[0].value.id;
+            expect(bar.items[1].text).toBe('Approve');
+
+            expect((await runRev({remove: 'toggle-btn'})).status).toBe('committed');
+            expect(bar.items).toEqual([clearBtn, statusLabel]);
+            await bar.promiseUpdate();
+            await Promise.resolve();
+            events.length = 0;
+
+            ToggleDecoratingButton.decorate = true;
+
+            const beforeToggleCount = Neo.manager.Instance.count,
+                  beforeToggleStack = transactionService.stackOf({id: writerA});
+
+            const refusedToggle = await service.undo({}, writerA);
+            await bar.promiseUpdate();
+            await Promise.resolve();
+
+            expect(refusedToggle.undone).toBe(false);
+            expect(events).toEqual([]);
+            expect(bar.items).toEqual([clearBtn, statusLabel]);
+            expect(Neo.get(toggleId)).toBeNull();
+            expect(Neo.getComponent(toggleId)).toBeNull();
+            expect(Neo.manager.Instance.count).toBe(beforeToggleCount);
+            expect(transactionService.stackOf({id: writerA})).toEqual(beforeToggleStack);
+            expect(beforeToggleStack.committed).toHaveLength(2);
+            expect(beforeToggleStack.redo).toHaveLength(0);
+
+            ToggleDecoratingButton.decorate = false;
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+            expect(bar.items[1].id).toBe(toggleId);
+            expect(bar.items[1].text).toBe('Approve');
+            bar.remove(bar.items[1])
+        } finally {
+            ToggleDecoratingButton.decorate = false
+        }
+
+        // Reset stack for (d)
         transactionService.sweep({id: writerA});
 
-        // (b) Mutating bar.itemDefaults = {disabled: true} while button is absent refuses before insert
+        // (d) Mutating bar.itemDefaults = {disabled: true} while button is absent refuses before insert
         const createdBtn = await runRev({
             create: {ntype: 'button', reference: 'plain-btn', text: 'Approve'},
             in    : 'bar'
@@ -1034,7 +1122,29 @@ test.describe('Reversible structural and property component actions (#25364)', (
         bar.itemDefaults = null;
         expect(await service.undo({}, writerA)).toMatchObject({undone: true});
         expect(bar.items[1].id).toBe(plainId);
-        expect(bar.items[1].disabled).toBe(false)
+        expect(bar.items[1].disabled).toBe(false);
+
+        // (e) Explicit override against active bar.itemDefaults + explicit authored id still admit & replay cleanly
+        bar.itemDefaults = {disabled: true};
+        try {
+            const explicitBtn = await runRev({
+                create: {ntype: 'button', id: 'explicit-enabled-btn', reference: 'enabled-override', text: 'Go', disabled: false},
+                in    : 'bar'
+            }, {index: 2});
+
+            expect(explicitBtn.status).toBe('committed');
+            expect(explicitBtn.results[0].reversible).toBe(true);
+            expect(bar.items[2].id).toBe('explicit-enabled-btn');
+            expect(bar.items[2].disabled).toBe(false);
+
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+            expect(Neo.get('explicit-enabled-btn')).toBeNull();
+            expect(await service.redo({}, writerA)).toMatchObject({redone: true});
+            expect(bar.items[2].id).toBe('explicit-enabled-btn');
+            expect(bar.items[2].disabled).toBe(false)
+        } finally {
+            bar.itemDefaults = null
+        }
     });
 
     test('RA-3: refused reversible sets publish zero transient observer notifications and reject id changes before mutation', async () => {
@@ -1066,12 +1176,7 @@ test.describe('Reversible structural and property component actions (#25364)', (
         }
 
         // Decorating beforeSetText runs exactly once on accepted reversible set (never double-decorates)
-        const createdDec = await runRev({
-            create: {ntype: 'action-reversible-decorating-button', reference: 'dec-once', text: 'Start'},
-            in    : 'bar'
-        }, {index: 2});
-        expect(createdDec.status).toBe('committed');
-        const decBtn = bar.items[2];
+        const decBtn = bar.insert(2, {module: DecoratingButton, reference: 'dec-once', text: 'Start'});
         decBtn.beforeSetTextCalls = 0;
 
         const okDec = await runRev({on: 'dec-once', set: {text: 'Ship'}});
@@ -1265,5 +1370,127 @@ test.describe('Reversible structural and property component actions (#25364)', (
         expect(bar.items[1].text).toBe('Renamed');
         expect(await service.redo({}, writerA)).toMatchObject({redone: true, reapplied: 2});
         expect(bar.items).toEqual([clearBtn, statusLabel])
+    });
+
+    test('RA-5: two-button structural batch Undo stays atomic on changed itemDefaults or post-admission divergence and recovers cleanly', async () => {
+        const events = [];
+        bar.on('insert', data => events.push({type: 'insert', data}));
+
+        // Create two ordinary buttons at indices 1 and 2; only the second declares disabled: true
+        const first  = await runRev({create: {ntype: 'button', reference: 'first-btn',  text: 'First'},                 in: 'bar'}, {index: 1});
+        const second = await runRev({create: {ntype: 'button', reference: 'second-btn', text: 'Second', disabled: true}, in: 'bar'}, {index: 2});
+        expect(first.status).toBe('committed');
+        expect(second.status).toBe('committed');
+
+        const firstId  = first.results[0].value.id,
+              secondId = second.results[0].value.id;
+
+        expect(bar.items.map(i => i.id)).toEqual([clearBtn.id, firstId, secondId, statusLabel.id]);
+        expect(bar.items[1].disabled).toBe(false);
+        expect(bar.items[2].disabled).toBe(true);
+
+        // Transaction: remove first, remove second, commit
+        expect(await service.beginTransaction({name: 'remove-two'}, writerA)).toMatchObject({opened: true});
+        expect((await runRev({remove: 'first-btn'})).status).toBe('committed');
+        expect((await runRev({remove: 'second-btn'})).status).toBe('committed');
+        expect(await service.commitTransaction({}, writerA)).toMatchObject({committed: true, ops: 2});
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+        expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(3);
+        expect(transactionService.stackOf({id: writerA}).redo).toHaveLength(0);
+
+        await bar.promiseUpdate();
+        await Promise.resolve();
+        events.length = 0;
+
+        // Mutate bar.itemDefaults = {disabled: true}: Undo restores second (matches) then first (diverges)
+        bar.itemDefaults = {disabled: true};
+        const beforeCount = Neo.manager.Instance.count;
+
+        const refused = await service.undo({}, writerA);
+        await bar.promiseUpdate();
+        await Promise.resolve();
+
+        expect(refused.undone).toBe(false);
+        expect(refused.reason).toContain('diverged');
+        expect(events).toEqual([]);
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+        expect(Neo.get(firstId)).toBeNull();
+        expect(Neo.getComponent(firstId)).toBeNull();
+        expect(Neo.get(secondId)).toBeNull();
+        expect(Neo.getComponent(secondId)).toBeNull();
+        expect(Neo.manager.Instance.count).toBe(beforeCount);
+        expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(3);
+        expect(transactionService.stackOf({id: writerA}).redo).toHaveLength(0);
+
+        // Reset bar.itemDefaults = null and retry Undo -> BOTH buttons return together at 2/1 with zero id-occupied error
+        bar.itemDefaults = null;
+        const retried = await service.undo({}, writerA);
+        expect(retried).toMatchObject({undone: true, reverted: 2});
+        expect(bar.items.map(i => i.id)).toEqual([clearBtn.id, firstId, secondId, statusLabel.id]);
+        expect(bar.items[1].disabled).toBe(false);
+        expect(bar.items[2].disabled).toBe(true);
+        expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(2);
+        expect(transactionService.stackOf({id: writerA}).redo).toHaveLength(1);
+
+        // Unchanged-defaults control: Redo removes both (3/0) and Undo brings both back together (2/1)
+        expect(await service.redo({}, writerA)).toMatchObject({redone: true, reapplied: 2});
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+        expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(3);
+        expect(transactionService.stackOf({id: writerA}).redo).toHaveLength(0);
+
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true, reverted: 2});
+        expect(bar.items.map(i => i.id)).toEqual([clearBtn.id, firstId, secondId, statusLabel.id]);
+        expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(2);
+        expect(transactionService.stackOf({id: writerA}).redo).toHaveLength(1);
+
+        // Clean up and verify post-admission decorator divergence on first button with unchanged defaults
+        bar.remove(bar.items[1]);
+        bar.remove(bar.items[1]);
+        transactionService.sweep({id: writerA});
+
+        ToggleDecoratingButton.decorate = false;
+        try {
+            const decFirst  = await runRev({create: {ntype: 'action-reversible-toggle-decorating-button', reference: 't-first', text: 'First'}, in: 'bar'}, {index: 1});
+            const ordSecond = await runRev({create: {ntype: 'button', reference: 't-second', text: 'Second', disabled: true}, in: 'bar'}, {index: 2});
+            expect(decFirst.status).toBe('committed');
+            expect(ordSecond.status).toBe('committed');
+
+            const decFirstId  = decFirst.results[0].value.id,
+                  ordSecondId = ordSecond.results[0].value.id;
+
+            expect(await service.beginTransaction({name: 'remove-toggle-pair'}, writerA)).toMatchObject({opened: true});
+            expect((await runRev({remove: 't-first'})).status).toBe('committed');
+            expect((await runRev({remove: 't-second'})).status).toBe('committed');
+            expect(await service.commitTransaction({}, writerA)).toMatchObject({committed: true, ops: 2});
+
+            await bar.promiseUpdate();
+            await Promise.resolve();
+            events.length = 0;
+
+            ToggleDecoratingButton.decorate = true;
+            const beforeToggleCount = Neo.manager.Instance.count;
+            const refusedPair       = await service.undo({}, writerA);
+            await bar.promiseUpdate();
+            await Promise.resolve();
+
+            expect(refusedPair.undone).toBe(false);
+            expect(events).toEqual([]);
+            expect(bar.items).toEqual([clearBtn, statusLabel]);
+            expect(Neo.get(decFirstId)).toBeNull();
+            expect(Neo.getComponent(decFirstId)).toBeNull();
+            expect(Neo.get(ordSecondId)).toBeNull();
+            expect(Neo.getComponent(ordSecondId)).toBeNull();
+            expect(Neo.manager.Instance.count).toBe(beforeToggleCount);
+            expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(3);
+            expect(transactionService.stackOf({id: writerA}).redo).toHaveLength(0);
+
+            ToggleDecoratingButton.decorate = false;
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true, reverted: 2});
+            expect(bar.items.map(i => i.id)).toEqual([clearBtn.id, decFirstId, ordSecondId, statusLabel.id]);
+            expect(transactionService.stackOf({id: writerA}).committed).toHaveLength(2);
+            expect(transactionService.stackOf({id: writerA}).redo).toHaveLength(1)
+        } finally {
+            ToggleDecoratingButton.decorate = false
+        }
     })
 });
