@@ -13,6 +13,7 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import GraphScene     from '../../../../src/canvas/GraphScene.mjs';
+import PngEncoder     from '../../../../src/canvas/graphScene/PngEncoder.mjs';
 import PosterExport   from '../../../../src/canvas/graphScene/PosterExport.mjs';
 import Renderer       from '../../../../examples/component/graphScene/canvas/Renderer.mjs';
 
@@ -190,9 +191,9 @@ test.describe('Neo.canvas.graphScene.PosterExport — validation, tiling & compo
     test('crc32 and pngChunk produce exact IEEE CRC-32 checksums and valid PNG chunk framing', () => {
         const checkBytes = new TextEncoder().encode('123456789');
 
-        expect(PosterExport.crc32(checkBytes)).toBe(0xcbf43926);
+        expect(PngEncoder.crc32(checkBytes)).toBe(0xcbf43926);
 
-        const iend = PosterExport.pngChunk({data: new Uint8Array(0), type: 'IEND'});
+        const iend = PngEncoder.pngChunk({data: new Uint8Array(0), type: 'IEND'});
 
         expect(Array.from(iend)).toEqual([0, 0, 0, 0, 73, 69, 78, 68, 0xae, 0x42, 0x60, 0x82])
     })
