@@ -1,6 +1,7 @@
 import Button        from '../../../src/button/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import Label         from '../../../src/component/Label.mjs';
+import Provider      from '../../../src/state/Provider.mjs';
 import Scheduler     from '../../../src/scheduler/Container.mjs';
 import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar       from '../../../src/toolbar/Base.mjs';
@@ -46,6 +47,9 @@ const
 
 /**
  * @summary Displays studio bookings on a shared resource timeline and restores edits on reload.
+ * @description The Hour/Day control writes the scheduler's reactive `zoomLevel` config through a two-way
+ * provider binding, and each button binds `pressed` to the same provider value, so one click changes scale
+ * and button. The creation-time provider value opens the plan on the day scale.
  * @class Neo.examples.scheduler.basic.Viewport
  * @extends Neo.container.Viewport
  */
@@ -89,14 +93,15 @@ class StudioViewport extends Viewport {
                     role  : 'group',
                     vdom  : {'aria-label': 'Time scale', cn: []},
                     items : [
-                        {module: Button, cls: ['studio-zoom', 'studio-zoom-first'], reference: 'zoom-hour', text: 'Hour', pressed: false, handler: 'up.onHour'},
-                        {module: Button, cls: ['studio-zoom', 'studio-zoom-last'],  reference: 'zoom-day',  text: 'Day',  pressed: true,  handler: 'up.onDay'}
+                        {module: Button, bind: {pressed: data => data.scale === 'hour'}, cls: ['studio-zoom', 'studio-zoom-first'], reference: 'zoom-hour', text: 'Hour', handler: 'up.onHour'},
+                        {module: Button, bind: {pressed: data => data.scale === 'day'},  cls: ['studio-zoom', 'studio-zoom-last'],  reference: 'zoom-day',  text: 'Day',  handler: 'up.onDay'}
                     ]
                 },
                 {module: ThemeSwitcher}
             ]
         }, {
             module         : Scheduler,
+            bind           : {zoomLevel: {key: 'scale', twoWay: true}},
             reference      : 'scheduler',
             flex           : 1,
             rowHeight      : 64,
@@ -117,7 +122,16 @@ class StudioViewport extends Viewport {
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
          */
-        layout: {ntype: 'vbox', align: 'stretch'}
+        layout: {ntype: 'vbox', align: 'stretch'},
+        /**
+         * The scale name drives the scheduler's `zoomLevel` config both ways, and each zoom button binds
+         * its `pressed` state to it: one click changes scale and button, and a commanded zoom writes back.
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: Provider,
+            data  : {scale: 'day'}
+        }
     }
 
     /**
@@ -209,25 +223,18 @@ class StudioViewport extends Viewport {
     }
 
     /**
-     * @summary Shows more of the day's bookings.
+     * @summary Shows more of the day's bookings by writing the `zoomLevel` config; the binding keeps the
+     * provider value and both buttons' `pressed` states in sync.
      */
     onDay() {
-        let me = this;
-
-        me.getReference('scheduler').zoomTo('day');
-        me.getReference('zoom-hour').pressed = false;
-        me.getReference('zoom-day').pressed  = true
+        this.getReference('scheduler').zoomLevel = 'day'
     }
 
     /**
-     * @summary Shows a tighter time scale for individual bookings.
+     * @summary Shows a tighter time scale for individual bookings by writing the `zoomLevel` config.
      */
     onHour() {
-        let me = this;
-
-        me.getReference('scheduler').zoomTo('hour');
-        me.getReference('zoom-hour').pressed = true;
-        me.getReference('zoom-day').pressed  = false
+        this.getReference('scheduler').zoomLevel = 'hour'
     }
 
     /**
