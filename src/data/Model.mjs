@@ -48,8 +48,9 @@ class Model extends Base {
          */
         ntype: 'model',
         /**
-         * Field definitions (`{name, type, mapping, defaultValue, calculate, convert, ...}`).
+         * Field definitions (`{name, type, mapping, defaultValue, calculate, convert, blueprint, ...}`).
          * `mapping` supports dot and `[index]` array segments (`items[0].name`, `tags[1]`), preserves falsy leaves (`0`, `false`, `''`), and yields `undefined` when absent so `defaultValue` applies.
+         * `blueprint: false` keeps the field out of saved rows.
          * @member {Object[]|null} fields_
          * @reactive
          */

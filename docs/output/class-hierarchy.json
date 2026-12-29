@@ -290,6 +290,7 @@
  "Neo.data.Pipeline": "Neo.core.Base",
  "Neo.data.RecordFactory": "Neo.core.Base",
  "Neo.data.Store": "Neo.collection.Base",
+ "Neo.data.StoreBlueprint": "Neo.core.Base",
  "Neo.data.StoreHistory": "Neo.data.History",
  "Neo.data.TreeModel": "Neo.data.Model",
  "Neo.data.TreeMutations": "Neo.core.Base",
