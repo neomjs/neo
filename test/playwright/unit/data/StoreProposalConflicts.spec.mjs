@@ -107,7 +107,7 @@ test.describe('Neo.data.StoreProposal conflict explanation and resolution', () =
             model  : DealModel
         }));
 
-        await store.initAsync();
+        await store.ready();
         return store
     };
 
