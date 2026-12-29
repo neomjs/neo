@@ -1,0 +1,243 @@
+import {setup} from '../../../setup.mjs';
+
+import {test, expect}     from '@playwright/test';
+import Neo                from '../../../../../src/Neo.mjs';
+import Component          from '../../../../../src/component/Base.mjs';
+import ComponentManager   from '../../../../../src/manager/Component.mjs';
+import InstanceManager    from '../../../../../src/manager/Instance.mjs';
+import InstanceService    from '../../../../../src/ai/client/InstanceService.mjs';
+import Model              from '../../../../../src/data/Model.mjs';
+import Store              from '../../../../../src/data/Store.mjs';
+import TransactionService from '../../../../../src/ai/TransactionService.mjs';
+import WriteGuard         from '../../../../../src/ai/WriteGuard.mjs';
+
+const appName = 'StoreDataReplacementUndoTest';
+const ID      = {agentId: 'agent-a', sessionId: 'sess-a'};
+
+/**
+ * @summary Undo refuses a later edit and restores the live rows a Store replacement overwrote.
+ */
+setup({neoConfig: {unitTestMode: true}, appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}});
+
+test.describe('agent undo of a Store data replacement', () => {
+    let service, store, transactionService;
+
+    const initialRows = () => [
+        {id: 'harbor-museum', status: 'proposal'},
+        {id: 'city-gallery', status: 'negotiation'}
+    ];
+
+    test.beforeEach(() => {
+        transactionService = Neo.create(TransactionService);
+        const client = {
+            transactionService,
+            writeGuard   : Neo.create(WriteGuard),
+            handleRequest: (method, params, context) => service[Neo.snakeToCamel(method)](params, context)
+        };
+        service = Neo.create(InstanceService, {client});
+        store = Neo.create(Store, {
+            appName,
+            id         : 'deal-store',
+            keyProperty: 'id',
+            data       : initialRows()
+        })
+    });
+
+    test.afterEach(() => {
+        store.destroy();
+        service.client.writeGuard.destroy();
+        service.destroy();
+        transactionService.destroy()
+    });
+
+    const write = properties => service.setInstanceProperties({id: 'deal-store', properties}, ID);
+
+    test('undo refuses a live edit made after the replacement', async () => {
+        // The agent replaces the population: Harbor moves proposal -> negotiation.
+        write({data: [
+            {id: 'harbor-museum', status: 'negotiation'},
+            {id: 'city-gallery', status: 'negotiation'}
+        ]});
+
+        // A person edits the same record after the replacement, on the live population.
+        store.getRow('harbor-museum').set({status: 'won'});
+
+        const result = await service.undo({}, ID);
+
+        expect(result.undone, 'the undo must refuse: the row changed since').toBe(false);
+        expect(result.reason).toContain('stale-property');
+        expect(store.getRow('harbor-museum').get('status'), 'the live edit stands').toBe('won')
+    });
+
+    test('undo of the replacement restores a record a person added before it', async () => {
+        store.add({id: 'art-lab', status: 'proposal'});
+
+        write({data: [
+            {id: 'harbor-museum', status: 'negotiation'},
+            {id: 'city-gallery', status: 'negotiation'}
+        ]});
+
+        expect((await service.undo({}, ID)).undone).toBe(true);
+        expect(store.getRow('art-lab'), 'the added deal is back').toBeTruthy()
+    });
+
+    test('undo of the replacement restores the count after a removal made before it', async () => {
+        store.remove(store.getRow('city-gallery'));
+
+        write({data: [
+            {id: 'harbor-museum', status: 'negotiation'},
+            {id: 'city-gallery', status: 'negotiation'}
+        ]});
+
+        expect((await service.undo({}, ID)).undone).toBe(true);
+        expect(store.getCount(), 'the removal is undone').toBe(1)
+    });
+
+    test('redo refuses a live edit made after an undone replacement', async () => {
+        write({data: [
+            {id: 'harbor-museum', status: 'negotiation'},
+            {id: 'city-gallery', status: 'negotiation'}
+        ]});
+        expect((await service.undo({}, ID)).undone).toBe(true);
+
+        store.getRow('harbor-museum').set({status: 'won'});
+
+        const result = await service.redo({}, ID);
+
+        expect(result.redone, 'the redo must refuse: the row changed since').toBe(false);
+        expect(result.reason).toContain('stale-property');
+        expect(store.getRow('harbor-museum').get('status')).toBe('won')
+    });
+
+    test('undo of the replacement restores the live values it overwrote', async () => {
+        // A person edits before any agent write: Harbor proposal -> won.
+        store.getRow('harbor-museum').set({status: 'won'});
+
+        // The agent replaces the population: Harbor reads negotiation.
+        write({data: [
+            {id: 'harbor-museum', status: 'negotiation'},
+            {id: 'city-gallery', status: 'negotiation'}
+        ]});
+
+        expect((await service.undo({}, ID)).undone).toBe(true);
+
+        // The undo hands the population back as it was: Harbor won, not the stale proposal array.
+        expect(store.getRow('harbor-museum').get('status')).toBe('won')
+    });
+
+    test('undo refuses while BigInt and text edits stand after a committed replacement', async () => {
+        await service.beginTransaction({name: 'negotiate'}, ID);
+        write({data: [
+            {id: 'harbor-museum', status: 'negotiation'},
+            {id: 'city-gallery', status: 'negotiation'}
+        ]});
+        await service.commitTransaction({}, ID);
+
+        store.getRow('harbor-museum').set({status: 'won'});
+        store.getRow('city-gallery').set({status: 42n});
+
+        const result = await service.undo({}, ID);
+
+        expect(result.undone, 'the undo must refuse: both rows changed since').toBe(false);
+        expect(result.reason).toContain('stale-property');
+        expect(store.getRow('harbor-museum').get('status')).toBe('won');
+        expect(store.getRow('city-gallery').get('status')).toBe(42n);
+        expect(transactionService.stackOf({id: ID}).committed, 'the cursor stays at 1/0').toHaveLength(1)
+    });
+
+    test('undo refuses when a live NaN cannot round-trip the inverse', async () => {
+        store.getRow('harbor-museum').set({status: NaN});
+
+        write({data: [
+            {id: 'harbor-museum', status: 'negotiation'},
+            {id: 'city-gallery', status: 'negotiation'}
+        ]});
+
+        // The inverse cannot carry NaN, so the undo refuses as incomplete instead of restoring null.
+        expect((await service.undo({}, ID)).undone).toBe(false);
+
+        expect(store.getRow('harbor-museum').get('status'), 'NaN never comes back as null').not.toBe(null)
+    });
+
+    test.describe('a mixed data and filter write', () => {
+        const model = {
+            module: Model,
+            fields: [
+                {name: 'id', type: 'String'},
+                {name: 'state', type: 'String'},
+                {name: 'comments', type: 'Number'}
+            ]
+        };
+
+        const issueRows = () => [
+            {id: '101', state: 'open', comments: 3},
+            {id: '102', state: 'closed', comments: 12},
+            {id: '103', state: 'open', comments: 7},
+            {id: '104', state: 'open', comments: 5},
+            {id: '105', state: 'open', comments: 9},
+            {id: '106', state: 'open', comments: 1}
+        ];
+
+        let issueStore;
+
+        test.beforeEach(() => {
+            issueStore = Neo.create(Store, {
+                appName,
+                id         : 'issue-store',
+                keyProperty: 'id',
+                model,
+                data       : issueRows()
+            })
+        });
+
+        test.afterEach(() => {
+            issueStore.destroy()
+        });
+
+        const writeIssue = properties => service.setInstanceProperties({id: 'issue-store', properties}, ID);
+
+        test('undoes back to six rows and redoes back to the open projection', async () => {
+            await service.beginTransaction({name: 'reproject'}, ID);
+            writeIssue({
+                data   : issueRows().slice(0, 5),
+                filters: [{property: 'state', operator: '===', value: 'open'}]
+            });
+            await service.commitTransaction({}, ID);
+
+            expect(issueStore.getCount(), 'row 102 is closed and row 106 is gone').toBe(4);
+
+            expect((await service.undo({}, ID)).undone).toBe(true);
+            expect(issueStore.getCount(), 'the filter is gone and row 106 is back').toBe(6);
+
+            expect((await service.redo({}, ID)).redone).toBe(true);
+            expect(issueStore.getCount(), 'the open projection stands again').toBe(4)
+        });
+
+        test('undo refuses while a batch edit stands and the edit survives', async () => {
+            await service.beginTransaction({name: 'reproject'}, ID);
+            writeIssue({
+                data   : issueRows().slice(0, 5),
+                filters: [{property: 'state', operator: '===', value: 'open'}]
+            });
+            await service.commitTransaction({}, ID);
+
+            issueStore.updateRows([{key: '102', values: {comments: 36}}]);
+
+            const result = await service.undo({}, ID);
+
+            expect(result.undone, 'the undo must refuse: row 102 changed since').toBe(false);
+            expect(result.reason).toContain('stale-property');
+            expect(issueStore.getRow('102').get('comments'), 'the batch edit stands').toBe(36);
+            expect(transactionService.stackOf({id: ID}).committed, 'one committed step, no redo').toHaveLength(1)
+        });
+
+        test('control: undo of a filter-only write keeps a batch edit', async () => {
+            writeIssue({filters: [{property: 'state', operator: '===', value: 'open'}]});
+
+            issueStore.updateRows([{key: '102', values: {comments: 36}}]);
+
+            expect((await service.undo({}, ID)).undone).toBe(true);
+            expect(issueStore.getRow('102').get('comments'), 'the batch edit stands').toBe(36)
+        })
+    })
+});

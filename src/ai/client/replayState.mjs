@@ -1,6 +1,8 @@
 import Action              from '../../manager/Action.mjs';
 import CoreBlueprint       from '../../core/Blueprint.mjs';
 import EffectManager       from '../../core/EffectManager.mjs';
+import Store               from '../../data/Store.mjs';
+import TreeStore           from '../../data/TreeStore.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
 
 /**
@@ -163,9 +165,27 @@ function normalizeCollectionReplayValue(key, value) {
  * @returns {*}
  */
 export function getReplayValue(instance, key) {
-    let value = typeof instance.getReplayValue === 'function' ? instance.getReplayValue(key) : instance[key];
+    if (typeof instance.getReplayValue === 'function') {
+        return normalizeCollectionReplayValue(key, instance.getReplayValue(key))
+    }
 
-    return normalizeCollectionReplayValue(key, value)
+    // A Store's assigned `data` array stops telling what its rows hold the moment the Store adopts it:
+    // the population is rebuilt from the array (clear + add), and every later live edit mutates the
+    // records, never the array. Capture and replay must therefore read the live population, or the
+    // undo of a replacement erases the edits a person made after it. A record exposes its live field
+    // data through the registered data symbol; raw Turbo Mode rows stand as they are. A TreeStore
+    // keeps its population in the structural layer, so its `data` keeps the assigned-array semantics.
+    if (key === 'data' && instance instanceof Store && !(instance instanceof TreeStore)) {
+        let rows = [];
+
+        for (const item of (instance.allItems || instance).items) {
+            rows.push(item?.isRecord ? {...item[Symbol.for('data')]} : item)
+        }
+
+        return rows
+    }
+
+    return normalizeCollectionReplayValue(key, instance[key])
 }
 
 /**
