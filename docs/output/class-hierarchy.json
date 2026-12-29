@@ -297,6 +297,7 @@
  "Neo.data.TreeStore": "Neo.data.Store",
  "Neo.data.connection.Base": "Neo.core.Base",
  "Neo.data.connection.Fetch": "Neo.data.connection.Base",
+ "Neo.data.connection.IndexedDB": "Neo.data.connection.Base",
  "Neo.data.connection.Rpc": "Neo.data.connection.Base",
  "Neo.data.connection.Stream": "Neo.data.connection.Base",
  "Neo.data.connection.WebSocket": "Neo.data.connection.Base",
