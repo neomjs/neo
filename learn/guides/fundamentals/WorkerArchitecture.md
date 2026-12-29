@@ -189,7 +189,9 @@ Neo.currentWorker.on('disconnect', (data) => {
 
 Open the Tooltip example in two tabs and rename its **New ticket** button in the source. When you hard-reload one tab, the
 other tab keeps the App SharedWorker alive. The reloaded tab rejoins that worker with its live state and already-loaded
-JavaScript modules. The server can serve your edit while the shared worker continues running the earlier code.
+JavaScript modules. The server can serve your edit while the shared worker continues running the earlier code. That is
+why `npm run server-start` doesn't reload an app with several windows when you save. Each window shows a notice, and you
+choose how to go on:
 
 - **Refresh the shared session.** Close every tab and popup using that worker, then reopen the app. A fresh worker loads
   the edited modules and starts with a fresh heap.
