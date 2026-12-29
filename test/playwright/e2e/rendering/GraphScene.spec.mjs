@@ -897,6 +897,73 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
                 oversizedError = {code: error.code, maxWorkingSize: error.maxWorkingSize, message: error.message}
             }
 
+            // Constrained 512px framebuffer ceiling: default 800x450 refuses with working size and inner tileSize
+            // that all succeed and decode cleanly when passed back into toBlob under the same ceiling.
+            const origTexImage2D = gl.texImage2D.bind(gl),
+                  origCheckFbo   = gl.checkFramebufferStatus.bind(gl);
+            let   lastTexDims       = [0, 0],
+                  fboLimitError     = null,
+                  retrySizePixels   = 0,
+                  retryBothPixels   = 0,
+                  retryTiledPixels  = 0,
+                  retrySizeDims     = null,
+                  retryTiledDims    = null,
+                  glErrorAfterRetry = 0;
+
+            gl.texImage2D = (...args) => {
+                if (args.length >= 5 && typeof args[3] === 'number' && typeof args[4] === 'number') {
+                    lastTexDims = [args[3], args[4]]
+                }
+
+                return origTexImage2D(...args)
+            };
+
+            gl.checkFramebufferStatus = target => {
+                if (lastTexDims[0] > 512 || lastTexDims[1] > 512) {
+                    return gl.FRAMEBUFFER_INCOMPLETE
+                }
+
+                return origCheckFbo(target)
+            };
+
+            try {
+                try {
+                    await renderer.toBlob({background: null, height: 450, width: 800})
+                } catch (error) {
+                    fboLimitError = {
+                        code              : error.code,
+                        maxWorkingSize    : error.maxWorkingSize,
+                        maxWorkingTileSize: error.maxWorkingTileSize,
+                        message           : error.message
+                    }
+                }
+
+                if (fboLimitError?.maxWorkingSize?.width > 0) {
+                    const sizeImg = await decodeBlob(await renderer.toBlob({background: null, ...fboLimitError.maxWorkingSize})),
+                          bothImg = await decodeBlob(await renderer.toBlob({
+                              background: null,
+                              ...fboLimitError.maxWorkingSize,
+                              tileSize  : fboLimitError.maxWorkingTileSize
+                          })),
+                          tiledImg  = await decodeBlob(await renderer.toBlob({
+                              background: null,
+                              height    : 450,
+                              tileSize  : fboLimitError.maxWorkingTileSize,
+                              width     : 800
+                          }));
+
+                    retrySizeDims    = [sizeImg.width, sizeImg.height];
+                    retryTiledDims   = [tiledImg.width, tiledImg.height];
+                    retrySizePixels  = countNonEmpty(sizeImg);
+                    retryBothPixels  = countNonEmpty(bothImg);
+                    retryTiledPixels = countNonEmpty(tiledImg);
+                    glErrorAfterRetry = gl.getError()
+                }
+            } finally {
+                gl.texImage2D             = origTexImage2D;
+                gl.checkFramebufferStatus = origCheckFbo
+            }
+
             // Public teardown (clearGraph) during pending export rejects cleanly with no unhandled errors.
             let   teardownError = null;
             const pendingDrop   = renderer.toBlob({background: null, height, tileSize: 384, width});
@@ -914,11 +981,18 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
                 cropErrors,
                 cropMaxDiff,
                 cropNonEmpty,
+                fboLimitError,
                 focusChangeError,
                 glErrorAfterFocus,
                 glErrorAfterReplace,
+                glErrorAfterRetry,
                 nanTileError,
                 oversizedError,
+                retryBothPixels,
+                retrySizeDims,
+                retrySizePixels,
+                retryTiledDims,
+                retryTiledPixels,
                 sceneReplaceError,
                 teardownError
             }
@@ -936,6 +1010,16 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         expect(result.nanTileError?.code).toBe('POSTER_INVALID_TILE_OPTIONS');
         expect(result.oversizedError?.code).toBe('POSTER_SIZE_EXCEEDED');
         expect(result.oversizedError?.message).toMatch(/largest working size is \d+x\d+/);
+        expect(result.fboLimitError?.code).toBe('POSTER_FRAMEBUFFER_INCOMPLETE');
+        expect(result.fboLimitError?.maxWorkingSize).toEqual({height: 288, width: 512});
+        expect(result.fboLimitError?.maxWorkingTileSize).toBeGreaterThanOrEqual(64);
+        expect(result.fboLimitError?.maxWorkingTileSize).toBeLessThan(512);
+        expect(result.retrySizeDims).toEqual([512, 288]);
+        expect(result.retryTiledDims).toEqual([800, 450]);
+        expect(result.retrySizePixels, 'retry with reported maxWorkingSize decodes rendered pixels').toBeGreaterThan(500);
+        expect(result.retryBothPixels, 'retry with reported maxWorkingSize + maxWorkingTileSize decodes rendered pixels').toBeGreaterThan(500);
+        expect(result.retryTiledPixels, 'retry at 800x450 with reported maxWorkingTileSize decodes rendered pixels').toBeGreaterThan(500);
+        expect(result.glErrorAfterRetry, 'zero GL errors across framebuffer-fallback retries').toBe(0);
         expect(result.teardownError?.code).toBe('EXPORT_ABORTED')
     })
 });

@@ -366,7 +366,7 @@ export function probeMaxFramebufferTileSize({fbo, gl, maxCandidate, tex}) {
         return 0
     }
 
-    for (let step = 0; step < 10 && low <= high; step++) {
+    for (let step = 0; step < 12 && low <= high; step++) {
         let mid = Math.floor((low + high) / 2);
 
         gl.bindTexture(gl.TEXTURE_2D, tex);

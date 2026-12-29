@@ -306,9 +306,16 @@ test.describe('GraphScene poster export helpers — namespace hygiene, validatio
         expect(allocErr?.message).toMatch(/largest working size on this device is 400x400/);
 
         expect(fboErr?.code).toBe('POSTER_FRAMEBUFFER_INCOMPLETE');
-        expect(fboErr?.maxWorkingTileSize).toBe(512);
-        expect(fboErr?.message).toMatch(/largest working tile size is 512x512/);
-        expect(fboErr?.maxWorkingSize.width).toBeGreaterThan(0)
+        expect(fboErr?.maxWorkingSize).toEqual({height: 512, width: 512});
+        expect(fboErr?.maxWorkingTileSize).toBeGreaterThanOrEqual(MIN_TILE_SIZE);
+        expect(fboErr?.maxWorkingTileSize).toBeLessThan(512);
+        expect(fboErr?.message).toMatch(/largest working size is 512x512, largest working tile size is \d+x\d+/);
+
+        // At 512x512 (posterScale = 512/600 <= 1.25, non-billboard), largestPoint = 10 * (512/400) = 12.8;
+        // verify the reported inner tileSize plus tiled padding stays within the 512px framebuffer ceiling.
+        const reducedPad = resolveTilePadding({largestPoint: 10 * (512 / 400), maxFboDim: 4096, singleTile: false, useBillboards: false}).pad;
+
+        expect(fboErr.maxWorkingTileSize + 2 * reducedPad).toBeLessThanOrEqual(512)
     });
 
     test('GraphScene#toBlob rejects cleanly when no live WebGL2 context exists', async () => {

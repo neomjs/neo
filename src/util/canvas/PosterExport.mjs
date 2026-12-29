@@ -835,18 +835,53 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
 
         if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-            let workingTile = probeMaxFramebufferTileSize({fbo, gl, maxCandidate: Math.max(fboW, fboH) - 1, tex}),
-                workingMax  = workingTile >= MIN_TILE_SIZE
-                    ? computeMaxWorkingSize({
-                        height,
-                        maxPixels: MAX_PIXELS,
-                        maxSide  : Math.min(MAX_SIDE, workingTile * Math.floor(Math.sqrt(MAX_TILES))),
-                        width
-                    })
-                    : {height: 0, width: 0};
+            let workingAttachment = probeMaxFramebufferTileSize({fbo, gl, maxCandidate: Math.max(fboW, fboH) - 1, tex}),
+                workingMax        = {height: 0, width: 0},
+                workingTile       = 0;
+
+            if (workingAttachment >= MIN_TILE_SIZE) {
+                let tiledPadAtRequest = resolveTilePadding({
+                        largestPoint,
+                        maxFboDim,
+                        singleTile   : false,
+                        useBillboards: useRibbons || largestPoint > glMaxPointSize
+                    }).pad,
+                    defaultCandidate  = shift
+                        ? {height: 0, width: 0}
+                        : computeMaxWorkingSize({
+                            height,
+                            maxPixels: MAX_PIXELS,
+                            maxSide  : Math.min(MAX_SIDE, workingAttachment),
+                            width
+                        }),
+                    reducedRatio      = defaultCandidate.width > 0
+                        ? Math.max(defaultCandidate.width / width, defaultCandidate.height / height)
+                        : 0,
+                    tiledPadAtReduced = reducedRatio > 0
+                        ? resolveTilePadding({
+                            largestPoint : largestPoint * reducedRatio + 1,
+                            maxFboDim,
+                            singleTile   : false,
+                            useBillboards: false
+                        }).pad
+                        : 0,
+                    requiredPad       = Math.max(tiledPadAtRequest, tiledPadAtReduced),
+                    innerCandidate    = workingAttachment - 2 * requiredPad;
+
+                workingTile = innerCandidate >= MIN_TILE_SIZE ? Math.min(MAX_TILE_SIZE, innerCandidate) : 0;
+                workingMax  = shift
+                    ? (workingTile >= MIN_TILE_SIZE
+                        ? computeMaxWorkingSize({height, maxPixels: MAX_PIXELS, maxSide: Math.min(MAX_SIDE, workingTile), width})
+                        : {height: 0, width: 0})
+                    : defaultCandidate
+            }
+
+            let tileHint = workingTile >= MIN_TILE_SIZE
+                ? `, largest working tile size is ${workingTile}x${workingTile}`
+                : '';
 
             throw createPosterError(
-                `${renderer.className}: offscreen framebuffer ${fboW}x${fboH} is incomplete on this WebGL2 device; largest working tile size is ${workingTile}x${workingTile}, largest working size is ${workingMax.width}x${workingMax.height}`,
+                `${renderer.className}: offscreen framebuffer ${fboW}x${fboH} is incomplete on this WebGL2 device; largest working size is ${workingMax.width}x${workingMax.height}${tileHint}`,
                 'POSTER_FRAMEBUFFER_INCOMPLETE',
                 {maxWorkingSize: workingMax, maxWorkingTileSize: workingTile}
             )
