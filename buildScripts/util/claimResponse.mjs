@@ -728,10 +728,35 @@ export function evaluatePullRequestQualification(pr, {atMs, claimantLogin, deadl
 }
 
 /**
+ * @summary Find the latest unreleased acceptance in the current epoch, even if the request was deleted.
+ * A quiet refusal has no reply. Only the bot receipt identifies which later request actually succeeded.
+ * @param {Object} options Ordered history through the evaluation time and the grandfathering boundary
+ * @returns {Object|null}
+ */
+function latestAcceptance({acceptedBefore, botComments, epochMs, events, issue, login, ownComments, repository}) {
+    for (let i = botComments.length - 1; i >= 0; i--) {
+        const reply = botComments[i], at = Date.parse(reply.created_at);
+        if (at < epochMs) break;
+        const records = claimRecords([reply]).filter(r => r.kind === 'claim'),
+              receipt = records.findLast(r => r.issue === issue?.number && lower(r.repo) === lower(repository) && lower(r.login) === login);
+        if (!receipt && (records.length || !(at < acceptedBefore) || !isClaimReply(reply, login) || refusedClaim(reply, login))) continue;
+
+        const start = receipt ? parseStrictIsoMs(receipt.effectiveAt) : at,
+              claim = receipt && ownComments.find(c => c.id === receipt.triggerCommentId);
+        if (!(start >= epochMs && start <= at) || (claim && effectiveClaimTimestamp(claim).ms !== start)) continue;
+        if (receipt && botComments.some(c => refusedClaim(c, login) && Number(c.body.match(REFUSED_COMMENT)?.[1]) === receipt.triggerCommentId)) return null;
+        if (hasUnassignedAfter(events, login, start) || hasWithdrawalAfter(ownComments, login, claim || reply, start)) return null;
+        return {commentId: receipt?.triggerCommentId, effectiveMs: start, receiptId: reply.id}
+    }
+    return null
+}
+
+/**
  * @summary Single canonical claim state machine evaluating a contributor's claim lifecycle at `at` within the current
  * reopen epoch, enforcing 24h effective claim-comment timing, edit-history anti-gaming, PR protection, post-review
  * response clocks, finite maintainer extensions, and pre-activation 3-day grandfathering.
  * @param {Object} options
+ * @param {Number} [options.acceptedBefore] Also recognize unversioned bot acceptances before this epoch millisecond
  * @param {String|Number} options.at Evaluation timestamp (ISO string or epoch ms)
  * @param {String} options.claimant Contributor login
  * @param {Object[]} [options.comments=[]] Issue comments
@@ -742,7 +767,7 @@ export function evaluatePullRequestQualification(pr, {atMs, claimantLogin, deadl
  * @param {String} [options.repository=''] `owner/name`
  * @returns {Object}
  */
-export function evaluateClaimState({at, claimant, comments = [], events = [], issue, openPullRequests = [], policySince = CLAIM_24H_SINCE, repository = ''}) {
+export function evaluateClaimState({acceptedBefore, at, claimant, comments = [], events = [], issue, openPullRequests = [], policySince = CLAIM_24H_SINCE, repository = ''}) {
     const atMs = typeof at === 'number' ? at : Date.parse(at), policySinceMs = resolvePolicySinceMs(policySince), loginLower = lower(claimant);
     if (!Number.isFinite(atMs)) throw new Error(`Invalid claim evaluation timestamp: ${at}`);
     if (!loginLower) return {policy: '24h', status: 'none'};
@@ -752,13 +777,16 @@ export function evaluateClaimState({at, claimant, comments = [], events = [], is
           sortedEvents   = sortByCreation(events).filter(ev => Date.parse(ev?.created_at) <= atMs),
           isAssigned     = (issue?.assignees || []).some(a => lower(a?.login) === loginLower);
 
-    if (!isOutsideAssignee(loginLower, {comments: sortedComments, issue})) return {policy: 'team', status: isAssigned ? 'team' : 'none'};
-
     const botComments = sortedComments.filter(isWorkflowBotComment),
           ownComments = sortedComments.filter(c => lower(c.user?.login) === loginLower),
           allAssign   = sortedEvents.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === loginLower),
           epochAssign = allAssign.filter(ev => Date.parse(ev.created_at) >= epochMs),
+          receipt     = latestAcceptance({acceptedBefore, botComments, epochMs, events: sortedEvents, issue, login: loginLower, ownComments, repository}),
           liveClaims  = [];
+
+    if ((!receipt || ownComments.length) && !isOutsideAssignee(loginLower, {comments: sortedComments, issue})) {
+        return {policy: 'team', status: isAssigned ? 'team' : 'none'}
+    }
 
     for (const c of ownComments) {
         if (!isOutsideHuman(c) || !isClaim(c.body)) continue;
@@ -776,25 +804,26 @@ export function evaluateClaimState({at, claimant, comments = [], events = [], is
         issue
     })) return {policy: '24h', reason: 'withdrawn', status: 'withdrawn'};
 
-    const firstClaim   = liveClaims[0] || null;
-    let   claimStartMs = firstClaim ? firstClaim.effectiveMs : NaN, commentId = firstClaim ? firstClaim.comment.id : null;
-    if (!firstClaim) {
+    const firstClaim = liveClaims[0],
+          commentId  = receipt?.commentId ?? firstClaim?.comment.id ?? null;
+    let claimStartMs = receipt?.commentId ? receipt.effectiveMs : firstClaim?.effectiveMs ?? receipt?.effectiveMs;
+    if (claimStartMs === undefined) {
         if (!isAssigned) return {policy: '24h', status: 'none'};
-        if (epochAssign.length > 0) claimStartMs = Date.parse(epochAssign.at(-1).created_at);
-        else if (epochMs > -Infinity && allAssign.length > 0) return {policy: '24h', reason: 'pre-reopen-epoch', status: 'expired'};
-        else if (allAssign.length > 0) claimStartMs = Date.parse(allAssign.at(-1).created_at);
+        if (epochAssign.length) claimStartMs = Date.parse(epochAssign.at(-1).created_at);
+        else if (allAssign.length) return {policy: '24h', reason: 'pre-reopen-epoch', status: 'expired'};
         else if (lower(issue?.user?.login) === loginLower && Number.isFinite(Date.parse(issue?.created_at))) claimStartMs = Date.parse(issue.created_at);
         else return {policy: '24h', status: 'none'}
     }
 
     const legacyPromise = botComments.some(reply => isClaimReply(reply, loginLower) && !refusedClaim(reply, loginLower) &&
             Date.parse(reply.created_at) >= claimStartMs && String(reply.body || '').toLowerCase().includes(LEGACY_PROMISE_TEXT)),
-          effectiveAt   = new Date(claimStartMs).toISOString(),
+          origin        = {commentId, effectiveAt: new Date(claimStartMs).toISOString(), effectiveMs: claimStartMs},
           ext           = parseFiniteExtension(sortedComments, {afterMs: claimStartMs, atMs, issueNumber: issue?.number, login: claimant}),
-          ownPrs        = repository ? openPrsBy(openPullRequests, lower(repository), loginLower) : [];
+          ownPrs        = repository ? openPrsBy(openPullRequests, lower(repository), loginLower).filter(pr => !isThroughputHeldPr(pr, repository)) : [];
 
+    if (receipt) origin.receiptId = receipt.receiptId;
     if (claimStartMs < policySinceMs || legacyPromise) {
-        if (ownPrs.length > 0) return {commentId, effectiveAt, effectiveMs: claimStartMs, policy: '3d-grandfathered', protectingPr: ownPrs[0], reason: 'open-pr-hold', status: 'protected-pr'};
+        if (ownPrs.length > 0) return {...origin, policy: '3d-grandfathered', protectingPr: ownPrs[0], reason: 'open-pr-hold', status: 'protected-pr'};
         const activityTimes = [
             claimStartMs,
             ...ownComments.filter(c => Date.parse(c.created_at) >= epochMs && !isWithdrawal(c.body)).map(c => Date.parse(c.created_at)),
@@ -803,27 +832,27 @@ export function evaluateClaimState({at, claimant, comments = [], events = [], is
         ].filter(Number.isFinite);
         const lastActivityMs = Math.max(...activityTimes), deadlineMs = Math.max(lastActivityMs + LEGACY_WINDOW_MS, ext?.untilMs ?? -Infinity);
         return atMs <= deadlineMs
-            ? {commentId, deadlineMs, effectiveAt, effectiveMs: claimStartMs, lastActivityMs, policy: '3d-grandfathered', reason: 'grandfathered-3d', status: 'active'}
-            : {commentId, deadlineMs, effectiveAt, effectiveMs: claimStartMs, lastActivityMs, policy: '3d-grandfathered', reason: 'expired-3d', status: 'expired'}
+            ? {...origin, deadlineMs, lastActivityMs, policy: '3d-grandfathered', reason: 'grandfathered-3d', status: 'active'}
+            : {...origin, deadlineMs, lastActivityMs, policy: '3d-grandfathered', reason: 'expired-3d', status: 'expired'}
     }
 
     const baseDeadlineMs    = claimStartMs + CLAIM_WINDOW_MS, effectiveDeadlineMs = Math.max(baseDeadlineMs, ext?.untilMs ?? -Infinity);
     let   expiredReviewEval = null;
     for (const pr of ownPrs) {
         const evalPr = evaluatePullRequestQualification(pr, {atMs, claimantLogin: claimant, deadlineMs: baseDeadlineMs, extensionUntilMs: ext?.untilMs ?? null, issueNumber: issue?.number, repository});
-        if (evalPr.unknown) return {commentId, deadlineMs: effectiveDeadlineMs, effectiveAt, effectiveMs: claimStartMs, policy: '24h', reason: evalPr.reason, status: 'unknown'};
-        if (evalPr.qualified) return {commentId, deadlineMs: evalPr.deadlineMs ?? effectiveDeadlineMs, effectiveAt, effectiveMs: claimStartMs, extension: ext, policy: '24h', protectingPr: pr, reason: evalPr.reason, status: evalPr.status};
+        if (evalPr.unknown) return {...origin, deadlineMs: effectiveDeadlineMs, policy: '24h', reason: evalPr.reason, status: 'unknown'};
+        if (evalPr.qualified) return {...origin, deadlineMs: evalPr.deadlineMs ?? effectiveDeadlineMs, extension: ext, policy: '24h', protectingPr: pr, reason: evalPr.reason, status: evalPr.status};
         if (evalPr.status === 'review-response-expired') expiredReviewEval = {evalPr, pr}
     }
 
     if (expiredReviewEval) {
-        return {commentId, deadlineMs: expiredReviewEval.evalPr.deadlineMs, effectiveAt, effectiveMs: claimStartMs, expiredPr: expiredReviewEval.pr, policy: '24h', reason: 'review-response-expired', status: 'review-response-expired'}
+        return {...origin, deadlineMs: expiredReviewEval.evalPr.deadlineMs, expiredPr: expiredReviewEval.pr, policy: '24h', reason: 'review-response-expired', status: 'review-response-expired'}
     }
     if (atMs <= effectiveDeadlineMs) {
         const extended = Boolean(ext && atMs > baseDeadlineMs);
-        return {commentId, deadlineMs: effectiveDeadlineMs, effectiveAt, effectiveMs: claimStartMs, extension: ext, policy: '24h', reason: extended ? 'finite-extension' : 'within-24h', status: extended ? 'extended' : 'active'}
+        return {...origin, deadlineMs: effectiveDeadlineMs, extension: ext, policy: '24h', reason: extended ? 'finite-extension' : 'within-24h', status: extended ? 'extended' : 'active'}
     }
-    return {commentId, deadlineMs: effectiveDeadlineMs, effectiveAt, effectiveMs: claimStartMs, policy: '24h', reason: 'expired-24h', status: 'expired'}
+    return {...origin, deadlineMs: effectiveDeadlineMs, policy: '24h', reason: 'expired-24h', status: 'expired'}
 }
 
 /** @summary Recognises a bot refusal, including replies written before refusals had a separate marker. */
@@ -943,19 +972,17 @@ export function earlierClaim({claimant, comment, comments = [], events = [], iss
     }
 
     candidates.sort(compareEffective);
-    const checked = new Set();
-
+    const states = new Map();
     for (const entry of candidates) {
         const login = lower(entry.comment.user.login);
-        if (checked.has(login)) continue;
-        checked.add(login);
-
-        const state = evaluateClaimState({
-            at: atMs, claimant: entry.comment.user.login, comments, events, issue, openPullRequests, policySince, repository
-        });
-        if (['active', 'extended', 'protected-pr', 'review-response-active', 'unknown'].includes(state.status)) {
-            return entry.comment
+        if (!states.has(login)) {
+            states.set(login, evaluateClaimState({
+                at: atMs, claimant: entry.comment.user.login, comments, events, issue, openPullRequests, policySince, repository
+            }))
         }
+        const state = states.get(login);
+        if (state.commentId && state.commentId !== entry.comment.id) continue;
+        if (['active', 'extended', 'protected-pr', 'review-response-active', 'unknown'].includes(state.status)) return entry.comment
     }
 
     return null
@@ -1341,7 +1368,8 @@ export function decideIssueClaim({issue, comment, comments = [], repoUrl, welcom
  * @summary Decide eligibility and reply text for a live comment. A later reopen or release invalidates the trigger.
  *
  * Assigns on curated issues under standing and current holder rules. An outside reporter's claim on their own
- * uncurated issue can receive a triage acknowledgment. A fresh claim after a curated refusal can reopen the decision.
+ * uncurated issue can receive a triage acknowledgment. An explicit retry after expiry goes through the normal
+ * checks even when the sweep has not removed the old assignment.
  * @param {Object} options
  * @param {Object} options.comment The new comment (REST shape)
  * @param {Object} options.issue The issue (REST shape)
@@ -1369,55 +1397,36 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
             : decideUncuratedClaim({candidates, comment, comments, issue, offeredLabels, repoUrl, throughput})
     }
 
-    const
-        claimant = comment.user.login,
-        self     = lower(claimant);
-
-    if ((issue.assignees || []).some(assignee => lower(assignee.login) === self) || !isClaim(comment.body)) return null;
-
-    const eff = effectiveClaimTimestamp(comment), epochMs = latestReopenEpochMs(events);
+    const claimant = comment.user.login, self = lower(claimant),
+          eff      = effectiveClaimTimestamp(comment), epochMs = latestReopenEpochMs(events);
     if (eff.status !== 'exact' || eff.ms < epochMs ||
         hasWithdrawalAfter(comments, self, comment, eff.ms) || hasUnassignedAfter(events, self, eff.ms)) return null;
 
-    const reply       = comments.findLast(other => isClaimReply(other, self) && Date.parse(other.created_at) >= epochMs);
-    let   activeReply = reply;
-    if (reply) {
-        const
-            covered       = reply.body.match(REFUSED_COMMENT),
-            releasedAfter = !refusedClaim(reply, self) && follows(comment, reply) && (
-                comments.some(later =>
-                    lower(later.user?.login) === self && isOutsideHuman(later) &&
-                    follows(later, reply) && follows(comment, later) && isWithdrawal(later.body)
-                ) ||
-                events.some(ev =>
-                    ev.event === 'unassigned' && lower(ev.assignee?.login) === self &&
-                    Date.parse(ev.created_at) > Date.parse(reply.created_at) &&
-                    Date.parse(ev.created_at) <= eff.ms
-                )
-            );
+    const repository = new URL(repoUrl).pathname.slice(1),
+          assigned   = (issue.assignees || []).some(a => lower(a.login) === self),
+          reply      = sortByCreation(comments).findLast(c => isClaimReply(c, self) && Date.parse(c.created_at) >= epochMs),
+          refused    = reply && refusedClaim(reply, self),
+          released   = reply && (hasWithdrawalAfter(comments, self, reply) || hasUnassignedAfter(events, self, Date.parse(reply.created_at)));
 
-        if (releasedAfter) {
-            activeReply = null
-        } else if (!refusedClaim(reply, self) || (covered ? comment.id <= Number(covered[1]) : !follows(comment, reply))) {
-            return null
-        }
+    if (reply && (refused ? isRefusalCovering(reply, self, comment) : !follows(comment, reply))) return null;
+    if (assigned || (reply && !refused && !released)) {
+        const previous = evaluateClaimState({
+            at: eff.ms, claimant, comments: comments.filter(c => c.id !== comment.id), events, issue, openPullRequests, policySince, repository
+        });
+        if (!isExplicitSlashClaim(comment.body) || !['expired', 'review-response-expired'].includes(previous.status)) return null
     }
 
-    const
-        repository    = new URL(repoUrl).pathname.slice(1),
-        policySinceMs = resolvePolicySinceMs(policySince),
-        legacy        = eff.ms < policySinceMs,
-        held          = holders({claimant, comment, comments, events, issue, openPullRequests, policySince, repository});
+    const legacy = eff.ms < resolvePolicySinceMs(policySince),
+          held   = holders({claimant, comment, comments, events, issue, openPullRequests, policySince, repository});
 
     const otherHeld            = [...new Set(heldByClaimant)].filter(number => number !== issue.number).sort((a, b) => a - b),
           gfiBlocked           = Boolean(label === 'good first issue' && throughput?.goodFirstIssueBlocked),
           throughputBlocked    = Boolean(throughput && (!throughput.allowed || throughput.unknown || throughput.paused)),
-          suppressAlternatives = Boolean(throughput && (throughput.atCeiling || throughput.unknown || !throughput.allowed || throughput.paused)),
-          alreadyRefusedHere   = Boolean(activeReply && refusedClaim(activeReply, self));
+          suppressAlternatives = Boolean(throughput && (throughput.atCeiling || throughput.unknown || !throughput.allowed || throughput.paused));
 
     if (held.length || otherHeld.length >= (claimLimit === 2 ? 2 : 1) || throughputBlocked || gfiBlocked) {
         if (throughput?.quietRefusals) {
-            if (alreadyRefusedHere) return {assign: false, reactOnly: true, reaction: 'eyes', reason: 'already-refused-on-ticket'};
+            if (refused) return {assign: false, reactOnly: true, reaction: 'eyes', reason: 'already-refused-on-ticket'};
             if (throughput.refusalsSilenced) return {assign: false, reactOnly: true, reaction: 'eyes', reason: 'refusals-silenced'}
         } else if (throughput?.refusalsSilenced) return null;
 
@@ -1429,7 +1438,7 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
                       alternatives: held.length && !suppressAlternatives ? pickAlternatives({candidates, exclude: issue.number, seed: claimant}) : [],
                       suppressAlternatives, throughputNote: suppressAlternatives ? (throughput.inlineNote || '') : ''
                   });
-        return activeReply ? {assign: false, body, updateCommentId: activeReply.id} : {assign: false, body}
+        return refused ? {assign: false, body, updateCommentId: reply.id} : {assign: false, body}
     }
 
     const receiptMarker = (!legacy && isPositiveInt(comment.id) && isPositiveInt(issue.number) && REPO_PATTERN.test(repository))
@@ -1441,7 +1450,7 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
         commentId  : comment.id,
         effectiveAt: eff.at,
         ...buildAssignedBodies({claimant, effectiveAt: eff.at, legacy, receiptMarker, repoUrl, welcomeBack}),
-        unassign   : staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository})
+        unassign   : staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository}).filter(login => lower(login) !== self)
     }
 }
 
@@ -1487,7 +1496,7 @@ export function releaseMarker({repo, issue, pr, to, login}) {
  * @summary Parses versioned `neo-claim:v1` records written by `github-actions[bot]`, ignoring contributor copies,
  * unknown versions and malformed payloads.
  * @param {Object[]} [comments=[]] REST issue or pull-request comments
- * @returns {Object[]} Validated record payloads with `commentId`
+ * @returns {Object[]} Records with the bot reply's `commentId` and, for claims, the contributor's `triggerCommentId`
  */
 export function claimRecords(comments = []) {
     const records = [];
@@ -1505,6 +1514,7 @@ export function claimRecords(comments = []) {
             try {
                 const parsed = JSON.parse(match[2]);
                 if (isValidClaimRecord(parsed)) {
+                    if (parsed.kind === 'claim') parsed.triggerCommentId = parsed.commentId;
                     records.push({...parsed, commentId: comment.id})
                 }
             } catch {
