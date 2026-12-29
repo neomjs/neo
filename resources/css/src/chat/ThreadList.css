@@ -1,0 +1,215 @@
+@keyframes neo-chat-thread-spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.neo-chat-thread-list {
+    background-color: var(--neo-chat-thread-list-background-color);
+    color           : var(--neo-chat-thread-list-color);
+    font-family     : var(--neo-chat-thread-font-family);
+
+    .neo-list-item {
+        align-items     : stretch;
+        background-color: var(--neo-chat-thread-row-background-color);
+        border-block-end: var(--neo-chat-thread-row-border-bottom);
+        box-sizing      : border-box;
+        display         : flex;
+        padding         : 0;
+        position        : relative;
+        white-space     : normal;
+
+        &:hover {
+            background-color: var(--neo-chat-thread-row-background-color-hover);
+        }
+
+        &[aria-selected="true"] {
+            background-color: var(--neo-chat-thread-row-background-color-selected);
+            color           : var(--neo-chat-thread-row-color-selected);
+
+            .neo-chat-thread-row {
+                border-inline-start-color: var(--neo-chat-thread-row-selected-rail-color);
+            }
+
+            .neo-chat-thread-time,
+            .neo-chat-thread-actions-btn {
+                color: var(--neo-chat-thread-row-color-selected);
+            }
+        }
+
+        &.neo-swiping .neo-chat-thread-row {
+            transform: translateX(calc(var(--neo-chat-thread-swipe-distance, 0px) * -1));
+        }
+    }
+}
+
+.neo-chat-thread-row {
+    border-inline-start: var(--neo-chat-thread-row-rail-width) solid transparent;
+    box-sizing         : border-box;
+    display            : flex;
+    flex               : 1 1 auto;
+    flex-direction     : column;
+    gap                : var(--neo-chat-thread-row-gap);
+    justify-content    : center;
+    min-width          : 0;
+    padding            : var(--neo-chat-thread-row-padding);
+    transition         : transform var(--neo-duration-fast) ease;
+
+    &.neo-unread .neo-chat-thread-title {
+        color      : var(--neo-chat-thread-title-unread-color);
+        font-weight: var(--neo-chat-thread-title-unread-font-weight);
+    }
+
+    .neo-chat-thread-top {
+        align-items: center;
+        display    : flex;
+        gap        : var(--neo-chat-thread-top-gap);
+        min-width  : 0;
+    }
+
+    .neo-chat-thread-unread {
+        background-color: var(--neo-chat-thread-unread-dot-color);
+        border-radius   : var(--neo-chat-thread-unread-dot-radius);
+        flex            : none;
+        height          : var(--neo-chat-thread-unread-dot-size);
+        width           : var(--neo-chat-thread-unread-dot-size);
+    }
+
+    .neo-chat-thread-pin {
+        color    : var(--neo-chat-thread-pin-color);
+        flex     : none;
+        font-size: var(--neo-chat-thread-meta-font-size);
+    }
+
+    .neo-chat-thread-title {
+        color        : var(--neo-chat-thread-title-color);
+        flex         : 1 1 auto;
+        font-size    : var(--neo-chat-thread-title-font-size);
+        font-weight  : var(--neo-chat-thread-title-font-weight);
+        line-height  : var(--neo-chat-thread-title-line-height);
+        min-width    : 0;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+
+        &.neo-chat-thread-title-untitled {
+            color     : var(--neo-chat-thread-untitled-color);
+            font-style: italic;
+        }
+    }
+
+    .neo-chat-thread-rename-input {
+        background-color: var(--neo-chat-thread-input-background-color);
+        border          : var(--neo-chat-thread-input-border);
+        border-radius   : var(--neo-chat-thread-input-border-radius);
+        box-sizing      : border-box;
+        color           : var(--neo-chat-thread-input-color);
+        flex            : 1 1 auto;
+        font-family     : inherit;
+        font-size       : var(--neo-chat-thread-title-font-size);
+        line-height     : var(--neo-chat-thread-title-line-height);
+        min-width       : 0;
+        padding         : var(--neo-chat-thread-input-padding);
+
+        &:focus {
+            outline       : var(--neo-chat-thread-focus-outline);
+            outline-offset: var(--neo-chat-thread-focus-outline-offset);
+        }
+    }
+
+    .neo-chat-thread-actions-btn {
+        align-items     : center;
+        background-color: transparent;
+        border          : var(--neo-chat-thread-actions-border);
+        border-radius   : var(--neo-chat-thread-actions-border-radius);
+        color           : var(--neo-chat-thread-actions-color);
+        cursor          : pointer;
+        display         : inline-flex;
+        flex            : none;
+        height          : var(--neo-chat-thread-actions-size);
+        justify-content : center;
+        padding         : 0;
+        width           : var(--neo-chat-thread-actions-size);
+
+        &:hover {
+            background-color: var(--neo-chat-thread-actions-background-color-hover);
+            color           : var(--neo-chat-thread-actions-color-hover);
+        }
+
+        &:focus-visible {
+            outline       : var(--neo-chat-thread-focus-outline);
+            outline-offset: var(--neo-chat-thread-focus-outline-offset);
+        }
+    }
+
+    .neo-chat-thread-meta {
+        align-items: center;
+        display    : flex;
+        gap        : var(--neo-chat-thread-meta-gap);
+        min-width  : 0;
+    }
+
+    .neo-chat-thread-status {
+        align-items     : center;
+        background-color: var(--neo-chat-thread-status-idle-background-color);
+        border          : var(--neo-chat-thread-status-idle-border);
+        border-radius   : var(--neo-chat-thread-status-border-radius);
+        color           : var(--neo-chat-thread-status-idle-color);
+        display         : inline-flex;
+        flex            : none;
+        font-size       : var(--neo-chat-thread-meta-font-size);
+        font-weight     : var(--neo-chat-thread-status-font-weight);
+        gap             : var(--neo-chat-thread-status-gap);
+        line-height     : var(--neo-chat-thread-meta-line-height);
+        padding         : var(--neo-chat-thread-status-padding);
+
+        &[data-status="running"] {
+            background-color: var(--neo-chat-thread-status-running-background-color);
+            border-color    : var(--neo-chat-thread-status-running-border-color);
+            border-style    : dashed;
+            color           : var(--neo-chat-thread-status-running-color);
+
+            .neo-chat-thread-status-icon {
+                animation: neo-chat-thread-spin 1.2s linear infinite;
+            }
+        }
+
+        &[data-status="waiting"] {
+            background-color: var(--neo-chat-thread-status-waiting-background-color);
+            border-color    : var(--neo-chat-thread-status-waiting-border-color);
+            border-style    : solid;
+            color           : var(--neo-chat-thread-status-waiting-color);
+        }
+
+        &[data-status="failed"] {
+            background-color: var(--neo-chat-thread-status-failed-background-color);
+            border-color    : var(--neo-chat-thread-status-failed-border-color);
+            border-style    : double;
+            color           : var(--neo-chat-thread-status-failed-color);
+        }
+    }
+
+    .neo-chat-thread-time {
+        color               : var(--neo-chat-thread-time-color);
+        flex                : none;
+        font-size           : var(--neo-chat-thread-meta-font-size);
+        font-variant-numeric: tabular-nums;
+        line-height         : var(--neo-chat-thread-meta-line-height);
+        margin-inline-start : auto;
+        white-space         : nowrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .neo-chat-thread-row {
+        transition: none;
+
+        .neo-chat-thread-status[data-status="running"] .neo-chat-thread-status-icon {
+            animation: none;
+        }
+    }
+}
