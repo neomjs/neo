@@ -1,5 +1,7 @@
 import BaseContainer  from '../container/Base.mjs';
 import BodyContainer  from './BodyContainer.mjs';
+import Blueprint      from '../core/Blueprint.mjs';
+import EffectManager  from '../core/EffectManager.mjs';
 import HeaderButton   from './header/Button.mjs';
 import HeaderToolbar  from './header/Toolbar.mjs';
 import NeoArray       from '../util/Array.mjs';
@@ -97,7 +99,7 @@ class Container extends BaseContainer {
          * @member {Object|null} layout=null
          * @reactive
          */
-        layout: null,
+        layout: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * True to not apply a background effect to the tab header container
          * @member {Boolean} plain_=true
@@ -153,11 +155,24 @@ class Container extends BaseContainer {
     }
 
     /**
+     * @summary The three ids before {@link #createItems} generates any of them. These non-reactive fields
+     * have already been assigned and removed from `originalConfig` by `core.Base#setFields`.
+     * @member {Object|null} authoredPartIds=null
+     * @protected
+     */
+    authoredPartIds = null
+    /**
      * The button of the tab inserted last, which becomes active once it has mounted.
      * @member {String|null} insertedTabId=null
      * @protected
      */
     insertedTabId = null
+    /**
+     * @summary The authored header values that changed shape during construction, and their effective values.
+     * @member {WeakMap<Neo.component.Base, Object>} tabHeaderBaselines
+     * @protected
+     */
+    tabHeaderBaselines = new WeakMap()
     /**
      * What {@link #updateTabPanels} gave each card (`role`, `labelledBy`), so that
      * {@link #unlinkTabPanel} withdraws exactly that. An equal value is not proof of ownership:
@@ -371,6 +386,12 @@ class Container extends BaseContainer {
             tabButtons                                                = [],
             tabComponents                                             = [];
 
+        me.authoredPartIds ??= {
+            bodyContainerId: me.bodyContainerId,
+            tabBarId       : me.tabBarId,
+            tabStripId     : me.tabStripId
+        };
+
         Object.assign(me, {
             bodyContainerId: me.bodyContainerId || Neo.getId('container'),
             tabBarId       : me.tabBarId        || Neo.getId('tab-header-toolbar'),
@@ -419,7 +440,8 @@ class Container extends BaseContainer {
 
         super.createItems();
 
-        me.updateTabPanels(true)
+        me.updateTabPanels(true);
+        me.getTabButtons().forEach((tab, index) => me.rememberTabHeaderBaseline(tab, me.getCard(index)?.header))
     }
 
     /**
@@ -445,6 +467,73 @@ class Container extends BaseContainer {
      */
     getActiveCard() {
         return this.getCardContainer()?.items[this.activeIndex] || null
+    }
+
+    /**
+     * @summary Keeps a body id somebody chose, rather than the id generated for the live body.
+     * @returns {String|null|undefined}
+     * @protected
+     */
+    getAuthoredBodyContainerId() {
+        return this.authoredPartIds?.bodyContainerId
+    }
+
+    /**
+     * @summary The defaults were moved to the body when the container built its inner parts.
+     * @returns {Object|null|undefined}
+     * @protected
+     */
+    getAuthoredItemDefaults() {
+        return this.getCardContainer()?.itemDefaults
+    }
+
+    /**
+     * @summary The authored children are the body's cards, not the header bar, strip and body.
+     * @returns {Array|null|undefined}
+     * @protected
+     */
+    getAuthoredItems() {
+        let body = this.getCardContainer();
+
+        return body?.getAuthoredItems(body.items)
+    }
+
+    /**
+     * @summary Keeps only the header bar id somebody chose.
+     * @returns {String|null|undefined}
+     * @protected
+     */
+    getAuthoredTabBarId() {
+        return this.authoredPartIds?.tabBarId
+    }
+
+    /**
+     * @summary Keeps only the tab strip id somebody chose.
+     * @returns {String|null|undefined}
+     * @protected
+     */
+    getAuthoredTabStripId() {
+        return this.authoredPartIds?.tabStripId
+    }
+
+    /**
+     * @summary A default card matches only when its live tab header matches too. The card still holds its
+     * initial header config, so comparing the cards alone can elide the whole items array after a header changes.
+     * @param {Object} [config]
+     * @returns {Object}
+     * @protected
+     */
+    getBlueprintBaseline(config) {
+        let me       = this,
+            baseline = super.getBlueprintBaseline(config),
+            tabs     = me.getTabButtons();
+
+        if (tabs.length && tabs.length === baseline.items?.length &&
+            tabs.some((tab, index) => !me.matchesTabHeader(tab, baseline.items[index]?.header))) {
+            baseline.items = null
+        }
+
+        return baseline
     }
 
     /**
@@ -533,9 +622,10 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Creates the configuration object for a single tab button. It merges a default configuration
+     * @summary Creates the configuration object for a single tab button. It merges a default configuration
      * (including the module, index, and tab activation/close listeners) with the
-     * user-provided configuration from the item's `header` property.
+     * user-provided configuration from the item's `header` property. A header naming its class by
+     * `className` or `ntype` does not take the default module.
      * @param {Object} config The user-provided configuration from `item.header`.
      * @param {Number} index The index of this tab button.
      * @returns {Object} The merged configuration object for the tab button.
@@ -558,6 +648,10 @@ class Container extends BaseContainer {
             }]
         };
 
+        if (config?.className || config?.ntype) {
+            delete defaultConfig.module
+        }
+
         return {...defaultConfig, ...config}
     }
 
@@ -567,6 +661,23 @@ class Container extends BaseContainer {
      */
     getTabButtons() {
         return this.getTabBar()?.getTabButtons() || []
+    }
+
+    /**
+     * @summary A header may write a single DOM listener where the button stores an array. This also keeps
+     * callable listeners comparable without snapshotting a function or its scope.
+     * @param {Object} [header]
+     * @returns {Object}
+     * @protected
+     */
+    getTabHeaderBlueprintConfig(header={}) {
+        let config = {...header};
+
+        if (Neo.isObject(config.domListeners)) {
+            config.domListeners = [config.domListeners]
+        }
+
+        return config
     }
 
     /**
@@ -667,7 +778,60 @@ class Container extends BaseContainer {
         me.updateTabPanels(silent);
         !silent && me.updateTabButtons();
 
+        tab && me.rememberTabHeaderBaseline(tab, superItem?.header);
+
         return superItem
+    }
+
+    /**
+     * @summary Only ordinary data can be snapshotted without hiding a later change inside a live instance or other reference.
+     * @param {*} value
+     * @param {WeakSet} [seen]
+     * @returns {Boolean}
+     * @protected
+     */
+    isStableHeaderValue(value, seen=new WeakSet()) {
+        if (value == null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) {
+            return true
+        }
+
+        if (!(Neo.isArray(value) || Neo.isObject(value)) || seen.has(value)) return false;
+
+        seen.add(value);
+        let stable = Object.values(value).every(item => this.isStableHeaderValue(item, seen));
+        seen.delete(value);
+
+        return stable
+    }
+
+    /**
+     * @summary Compares the live header with its expected default without mistaking construction-time normalization
+     * for an edit. A new, changed or removed difference must still make the cards appear in the data.
+     * @param {Neo.component.Base} tab
+     * @param {Object} [header]
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesTabHeader(tab, header) {
+        let me       = this,
+            expected = me.getTabHeaderBlueprintConfig(header),
+            initial  = me.tabHeaderBaselines.get(tab),
+            saved    = initial && Object.entries(initial).filter(([key, {given}]) =>
+                Object.hasOwn(expected, key) && Neo.isEqual(expected[key], given));
+
+        if (!saved?.length) return tab.matchesConfig(expected);
+
+        if (Blueprint.resolveClass(me.getTabButtonConfig(expected, tab.index))?.prototype.className !== tab.className) {
+            return false
+        }
+
+        let changes = Blueprint.getChanges(tab, {...expected, className: tab.className});
+
+        return changes.length === saved.length && changes.every(([key, value]) => {
+            let entry = saved.find(([name]) => name === key)?.[1];
+
+            return entry && me.isStableHeaderValue(value) && Neo.isEqual(value, entry.effective)
+        })
     }
 
     /**
@@ -805,6 +969,37 @@ class Container extends BaseContainer {
     }
 
     /**
+     * @summary Records only ordinary-data discrepancies between a new tab header and the config that made it.
+     * Unstable references and fields that were not authored remain differences rather than being hidden.
+     * @param {Neo.component.Base} tab
+     * @param {Object} [header]
+     * @protected
+     */
+    rememberTabHeaderBaseline(tab, header) {
+        let me = this;
+
+        if (!header) return;
+
+        EffectManager.pauseTracking();
+
+        try {
+            let expected = me.getTabHeaderBlueprintConfig(header),
+                changes  = Blueprint.getChanges(tab, {...expected, className: tab.className}),
+                saved    = changes.filter(([key, value]) => Object.hasOwn(expected, key) &&
+                    me.isStableHeaderValue(expected[key]) && me.isStableHeaderValue(value));
+
+            if (saved.length) {
+                me.tabHeaderBaselines.set(tab, Object.fromEntries(saved.map(([key, value]) => [key, {
+                    given    : Neo.clone(expected[key], true, true),
+                    effective: Neo.clone(value, true, true)
+                }])))
+            }
+        } finally {
+            EffectManager.resumeTracking()
+        }
+    }
+
+    /**
      * Removes a tab from the container using a reference to the card component.
      * @param {Neo.component.Base} component The card component instance to remove.
      * @param {Boolean} [destroyItem=true] Set to false to keep the component instance in memory.
@@ -886,6 +1081,39 @@ class Container extends BaseContainer {
         }
 
         return card
+    }
+
+    /**
+     * @summary Reads the live header of each card instead of the header config that created it.
+     * @param {Object} [options] See {@link Neo.core.Base#toConfig}
+     * @returns {Object}
+     */
+    toConfig({missing=[], owners=[], path=''}={}) {
+        let me          = this,
+            cardMissing = [],
+            itemPath    = path ? `${path}.items` : 'items';
+
+        EffectManager.pauseTracking();
+
+        try {
+            let data = super.toConfig({missing: cardMissing, owners, path});
+
+            data.items?.forEach((card, index) => {
+                let tab        = me.getTabAtIndex(index),
+                    headerPath = `${itemPath}[${index}].header`;
+
+                if (tab) {
+                    // The initial header has been superseded; any missing values must describe the live one instead.
+                    cardMissing = cardMissing.filter(key => key !== headerPath && !key.startsWith(`${headerPath}.`) && !key.startsWith(`${headerPath}[`));
+                    card.header = tab.toConfig({missing: cardMissing, owners: [...owners, me], path: headerPath})
+                }
+            });
+
+            missing.push(...cardMissing);
+            return data
+        } finally {
+            EffectManager.resumeTracking()
+        }
     }
 
     /**

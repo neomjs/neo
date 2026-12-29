@@ -1,4 +1,5 @@
-import BaseButton from '../../button/Base.mjs';
+import BaseButton     from '../../button/Base.mjs';
+import {isDescriptor} from '../../core/ConfigSymbols.mjs';
 
 /**
  * @summary Semantic tab header button (`role="tab"`) with optional close control and active-tab indicator.
@@ -28,7 +29,7 @@ class Button extends BaseButton {
          * @member {String|null} cardId_=null
          * @reactive
          */
-        cardId_: null,
+        cardId_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Opts this tab into pointer and Delete-key closing through its TabContainer.
          * @member {Boolean} closable_=false

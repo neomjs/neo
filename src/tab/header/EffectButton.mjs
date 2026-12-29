@@ -1,4 +1,5 @@
-import EffectButton from '../../button/Effect.mjs';
+import EffectButton   from '../../button/Effect.mjs';
+import {isDescriptor} from '../../core/ConfigSymbols.mjs';
 
 /**
  * @summary Effect-button variant of the semantic tab header button (`role="tab"`).
@@ -28,7 +29,7 @@ class EffectTabButton extends EffectButton {
          * @member {String|null} cardId_=null
          * @reactive
          */
-        cardId_: null,
+        cardId_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Opts this tab into pointer and Delete-key closing through its TabContainer.
          * @member {Boolean} closable_=false
