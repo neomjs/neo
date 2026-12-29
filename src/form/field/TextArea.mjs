@@ -174,12 +174,20 @@ class TextArea extends Text {
 
         super.afterSetValue(value, oldValue);
 
-        if (me.autoGrow && me.mounted && me.readOnly) {
-            me.timeout(50).then(() => {
-                Neo.main.DomAccess.monitorAutoGrowHandler({
-                    id      : inputEl.id,
-                    windowId: me.windowId
-                })
+        if (me.autoGrow && me.mounted) {
+            me.promiseUpdate().then(() => {
+                if (
+                    !me.isDestroying &&
+                    !me.isDestroyed &&
+                    me.autoGrow &&
+                    me.mounted &&
+                    typeof Neo.main?.DomAccess?.monitorAutoGrowHandler === 'function'
+                ) {
+                    Neo.main.DomAccess.monitorAutoGrowHandler({
+                        id      : me.getInputElId(),
+                        windowId: me.windowId
+                    })
+                }
             })
         }
     }
@@ -211,12 +219,12 @@ class TextArea extends Text {
     async syncAutoGrowMonitor() {
         let me = this;
 
-        if (me.mounted && me.autoGrow) {
+        if (me.mounted && me.autoGrow && typeof Neo.main?.DomAccess?.monitorAutoGrow === 'function') {
             // Delegate monitoring of sizes to the main thread.
             Neo.main.DomAccess.monitorAutoGrow({
-                id       : me.getInputElId(),
-                autoGrow : me.autoGrow,
-                windowId : me.windowId
+                id      : me.getInputElId(),
+                autoGrow: me.autoGrow,
+                windowId: me.windowId
             })
         }
     }

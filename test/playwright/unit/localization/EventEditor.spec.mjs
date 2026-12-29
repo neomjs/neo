@@ -14,6 +14,7 @@ import TimeAxis    from '../../../../src/timeline/TimeAxis.mjs';
 import '../../../../src/board/CardEditor.mjs';
 import '../../../../src/button/ThemeSwitcher.mjs';
 import '../../../../src/calendar/view/MainContainer.mjs';
+import '../../../../src/chat/Composer.mjs';
 import '../../../../src/chat/MessageView.mjs';
 import '../../../../src/chat/part/Unknown.mjs';
 import '../../../../src/date/RangeSelector.mjs';

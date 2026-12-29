@@ -1,0 +1,33 @@
+/* Chat composer attachment strip and file trigger, every theme: bound to semantic theme tokens. */
+[class*="neo-theme-"] {
+    --neo-chat-composer-attach-background-color      : var(--neo-color-background-surface);
+    --neo-chat-composer-attach-background-color-hover: var(--neo-color-background-neutral-hover);
+    --neo-chat-composer-attach-border                : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-chat-composer-attach-border-radius         : var(--neo-radius-medium);
+    --neo-chat-composer-attach-color                 : var(--neo-color-text-default);
+    --neo-chat-composer-attach-font-size             : var(--neo-font-size-small);
+    --neo-chat-composer-attach-font-weight           : var(--neo-font-weight-medium);
+    --neo-chat-composer-attach-min-height            : 2rem;
+    --neo-chat-composer-attach-padding               : var(--neo-space-1) var(--neo-space-3);
+    --neo-chat-composer-chip-background-color        : var(--neo-color-background-surface);
+    --neo-chat-composer-chip-border                  : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-chat-composer-chip-border-radius           : var(--neo-radius-medium);
+    --neo-chat-composer-chip-color                   : var(--neo-color-text-strong);
+    --neo-chat-composer-chip-font-size               : var(--neo-font-size-small);
+    --neo-chat-composer-chip-font-weight             : var(--neo-font-weight-medium);
+    --neo-chat-composer-chip-gap                     : var(--neo-space-2);
+    --neo-chat-composer-chip-icon-size               : var(--neo-font-size-body);
+    --neo-chat-composer-chip-meta-color              : var(--neo-color-text-muted);
+    --neo-chat-composer-chip-meta-font-size          : var(--neo-font-size-caption);
+    --neo-chat-composer-chip-name-max-width          : 11rem;
+    --neo-chat-composer-chip-padding                 : var(--neo-space-1) var(--neo-space-2);
+    --neo-chat-composer-files-disabled-opacity       : var(--neo-opacity-disabled);
+    --neo-chat-composer-files-gap                    : var(--neo-space-2);
+    --neo-chat-composer-files-outline-focus          : var(--neo-border-width-thick) solid var(--neo-color-focus-ring);
+    --neo-chat-composer-files-transition-duration    : var(--neo-duration-fast);
+    --neo-chat-composer-files-transition-easing      : var(--neo-ease-out);
+    --neo-chat-composer-remove-border-radius         : var(--neo-radius-full);
+    --neo-chat-composer-remove-size                  : 1.5rem;
+    --neo-chat-composer-thumb-border-radius          : var(--neo-radius-small);
+    --neo-chat-composer-thumb-size                   : 2rem;
+}

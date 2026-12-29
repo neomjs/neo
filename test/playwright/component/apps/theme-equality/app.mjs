@@ -8,6 +8,7 @@ import Button                from '../../../../../src/button/Base.mjs';
 import Calendar              from '../../../../../src/calendar/view/MainContainer.mjs';
 import CardModel             from '../../../../../src/board/CardModel.mjs';
 import Carousel              from '../../../../../src/component/Carousel.mjs';
+import ChatComposer          from '../../../../../src/chat/Composer.mjs';
 import ChatMessageView       from '../../../../../src/chat/MessageView.mjs';
 import CheckBox              from '../../../../../src/form/field/CheckBox.mjs';
 import Chip                  from '../../../../../src/component/Chip.mjs';
@@ -192,6 +193,14 @@ export const onStart = () => {
                 }, 'Calendar'),
 
                 // chat
+                cell('chat-composer', {
+                    module: ChatComposer,
+                    width : 380,
+                    draft : {
+                        files: [],
+                        text : 'Draft message ready to send.'
+                    }
+                }),
                 cell('chat-message-view', {
                     module: ChatMessageView,
                     width : 380,

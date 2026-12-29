@@ -1,0 +1,25 @@
+/* Chat composer shell, every theme: surface, focus ring, scroll bounds, and Stop state bound to semantic tokens. */
+[class*="neo-theme-"] {
+    --neo-chat-composer-background-color     : var(--neo-color-background-surface-raised);
+    --neo-chat-composer-border               : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-chat-composer-border-color-focus   : var(--neo-color-border-accent);
+    --neo-chat-composer-border-radius        : var(--neo-radius-large);
+    --neo-chat-composer-color                : var(--neo-color-text-default);
+    --neo-chat-composer-drag-background-color: var(--neo-color-background-accent-subtle);
+    --neo-chat-composer-drag-border-color    : var(--neo-color-border-accent);
+    --neo-chat-composer-field-min-height     : 2.5rem;
+    --neo-chat-composer-field-padding        : var(--neo-space-1) var(--neo-space-2);
+    --neo-chat-composer-font-size            : var(--neo-font-size-body);
+    --neo-chat-composer-gap                  : var(--neo-space-2);
+    --neo-chat-composer-line-height          : var(--neo-line-height-normal);
+    --neo-chat-composer-max-height           : 12.5rem;
+    --neo-chat-composer-outline-focus        : var(--neo-border-width-thick) solid var(--neo-color-focus-ring);
+    --neo-chat-composer-outline-offset       : 1px;
+    --neo-chat-composer-padding              : var(--neo-space-2) var(--neo-space-3);
+    --neo-chat-composer-placeholder-color    : var(--neo-color-text-muted);
+    --neo-chat-composer-stop-background-color: var(--neo-color-background-danger-subtle);
+    --neo-chat-composer-stop-border-color    : var(--neo-color-border-danger);
+    --neo-chat-composer-stop-color           : var(--neo-color-text-danger);
+    --neo-chat-composer-transition-duration  : var(--neo-duration-fast);
+    --neo-chat-composer-transition-easing    : var(--neo-ease-out);
+}

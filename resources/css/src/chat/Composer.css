@@ -1,0 +1,98 @@
+.neo-chat-composer {
+    align-items          : end;
+    background-color     : var(--neo-chat-composer-background-color);
+    border               : var(--neo-chat-composer-border);
+    border-radius        : var(--neo-chat-composer-border-radius);
+    box-sizing           : border-box;
+    color  : var(--neo-chat-composer-color);
+    display: grid;
+    flex   : none;
+    gap    : var(--neo-chat-composer-gap);
+    grid-template-areas  :
+        "field field"
+        "files send";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows   : auto auto;
+    max-width            : 100%;
+    padding   : var(--neo-chat-composer-padding);
+    transition: border-color var(--neo-chat-composer-transition-duration) var(--neo-chat-composer-transition-easing),
+                           background-color var(--neo-chat-composer-transition-duration) var(--neo-chat-composer-transition-easing);
+
+    &:focus-within {
+        border-color  : var(--neo-chat-composer-border-color-focus);
+        outline       : var(--neo-chat-composer-outline-focus);
+        outline-offset: var(--neo-chat-composer-outline-offset);
+    }
+
+    &.neo-chat-composer-drag-over {
+        background-color: var(--neo-chat-composer-drag-background-color);
+        border-color    : var(--neo-chat-composer-drag-border-color);
+        border-style    : dashed;
+    }
+
+    .neo-chat-composer-field {
+        grid-area : field;
+        height: auto;
+        margin: 0;
+        max-height: var(--neo-chat-composer-field-max-height, var(--neo-chat-composer-max-height));
+        min-width : 0;
+        width     : 100%;
+
+        &.neo-textfield .neo-textfield-input {
+            background-color: transparent;
+            border-color    : transparent;
+            box-shadow      : none;
+            color           : var(--neo-chat-composer-color);
+            font-size       : var(--neo-chat-composer-font-size);
+            height          : min(var(--neo-textfield-input-height, var(--neo-chat-composer-field-min-height)), var(--neo-chat-composer-field-max-height, var(--neo-chat-composer-max-height)));
+            line-height     : var(--neo-chat-composer-line-height);
+            max-height      : var(--neo-chat-composer-field-max-height, var(--neo-chat-composer-max-height));
+            min-height      : var(--neo-chat-composer-field-min-height);
+            outline         : none;
+            overflow-y      : auto;
+            padding: var(--neo-chat-composer-field-padding);
+            width  : 100%;
+
+            &::placeholder {
+                color: var(--neo-chat-composer-placeholder-color);
+            }
+        }
+
+        &.neo-focus {
+            > .neo-textfield-input,
+            > .neo-textfield-input:focus {
+                border-color: transparent;
+                outline     : none;
+            }
+        }
+    }
+
+    .neo-chat-composer-files {
+        grid-area: files;
+        min-width: 0;
+    }
+
+    .neo-chat-composer-send {
+        align-self : end;
+        flex-shrink: 0;
+        grid-area  : send;
+        margin     : 0;
+
+        &.neo-chat-composer-stop {
+            background-color: var(--neo-chat-composer-stop-background-color);
+            border-color    : var(--neo-chat-composer-stop-border-color);
+            color           : var(--neo-chat-composer-stop-color);
+
+            .neo-button-glyph,
+            .neo-button-text {
+                color: var(--neo-chat-composer-stop-color);
+            }
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .neo-chat-composer {
+        transition: none;
+    }
+}

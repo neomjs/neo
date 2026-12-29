@@ -611,12 +611,12 @@ test.describe('Neo.main.DomEvents', () => {
 
     test('domEventListener forwards plain copy, cut, and paste unless Neo.main.addon.Clipboard claims the event', () => {
         const
-            manager     = Neo.worker.Manager,
-            oldSend     = manager.sendMessage,
-            oldAddon    = Neo.main.addon,
-            sent        = [],
-            target      = {attributes: [], classList: ['plain-node'], dataset: {}, getAttribute: () => null, id: 'plain-1', tagName: 'DIV'},
-            makeEvent   = type => ({
+            manager   = Neo.worker.Manager,
+            oldSend   = manager.sendMessage,
+            oldAddon  = Neo.main.addon,
+            sent      = [],
+            target    = {attributes: [], classList: ['plain-node'], dataset: {}, getAttribute: () => null, id: 'plain-1', tagName: 'DIV'},
+            makeEvent = type => ({
                 cancelable      : true,
                 composedPath    : () => [target],
                 defaultPrevented: false,
@@ -650,7 +650,7 @@ test.describe('Neo.main.DomEvents', () => {
             expect(claimedCopy.defaultPrevented).toBe(false);
             expect(sent.length).toBe(3);
 
-            const otherTarget = {...target, id: 'plain-2'};
+            const otherTarget    = {...target, id: 'plain-2'};
             const unclaimedPaste = {...makeEvent('paste'), composedPath: () => [otherTarget], target: otherTarget};
             DomEvents.domEventListener(unclaimedPaste);
             expect(unclaimedPaste.defaultPrevented).toBe(true);
@@ -1436,5 +1436,167 @@ test.describe('Neo.main.DomEvents', () => {
                 expect(clickWorkerAnchor(overrides), JSON.stringify(overrides)).toBe(false)
             }
         })
+    });
+
+    test('getKeyboardEventData forwards isComposing and registerPreventDefaultKeys respects modifiers and IME composition', () => {
+        const textareaId = 'composer-input-1',
+              textarea   = {attributes: [], classList: [], dataset: {}, getAttribute: () => null, id: textareaId, tagName: 'TEXTAREA'},
+              owner      = {
+                  getEventData            : DomEvents.getEventData.bind(DomEvents),
+                  getKeyboardEventData    : DomEvents.getKeyboardEventData.bind(DomEvents),
+                  getTargetData           : DomEvents.getTargetData.bind(DomEvents),
+                  matchesPreventDefaultKey: DomEvents.matchesPreventDefaultKey.bind(DomEvents),
+                  sendMessageToApp        : data => sent.push(data),
+                  testPathInclusion       : () => false
+              },
+              sent       = [];
+
+        const runKey = overrides => {
+            const event = {
+                altKey          : false,
+                code            : 'Enter',
+                composedPath    : () => [textarea],
+                ctrlKey         : false,
+                defaultPrevented: false,
+                isComposing     : false,
+                key             : 'Enter',
+                keyCode         : 13,
+                metaKey         : false,
+                preventDefault() { this.defaultPrevented = true },
+                shiftKey : false,
+                target   : textarea,
+                timeStamp: 5,
+                type     : 'keydown',
+                ...overrides
+            };
+
+            DomEvents.onKeyDown.call(owner, event);
+            return event.defaultPrevented
+        };
+
+        try {
+            // Modifier-qualified sendOnEnter: true rule (plain Enter only)
+            DomEvents.registerPreventDefaultKeys({
+                id  : textareaId,
+                keys: [{altKey: false, ctrlKey: false, key: 'Enter', metaKey: false, shiftKey: false}]
+            });
+
+            expect(runKey({})).toBe(true);
+            expect(sent.at(-1).isComposing).toBe(false);
+            expect(sent.at(-1).keyCode).toBe(13);
+
+            // Shift+Enter, Ctrl+Enter, Meta+Enter are NOT prevented
+            expect(runKey({shiftKey: true})).toBe(false);
+            expect(runKey({ctrlKey: true})).toBe(false);
+            expect(runKey({metaKey: true})).toBe(false);
+
+            // Active IME composition (isComposing or keyCode 229) is NEVER prevented and forwards isComposing
+            expect(runKey({isComposing: true})).toBe(false);
+            expect(sent.at(-1).isComposing).toBe(true);
+            expect(runKey({isComposing: false, keyCode: 229})).toBe(false);
+            expect(sent.at(-1).keyCode).toBe(229);
+
+            // Modifier-qualified sendOnEnter: false rule (Ctrl+Enter or Meta+Enter only)
+            DomEvents.registerPreventDefaultKeys({
+                id  : textareaId,
+                keys: [
+                    {altKey: false, ctrlKey: true, key: 'Enter', shiftKey: false},
+                    {altKey: false, key: 'Enter', metaKey: true, shiftKey: false}
+                ]
+            });
+
+            expect(runKey({})).toBe(false);
+            expect(runKey({shiftKey: true})).toBe(false);
+            expect(runKey({ctrlKey: true})).toBe(true);
+            expect(runKey({metaKey: true})).toBe(true);
+            expect(runKey({ctrlKey: true, isComposing: true})).toBe(false);
+
+            // Legacy plain string registration remains backwards-compatible while respecting IME composition
+            DomEvents.registerPreventDefaultKeys({id: textareaId, keys: ['Enter']});
+            expect(runKey({})).toBe(true);
+            expect(runKey({shiftKey: true})).toBe(true);
+            expect(runKey({isComposing: true})).toBe(false);
+            expect(runKey({keyCode: 229})).toBe(false)
+        } finally {
+            DomEvents.unregisterPreventDefaultKeys({id: textareaId})
+        }
+    });
+
+    test('domEventListener forwards pasted and dropped files while preserving text-only and mixed pastes in inputs', () => {
+        const
+            manager  = Neo.worker.Manager,
+            oldSend  = manager.sendMessage,
+            oldAddon = Neo.main.addon,
+            sent     = [],
+            textarea = {attributes: [], classList: ['neo-textfield-input'], dataset: {}, getAttribute: () => null, id: 'composer-ta', tagName: 'TEXTAREA', value: 'draft'},
+            imgFile  = new File(['png-bytes'], 'screenshot.png', {type: 'image/png'}),
+            pdfFile  = new File(['pdf-bytes'], 'brief.pdf', {type: 'application/pdf'}),
+            dispatch = (type, extra={}) => {
+                const evt = {
+                    cancelable      : true,
+                    composedPath    : () => [textarea],
+                    defaultPrevented: false,
+                    preventDefault() { this.defaultPrevented = true },
+                    target   : textarea,
+                    timeStamp: 20,
+                    type,
+                    ...extra
+                };
+                DomEvents.domEventListener(evt);
+                return evt
+            };
+
+        manager.sendMessage = (dest, msg) => sent.push({dest, msg});
+        delete Neo.main.addon;
+
+        try {
+            // 1. Plain text paste inside textarea: NOT prevented, no files property
+            const textOnly = dispatch('paste', {
+                clipboardData: {files: [], getData: t => t === 'text/plain' ? 'hello' : ''}
+            });
+            expect(textOnly.defaultPrevented).toBe(false);
+            expect(sent.at(-1).msg.data.files).toBeUndefined();
+
+            // 2. Image-only paste: prevented and files forwarded
+            const imageOnly = dispatch('paste', {
+                clipboardData: {files: [imgFile], getData: () => ''}
+            });
+            expect(imageOnly.defaultPrevented).toBe(true);
+            expect(sent.at(-1).msg.data.files).toEqual([imgFile]);
+
+            // 3. Mixed text + image paste: NOT prevented (text inserts normally) AND files forwarded
+            const mixed = dispatch('paste', {
+                clipboardData: {files: [imgFile], getData: t => t === 'text/plain' ? 'caption text' : ''}
+            });
+            expect(mixed.defaultPrevented).toBe(false);
+            expect(sent.at(-1).msg.data.files).toEqual([imgFile]);
+
+            // 4. clipboardData.items fallback when clipboardData.files is empty
+            const itemsFallback = dispatch('paste', {
+                clipboardData: {
+                    files  : [],
+                    getData: () => '',
+                    items  : [{getAsFile: () => imgFile, kind: 'file'}]
+                }
+            });
+            expect(itemsFallback.defaultPrevented).toBe(true);
+            expect(sent.at(-1).msg.data.files).toEqual([imgFile]);
+
+            // 5. dragover prevents default to enable drop; drop with files prevents default and forwards files
+            const over = dispatch('dragover');
+            expect(over.defaultPrevented).toBe(true);
+
+            const dropFiles = dispatch('drop', {dataTransfer: {files: [pdfFile]}});
+            expect(dropFiles.defaultPrevented).toBe(true);
+            expect(sent.at(-1).msg.data.files).toEqual([pdfFile]);
+
+            // 6. drop without files does not prevent default or attach files
+            const dropText = dispatch('drop', {dataTransfer: {files: []}});
+            expect(dropText.defaultPrevented).toBe(false);
+            expect(sent.at(-1).msg.data.files).toBeUndefined()
+        } finally {
+            manager.sendMessage = oldSend;
+            oldAddon === undefined ? delete Neo.main.addon : (Neo.main.addon = oldAddon)
+        }
     });
 });

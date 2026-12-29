@@ -101,8 +101,8 @@ export const COMPONENT_MATRIX = Object.freeze([
         stateTargets       : {
             hover: ['.neo-list-item', '.content-bottom-toolbar .neo-button']
         },
-        states             : ['default', 'hover', 'selected'],
-        parts              : [
+        states: ['default', 'hover', 'selected'],
+        parts : [
             '.neo-app-content-container',
             '.neo-app-content-page-container',
             '.content-bottom-toolbar',
@@ -219,6 +219,24 @@ export const COMPONENT_MATRIX = Object.freeze([
     },
     // chat
     {
+        id                 : 'chat-composer',
+        package            : 'chat',
+        cellId             : 'chat-composer',
+        stateTargetSelector: '.neo-chat-composer-attach-label',
+        stateTargets       : {
+            focus: ['.neo-chat-composer-field .neo-textfield-input', '.neo-chat-composer-send'],
+            hover: ['.neo-chat-composer-attach-label', '.neo-chat-composer-send']
+        },
+        states: ['default', 'hover', 'focus'],
+        parts : [
+            '.neo-chat-composer',
+            '.neo-chat-composer-field .neo-textfield-input',
+            '.neo-chat-composer-files',
+            '.neo-chat-composer-attach-label',
+            '.neo-chat-composer-send'
+        ]
+    },
+    {
         id                 : 'chat-message-view',
         package            : 'chat',
         cellId             : 'chat-message-view',
@@ -295,8 +313,8 @@ export const COMPONENT_MATRIX = Object.freeze([
         stateTargets       : {
             focus: ['.neo-dateselector', '.neo-cell']
         },
-        states             : ['default', 'hover', 'focus', 'selected', 'disabled'],
-        parts              : ['.neo-dateselector', '.neo-cell']
+        states: ['default', 'hover', 'focus', 'selected', 'disabled'],
+        parts : ['.neo-dateselector', '.neo-cell']
     },
     {
         id                 : 'empty-state',
@@ -464,8 +482,8 @@ export const COMPONENT_MATRIX = Object.freeze([
             hover : ['.neo-header-toolbar .neo-button', '.neo-footer-toolbar .neo-button'],
             active: ['.neo-header-toolbar .neo-button', '.neo-footer-toolbar .neo-button']
         },
-        states             : ['default', 'hover', 'active'],
-        parts              : [
+        states: ['default', 'hover', 'active'],
+        parts : [
             '.neo-dialog',
             '.neo-header-toolbar',
             '.neo-panel-header-text',
@@ -517,9 +535,9 @@ export const COMPONENT_MATRIX = Object.freeze([
         stateTargets       : {
             hover: ['input.neo-textfield-input', '.neo-field-trigger']
         },
-        inputSelector      : 'input.neo-textfield-input',
-        states             : FIELD_STATES,
-        parts              : ['.neo-textfield', '.neo-textfield-label', '.neo-textfield-sublabel', '.neo-input-wrapper', '.neo-textfield-input', '.neo-field-trigger']
+        inputSelector: 'input.neo-textfield-input',
+        states       : FIELD_STATES,
+        parts        : ['.neo-textfield', '.neo-textfield-label', '.neo-textfield-sublabel', '.neo-input-wrapper', '.neo-textfield-input', '.neo-field-trigger']
     },
     {
         id                 : 'textfield[inline]',
@@ -568,9 +586,9 @@ export const COMPONENT_MATRIX = Object.freeze([
         stateTargets       : {
             hover: '.neo-selectfield-input'
         },
-        inputSelector      : '.neo-selectfield-input',
-        states             : ['default', 'hover', 'focus', 'disabled', 'invalid'],
-        parts              : ['.neo-selectfield', '.neo-selectfield-label', '.neo-selectfield-input']
+        inputSelector: '.neo-selectfield-input',
+        states       : ['default', 'hover', 'focus', 'disabled', 'invalid'],
+        parts        : ['.neo-selectfield', '.neo-selectfield-label', '.neo-selectfield-input']
     },
     {
         id                 : 'combobox',
@@ -580,9 +598,9 @@ export const COMPONENT_MATRIX = Object.freeze([
         stateTargets       : {
             hover: ['input.neo-textfield-input', '.neo-field-trigger']
         },
-        inputSelector      : 'input.neo-textfield-input',
-        states             : ['default', 'hover', 'focus', 'disabled', 'invalid'],
-        parts              : ['.neo-combobox', '.neo-input-wrapper', '.neo-textfield-input', '.neo-field-trigger']
+        inputSelector: 'input.neo-textfield-input',
+        states       : ['default', 'hover', 'focus', 'disabled', 'invalid'],
+        parts        : ['.neo-combobox', '.neo-input-wrapper', '.neo-textfield-input', '.neo-field-trigger']
     },
     {
         id                 : 'pickerfield',
@@ -592,9 +610,9 @@ export const COMPONENT_MATRIX = Object.freeze([
         stateTargets       : {
             hover: ['input.neo-textfield-input', '.neo-field-trigger']
         },
-        inputSelector      : 'input.neo-textfield-input',
-        states             : ['default', 'hover', 'focus', 'disabled'],
-        parts              : ['.neo-pickerfield', '.neo-input-wrapper', '.neo-textfield-input', '.neo-field-trigger']
+        inputSelector: 'input.neo-textfield-input',
+        states       : ['default', 'hover', 'focus', 'disabled'],
+        parts        : ['.neo-pickerfield', '.neo-input-wrapper', '.neo-textfield-input', '.neo-field-trigger']
     },
     {
         id                 : 'checkboxfield',
@@ -697,8 +715,8 @@ export const COMPONENT_MATRIX = Object.freeze([
             hover: ['.neo-grid-cell', '.neo-grid-header-button'],
             focus: ['.neo-grid-cell', '.neo-grid-header-button']
         },
-        states             : ['default', 'hover', 'focus', 'selected'],
-        parts              : ['.neo-grid-container', '.neo-grid-header-button', '.neo-grid-row', '.neo-grid-cell', '.neo-grid-footer-toolbar']
+        states: ['default', 'hover', 'focus', 'selected'],
+        parts : ['.neo-grid-container', '.neo-grid-header-button', '.neo-grid-row', '.neo-grid-cell', '.neo-grid-footer-toolbar']
     },
     // layout
     {
@@ -844,8 +862,8 @@ export const COMPONENT_MATRIX = Object.freeze([
         stateTargets       : {
             focus: ['.neo-table-cell', '.neo-table-header-button']
         },
-        states             : ['default', 'hover', 'focus', 'selected'],
-        parts              : ['.neo-table-container', '.neo-table-header-button', '.neo-table-row', '.neo-table-cell']
+        states: ['default', 'hover', 'focus', 'selected'],
+        parts : ['.neo-table-container', '.neo-table-header-button', '.neo-table-row', '.neo-table-cell']
     },
     // timeline
     {
