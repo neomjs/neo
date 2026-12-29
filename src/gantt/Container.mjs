@@ -528,7 +528,7 @@ class Container extends SchedulerContainer {
                     me.#analysis?.invalidateSchedule();
                     if (!(me.schedule?.isPublishing && me.#serviceCleanup)) me.syncDependencyLayer()
                 },
-                listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed};
+                listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed, sort: changed};
             value.on(listeners);
             me.#dependencyCleanups.push(() => value.un(listeners))
         }
@@ -2438,7 +2438,7 @@ class Container extends SchedulerContainer {
  * @typedef {Object} GanttScheduleCommit
  * @memberof Neo.gantt.Container
  * @property {String[]} changedTaskFields   Task field names written during the committed batch.
- * @property {Boolean}  dependenciesChanged True when any dependency link was added, removed, or modified.
+ * @property {Boolean}  dependenciesChanged True when any dependency link was added, removed, reordered, or modified.
  * @property {Boolean}  structureChanged    True when task membership, order, hierarchy, or visibility changed.
  */
 

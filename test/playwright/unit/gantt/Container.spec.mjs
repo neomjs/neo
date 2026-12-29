@@ -1315,6 +1315,7 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
     const createFixture = ({
         autoInitRecords=true,
         chartConfig={},
+        dependencies=null,
         dependencyCreation=false,
         layerClass=ReuseCachingLayer,
         model=undefined,
@@ -1333,7 +1334,7 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
             ]
         });
         const dependencyStore = Neo.create(DependencyStore, {
-            data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]
+            data: dependencies || [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]
         });
         const service = createScheduleService({dependencyStore, moveTask, store: taskStore});
         const chart   = Neo.create(GanttContainer, {
@@ -1895,6 +1896,67 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
             expect(layer.compiledCount).toBe(before)
         } finally {
             releaseAnalysis();
+            chart.destroy();
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    });
+
+    test('sorting dependencyStore during publication invalidates cached routes and matches a fresh projection', () => {
+        const {chart, dependencyStore, layer, service, taskStore} = createFixture({
+                  dependencies: [
+                      {id: 'ac', fromId: 'a', toId: 'c', type: 'FS', lag: 15},
+                      {id: 'bc', fromId: 'b', toId: 'c', type: 'FS', lag: 30}
+                  ],
+                  tasks: [
+                      {id: 'a', isLeaf: true, parentId: null, title: 'Alpha', startDate: stamp(0),   endDate: stamp(60)},
+                      {id: 'b', isLeaf: true, parentId: null, title: 'Beta',  startDate: stamp(0),   endDate: stamp(60)},
+                      {id: 'c', isLeaf: true, parentId: null, title: 'Gamma', startDate: stamp(180), endDate: stamp(240)}
+                  ]
+              }),
+              readLagTops = () => layer.arrows.map(arrow => ({
+                  id : arrow.data.dependencyId,
+                  top: arrow.lagLabel?.top ?? null
+              }));
+
+        try {
+            const before = layer.compiledCount;
+
+            expect(layer.arrows.map(arrow => arrow.data.dependencyId)).toEqual(['ac', 'bc']);
+
+            // Descending sort on dependencyStore during publication with a clean commit descriptor
+            service.publish(
+                () => { dependencyStore.sorters = [{property: 'id', direction: 'DESC'}] },
+                {changedTaskFields: [], dependenciesChanged: false, structureChanged: false}
+            );
+
+            expect(layer.compiledCount).toBe(before + 1);
+
+            const sortedOrder = layer.arrows.map(arrow => arrow.data.dependencyId),
+                  sortedTops  = readLagTops(),
+                  sortedHtml  = layer.vdom.html;
+
+            expect(sortedOrder).toEqual(['bc', 'ac']);
+            expect(sortedTops[0].top).not.toBeNull();
+            expect(sortedTops[1].top).not.toBeNull();
+            expect(sortedTops[0].top).not.toBe(sortedTops[1].top);
+
+            // Must match a fresh full projection on the sorted store (arrow order, lag tops, and full SVG/VDOM)
+            layer.invalidateCompiledRoutes();
+            chart.syncDependencyLayer();
+
+            expect(sortedOrder).toEqual(layer.arrows.map(arrow => arrow.data.dependencyId));
+            expect(sortedTops).toEqual(readLagTops());
+            expect(sortedHtml).toBe(layer.vdom.html);
+
+            // Subsequent clean title-only commit reuses routes with zero recompilations
+            const afterFresh = layer.compiledCount;
+            service.publish(
+                () => { taskStore.get('a').title = 'Alpha Renamed' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(afterFresh)
+        } finally {
             chart.destroy();
             dependencyStore.destroy();
             taskStore.destroy()
