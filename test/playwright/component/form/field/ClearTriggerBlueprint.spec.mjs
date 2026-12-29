@@ -25,11 +25,11 @@ test('a saved form keeps one Clear per field through two fresh App Workers', asy
                 width    : 300,
                 triggers : [{className: 'Neo.form.field.trigger.Base', type: 'custom', iconCls: 'fa fa-plus'}]
             }, {
-                className: 'Neo.form.field.Number',
-                id       : 'clear-blueprint-number',
-                labelText: 'Number',
-                value    : 42,
-                width    : 300,
+                className      : 'Neo.form.field.Number',
+                id             : 'clear-blueprint-number',
+                labelText      : 'Number',
+                value          : 42,
+                width          : 300,
                 triggerPosition: 'sides',
                 useSpinButtons : true
             }, {
@@ -44,7 +44,7 @@ test('a saved form keeps one Clear per field through two fresh App Workers', asy
                 labelText: 'Authored Clear',
                 value    : 'Custom',
                 width    : 300,
-                triggers : [{className: 'Neo.form.field.trigger.Clear', iconCls: 'fa fa-trash'}]
+                triggers : [{className: 'Neo.form.field.trigger.Clear', iconCls: 'fa fa-trash', align: 'start'}]
             }, {
                 className: 'Neo.form.field.Text',
                 id       : 'clear-blueprint-disabled',
@@ -73,10 +73,10 @@ test('a saved form keeps one Clear per field through two fresh App Workers', asy
         `
     }));
 
-    const ids = ['text', 'number', 'date', 'authored', 'disabled'].map(name => 'clear-blueprint-' + name),
-          workerIds = [],
-          counts = [],
-          identities = [],
+    const ids          = ['text', 'number', 'date', 'authored', 'disabled'].map(name => 'clear-blueprint-' + name),
+          workerIds    = [],
+          counts       = [],
+          identities   = [],
           uniqueDomIds = [];
 
     for (let round = 0; round <= 2; round++) {
@@ -90,9 +90,9 @@ test('a saved form keeps one Clear per field through two fresh App Workers', asy
         expect(worker).toBeTruthy();
 
         const state = await worker.evaluate(fieldIds => ({
-            workerId: Neo.worker.App.id,
+            workerId  : Neo.worker.App.id,
             identities: fieldIds.map(id => (Neo.get(id).triggers || []).every(trigger => Neo.get(trigger.id) === trigger)),
-            saved: Neo.get('clear-blueprint-panel').toConfig({missing: []})
+            saved     : Neo.get('clear-blueprint-panel').toConfig({missing: []})
         }), ids);
 
         workerIds.push(state.workerId);
@@ -112,16 +112,19 @@ test('a saved form keeps one Clear per field through two fresh App Workers', asy
     expect(identities).toEqual(Array.from({length: 3}, () => Array(5).fill(true)));
     expect(uniqueDomIds).toEqual([true, true, true]);
 
-    const text   = page.locator('#clear-blueprint-text'),
-          number = page.locator('#clear-blueprint-number'),
-          date   = page.locator('#clear-blueprint-date');
+    const text     = page.locator('#clear-blueprint-text'),
+          number   = page.locator('#clear-blueprint-number'),
+          date     = page.locator('#clear-blueprint-date'),
+          authored = page.locator('#clear-blueprint-authored');
 
     await text.locator('.neo-trigger-clear:visible').last().click();
     await expect(text.locator('input')).toHaveValue('');
     await expect(text.locator('.fa-plus')).toBeVisible();
     await number.locator('.neo-field-trigger.fa-chevron-right').click();
     await expect(number.locator('input')).toHaveValue('43');
+    await expect(authored.locator('.neo-trigger-clear.neo-align-start.fa-trash')).toBeVisible();
+    await authored.locator('.neo-trigger-clear').click();
+    await expect(authored.locator('input')).toHaveValue('');
     await date.getByRole('button', {name: 'Choose Date'}).click();
-    await expect(page.getByRole('dialog', {name: 'Choose Date'})).toBeVisible();
-    await expect(page.locator('#clear-blueprint-authored .fa-trash')).toBeVisible()
+    await expect(page.getByRole('dialog', {name: 'Choose Date'})).toBeVisible()
 });

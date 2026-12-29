@@ -16,13 +16,13 @@ setup({
     }
 });
 
-import {expect, test} from '@playwright/test';
-import Neo            from '../../../../../src/Neo.mjs';
-import * as core      from '../../../../../src/core/_export.mjs';
-import DateField      from '../../../../../src/form/field/Date.mjs';
+import {expect, test}  from '@playwright/test';
+import Neo             from '../../../../../src/Neo.mjs';
+import * as core       from '../../../../../src/core/_export.mjs';
+import DateField       from '../../../../../src/form/field/Date.mjs';
 import InstanceManager from '../../../../../src/manager/Instance.mjs';
-import NumberField    from '../../../../../src/form/field/Number.mjs';
-import TextField      from '../../../../../src/form/field/Text.mjs';
+import NumberField     from '../../../../../src/form/field/Number.mjs';
+import TextField       from '../../../../../src/form/field/Text.mjs';
 
 const clearTriggers = field => (field.triggers || []).filter(trigger => trigger.type === 'clear');
 
@@ -101,14 +101,15 @@ test.describe('Saved form field Clear triggers (#25330)', () => {
 
     test('an authored Clear keeps its icon instead of gaining an automatic copy', () => {
         let field = create({className: TextField.config.className, value: 'Kai', triggers: [
-            {className: 'Neo.form.field.trigger.Clear', iconCls: 'fa fa-trash'}
+            {className: 'Neo.form.field.trigger.Clear', iconCls: 'fa fa-trash', align: 'start'}
         ]});
 
         const data = save(field);
         field.destroy();
         field = create(data);
 
-        expect(clearTriggers(field).map(trigger => trigger.iconCls)).toEqual(['fa fa-trash'])
+        expect(clearTriggers(field).map(trigger => trigger.iconCls)).toEqual(['fa fa-trash']);
+        expect(clearTriggers(field)[0].align).toBe('start')
     });
 
     test('turning clearability off and on and replacing authored triggers does not export an automatic Clear', () => {
@@ -141,7 +142,7 @@ test.describe('Saved form field Clear triggers (#25330)', () => {
     });
 
     test('replacing the generated Clear with an authored Clear keeps the replacement in the blueprint', () => {
-        const field = create({className: TextField.config.className, value: 'Kai'}),
+        const field     = create({className: TextField.config.className, value: 'Kai'}),
               generated = field.getTrigger('clear');
 
         field.triggers = [{className: 'Neo.form.field.trigger.Clear', iconCls: 'fa fa-trash'}];
