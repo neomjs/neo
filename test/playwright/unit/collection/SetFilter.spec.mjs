@@ -165,6 +165,53 @@ for (const [name, createTarget] of Object.entries(targets)) {
             expect(ids()).toEqual([2, 4])
         });
 
+        test('an update which throws or gets refused leaves the filter as it was and does not filter', () => {
+            const
+                config = {disabled: false, filterBy: null, includeEmptyValues: true, operator: '>=', property: 'size', value: 2},
+                filter = target.setFilter(config),
+                same   = values => expect(filter).toMatchObject({...config, isUpdating: false, ...values});
+
+            passes = 0;
+
+            // `disabled` and `includeEmptyValues` are valid, and already set when the value gets rejected
+            expect(() => target.setFilter({disabled: true, includeEmptyValues: false, operator: 'typedIncluded', property: 'size', value: 3}))
+                .toThrow('typedIncluded requires an array of scalar values');
+            same();
+
+            target.setFilter({operator: 'notAnOperator', property: 'size'});
+            target.setFilter({filterBy: 123, property: 'size'});
+            same();
+            expect(ids()).toEqual([2, 3, 4]);
+            expect(passes).toBe(0);
+
+            // A valid value next to a refused operator still applies
+            target.setFilter({operator: 'notAnOperator', property: 'size', value: 3});
+            same({value: 3});
+            expect(ids()).toEqual([3]);
+            expect(passes).toBe(1);
+
+            // The flag is back in all cases, so a direct write on the instance filters
+            filter.value = 1;
+            expect(passes).toBe(2)
+        });
+
+        test('a class which is no filter throws, also when the filter exists', () => {
+            const
+                config = {ownerRole: 'picker', property: 'size', value: 1},
+                filter = target.setFilter(config);
+
+            passes = 0;
+
+            for (const wrong of [{module: Collection}, {className: 'Neo.collection.Base'}, {className: 'Neo.collection.Missing'}]) {
+                expect(() => target.setFilter({...config, ...wrong, value: 3}))
+                    .toThrow('Filter module must be Neo.collection.Filter or a subclass')
+            }
+
+            expect(target.filters).toEqual([filter]);
+            expect(filter.value).toBe(1);
+            expect(passes).toBe(0)
+        });
+
         test('a SearchFilter is found again by the default property of its class', () => {
             const
                 search = value => target.setFilter({fields: ['name'], module: SearchFilter, ownerRole: 'search', value}),
@@ -198,6 +245,18 @@ for (const [name, createTarget] of Object.entries(targets)) {
                 expect(target.removeFilter(byInstance ? filter : identity)).toBe(false);
                 expect(passes).toBe(1)
             }
+        });
+
+        test('removeFilter() returns false for null and undefined, as when getFilter() finds nothing', () => {
+            const filter = target.setFilter({property: 'size', value: 1});
+
+            passes = 0;
+
+            expect(target.removeFilter(target.getFilter('name', 'search'))).toBe(false);
+            expect(target.removeFilter(null)).toBe(false);
+            expect(target.removeFilter(undefined)).toBe(false);
+            expect(target.filters).toEqual([filter]);
+            expect(passes).toBe(0)
         });
 
         test('removeFilter() leaves the filter of another collection alone', () => {

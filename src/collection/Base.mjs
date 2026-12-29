@@ -1510,10 +1510,12 @@ class Collection extends Base {
     /**
      * @summary Removes and destroys one filter, and leaves the others alone.
      * @example store.removeFilter({ownerRole: 'search', property: 'lastname'})
-     * @param {Neo.collection.Filter|Object} filter An instance, or the `property` and `ownerRole` which identify it
+     * @param {Neo.collection.Filter|Object|null} filter An instance, or the `property` and `ownerRole` which identify it
      * @returns {Boolean} false when there is no such filter
      */
     removeFilter(filter) {
+        if (!filter) return false;
+
         let me        = this,
             {filters} = me,
             match     = filter instanceof Filter ? filter : me.getFilter(filter.property, filter.ownerRole ?? null),
@@ -1536,30 +1538,41 @@ class Collection extends Base {
      * @summary Creates or changes the one filter which `property` and `ownerRole` identify, and leaves the others alone.
      *
      * An existing instance takes the other configs. The collection filters once, or not at all when nothing changes.
-     * A new filter has to pass {@link #beforeSetFilters}. `className` and `module` only select the class of a new one.
+     * If a setter throws, the instance stays as it was. A new filter has to pass {@link #beforeSetFilters}.
+     * `className` and `module` select the class of a new filter, and have to name a filter class in every call.
      * @example store.setFilter({operator: 'like', ownerRole: 'search', property: 'lastname', value: 'smi'})
      * @param {Object} config The configs of the filter; without a `property`, the default of its class identifies it
      * @returns {Neo.collection.Filter}
      */
     setFilter(config) {
-        let me = this,
-            {className, module=className ? Neo.ns(className) : Filter, ...changes} = config,
-            {ownerRole=null, property=module?.config?.property}                    = config,
-            filter = me.getFilter(property, ownerRole);
+        let me                              = this,
+            {className, module, ...changes} = config,
+            cls                             = module || (className ? Neo.ns(className) : Filter),
+            {ownerRole=null, property=cls?.config?.property} = config,
+            filter                                           = me.getFilter(property, ownerRole);
 
-        if (!filter) {
+        // beforeSetFilters() creates the filter, and is also the one which refuses a wrong class
+        if (!filter || cls !== Filter && !Filter.isPrototypeOf(cls)) {
             me.filters = [...me.filters, config];
             return me.getFilter(property, ownerRole)
         }
 
-        if (Object.keys(changes).some(key => changes[key] !== undefined && !Neo.isEqual(changes[key], filter[key]))) {
-            let {isUpdating} = filter;
+        let {isUpdating} = filter,
+            entries      = Object.entries(changes).filter(([key, value]) => value !== undefined && !Neo.isEqual(value, filter[key])),
+            previous     = entries.map(([key]) => [key, filter[key]]);
 
-            filter.isUpdating = true;
-            try {
-                filter.set(changes)
-            } finally {
+        filter.isUpdating = true;
+        try {
+            filter.set(Object.fromEntries(entries))
+        } catch (error) {
+            filter.set(Object.fromEntries(previous));
+            throw error
+        } finally {
+            // The setter of the flag filters the collection, which is only needed after a change
+            if (previous.some(([key, value]) => !Neo.isEqual(value, filter[key]))) {
                 filter.isUpdating = isUpdating
+            } else {
+                filter._isUpdating = isUpdating
             }
         }
 

@@ -214,9 +214,11 @@ class Filter extends Base {
 
         value = me.beforeSetEnumValue(value, oldValue, 'operator');
         try {
-            if (value === 'typedIncluded' && me.value != null) {
-                if (!Array.isArray(me.value)) throw new TypeError('typedIncluded requires an array of scalar values');
-                me.value.forEach(Filter.getValueKey)
+            let currentValue = value === 'typedIncluded' ? me.value : null;
+
+            if (currentValue != null) {
+                if (!Array.isArray(currentValue)) throw new TypeError('typedIncluded requires an array of scalar values');
+                currentValue.forEach(Filter.getValueKey)
             }
         } catch (error) {
             me._operator = oldValue;
