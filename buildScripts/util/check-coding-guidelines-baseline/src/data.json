@@ -29,12 +29,8 @@
     "no-private-methods": ["TreeStore.#addChild","TreeStore.#rebuildKeysAndCount"],
     "prefer-me-alias": ["TreeStore.get"]
   },
-  "src/data/connection/Base.mjs": {
-    "method-order": ["Base.appendParams"]
-  },
   "src/data/connection/Fetch.mjs": {
     "max-positional-params": ["Fetch.patch","Fetch.post","Fetch.put","Fetch.request"],
-    "method-order": ["Fetch.delete"],
     "prefer-me-alias": ["Fetch.read"]
   },
   "src/data/connection/WebSocket.mjs": {
