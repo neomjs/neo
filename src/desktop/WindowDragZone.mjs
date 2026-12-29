@@ -216,14 +216,7 @@ class WindowDragZone extends DragZone {
                     position = me.workspacePosition(data.clientX - gesture.offsetX, data.clientY - gesture.offsetY, {width, height}, boundary);
 
                 style = {...owner.style, ...position, height: `${height}px`, width: `${width}px`, transform: 'none'};
-
-                if (Math.abs(height - gesture.rect.height) >= .5) {
-                    ownerConfig.height = Math.round(height)
-                }
-
-                if (Math.abs(width - gesture.rect.width) >= .5) {
-                    ownerConfig.width = Math.round(width)
-                }
+                Object.assign(ownerConfig, owner.getFittedSize(gesture.rect, {height, width}))
             }
         }
 

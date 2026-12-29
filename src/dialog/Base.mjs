@@ -251,14 +251,15 @@ class Dialog extends Panel {
     #sheetSnapIndex = 0
 
     /**
-     * The geometry a move or a resize writes into `style`: a boundary check measured before one of them landed must
-     * not overwrite it
+     * The geometry a move, a resize, or a size config write sets: a boundary check measured before one of them landed
+     * must not overwrite it
      * @returns {String}
      */
     get #geometry() {
-        let {height, left, top, width} = this.style || {};
+        let me                         = this,
+            {height, left, top, width} = me.style || {};
 
-        return `${left},${top},${width},${height}`
+        return [left, top, width, height, me.width, me.height].join()
     }
 
     /**
@@ -815,7 +816,6 @@ class Dialog extends Panel {
             check                     = ++me.#boundaryChecks,
             {boundaryContainerId, id} = me,
             changes                   = {},
-            config                    = {},
             bounds, fitted, geometry, rect;
 
         if (!boundaryContainerId || me.#isGeometryHeld()) {
@@ -839,19 +839,17 @@ class Dialog extends Panel {
         }
 
         if (Math.abs(fitted.height - rect.height) >= .5) {
-            changes.height = `${fitted.height}px`;
-            config.height  = Math.round(fitted.height)
+            changes.height = `${fitted.height}px`
         }
 
         if (Math.abs(fitted.width - rect.width) >= .5) {
-            changes.width = `${fitted.width}px`;
-            config.width  = Math.round(fitted.width)
+            changes.width = `${fitted.width}px`
         }
 
-        if (Object.keys(changes).length > 0) {
-            config.style = {...me.style, ...changes};
-            me.set(config)
-        }
+        Object.keys(changes).length > 0 && me.set({
+            ...me.getFittedSize(rect, fitted),
+            style: {...me.style, ...changes}
+        })
     }
 
     /**
@@ -966,6 +964,23 @@ class Dialog extends Panel {
         }
 
         return null
+    }
+
+    /**
+     * @summary Returns rounded `width` and `height` config updates for axes whose fitted dimension changed by at least
+     * half a pixel, ignoring sub-pixel measurement noise.
+     * @param {{height: Number, width: Number}} from The pre-fit dimensions
+     * @param {{height: Number, width: Number}} to   The fitted dimensions
+     * @returns {Object} Dimension config updates (`width` and/or `height`)
+     * @protected
+     */
+    getFittedSize(from, to) {
+        let size = {};
+
+        Math.abs(to.height - from.height) >= .5 && (size.height = Math.round(to.height));
+        Math.abs(to.width  - from.width)  >= .5 && (size.width  = Math.round(to.width));
+
+        return size
     }
 
     /**
@@ -1120,7 +1135,7 @@ class Dialog extends Panel {
             {dragStartRect, dragZone} = me,
             {proxyPosition}           = data,
             gesture                   = me.dragStartAbortController,
-            bounds, config, initialTransitionProperty, rect, style;
+            bounds, initialTransitionProperty, rect, style;
 
         if (!me.isDragging || me.maximized || me.presentation === 'sheet') {
             me.onDragCancel();
@@ -1183,17 +1198,7 @@ class Dialog extends Panel {
             })
         }
 
-        config = {style};
-
-        if (Math.abs(rect.height - dragStartRect.height) >= .5) {
-            config.height = Math.round(rect.height)
-        }
-
-        if (Math.abs(rect.width - dragStartRect.width) >= .5) {
-            config.width = Math.round(rect.width)
-        }
-
-        me.set(config);
+        me.set({...me.getFittedSize(dragStartRect, rect), style});
 
         dragZone.dragEnd(data);
 

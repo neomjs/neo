@@ -37,7 +37,7 @@ test.describe('desktop window tear-out gesture', () => {
             fire                 : () => {},
             gesture              : {abort: new AbortController(), id: 1, offsetX: 100, offsetY: 20,
                 rect: {width: 960, height: 560}, x: 20, y: 20},
-            owner   : {focus() {}, removeCls() {}, set(values) {Object.assign(this, values)}, setTearOutSourceVisible: visible => visibility.push(visible), style: {}, tearOut: host},
+            owner   : {focus() {}, getFittedSize: Dialog.prototype.getFittedSize, removeCls() {}, set(values) {Object.assign(this, values)}, setTearOutSourceVisible: visible => visibility.push(visible), style: {}, tearOut: host},
             windowId: 1
         })
     });
@@ -233,7 +233,7 @@ test.describe('desktop window tear-out gesture', () => {
             expect(dialog.width).toBe(650);
             expect(dialog.height).toBe(360)
         } finally {
-            zone.owner              = {focus() {}, removeCls() {}, set(values) {Object.assign(this, values)}, setTearOutSourceVisible() {}, style: {}, tearOut: host};
+            zone.owner              = {focus() {}, getFittedSize: Dialog.prototype.getFittedSize, removeCls() {}, set(values) {Object.assign(this, values)}, setTearOutSourceVisible() {}, style: {}, tearOut: host};
             dialog.destroy();
             Neo.applyDeltas         = origApplyDeltas;
             domAccess.syncModalMask = origSyncMask;

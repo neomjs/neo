@@ -418,21 +418,13 @@ class Resizable extends Plugin {
 
         if (currentNodeName && proxyStyle) {
             if (currentNodeName.includes('left') || currentNodeName.includes('right')) {
-                size = me.parsePxSize(proxyStyle.width);
-
-                if (size !== null) {
-                    ownerConfig       = ownerConfig || {};
-                    ownerConfig.width = size
-                }
+                size = parseFloat(proxyStyle.width);
+                Number.isFinite(size) && ((ownerConfig ||= {}).width = Math.round(size))
             }
 
             if (currentNodeName.includes('top') || currentNodeName.includes('bottom')) {
-                size = me.parsePxSize(proxyStyle.height);
-
-                if (size !== null) {
-                    ownerConfig        = ownerConfig || {};
-                    ownerConfig.height = size
-                }
+                size = parseFloat(proxyStyle.height);
+                Number.isFinite(size) && ((ownerConfig ||= {}).height = Math.round(size))
             }
         }
 
@@ -693,26 +685,6 @@ class Resizable extends Plugin {
      */
     onMouseUp(data) {
         this.isDragging = false
-    }
-
-    /**
-     * @summary Parses a pixel size value (numeric or `'<n>px'` string) into a rounded integer for `width` / `height` configs.
-     * @param {Number|String|null|undefined} value The style value to parse
-     * @returns {Number|null}
-     * @protected
-     */
-    parsePxSize(value) {
-        if (Neo.isNumber(value) && Number.isFinite(value)) {
-            return Math.round(value)
-        }
-
-        if (Neo.isString(value) && value.trim().endsWith('px')) {
-            let parsed = parseFloat(value);
-
-            return Number.isFinite(parsed) ? Math.round(parsed) : null
-        }
-
-        return null
     }
 
     /**

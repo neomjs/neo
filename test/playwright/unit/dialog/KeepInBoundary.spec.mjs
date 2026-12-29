@@ -544,4 +544,35 @@ test.describe('dialog.Base keepInBoundary', () => {
         expect(dialog.height).toBe(360);
         expect(VdomHelper.createVnode(dialog.vdom).style).toMatchObject({height: '360px', width: '650px'})
     });
+
+    test('a held boundary measurement yields when width or height config changes in flight, whether moved or not', async () => {
+        const cases = [
+            {
+                label: 'dialog never moved',
+                style: {zIndex: 101}
+            },
+            {
+                label: 'dialog moved before',
+                style: {height: '480px', left: '50px', top: '60px', width: '720px', zIndex: 101}
+            }
+        ];
+
+        for (const {label, style} of cases) {
+            const dialog = await create(
+                {height: 480, style, width: 720},
+                {x: 50, y: 60, width: 720, height: 480}
+            );
+
+            dialog.held = [];
+            notify(dialog, 650, 700);
+
+            dialog.width = 500;
+
+            dialog.held.shift()();
+            await settle();
+
+            expect(dialog.width, label).toBe(500);
+            expect(VdomHelper.createVnode(dialog.vdom).style.width, label).toBe('500px')
+        }
+    });
 });
