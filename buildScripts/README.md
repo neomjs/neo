@@ -95,6 +95,18 @@ and delete an example's recipe once it lands on its state. A recipe cover is dar
 when its recipe goes. The catalog owns IDs and development URLs; each remaining
 recipe supplies its viewport, theme action, feature-state checks and 640×360 CSS region. Captures produce 1280×720
 JPEGs of at most 150,000 bytes.
+
+Some examples ask the visitor to choose before starting Neo. For that first screen, set `data-neo-landing-ready`
+on the single top-level `<main>` once its scheme, choices and handlers are ready. The camera checks that the heading
+and at least one usable button or link are visible in the frame. It records the rendered `color-scheme` as
+`openedScheme` and checks it against the requested dark or light pass. An app with a configured launch theme still
+needs to show that theme. Once Neo starts, only an app theme can satisfy the check.
+
+To capture the choice in a browser with WebMCP, run
+`npm run capture-examples -- --record board-sales-pipeline --webmcp` against the local server. This option enables
+the Chromium feature for a single landing record and checks that the browser offers it. The camera leaves both
+choices untouched. Omit the flag to capture the browser's default behavior.
+
 Each run uses a new empty output directory under `test-results/example-covers/` unless `--output-dir`
 names another empty directory. `report.json` records successful files, checksums and failures;
 `sheet.html` shows the actual covers at 445 px. Failed state/data checks produce no cover.

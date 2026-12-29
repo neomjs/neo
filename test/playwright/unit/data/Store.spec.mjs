@@ -11,11 +11,77 @@ setup({
 import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../src/Neo.mjs';
 import * as core       from '../../../../src/core/_export.mjs';
+import Collection      from '../../../../src/collection/Base.mjs';
+import TreeModel       from '../../../../src/data/TreeModel.mjs';
+import TreeStore       from '../../../../src/data/TreeStore.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
 import Model           from '../../../../src/data/Model.mjs';
 import RecordFactory   from '../../../../src/data/RecordFactory.mjs';
 import Store           from '../../../../src/data/Store.mjs';
 import StoreHistory    from '../../../../src/data/StoreHistory.mjs';
+
+test.describe('Generated row keys', () => {
+    const model  = {module: TreeModel, fields: [{name: 'id'}, {name: 'name'}]},
+          folder = () => ({id: 'f', name: 'Folder', isLeaf: false, collapsed: false});
+
+    for (const autoInitRecords of [true, false]) {
+        for (const method of ['data', 'add']) {
+            test(`tree leaves in one ${method} batch (eager=${autoInitRecords})`, () => {
+                const leaves = ['One', 'Two', 'Three'].map(name => ({name, parentId: 'f'})),
+                      data   = method === 'data' ? [folder(), ...leaves] : [folder()],
+                      tree   = Neo.create(TreeStore, {autoInitRecords, model, data});
+
+                if (method === 'add') tree.add(leaves);
+
+                expect(tree.items.map(row => row.name)).toEqual(['Folder', 'One', 'Two', 'Three']);
+                expect(tree.items.map(row => row.id)).toEqual(['f', -1, -2, -3]);
+                tree.destroy()
+            })
+        }
+
+        test(`sequential keys in an empty store (eager=${autoInitRecords})`, () => {
+            const store = Neo.create(Store, {autoInitRecords, model});
+
+            expect(store.add([{}, {}, {}]).map(row => row.id)).toEqual([-1, -2, -3]);
+            store.destroy()
+        });
+
+        for (const kind of ['store', 'filtered store', 'closed tree', 'collection']) {
+            if (kind === 'collection' && !autoInitRecords) continue;
+
+            test(`reload a ${kind} (eager=${autoInitRecords})`, () => {
+                const first = Neo.create(Store, {autoInitRecords, model});
+                first.add({name: 'Ann', parentId: 'f'});
+                first.add({name: 'Bea', parentId: 'f'});
+
+                const data = JSON.parse(JSON.stringify(first.items)),
+                      tree = kind === 'closed tree';
+                first.destroy();
+
+                if (tree) data.unshift({...folder(), collapsed: true});
+
+                const second = kind === 'collection' ? Neo.create(Collection, {items: data})
+                    : Neo.create(tree ? TreeStore : Store, {autoInitRecords, model, data});
+
+                if (kind === 'filtered store') second.filters = [{property: 'name', operator: '!==', value: 'Ann'}];
+                if (tree || kind === 'filtered store') expect(second.count).toBe(1);
+
+                for (const name of ['Col', 'Dee', 'Eva']) {
+                    const [added] = second.add({name});
+                    expect(added?.name).toBe(name);
+                    expect(second.get(added.id)).toMatchObject({name})
+                }
+
+                if (tree) second.expand('f');
+                if (kind === 'filtered store') second.clearFilters();
+                const rows = second.items.slice(tree ? 1 : 0);
+                expect(rows.map(row => row.name)).toEqual(['Ann', 'Bea', 'Col', 'Dee', 'Eva']);
+                expect(rows.map(row => row.id)).toEqual([-1, -2, -3, -4, -5]);
+                second.destroy()
+            })
+        }
+    }
+});
 
 /**
  * @summary Tests for Neo.data.Store

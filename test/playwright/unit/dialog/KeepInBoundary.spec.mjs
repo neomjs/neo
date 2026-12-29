@@ -454,4 +454,125 @@ test.describe('dialog.Base keepInBoundary', () => {
             expect(geometry(dialog.style), `${label}, the drop`).toEqual({height: '300px', left: '800px', top: '150px', width: '400px'})
         }
     });
+
+    test('constrainToBoundary syncs width and height configs when style precedes them in vdom', async () => {
+        const dialog = await create(
+            {height: 480, style: {zIndex: 101}, width: 720},
+            {x: 100, y: 100, width: 720, height: 480}
+        );
+
+        // Confirm precondition: style precedes width/height in vdom keys
+        const keys = Object.keys(dialog.vdom);
+        expect(keys.indexOf('style')).toBeLessThan(keys.indexOf('width'));
+
+        // Horizontal-only shrink: width syncs to 650, height stays 480
+        notify(dialog, 650, 700);
+        await settle();
+
+        expect(dialog.width).toBe(650);
+        expect(dialog.height).toBe(480);
+        expect(VdomHelper.createVnode(dialog.vdom).style).toMatchObject({height: '480px', width: '650px'});
+
+        // Update measured rect to reflect current size, then shrink height as well
+        dialog.rects.dialog = {x: 0, y: 100, width: 650, height: 480};
+        notify(dialog, 650, 360);
+        await settle();
+
+        expect(dialog.width).toBe(650);
+        expect(dialog.height).toBe(360);
+        expect(VdomHelper.createVnode(dialog.vdom).style).toMatchObject({height: '360px', width: '650px'});
+
+        // Auto-height dialog shrinking horizontally keeps height null
+        const autoHeight = await create(
+            {height: null, style: {zIndex: 101}, width: 720},
+            {x: 100, y: 100, width: 720, height: 300}
+        );
+
+        notify(autoHeight, 650, 700);
+        await settle();
+
+        expect(autoHeight.width).toBe(650);
+        expect(autoHeight.height).toBeNull();
+        expect(VdomHelper.createVnode(autoHeight.vdom).style.width).toBe('650px');
+
+        // Moving back inside without shrinking leaves width and height configs untouched
+        const moved = await create(
+            {height: 480, style: {zIndex: 101}, width: 720},
+            {x: 500, y: 100, width: 720, height: 480}
+        );
+
+        notify(moved, 1000, 700);
+        await settle();
+
+        expect(moved.width).toBe(720);
+        expect(moved.height).toBe(480);
+        expect(geometry(moved.style)).toEqual({left: '280px', top: '100px'})
+    });
+
+    test('onDragEnd drop-time clamping syncs width and height configs while unclamped drops leave them unchanged', async () => {
+        const dialog = await create(
+            {height: 480, style: {zIndex: 101}, width: 720},
+            {x: 100, y: 100, width: 720, height: 480}
+        );
+
+        const dragZone = {destroy: () => {}, dragEnd: () => {}, moveHorizontal: true, moveVertical: true, un: () => {}};
+
+        // Unclamped drop: workspace fits the dialog
+        dialog.rects.workspace = {x: 0, y: 0, width: 1200, height: 800};
+        Object.assign(dialog, {
+            dragStartAbortController: new AbortController(),
+            dragStartRect           : new Rectangle(100, 100, 720, 480),
+            dragZone,
+            isDragging              : true
+        });
+        await dialog.onDragEnd({proxyPosition: {left: 150, top: 120}});
+
+        expect(dialog.width).toBe(720);
+        expect(dialog.height).toBe(480);
+
+        // Clamped drop: workspace is smaller than the dialog on both axes
+        dialog.rects.workspace = {x: 0, y: 0, width: 650, height: 360};
+        Object.assign(dialog, {
+            dragStartAbortController: new AbortController(),
+            dragStartRect           : new Rectangle(150, 120, 720, 480),
+            dragZone,
+            isDragging              : true
+        });
+        await dialog.onDragEnd({proxyPosition: {left: 150, top: 120}});
+
+        expect(dialog.width).toBe(650);
+        expect(dialog.height).toBe(360);
+        expect(VdomHelper.createVnode(dialog.vdom).style).toMatchObject({height: '360px', width: '650px'})
+    });
+
+    test('a held boundary measurement yields when width or height config changes in flight, whether moved or not', async () => {
+        const cases = [
+            {
+                label: 'dialog never moved',
+                style: {zIndex: 101}
+            },
+            {
+                label: 'dialog moved before',
+                style: {height: '480px', left: '50px', top: '60px', width: '720px', zIndex: 101}
+            }
+        ];
+
+        for (const {label, style} of cases) {
+            const dialog = await create(
+                {height: 480, style, width: 720},
+                {x: 50, y: 60, width: 720, height: 480}
+            );
+
+            dialog.held = [];
+            notify(dialog, 650, 700);
+
+            dialog.width = 500;
+
+            dialog.held.shift()();
+            await settle();
+
+            expect(dialog.width, label).toBe(500);
+            expect(VdomHelper.createVnode(dialog.vdom).style.width, label).toBe('500px')
+        }
+    });
 });

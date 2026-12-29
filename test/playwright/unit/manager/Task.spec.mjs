@@ -133,6 +133,136 @@ test.describe('Neo.manager.Task', () => {
         expect(TaskManager.getCount()).toBe(0)
     });
 
+    test('an error inside an interval tick reaches onError and stops the interval', async () => {
+        const errors = [];
+        const states = [];
+        let   calls  = 0;
+        let   task;
+
+        ids.push('task-error');
+
+        task = TaskManager.start({
+            id      : 'task-error',
+            interval: 5,
+            onError : error => {
+                errors.push(error);
+                states.push({isRunning: task.isRunning, runner: task.runner})
+            },
+            run     : () => {
+                calls++;
+                throw new Error('tick boom')
+            }
+        });
+
+        await expect.poll(() => errors.length).toBe(1);
+
+        expect(errors[0].message).toBe('tick boom');
+        // The task is already stopped before onError runs.
+        expect(states).toEqual([{isRunning: false, runner: null}]);
+        expect(task.isRunning).toBe(false);
+        expect(task.runner).toBe(null);
+
+        await wait(30);
+        expect(calls).toBe(1)
+    });
+
+    test('a throwing onError still leaves no active interval', async () => {
+        let calls = 0;
+
+        ids.push('task-onerror-throw');
+
+        const task = TaskManager.createTask({
+            id      : 'task-onerror-throw',
+            interval: 5,
+            onError : () => {
+                throw new Error('onError boom')
+            },
+            run     : () => {
+                calls++;
+                throw new Error('tick boom')
+            }
+        });
+
+        TaskManager.run(task.id);
+        expect(task.isRunning).toBe(true);
+
+        expect(() => TaskManager.executeTask(task)).toThrow('onError boom');
+
+        expect(task.isRunning).toBe(false);
+        expect(task.runner).toBe(null);
+
+        const seen = calls;
+
+        await wait(30);
+        expect(calls).toBe(seen)
+    });
+
+    test('an error on runOnStart reaches onError and schedules no interval', async () => {
+        const errors = [];
+        let   calls  = 0;
+
+        ids.push('task-start-error');
+
+        const task = TaskManager.start({
+            id      : 'task-start-error',
+            interval: 5,
+            onError : error => errors.push(error),
+            run     : () => {
+                calls++;
+                throw new Error('start boom')
+            },
+            runOnStart: true
+        });
+
+        expect(errors.map(error => error.message)).toEqual(['start boom']);
+        expect(calls).toBe(1);
+        expect(task.isRunning).toBe(false);
+        expect(task.runner).toBe(null);
+
+        await wait(30);
+        expect(calls).toBe(1)
+    });
+
+    test('runOnStart with repeat: 1 runs once and schedules no interval', async () => {
+        let calls = 0;
+
+        ids.push('task-once');
+
+        const task = TaskManager.start({
+            id        : 'task-once',
+            interval  : 5,
+            repeat    : 1,
+            run       : () => calls++,
+            runOnStart: true
+        });
+
+        expect(calls).toBe(1);
+        expect(task.isRunning).toBe(false);
+        expect(task.runner).toBe(null);
+
+        await wait(30);
+        expect(calls).toBe(1)
+    });
+
+    test('unknown task ids do not throw a TypeError', () => {
+        expect(TaskManager.start('task-unknown')).toBe(null);
+        expect(TaskManager.run('task-unknown')).toBe(null);
+        expect(TaskManager.stop('task-unknown')).toBeUndefined()
+    });
+
+    test('run() returns the task on success', () => {
+        ids.push('task-return');
+
+        const task = TaskManager.createTask({
+            id      : 'task-return',
+            interval: 5,
+            run     : Neo.emptyFn
+        });
+
+        expect(TaskManager.run(task.id)).toBe(task);
+        TaskManager.stop(task.id)
+    });
+
     test('a task\'s scope is `this` inside run', async () => {
         const scope = {name: 'owner'},
               seen  = [];

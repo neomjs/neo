@@ -39,43 +39,91 @@ class Stream extends Base {
          * Valid values: 'gzip', 'deflate', null.
          * @member {String|null} compression=null
          */
-        compression: null
+        compression: null,
+        /**
+         * Default HTTP method for reads.
+         * @member {String} method='GET'
+         */
+        method: 'GET'
     }
 
     /**
-     * @member {AbortController|null} abortController=null
+     * @member {Set<AbortController>} abortControllers
      * @protected
      */
-    abortController = null
+    abortControllers = new Set()
 
     /**
-     * Aborts the current stream request.
+     * @summary Aborts every open request, including streams still being read.
      */
     abort() {
-        this.abortController?.abort();
+        for (let controller of this.abortControllers || []) {
+            controller.abort()
+        }
+    }
+
+    /**
+     * @summary Aborts open requests before the base class removes instance fields.
+     * @param {...*} args Arguments forwarded to `super.destroy()`.
+     */
+    destroy(...args) {
+        this.abort();
+        super.destroy(...args)
     }
 
     /**
      * @summary Opens the native stream after scoped URL resolution.
      * @param {Object} [params]
-     * @param {HeadersInit} [params.headers] Prepared request headers.
+     * @param {HeadersInit} [params.headers] Request headers.
+     * @param {String} [params.method] HTTP method for this read.
+     * @param {*} [params.body] Request body.
+     * @param {String} [params.url] URL for this read.
+     * @param {AbortSignal} [params.signal] Cancels only this read.
      * @returns {Promise<Object>}
      */
     async read(params) {
-        let me  = this,
-            url = me.url || params?.url;
+        let me      = this,
+            url     = params?.url || me.url,
+            method  = params?.method || me.method,
+            body    = params?.body,
+            headers = params?.headers;
+
+        if (me.isDestroyed) {
+            throw Neo.isDestroyed
+        }
 
         if (!url) {
             throw new Error('No URL specified for connection.Stream')
         }
 
-        me.abortController = new AbortController();
+        if (body != null && ['GET', 'HEAD'].includes(method.toUpperCase())) {
+            throw new Error('connection.Stream cannot send a body with ' + method.toUpperCase())
+        }
+
+        ({body, headers} = me.prepareBody({body, headers}));
+
+        let controllers = me.abortControllers,
+            controller  = new AbortController(),
+            signal      = controller.signal,
+            external    = params?.signal,
+            onAbort     = () => controller.abort(external.reason),
+            streamAbort,
+            cleanup    = () => {
+                external?.removeEventListener('abort', onAbort);
+                streamAbort && signal.removeEventListener('abort', streamAbort);
+                controllers.delete(controller)
+            };
+
+        controllers.add(controller);
 
         try {
-            let response = await fetch(me.resolveUrl(url), {
-                headers: params?.headers,
-                signal : me.abortController.signal
-            });
+            if (external?.aborted) {
+                onAbort()
+            } else {
+                external?.addEventListener('abort', onAbort, {once: true})
+            }
+
+            let response = await fetch(me.resolveUrl(url), {body, headers, method, signal});
 
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`)
@@ -94,13 +142,51 @@ class Stream extends Base {
                 stream = stream.pipeThrough(new DecompressionStream(me.compression))
             }
 
+            // Keep the controller until the returned stream finishes or is cancelled.
+            let reader = stream.getReader();
+
+            reader.closed.catch(cleanup);
+
+            stream = new ReadableStream({
+                start(output) {
+                    // Error the wrapper too: it can already hold a chunk when fetch is aborted.
+                    streamAbort = () => {
+                        output.error(new DOMException('The operation was aborted.', 'AbortError'));
+                        cleanup()
+                    };
+                    signal.addEventListener('abort', streamAbort, {once: true});
+                    signal.aborted && streamAbort()
+                },
+                async pull(output) {
+                    try {
+                        let {done, value} = await reader.read();
+
+                        if (done) {
+                            output.close();
+                            cleanup()
+                        } else {
+                            output.enqueue(value)
+                        }
+                    } catch (error) {
+                        cleanup();
+                        output.error(error)
+                    }
+                },
+                cancel(reason) {
+                    cleanup();
+                    return reader.cancel(reason)
+                }
+            });
+
             return {
                 response,
                 stream,
                 total: parseInt(response.headers.get('content-length') || 0, 10)
             }
         } catch (e) {
-            if (e.name === 'AbortError') {
+            cleanup();
+
+            if (signal.aborted || e.name === 'AbortError') {
                 return { aborted: true }
             }
             throw e

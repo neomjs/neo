@@ -403,11 +403,12 @@ class Action extends Base {
                     if (!field || field.calculate || (verb === 'set' && name === prop)) throw new Error('Invalid field: ' + name)
                 }
                 if (verb === 'create') {
-                    let preceding = plan.filter(step => step.verb === 'create' && step.target.target === item);
-                    target.generated = !Object.hasOwn(values, prop);
-                    if (target.generated && owner.model.getField(prop)?.defaultValue != null) throw new Error('Explicit row key required');
-                    target.key = owner.getCanonicalKey(target.generated ? owner.keyPropertyIndex - preceding.filter(step => step.target.generated).length : values[prop]);
-                    if (target.key == null || owner.getRow(target.key) !== undefined || preceding.some(step => step.target.key === target.key)) {
+                    let preceding = plan.filter(step => step.verb === 'create' && step.target.target === item),
+                        reserved  = new Set(preceding.map(step => step.target.key)),
+                        generated = !Object.hasOwn(values, prop);
+                    if (generated && owner.model.getField(prop)?.defaultValue != null) throw new Error('Explicit row key required');
+                    target.key = owner.getCanonicalKey(generated ? owner.getNextKey({keys: reserved, preview: true}) : values[prop]);
+                    if (target.key == null || owner.getRow(target.key) !== undefined || reserved.has(target.key)) {
                         throw new Error('Invalid or occupied key: ' + target.key)
                     }
                 }

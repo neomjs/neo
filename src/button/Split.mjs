@@ -1,4 +1,5 @@
-import Button from './Base.mjs';
+import Button         from './Base.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Split button pairing a primary action button with a menu-opening trigger button.
@@ -31,10 +32,10 @@ class Split extends Button {
         /**
          * Read only, it will get created inside the ctor.
          * Use triggerButtonConfig to pass initial config for it.
-         * @member {Neo.button.Base|null} triggerButton=null
+         * @member {Neo.button.Base|null} triggerButton={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          */
-        triggerButton: null,
+        triggerButton: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Configs to apply to the trigger button instance
          * @member {Object|null} triggerButtonConfig=null

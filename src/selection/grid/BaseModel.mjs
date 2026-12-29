@@ -256,7 +256,7 @@ class BaseModel extends Model {
 
             if (!processed.has(recordId)) {
                 processed.add(recordId);
-                record = store.get(recordId);
+                record = body.gridContainer?.getRecordById?.(recordId) ?? store.get(recordId);
                 row    = record ? body.getRow(record) : body.items.find(item => item?.record && body.getRecordId(item.record) === recordId);
 
                 if (row && me.applyRowSelection(row, record ?? row.record)) {
@@ -416,7 +416,7 @@ class BaseModel extends Model {
         let me = this;
 
         me.fire('selectionChange', {
-            records  : me.selectedRows.map(id => me.view.store.get(id)),
+            records  : me.selectedRows.map(id => me.view.gridContainer?.getRecordById?.(id) ?? me.view.store.get(id)),
             selection: me.selectedRows
         })
     }
@@ -478,10 +478,10 @@ class BaseModel extends Model {
     getRowRecord(id) {
         if (id == null) return null;
 
-        let me    = this,
-            {view} = me,
-            {store}= view,
-            record = store.get(id);
+        let me      = this,
+            {view}  = me,
+            {store} = view,
+            record  = view.gridContainer?.getRecordById?.(id) ?? store.get(id);
 
         if (record) return record;
 
@@ -765,7 +765,7 @@ class BaseModel extends Model {
             } else {
                 me.selectedRows.forEach(id => {
                     // We can use setSilent(), since the last change will trigger a view update
-                    id !== recordId && (store.allItems || store).get(id)?.setSilent({[annotationsField]: false})
+                    id !== recordId && (store.getByInternalId(id) ?? (store.allItems || store).get(id))?.setSilent({[annotationsField]: false})
                 });
 
                 record[annotationsField] = true

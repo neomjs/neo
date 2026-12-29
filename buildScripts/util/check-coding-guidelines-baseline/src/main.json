@@ -10,7 +10,7 @@
   },
   "src/main/DomEvents.mjs": {
     "max-positional-params": ["DomEvents.getDistance","DomEvents.getSelectionPath","DomEvents.getTargetData","DomEvents.testPathInclusion"],
-    "method-order": ["DomEvents.addDomListener","DomEvents.flushMouseMove","DomEvents.getHashEntrySearch","DomEvents.getLocalWheelTarget","DomEvents.getRouteKey","DomEvents.onFontChange","DomEvents.onHashChange"],
+    "method-order": ["DomEvents.addDomListener","DomEvents.flushMouseMove","DomEvents.getLocalWheelTarget","DomEvents.onFontChange"],
     "prefer-me-alias": ["DomEvents.onMouseDown","DomEvents.onMouseUp","DomEvents.onWheel"],
     "static-config-order": ["DomEvents.remote"]
   },

@@ -33,6 +33,37 @@ class InstanceService extends Service {
         'list_transactions'
     ]
 
+    /**
+     * @summary The most findings a `create_instance` answer lists before the rest are cut.
+     * @member {Number} maxCreateFindings=20
+     * @protected
+     * @static
+     */
+    static maxCreateFindings = 20
+
+    /**
+     * @summary Config keys whose plain-object value is a config tree for a created instance even without `ntype` or `className`.
+     * @member {Set<String>} createNestedConfigKeys
+     * @protected
+     * @static
+     */
+    static createNestedConfigKeys = new Set([
+        'body',
+        'controller',
+        'filters',
+        'footerToolbar',
+        'headerToolbar',
+        'layout',
+        'localeProvider',
+        'model',
+        'searchToolbar',
+        'selectionModel',
+        'sorters',
+        'stateProvider',
+        'store',
+        'view'
+    ])
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.InstanceService'
@@ -458,6 +489,133 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Collects findings for a sent array config whose created value holds nested instances.
+     * @param {Object} params
+     * @param {Neo.core.Base} params.actual The created instance holding the array config.
+     * @param {*} params.actualValue The created value for the array config.
+     * @param {Object[]} params.findings The collected findings.
+     * @param {String} params.key The config key holding the array.
+     * @param {String} params.keyPath The path of the array config.
+     * @param {Object[]} params.sent The sent array.
+     * @protected
+     */
+    collectCreateArrayFindings({actual, actualValue, findings, key, keyPath, sent}) {
+        let me          = this,
+            actualItems = Array.isArray(actualValue)
+                ? actualValue
+                : Neo.typeOf(actualValue) === 'NeoInstance' && Array.isArray(actualValue.items)
+                    ? actualValue.items
+                    : null,
+            entries     = key === 'columns'
+                ? me.flattenCreateColumns(sent, keyPath)
+                : sent.map((config, index) => ({config, path: `${keyPath}[${index}]`}));
+
+        if (key === 'items' && actual?.getCardContainer) {
+            actualItems = actual.getCardContainer()?.items || actualItems
+        }
+
+        let pairs = me.pairCreateArrayItems({entries, actualItems, key}) ||
+            key === 'items' && me.pairCreateArrayItems({entries, actualItems: actual?.getReference?.('bodyContainer')?.items, key}) ||
+            null;
+
+        pairs?.forEach(({entry, actualItem}) => {
+            let extraClasses = key === 'columns' ? [Neo.ns('Neo.grid.header.Button', false)] : [];
+
+            me.collectCreateFindings({
+                sent  : entry.config,
+                actual: actualItem,
+                extraClasses,
+                path  : entry.path,
+                findings
+            })
+        })
+    }
+
+    /**
+     * @summary Collects the config findings of a sent `create_instance` tree against the created instance.
+     * @param {Object} params
+     * @param {Object} params.sent The sent config object at this node.
+     * @param {Neo.core.Base} params.actual The created instance at this node.
+     * @param {Function[]} [params.extraClasses=[]] Additional classes whose configs belong to this node.
+     * @param {String} params.path The path of this node inside the sent config.
+     * @param {Object[]} params.findings The collected findings.
+     * @protected
+     */
+    collectCreateFindings({sent, actual, extraClasses=[], path, findings}) {
+        let me = this;
+
+        if (!sent || typeof sent !== 'object' || Array.isArray(sent)) {
+            return
+        }
+
+        let unknown = new Set(actual.getUnknownFields()),
+            parent  = actual.parent;
+
+        [...parent?.getChildConfigKeys?.() || [], ...parent?.layout?.getChildConfigKeys?.() || []]
+            .forEach(key => unknown.delete(key));
+
+        extraClasses.forEach(extra => extra && unknown.forEach(key => {
+            (key in extra.prototype || Object.hasOwn(extra.config, key)) && unknown.delete(key)
+        }));
+
+        Object.entries(sent).forEach(([key, value]) => {
+            if (key === 'className' || key === 'ntype' || key === 'module') {
+                return
+            }
+
+            let keyPath = path ? `${path}.${key}` : key;
+
+            if (unknown.has(key)) {
+                let nearest = me.getCreateNearestName({cls: actual.constructor, extraClasses, key});
+
+                findings.push({type: 'unknown', path: keyPath, ...(nearest && {nearest})});
+                return
+            }
+
+            let actualValue = me.getCreateActualValue({instance: actual, key}),
+                scalar      = me.getCreateScalar(actualValue);
+
+            if (scalar.isScalar) {
+                let sentScalar = value === null || ['boolean', 'number', 'string'].includes(typeof value);
+
+                if (!sentScalar || scalar.value !== (value ?? null)) {
+                    findings.push({type: 'actual', path: keyPath, value: scalar.value})
+                }
+            }
+
+            if (!value || typeof value !== 'object') {
+                return
+            }
+
+            if (Array.isArray(value)) {
+                me.collectCreateArrayFindings({actual, actualValue, findings, key, keyPath, sent: value})
+            } else if (Neo.typeOf(actualValue) === 'NeoInstance') {
+                if (me.shouldRecurseCreateConfig({actualValue, key, sent: value})) {
+                    me.collectCreateFindings({
+                        sent  : value,
+                        actual: actualValue,
+                        path  : keyPath,
+                        findings
+                    })
+                }
+            } else if (Array.isArray(actualValue) && actualValue.some(item => Neo.typeOf(item) === 'NeoInstance')) {
+                Object.entries(value).forEach(([ref, item], index) => {
+                    let actualItem = actualValue.find(candidate => candidate?.reference === ref) || actualValue[index];
+
+                    if (item && typeof item === 'object' && !Array.isArray(item) && Neo.typeOf(actualItem) === 'NeoInstance') {
+                        me.collectCreateFindings({
+                            sent  : item,
+                            actual: actualItem,
+                            path  : `${keyPath}.${ref}`,
+                            findings
+                        })
+                    }
+                })
+            }
+        })
+    }
+
+    /**
      * Commits the requester's open named transaction — the `commit_transaction` Neural Link tool. Closes the batch
      * {@link #beginTransaction} opened (`open → committed`), so its accumulated mutations become a single undoable unit
      * on the stack and the redo branch is cleared (a fresh committed mutation diverges history). The symmetric close of
@@ -512,7 +670,8 @@ class InstanceService extends Service {
      * @param {String} [params.ntype]
      * @param {String} [params.parentId]
      * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object} `{id, className, parentId?}`
+     * @returns {Object} `{id, className, parentId?, unknown?, actual?, total?}` — `unknown` and `actual` name what the
+     * created tree left different from what was sent, and `total` counts them when more than {@link #maxCreateFindings} exist.
      */
     createInstance({className, config={}, ntype, parentId}, context) {
         let
@@ -581,6 +740,11 @@ class InstanceService extends Service {
             if (parentId) {
                 result.parentId = parentId
             }
+
+            Object.assign(result, me.getCreateDeviations({
+                sent    : reverseConfig,
+                instance: attachedInstance
+            }));
 
             me.finishWritable(acquisition);
 
@@ -662,6 +826,157 @@ class InstanceService extends Service {
         });
 
         return {instances}
+    }
+
+    /**
+     * @summary Flattens sent grid column configs, keeping the path of each leaf column.
+     * @param {Object[]} columns The sent column configs.
+     * @param {String} path The path of the columns array.
+     * @returns {Object[]} `{config, path}` entries for the leaf columns.
+     * @protected
+     */
+    flattenCreateColumns(columns, path) {
+        return columns.flatMap((entry, index) => {
+            let entryPath = `${path}[${index}]`;
+
+            return entry && Array.isArray(entry.columns)
+                ? this.flattenCreateColumns(entry.columns, `${entryPath}.columns`)
+                : [{config: entry, path: entryPath}]
+        })
+    }
+
+    /**
+     * @summary Reads the value a created instance holds for a sent config, without invoking a lazy getter.
+     * @param {Object} params
+     * @param {Neo.core.Base} params.instance The created instance.
+     * @param {String} params.key The sent config name.
+     * @returns {*} The stored value.
+     * @protected
+     */
+    getCreateActualValue({instance, key}) {
+        return instance.isConfig(key) && `_${key}` in instance ? instance[`_${key}`] : instance[key]
+    }
+
+    /**
+     * @summary Names what a `create_instance` tree left different from what was sent, so an agent learns it from the answer.
+     * @param {Object} params
+     * @param {Object} params.sent The sent config tree.
+     * @param {Neo.core.Base} params.instance The created instance.
+     * @returns {Object} Empty when everything stands as sent. Otherwise `unknown`, the paths the class does not know
+     * (with `nearest` when one config is obvious), and `actual`, the scalar that stands under each path in place of
+     * what was sent. When more than {@link #maxCreateFindings} findings exist, the answer lists the first ones and
+     * carries `total` with the full count.
+     * @protected
+     */
+    getCreateDeviations({sent, instance}) {
+        let findings = [],
+            max      = this.constructor.maxCreateFindings;
+
+        try {
+            this.collectCreateFindings({
+                sent,
+                actual: instance,
+                path  : '',
+                findings
+            })
+        } catch {
+            // A getter that fails while reading the created tree must not turn a successful create into a failure.
+            return {}
+        }
+
+        if (findings.length === 0) return {};
+
+        let total   = findings.length,
+            listed  = findings.slice(0, max),
+            unknown = [],
+            actual  = {};
+
+        listed.forEach(finding => {
+            if (finding.type === 'unknown') {
+                unknown.push(finding.nearest ? {path: finding.path, nearest: finding.nearest} : finding.path)
+            } else {
+                actual[finding.path] = finding.value
+            }
+        });
+
+        return {
+            ...(Object.keys(actual).length > 0 && {actual}),
+            ...(total > max && {total}),
+            ...(unknown.length > 0 && {unknown})
+        }
+    }
+
+    /**
+     * @summary Finds the one config name of a class that is an obvious correction for an unknown name.
+     * @param {Object} params
+     * @param {Function} params.cls The created instance's class.
+     * @param {Function[]} [params.extraClasses=[]] Additional classes whose configs belong to the same node.
+     * @param {String} params.key The unknown sent name.
+     * @returns {String|null} The nearest config name, or `null` when none is obvious.
+     * @protected
+     */
+    getCreateNearestName({cls, extraClasses=[], key}) {
+        let me       = this,
+            names    = new Set(Object.keys(cls.config || {})),
+            lowerKey = key.toLowerCase(),
+            best     = null,
+            bestDist = Infinity,
+            tied     = false;
+
+        extraClasses.forEach(extra => extra && Object.keys(extra.config || {}).forEach(name => names.add(name)));
+
+        names.forEach(name => {
+            if (['className', 'module', 'ntype'].includes(name) || name.startsWith('_')) {
+                return
+            }
+
+            let dist = me.getEditDistance(lowerKey, name.toLowerCase());
+
+            if (dist < bestDist) {
+                best     = name;
+                bestDist = dist;
+                tied     = false
+            } else if (dist === bestDist) {
+                tied = true
+            }
+        });
+
+        return best && !tied && bestDist <= (key.length <= 4 ? 1 : 2) ? best : null
+    }
+
+    /**
+     * @summary Returns a scalar value for the answer, or marks a non-scalar as not reportable.
+     * @param {*} value The value that stands.
+     * @returns {Object} `{isScalar: Boolean, value?: *}`.
+     * @protected
+     */
+    getCreateScalar(value) {
+        return value === undefined || value === null || ['boolean', 'string'].includes(typeof value) || Number.isFinite(value)
+            ? {isScalar: true, value: value ?? null}
+            : {isScalar: false}
+    }
+
+    /**
+     * @summary Computes the Levenshtein edit distance between two names.
+     * @param {String} a First name.
+     * @param {String} b Second name.
+     * @returns {Number}
+     * @protected
+     */
+    getEditDistance(a, b) {
+        let prev = Array.from({length: b.length + 1}, (_, index) => index);
+
+        for (let i = 1; i <= a.length; i++) {
+            let current = [i];
+
+            for (let j = 1; j <= b.length; j++) {
+                current[j] = Math.min(prev[j] + 1, current[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+            }
+
+            prev = current
+        }
+
+        return prev[b.length]
     }
 
     /**
@@ -944,6 +1259,47 @@ class InstanceService extends Service {
         }
         let {txId} = service[action]({id});
         return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
+    }
+
+    /**
+     * @summary Pairs sent array entries with the instances made from them, or `null` when the created array was rebuilt.
+     * @param {Object} params
+     * @param {Object[]} params.entries The sent entries with their paths.
+     * @param {Neo.core.Base[]|null} params.actualItems The created array items.
+     * @param {String} params.key The config key holding the array.
+     * @returns {Object[]|null} `{entry, actualItem}` pairs, or `null` when the created array does not match.
+     * @protected
+     */
+    pairCreateArrayItems({entries, actualItems, key}) {
+        if (!Array.isArray(actualItems) || actualItems.length !== entries.length) {
+            return null
+        }
+
+        let pairs = [];
+
+        for (let i = 0; i < entries.length; i++) {
+            let {config}   = entries[i],
+                actualItem = actualItems[i];
+
+            if (!config || typeof config !== 'object' || Array.isArray(config) ||
+                Neo.typeOf(actualItem) !== 'NeoInstance') {
+                return null
+            }
+
+            if (key !== 'columns') {
+                let matches = config.ntype
+                    ? actualItem.ntype === config.ntype
+                    : config.className
+                        ? actualItem.className === config.className
+                        : false;
+
+                if (!matches) return null
+            }
+
+            pairs.push({entry: entries[i], actualItem})
+        }
+
+        return pairs
     }
 
     /**
@@ -1285,6 +1641,27 @@ class InstanceService extends Service {
             me.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
             throw error
         }
+    }
+
+    /**
+     * @summary Tells whether a sent plain object is a config tree for the instance it became.
+     * @param {Object} params
+     * @param {Neo.core.Base} params.actualValue The created instance.
+     * @param {String} params.key The config key holding the object.
+     * @param {Object} params.sent The sent object.
+     * @returns {Boolean}
+     * @protected
+     */
+    shouldRecurseCreateConfig({actualValue, key, sent}) {
+        if (!sent || typeof sent !== 'object' || Array.isArray(sent)) {
+            return false
+        }
+
+        if (Object.hasOwn(sent, 'ntype') || Object.hasOwn(sent, 'className')) {
+            return true
+        }
+
+        return this.constructor.createNestedConfigKeys.has(key)
     }
 
     /**

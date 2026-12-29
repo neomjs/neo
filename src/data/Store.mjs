@@ -7,6 +7,7 @@ import Observable                 from '../core/Observable.mjs';
 import Pipeline                   from './Pipeline.mjs';
 import RecordFactory              from './RecordFactory.mjs';
 import SearchFilter               from '../collection/SearchFilter.mjs';
+import StoreBlueprint             from './StoreBlueprint.mjs';
 import StoreManager               from '../manager/Store.mjs';
 
 const
@@ -270,6 +271,10 @@ class Store extends Collection {
          */
         keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
         /**
+         * @member {Neo.core.Base[]} mixins=[StoreBlueprint]
+         */
+        mixins: [StoreBlueprint],
+        /**
          * The schema of this store's records. For small, inline data a store may omit it: the fields are then
          * inferred from the keys of its rows, untyped, so values pass through as they are. Declare a model to get
          * types, dates, calculated fields and validation on top.
@@ -424,14 +429,17 @@ class Store extends Collection {
         me.inferRowFields(items);
 
         if (threshold > 0 && items.length > threshold) {
-            let   total = me.count + items.length,
-                  chunk = items.splice(0, threshold);
+            let batch = {items};
 
-            me.chunkingTotal = total;
+            for (let row of items) {
+                if (me.getKey(row) == null) me.markGeneratedKey(row, row[me.keyProperty] = me.getNextKey(batch))
+            }
+
+            me.chunkingTotal = me.count + items.length;
 
             // 1. Add the first chunk. This fires 'mutate' -> 'load' (via onCollectionMutate)
             //    and triggers the initial grid render. The 'load' event will contain the final total count.
-            super.add(chunk); // Pass raw chunk directly
+            super.add(items.splice(0, threshold));
 
             // 2. Suspend events to prevent the next 'add' from firing 'load'.
             me.suspendEvents = true;
@@ -919,7 +927,7 @@ class Store extends Collection {
 
     /**
      * @summary Converts raw data object(s) into `Neo.data.Record` instance(s) of each row's model (`modelOf()`),
-     * stamping missing keys with `this.keyPropertyIndex--`.
+     * stamping missing keys with {@link #getNextKey}.
      * @param {Object|Object[]} config
      * @returns {Neo.data.Record|Neo.data.Record[]} Array in case an array was passed
      */
@@ -927,10 +935,8 @@ class Store extends Collection {
         let isArray = true;
 
         if (config) {
-            if (!Array.isArray(config)) {
-                isArray = false;
-                config  = [config]
-            }
+            isArray = Array.isArray(config);
+            if (!isArray) config = [config];
 
             let me          = this,
                 keyProperty = me.getKeyProperty(),
@@ -940,21 +946,24 @@ class Store extends Collection {
                 infer       = me.modelOf !== Store.prototype.modelOf || (me.model && (me.model.fields === null || me.model.fieldsInferred)),
                 i           = 0,
                 len         = config.length,
-                item;
+                simpleKey   = !hasMapping && !keyProperty.includes('.') && me.getKey === Store.prototype.getKey && me.modelOf === Store.prototype.modelOf,
+                batch, generatedKey, item, keys;
 
             for (; i < len; i++) {
-                item = config[i];
+                item = config[i]; generatedKey = undefined;
 
                 if (!RecordFactory.isRecord(item)) {
-                    if (item && !hasAutoKey && me.getKey(item) == null && (!hasMapping || Neo.nsWithArrays(keyField.mapping, false, item) == null)) {
-                        item = {
-                            ...item,
-                            [keyProperty]: me.keyPropertyIndex--
+                    if (item && !hasAutoKey && (keys ? keys[i] : me.getKey(item)) == null && (!hasMapping || Neo.nsWithArrays(keyField.mapping, false, item) == null)) {
+                        if (!keys) {
+                            keys  = config.map(row => simpleKey && row?.[keyProperty] == null && !RecordFactory.isRecord(row) ? null : me.getKey(row));
+                            batch = me.map.size || me.allItems || me.holdsRecords() || keys.some(key => key != null)
+                                ? {keys: new Set(keys)} : null
                         }
+                        item = {...item, [keyProperty]: generatedKey = me.getNextKey(batch)}
                     }
 
                     infer && me.inferFields(item);
-                    config[i] = RecordFactory.createRecord(me.modelOf(item), item)
+                    config[i] = me.markGeneratedKey(RecordFactory.createRecord(me.modelOf(item), item), generatedKey)
                 }
             }
         }
@@ -1066,16 +1075,6 @@ class Store extends Collection {
      */
     getAt(index) {
         return this.hydrateRecord(super.getAt(index), index);
-    }
-
-    /**
-     * @summary The pipeline somebody chose. The one that `url` brings along is `null`, so a default of the class stays away.
-     * @param {Neo.data.Pipeline|null} value
-     * @returns {Neo.data.Pipeline|null}
-     * @protected
-     */
-    getAuthoredPipeline(value) {
-        return this.url && value?.matchesConfig({connection: {ntype: 'connection-xhr', url: this.url}}) ? null : value
     }
 
     /**
@@ -1427,11 +1426,7 @@ class Store extends Collection {
 
         let items = super.insert(index, init ? me.prepareAddedItems(list) : item);
 
-        if (init) {
-            return items.map(i => me.get(me.getKey(i)))
-        }
-
-        return items
+        return init ? items.map(i => me.get(me.getKey(i))) : items
     }
 
     /**

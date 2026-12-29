@@ -340,6 +340,12 @@ class Text extends Field {
     reportedInputValue = null
 
     /**
+     * @member {WeakSet<Neo.form.field.trigger.Clear>} #generatedClearTriggers
+     * @summary Identifies the Clear triggers installed by this field, not those supplied by an author.
+     */
+    #generatedClearTriggers = new WeakSet()
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -391,19 +397,19 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the clearable config got changed
+     * @summary Installs a Clear trigger only when an authored or generated one is not already present.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetClearable(value, oldValue) {
-        let me = this,
-            triggers;
+        let me = this;
 
         if (value) {
-            triggers = me.triggers || [];
-            triggers.unshift(ClearTrigger);
-            me.triggers = triggers
+            if (!me.hasTrigger('clear')) {
+                me.triggers = [ClearTrigger, ...(me.triggers || [])];
+                me.#generatedClearTriggers.add(me.getTrigger('clear'))
+            }
         } else {
             me.removeTrigger('clear')
         }
@@ -1268,6 +1274,16 @@ class Text extends Field {
         }
 
         return value
+    }
+
+    /**
+     * @summary The authored triggers, excluding only the Clear instances installed by this field.
+     * @param {Neo.form.field.trigger.Base[]|null} value The stored triggers
+     * @returns {Neo.form.field.trigger.Base[]|undefined}
+     * @protected
+     */
+    getAuthoredTriggers(value) {
+        return value?.filter(trigger => !this.#generatedClearTriggers.has(trigger))
     }
 
     /**

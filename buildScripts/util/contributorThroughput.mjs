@@ -376,15 +376,16 @@ export function evaluateContributorThroughput({
         orgEntries       = [...tickets.values()],
         outstandingCount = outstandingMap.size,
         orgAtCap         = !effRegular && orgEntries.length >= effMaxTicketsPerDay,
+        orgExceedsCap    = !effRegular && orgEntries.length > effMaxTicketsPerDay,
         stockAtCap       = !effRegular && outstandingCount >= effMaxOpenTickets,
         atCeiling        = orgAtCap || stockAtCap,
         orgNextMs        = orgAtCap ? computeNextEligibleMs(orgEntries, effMaxTicketsPerDay, windowMs) : -Infinity,
         combinedNextMs   = stockAtCap ? null : orgAtCap ? orgNextMs : -Infinity,
         // A held PR returning against its own live claim converts that reservation. A bare assignment
-        // or a claim already paired to another PR cannot lend a second place.
+        // or a claim already paired to another PR cannot lend a second place, and an excess daily count never passes.
         original         = alreadyAssignedToTarget && isPositiveInt(targetIssueNumber)
             ? allAcceptedClaims.get(issueKey(repoSlug, targetIssueNumber)) : null,
-        claimAllowed     = !atCeiling || Boolean(original && !original.convertedByPr && !stockAtCap),
+        claimAllowed     = !atCeiling || Boolean(original && !original.convertedByPr && !stockAtCap && !orgExceedsCap),
         base             = {
             atCeiling, claimAllowed, isRegular: effRegular, nextEligibleAt: toIsoOrNull(combinedNextMs),
             orgAtCap, orgCount: orgEntries.length, orgNextEligibleAt: toIsoOrNull(orgNextMs), outstandingCount,
@@ -845,7 +846,8 @@ export async function resolveContributorThroughput({
 
                         // Marker-only claim detection: NEVER count GitHub `assigned` events as bot claims.
                         const
-                            claimRecs    = claimRecords(comments).filter(r => r.kind === 'claim' && lower(r.login) === loginLower),
+                            claimRecs    = claimRecords(comments).filter(r => r.kind === 'claim' && lower(r.login) === loginLower &&
+                                r.issue === node.number && lower(r.repo) === entryRepoLower),
                             botAccepts   = comments.filter(c => isClaimReply(c, loginLower) && !refusedClaim(c, loginLower)),
                             assignEvents = timeline.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === loginLower),
                             latestAssign = assignEvents.at(-1) || null;
@@ -856,8 +858,8 @@ export async function resolveContributorThroughput({
                         }
 
                         const
-                            allMarkerTimes      = [...claimRecs.map(r => parseStrictIsoMs(r.effectiveAt)), ...botAccepts.map(c => parseStrictIsoMs(c.created_at))].filter(Number.isFinite),
-                            acceptTimesInWindow = allMarkerTimes.filter(ms => ms > windowStartMs && ms <= atMs),
+                            allMarkerTimes      = (claimRecs.length ? claimRecs.map(r => parseStrictIsoMs(r.effectiveAt))
+                                : botAccepts.map(c => parseStrictIsoMs(c.created_at))).filter(ms => Number.isFinite(ms) && ms <= atMs),
                             latestAcceptMs      = allMarkerTimes.length > 0 ? Math.max(...allMarkerTimes) : -Infinity,
                             withdrawalTimes     = comments
                                 .filter(c => isWithdrawalReply(c, loginLower) || (lower(c.user?.login) === loginLower && isWithdrawal(c.body)))
@@ -870,10 +872,8 @@ export async function resolveContributorThroughput({
                             });
 
                         if (allMarkerTimes.length > 0) {
-                            const activeAccepts = !withdrawnClaim && Number.isFinite(latestWithdrawMs)
-                                ? allMarkerTimes.filter(ms => ms > latestWithdrawMs)
-                                : allMarkerTimes;
-                            const effectiveMs = Math.min(...(activeAccepts.length > 0 ? activeAccepts : allMarkerTimes));
+                            // A new acceptance after expiry spends a place from the new request, even on the same issue.
+                            const effectiveMs = latestAcceptMs;
                             recentClaims.push({effectiveAt: new Date(effectiveMs).toISOString(), hasOpenedPr, issueNumber: node.number, repository: entryRepo, withdrawn: withdrawnClaim});
                             if (isOpen && isCurated && assigned && !hasFulfilledPr) {
                                 unfulfilledReservations.push({effectiveAt: new Date(effectiveMs).toISOString(), issueNumber: node.number, repository: entryRepo})

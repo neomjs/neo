@@ -1473,6 +1473,39 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Resolves a record id in the identity mode that produced it.
+     *
+     * A logical cell id and an edit session both carry the record id {@link Neo.grid.Body#getRecordId} wrote:
+     * the store's internal id while {@link #useInternalId} is on, the business key otherwise. The Store's general
+     * lookup checks the business key first, so a record whose key happens to equal a live internal id would be
+     * answered instead of the record the id names. Each mode resolves STRICTLY in its own map: internal mode
+     * consults only the internal id maps, hydrating a Turbo Mode row it finds; key mode consults only the business
+     * key map via {@link Neo.data.Store#getRow}, never the internal id map an absent key would otherwise bleed
+     * into, and keeps the integer-key retry a DOM dataset's string id needs.
+     * @param {String|Number} id
+     * @returns {Neo.data.Model|null}
+     * @protected
+     */
+    getRecordById(id) {
+        let {store} = this;
+
+        if (!store) {
+            return null
+        }
+
+        let row;
+
+        if (this.useInternalId) {
+            row = store.getByInternalId(id) ?? store.allItems?.getByInternalId(id) ?? null
+        } else {
+            row = store.getRow(id) ??
+                (store.getKeyType()?.startsWith('int') && /^-?\d+$/.test(id) ? store.getRow(Number(id)) : null)
+        }
+
+        return row ? store.hydrateRecord(row) : null
+    }
+
+    /**
      * @summary Adds the columns, whose sheets style the cells.
      * @returns {Neo.core.Base[]}
      * @protected

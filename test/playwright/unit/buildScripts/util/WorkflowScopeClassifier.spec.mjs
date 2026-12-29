@@ -1203,9 +1203,10 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
                   'buildScripts/util/contributorStanding.mjs',
                   'buildScripts/util/contributorPolicy.mjs',
                   'buildScripts/util/contributorThroughput.mjs',
-                  'buildScripts/util/heldPullRequest.mjs'
+                  'buildScripts/util/heldPullRequest.mjs',
+                  'buildScripts/util/releaseHeldRuns.mjs'
               ],
-              files        = ['.github/workflows/claim-responder.yml', 'CONTRIBUTING.md', ...claimHelpers,
+              files        = ['.github/workflows/claim-responder.yml', '.github/workflows/release-held-runs.yml', 'CONTRIBUTING.md', ...claimHelpers,
                   'test/playwright/unit/buildScripts/util/claimResponse.spec.mjs'],
               claimOnly    = createRuntime({files});
 
@@ -1224,7 +1225,7 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
 
     test('a new reader of the contributor helpers requires a browser reachability check', () => {
         // Include every helper so a future browser consumer reopens this boundary.
-        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance|claimExpiry|contributorPolicy|contributorThroughput|heldPullRequest', '--',
+        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance|claimExpiry|contributorPolicy|contributorThroughput|heldPullRequest|releaseHeldRuns', '--',
             '*.mjs', '*.cjs', '*.js', '*.ts', '*.html', 'package.json', '*.sh', '.github/actions', '.github/workflows/test.yml',
             ':!test/playwright/unit'], {cwd: repoRoot, encoding: 'utf8'}).trim().split('\n');
 
@@ -1235,7 +1236,7 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         expect(readers).toContain('buildScripts/util/contributorThroughput.mjs');
         expect(readers.filter(file => !['buildScripts/util/claimResponse.mjs', 'buildScripts/util/contributorStanding.mjs',
             'buildScripts/util/claimGuidance.mjs', 'buildScripts/util/claimExpiry.mjs', 'buildScripts/util/contributorPolicy.mjs',
-            'buildScripts/util/contributorThroughput.mjs', 'buildScripts/util/heldPullRequest.mjs'].includes(file)),
+            'buildScripts/util/contributorThroughput.mjs', 'buildScripts/util/heldPullRequest.mjs', 'buildScripts/util/releaseHeldRuns.mjs'].includes(file)),
             'check the new reader against the Engine browser launch chain').toEqual([]);
     });
 

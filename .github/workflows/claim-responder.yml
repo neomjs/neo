@@ -10,19 +10,25 @@
 #   unprotected expiry, fails closed with zero writes on incomplete reads, and writes a step summary.
 # - `issues` (`opened`): thanks an outside reporter who offers to fix their uncurated issue and asks them to wait for
 #   maintainer triage and assignment. Non-claim issue bodies get nothing.
-# - `issue_comment` (`created`): the author's /claim can admit or return a held PR. Only confirmed admissions
-#   produce the PR number and head for release. Reads public limits, regulars and pauses from `neomjs/pages`,
+# - Curated work requires an accepted `/claim` on the issue before a pull request can be admitted. A pull request
+#   backed by an already-accepted claim (and a valid returned held pull request after securing the issue claim) hands
+#   off its confirmed number and head to `release-held-runs.yml` once; unaccepted submissions stay open on hold with
+#   one canonical `neo-claim:v1` `kind: "pr-admission"` (`outcome: "held"`) explanation and zero auto-assignment.
+# - `issue_comment` (`created`): the author's /claim on a held PR re-evaluates live issue-claim authority and limits
+#   before admitting or returning the same pull request (without auto-claiming on the issue).
+#   Reads public limits, regulars and pauses from `neomjs/pages`,
 #   enforces 3 curated tickets per rolling 24h and 3 open curated tickets across all public `neomjs` repos (active
-#   regulars skip only the two limits of 3; paused accounts get no automatic claim; `< 5` merged PRs required on
-#   `good first issue` at claim acceptance; marker-only claim counting; withdrawn claims refund 24h only when no PR
-#   was opened), caps refusal comments at 1 per ticket and 2 per 24h with reaction-only (`eyes`) afterward, assigns
-#   first-in-line outside claimants under their standing cap, names holders without rewarding speculative PRs, and
-#   omits curated-start invitations when at ceiling, paused, or unknown.
-# - `pull_request_target` (`opened`, `reopened`, `edited`, `closed`): enforces public policy limits on external PRs
-#   (keeping held PRs open with one `neo-claim:v1` `kind: "pr-admission"` transition comment and zero curated-start
-#   invitations; skipping held PRs in `holders()`; preserving pre-cutover claims/PRs and self-encountered bug PRs
-#   pending maintainer admission), requests assignment on free curated issues, reconciles target removal, posts
-#   deduplicated release notices on unmerged close when activated, and catches errors on `closed` events.
+#   regulars skip only the two limits of 3, never the claim-first rule; paused accounts get no automatic claim;
+#   `< 5` merged PRs required on `good first issue` at claim acceptance; marker-only claim counting; withdrawn claims
+#   refund 24h only when no PR was opened), caps refusal comments at 1 per ticket and 2 per 24h with reaction-only
+#   (`eyes`) afterward, assigns first-in-line outside claimants under their standing cap, names holders without
+#   rewarding speculative PRs, and omits curated-start invitations when at ceiling, paused, or unknown.
+# - `pull_request_target` (`opened`, `reopened`, `edited`, `closed`): enforces claim-first admission and public policy
+#   limits on external PRs (keeping every not-admitted PR open with one `neo-claim:v1` `kind: "pr-admission"`
+#   `outcome: "held"` comment stating it is not accepted for CI, review, or merge and explaining the reason and return
+#   path; skipping held PRs in `holders()`; preserving pre-cutover claims/PRs and maintainer-triaged self-reported bug
+#   PRs), reconciles target removal, posts deduplicated release notices on unmerged close when activated, and catches
+#   errors on `closed` events.
 #
 # Security & visibility boundary: `pull_request_target` runs with repository write permissions against fork PRs, so
 # this workflow accepts direct Engine events and `workflow_call` with zero inputs, verifies `job.workflow_sha` is a
@@ -45,16 +51,29 @@ on:
     - cron: '17 */6 * * *'
   workflow_call:
 
-permissions:
-  actions: read        # a fork run waiting on approval can have no check run yet
-  checks: read         # pull request check-run rollup state for competing-PR blocked detection
-  contents: read       # responder modules at job.workflow_sha
-  issues: write        # auto-assignment and release notices on curated issues
-  pull-requests: write # notices and the held PR close/reopen cycle
-  statuses: read       # commit status rollup state for competing-PR blocked detection
-
 jobs:
+  release:
+    needs: respond
+    if: ${{ needs.respond.outputs.admitted_pr != '' && needs.respond.outputs.admitted_head != '' }}
+    permissions:
+      actions: write       # approve held pull_request runs once respond records an admission
+      contents: read       # fetch trusted rule modules from neomjs/neo and public policy from neomjs/pages
+      issues: read         # read PR comments and linked issue claim markers
+      pull-requests: read  # read live PR head and changed files
+    uses: ./.github/workflows/release-held-runs.yml
+    with:
+      pr_number: ${{ needs.respond.outputs.admitted_pr }}
+      head_sha: ${{ needs.respond.outputs.admitted_head }}
+      mode: evaluate
+
   respond:
+    permissions:
+      actions: read        # a fork run waiting on approval can have no check run yet
+      checks: read         # pull request check-run rollup state for competing-PR blocked detection
+      contents: read       # responder modules at job.workflow_sha
+      issues: write        # auto-assignment and release notices on curated issues
+      pull-requests: write # notices and the held PR close/reopen cycle
+      statuses: read       # commit status rollup state for competing-PR blocked detection
     outputs:
       admitted_pr: ${{ steps.answer.outputs.admitted_pr }}
       admitted_head: ${{ steps.answer.outputs.admitted_head }}
@@ -144,11 +163,15 @@ jobs:
               renderScheduledExpirySummary
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimExpiry.mjs`);
             const {decideClaimHint} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimGuidance.mjs`);
+            const {hasAcceptedIssueClaim} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorPolicy.mjs`);
             const {
               hasThroughputNotice, parsePrAdmission, renderClaimThroughputRefusal, renderGoodFirstIssueRefusal,
-              renderPrThroughputNotice, resolveContributorThroughput
+              resolveContributorThroughput
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorThroughput.mjs`);
-            const {expireHeldPullRequests, returnHeldPullRequest} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/heldPullRequest.mjs`);
+            const {
+              admitOpeningPullRequest, decideOpeningPullRequest, expireHeldPullRequests,
+              returnHeldPullRequest
+            } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/heldPullRequest.mjs`);
             const {owner, repo} = context.repo;
 
             const reactSilently = async (commentId, content = 'eyes') => {
@@ -230,6 +253,15 @@ jobs:
               return mapped
             };
 
+            const isNotFoundIssueError = error => {
+              if (!error) return false;
+              if (error.notFound === true || Number(error.status ?? error.response?.status) === 404) return true;
+              if (Array.isArray(error.errors) && error.errors.some(entry =>
+                entry?.type === 'NOT_FOUND' || /Could not resolve to an Issue/i.test(String(entry?.message || ''))
+              )) return true;
+              return /Not Found|Could not resolve to an Issue/i.test(String(error.message || ''))
+            };
+
             const loadCompleteLinkedPrRefs = async (issueNumber, {includeClosedPrs = false, pageSize = 50} = {}) => {
               const
                 collected   = [],
@@ -304,7 +336,12 @@ jobs:
                     }
                   }`, {after, first: pageSize, includeClosedPrs, number: issueNumber, owner, repo});
                 } catch (error) {
-                  throw new Error(`Incomplete state read for #${issueNumber}: ${error.message}`)
+                  const wrapped = new Error(`Incomplete state read for #${issueNumber}: ${error.message}`);
+                  if (isNotFoundIssueError(error)) {
+                    wrapped.notFound = true;
+                    wrapped.status   = 404
+                  }
+                  throw wrapped
                 }
 
                 const
@@ -614,14 +651,20 @@ jobs:
             };
 
             const loadTargetState = async (issueNumber, {includeClosedPrs = true} = {}) => {
-              const [{data: issue}, rawComments, events, linkedNodes] = await Promise.all([
-                github.rest.issues.get({owner, repo, issue_number: issueNumber}),
+              const {data: issue} = await github.rest.issues.get({owner, repo, issue_number: issueNumber});
+              if (!issue || typeof issue !== 'object' || issue.number !== issueNumber) {
+                throw new Error(`Incomplete state read for #${issueNumber}`)
+              }
+              // Pull requests resolve on REST `/issues/{number}` with `pull_request` set, while GraphQL `issue(number:)` fails with "Could not resolve to an Issue".
+              if (issue.pull_request) {
+                return {comments: [], events: [], issue, mergedPullRequests: [], openPullRequests: []}
+              }
+              const [rawComments, events, linkedNodes] = await Promise.all([
                 github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: issueNumber, per_page: 100}),
                 github.paginate(github.rest.issues.listEvents,   {owner, repo, issue_number: issueNumber, per_page: 100}),
                 loadCompleteLinkedPrRefs(issueNumber, {includeClosedPrs, pageSize: 50})
               ]);
-              if (!issue || typeof issue !== 'object' || issue.number !== issueNumber ||
-                !Array.isArray(rawComments) || !Array.isArray(events)) {
+              if (!Array.isArray(rawComments) || !Array.isArray(events)) {
                 throw new Error(`Incomplete state read for #${issueNumber}`)
               }
               const comments = await enrichEditedComments(rawComments);
@@ -638,16 +681,18 @@ jobs:
               }
             };
 
-            if (context.eventName === 'issue_comment' && context.payload.issue?.pull_request) {
-              const result = await returnHeldPullRequest({
-                at: new Date().toISOString(), context, core, github, loadTargetState, readStanding,
-                rerun: Number(process.env.GITHUB_RUN_ATTEMPT) > 1
-              });
+            const rerun = Number(process.env.GITHUB_RUN_ATTEMPT) > 1;
+            const publishAdmission = result => {
               if (result.action === 'admit') {
                 core.setOutput('admitted_pr', result.number);
                 core.setOutput('admitted_head', result.head)
               }
-              return
+            };
+
+            if (context.eventName === 'issue_comment' && context.payload.issue?.pull_request) {
+              return publishAdmission(await returnHeldPullRequest({
+                at: new Date().toISOString(), context, core, github, loadTargetState, readStanding, rerun
+              }))
             }
 
             if (context.eventName === 'schedule') {
@@ -1029,16 +1074,26 @@ jobs:
                 return
               }
 
-              // Preflight every affected target (removals + additions) and caller state before mutating any issue.
-              const allTargets   = [...new Set([...removed, ...added])];
-              const stateByIssue = new Map();
+              // Preflight every affected target (removals + current/added targets) and caller state before mutating any issue.
+              const currentTargets = closeTargets(pullRequest.body || '', repoFull);
+              const allTargets     = [...new Set([...removed, ...added, ...currentTargets])];
+              const stateByIssue   = new Map();
               for (const issueNumber of allTargets) {
-                stateByIssue.set(issueNumber, await loadTargetState(issueNumber));
+                try {
+                  stateByIssue.set(issueNumber, await loadTargetState(issueNumber))
+                } catch (error) {
+                  if (isNotFoundIssueError(error)) {
+                    stateByIssue.set(issueNumber, {notFound: true})
+                  } else {
+                    throw error
+                  }
+                }
               }
 
               const removals = [];
               for (const issueNumber of removed) {
-                const state   = stateByIssue.get(issueNumber);
+                const state = stateByIssue.get(issueNumber);
+                if (!state?.issue) continue;
                 const removal = decideTargetRemoval({
                   comments        : state.comments,
                   events          : state.events,
@@ -1052,19 +1107,32 @@ jobs:
                 }
               }
 
-              const curatedAdditions = added.filter(issueNumber => curatedLabel(stateByIssue.get(issueNumber).issue));
-              const isSelfFoundBug   = added.length > 0 && curatedAdditions.length === 0 &&
-                added.every(issueNumber => isOwnUncuratedIssue(stateByIssue.get(issueNumber).issue, pullRequest.user));
-              let additions = null, prThroughput = null, prCommentsCache = null;
+              const curatedAdditions = added.filter(issueNumber => curatedLabel(stateByIssue.get(issueNumber)?.issue));
+              const curatedCurrent   = currentTargets.filter(issueNumber => curatedLabel(stateByIssue.get(issueNumber)?.issue));
+              const isSelfFoundBug   = currentTargets.length > 0 && curatedCurrent.length === 0 &&
+                currentTargets.every(issueNumber => isOwnUncuratedIssue(stateByIssue.get(issueNumber)?.issue, pullRequest.user));
+              const evaluateAt       = action === 'opened' ? pullRequest.created_at : new Date().toISOString();
+              const evaluateAtMs     = Date.parse(evaluateAt);
+              let additions = null, prThroughput = null, prCommentsCache = null, prStanding = {claimLimit: 1, mergedPrCount: null},
+                  prPriorAdmission = null, prHeldByAuthor = [];
 
-              if (curatedAdditions.length > 0 || action === 'opened') {
+              if (curatedAdditions.length > 0 || action === 'opened' || action === 'reopened' || added.length > 0 || removed.length > 0) {
                 const removedSet = new Set(removals.map(entry => entry.issueNumber));
-                const gfiTargets = curatedAdditions.filter(num => curatedLabel(stateByIssue.get(num).issue) === 'good first issue');
-                const alreadyAssignedToGfi = gfiTargets.length > 0 && gfiTargets.every(num =>
-                  (stateByIssue.get(num).issue.assignees || []).some(a => String(a.login).toLowerCase() === String(pullRequest.user.login).toLowerCase())
-                );
+                const gfiTargets = curatedCurrent.filter(num => curatedLabel(stateByIssue.get(num)?.issue) === 'good first issue');
+                const alreadyAssignedToGfi = gfiTargets.length > 0 && gfiTargets.every(num => {
+                  const st = stateByIssue.get(num);
+                  return Boolean(st?.issue && hasAcceptedIssueClaim({
+                    atMs            : evaluateAtMs,
+                    comments        : st.comments,
+                    events          : st.events,
+                    issue           : st.issue,
+                    login           : pullRequest.user.login,
+                    openPullRequests: st.openPullRequests,
+                    repo            : repoFull
+                  }))
+                });
                 const [standingInfo, prComments, assignedIssues] = await Promise.all([
-                  curatedAdditions.length > 0 ? readStanding(pullRequest.user.login) : Promise.resolve({claimLimit: 1, mergedPrCount: null}),
+                  curatedCurrent.length > 0 ? readStanding(pullRequest.user.login) : Promise.resolve({claimLimit: 1, mergedPrCount: null}),
                   github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: pullRequest.number, per_page: 100}),
                   github.paginate(github.rest.issues.listForRepo, {
                     assignee: pullRequest.user.login,
@@ -1074,17 +1142,21 @@ jobs:
                     state   : 'open'
                   })
                 ]);
-                const claimLimit      = standingInfo.claimLimit;
-                const priorAdmission  = parsePrAdmission(prComments, {actorId: pullRequest.user.id, pr: pullRequest.number, repo: repoFull});
-                if (priorAdmission?.outcome === 'held') {
+                prStanding       = standingInfo;
+                prPriorAdmission = parsePrAdmission(prComments, {actorId: pullRequest.user.id, pr: pullRequest.number, repo: repoFull});
+                if (prPriorAdmission?.outcome === 'held') {
                   core.info('A held PR needs its author to comment /claim before it can take a ticket.');
                   return
                 }
-                prCommentsCache       = prComments;
-                prThroughput          = await resolveContributorThroughput({
+                const validIssueTargets = currentTargets.filter(num => {
+                  const st = stateByIssue.get(num);
+                  return Boolean(st?.issue && !st.issue.pull_request)
+                });
+                prCommentsCache = prComments;
+                prThroughput    = await resolveContributorThroughput({
                   actorId                : pullRequest.user.id,
                   alreadyAssignedToTarget: alreadyAssignedToGfi,
-                  at                     : action === 'opened' ? pullRequest.created_at : new Date().toISOString(),
+                  at                     : evaluateAt,
                   currentRepoAssigned    : assignedIssues.filter(item => !removedSet.has(item.number)),
                   github,
                   includeClaimActivity   : true,
@@ -1096,24 +1168,24 @@ jobs:
                   repo,
                   targetIssueLabel       : gfiTargets.length > 0 ? 'good first issue' : null,
                   triggeringPr           : {
-                    admission         : priorAdmission?.outcome ?? null,
+                    admission         : prPriorAdmission?.outcome ?? null,
                     body              : pullRequest.body || '',
                     createdAt         : pullRequest.created_at,
                     id                : pullRequest.id,
                     isSelfFoundBug,
-                    linkedIssueNumbers: closeTargets(pullRequest.body || '', repoFull),
+                    linkedIssueNumbers: validIssueTargets,
                     number            : pullRequest.number,
                     repository        : repoFull
                   }
                 });
                 if (prThroughput.unknown) {
-                  core.warning(`Could not verify contributor policy/throughput for @${pullRequest.user.login} on PR #${pullRequest.number} (${prThroughput.reason}); failing closed on auto-assignment.`)
+                  core.warning(`Could not verify contributor policy/throughput for @${pullRequest.user.login} on PR #${pullRequest.number} (${prThroughput.reason}); failing closed on admission.`)
                 }
+                prHeldByAuthor = assignedIssues
+                  .filter(item => !item.pull_request && curatedLabel(item, prThroughput.offeredLabels) && !removedSet.has(item.number))
+                  .map(item => item.number);
                 if (curatedAdditions.length > 0) {
-                  const heldByAuthor = assignedIssues
-                    .filter(item => !item.pull_request && curatedLabel(item, prThroughput.offeredLabels) && !removedSet.has(item.number))
-                    .map(item => item.number);
-                  additions = {claimLimit, heldByAuthor, prComments};
+                  additions = {claimLimit: standingInfo.claimLimit, heldByAuthor: prHeldByAuthor, prComments, priorAdmission: prPriorAdmission};
                 }
               }
 
@@ -1122,33 +1194,51 @@ jobs:
                 core.info(`Unassigned ${assignee} from #${issueNumber} after close target removal.`)
               }
 
-              const shouldHoldPr = Boolean(
-                action === 'opened' && prThroughput &&
-                (prThroughput.overLimit || prThroughput.paused || (curatedAdditions.length > 0 && prThroughput.goodFirstIssueBlocked))
-              );
-              if (shouldHoldPr && !hasThroughputNotice(prCommentsCache || [], repoFull, pullRequest.number, pullRequest.user.id)) {
-                const noticeBody = renderPrThroughputNotice({
-                  actorId                : pullRequest.user.id,
-                  author                 : pullRequest.user.login,
-                  goodFirstIssueBlocked  : Boolean(curatedAdditions.length > 0 && prThroughput.goodFirstIssueBlocked),
-                  goodFirstIssueMaxMerges: prThroughput.goodFirstIssueMaxMerges,
-                  handledCommandId       : null,
-                  maxOpenTickets         : prThroughput.maxOpenTickets,
-                  maxTicketsPerDay       : prThroughput.maxTicketsPerDay,
-                  paused                 : prThroughput.paused,
-                  prNumber               : pullRequest.number,
-                  repo                   : repoFull,
-                  repoUrl,
-                  reviewEligibleAt       : prThroughput.reviewEligibleAt,
-                  stockOver              : prThroughput.stockOver
-                });
-                await github.rest.issues.createComment({owner, repo, issue_number: pullRequest.number, body: noticeBody});
-                (prCommentsCache || []).push({
-                  body: noticeBody,
-                  id  : (prCommentsCache?.length || 0) + 1,
-                  user: {login: 'github-actions[bot]', type: 'Bot'}
-                });
-                core.info(`Posted pr-admission hold notice on PR #${pullRequest.number} for @${pullRequest.user.login}.`)
+              const openingDecision = prThroughput ? decideOpeningPullRequest({
+                action,
+                added,
+                at            : evaluateAt,
+                claimLimit    : prStanding.claimLimit,
+                heldByAuthor  : prHeldByAuthor,
+                policySince   : prThroughput.policySince,
+                priorAdmission: prPriorAdmission,
+                prThroughput,
+                pullRequest,
+                repo          : repoFull,
+                repoUrl,
+                stateByIssue
+              }) : {action: 'skip', reason: 'no-throughput'};
+
+              if (openingDecision.action === 'hold') {
+                if (!hasThroughputNotice(prCommentsCache || [], repoFull, pullRequest.number, pullRequest.user.id)) {
+                  await github.rest.issues.createComment({owner, repo, issue_number: pullRequest.number, body: openingDecision.body});
+                  (prCommentsCache || []).push({
+                    body: openingDecision.body,
+                    id  : (prCommentsCache?.length || 0) + 1,
+                    user: {login: 'github-actions[bot]', type: 'Bot'}
+                  });
+                  core.info(`Posted pr-admission hold notice (${openingDecision.reason}) on PR #${pullRequest.number} for @${pullRequest.user.login}.`)
+                }
+                return
+              }
+
+              if (openingDecision.action === 'admit-prior-claim') {
+                const targetState = stateByIssue.get(openingDecision.issueNumber);
+                if (targetState?.issue) {
+                  const result = await admitOpeningPullRequest({
+                    at: evaluateAt, github, scope: context.repo, trigger: pullRequest, issue: targetState.issue,
+                    loadTargetState, policySince: prThroughput.policySince, previous: prPriorAdmission, rerun
+                  });
+                  if (result.action === 'wait' && result.reason !== 'not-first-opening') {
+                    core.warning(`PR #${pullRequest.number} needs an admission check: ${result.reason}`)
+                  }
+                  return publishAdmission(result)
+                }
+                return
+              }
+
+              if (openingDecision.reason !== 'before-policy-since' && openingDecision.reason !== 'pre-cutover-pr') {
+                return
               }
 
               if (!additions) {
@@ -1159,7 +1249,8 @@ jobs:
               const suppressPrAlternatives = Boolean(prThroughput && (prThroughput.atCeiling || prThroughput.overLimit || prThroughput.unknown || prThroughput.claimAllowed === false));
 
               for (const issueNumber of curatedAdditions) {
-                const state      = stateByIssue.get(issueNumber);
+                const state = stateByIssue.get(issueNumber);
+                if (!state?.issue) continue;
                 const candidates = suppressPrAlternatives ? [] : await findCandidates(curatedLabel(state.issue));
                 const decision   = decidePullRequestTarget({
                   candidates,
@@ -1502,11 +1593,11 @@ jobs:
               : [];
 
             const repoUrl         = `https://github.com/${owner}/${repo}`;
-            const alreadyAssigned = (issue.assignees || []).some(a => String(a.login).toLowerCase() === String(comment.user.login).toLowerCase());
+            // An issue retry needs a new place. Only returning a held PR can convert a live reservation.
             const claimThroughput = label
               ? await resolveContributorThroughput({
                   actorId                : comment.user.id,
-                  alreadyAssignedToTarget: alreadyAssigned,
+                  alreadyAssignedToTarget: false,
                   at                     : comment.created_at,
                   currentRepoAssigned    : assignedIssues,
                   github,

@@ -218,6 +218,12 @@ class Base {
      */
     #passedFields = null
     /**
+     * The names somebody passed in which the class does not declare at all, such as a mistyped config.
+     * @member {Set<String>|null} #unknownFields=null
+     * @private
+     */
+    #unknownFields = null
+    /**
      * A promise that resolves when the instance is fully initialized (after initAsync() completes).
      * @member {Promise<void>|null} #readyPromise
      * @private
@@ -467,10 +473,20 @@ class Base {
      * @returns {String|Number} value or oldValue
      */
     beforeSetEnumValue(value, oldValue, name, staticName = name + 's') {
-        let values = Array.isArray(staticName) ? staticName : this.getStaticConfig(staticName);
+        let me     = this,
+            values = Array.isArray(staticName) ? staticName : me.getStaticConfig(staticName);
 
         if (!values.includes(value)) {
-            console.error(`Supported values for ${name} are:`, ...values, this);
+            console.error(`Supported values for ${name} are:`, ...values, me);
+
+            if (oldValue === undefined && Object.hasOwn(me.constructor.config, name)) {
+                let defaultValue = me.constructor.config[name];
+
+                if (defaultValue === null || ['boolean', 'number', 'string'].includes(typeof defaultValue)) {
+                    return defaultValue
+                }
+            }
+
             return oldValue
         }
 
@@ -669,6 +685,15 @@ class Base {
      */
     getStaticConfig(key) {
         return this.constructor[key]
+    }
+
+    /**
+     * @summary The names somebody passed which the class does not declare, such as a mistyped config.
+     * @returns {String[]}
+     * @protected
+     */
+    getUnknownFields() {
+        return [...this.#unknownFields || []]
     }
 
     /**
@@ -1308,7 +1333,11 @@ Give the config its default with a plain '${key}' entry in static config, or ren
         Object.entries(config).forEach(([key, value]) => {
             if (!me.isConfig(key)) {
                 if (!Object.hasOwn(me.constructor.config, key) && !key.startsWith('_')) {
-                    (me.#passedFields ??= new Set()).add(key)
+                    (me.#passedFields ??= new Set()).add(key);
+
+                    if (!(key in me)) {
+                        (me.#unknownFields ??= new Set()).add(key)
+                    }
                 }
 
                 if (!Neo.hasPropertySetter(me, key)) {

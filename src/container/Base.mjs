@@ -160,9 +160,9 @@ class Container extends Component {
          */
         raised_: false,
         /**
-         * @member {Neo.draggable.container.SortZone|null} sortZone=null
+         * @member {Neo.draggable.container.SortZone|null} sortZone={[isDescriptor]: true, blueprint: false, value: null}
          */
-        sortZone: null,
+        sortZone: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * @member {String} sortZoneCls='Neo.draggable.container.SortZone'
          */

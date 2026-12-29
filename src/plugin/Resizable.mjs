@@ -325,11 +325,13 @@ class Resizable extends Plugin {
     }
 
     /**
-     * Closes a resize gesture: resets its state and gives the owner back the opacity it had before the gesture
-     * @param {Object} style The owner's style config, holding the geometry the owner keeps
+     * @summary Closes a resize gesture, resets transient drag state, commits owner style and optional dimension configs
+     * in one batched `set()`, and restores the owner's pre-gesture opacity.
+     * @param {Object} style         The owner's style config, holding the geometry the owner keeps
+     * @param {Object} [ownerConfig] Additional owner configs to commit alongside `style` in a single batched `set()` call
      * @protected
      */
-    closeGesture(style) {
+    closeGesture(style, ownerConfig) {
         let me = this;
 
         me.resizeAbortController?.abort();
@@ -344,7 +346,14 @@ class Resizable extends Plugin {
         // null, not delete: a single-node owner keeps a deleted key's last value (see Neo.component.Base#style_)
         style.opacity = me.ownerOpacity ?? null;
 
-        me.owner[me.styleConfig] = style;
+        if (ownerConfig) {
+            me.owner.set({
+                ...ownerConfig,
+                [me.styleConfig]: style
+            })
+        } else {
+            me.owner[me.styleConfig] = style
+        }
 
         me.removeBodyCursorCls()
     }
@@ -384,13 +393,13 @@ class Resizable extends Plugin {
     }
 
     /**
-     * Commits the drag proxy's geometry to the owner
-     * @param {Object} data
+     * @summary Commits the drag proxy's geometry and resized-axis `width`/`height` configs to the owner on drop.
+     * @param {Object} data Drag end event payload
      */
     onDragEnd(data) {
-        let me                             = this,
-            {dragZone, owner, styleConfig} = me,
-            style;
+        let me                                              = this,
+            {currentNodeName, dragZone, owner, styleConfig} = me,
+            ownerConfig, proxyStyle, size, style;
 
         if (!me.resizeAbortController) return;
 
@@ -399,14 +408,27 @@ class Resizable extends Plugin {
             return
         }
 
-        style = owner[styleConfig];
+        proxyStyle = dragZone.dragProxy[styleConfig];
+        style      = owner[styleConfig];
 
         Object.assign(style, {
             transform: 'none',
-            ...dragZone.dragProxy[styleConfig]
+            ...proxyStyle
         });
 
-        me.closeGesture(style);
+        if (currentNodeName && proxyStyle) {
+            if (currentNodeName.includes('left') || currentNodeName.includes('right')) {
+                size = parseFloat(proxyStyle.width);
+                Number.isFinite(size) && ((ownerConfig ||= {}).width = Math.round(size))
+            }
+
+            if (currentNodeName.includes('top') || currentNodeName.includes('bottom')) {
+                size = parseFloat(proxyStyle.height);
+                Number.isFinite(size) && ((ownerConfig ||= {}).height = Math.round(size))
+            }
+        }
+
+        me.closeGesture(style, ownerConfig);
 
         dragZone.dragEnd();
         me.removeAllNodes();

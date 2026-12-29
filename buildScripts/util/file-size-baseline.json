@@ -13,15 +13,17 @@
 
     "src/dashboard/dock/Workspace.mjs": 1089,
 
-    "src/data/Store.mjs": 1334,
+    "src/data/Store.mjs": 1333,
 
     "src/gantt/Container.mjs": 1186,
 
-    "src/grid/Container.mjs": 1084,
+    "src/grid/Container.mjs": 1098,
 
     "src/grid/View.mjs": 1213,
 
     "src/main/DomAccess.mjs": 1105,
 
-    "src/manager/DomEvent.mjs": 1050
+    "src/manager/DomEvent.mjs": 1050,
+
+    "src/scheduler/Container.mjs": 1230
 }
