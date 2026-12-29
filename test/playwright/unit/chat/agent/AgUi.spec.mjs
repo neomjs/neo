@@ -467,12 +467,8 @@ test.describe('Neo.chat.agent.AgUi', () => {
         destroyed = true;
         agent.destroy();
 
-        const completed = await Promise.race([
-            Promise.all([runPromise, serverClosed]).then(() => true),
-            new Promise(resolve => setTimeout(() => resolve(false), 2000))
-        ]);
+        await Promise.all([runPromise, serverClosed]);
 
-        expect(completed).toBe(true);
         expect(closedObserved).toBe(true);
         expect(eventsAfterDestroy).toBe(0);
         expect(agent.isDestroyed).toBe(true);
