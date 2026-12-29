@@ -51,8 +51,6 @@ const
 
         'a fieldset and its legend': ['form/fieldset', 'layout/form'],
 
-        'a popover': ['popover'],
-
         'a table': ['table/container'],
 
         'a text field and its buttons': [
@@ -70,7 +68,7 @@ const
 
         'nothing, but they need their workbench to exist': ['grid/cellEditing', 'table/cellEditing'],
 
-        'panels and accordions': ['container/accordion']
+        'panels and accordions': ['container/accordion', 'popover']
     },
     // The main thread addons a viewport calls, installed per test: another spec file of the worker may delete them
     stubs = {
