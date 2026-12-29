@@ -62,6 +62,12 @@ class StoreOffline extends Base {
          * Live `Neo.data.OfflineJournal` instance, config object merged with {@link #offlineJournalDefaults},
          * or `null`. Suppressed on internal `isAllItems` projections. Config-constructed instances are owned
          * and destroyed on replacement or Store teardown; borrowed instances remain the caller's responsibility.
+         *
+         * For bulk responses, `Store#load()` reads pending journal entries and recovery metadata before
+         * inserting fetched rows so row insertion, journal replay, filter/sorter reapplication, and
+         * `StoreHistory` rehydration commit in one synchronous step with no pre-replay window. When a
+         * streaming parser emits progressive `data` chunks before `pipeline.read()` resolves, chunk rows
+         * become visible as they arrive and journal replay runs once the final response settles.
          * @member {Object|Neo.data.OfflineJournal|null} offlineJournal_=null
          * @reactive
          */
@@ -194,15 +200,20 @@ class StoreOffline extends Base {
     /**
      * @summary Replays pending offline journal entries in ascending `seq` order under write origin `'hydrate'`.
      *
-     * Validates every record member of an entry atomically before mutating any row of that entry. Missing
-     * rows and baseline preimage mismatches skip the entire entry with zero partial writes and report an
-     * entry in `skippedOps`. Converts ISO date strings back into `Date` instances on raw Turbo Mode rows.
-     * @param {Object}   [data={}]
-     * @param {Object[]} [data.entries=[]] Pending journal entries to replay
+     * Validates every record member of an entry atomically before mutating any row of that entry. Entries whose
+     * target rows already hold their `after` values—directly or through a valid causal chain of subsequent
+     * journal entries on the same row—count as already applied without re-mutating or reporting `skippedOps`.
+     * Valid keys absent while `totalCount` exceeds the store's loaded population are deferred out of `skippedOps`
+     * until their page loads. Missing keys, invalid entries, and baseline preimage mismatches skip the entire
+     * entry with zero partial writes and report an entry in `skippedOps`. Converts ISO date strings back into
+     * `Date` instances on raw Turbo Mode rows.
+     * @param {Object}      [data={}]
+     * @param {Object[]}    [data.entries=[]]      Pending journal entries to replay
+     * @param {Number|null} [data.totalCount=null] Total source row count reported by the pipeline response, if known
      * @returns {{replayedOps: Number, skippedOps: Object[]}}
      * @protected
      */
-    applyOfflineJournal({entries=[]}={}) {
+    applyOfflineJournal({entries=[], totalCount=null}={}) {
         let me          = this,
             replayedOps = 0,
             skippedOps  = [];
@@ -211,12 +222,15 @@ class StoreOffline extends Base {
             return {replayedOps, skippedOps}
         }
 
-        let keyProperty = me.getKeyProperty(),
-            {model}     = me,
-            ordered     = [...entries].sort((a, b) => (a?.seq ?? 0) - (b?.seq ?? 0));
+        let loadedCount     = (me.allItems || me).count,
+            hasUnloadedRows = Number.isFinite(totalCount) && totalCount > loadedCount,
+            {model}         = me,
+            ordered         = [...entries].sort((a, b) => (a?.seq ?? 0) - (b?.seq ?? 0));
 
         me.runWithWriteOrigin('hydrate', () => {
-            for (const entry of ordered) {
+            for (let index = 0; index < ordered.length; index++) {
+                let entry = ordered[index];
+
                 if (!Array.isArray(entry?.records) || entry.records.length === 0) {
                     skippedOps.push({
                         key   : null,
@@ -227,8 +241,11 @@ class StoreOffline extends Base {
                     continue
                 }
 
-                let changes = [],
-                    skip    = null;
+                let allMatchBefore = true,
+                    changes        = [],
+                    deferred       = false,
+                    needsCheck     = [],
+                    skip           = null;
 
                 for (const rec of entry.records) {
                     let key = rec?.key;
@@ -242,63 +259,42 @@ class StoreOffline extends Base {
                         row          = canonicalKey !== undefined ? me.getRow(canonicalKey) : undefined;
 
                     if (row === undefined) {
+                        if (hasUnloadedRows) {
+                            deferred = true;
+                            continue
+                        }
+
                         skip = {key, opId: entry.opId, reason: 'missing-key', seq: entry.seq};
                         break
                     }
 
-                    let {after, before} = rec;
-
-                    if (!Neo.isObject(before) || !Neo.isObject(after)
-                        || (!RecordFactory.isRecord(row) && model && me.modelOf(row) !== model)) {
+                    if (!me.isValidReplayRecord({rec, row})) {
                         skip = {key, opId: entry.opId, reason: 'baseline-mismatch', seq: entry.seq};
                         break
                     }
 
-                    let beforeKeys = Object.keys(before),
-                        afterKeys  = Object.keys(after);
-
-                    if (beforeKeys.length === 0 || afterKeys.length === 0) {
-                        skip = {key, opId: entry.opId, reason: 'baseline-mismatch', seq: entry.seq};
-                        break
-                    }
-
-                    let invalidField = false;
-
-                    if (model) {
-                        for (const name of new Set([...beforeKeys, ...afterKeys])) {
-                            let field = model.getField(name);
-
-                            if (!field || field.calculate || name === keyProperty) {
-                                invalidField = true;
-                                break
-                            }
-                        }
-                    }
-
-                    if (invalidField) {
-                        skip = {key, opId: entry.opId, reason: 'baseline-mismatch', seq: entry.seq};
-                        break
-                    }
-
-                    let current  = me.history ? me.history.readValues(row, beforeKeys) : me.readRowValues(row, beforeKeys),
-                        mismatch = false;
+                    let beforeKeys    = Object.keys(rec.before),
+                        current       = me.history ? me.history.readValues(row, beforeKeys) : me.readRowValues(row, beforeKeys),
+                        matchesBefore = true;
 
                     for (const name of beforeKeys) {
-                        if (!Neo.isEqual(me.toPlainDeltaValue(current[name]), before[name])) {
-                            mismatch = true;
+                        if (!Neo.isEqual(me.toPlainDeltaValue(current[name]), rec.before[name])) {
+                            matchesBefore = false;
                             break
                         }
                     }
 
-                    if (mismatch) {
-                        skip = {key, opId: entry.opId, reason: 'baseline-mismatch', seq: entry.seq};
-                        break
+                    needsCheck.push({canonicalKey, matchesBefore, rec, row});
+
+                    if (!matchesBefore) {
+                        allMatchBefore = false;
+                        continue
                     }
 
-                    let values = Neo.clone(after, true);
+                    let values = Neo.clone(rec.after, true);
 
                     if (!RecordFactory.isRecord(row) && model) {
-                        for (const name of afterKeys) {
+                        for (const name of Object.keys(rec.after)) {
                             if (typeof values[name] === 'string' && model.getFieldType(name) === 'date') {
                                 let date = new Date(values[name]);
 
@@ -317,10 +313,80 @@ class StoreOffline extends Base {
                     continue
                 }
 
-                let {errors} = me.updateRows(changes);
+                if (deferred) {
+                    let mismatchRecord = null;
 
-                errors.forEach(error => Neo.logError(error));
-                replayedOps++
+                    for (const item of needsCheck) {
+                        if (!item.matchesBefore && !me.isReplayRecordAlreadyApplied({
+                            canonicalKey: item.canonicalKey,
+                            entryIndex  : index,
+                            ordered,
+                            rec         : item.rec,
+                            row         : item.row
+                        })) {
+                            mismatchRecord = item.rec;
+                            break
+                        }
+                    }
+
+                    if (mismatchRecord) {
+                        skippedOps.push({
+                            key   : mismatchRecord.key,
+                            opId  : entry.opId,
+                            reason: 'baseline-mismatch',
+                            seq   : entry.seq
+                        })
+                    }
+
+                    continue
+                }
+
+                if (allMatchBefore) {
+                    let {errors} = me.updateRows(changes);
+
+                    errors.forEach(error => Neo.logError(error));
+                    replayedOps++;
+                    continue
+                }
+
+                let mismatchRecord = null;
+
+                for (const item of needsCheck) {
+                    if (!item.matchesBefore && !me.isReplayRecordAlreadyApplied({
+                        canonicalKey: item.canonicalKey,
+                        entryIndex  : index,
+                        ordered,
+                        rec         : item.rec,
+                        row         : item.row
+                    })) {
+                        mismatchRecord = item.rec;
+                        break
+                    }
+                }
+
+                if (!mismatchRecord) {
+                    for (const item of needsCheck) {
+                        if (item.matchesBefore && !me.isReplayRecordAlreadyApplied({
+                            canonicalKey: item.canonicalKey,
+                            entryIndex  : index,
+                            ordered,
+                            rec         : item.rec,
+                            row         : item.row
+                        })) {
+                            mismatchRecord = item.rec;
+                            break
+                        }
+                    }
+                }
+
+                if (mismatchRecord) {
+                    skippedOps.push({
+                        key   : mismatchRecord.key,
+                        opId  : entry.opId,
+                        reason: 'baseline-mismatch',
+                        seq   : entry.seq
+                    })
+                }
             }
         });
 
@@ -635,30 +701,35 @@ class StoreOffline extends Base {
     }
 
     /**
-     * @summary Replays pending journal entries, reapplies local filters/sorters, rehydrates history, and fires `localHydrate`.
+     * @summary Reads persisted journal/history state, commits fetched rows, replays pending entries, reapplies local
+     * filters/sorters, rehydrates history, and fires `localHydrate`.
      *
-     * Runs inside `Store#load()` strictly before `isLoaded` settles and before the `load` event fires.
+     * Runs inside `Store#load()` strictly before `isLoaded` settles and before the `load` event fires. When
+     * `commitRows` is provided, reads pending journal entries and recovery metadata first and then inserts rows and
+     * replays the journal in one synchronous step so no pre-replay window exposes stale snapshot values.
      * Degrades cleanly on load or journal storage errors by emitting `localHydrateError` and `localHydrate`.
      * @param {Object}        [data={}]
      * @param {Boolean}       [data.append=false]       Whether the load appended rows
+     * @param {Function|null} [data.commitRows=null]    Synchronous callback inserting bulk response rows right before replay
      * @param {Error|null}    [data.loadError=null]     Pipeline read error when snapshot loading failed
      * @param {Boolean}       [data.receivedData=false] Whether progressive chunks arrived
      * @param {Object|null}   [data.response=null]      Pipeline response payload
+     * @param {Number|null}   [data.totalCount=null]    Total source row count reported by the pipeline response, if known
      * @param {Boolean}       [data.wasLoaded=false]    Whether `isLoaded` was already true before this load
      * @returns {Promise<Object>} Hydration summary `{durationMs, historyAttached, historyDepth, recordCount, replayedOps, skippedOps}`
      * @protected
      */
-    async hydrateFromOfflineJournal({append=false, loadError=null, receivedData=false, response=null, wasLoaded=false}={}) {
+    async hydrateFromOfflineJournal({append=false, commitRows=null, loadError=null, receivedData=false, response=null, totalCount=null, wasLoaded=false}={}) {
         let me        = this,
             now       = () => typeof performance?.now === 'function' ? performance.now() : Date.now(),
             startTime = now(),
             journal   = me.offlineJournal;
 
-        if (!wasLoaded && me.isLoaded) {
-            me.isLoaded = false
-        }
-
         if (loadError) {
+            if (!wasLoaded && me.isLoaded) {
+                me.isLoaded = false
+            }
+
             me.emitLocalHydrateError({error: loadError, operation: 'load'});
 
             let summary = {
@@ -740,8 +811,14 @@ class StoreOffline extends Base {
             throw Neo.isDestroyed
         }
 
+        commitRows?.();
+
+        if (!wasLoaded && me.isLoaded) {
+            me.isLoaded = false
+        }
+
         let {replayedOps, skippedOps} = entries.length > 0
-            ? me.applyOfflineJournal({entries})
+            ? me.applyOfflineJournal({entries, totalCount})
             : {replayedOps: 0, skippedOps: []};
 
         if (replayedOps > 0) {
@@ -798,6 +875,124 @@ class StoreOffline extends Base {
         if (!me.isAllItems && !me.offlineJournal && me.offlineJournalConfig && !explicitNullJournal) {
             me.offlineJournal = {}
         }
+    }
+
+    /**
+     * @summary Checks whether a journal record's `after` state is already held by `row`, either directly or via a
+     * valid causal chain of subsequent journal entries on the same row.
+     * @param {Object}                 data
+     * @param {String|Number}          data.canonicalKey Canonical key of `row`
+     * @param {Number}                 data.entryIndex   Index of the current entry in `ordered`
+     * @param {Object[]}               data.ordered      Ascending-`seq` journal entries
+     * @param {Object}                 data.rec          Current journal record `{key, before, after}`
+     * @param {Object|Neo.data.Record} data.row          Live store row
+     * @returns {Boolean}
+     * @protected
+     */
+    isReplayRecordAlreadyApplied({canonicalKey, entryIndex, ordered, rec, row}) {
+        let me          = this,
+            tracked     = Neo.clone(rec.after, true),
+            matchesLive = () => {
+                let names   = Object.keys(tracked),
+                    current = me.history ? me.history.readValues(row, names) : me.readRowValues(row, names);
+
+                for (const name of names) {
+                    if (!Neo.isEqual(me.toPlainDeltaValue(current[name]), tracked[name])) {
+                        return false
+                    }
+                }
+
+                return true
+            };
+
+        if (matchesLive()) {
+            return true
+        }
+
+        for (let i = entryIndex + 1; i < ordered.length; i++) {
+            let nextEntry = ordered[i];
+
+            if (!Array.isArray(nextEntry?.records)) {
+                continue
+            }
+
+            for (const nextRec of nextEntry.records) {
+                let nextKey = nextRec?.key;
+
+                if ((typeof nextKey !== 'string' && !Number.isFinite(nextKey))
+                    || me.getCanonicalKey(nextKey) !== canonicalKey) {
+                    continue
+                }
+
+                if (!me.isValidReplayRecord({rec: nextRec, row})) {
+                    return false
+                }
+
+                let nextBeforeKeys = Object.keys(nextRec.before),
+                    nextAfterKeys  = Object.keys(nextRec.after),
+                    overlaps       = nextBeforeKeys.some(name => Object.hasOwn(tracked, name))
+                        || nextAfterKeys.some(name => Object.hasOwn(tracked, name));
+
+                if (!overlaps) {
+                    continue
+                }
+
+                for (const name of nextBeforeKeys) {
+                    if (Object.hasOwn(tracked, name) && !Neo.isEqual(nextRec.before[name], tracked[name])) {
+                        return false
+                    }
+                }
+
+                for (const name of nextAfterKeys) {
+                    tracked[name] = Neo.clone(nextRec.after[name], true)
+                }
+
+                if (matchesLive()) {
+                    return true
+                }
+            }
+        }
+
+        return false
+    }
+
+    /**
+     * @summary Validates that a journal record carries writable model fields and valid `before`/`after` plain maps.
+     * @param {Object}                 data
+     * @param {Object}                 data.rec Journal record `{key, before, after}`
+     * @param {Object|Neo.data.Record} data.row Target store row
+     * @returns {Boolean}
+     * @protected
+     */
+    isValidReplayRecord({rec, row}) {
+        let me              = this,
+            keyProperty     = me.getKeyProperty(),
+            {model}         = me,
+            {after, before} = rec;
+
+        if (!Neo.isObject(before) || !Neo.isObject(after)
+            || (!RecordFactory.isRecord(row) && model && me.modelOf(row) !== model)) {
+            return false
+        }
+
+        let beforeKeys = Object.keys(before),
+            afterKeys  = Object.keys(after);
+
+        if (beforeKeys.length === 0 || afterKeys.length === 0) {
+            return false
+        }
+
+        if (model) {
+            for (const name of new Set([...beforeKeys, ...afterKeys])) {
+                let field = model.getField(name);
+
+                if (!field || field.calculate || name === keyProperty) {
+                    return false
+                }
+            }
+        }
+
+        return true
     }
 
     /**

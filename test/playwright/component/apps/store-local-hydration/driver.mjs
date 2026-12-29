@@ -347,4 +347,92 @@ if (action === 'destroy') {
     conn.destroy();
 
     view.receipt = {errors, hydrateEvent, loadEventHasHydrate: Boolean(loadEvent?.localHydrate), state}
+} else if (action === 'paged-cold-restart') {
+    const tenRows = Array.from({length: 10}, (_, index) => ({
+        id       : index + 1,
+        meta     : {tag: `t${index + 1}`},
+        name     : `Row ${index + 1}`,
+        score    : (index + 1) * 10,
+        updatedAt: '2026-01-01T00:00:00.000Z'
+    }));
+
+    const conn1 = Neo.create(IndexedDB, {
+        dbName,
+        objectStores: multiStoreSchema,
+        storeName   : 'records',
+        version     : 1
+    });
+    await conn1.create({records: tenRows, storeName: 'records'});
+
+    const store1 = Neo.create(Store, {
+        data          : tenRows,
+        history       : {module: StoreHistory},
+        model         : createModel(),
+        offlineJournal: {connection: conn1, recoveryId: 'browser-paged-lineage'}
+    });
+    store1.get(1).name = 'Row 1 Edited';
+    store1.get(5).name = 'Row 5 Edited';
+    await store1.offlineJournal.flush();
+
+    store1.destroy();
+    conn1.destroy();
+
+    const conn2 = Neo.create(IndexedDB, {
+        dbName,
+        objectStores: multiStoreSchema,
+        storeName   : 'records',
+        version     : 1
+    });
+    const pipeline = Neo.create(Pipeline, {
+        connection: {
+            className   : 'Neo.data.connection.IndexedDB',
+            dbName,
+            objectStores: multiStoreSchema,
+            storeName   : 'records',
+            version     : 1
+        },
+        workerExecution: 'data'
+    });
+    const store2 = Neo.create(Store, {
+        history       : {module: StoreHistory},
+        model         : createModel(),
+        offlineJournal: {connection: conn2},
+        pageSize      : 3,
+        pipeline
+    });
+
+    const hydrates = [];
+    const loads    = [];
+    store2.on('localHydrate', e => hydrates.push(e));
+    store2.on('load',         e => loads.push({count: e.items.length, total: e.total}));
+
+    await store2.load();
+    const afterPage1 = {
+        count     : store2.count,
+        hydrate   : hydrates[0],
+        load      : loads[0],
+        row1Name  : store2.get(1)?.name ?? null,
+        totalCount: store2.totalCount
+    };
+
+    await store2.load({append: true, params: {page: 2, pageSize: 3}});
+    const afterPage2 = {
+        count     : store2.count,
+        hydrate   : hydrates[1],
+        load      : loads[1],
+        row1Name  : store2.get(1)?.name ?? null,
+        row5Name  : store2.get(5)?.name ?? null,
+        totalCount: store2.totalCount
+    };
+
+    const undo1          = store2.history.undo();
+    const afterUndo1Row5 = store2.get(5)?.name ?? null;
+    const undo2          = store2.history.undo();
+    const afterUndo2Row1 = store2.get(1)?.name ?? null;
+
+    store2.destroy();
+    pipeline.destroy();
+    conn2.destroy();
+
+    view.receipt = {afterPage1, afterPage2, afterUndo1Row5, afterUndo2Row1, undo1, undo2}
 }

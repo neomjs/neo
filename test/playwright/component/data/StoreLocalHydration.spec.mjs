@@ -168,5 +168,50 @@ test.describe('Neo.data.Store cold-restart offline hydration in real browser Ind
             isLoadPending: false,
             itemCount    : 0
         })
+    });
+
+    test('preserves IndexedDB totalCount and avoids false skippedOps across paged cold-restart loads', async ({page}) => {
+        const dbName     = nextDbName('paged');
+        const pageErrors = [];
+
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.goto(FIXTURE);
+        await page.waitForSelector('#store-local-hydration-viewport', {state: 'attached'});
+
+        await drive(page, {action: 'paged-cold-restart', dbName});
+        const r = await readReceipt(page);
+
+        expect(pageErrors).toEqual([]);
+        expect(r.afterPage1).toMatchObject({
+            count     : 3,
+            load      : {count: 3, total: 10},
+            row1Name  : 'Row 1 Edited',
+            totalCount: 10
+        });
+        expect(r.afterPage1.hydrate).toMatchObject({
+            historyAttached: false,
+            recordCount    : 3,
+            replayedOps    : 1,
+            skippedOps     : []
+        });
+        expect(r.afterPage2).toMatchObject({
+            count     : 6,
+            load      : {count: 6, total: 10},
+            row1Name  : 'Row 1 Edited',
+            row5Name  : 'Row 5 Edited',
+            totalCount: 10
+        });
+        expect(r.afterPage2.hydrate).toMatchObject({
+            historyAttached: true,
+            historyDepth   : 2,
+            recordCount    : 6,
+            replayedOps    : 1,
+            skippedOps     : []
+        });
+        expect(r.undo1).toEqual({status: 'committed'});
+        expect(r.afterUndo1Row5).toBe('Row 5');
+        expect(r.undo2).toEqual({status: 'committed'});
+        expect(r.afterUndo2Row1).toBe('Row 1')
     })
 });

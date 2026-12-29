@@ -1599,24 +1599,21 @@ class Store extends Collection {
                 if (me.isDestroyed) throw Neo.isDestroyed;
 
                 if (response != null) {
-                    let {items, totalCount} = me.readResponse(response);
-
-                    // Parser data events have already committed progressive rows. Empty data events do not
-                    // suppress the final bulk response, which can still carry the fetched rows.
-                    if (Array.isArray(items) && items.length > 0 && !receivedData) {
-                        me.addLoadedItems(items, append);
-                    }
-
-                    let localHydrate = me.offlineJournal
-                        ? await me.trap(me.hydrateFromOfflineJournal({append, receivedData, response, wasLoaded}))
-                        : null;
+                    let {items, totalCount} = me.readResponse(response),
+                        // Parser data events have already committed progressive rows. Empty data events do not
+                        // suppress the final bulk response, which can still carry the fetched rows.
+                        commitRows          = () => Array.isArray(items) && items.length > 0 && !receivedData && me.addLoadedItems(items, append),
+                        localHydrate        = me.offlineJournal
+                            ? await me.trap(me.hydrateFromOfflineJournal({append, commitRows, receivedData, response, totalCount, wasLoaded}))
+                            : null;
 
                     if (me.isDestroyed) throw Neo.isDestroyed;
+                    !localHydrate && commitRows();
 
                     me.set({
                         isLoaded  : true,
                         isLoading : false, // Ensure it's false at the end
-                        totalCount: localHydrate ? (me.allItems || me).count : (totalCount || me.count)
+                        totalCount: totalCount || (localHydrate ? (me.allItems || me).count : me.count)
                     });
                     me.fire('load', {
                         isLoading    : false,

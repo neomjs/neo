@@ -76,11 +76,11 @@ function createMemoryConnection(options={}) {
         destroy() {
             this.isDestroyed = true
         },
-        async read({key, keys, storeName='records'}={}) {
-            stats.readCalls.push({key, keys, storeName});
+        async read({key, keys, limit, offset, page, pageSize, storeName='records'}={}) {
+            stats.readCalls.push({key, keys, limit, offset, page, pageSize, storeName});
 
             if (options.failRead) {
-                const err = options.failRead({key, keys, stats, storeName});
+                const err = options.failRead({key, keys, limit, offset, page, pageSize, stats, storeName});
                 if (err) throw err
             }
 
@@ -97,8 +97,19 @@ function createMemoryConnection(options={}) {
                 return {data: rows, totalCount: rows.length}
             }
 
-            const rows = [...map.values()].map(v => structuredClone(v));
-            const res  = {data: rows, totalCount: rows.length};
+            const allRows    = [...map.values()].map(v => structuredClone(v));
+            const totalCount = allRows.length;
+            let   rows       = allRows;
+
+            if (Number.isFinite(pageSize) && pageSize > 0) {
+                const start = Math.max(0, ((Number.isFinite(page) && page > 0 ? page : 1) - 1) * pageSize);
+                rows = allRows.slice(start, start + pageSize)
+            } else if (Number.isFinite(limit) && limit > 0) {
+                const start = Number.isFinite(offset) && offset > 0 ? offset : 0;
+                rows = allRows.slice(start, start + limit)
+            }
+
+            const res = {data: rows, totalCount};
 
             if (storeName === 'records' && options.responseRecoveryId) {
                 res.recoveryId = options.responseRecoveryId
@@ -139,7 +150,11 @@ function createReadPipeline(connection, extra={}) {
                 return extra.readOverride(params)
             }
 
-            return connection.read({storeName: 'records'})
+            return connection.read({
+                page     : params?.page,
+                pageSize : params?.pageSize,
+                storeName: 'records'
+            })
         },
         ...extra,
         connection: null
@@ -924,5 +939,306 @@ test.describe('Neo.data.Store cold-restart offline hydration & history recovery'
         expect(borrowed.isDestroyed).toBeFalsy();
         expect(borrowed.store).toBeNull();
         expect(borrowed.history).toBeNull()
+    });
+
+    test('preserves source totalCount on paged stores and omits unloaded-page or already-applied edits from skippedOps', async () => {
+        const tenRows = Array.from({length: 10}, (_, index) => ({
+            id       : index + 1,
+            meta     : {tag: `t${index + 1}`},
+            name     : `Row ${index + 1}`,
+            score    : (index + 1) * 10,
+            updatedAt: '2026-01-01T00:00:00.000Z'
+        }));
+
+        const connection = createMemoryConnection({dbName: 'paged-db', initialRecords: tenRows});
+
+        // Session 1 edits row 1 (page 1) and row 5 (page 2)
+        const store1 = Neo.create(Store, {
+            data   : tenRows,
+            history: {module: StoreHistory},
+            model  : baseModel()
+        });
+        const journal1 = Neo.create(OfflineJournal, {
+            connection,
+            history   : store1.history,
+            recoveryId: 'paged-lineage',
+            store     : store1
+        });
+        owned.push(store1, journal1);
+
+        store1.get(1).name = 'Row 1 Edited';
+        store1.get(5).name = 'Row 5 Edited';
+        await journal1.flush();
+
+        journal1.destroy();
+        store1.destroy();
+
+        // Cold restart with pageSize: 3
+        const pipeline = createReadPipeline(connection);
+        pipeline._connection = connection;
+
+        const store2 = Neo.create(Store, {
+            history       : {module: StoreHistory},
+            model         : baseModel(),
+            offlineJournal: {connection},
+            pageSize      : 3,
+            pipeline
+        });
+        owned.push(store2, pipeline);
+
+        const hydrates = [];
+        const loads    = [];
+        store2.on('localHydrate', e => hydrates.push(e));
+        store2.on('load',         e => loads.push(e));
+
+        // Page 1: totalCount MUST remain 10 (not 3), row 1 edit replays, row 5 on page 2 is NOT missing-key
+        await store2.load();
+
+        expect(store2.count).toBe(3);
+        expect(store2.totalCount).toBe(10);
+        expect(loads[0].total).toBe(10);
+        expect(store2.get(1).name).toBe('Row 1 Edited');
+        expect(hydrates[0]).toMatchObject({
+            historyAttached: false, // history step 2 references unloaded row 5
+            recordCount    : 3,
+            replayedOps    : 1,
+            skippedOps     : []
+        });
+
+        // Append Page 2: row 1 edit already shown (NOT baseline-mismatch), row 5 edit replays, history now attaches!
+        await store2.load({append: true, params: {page: 2, pageSize: 3}});
+
+        expect(store2.count).toBe(6);
+        expect(store2.totalCount).toBe(10);
+        expect(loads[1].total).toBe(10);
+        expect(store2.get(1).name).toBe('Row 1 Edited');
+        expect(store2.get(5).name).toBe('Row 5 Edited');
+        expect(hydrates[1]).toMatchObject({
+            historyAttached: true,
+            historyDepth   : 2,
+            recordCount    : 6,
+            replayedOps    : 1,
+            skippedOps     : []
+        });
+
+        expect(store2.history.undo()).toEqual({status: 'committed'});
+        expect(store2.get(5).name).toBe('Row 5');
+        expect(store2.history.undo()).toEqual({status: 'committed'});
+        expect(store2.get(1).name).toBe('Row 1')
+    });
+
+    test('treats chained already-applied edits as satisfied on concurrent loads and already-updated snapshots while still attaching history', async () => {
+        const connection = createMemoryConnection({dbName: 'chain-db', initialRecords: seedRecords()});
+
+        // Session 1 applies two sequential edits to row 1: Alpha -> Alpha-1 -> Alpha-2
+        const store1 = Neo.create(Store, {
+            data   : seedRecords(),
+            history: {module: StoreHistory},
+            model  : baseModel()
+        });
+        const journal1 = Neo.create(OfflineJournal, {
+            connection,
+            history   : store1.history,
+            recoveryId: 'chain-lineage',
+            store     : store1
+        });
+        owned.push(store1, journal1);
+
+        store1.get(1).name = 'Alpha-1';
+        store1.get(1).name = 'Alpha-2';
+        await journal1.flush();
+
+        journal1.destroy();
+        store1.destroy();
+
+        // Case 1: two overlapping load() calls on the same cold-restart store
+        const pipeA = createReadPipeline(connection);
+        pipeA._connection = connection;
+
+        const storeA = Neo.create(Store, {
+            history       : {module: StoreHistory},
+            model         : baseModel(),
+            offlineJournal: {connection},
+            pipeline      : pipeA
+        });
+        owned.push(storeA, pipeA);
+
+        const hydratesA = [];
+        storeA.on('localHydrate', e => hydratesA.push(e));
+
+        await Promise.all([storeA.load(), storeA.load()]);
+
+        expect(storeA.get(1).name).toBe('Alpha-2');
+        expect(hydratesA).toHaveLength(2);
+        for (const summary of hydratesA) {
+            expect(summary.skippedOps).toEqual([]);
+            expect(summary.historyAttached).toBe(true);
+            expect(summary.historyDepth).toBe(2)
+        }
+        expect(storeA.history.undo()).toEqual({status: 'committed'});
+        expect(storeA.get(1).name).toBe('Alpha-1');
+        expect(storeA.history.undo()).toEqual({status: 'committed'});
+        expect(storeA.get(1).name).toBe('Alpha');
+
+        // Case 2: saved snapshot row in IndexedDB already holds both edits (Alpha-2) while both entries remain pending
+        const updatedConnection = createMemoryConnection({
+            dbName        : 'already-updated-db',
+            initialRecords: seedRecords()
+        });
+        const s1 = Neo.create(Store, {
+            data   : seedRecords(),
+            history: {module: StoreHistory},
+            model  : baseModel()
+        });
+        const j1 = Neo.create(OfflineJournal, {
+            connection: updatedConnection,
+            history   : s1.history,
+            recoveryId: 'updated-lineage',
+            store     : s1
+        });
+        owned.push(s1, j1);
+
+        s1.get(1).name = 'Alpha-1';
+        s1.get(1).name = 'Alpha-2';
+        await j1.flush();
+
+        // Persist the post-edit row back to the records snapshot store
+        await updatedConnection.update({
+            record   : {...seedRecords()[0], name: 'Alpha-2'},
+            storeName: 'records'
+        });
+
+        j1.destroy();
+        s1.destroy();
+
+        const pipeB = createReadPipeline(updatedConnection);
+        pipeB._connection = updatedConnection;
+
+        const storeB = Neo.create(Store, {
+            history       : {module: StoreHistory},
+            model         : baseModel(),
+            offlineJournal: {connection: updatedConnection},
+            pipeline      : pipeB
+        });
+        owned.push(storeB, pipeB);
+
+        let hydrateB = null;
+        storeB.on('localHydrate', e => {hydrateB = e});
+
+        await storeB.load();
+
+        expect(storeB.get(1).name).toBe('Alpha-2');
+        expect(hydrateB).toMatchObject({
+            historyAttached: true,
+            historyDepth   : 2,
+            replayedOps    : 0,
+            skippedOps     : []
+        });
+        expect(storeB.history.undo()).toEqual({status: 'committed'});
+        expect(storeB.get(1).name).toBe('Alpha-1');
+        expect(storeB.history.undo()).toEqual({status: 'committed'});
+        expect(storeB.get(1).name).toBe('Alpha')
+    });
+
+    test('reads journal before inserting rows so no pre-replay gap exposes stale snapshot values', async () => {
+        const connection = createMemoryConnection({
+            dbName        : 'no-gap-db',
+            initialRecords: [{id: 1, meta: {tag: 'a'}, name: 'Row 1', score: 10, updatedAt: '2026-01-01T00:00:00.000Z'}]
+        });
+
+        // Session 1 edits Row 1 -> "before restart"
+        const store1 = Neo.create(Store, {
+            data   : [{id: 1, meta: {tag: 'a'}, name: 'Row 1', score: 10, updatedAt: '2026-01-01T00:00:00.000Z'}],
+            history: {module: StoreHistory},
+            model  : baseModel()
+        });
+        const journal1 = Neo.create(OfflineJournal, {
+            connection,
+            history   : store1.history,
+            recoveryId: 'no-gap-lineage',
+            store     : store1
+        });
+        owned.push(store1, journal1);
+
+        store1.get(1).name = 'before restart';
+        await journal1.flush();
+
+        journal1.destroy();
+        store1.destroy();
+
+        // Pause the journal read during the first restart to verify NO stale "Row 1" is present while journal reads are in flight
+        let releaseJournalRead;
+        let enteredJournalRead;
+        const journalReadEntered = new Promise(resolve => {enteredJournalRead = resolve});
+        const journalReadGate    = new Promise(resolve => {releaseJournalRead = resolve});
+
+        const baseRead = connection.read.bind(connection);
+        connection.read = async params => {
+            if (params?.storeName === 'journal') {
+                enteredJournalRead();
+                await journalReadGate
+            }
+            return baseRead(params)
+        };
+
+        const pipe2 = createReadPipeline(connection);
+        pipe2._connection = connection;
+
+        const store2 = Neo.create(Store, {
+            history       : {module: StoreHistory},
+            model         : baseModel(),
+            offlineJournal: {connection},
+            pipeline      : pipe2
+        });
+        owned.push(store2, pipe2);
+
+        const loadPromise = store2.load();
+        await journalReadEntered;
+
+        // While journal reads are in flight, stale snapshot rows MUST NOT be visible in the store
+        expect(store2.count).toBe(0);
+        expect(store2.get(1)).toBeNull();
+
+        releaseJournalRead();
+        await loadPromise;
+
+        // Row appears immediately with replayed value; a new edit chains cleanly on top of "before restart"
+        expect(store2.get(1).name).toBe('before restart');
+        store2.get(1).name = 'typed after load';
+        await store2.offlineJournal.flush();
+
+        store2.destroy();
+        pipe2.destroy();
+
+        // Restore unpaused read and run the second restart: "typed after load" MUST survive with zero skippedOps
+        connection.read = baseRead;
+
+        const pipe3 = createReadPipeline(connection);
+        pipe3._connection = connection;
+
+        const store3 = Neo.create(Store, {
+            history       : {module: StoreHistory},
+            model         : baseModel(),
+            offlineJournal: {connection},
+            pipeline      : pipe3
+        });
+        owned.push(store3, pipe3);
+
+        let hydrate3 = null;
+        store3.on('localHydrate', e => {hydrate3 = e});
+
+        await store3.load();
+
+        expect(store3.get(1).name).toBe('typed after load');
+        expect(hydrate3).toMatchObject({
+            historyAttached: true,
+            historyDepth   : 2,
+            replayedOps    : 2,
+            skippedOps     : []
+        });
+        expect(store3.history.undo()).toEqual({status: 'committed'});
+        expect(store3.get(1).name).toBe('before restart');
+        expect(store3.history.undo()).toEqual({status: 'committed'});
+        expect(store3.get(1).name).toBe('Row 1')
     })
 });
