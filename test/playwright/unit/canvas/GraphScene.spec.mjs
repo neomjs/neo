@@ -684,6 +684,20 @@ test.describe('Neo.canvas.GraphScene — the renderer without a GL context', () 
             expect(renderer.camera.touched).toBe(true)
         }
     });
+
+    test('a press at a new position does not move the camera or interrupt a flight', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0, 0, 0, 2, 1, 0]});
+        renderer.updateMouseState({x: 10, y: 10, buttons: 0});
+        renderer.flyTo({index: 0, duration: 1000});
+        const before = {...renderer.camera, target: [...renderer.camera.target]}, flight = renderer.flightPlan;
+
+        renderer.updateMouseState({x: 100, y: 80, button: 0, buttons: 1, shiftKey: true, down: true});
+
+        expect(renderer.camera).toEqual(before);
+        expect(renderer.flightPlan).toBe(flight)
+    });
 });
 
 test.describe('Neo.canvas.GraphScene — the level of detail', () => {

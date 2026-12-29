@@ -1923,7 +1923,7 @@ class GraphScene extends Base {
         let pan = (mouse.pressedButtons & panButtons.buttons) ||
             (panButtons.shiftPrimary && mouse.shiftKey && (mouse.pressedButtons & 1));
 
-        if (!data.leave && (mouse.dx || mouse.dy) && (pan || (mouse.pressedButtons & 1))) {
+        if (!data.leave && !data.down && !data.up && (mouse.dx || mouse.dy) && (pan || (mouse.pressedButtons & 1))) {
             if (pan) {
                 if (!me.canvasSize) return;
 
