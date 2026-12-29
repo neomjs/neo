@@ -333,6 +333,84 @@ test.describe('Neo.ai.client.InstanceService - create_instance', () => {
         })
     });
 
+    test('a panel with a header and matching toolbar/container items answers only id and className', () => {
+        const result = service.createInstance({
+            ntype : 'panel',
+            config: {
+                id     : 'orders-panel',
+                headers: [{dock: 'top', text: 'Orders'}],
+                items  : [
+                    {ntype: 'toolbar', id: 'filters', items: [{ntype: 'button', id: 'new-order', text: 'New'}]},
+                    {ntype: 'container', id: 'content', items: []}
+                ]
+            }
+        }, ID);
+
+        expect(result).toEqual({id: 'orders-panel', className: 'Neo.container.Panel'})
+    });
+
+    test('a typo inside the toolbar of a panel with a header keeps its nested path', () => {
+        const result = service.createInstance({
+            ntype : 'panel',
+            config: {
+                id     : 'orders-panel-typo',
+                headers: [{dock: 'top', text: 'Orders'}],
+                items  : [
+                    {ntype: 'toolbar', id: 'typo-filters', items: [{ntype: 'button', id: 'typo-new-order', tekst: 'New'}]},
+                    {ntype: 'container', id: 'typo-content', items: []}
+                ]
+            }
+        }, ID);
+
+        expect(result).toEqual({
+            id       : 'orders-panel-typo',
+            className: 'Neo.container.Panel',
+            unknown  : [{path: 'items[0].items[0].tekst', nearest: 'text'}]
+        })
+    });
+
+    test('a plain container holding a panel with a header still pairs its own items', () => {
+        const result = service.createInstance({
+            ntype : 'container',
+            config: {
+                id   : 'outer-panel-container',
+                items: [{
+                    ntype  : 'panel',
+                    id     : 'outer-inner-panel',
+                    headers: [{dock: 'top', text: 'Orders'}],
+                    items  : [{ntype: 'button', id: 'outer-inner-button', tekst: 'New'}]
+                }]
+            }
+        }, ID);
+
+        expect(result).toEqual({
+            id       : 'outer-panel-container',
+            className: 'Neo.container.Base',
+            unknown  : [{path: 'items[0].items[0].tekst', nearest: 'text'}]
+        })
+    });
+
+    test('a plain container with a user-authored bodyContainer child still pairs its own items', () => {
+        const result = service.createInstance({
+            ntype : 'container',
+            config: {
+                id   : 'user-body-container',
+                items: [{
+                    ntype    : 'container',
+                    id       : 'user-body-child',
+                    reference: 'bodyContainer',
+                    items    : [{ntype: 'button', id: 'user-body-button', tekst: 'Save'}]
+                }]
+            }
+        }, ID);
+
+        expect(result).toEqual({
+            id       : 'user-body-container',
+            className: 'Neo.container.Base',
+            unknown  : [{path: 'items[0].items[0].tekst', nearest: 'text'}]
+        })
+    });
+
     test('short names get no nearest guess, while tekst, widht and hiden keep theirs', () => {
         const short = service.createInstance({
             ntype : 'button',
