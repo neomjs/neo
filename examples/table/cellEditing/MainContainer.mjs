@@ -115,7 +115,6 @@ class MainContainer extends ConfigurationViewport {
             module     : TableContainer,
             bind       : {store: 'stores.mainStore'},
             cellEditing: true,
-            parentId   : this.id,
             store      : MainStore,
 
             bodyConfig: {

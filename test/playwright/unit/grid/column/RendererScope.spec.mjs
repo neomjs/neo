@@ -92,6 +92,48 @@ test.describe('Neo.grid.column.Base renderer scope', () => {
         expect(scopes, 'it ran once, on the ancestor').toEqual([ancestor])
     });
 
+    test('a renderer resolves after its ancestor is attached', () => {
+        const scopes = [], ancestor = createAncestor(scopes),
+              column = Neo.create(GridColumn, {dataField: 'country', renderer: 'up.ancestorRenderer'}),
+              row    = createRowFake({id: 'grid-late'});
+
+        column.parent = ancestor;
+        expect(renderCell(row, column).html).toBe('ancestor:de');
+        expect(renderCell(row, column).html).toBe('ancestor:de');
+        expect(scopes).toEqual([ancestor, ancestor])
+    });
+
+    test('an unresolved renderer logs once and returns the plain value', () => {
+        const column = Neo.create(GridColumn, {dataField: 'country', renderer: 'up.missingRenderer'}),
+              row    = createRowFake({id: 'grid-missing'}), errors = [], original = console.error;
+        console.error = (...args) => errors.push(args);
+        try {
+            expect(renderCell(row, column).html).toBe('de');
+            expect(renderCell(row, column).html).toBe('de');
+            expect(errors).toHaveLength(1);
+            expect(errors[0].join(' ')).toContain('up.missingRenderer');
+            expect(errors[0].join(' ')).toContain('country');
+            column.parent = {missingRenderer: ({value}) => `later:${value}`};
+            expect(renderCell(row, column).html).toBe('later:de')
+        } finally {
+            console.error = original;
+            column.destroy()
+        }
+    });
+
+    test('late resolution preserves an explicit scope and resolves once for 100 cells', () => {
+        const scopes = [], ancestor = createAncestor(scopes), explicit = {},
+              column = Neo.create(GridColumn, {dataField: 'country', renderer: 'up.ancestorRenderer', rendererScope: explicit}),
+              row    = createRowFake({id: 'grid-many'}), original = column.beforeSetRenderer;
+        let lookups = 0;
+        column.parent = ancestor;
+        column.beforeSetRenderer = function(...args) { if (typeof args[0] === 'string') lookups++; return original.apply(this, args) };
+        for (let i = 0; i < 100; i++) expect(renderCell(row, column).html).toBe('ancestor:de');
+        expect(lookups).toBe(1);
+        expect(scopes.every(scope => scope === explicit)).toBe(true);
+        column.destroy()
+    });
+
     test('a function renderer without a scope runs on the grid Container', () => {
         const scopes        = [],
               gridContainer = {id: 'grid-1'},
