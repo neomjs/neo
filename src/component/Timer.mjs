@@ -77,6 +77,14 @@ class Timer extends Component {
     }
 
     /**
+     * The duration as authored, before beforeSetDuration converts it to milliseconds, so a
+     * saved blueprint shows the value which was written, e.g. '20s'.
+     * @member {Number|String|null} _authoredDuration=null
+     * @protected
+     */
+    _authoredDuration = null
+
+    /**
      * Helper to keep running smooth at minimum cost. Per-instance state: a mutable
      * object in static config would be shared across all Timer instances.
      * @member {Object}      timer={}
@@ -154,6 +162,8 @@ class Timer extends Component {
         let me = this,
             durationType;
 
+        me._authoredDuration = value;
+
         me.updateInputField(value)
 
         if (Neo.isString(value)) {
@@ -189,6 +199,48 @@ class Timer extends Component {
         }
 
         super.destroy(updateParentVdom, silent)
+    }
+
+    /**
+     * The duration as it was authored, before it got converted to milliseconds.
+     * @returns {Number|String|null}
+     * @protected
+     */
+    getAuthoredDuration() {
+        return this._authoredDuration
+    }
+
+    /**
+     * The timer writes its own --neo-timer- properties into style. They are engine state,
+     * not authored config, so they must not end up in a saved blueprint. Properties which
+     * the author wrote themselves stay, since withoutEngineStyles keeps written keys.
+     * @param {Object} value
+     * @returns {Object}
+     * @protected
+     */
+    getAuthoredStyle(value) {
+        let me = this,
+            {_hidden, _scrollable} = me,
+            engine = {},
+            overflow = `overflow${Neo.isString(_scrollable) ? Neo.capitalize(_scrollable) : ''}`;
+
+        if (value) {
+            Object.entries(value).forEach(([name, item]) => {
+                if (name.startsWith('--neo-timer-')) {
+                    engine[name] = item
+                }
+            })
+        }
+
+        return me.withoutEngineStyles({
+            engine: {
+                ..._hidden && {visibility: 'hidden'},
+                ..._scrollable && {[overflow]: 'auto'},
+                ...engine
+            },
+            key: 'style',
+            value
+        })
     }
 
     /**
