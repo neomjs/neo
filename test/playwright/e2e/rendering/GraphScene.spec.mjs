@@ -1,4 +1,5 @@
-import {expect, test} from '../../fixtures.mjs';
+import {writeFileSync} from 'node:fs';
+import {expect, test}  from '../../fixtures.mjs';
 
 /**
  * @summary `Neo.canvas.GraphScene` drawing a real WebGL2 scene on the canvas worker, read through the example's
@@ -340,6 +341,369 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         await page.mouse.click(box.x + 8, box.y + box.height / 2);
         await expect(line).toHaveText('click a node to bring it and its neighbours forward');
         await statsWhen(page, stats => stats.focus === null, 'a click on empty ground ends the focus')
+    });
+
+    test('poster export matches the live canvas at buffer size without mutating state (AC-1) and supports transparent and opaque grounds (AC-4)', async ({page}, testInfo) => {
+        await sizedSceneDrawn(page);
+
+        const worker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(worker).toBeTruthy();
+
+        const result = await worker.evaluate(async () => {
+            const
+                renderer = Neo.examples.component.graphScene.Renderer,
+                {gl}     = renderer,
+                width    = gl.canvas.width,
+                height   = gl.canvas.height;
+
+            // Render a fresh frame and read its premultiplied buffer in one synchronous task.
+            renderer.render();
+
+            const live = new Uint8Array(width * height * 4);
+
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, live);
+
+            const snapshot = () => ({
+                camera     : {...renderer.camera, target: [...renderer.camera.target]},
+                canvas     : [gl.canvas.width, gl.canvas.height],
+                drawnLabels: renderer.drawnLabels.map(label => ({...label})),
+                frames     : renderer.frames,
+                view       : renderer.view
+            });
+
+            const before = snapshot();
+
+            const decodeBlob = async blob => {
+                const
+                    bitmap = await createImageBitmap(blob),
+                    canvas = new OffscreenCanvas(bitmap.width, bitmap.height),
+                    ctx    = canvas.getContext('2d');
+
+                ctx.drawImage(bitmap, 0, 0);
+                const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+
+                bitmap.close();
+                return {data, height: canvas.height, width: canvas.width}
+            };
+
+            const
+                transparentBlob = await renderer.toBlob({background: null, height, width}),
+                afterFirst      = snapshot(),
+                transparent     = await decodeBlob(transparentBlob);
+
+            let maxDiff = 0, errors = 0, nonEmpty = 0;
+
+            for (let row = 0; row < height; row++) {
+                const
+                    liveRow = (height - 1 - row) * width * 4,
+                    expRow  = row * width * 4;
+
+                for (let x = 0; x < width; x++) {
+                    const
+                        li = liveRow + x * 4,
+                        ei = expRow + x * 4,
+                        ea = transparent.data[ei + 3];
+
+                    if (ea > 0) nonEmpty++;
+
+                    const
+                        epR = ea === 255 ? transparent.data[ei]     : Math.round(transparent.data[ei]     * ea / 255),
+                        epG = ea === 255 ? transparent.data[ei + 1] : Math.round(transparent.data[ei + 1] * ea / 255),
+                        epB = ea === 255 ? transparent.data[ei + 2] : Math.round(transparent.data[ei + 2] * ea / 255),
+                        d   = Math.max(
+                            Math.abs(live[li]     - epR),
+                            Math.abs(live[li + 1] - epG),
+                            Math.abs(live[li + 2] - epB),
+                            Math.abs(live[li + 3] - ea)
+                        );
+
+                    if (d > maxDiff) maxDiff = d;
+                    if (d > 2) errors++
+                }
+            }
+
+            const pixelAt = (img, x, y) => {
+                const i = (y * img.width + x) * 4;
+
+                return [img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]]
+            };
+
+            const
+                corners            = [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]],
+                transparentCorners = corners.map(([x, y]) => pixelAt(transparent, x, y)),
+                opaqueBlob         = await renderer.toBlob({background: '#101828', height, width}),
+                afterSecond        = snapshot(),
+                opaque             = await decodeBlob(opaqueBlob),
+                opaqueCorners      = corners.map(([x, y]) => pixelAt(opaque, x, y));
+
+            let minOpaqueAlpha = 255;
+
+            for (let i = 3; i < opaque.data.length; i += 4) {
+                if (opaque.data[i] < minOpaqueAlpha) minOpaqueAlpha = opaque.data[i]
+            }
+
+            return {
+                afterFirst,
+                afterSecond,
+                before,
+                errors,
+                height,
+                maxDiff,
+                minOpaqueAlpha,
+                nonEmpty,
+                opaqueCorners,
+                opaqueType     : opaqueBlob.type,
+                transparentCorners,
+                transparentType: transparentBlob.type,
+                width
+            }
+        });
+
+        testInfo.annotations.push({type: 'AC-1 max channel diff', description: `${result.maxDiff} (${result.width}x${result.height})`});
+        expect(result.transparentType).toBe('image/png');
+        expect(result.opaqueType).toBe('image/png');
+        expect(result.afterFirst, 'transparent poster export leaves visible state untouched').toEqual(result.before);
+        expect(result.afterSecond, 'opaque poster export leaves visible state untouched').toEqual(result.before);
+        expect(result.nonEmpty, 'poster contains rendered scene pixels').toBeGreaterThan(1000);
+        expect(result.maxDiff, `${result.errors} pixels outside <= 2/255 AC-1 tolerance`).toBeLessThanOrEqual(2);
+        expect(result.transparentCorners, 'AC-4 transparent empty corners have alpha 0').toEqual(Array(4).fill([0, 0, 0, 0]));
+        expect(result.opaqueCorners, 'AC-4 opaque empty corners match #101828').toEqual(Array(4).fill([16, 24, 40, 255]));
+        expect(result.minOpaqueAlpha, 'AC-4 opaque output has full alpha everywhere').toBe(255)
+    });
+
+    test('A2 poster (7016x4961) has zero tile seams (AC-2), keeps Canvas Worker chunks under 100 ms (AC-3), and renders crisp labels (AC-5)', async ({page}, testInfo) => {
+        test.setTimeout(120000);
+        await sizedSceneDrawn(page);
+
+        const worker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(worker).toBeTruthy();
+
+        const result = await worker.evaluate(async () => {
+            const
+                renderer = Neo.examples.component.graphScene.Renderer,
+                width    = 7016,
+                height   = 4961,
+                bg       = '#101828';
+
+            let
+                active     = true,
+                lastTick   = performance.now(),
+                maxChunkMs = 0,
+                ticks      = 0,
+                gaps       = [];
+
+            const heartbeat = () => {
+                if (!active) return;
+
+                const now = performance.now(), gap = now - lastTick;
+
+                lastTick = now;
+                ticks++;
+                gaps.push(Math.round(gap * 10) / 10);
+                if (gap > maxChunkMs) maxChunkMs = gap;
+                setTimeout(heartbeat, 0)
+            };
+
+            setTimeout(heartbeat, 0);
+
+            const t0          = performance.now();
+            const defaultBlob = await renderer.toBlob({background: bg, height, width});
+            const defaultMs   = performance.now() - t0;
+
+            active = false;
+
+            const shiftedBlob = await renderer.toBlob({background: bg, height, tileOrigin: {x: 337, y: 271}, width});
+
+            const [bmpA, bmpB] = await Promise.all([createImageBitmap(defaultBlob), createImageBitmap(shiftedBlob)]);
+
+            try {
+                const
+                    vSeams = [337, 1024, 1361, 2048, 2385, 3072, 3409, 4096, 4433, 5120, 5457, 6144, 6481],
+                    hSeams = [271, 1024, 1295, 2048, 2319, 3072, 3343, 4096, 4367],
+                    half   = 8;
+
+                let maxSeamDiff = 0, seamErrors = 0, seamPixelsChecked = 0;
+
+                const compareStrip = (sx, sy, sw, sh) => {
+                    const
+                        cA   = new OffscreenCanvas(sw, sh),
+                        cB   = new OffscreenCanvas(sw, sh),
+                        ctxA = cA.getContext('2d'),
+                        ctxB = cB.getContext('2d');
+
+                    ctxA.drawImage(bmpA, sx, sy, sw, sh, 0, 0, sw, sh);
+                    ctxB.drawImage(bmpB, sx, sy, sw, sh, 0, 0, sw, sh);
+
+                    const
+                        dA = ctxA.getImageData(0, 0, sw, sh).data,
+                        dB = ctxB.getImageData(0, 0, sw, sh).data;
+
+                    for (let i = 0; i < dA.length; i++) {
+                        const diff = Math.abs(dA[i] - dB[i]);
+
+                        if (diff > maxSeamDiff) maxSeamDiff = diff;
+                        if (diff > 2) seamErrors++
+                    }
+
+                    seamPixelsChecked += sw * sh
+                };
+
+                for (const sx of vSeams) {
+                    compareStrip(Math.max(0, sx - half), 0, half * 2, height)
+                }
+
+                for (const sy of hSeams) {
+                    compareStrip(0, Math.max(0, sy - half), width, half * 2)
+                }
+
+                // AC-5: Crop around a drawn label nearest the centre of the A2 poster.
+                const
+                    GraphScene = renderer.constructor,
+                    M          = GraphScene.orbitMatrix(renderer.camera, width / height, renderer.fov),
+                    drawn      = renderer.drawnLabels,
+                    picked     = drawn
+                        .map(label => {
+                            const
+                                p  = renderer.scene.positions.subarray(label.index * 3, label.index * 3 + 3),
+                                pt = GraphScene.project(M, p[0], p[1], p[2], width, height);
+
+                            return pt && {index: label.index, pt, text: label.text}
+                        })
+                        .filter(Boolean)
+                        .sort((a, b) => Math.hypot(a.pt[0] - width / 2, a.pt[1] - height / 2) - Math.hypot(b.pt[0] - width / 2, b.pt[1] - height / 2))[0];
+
+                const
+                    cutW = 480,
+                    cutH = 320,
+                    // Label sits above its node point on A2; frame full dark outline halo plus node top.
+                    cutX    = Math.max(0, Math.min(width  - cutW, Math.round(picked.pt[0] - cutW / 2))),
+                    cutY    = Math.max(0, Math.min(height - cutH, Math.round(picked.pt[1] - cutH * 0.85))),
+                    cut     = new OffscreenCanvas(cutW, cutH),
+                    cutCtx  = cut.getContext('2d');
+
+                cutCtx.drawImage(bmpA, cutX, cutY, cutW, cutH, 0, 0, cutW, cutH);
+
+                const cutData = cutCtx.getImageData(0, 0, cutW, cutH).data;
+
+                let minX = cutW, maxX = -1, minY = cutH, maxY = -1, brightPixels = 0;
+
+                for (let y = 0; y < cutH; y++) {
+                    for (let x = 0; x < cutW; x++) {
+                        const i = (y * cutW + x) * 4;
+
+                        if (cutData[i] >= 225 && cutData[i + 1] >= 225 && cutData[i + 2] >= 225 && cutData[i + 3] >= 240) {
+                            brightPixels++;
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y
+                        }
+                    }
+                }
+
+                const
+                    cutBlob = await cut.convertToBlob({type: 'image/png'}),
+                    reader  = new globalThis.FileReaderSync(),
+                    cutPng  = reader.readAsDataURL(cutBlob).split(',')[1];
+
+                return {
+                    a2Dimensions     : [bmpA.width, bmpA.height],
+                    cutBounds        : {height: maxY >= minY ? maxY - minY + 1 : 0, width: maxX >= minX ? maxX - minX + 1 : 0},
+                    cutBrightPixels  : brightPixels,
+                    cutOrigin        : [cutX, cutY],
+                    cutPng,
+                    cutSize          : [cutW, cutH],
+                    defaultBlobBytes : defaultBlob.size,
+                    defaultMs        : Math.round(defaultMs * 10) / 10,
+                    gaps,
+                    labelText        : picked.text,
+                    maxChunkMs       : Math.round(maxChunkMs * 10) / 10,
+                    maxSeamDiff,
+                    seamErrors,
+                    seamPixelsChecked,
+                    shiftedDimensions: [bmpB.width, bmpB.height],
+                    ticks
+                }
+            } finally {
+                bmpA.close();
+                bmpB.close()
+            }
+        });
+
+        const cutoutBuffer = Buffer.from(result.cutPng, 'base64');
+
+        await testInfo.attach('a2-label-cutout', {body: cutoutBuffer, contentType: 'image/png'});
+
+        if (process.env.GRAPHSCENE_A2_CUTOUT_PATH) {
+            writeFileSync(process.env.GRAPHSCENE_A2_CUTOUT_PATH, cutoutBuffer)
+        }
+
+        testInfo.annotations.push(
+            {type: 'AC-2 max seam diff', description: `${result.maxSeamDiff} across ${result.seamPixelsChecked} seam pixels`},
+            {type: 'AC-3 max Canvas Worker chunk', description: `${result.maxChunkMs} ms (${result.ticks} ticks over ${result.defaultMs} ms)`},
+            {type: 'AC-5 A2 label glyph box', description: `${result.labelText}: ${result.cutBounds.width}x${result.cutBounds.height} px (${result.cutBrightPixels} bright px)`}
+        );
+
+        expect(result.a2Dimensions).toEqual([7016, 4961]);
+        expect(result.shiftedDimensions).toEqual([7016, 4961]);
+        expect(result.maxSeamDiff, `${result.seamErrors} seam channels outside <= 2/255 tolerance`).toBeLessThanOrEqual(2);
+        expect(result.ticks, 'Canvas Worker yielded multiple times during A2 render').toBeGreaterThan(5);
+        expect(result.maxChunkMs, `AC-3: no Canvas Worker chunk exceeds 100 ms; gaps=${JSON.stringify(result.gaps)}`).toBeLessThan(100);
+        expect(result.cutBounds.height, 'AC-5: A2 label glyph height scales crisply').toBeGreaterThanOrEqual(40);
+        expect(result.cutBounds.width, 'AC-5: A2 label glyph width scales crisply').toBeGreaterThanOrEqual(40);
+        expect(result.cutBrightPixels, 'AC-5: A2 label renders dense crisp foreground pixels').toBeGreaterThan(400)
+    });
+
+    test('Save as picture menu populates a valid blob download link and revokes replaced object URLs', async ({page}) => {
+        await sizedSceneDrawn(page);
+
+        await page.getByRole('button', {name: 'Save as picture'}).click();
+        await expect(page.getByText('Link preview (1,200 × 630)')).toBeVisible();
+        await expect(page.getByText('4K (3,840 × 2,160)')).toBeVisible();
+        await expect(page.getByText('A2 at 300 dpi (7,016 × 4,961)')).toBeVisible();
+
+        await page.getByText('Link preview (1,200 × 630)').click();
+
+        const link = page.locator('a.graph-scene-download');
+
+        await expect(link).toBeVisible({timeout: 15000});
+        await expect(link).toHaveAttribute('download', 'graph-scene-1200x630.png');
+
+        const firstHref = await link.getAttribute('href');
+
+        expect(firstHref).toMatch(/^blob:/);
+
+        const decoded = await page.evaluate(async url => {
+            const
+                response = await fetch(url),
+                blob     = await response.blob(),
+                bitmap   = await createImageBitmap(blob),
+                size     = {height: bitmap.height, type: blob.type, width: bitmap.width};
+
+            bitmap.close();
+            return size
+        }, firstHref);
+
+        expect(decoded).toEqual({height: 630, type: 'image/png', width: 1200});
+
+        // Trigger a second export and verify the old object URL is replaced and revoked.
+        await page.getByRole('button', {name: 'Save as picture'}).click();
+        await page.getByText('Link preview (1,200 × 630)').click();
+
+        await expect.poll(() => link.getAttribute('href'), {message: 'second export replaces the blob URL'}).not.toBe(firstHref);
+
+        const revoked = await page.evaluate(async oldUrl => {
+            try {
+                await fetch(oldUrl);
+                return false
+            } catch {
+                return true
+            }
+        }, firstHref);
+
+        expect(revoked, 'prior object URL is revoked on replacement').toBe(true)
     })
 });
 
