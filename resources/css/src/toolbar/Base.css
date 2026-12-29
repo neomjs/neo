@@ -33,6 +33,22 @@
     margin: 0;
 }
 
+.neo-toolbar :is(.neo-textfield, .neo-selectfield, .neo-checkboxfield, .neo-sliderfield) {
+    margin-block: 0;
+}
+
+/* When a horizontal toolbar with default center alignment holds a visible top-labeled field, align
+   items to the bottom edge so buttons, unlabeled fields, labeled inputs, and checkbox rows share
+   the same horizontal control band. */
+.neo-toolbar.neo-flex-align-center:not(.neo-flex-direction-column, .neo-flex-direction-column-reverse):has(
+    > .neo-textfield.label-top > .neo-textfield-label:not(:empty),
+    > .neo-selectfield:not(.label-left) > .neo-selectfield-label:not(:empty),
+    > .neo-checkboxfield.neo-label-top > .neo-checkbox-label > .neo-checkbox-label:not(:empty),
+    > .neo-sliderfield.neo-label-top > .neo-sliderfield-body > .neo-sliderfield-label:not(:empty)
+) {
+    align-items: flex-end;
+}
+
 /* A phone's toolbar padding for a button without a size; a size class re-values the variable on the button itself */
 @media (max-width: 600px) {
     :where(.neo-toolbar) {
