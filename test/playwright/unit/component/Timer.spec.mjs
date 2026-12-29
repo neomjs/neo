@@ -140,7 +140,7 @@ test('a saved timer says the duration as somebody wrote it, and shows it again',
         });
 
         copy = Neo.create(Timer, {appName, ...timer.toConfig()});
-        expect(copy.getReference('timer-input').value).toBe('20s');
+        expect(findNode(copy.vdom, node => node.tag === 'input').value).toBe('20s');
 
         timer.duration = 45000;
         expect(timer.toConfig().duration).toBe(45000);
