@@ -3,6 +3,17 @@ import {expect, test} from '../../fixtures.mjs';
 const route = '/examples/dialog/changeReview/index.html';
 
 /**
+ * @summary Navigates to the ChangeReview fixture and waits until the Neo AppWorker has mounted the host and theme.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} [url=route]
+ */
+async function gotoFixture(page, url = route) {
+    await page.goto(url);
+    await expect(page.locator('pre').nth(1)).toContainText('"deal-1"');
+    await expect(page.locator('body')).toHaveClass(/neo-theme-/)
+}
+
+/**
  * @summary Reads the recorded decision event log from the standalone fixture host.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<Object[]>}
@@ -16,7 +27,7 @@ async function readDecisionLog(page) {
 test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
     test('renders conflict and non-conflict deal fixtures, keeps live host editable, and preserves domain Store', async ({page}) => {
         await page.setViewportSize({width: 1280, height: 900});
-        await page.goto(route);
+        await gotoFixture(page);
 
         const initialStore = await page.locator('pre').nth(1).textContent();
 
@@ -68,7 +79,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
     });
 
     test('renders Order Review Desk quantity and reduced limit using the same component', async ({page}) => {
-        await page.goto(route);
+        await gotoFixture(page);
         await page.getByRole('button', {name: 'Open Order Quantity Review (Reduced Limit)'}).click();
 
         const dialog = page.getByRole('dialog');
@@ -82,7 +93,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
     });
 
     test('distinguishes zero, boolean false, and absent values and renders record strings as plain text', async ({page}) => {
-        await page.goto(route);
+        await gotoFixture(page);
         await page.getByRole('button', {name: 'Open Edge Values & Multi-Field Review'}).click();
 
         const dialog = page.getByRole('dialog');
@@ -117,7 +128,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
     });
 
     test('guards duplicate Accept, keeps stale refusal visible without color reliance, and closes cleanly on confirmed success', async ({page}) => {
-        await page.goto(route);
+        await gotoFixture(page);
         await page.getByRole('button', {name: 'Open Deal Review (No Conflict)'}).click();
 
         const dialog = page.getByRole('dialog'),
@@ -147,7 +158,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
     });
 
     test('emits discard exactly once on Escape, close button, and Cancel, and restores focus to opener', async ({page}) => {
-        await page.goto(route);
+        await gotoFixture(page);
 
         // 1. Escape dismissal + focus restoration
         const opener = page.getByRole('button', {name: 'Open Deal Review (No Conflict)'});
@@ -186,7 +197,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
     });
 
     test('preserves focus across row reorder/refresh, announces updates, and rejects stale replacement replies', async ({page}) => {
-        await page.goto(route);
+        await gotoFixture(page);
         await page.getByRole('button', {name: 'Open Deal Review (9000 → 7000 Conflict)'}).click();
 
         const dialog    = page.getByRole('dialog'),
@@ -219,7 +230,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
     });
 
     test('supports live locale switch while open and isolates two independent host instances with overrides', async ({page}) => {
-        await page.goto(route);
+        await gotoFixture(page);
         await page.getByRole('button', {name: 'Open Deal Review (No Conflict)'}).click();
         await page.getByRole('button', {name: 'Open Custom Summary Host'}).click();
 
@@ -251,7 +262,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
         test(`responsive layout without clipping or page overflow at ${width}x${height} in light and dark themes`, async ({page}) => {
             for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
                 await page.setViewportSize({width, height});
-                await page.goto(`${route}?theme=${theme}`);
+                await gotoFixture(page, `${route}?theme=${theme}`);
                 await page.getByRole('button', {name: 'Open Deal Review (9000 → 7000 Conflict)'}).click();
 
                 const dialog = page.getByRole('dialog');
@@ -301,7 +312,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
 
     test('supports keyboard-only navigation across list items, row buttons, and footer controls', async ({page}) => {
         await page.setViewportSize({width: 1280, height: 900});
-        await page.goto(route);
+        await gotoFixture(page);
 
         const opener = page.getByRole('button', {name: 'Open Deal Review (9000 → 7000 Conflict)'});
         await opener.focus();
