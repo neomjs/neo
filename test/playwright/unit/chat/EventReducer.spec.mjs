@@ -123,9 +123,8 @@ test.describe('Neo.chat.EventReducer', () => {
         expect(msg2.id).toBe('msg-2');
         expect(msg2.status).toBe('complete');
         expect(msg2.metadata).toEqual({
-            finishReason: 'interrupt',
-            model       : 'demo-agent',
-            tokens      : {completion: 48, prompt: 120, total: 168}
+            model : 'demo-agent',
+            tokens: {completion: 48, prompt: 120, total: 168}
         });
         expect(msg2.parts.map(p => p.type)).toEqual(['text', 'toolCall', 'interrupt']);
         expect(msg2.parts[1]).toMatchObject({
@@ -587,12 +586,15 @@ test.describe('Neo.chat.EventReducer', () => {
                 {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-wait', delta: '{}'},
                 {type: 'TOOL_CALL_END', toolCallId: 'tc-wait'},
                 {
-                    type      : 'RUN_FINISHED',
-                    runId     : 'run-chunks',
-                    interrupts: [
-                        {id: 'int-a', reason: 'confirm', message: 'First?', toolCallId: 'tc-wait'},
-                        {id: 'int-b', reason: 'confirm', message: 'Second?', expiresAt: 1770000100000}
-                    ]
+                    type   : 'RUN_FINISHED',
+                    runId  : 'run-chunks',
+                    outcome: {
+                        type      : 'interrupt',
+                        interrupts: [
+                            {id: 'int-a', reason: 'confirm', message: 'First?', toolCallId: 'tc-wait'},
+                            {id: 'int-b', reason: 'confirm', message: 'Second?', expiresAt: 1770000100000}
+                        ]
+                    }
                 }
             ]);
         } finally {
@@ -645,5 +647,743 @@ test.describe('Neo.chat.EventReducer', () => {
             status    : 'done',
             type      : 'toolCall'
         });
+    });
+
+    test('RA-1: RUN_FINISHED reads only exact AG-UI outcome.{type:"interrupt",interrupts} shape and attaches cleanly', () => {
+        // 1. Speculative non-AG-UI shapes must produce ZERO interrupt parts
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-spec'},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm-spec', role: 'assistant'},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-spec', delta: 'hello'},
+            {type: 'TEXT_MESSAGE_END', messageId: 'm-spec'},
+            {
+                type      : 'RUN_FINISHED',
+                runId     : 'r-spec',
+                outcome   : 'interrupt',
+                interrupt : {id: 'bad-1', reason: 'speculative'},
+                interrupts: [{id: 'bad-2', reason: 'speculative'}],
+                result    : {interrupt: {id: 'bad-3'}, interrupts: [{id: 'bad-4'}]}
+            }
+        ]);
+
+        const specMsg = store.get('m-spec');
+        expect(specMsg.status).toBe('complete');
+        expect(specMsg.parts.filter(p => p.type === 'interrupt')).toHaveLength(0);
+
+        // 2. Exact AG-UI shape attaches by toolCallId (marking toolCall waiting) or to lastAssistantMessageId
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-agui'},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm-1', role: 'assistant'},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-1', delta: 'Running tool'},
+            {type: 'TEXT_MESSAGE_END', messageId: 'm-1'},
+            {type: 'TOOL_CALL_START', toolCallId: 'tc-1', toolCallName: 'approve_op', parentMessageId: 'm-1'},
+            {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-1', delta: '{"ok":true}'},
+            {type: 'TOOL_CALL_END', toolCallId: 'tc-1'},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm-2', role: 'assistant'},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-2', delta: 'Awaiting your input'},
+            {
+                type   : 'RUN_FINISHED',
+                runId  : 'r-agui',
+                outcome: {
+                    type      : 'interrupt',
+                    interrupts: [
+                        {id: 'int-tc', reason: 'tool_approval', toolCallId: 'tc-1', message: 'Approve?'},
+                        {id: 'int-msg', reason: 'user_input', message: 'Continue?'}
+                    ]
+                }
+            }
+        ]);
+
+        const m1 = store.get('m-1'),
+              m2 = store.get('m-2');
+
+        expect(m1.status).toBe('complete');
+        expect(m1.parts.find(p => p.id === 'tc-1').status).toBe('waiting');
+        expect(m1.parts.filter(p => p.type === 'interrupt')).toEqual([
+            expect.objectContaining({id: 'int-tc', toolCallId: 'tc-1', reason: 'tool_approval', message: 'Approve?', type: 'interrupt'})
+        ]);
+
+        expect(m2.status).toBe('complete');
+        expect(m2.parts.filter(p => p.type === 'interrupt')).toEqual([
+            expect.objectContaining({id: 'int-msg', toolCallId: null, reason: 'user_input', message: 'Continue?', type: 'interrupt'})
+        ]);
+
+        // 3. Interrupt with no assistant message in the run opens one assistant carrier message
+        const emptyStore   = Neo.create(MessagesStore),
+              emptyReducer = Neo.create(EventReducer, {store: emptyStore});
+
+        try {
+            emptyReducer.apply([
+                {type: 'RUN_STARTED', runId: 'r-empty'},
+                {
+                    type   : 'RUN_FINISHED',
+                    runId  : 'r-empty',
+                    outcome: {
+                        type      : 'interrupt',
+                        interrupts: [{id: 'int-solo', reason: 'auth', message: 'Sign in'}]
+                    }
+                }
+            ]);
+
+            expect(emptyStore.count).toBe(1);
+            expect(emptyStore.getAt(0).role).toBe('assistant');
+            expect(emptyStore.getAt(0).status).toBe('complete');
+            expect(emptyStore.getAt(0).parts).toEqual([
+                expect.objectContaining({id: 'int-solo', reason: 'auth', message: 'Sign in', type: 'interrupt'})
+            ]);
+        } finally {
+            emptyReducer.destroy();
+            emptyStore.destroy();
+        }
+    });
+
+    test('RA-2: overlapping reasoning + text across adoptMessageId produces identical single message m1 for every batch size', () => {
+        const events = [
+            {type: 'RUN_STARTED', runId: 'r-overlap', timestamp: 1770000010000},
+            {type: 'REASONING_START', messageId: 'r1', timestamp: 1770000010100},
+            {type: 'REASONING_MESSAGE_START', messageId: 'r1', timestamp: 1770000010100},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'r1', delta: 'First. '},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm1', role: 'assistant', timestamp: 1770000010200},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'The answer.'},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'r1', delta: 'Second.'},
+            {type: 'REASONING_MESSAGE_END', messageId: 'r1', timestamp: 1770000010300},
+            {type: 'REASONING_END', messageId: 'r1', timestamp: 1770000010300},
+            {type: 'TEXT_MESSAGE_END', messageId: 'm1', timestamp: 1770000010400},
+            {type: 'RUN_FINISHED', runId: 'r-overlap', timestamp: 1770000010500}
+        ];
+
+        const batchSizes = [1, 2, 3, 4, 10, events.length],
+              snapshots  = [];
+
+        for (const batchSize of batchSizes) {
+            const localStore   = Neo.create(MessagesStore),
+                  localReducer = Neo.create(EventReducer, {store: localStore});
+
+            for (let i = 0; i < events.length; i += batchSize) {
+                localReducer.apply(events.slice(i, i + batchSize));
+            }
+
+            expect(localStore.count).toBe(1);
+            expect(localStore.get('r1')).toBeNull();
+
+            const msg = localStore.get('m1');
+            expect(msg).not.toBeNull();
+            expect(msg.status).toBe('complete');
+            expect(msg.parts.map(p => p.type)).toEqual(['reasoning', 'text']);
+            expect(msg.parts[0].text).toBe('First. Second.');
+            expect(msg.parts[0].endedAt).toBe(new Date(1770000010300).toISOString());
+            expect(msg.parts[1].text).toBe('The answer.');
+
+            snapshots.push(snapshotStore(localStore));
+            localReducer.destroy();
+            localStore.destroy();
+        }
+
+        for (let i = 1; i < snapshots.length; i++) {
+            expect(snapshots[i]).toEqual(snapshots[0]);
+        }
+    });
+
+    test('RA-3: chunk events omit IDs to continue active part and end on next id, other event (reasoning), or run end', () => {
+        // 1. TOOL_CALL_CHUNK omitting toolCallId + closed by next TOOL_CALL_CHUNK id and by RUN_FINISHED
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-chunk-tc'},
+            {type: 'TOOL_CALL_CHUNK', toolCallId: 'c1', toolCallName: 'weather', delta: '{"city":'},
+            {type: 'TOOL_CALL_CHUNK', delta: '"Berlin"}'}
+        ]);
+
+        let rec = store.getAt(0);
+        expect(rec.parts).toHaveLength(1);
+        expect(rec.parts[0]).toMatchObject({
+            args      : '{"city":"Berlin"}',
+            id        : 'c1',
+            name      : 'weather',
+            parsedArgs: null,
+            status    : 'streaming'
+        });
+
+        // Next TOOL_CALL_CHUNK with a new ID closes c1 (parses args, marks running)
+        reducer.apply([
+            {type: 'TOOL_CALL_CHUNK', toolCallId: 'c2', toolCallName: 'clock', delta: '{"tz":'},
+            {type: 'TOOL_CALL_CHUNK', delta: '"UTC"}'}
+        ]);
+
+        expect(rec.parts).toHaveLength(2);
+        expect(rec.parts[0]).toMatchObject({
+            id        : 'c1',
+            parsedArgs: {city: 'Berlin'},
+            status    : 'running'
+        });
+        expect(rec.parts[1]).toMatchObject({
+            args      : '{"tz":"UTC"}',
+            id        : 'c2',
+            name      : 'clock',
+            parsedArgs: null,
+            status    : 'streaming'
+        });
+
+        // TOOL_CALL_RESULT on c2 parses args and marks done; RUN_FINISHED marks unresolved c1 waiting
+        reducer.apply([
+            {type: 'TOOL_CALL_RESULT', toolCallId: 'c2', content: '12:00Z'},
+            {type: 'RUN_FINISHED', runId: 'r-chunk-tc'}
+        ]);
+
+        expect(rec.parts[0].status).toBe('waiting');
+        expect(rec.parts[1]).toMatchObject({
+            id        : 'c2',
+            parsedArgs: {tz: 'UTC'},
+            result    : '12:00Z',
+            status    : 'done'
+        });
+
+        // 2. TOOL_CALL_CHUNK closed solely by RUN_FINISHED (no TOOL_CALL_END, no second call)
+        const s2 = Neo.create(MessagesStore),
+              r2 = Neo.create(EventReducer, {store: s2});
+
+        try {
+            r2.apply([
+                {type: 'RUN_STARTED', runId: 'r-chunk-solo'},
+                {type: 'TOOL_CALL_CHUNK', toolCallId: 'c1', toolCallName: 'weather', delta: '{"city":'},
+                {type: 'TOOL_CALL_CHUNK', delta: '"Berlin"}'},
+                {type: 'RUN_FINISHED', runId: 'r-chunk-solo'}
+            ]);
+
+            expect(s2.count).toBe(1);
+            expect(s2.getAt(0).parts).toHaveLength(1);
+            expect(s2.getAt(0).parts[0]).toMatchObject({
+                args      : '{"city":"Berlin"}',
+                id        : 'c1',
+                name      : 'weather',
+                parsedArgs: {city: 'Berlin'},
+                status    : 'waiting'
+            });
+        } finally {
+            r2.destroy();
+            s2.destroy();
+        }
+
+        // 3. REASONING_MESSAGE_CHUNK & TEXT_MESSAGE_CHUNK omitting IDs + reasoning ends on next other event + text ends on next id
+        const s3 = Neo.create(MessagesStore),
+              r3 = Neo.create(EventReducer, {store: s3});
+
+        try {
+            r3.apply([
+                {type: 'RUN_STARTED', runId: 'r-chunk-rt'},
+                {type: 'REASONING_MESSAGE_CHUNK', messageId: 'rc1', delta: 'Step 1. ', timestamp: 1770000020000},
+                {type: 'REASONING_MESSAGE_CHUNK', delta: 'Step 2.'},
+                {type: 'TEXT_MESSAGE_CHUNK', messageId: 'tm1', delta: 'Hello ', timestamp: 1770000020100},
+                {type: 'TEXT_MESSAGE_CHUNK', delta: 'world'}
+            ]);
+
+            const tm1 = s3.get('tm1');
+            expect(tm1.status).toBe('streaming');
+            expect(tm1.parts[0]).toMatchObject({
+                endedAt: new Date(1770000020100).toISOString(),
+                id     : 'rc1',
+                text   : 'Step 1. Step 2.',
+                type   : 'reasoning'
+            });
+            expect(tm1.parts[1]).toMatchObject({id: 'tm1', text: 'Hello world', type: 'text'});
+
+            // Next TEXT_MESSAGE_CHUNK with a different messageId completes tm1 while the run continues
+            r3.apply([
+                {type: 'TEXT_MESSAGE_CHUNK', messageId: 'tm2', delta: 'Next message'}
+            ]);
+
+            expect(s3.get('tm1').status).toBe('complete');
+            expect(s3.get('tm2').status).toBe('streaming');
+
+            // Explicit TEXT_MESSAGE_END marks tm2 complete even while the run is still open
+            r3.apply([
+                {type: 'TEXT_MESSAGE_END', messageId: 'tm2'}
+            ]);
+            expect(s3.get('tm2').status).toBe('complete');
+
+            r3.apply([{type: 'RUN_FINISHED', runId: 'r-chunk-rt'}]);
+            expect(s3.get('tm2').status).toBe('complete');
+        } finally {
+            r3.destroy();
+            s3.destroy();
+        }
+    });
+
+    test('RA-4: MESSAGES_SNAPSHOT is non-destructive, keeps active run, normalizes multimodal files and reasoning role', () => {
+        // 1. Stream an answer with reasoning, createdAt, metadata, and verify matching snapshot emits 0 recordChange
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-snap'},
+            {type: 'REASONING_START', messageId: 'r1', timestamp: 1770000030000},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'r1', delta: 'Plan carefully'},
+            {type: 'REASONING_END', messageId: 'r1', timestamp: 1770000030100},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm1', role: 'assistant', timestamp: 1770000030200, metadata: {tokens: {total: 99}}},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'Hello'},
+            {type: 'TEXT_MESSAGE_END', messageId: 'm1'}
+        ]);
+
+        const m1Before        = store.get('m1'),
+              reasonBefore    = m1Before.parts[0],
+              textBefore      = m1Before.parts[1],
+              createdAtBefore = m1Before.createdAt,
+              changes         = [];
+
+        store.on('recordChange', event => changes.push(event));
+
+        reducer.apply([{
+            type    : 'MESSAGES_SNAPSHOT',
+            messages: [{id: 'm1', role: 'assistant', content: 'Hello'}]
+        }]);
+
+        expect(changes).toHaveLength(0);
+        expect(store.get('m1')).toBe(m1Before);
+        expect(m1Before.createdAt).toBe(createdAtBefore);
+        expect(m1Before.metadata).toEqual({tokens: {total: 99}});
+        expect(m1Before.parts).toHaveLength(2);
+        expect(m1Before.parts[0]).toBe(reasonBefore);
+        expect(m1Before.parts[1]).toBe(textBefore);
+
+        // 2. Run stays active across MESSAGES_SNAPSHOT so a subsequent RUN_FINISHED interrupt attaches to m1
+        reducer.apply([{
+            type   : 'RUN_FINISHED',
+            runId  : 'r-snap',
+            outcome: {
+                type      : 'interrupt',
+                interrupts: [{id: 'int-after-snap', reason: 'confirm', message: 'Ship it?'}]
+            }
+        }]);
+
+        expect(store.count).toBe(1);
+        expect(m1Before.parts.map(p => p.type)).toEqual(['reasoning', 'text', 'interrupt']);
+        expect(m1Before.parts[2]).toMatchObject({id: 'int-after-snap', message: 'Ship it?', type: 'interrupt'});
+
+        // 3. Another matching snapshot also preserves existing interrupt part with 0 recordChange
+        const interruptBefore = m1Before.parts[2];
+        changes.length        = 0;
+
+        reducer.apply([{
+            type    : 'MESSAGES_SNAPSHOT',
+            messages: [{id: 'm1', role: 'assistant', content: 'Hello'}]
+        }]);
+
+        expect(changes).toHaveLength(0);
+        expect(m1Before.parts[2]).toBe(interruptBefore);
+
+        // 4. Multimodal content blocks (image, audio, video, document) + role:'reasoning' snapshot messages
+        reducer.apply([{
+            type    : 'MESSAGES_SNAPSHOT',
+            messages: [{
+                id     : 'u-mm',
+                role   : 'user',
+                content: [
+                    {type: 'text', id: 'u-t', text: 'Inspect these'},
+                    {type: 'image', id: 'img-url', source: {type: 'url', value: 'https://example.test/a.png', mimeType: 'image/png'}},
+                    {type: 'image', id: 'img-data', source: {type: 'data', value: 'QUJD', mimeType: 'image/png'}},
+                    {type: 'audio', id: 'aud-1', source: {type: 'data', value: 'data:audio/mpeg;base64,SUQz', mimeType: 'audio/mpeg'}},
+                    {type: 'video', id: 'vid-1', url: 'https://example.test/v.mp4', mimeType: 'video/mp4', name: 'clip.mp4', size: 1234},
+                    {type: 'document', id: 'doc-1', url: 'https://example.test/d.pdf', mimeType: 'application/pdf', name: 'spec.pdf', size: 5678}
+                ]
+            }, {
+                id       : 'r-snap-1',
+                role     : 'reasoning',
+                content  : 'Thinking from snapshot',
+                timestamp: 1770000040000
+            }, {
+                id     : 'a-snap-1',
+                role   : 'assistant',
+                content: 'Snapshot answer'
+            }, {
+                id     : 'r-trailing',
+                role   : 'reasoning',
+                content: 'Trailing standalone thought'
+            }]
+        }]);
+
+        expect(store.count).toBe(3);
+
+        const userMsg = store.get('u-mm');
+        expect(userMsg.parts.slice(1)).toEqual([
+            {id: 'img-url',  mimeType: 'image/png',       name: null,       size: null, type: 'file', url: 'https://example.test/a.png'},
+            {id: 'img-data', mimeType: 'image/png',       name: null,       size: null, type: 'file', url: 'data:image/png;base64,QUJD'},
+            {id: 'aud-1',    mimeType: 'audio/mpeg',      name: null,       size: null, type: 'file', url: 'data:audio/mpeg;base64,SUQz'},
+            {id: 'vid-1',    mimeType: 'video/mp4',       name: 'clip.mp4', size: 1234, type: 'file', url: 'https://example.test/v.mp4'},
+            {id: 'doc-1',    mimeType: 'application/pdf', name: 'spec.pdf', size: 5678, type: 'file', url: 'https://example.test/d.pdf'}
+        ]);
+
+        const assistantMsg = store.get('a-snap-1');
+        expect(store.get('r-snap-1')).toBeNull();
+        expect(assistantMsg.parts.map(p => p.type)).toEqual(['reasoning', 'text']);
+        expect(assistantMsg.parts[0]).toMatchObject({
+            id       : 'r-snap-1',
+            startedAt: new Date(1770000040000).toISOString(),
+            text     : 'Thinking from snapshot',
+            type     : 'reasoning'
+        });
+        expect(assistantMsg.parts[1].text).toBe('Snapshot answer');
+
+        // Trailing reasoning without following assistant becomes its own assistant carrier
+        const trailing = store.get('r-trailing');
+        expect(trailing).not.toBeNull();
+        expect(trailing.role).toBe('assistant');
+        expect(trailing.parts).toEqual([
+            {endedAt: null, id: 'r-trailing', startedAt: null, text: 'Trailing standalone thought', type: 'reasoning'}
+        ]);
+
+        // Re-sending snapshot with updated role:reasoning replaces reasoning rather than duplicating it
+        reducer.apply([{
+            type    : 'MESSAGES_SNAPSHOT',
+            messages: [{
+                id     : 'r-snap-1',
+                role   : 'reasoning',
+                content: 'Updated thought'
+            }, {
+                id     : 'a-snap-1',
+                role   : 'assistant',
+                content: 'Snapshot answer'
+            }]
+        }]);
+
+        const updatedAssistant = store.get('a-snap-1');
+        expect(updatedAssistant.parts.filter(p => p.type === 'reasoning')).toHaveLength(1);
+        expect(updatedAssistant.parts[0].text).toBe('Updated thought');
+        expect(updatedAssistant.parts[0].startedAt).toBe(new Date(1770000040000).toISOString());
+    });
+
+    test('RA-5: RUN_ERROR fails only open messages and open tool calls, never completed messages or finished tool calls', () => {
+        // Repro 1: m1 (complete), m2 (complete), then RUN_ERROR -> both stay complete, 1 new failed message added
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-err-1'},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm1', role: 'assistant'},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'First done'},
+            {type: 'TEXT_MESSAGE_END', messageId: 'm1'},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm2', role: 'assistant'},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm2', delta: 'Second done'},
+            {type: 'TEXT_MESSAGE_END', messageId: 'm2'},
+            {type: 'RUN_ERROR', message: 'Boom 1', code: 'E1'}
+        ]);
+
+        expect(store.count).toBe(3);
+        expect(store.get('m1').status).toBe('complete');
+        expect(store.get('m1').metadata.error).toBeUndefined();
+        expect(store.get('m2').status).toBe('complete');
+        expect(store.get('m2').metadata.error).toBeUndefined();
+        expect(store.getAt(2).status).toBe('failed');
+        expect(store.getAt(2).metadata.error).toEqual({code: 'E1', message: 'Boom 1'});
+
+        // Repro 2: m1 (complete) with finished tool call (done), m2 (streaming), then RUN_ERROR
+        const s2 = Neo.create(MessagesStore),
+              r2 = Neo.create(EventReducer, {store: s2});
+
+        try {
+            r2.apply([
+                {type: 'RUN_STARTED', runId: 'r-err-2'},
+                {type: 'TEXT_MESSAGE_START', messageId: 'm1', role: 'assistant'},
+                {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'Done text'},
+                {type: 'TEXT_MESSAGE_END', messageId: 'm1'},
+                {type: 'TOOL_CALL_START', toolCallId: 'tc-done', toolCallName: 'ping', parentMessageId: 'm1'},
+                {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-done', delta: '{}'},
+                {type: 'TOOL_CALL_END', toolCallId: 'tc-done'},
+                {type: 'TOOL_CALL_RESULT', toolCallId: 'tc-done', content: 'pong'},
+                {type: 'TEXT_MESSAGE_START', messageId: 'm2', role: 'assistant'},
+                {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm2', delta: 'Still going'},
+                {type: 'RUN_ERROR', message: 'Boom 2', code: 'E2'}
+            ]);
+
+            expect(s2.count).toBe(2);
+            expect(s2.get('m1').status).toBe('complete');
+            expect(s2.get('m1').metadata.error).toBeUndefined();
+            expect(s2.get('m1').parts[1].status).toBe('done');
+            expect(s2.get('m2').status).toBe('failed');
+            expect(s2.get('m2').metadata.error).toEqual({code: 'E2', message: 'Boom 2'});
+        } finally {
+            r2.destroy();
+            s2.destroy();
+        }
+
+        // Repro 3: m1 (complete text) with an open tool call (running), then RUN_ERROR -> open tool call becomes failed
+        const s3 = Neo.create(MessagesStore),
+              r3 = Neo.create(EventReducer, {store: s3});
+
+        try {
+            r3.apply([
+                {type: 'RUN_STARTED', runId: 'r-err-3'},
+                {type: 'TEXT_MESSAGE_START', messageId: 'm1', role: 'assistant'},
+                {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'Running tool'},
+                {type: 'TEXT_MESSAGE_END', messageId: 'm1'},
+                {type: 'TOOL_CALL_START', toolCallId: 'tc-open', toolCallName: 'slow', parentMessageId: 'm1'},
+                {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-open', delta: '{}'},
+                {type: 'TOOL_CALL_END', toolCallId: 'tc-open'},
+                {type: 'RUN_ERROR', message: 'Boom 3', code: 'E3'}
+            ]);
+
+            expect(s3.get('m1').status).toBe('complete');
+            expect(s3.get('m1').metadata.error).toBeUndefined();
+            expect(s3.get('m1').parts[1].status).toBe('failed');
+            expect(s3.count).toBe(2);
+            expect(s3.getAt(1).status).toBe('failed');
+            expect(s3.getAt(1).metadata.error).toEqual({code: 'E3', message: 'Boom 3'});
+        } finally {
+            r3.destroy();
+            s3.destroy();
+        }
+    });
+
+    test('RA-6: reasoning end without timestamp always populates endedAt and preserves prior explicit timestamps', () => {
+        // 1. REASONING_MESSAGE_END without timestamp sets ISO endedAt
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-ts-1'},
+            {type: 'REASONING_START', messageId: 'r1'},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'r1', delta: 'thinking'},
+            {type: 'REASONING_MESSAGE_END', messageId: 'r1'},
+            {type: 'REASONING_END', messageId: 'r1'},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm1', role: 'assistant'},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'done'},
+            {type: 'RUN_FINISHED', runId: 'r-ts-1'}
+        ]);
+
+        const endedAt1 = store.get('m1').parts[0].endedAt;
+        expect(typeof endedAt1).toBe('string');
+        expect(Number.isNaN(Date.parse(endedAt1))).toBe(false);
+
+        // 2. Explicit timestamp on REASONING_MESSAGE_END is preserved when REASONING_END omits timestamp
+        const explicitTs = 1770000050000;
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-ts-2'},
+            {type: 'REASONING_START', messageId: 'r2', timestamp: 1770000049000},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'r2', delta: 'more'},
+            {type: 'REASONING_MESSAGE_END', messageId: 'r2', timestamp: explicitTs},
+            {type: 'REASONING_END', messageId: 'r2'},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm2', role: 'assistant'},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm2', delta: 'ok'},
+            {type: 'RUN_FINISHED', runId: 'r-ts-2'}
+        ]);
+
+        expect(store.get('m2').parts[0].endedAt).toBe(new Date(explicitTs).toISOString());
+
+        // 3. Unclosed reasoning closed by RUN_FINISHED without timestamp sets endedAt
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-ts-3'},
+            {type: 'REASONING_MESSAGE_CHUNK', messageId: 'r3', delta: 'unclosed'},
+            {type: 'RUN_FINISHED', runId: 'r-ts-3'}
+        ]);
+
+        const endedAt3 = store.get('r3').parts[0].endedAt;
+        expect(typeof endedAt3).toBe('string');
+        expect(Number.isNaN(Date.parse(endedAt3))).toBe(false);
+    });
+
+    test('RA-7: event metadata scopes strictly to what each event builds (message vs toolCall part vs run lifecycle)', () => {
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-scope', metadata: {runKey: 'ignore-me'}},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm-scope', role: 'assistant', metadata: {model: 'a', shared: 'msg'}},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-scope', delta: 'hi', metadata: {tokens: 10}},
+            {type: 'TOOL_CALL_START', toolCallId: 'tc-scope', toolCallName: 'calc', parentMessageId: 'm-scope', metadata: {toolPhase: 'start', attempt: 1}},
+            {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-scope', delta: '{}', metadata: {bytes: 2}},
+            {type: 'TOOL_CALL_END', toolCallId: 'tc-scope', metadata: {attempt: 2}},
+            {type: 'TOOL_CALL_RESULT', toolCallId: 'tc-scope', content: '42', metadata: {latencyMs: 15}},
+            {type: 'TEXT_MESSAGE_END', messageId: 'm-scope', metadata: {model: 'b'}},
+            {type: 'RUN_FINISHED', runId: 'r-scope', metadata: {finishReason: 'stop', shouldNotLeak: true}}
+        ]);
+
+        const msg      = store.get('m-scope'),
+              toolPart = msg.parts.find(p => p.id === 'tc-scope');
+
+        expect(msg.metadata).toEqual({model: 'b', shared: 'msg', tokens: 10});
+        expect(toolPart.metadata).toEqual({attempt: 2, bytes: 2, latencyMs: 15, toolPhase: 'start'});
+
+        // RUN_ERROR metadata must NOT leak into message metadata (only metadata.error is written)
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-err-meta', metadata: {runOnly: 1}},
+            {type: 'TEXT_MESSAGE_START', messageId: 'm-err-meta', role: 'assistant', metadata: {kept: true}},
+            {type: 'RUN_ERROR', message: 'failed', code: 'EFAIL', metadata: {leaked: true}}
+        ]);
+
+        expect(store.get('m-err-meta').metadata).toEqual({
+            error: {code: 'EFAIL', message: 'failed'},
+            kept : true
+        });
+    });
+
+    test('RA-8: nextId() skips existing restored store records without collisions', () => {
+        store.add([
+            {id: 'msg-1', role: 'user', parts: [{id: 'msg-1', type: 'text', text: 'Restored 1'}]},
+            {id: 'msg-2', role: 'assistant', parts: [{id: 'msg-2', type: 'text', text: 'Restored 2'}]},
+            {id: 'msg-3', role: 'user', parts: [{id: 'msg-3', type: 'text', text: 'Restored 3'}]}
+        ]);
+
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-restored'},
+            {type: 'TEXT_MESSAGE_CONTENT', delta: 'Fresh synthetic message'},
+            {type: 'RUN_FINISHED', runId: 'r-restored'}
+        ]);
+
+        expect(store.count).toBe(4);
+        expect(store.get('msg-1').parts[0].text).toBe('Restored 1');
+        expect(store.get('msg-2').parts[0].text).toBe('Restored 2');
+        expect(store.get('msg-3').parts[0].text).toBe('Restored 3');
+        expect(store.get('msg-4')).not.toBeNull();
+        expect(store.get('msg-4').parts[0].text).toBe('Fresh synthetic message');
+    });
+
+    test('optional AG-UI event hooks (RAW, REASONING_ENCRYPTED_VALUE, STEP_STARTED, STEP_FINISHED) emit zero warnings', () => {
+        const warnings = [],
+              origWarn = console.warn;
+
+        console.warn = (...args) => warnings.push(args.join(' '));
+
+        try {
+            reducer.apply([
+                {type: 'RUN_STARTED', runId: 'r-opt'},
+                {type: 'STEP_STARTED', stepName: 'plan'},
+                {type: 'RAW', event: {vendor: 'custom'}},
+                {type: 'REASONING_ENCRYPTED_VALUE', subtype: 'message', entityId: 'r1', encryptedValue: 'abc='},
+                {type: 'STEP_FINISHED', stepName: 'plan'},
+                {type: 'RUN_FINISHED', runId: 'r-opt'}
+            ]);
+        } finally {
+            console.warn = origWarn;
+        }
+
+        expect(warnings).toHaveLength(0);
+        expect(store.count).toBe(0);
+    });
+
+    test('2,000+ randomized multi-batch-size parity test across batch sizes [1, 2, 3, 4, 10, all]', () => {
+        const mulberry32 = (seed) => {
+            let a = seed >>> 0;
+            return () => {
+                a |= 0;
+                a = a + 0x6D2B79F5 | 0;
+                let t = Math.imul(a ^ a >>> 15, 1 | a);
+                t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        };
+
+        const rand       = mulberry32(25197),
+              batchSizes = [1, 2, 3, 4, 10],
+              scenarios  = 2000,
+              localStore = Neo.create(MessagesStore);
+
+        try {
+            for (let s = 0; s < scenarios; s++) {
+                const events = [];
+                let   ts     = 1770001000000 + s * 10000;
+                const nextTs = () => (ts += 10);
+
+                const preSeed = rand() < 0.25;
+                const variant = s % 5;
+
+                events.push({type: 'RUN_STARTED', runId: `run-${s}`, timestamp: nextTs(), metadata: {runOnly: s}});
+
+                if (variant === 0) {
+                    // Overlapping reasoning + text across adoptMessageId
+                    events.push(
+                        {type: 'REASONING_START', messageId: `r-${s}`, timestamp: nextTs()},
+                        {type: 'REASONING_MESSAGE_START', messageId: `r-${s}`, timestamp: nextTs()},
+                        {type: 'REASONING_MESSAGE_CONTENT', messageId: `r-${s}`, delta: 'A '},
+                        {type: 'TEXT_MESSAGE_START', messageId: `m-${s}`, role: 'assistant', timestamp: nextTs(), metadata: {v: s}},
+                        {type: 'TEXT_MESSAGE_CONTENT', messageId: `m-${s}`, delta: 'Ans'},
+                        {type: 'REASONING_MESSAGE_CONTENT', messageId: `r-${s}`, delta: 'B'},
+                        {type: 'REASONING_MESSAGE_END', messageId: `r-${s}`, timestamp: nextTs()},
+                        {type: 'REASONING_END', messageId: `r-${s}`, timestamp: nextTs()},
+                        {type: 'TEXT_MESSAGE_END', messageId: `m-${s}`, timestamp: nextTs()},
+                        {type: 'RUN_FINISHED', runId: `run-${s}`, timestamp: nextTs()}
+                    );
+                } else if (variant === 1) {
+                    // Chunk continuations without IDs (reasoning + text + toolCall)
+                    events.push(
+                        {type: 'REASONING_MESSAGE_CHUNK', messageId: `rc-${s}`, delta: 'T1 ', timestamp: nextTs()},
+                        {type: 'REASONING_MESSAGE_CHUNK', delta: 'T2'},
+                        {type: 'TEXT_MESSAGE_CHUNK', messageId: `mc-${s}`, delta: 'H1 ', timestamp: nextTs()},
+                        {type: 'TEXT_MESSAGE_CHUNK', delta: 'H2'},
+                        {type: 'TOOL_CALL_CHUNK', toolCallId: `tc-${s}-1`, toolCallName: 'fn1', delta: '{"k":', timestamp: nextTs(), metadata: {a: 1}},
+                        {type: 'TOOL_CALL_CHUNK', delta: `${s}}`, metadata: {b: 2}}
+                    );
+                    if (rand() < 0.5) {
+                        events.push(
+                            {type: 'TOOL_CALL_CHUNK', toolCallId: `tc-${s}-2`, toolCallName: 'fn2', delta: '{"ok":true}', timestamp: nextTs()},
+                            {type: 'TOOL_CALL_RESULT', toolCallId: `tc-${s}-2`, content: 'ok', timestamp: nextTs()}
+                        );
+                    }
+                    events.push({type: 'RUN_FINISHED', runId: `run-${s}`, timestamp: nextTs()});
+                } else if (variant === 2) {
+                    // Non-destructive snapshot mid-run followed by RUN_FINISHED interrupt
+                    events.push(
+                        {type: 'REASONING_START', messageId: `rs-${s}`, timestamp: nextTs()},
+                        {type: 'REASONING_MESSAGE_CONTENT', messageId: `rs-${s}`, delta: 'plan'},
+                        {type: 'REASONING_END', messageId: `rs-${s}`, timestamp: nextTs()},
+                        {type: 'TEXT_MESSAGE_START', messageId: `ms-${s}`, role: 'assistant', timestamp: nextTs(), metadata: {tokens: s}},
+                        {type: 'TEXT_MESSAGE_CONTENT', messageId: `ms-${s}`, delta: 'Body'},
+                        {type: 'TEXT_MESSAGE_END', messageId: `ms-${s}`, timestamp: nextTs()},
+                        {type: 'MESSAGES_SNAPSHOT', messages: [{id: `ms-${s}`, role: 'assistant', content: 'Body'}]},
+                        {
+                            type     : 'RUN_FINISHED',
+                            runId    : `run-${s}`,
+                            timestamp: nextTs(),
+                            outcome  : {type: 'interrupt', interrupts: [{id: `int-${s}`, reason: 'confirm', message: 'Go?'}]}
+                        }
+                    );
+                } else if (variant === 3) {
+                    // Completed message + finished/open toolCall + optional open message before RUN_ERROR
+                    const leaveToolOpen = rand() < 0.5,
+                          openSecondMsg = rand() < 0.5;
+
+                    events.push(
+                        {type: 'TEXT_MESSAGE_START', messageId: `me1-${s}`, role: 'assistant', timestamp: nextTs()},
+                        {type: 'TEXT_MESSAGE_CONTENT', messageId: `me1-${s}`, delta: 'First'},
+                        {type: 'TEXT_MESSAGE_END', messageId: `me1-${s}`, timestamp: nextTs()},
+                        {type: 'TOOL_CALL_START', toolCallId: `tce-${s}`, toolCallName: 'work', parentMessageId: `me1-${s}`, timestamp: nextTs()},
+                        {type: 'TOOL_CALL_ARGS', toolCallId: `tce-${s}`, delta: '{"x":1}'},
+                        {type: 'TOOL_CALL_END', toolCallId: `tce-${s}`, timestamp: nextTs()}
+                    );
+                    if (!leaveToolOpen) {
+                        events.push({type: 'TOOL_CALL_RESULT', toolCallId: `tce-${s}`, content: 'done', timestamp: nextTs()});
+                    }
+                    if (openSecondMsg) {
+                        events.push(
+                            {type: 'TEXT_MESSAGE_START', messageId: `me2-${s}`, role: 'assistant', timestamp: nextTs()},
+                            {type: 'TEXT_MESSAGE_CONTENT', messageId: `me2-${s}`, delta: 'Partial'}
+                        );
+                    }
+                    events.push({type: 'RUN_ERROR', message: 'err', code: 'E', timestamp: nextTs()});
+                } else {
+                    // Synthetic IDs + optional hooks + multimodal snapshot
+                    events.push(
+                        {type: 'STEP_STARTED', stepName: 's1'},
+                        {type: 'RAW', event: {idx: s}},
+                        {type: 'REASONING_ENCRYPTED_VALUE', encryptedValue: 'enc'},
+                        {type: 'TEXT_MESSAGE_CONTENT', delta: `syn-${s}`, timestamp: nextTs()},
+                        {type: 'STEP_FINISHED', stepName: 's1'},
+                        {type: 'RUN_FINISHED', runId: `run-${s}`, timestamp: nextTs()}
+                    );
+                }
+
+                const runBatch = (batchSize) => {
+                    localStore.clear();
+                    const localReducer = Neo.create(EventReducer, {store: localStore});
+
+                    if (preSeed) {
+                        localStore.add([
+                            {id: 'msg-1', role: 'user', parts: [{id: 'msg-1', type: 'text', text: 'seed-1'}]},
+                            {id: 'msg-2', role: 'assistant', parts: [{id: 'msg-2', type: 'text', text: 'seed-2'}]}
+                        ]);
+                    }
+
+                    for (let i = 0; i < events.length; i += batchSize) {
+                        localReducer.apply(events.slice(i, i + batchSize));
+                    }
+
+                    const out = snapshotStore(localStore);
+                    localReducer.destroy();
+                    return out;
+                };
+
+                const baseline = runBatch(events.length);
+
+                for (const size of batchSizes) {
+                    expect(runBatch(size)).toEqual(baseline);
+                }
+            }
+        } finally {
+            localStore.destroy();
+        }
     });
 });
