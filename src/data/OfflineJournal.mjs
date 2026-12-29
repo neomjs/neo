@@ -132,6 +132,15 @@ class OfflineJournal extends Base {
          */
         pendingCount_: 0,
         /**
+         * Optional IndexedDB object store name holding saved local rows on the shared database.
+         * When configured (or passed to {@link #markAcked}), acknowledged fields are written into saved rows
+         * atomically inside the same IndexedDB transaction that marks entries `'acked'`, and {@link #compact}
+         * removes only acknowledged entries whose baseline was persisted.
+         * @member {String|null} recordsStoreName_=null
+         * @reactive
+         */
+        recordsStoreName_: null,
+        /**
          * Recovery lineage identifier persisted alongside history snapshots for restart verification.
          * Adopts an existing persisted lineage on reopen when omitted, or generates a UUID lazily on first write.
          * @member {String|null} recoveryId_=null
@@ -309,6 +318,18 @@ class OfflineJournal extends Base {
     }
 
     /**
+     * @summary Updates the active storage session's saved-row object store name when `recordsStoreName` changes.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetRecordsStoreName(value, oldValue) {
+        if (oldValue !== undefined && this.#session) {
+            this.#session.recordsStoreName = value || null
+        }
+    }
+
+    /**
      * @summary Tracks explicit recovery lineage handovers and isolates queued writes on the prior session.
      * @param {String|null} value
      * @param {String|null} oldValue
@@ -341,6 +362,41 @@ class OfflineJournal extends Base {
      */
     afterSetStore(value, oldValue) {
         oldValue !== undefined && !this.isDestroyed && this.syncBindings()
+    }
+
+    /**
+     * @summary Clones `row` and merges plain or dotted-path field updates without mutating caller objects.
+     * @param {Object} row    Base row object
+     * @param {Object} fields Field-value map (flat or dotted paths)
+     * @returns {Object}
+     * @protected
+     */
+    applyRowFields(row, fields) {
+        let target = Neo.clone(row || {}, true);
+
+        for (let [name, value] of Object.entries(fields || {})) {
+            if (name.includes('.')) {
+                let parts   = name.split('.'),
+                    cursor  = target,
+                    lastIdx = parts.length - 1;
+
+                for (let i = 0; i < lastIdx; i++) {
+                    let part = parts[i];
+
+                    if (!Neo.isObject(cursor[part])) {
+                        cursor[part] = {}
+                    }
+
+                    cursor = cursor[part]
+                }
+
+                cursor[parts[lastIdx]] = Neo.clone(value, true)
+            } else {
+                target[name] = Neo.clone(value, true)
+            }
+        }
+
+        return target
     }
 
     /**
@@ -476,10 +532,12 @@ class OfflineJournal extends Base {
             try {
                 await me.ensureInitialized(session);
 
-                let {data=[]} = await session.connection.read({storeName: session.journalStoreName}),
-                    toDelete  = data.filter(entry => entry?.state === 'acked'
+                let requirePersisted = Boolean(session.recordsStoreName),
+                    {data=[]}        = await session.connection.read({storeName: session.journalStoreName}),
+                    toDelete         = data.filter(entry => entry?.state === 'acked'
+                        && (requirePersisted ? entry.baselinePersisted === true : entry.baselinePersisted !== false)
                         && (upToSeq === undefined || entry.seq <= upToSeq)),
-                    keys      = toDelete.map(entry => entry.seq);
+                    keys             = toDelete.map(entry => entry.seq);
 
                 if (keys.length > 0) {
                     await session.connection.update({
@@ -562,6 +620,7 @@ class OfflineJournal extends Base {
             metaStoreName   : me.metaStoreName,
             nextSeq         : 0,
             pendingCount    : 0,
+            recordsStoreName: me.recordsStoreName || null,
             recoveryId      : me.#recoveryIdExplicit ? me.recoveryId : null
         }
     }
@@ -895,12 +954,16 @@ class OfflineJournal extends Base {
     }
 
     /**
-     * @summary Marks pending journal entries matching `opIds` as `'acked'` and updates {@link #pendingCount}.
-     * @param {Object}   [params={}]
-     * @param {String[]} [params.opIds=[]] Operation identifiers to acknowledge
-     * @returns {Promise<{ackedCount: Number, opIds: String[]}>}
+     * @summary Marks pending journal entries matching `opIds` as `'acked'`, optionally writing acknowledged fields into
+     * saved local rows inside one atomic IndexedDB transaction while keeping newer pending edits usable (preserving
+     * untouched fields and rebasing `before` when the server normalizes an accepted field), and updates {@link #pendingCount}.
+     * @param {Object}        [params={}]
+     * @param {String[]}      [params.opIds=[]]             Operation identifiers to acknowledge
+     * @param {Object[]|null} [params.recordUpdates=null]   Optional `[{allowRebase?, entryAfter?, entrySeq?, fields, key, resolution?, serverRecord?}]` patches
+     * @param {String|null}   [params.recordsStoreName=null] Saved-row object store override (defaults to {@link #recordsStoreName})
+     * @returns {Promise<{ackedCount: Number, opIds: String[], rebasedOpIds: String[]}>}
      */
-    async markAcked({opIds=[]}={}) {
+    async markAcked({opIds=[], recordUpdates=null, recordsStoreName=null}={}) {
         let me      = this,
             session = me.#session;
 
@@ -912,24 +975,145 @@ class OfflineJournal extends Base {
             try {
                 await me.ensureInitialized(session);
 
-                let idSet = new Set(opIds),
-                    {data=[]} = await session.connection.read({storeName: session.journalStoreName}),
-                    now       = Date.now(),
-                    updated   = [],
-                    pending   = 0;
+                let idSet              = new Set(opIds),
+                    targetRecordsStore = recordsStoreName ?? session.recordsStoreName ?? null,
+                    now                = Date.now(),
+                    rebasedOpIds       = [],
+                    updated            = [],
+                    pending            = 0;
 
-                for (const entry of data) {
-                    if (entry?.state === 'pending') {
-                        if (idSet.has(entry.opId)) {
-                            updated.push({...entry, ackedAt: now, state: 'acked'})
-                        } else {
-                            pending++
+                if (targetRecordsStore) {
+                    if (typeof session.connection.runTransaction !== 'function') {
+                        let txErr = new Error(
+                            `${me.className}: connection must implement runTransaction() to atomically persist acknowledged records to "${targetRecordsStore}"`
+                        );
+
+                        txErr.code = 'NEO_OFFLINE_JOURNAL_TRANSACTION_REQUIRED';
+                        throw txErr
+                    }
+
+                    let txResult = await session.connection.runTransaction({
+                        mode      : 'readwrite',
+                        storeNames: [session.journalStoreName, targetRecordsStore],
+                        operation : async stores => {
+                            let journalStore     = stores[session.journalStoreName],
+                                recStore         = stores[targetRecordsStore],
+                                rows             = await session.connection.promisifyRequest(journalStore.getAll()),
+                                matched          = [],
+                                remainingPending = [];
+
+                            for (let entry of rows || []) {
+                                if (entry?.state === 'pending') {
+                                    if (idSet.has(entry.opId)) {
+                                        matched.push(entry)
+                                    } else {
+                                        remainingPending.push(entry)
+                                    }
+                                }
+                            }
+
+                            if (matched.length === 0) {
+                                return {pending: remainingPending.length, rebasedOpIds: [], updated: []}
+                            }
+
+                            matched.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+                            remainingPending.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+
+                            let {rebasedEntries, rowPatches} = me.reconcileAckPendingEntries({
+                                    entries       : matched,
+                                    pendingEntries: remainingPending,
+                                    recordUpdates
+                                }),
+                                keyPath    = typeof recStore.keyPath === 'string' && recStore.keyPath.length > 0
+                                    ? recStore.keyPath
+                                    : null,
+                                stagedRows = new Map();
+
+                            for (let item of rowPatches) {
+                                let keyToken = String(item.key),
+                                    existing = stagedRows.has(keyToken)
+                                        ? stagedRows.get(keyToken)
+                                        : await session.connection.promisifyRequest(recStore.get(item.key)),
+                                    baseRow  = existing !== undefined
+                                        ? existing
+                                        : Neo.isObject(item.serverRecord)
+                                            ? Neo.clone(item.serverRecord, true)
+                                            : null;
+
+                                if (!baseRow) continue;
+
+                                if (existing === undefined && item.pendingBeforeFallback) {
+                                    baseRow = me.applyRowFields(baseRow, item.pendingBeforeFallback)
+                                }
+
+                                let merged = me.applyRowFields(baseRow, item.fields);
+
+                                if (keyPath && merged[keyPath] === undefined) {
+                                    merged[keyPath] = item.key
+                                }
+
+                                stagedRows.set(keyToken, merged);
+                                await session.connection.promisifyRequest(recStore.put(merged))
+                            }
+
+                            let ackedEntries = matched.map(entry => ({
+                                ...entry,
+                                ackedAt          : now,
+                                baselinePersisted: true,
+                                state            : 'acked'
+                            }));
+
+                            await session.connection.runRequests(
+                                [...ackedEntries, ...rebasedEntries],
+                                record => journalStore.put(record)
+                            );
+
+                            return {
+                                pending     : remainingPending.length,
+                                rebasedOpIds: rebasedEntries.map(entry => entry.opId),
+                                updated     : ackedEntries
+                            }
+                        }
+                    });
+
+                    pending      = txResult.pending;
+                    rebasedOpIds = txResult.rebasedOpIds;
+                    updated      = txResult.updated
+                } else {
+                    let {data=[]}        = await session.connection.read({storeName: session.journalStoreName}),
+                        matched          = [],
+                        remainingPending = [];
+
+                    for (const entry of data) {
+                        if (entry?.state === 'pending') {
+                            if (idSet.has(entry.opId)) {
+                                matched.push(entry)
+                            } else {
+                                remainingPending.push(entry)
+                            }
                         }
                     }
-                }
 
-                if (updated.length > 0) {
-                    await session.connection.update({records: updated, storeName: session.journalStoreName})
+                    pending = remainingPending.length;
+
+                    if (matched.length > 0) {
+                        matched.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+                        remainingPending.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+
+                        let {rebasedEntries} = me.reconcileAckPendingEntries({
+                            entries       : matched,
+                            pendingEntries: remainingPending,
+                            recordUpdates
+                        });
+
+                        rebasedOpIds = rebasedEntries.map(entry => entry.opId);
+                        updated      = matched.map(entry => ({...entry, ackedAt: now, state: 'acked'}));
+
+                        await session.connection.update({
+                            records  : [...updated, ...rebasedEntries],
+                            storeName: session.journalStoreName
+                        })
+                    }
                 }
 
                 session.pendingCount = pending;
@@ -943,7 +1127,11 @@ class OfflineJournal extends Base {
                 }
 
                 let ackedIds = updated.map(entry => entry.opId),
-                    result   = {ackedCount: updated.length, opIds: ackedIds};
+                    result   = {
+                        ackedCount: updated.length,
+                        opIds     : ackedIds,
+                        ...(rebasedOpIds.length > 0 ? {rebasedOpIds} : {})
+                    };
 
                 if (!me.isDestroyed) {
                     try {
@@ -1149,6 +1337,199 @@ class OfflineJournal extends Base {
             snapshotStale   = Boolean(snap && (snapshotHeadSeq === null || snapshotHeadSeq < journalHeadSeq));
 
         return {head, journalHeadSeq, snap, snapshotHeadSeq, snapshotStale}
+    }
+
+    /**
+     * @summary Reads a flat or dotted field path from a plain row object without throwing on missing segments.
+     * @param {Object|null} row   Source row object
+     * @param {String}      field Flat or dot-delimited field name
+     * @returns {{found: Boolean, value: *}}
+     * @protected
+     */
+    readRowField(row, field) {
+        if (!Neo.isObject(row) || typeof field !== 'string') {
+            return {found: false, value: undefined}
+        }
+
+        if (Object.hasOwn(row, field)) {
+            return {found: true, value: row[field]}
+        }
+
+        if (!field.includes('.')) {
+            return {found: false, value: undefined}
+        }
+
+        let cursor = row;
+
+        for (let part of field.split('.')) {
+            if (!Neo.isObject(cursor) || !Object.hasOwn(cursor, part)) {
+                return {found: false, value: undefined}
+            }
+
+            cursor = cursor[part]
+        }
+
+        return {found: true, value: cursor}
+    }
+
+    /**
+     * @summary Computes saved-row patches and rebased newer pending entries for an acknowledgement pass so newer
+     * pending edits on the same row remain replayable offline and never falsely conflict on server-normalized values.
+     *
+     * For each field touched by a strictly newer pending edit on the same key, the earliest such pending edit decides:
+     * - untouched by the acknowledged edit -> omitted from saved-row writes so the existing saved value stays intact;
+     * - touched by the acknowledged edit and normalized by the server under an accepted write (not `'server-wins'` or
+     *   `'custom-merge'`) -> updates that earliest pending edit's `before[field]` and the saved row to the server form;
+     * - otherwise -> writes the value the acknowledged edit sent so the newer pending edit stays replayable.
+     * @param {Object}        data
+     * @param {Object[]}      [data.entries=[]]        Matched journal entries being acknowledged, sorted ascending by `seq`
+     * @param {Object[]}      [data.pendingEntries=[]] Remaining pending journal entries, sorted ascending by `seq`
+     * @param {Object[]|null} [data.recordUpdates=null] Optional explicit patches from {@link Neo.data.OutboxConflicts#buildAckRecordUpdates}
+     * @returns {{rebasedEntries: Object[], rowPatches: Object[]}}
+     * @protected
+     */
+    reconcileAckPendingEntries({entries=[], pendingEntries=[], recordUpdates=null}={}) {
+        let me            = this,
+            patchList     = me.resolveAckRecordUpdates({entries, recordUpdates}),
+            pendingClones = pendingEntries.map(entry => Neo.clone(entry, true)),
+            rebasedSeqs   = new Set(),
+            rowPatches    = [];
+
+        for (let item of patchList) {
+            let keyStr              = String(item.key),
+                itemSeq             = Number.isFinite(item.entrySeq) ? item.entrySeq : -1,
+                firstPendingByField = new Map();
+
+            for (let pendingEntry of pendingClones) {
+                if (!Number.isFinite(pendingEntry?.seq) || pendingEntry.seq <= itemSeq) continue;
+
+                for (let rec of pendingEntry.records || []) {
+                    if (!rec || String(rec.key) !== keyStr) continue;
+
+                    for (let name of new Set([...Object.keys(rec.before || {}), ...Object.keys(rec.after || {})])) {
+                        if (!firstPendingByField.has(name)) {
+                            firstPendingByField.set(name, {entry: pendingEntry, record: rec})
+                        }
+                    }
+                }
+            }
+
+            let effectiveFields       = {},
+                pendingBeforeFallback = {},
+                hasFallback           = false,
+                fieldNames            = new Set([
+                    ...Object.keys(item.fields     || {}),
+                    ...Object.keys(item.entryAfter || {}),
+                    ...firstPendingByField.keys()
+                ]);
+
+            for (let name of fieldNames) {
+                let firstPending = firstPendingByField.get(name);
+
+                if (!firstPending) {
+                    if (Object.hasOwn(item.fields, name)) {
+                        effectiveFields[name] = Neo.clone(item.fields[name], true)
+                    }
+
+                    continue
+                }
+
+                let ackTouched = Object.hasOwn(item.entryAfter, name);
+
+                if (!ackTouched) {
+                    if (Object.hasOwn(firstPending.record.before || {}, name)) {
+                        pendingBeforeFallback[name] = Neo.clone(firstPending.record.before[name], true);
+                        hasFallback                 = true
+                    }
+
+                    continue
+                }
+
+                let sentValue    = item.entryAfter[name],
+                    serverLookup = item.allowRebase && item.serverRecord
+                        ? me.readRowField(item.serverRecord, name)
+                        : {found: false, value: undefined};
+
+                if (serverLookup.found && !Neo.isEqual(sentValue, serverLookup.value)) {
+                    if (!Neo.isObject(firstPending.record.before)) {
+                        firstPending.record.before = {}
+                    }
+
+                    if (!Neo.isEqual(firstPending.record.before[name], serverLookup.value)) {
+                        firstPending.record.before[name] = Neo.clone(serverLookup.value, true);
+                        rebasedSeqs.add(firstPending.entry.seq)
+                    }
+
+                    effectiveFields[name] = Neo.clone(serverLookup.value, true)
+                } else {
+                    effectiveFields[name] = Neo.clone(sentValue, true)
+                }
+            }
+
+            rowPatches.push({
+                fields               : effectiveFields,
+                key                  : item.key,
+                pendingBeforeFallback: hasFallback ? pendingBeforeFallback : null,
+                serverRecord         : item.serverRecord
+            })
+        }
+
+        return {
+            rebasedEntries: pendingClones.filter(entry => rebasedSeqs.has(entry.seq)),
+            rowPatches
+        }
+    }
+
+    /**
+     * @summary Resolves the ordered list of saved-row and pending-rebase descriptors for acknowledged entries.
+     * @param {Object}        data
+     * @param {Object[]}      data.entries       Matched journal entries sorted ascending by `seq`
+     * @param {Object[]|null} data.recordUpdates Optional explicit patches supplied by the caller
+     * @returns {Object[]}
+     * @protected
+     */
+    resolveAckRecordUpdates({entries=[], recordUpdates=null}={}) {
+        if (Array.isArray(recordUpdates)) {
+            let fallbackSeq = entries[0]?.seq ?? null;
+
+            return recordUpdates
+                .filter(item => item && item.key !== undefined && item.key !== null)
+                .map(item => {
+                    let resolution = item.resolution || 'ack';
+
+                    return {
+                        allowRebase : item.allowRebase ?? (resolution !== 'server-wins' && resolution !== 'custom-merge'),
+                        entryAfter  : Neo.isObject(item.entryAfter) ? item.entryAfter : (Neo.isObject(item.fields) ? item.fields : {}),
+                        entrySeq    : Number.isFinite(item.entrySeq) ? item.entrySeq : fallbackSeq,
+                        fields      : Neo.isObject(item.fields) ? item.fields : {},
+                        key         : item.key,
+                        resolution,
+                        serverRecord: Neo.isObject(item.serverRecord) ? item.serverRecord : null
+                    }
+                })
+        }
+
+        let updates = [];
+
+        for (let entry of entries) {
+            for (let rec of entry?.records || []) {
+                if (rec && rec.key !== undefined && rec.key !== null) {
+                    let after = Neo.isObject(rec.after) ? rec.after : {};
+
+                    updates.push({
+                        allowRebase : true,
+                        entryAfter  : after,
+                        entrySeq    : entry?.seq ?? null,
+                        fields      : after,
+                        key         : rec.key,
+                        resolution  : 'ack',
+                        serverRecord: null
+                    })
+                }
+            }
+        }
+
+        return updates
     }
 
     /**
