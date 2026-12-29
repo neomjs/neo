@@ -130,7 +130,9 @@ class StudioViewport extends Viewport {
          */
         stateProvider: {
             module: Provider,
-            data  : {scale: 'day'}
+            // No named scale at open: the example keeps its own tuned opening axis, and the zoom
+            // buttons are the ones applying the named presets through the config
+            data  : {scale: null}
         }
     }
 
