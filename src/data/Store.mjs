@@ -432,7 +432,7 @@ class Store extends Collection {
             let batch = {items};
 
             for (let row of items) {
-                if (me.getKey(row) == null) row[me.keyProperty] = me.getNextKey(batch)
+                if (me.getKey(row) == null) row[me.keyProperty] = me.generateKey(batch)
             }
 
             me.chunkingTotal = me.count + items.length;
@@ -959,7 +959,7 @@ class Store extends Collection {
                             batch = me.map.size || me.allItems || me.holdsRecords() || keys.some(key => key != null)
                                 ? {keys: new Set(keys)} : null
                         }
-                        item = {...item, [keyProperty]: me.getNextKey(batch)}
+                        item = {...item, [keyProperty]: me.generateKey(batch)}
                     }
 
                     infer && me.inferFields(item);

@@ -1138,6 +1138,15 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Preserves the structural parent-before-child order from {@link #getBlueprintRows} when sorters are active.
+     * @returns {Boolean}
+     * @protected
+     */
+    shouldRestoreGivenOrder() {
+        return false
+    }
+
+    /**
      * @summary The definitive mutation hook for hierarchical TreeStore data.
      *
      * Unlike a standard `Neo.collection.Base` which manages a single flat array, the `TreeStore`

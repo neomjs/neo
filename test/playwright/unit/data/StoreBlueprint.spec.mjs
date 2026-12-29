@@ -287,5 +287,160 @@ test.describe('StoreBlueprint', () => {
 
         expect(copy.store.get(2).checked).toBe(true);
         expect(copy.store.get(3).checked).toBe(true)
+    });
+
+    test('RA-1: tree move + ASC sorter keeps parents before children on JSON round-trip', () => {
+        const tree = build({
+            className: 'Neo.data.TreeStore',
+            data     : [
+                {id: 1, name: 'B', isLeaf: false},
+                {id: 2, name: 'C', parentId: 1},
+                {id: 3, name: 'A', isLeaf: false}
+            ],
+            model: DefaultTree.config.model
+        });
+
+        tree.moveNode({nodeOrKey: 2, targetParentId: 3});
+        tree.sorters = [{property: 'name', direction: 'ASC'}];
+
+        const copy = build(tree.toConfig());
+
+        expect(copy.get(2).parentId).toBe(3)
+    });
+
+    test('RA-1: flat class with unkeyed default rows keeps data implicit when sorted and preserves given order on edit', () => {
+        class UnkeyedPeople extends Store {
+            static config = {
+                className: 'Test.Unit.Data.StoreBlueprint.UnkeyedPeople',
+                data     : [{name: 'Z'}, {name: 'A'}],
+                model    : {fields: [{name: 'id', type: 'Integer'}, {name: 'name', type: 'String'}]}
+            }
+        }
+
+        UnkeyedPeople = Neo.setupClass(UnkeyedPeople);
+
+        const store = build({className: UnkeyedPeople.config.className});
+
+        store.sorters = [{property: 'name', direction: 'ASC'}];
+        expect(store.toConfig().data).toBeUndefined();
+
+        store.getAt(0).name = 'A1';
+        expect(store.toConfig().data).toEqual([{name: 'Z'}, {name: 'A1'}])
+    });
+
+    test('RA-2: explicitly supplied negative key is preserved while generated flat ids are omitted', () => {
+        const store = build({
+            className: 'Neo.data.Store',
+            data     : [{id: 1, name: 'Seed'}],
+            model    : {fields: [{name: 'id', type: 'Integer'}, {name: 'name', type: 'String'}]}
+        });
+
+        store.add({id: -42, name: 'userKey'});
+        store.add({name: 'generated'});
+
+        const saved = store.toConfig();
+
+        expect(saved.data).toEqual([
+            {id: 1, name: 'Seed'},
+            {id: -42, name: 'userKey'},
+            {name: 'generated'}
+        ]);
+
+        const copy = build(saved);
+
+        expect(copy.get(-42)?.name).toBe('userKey');
+        expect(copy.count).toBe(3)
+    });
+
+    test('RA-3: blueprint: false excludes non-cloneable functions before cloning while ordinary functions report missing', () => {
+        const model = {
+            fields: [
+                {name: 'id',      type: 'Integer'},
+                {name: 'name',    type: 'String'},
+                {name: 'handler', blueprint: false},
+                {name: 'action'}
+            ]
+        };
+
+        const excludedOnly = build({
+            className: 'Neo.data.Store',
+            model
+        });
+
+        excludedOnly.add({id: 1, name: 'Safe', handler: () => 'omit'});
+
+        const missingNone = [];
+        const savedSafe   = excludedOnly.toConfig({missing: missingNone});
+
+        expect(savedSafe.data).toEqual([{id: 1, name: 'Safe'}]);
+        expect(missingNone).toEqual([]);
+
+        const withAction = build({
+            className: 'Neo.data.Store',
+            model
+        });
+
+        withAction.add({id: 2, name: 'Warn', action: () => 'keep'});
+
+        const missingAction = [];
+        const savedWarn     = withAction.toConfig({missing: missingAction});
+
+        expect(savedWarn.data).toEqual([{id: 2, name: 'Warn'}]);
+        expect(missingAction).toEqual(['data[0].action'])
+    });
+
+    test('RA-3: nested dot-path field with blueprint: false omits only that property without mutating source', () => {
+        const sourceProfile = {temp: 'omit', other: 'keep'};
+        const store         = Neo.create(Store, {
+            model: {
+                fields: [
+                    {name: 'id',           type: 'Integer'},
+                    {name: 'profile',      type: 'Object'},
+                    {name: 'profile.temp', type: 'String', blueprint: false}
+                ]
+            }
+        });
+
+        instances.push(store);
+        store.add({id: 1, profile: sourceProfile});
+
+        const saved = store.toConfig();
+
+        expect(saved.data).toEqual([{id: 1, profile: {other: 'keep'}}]);
+        expect(sourceProfile).toEqual({temp: 'omit', other: 'keep'})
+    });
+
+    test('RA-4: defaultValue factory functions are never invoked during save and actual value survives reopen', () => {
+        let count = 0;
+
+        class FactoryStore extends Store {
+            static config = {
+                className: 'Test.Unit.Data.StoreBlueprint.FactoryStore',
+                data     : [{id: 1}],
+                model    : {
+                    fields: [
+                        {name: 'id',  type: 'Integer'},
+                        {name: 'seq', type: 'String', defaultValue: () => 'sequence-' + ++count}
+                    ]
+                }
+            }
+        }
+
+        FactoryStore = Neo.setupClass(FactoryStore);
+
+        const store = build({className: FactoryStore.config.className});
+
+        expect(count).toBe(1);
+
+        const firstSave  = store.toConfig();
+        const secondSave = store.toConfig();
+
+        expect(count).toBe(1);
+        expect(firstSave.data).toEqual([{id: 1, seq: 'sequence-1'}]);
+        expect(secondSave.data).toEqual([{id: 1, seq: 'sequence-1'}]);
+
+        const copy = build(firstSave);
+
+        expect(copy.get(1).seq).toBe('sequence-1')
     })
 });
