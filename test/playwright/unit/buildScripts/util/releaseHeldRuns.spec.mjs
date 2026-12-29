@@ -1,12 +1,12 @@
-import fs                   from 'node:fs';
-import path                 from 'node:path';
-import {test, expect}       from '@playwright/test';
-import * as yaml            from 'js-yaml';
-import {claimReceiptMarker} from '../../../../../buildScripts/util/claimResponse.mjs';
-import {prAdmissionMarker}  from '../../../../../buildScripts/util/contributorPolicy.mjs';
+import fs                                         from 'node:fs';
+import path                                       from 'node:path';
+import {test, expect}                             from '@playwright/test';
+import * as yaml                                  from 'js-yaml';
+import {claimReceiptMarker}                       from '../../../../../buildScripts/util/claimResponse.mjs';
+import {hasAcceptedIssueClaim, prAdmissionMarker} from '../../../../../buildScripts/util/contributorPolicy.mjs';
 import {
     DEFAULT_PROTECTED_FILES, classifyPrRun, countReleasedPushesIn24h, decideReleaseHeldRuns,
-    findProtectedFiles, hasAcceptedIssueClaim, matchesProtectedPattern, releaseHeldRuns
+    findProtectedFiles, matchesProtectedPattern, releaseHeldRuns
 } from '../../../../../buildScripts/util/releaseHeldRuns.mjs';
 
 const
@@ -364,8 +364,8 @@ test.describe('Release held runs (#25430)', () => {
             }],
             issueState: {
                 comments: [],
-                events  : [{assignee: AUTHOR, created_at: '2026-12-28T18:20:00Z', event: 'assigned'}],
-                issue   : {labels: [{name: 'good first issue'}], number: 25901, state: 'open'}
+                events  : [{actor: AUTHOR, assigner: BOT, assignee: AUTHOR, created_at: '2026-12-28T18:20:00Z', event: 'assigned'}],
+                issue   : {assignees: [AUTHOR], labels: [{name: 'good first issue'}], number: 25901, state: 'open'}
             }
         });
         expect((await releaseHeldRuns({
@@ -835,6 +835,38 @@ test.describe('Release held runs (#25430)', () => {
             login   : AUTHOR.login,
             repo    : 'neomjs/neo'
         })).toBe(false);
+
+        // Expired 24h claim without a timely PR -> false (parity with opening and scheduled sweep).
+        expect(hasAcceptedIssueClaim({
+            atMs       : Date.parse('2026-12-29T19:00:00Z'),
+            comments   : [botPost],
+            events     : [],
+            issue,
+            login      : AUTHOR.login,
+            policySince: POLICY_SINCE,
+            repo       : 'neomjs/neo'
+        })).toBe(false);
+
+        // Real GitHub REST shape: bare post-cutover bot assignment (`actor` = assignee `User`, `assigner` = `Bot`) -> false;
+        // manual maintainer assignment (`assigner` = maintainer `User`) -> true.
+        expect(hasAcceptedIssueClaim({
+            atMs       : Date.parse(NOW_ISO),
+            comments   : [],
+            events     : [{actor: AUTHOR, assigner: BOT, assignee: AUTHOR, created_at: '2026-12-28T18:20:00Z', event: 'assigned'}],
+            issue      : {...issue, assignees: [AUTHOR]},
+            login      : AUTHOR.login,
+            policySince: POLICY_SINCE,
+            repo       : 'neomjs/neo'
+        })).toBe(false);
+        expect(hasAcceptedIssueClaim({
+            atMs       : Date.parse(NOW_ISO),
+            comments   : [],
+            events     : [{actor: AUTHOR, assigner: {id: 1, login: 'tobiu', type: 'User'}, assignee: AUTHOR, created_at: '2026-12-28T18:20:00Z', event: 'assigned'}],
+            issue      : {...issue, assignees: [AUTHOR]},
+            login      : AUTHOR.login,
+            policySince: POLICY_SINCE,
+            repo       : 'neomjs/neo'
+        })).toBe(true);
 
         // Pure decision function stays fail-closed on incomplete file lists.
         expect(decideReleaseHeldRuns({

@@ -927,7 +927,7 @@ export function decidePullRequestTarget({
         return {assign: false}
     }
 
-    if (throughput && (throughput.unknown || throughput.overLimit || throughput.paused ||
+    if (throughput && ((throughput.policyEffective && throughput.reason !== 'before-policy-since') || throughput.unknown || throughput.overLimit || throughput.paused ||
         (label === 'good first issue' && throughput.goodFirstIssueBlocked) ||
         (throughput.reason === 'outside-rolling-window' && throughput.claimAllowed === false))) {
         return {assign: false}
@@ -947,7 +947,7 @@ export function decidePullRequestTarget({
  * @param {Object} options.pullRequest REST pull request payload
  * @param {Object} options.issue Target REST issue payload
  * @param {Object[]} [options.comments=[]] Target issue comments
- * @param {Object[]} [options.events=[]] Target issue events (`assigned`, `unassigned`, `actor`, `created_at`)
+ * @param {Object[]} [options.events=[]] Target issue events (`assigned`, `unassigned`, `assigner`, `assignee`, `created_at`)
  * @param {Object[]} [options.openPullRequests=[]] Open pull requests closing `issue`
  * @param {String} options.repository `owner/name`
  * @returns {{unassign: Boolean, assignee: (String|undefined)}}
@@ -970,11 +970,11 @@ export function decideTargetRemoval({pullRequest, issue, comments = [], events =
 
     const
         latestAssigned = assignedEvents.at(-1),
-        actorType      = latestAssigned.actor?.type,
-        actorLogin     = latestAssigned.actor?.login;
-    if (!actorType || !actorLogin) throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: assigned actor missing`);
-    if (actorType === 'User') return {unassign: false};
-    if (actorType !== 'Bot' || actorLogin !== 'github-actions[bot]') throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: unexpected actor ${actorLogin}`);
+        assignerType   = latestAssigned.assigner?.type,
+        assignerLogin  = latestAssigned.assigner?.login;
+    if (!assignerType || !assignerLogin) throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: assigned assigner missing`);
+    if (assignerType === 'User') return {unassign: false};
+    if (assignerType !== 'Bot' || assignerLogin !== 'github-actions[bot]') throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: unexpected assigner ${assignerLogin}`);
     if (openPrsBy(openPullRequests, repoLower, authorLower, pullRequest.number).length > 0) return {unassign: false};
 
     const
@@ -986,7 +986,11 @@ export function decideTargetRemoval({pullRequest, issue, comments = [], events =
             !hasWithdrawalAfter(sortedComments, authorLower, claim) &&
             !hasUnassignedAfter(sortedEvents, authorLower, Date.parse(claim.created_at))
         ),
-        hasAcceptedClaimReply = botComments.some(reply => isClaimReply(reply, authorLower) && !refusedClaim(reply, authorLower));
+        hasAcceptedClaimReply = botComments.some(reply => isClaimReply(reply, authorLower) && !refusedClaim(reply, authorLower)) ||
+            claimRecords(botComments).some(record =>
+                record.kind === 'claim' && record.issue === issue.number &&
+                lower(record.repo) === repoLower && lower(record.login) === authorLower
+            );
 
     if (hasLiveCommentClaim || hasAcceptedClaimReply) return {unassign: false};
 

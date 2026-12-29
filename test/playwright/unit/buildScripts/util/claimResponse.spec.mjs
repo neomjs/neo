@@ -1500,12 +1500,13 @@ test.describe('buildScripts/util/claimResponse', () => {
 
         test('decideTargetRemoval releases only verifiable PR-created bot assignments and throws on uncertain provenance', () => {
             const
-                pr    = pullRequestFixture({createdAt: '2026-11-15T17:10:00Z'}),
-                issue = gfiIssue({assignees: [{id: 7001, login: 'pr-contributor'}], state: 'open'});
+                pr       = pullRequestFixture({createdAt: '2026-11-15T17:10:00Z'}),
+                assignee = {id: 7001, login: 'pr-contributor', type: 'User'},
+                issue    = gfiIssue({assignees: [assignee], state: 'open'});
 
-            // Bot-assigned at/after PR created, no independent claim or sibling PR -> unassign
+            // Real GitHub REST shape: `actor` is the assignee (`User`), `assigner` is `github-actions[bot]` (`Bot`) -> unassign
             expect(decideTargetRemoval({
-                events     : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
@@ -1519,15 +1520,15 @@ test.describe('buildScripts/util/claimResponse', () => {
                     {type: 'Bot'});
             expect(decideTargetRemoval({
                 comments   : [refusedOld, botRefused],
-                events     : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
             })).toEqual({assignee: 'pr-contributor', unassign: true});
 
-            // Manual maintainer assignment stays
+            // Manual maintainer assignment stays (`actor` = assignee `User`, `assigner` = maintainer `User`)
             expect(decideTargetRemoval({
-                events     : [{actor: {login: 'tobiu', type: 'User'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:12:00Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'tobiu', type: 'User'}, assignee, created_at: '2026-11-15T17:12:00Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
@@ -1536,7 +1537,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             // Independent live claim comment stays
             expect(decideTargetRemoval({
                 comments   : [comment('pr-contributor', '2026-11-15T16:50:00Z', "I'd like to work on this.", {id: 7001})],
-                events     : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T16:50:05Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T16:50:05Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
@@ -1544,23 +1545,29 @@ test.describe('buildScripts/util/claimResponse', () => {
 
             // Another open PR targeting the issue keeps ownership
             expect(decideTargetRemoval({
-                events          : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                events          : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
                 issue,
                 openPullRequests: [{author: 'pr-contributor', number: 21509, repository: 'neomjs/neo'}],
                 pullRequest     : pr,
                 repository      : 'neomjs/neo'
             })).toEqual({unassign: false});
 
-            // Uncertain provenance cases fail visibly
+            // Uncertain provenance cases fail visibly (including missing `assigner` even when `actor` is present)
             expect(() => decideTargetRemoval({events: [], issue, pullRequest: pr, repository: 'neomjs/neo'})).toThrow('no assigned event');
             expect(() => decideTargetRemoval({
-                events     : [{actor: {login: 'other-bot[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                events     : [{actor: assignee, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
-            })).toThrow('unexpected actor');
+            })).toThrow('assigned assigner missing');
             expect(() => decideTargetRemoval({
-                events     : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T16:00:00Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'other-bot[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                issue,
+                pullRequest: pr,
+                repository : 'neomjs/neo'
+            })).toThrow('unexpected assigner');
+            expect(() => decideTargetRemoval({
+                events     : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T16:00:00Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
@@ -1904,10 +1911,11 @@ test.describe('buildScripts/util/claimResponse', () => {
                 expect(h1.assigned).toHaveLength(1);
                 expect(h1.created).toEqual([]);
 
-                // Bot assigned event enables clean swap from old issue to new issue without exceeding 1-slot cap
+                // Bot assigned event (real REST shape: `actor` = assignee `User`, `assigner` = `github-actions[bot]`) enables clean swap
                 h1.events.get(19143).push({
-                    actor     : {login: 'github-actions[bot]', type: 'Bot'},
-                    assignee  : {login: 'outside-dev'},
+                    actor     : {login: 'outside-dev', type: 'User'},
+                    assigner  : {login: 'github-actions[bot]', type: 'Bot'},
+                    assignee  : {login: 'outside-dev', type: 'User'},
                     created_at: '2026-11-15T17:10:02Z',
                     event     : 'assigned'
                 });

@@ -1,11 +1,12 @@
 /**
  * @module buildScripts/util/contributorPolicy
  * @summary Reads and validates the public `neomjs/pages` contributor policy, regulars, and paused lists, evaluates
- * per-account standing and `policy.since` activation, and encodes/decodes the canonical `neo-claim:v1`
- * `kind: "pr-admission"` transition wire marker.
+ * per-account standing, `policy.since` activation, and unexpired accepted-claim ownership (`hasAcceptedIssueClaim`),
+ * and encodes/decodes the canonical `neo-claim:v1` `kind: "pr-admission"` transition wire marker.
  *
- * @description Shared by `buildScripts/util/contributorThroughput.mjs`, `.github/workflows/claim-responder.yml`, and
- * `.github/workflows/merge-comment.yml` (and downstream held-PR/CI consumers).
+ * @description Shared by `buildScripts/util/contributorThroughput.mjs`, `buildScripts/util/heldPullRequest.mjs`,
+ * `buildScripts/util/releaseHeldRuns.mjs`, `.github/workflows/claim-responder.yml`,
+ * `.github/workflows/release-held-runs.yml`, and `.github/workflows/merge-comment.yml`.
  *
  * - **Public source of truth (`neomjs/pages` `main`):**
  *   - `contributors/policy.json`: single source for `since`, `maxTicketsPerDay`, `maxOpenTickets`,
@@ -28,15 +29,30 @@
  */
 
 import {
+    CLAIM_24H_SINCE,
+    CLAIM_WINDOW_HOURS,
+    LEGACY_CLAIM_WINDOW_DAYS,
     REPO_PATTERN,
     claimRecords,
+    curatedLabel,
+    evaluateClaimState,
+    evaluatePullRequestQualification,
+    hasUnassignedAfter,
+    hasWithdrawalAfter,
+    isClaimReply,
     isPositiveInt,
+    isWithdrawal,
+    isWithdrawnOutsideAssignee,
     isWorkflowBotComment,
+    latestReopenEpochMs,
     lower,
+    openPrsBy,
+    parseFiniteExtension,
     parseStrictIsoMs,
     refusedClaim,
     replyFooter,
     replyMarker,
+    resolvePolicySinceMs,
     sortByCreation
 } from './claimResponse.mjs';
 
@@ -74,13 +90,24 @@ export const CONTRIBUTOR_POLICY_FILES = Object.freeze({
  */
 export const DEFAULT_POLICY_SINCE = '2026-12-29T00:00:00Z';
 
+/**
+ * HTML marker embedded in workflow-bot held notices whose next step belongs to maintainers (`closed-target`,
+ * `uncurated-target`, `unknown`, `paused`) so `decideHeldExpiry` never runs the 7-day silence clock on our wait.
+ * @member {String} HELD_WAIT_MAINTAINER_MARKER
+ */
+export const HELD_WAIT_MAINTAINER_MARKER = '<!-- neo-held-wait:maintainer -->';
+
 const
-    MAX_REASON_LENGTH           = 240,
-    UNCURATED_PREFIX            = '<!-- claim-responder:uncurated:@',
-    DEFAULT_MAX_TICKETS_PER_DAY = 3,
-    DEFAULT_MAX_OPEN_TICKETS    = 3,
-    DEFAULT_GFI_MAX_MERGES      = 5,
-    POLICY_INT_KEYS             = Object.freeze([
+    HOUR_MS                      = 60 * 60 * 1000,
+    DAY_MS                       = 24 * HOUR_MS,
+    LEGACY_PROMISE_TEXT          = 'reserves this issue for 3 days',
+    MAINTAINER_WAIT_HOLD_REASONS = new Set(['closed-target', 'paused', 'uncurated-target', 'unknown']),
+    MAX_REASON_LENGTH            = 240,
+    UNCURATED_PREFIX             = '<!-- claim-responder:uncurated:@',
+    DEFAULT_MAX_TICKETS_PER_DAY  = 3,
+    DEFAULT_MAX_OPEN_TICKETS     = 3,
+    DEFAULT_GFI_MAX_MERGES       = 5,
+    POLICY_INT_KEYS              = Object.freeze([
         'maxTicketsPerDay',
         'maxOpenTickets',
         'maxReleasedPushesPerDay',
@@ -677,6 +704,184 @@ export function parsePrAdmission(prComments, {actorId = null, pr, repo} = {}) {
 }
 
 /**
+ * @summary Single canonical predicate checking whether `login` currently holds an accepted, unexpired claim on open
+ * issue `issue`, shared by PR opening, held-PR return, and CI held-run release:
+ * (1) a live `github-actions[bot]` `neo-claim:v1` `kind: "claim"` receipt in the current reopen epoch,
+ * (2) a grandfathered pre-cutover bot acceptance reply (`created_at < policySince`), or
+ * (3) an active explicit manual maintainer assignment (`assigner.type === 'User'` on REST issue events — never
+ *     reading `actor`, which REST populates with the assignee) or pre-cutover assignment (`created_at < policySince`).
+ * Unbacked post-cutover bot assignments, withdrawn or unassigned claims, and claims that `decideScheduledExpiry`
+ * would release at `atMs` (expired 24-hour / 3-day window or expired review-response window without a timely
+ * qualifying pull request or finite extension) never qualify.
+ * @param {Object} options
+ * @param {Number|String} [options.atMs=Date.now()] Evaluation timestamp (epoch ms or strict ISO-8601)
+ * @param {String|null} [options.claim24hSince=CLAIM_24H_SINCE] 24-hour claim window activation boundary
+ * @param {Object[]} [options.comments=[]] Issue comments in REST shape
+ * @param {Object[]} [options.events=[]] Issue events in REST shape (`assigned`, `unassigned`, `reopened`, `assigner`, `assignee`, `created_at`)
+ * @param {Object} options.issue Target REST issue payload
+ * @param {String} options.login Contributor login
+ * @param {Object[]} [options.openPullRequests=[]] Open pull requests targeting `issue`
+ * @param {String} [options.policySince=DEFAULT_POLICY_SINCE] Claim-first policy activation timestamp
+ * @param {String} options.repo Repository `owner/name`
+ * @returns {Boolean}
+ */
+export function hasAcceptedIssueClaim({
+    atMs             = Date.now(),
+    claim24hSince    = CLAIM_24H_SINCE,
+    comments         = [],
+    events           = [],
+    issue,
+    login,
+    openPullRequests = [],
+    policySince      = DEFAULT_POLICY_SINCE,
+    repo
+} = {}) {
+    if (!issue || issue.state !== 'open' || issue.pull_request || !isPositiveInt(issue.number) || !login || !repo) return false;
+
+    const evalMs = parseStrictIsoMs(atMs);
+    if (!Number.isFinite(evalMs)) return false;
+
+    const
+        ordered       = sortByCreation(Array.isArray(comments) ? comments : []),
+        sortedEvents  = sortByCreation(Array.isArray(events) ? events : []),
+        loginLower    = lower(login),
+        repoLower     = lower(repo),
+        epochMs       = latestReopenEpochMs(sortedEvents, evalMs),
+        policySinceMs = parseStrictIsoMs(policySince),
+        claim24hMs    = resolvePolicySinceMs(claim24hSince),
+        ownComments   = ordered.filter(c => lower(c?.user?.login) === loginLower),
+        botComments   = ordered.filter(isWorkflowBotComment),
+        assignEvents  = sortedEvents.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === loginLower);
+
+    let proof = null;
+
+    // 1. Canonical bot claim receipt (`neo-claim:v1` `kind: "claim"`).
+    const claims = claimRecords(ordered).filter(record =>
+        record.kind === 'claim' && record.issue === issue.number &&
+        lower(record.repo) === repoLower && lower(record.login) === loginLower
+    );
+    if (claims.length) {
+        const latest     = claims.at(-1),
+              botComment = ordered.find(c => c.id === latest.commentId && isWorkflowBotComment(c)),
+              claimMs    = botComment ? parseStrictIsoMs(latest.effectiveAt ?? botComment.created_at) : NaN;
+        if (botComment && Number.isFinite(claimMs) && claimMs >= epochMs &&
+            !hasUnassignedAfter(sortedEvents, loginLower, claimMs) &&
+            !hasWithdrawalAfter(ownComments, loginLower, botComment, claimMs)) {
+            proof = {
+                claimStartMs: claimMs,
+                kind        : 'claim-receipt',
+                windowHours : isPositiveInt(latest.windowHours) ? latest.windowHours : CLAIM_WINDOW_HOURS
+            }
+        }
+    }
+
+    // 2. Pre-cutover accepted bot claim reply (preserved without retroactive revocation).
+    if (!proof && Number.isFinite(policySinceMs)) {
+        const preCutReply = ordered.findLast(c => isClaimReply(c, loginLower) && !refusedClaim(c, loginLower));
+        if (preCutReply) {
+            const replyMs = parseStrictIsoMs(preCutReply.created_at);
+            if (Number.isFinite(replyMs) && replyMs >= epochMs && replyMs < policySinceMs &&
+                !hasUnassignedAfter(sortedEvents, loginLower, replyMs) &&
+                !hasWithdrawalAfter(ownComments, loginLower, preCutReply, replyMs)) {
+                proof = {claimStartMs: replyMs, kind: 'pre-cutover-reply', windowHours: CLAIM_WINDOW_HOURS}
+            }
+        }
+    }
+
+    // 3. Explicit manual maintainer assignment (REST `assigner.type === 'User'`) or pre-cutover assignment.
+    if (!proof) {
+        const isAssigned = (issue.assignees || []).some(a => lower(a?.login) === loginLower);
+        if (isAssigned && !isWithdrawnOutsideAssignee(loginLower, {comments: ordered, events: sortedEvents, issue})) {
+            const latestAssign = assignEvents.at(-1),
+                  assignMs     = latestAssign ? parseStrictIsoMs(latestAssign.created_at) : NaN;
+            if (latestAssign && Number.isFinite(assignMs) && assignMs >= epochMs &&
+                !hasUnassignedAfter(sortedEvents, loginLower, assignMs) &&
+                (latestAssign.assigner?.type === 'User' || (Number.isFinite(policySinceMs) && assignMs < policySinceMs))) {
+                proof = {claimStartMs: assignMs, kind: 'assigned', windowHours: CLAIM_WINDOW_HOURS}
+            }
+        }
+    }
+
+    if (!proof) return false;
+
+    const isCurated = Boolean(curatedLabel(issue));
+    if (proof.kind === 'assigned' && !isCurated) return true;
+
+    const claimState = evaluateClaimState({
+        at              : evalMs,
+        claimant        : login,
+        comments        : ordered,
+        events          : sortedEvents,
+        issue,
+        openPullRequests: Array.isArray(openPullRequests) ? openPullRequests : [],
+        policySince     : claim24hSince,
+        repository      : repo
+    });
+    if (['expired', 'review-response-expired', 'withdrawn'].includes(claimState.status)) {
+        return false
+    }
+
+    if (proof.kind === 'assigned') return true;
+
+    const
+        claimStartMs  = proof.claimStartMs,
+        legacyPromise = botComments.some(reply => isClaimReply(reply, loginLower) && !refusedClaim(reply, loginLower) &&
+            parseStrictIsoMs(reply.created_at) >= claimStartMs &&
+            String(reply.body || '').toLowerCase().includes(LEGACY_PROMISE_TEXT)),
+        ext           = parseFiniteExtension(ordered, {afterMs: claimStartMs, atMs: evalMs, issueNumber: issue.number, login}),
+        ownPrs        = openPrsBy(Array.isArray(openPullRequests) ? openPullRequests : [], repoLower, loginLower);
+
+    if (claimStartMs < claim24hMs || legacyPromise) {
+        if (ownPrs.length > 0) return true;
+        const epochAssign   = assignEvents.filter(ev => parseStrictIsoMs(ev.created_at) >= epochMs),
+              activityTimes = [
+                  claimStartMs,
+                  ...ownComments
+                      .filter(c => {
+                          const ms = parseStrictIsoMs(c.created_at);
+                          return Number.isFinite(ms) && ms >= epochMs && ms <= evalMs && !isWithdrawal(c.body)
+                      })
+                      .map(c => parseStrictIsoMs(c.created_at)),
+                  ...epochAssign
+                      .filter(ev => {
+                          const ms = parseStrictIsoMs(ev.created_at);
+                          return Number.isFinite(ms) && ms <= evalMs
+                      })
+                      .map(ev => parseStrictIsoMs(ev.created_at)),
+                  ...(lower(issue?.user?.login) === loginLower && Number.isFinite(parseStrictIsoMs(issue?.created_at)) &&
+                      parseStrictIsoMs(issue.created_at) >= epochMs ? [parseStrictIsoMs(issue.created_at)] : [])
+              ].filter(Number.isFinite);
+        const lastActivityMs = Math.max(...activityTimes),
+              deadlineMs     = Math.max(lastActivityMs + LEGACY_CLAIM_WINDOW_DAYS * DAY_MS, ext?.untilMs ?? -Infinity);
+        return evalMs <= deadlineMs
+    }
+
+    const
+        baseDeadlineMs      = claimStartMs + proof.windowHours * HOUR_MS,
+        effectiveDeadlineMs = Math.max(baseDeadlineMs, ext?.untilMs ?? -Infinity);
+
+    let expiredReview = false;
+
+    for (const pr of ownPrs) {
+        const evalPr = evaluatePullRequestQualification(pr, {
+            atMs            : evalMs,
+            claimantLogin   : login,
+            deadlineMs      : baseDeadlineMs,
+            extensionUntilMs: ext?.untilMs ?? null,
+            issueNumber     : issue.number,
+            repository      : repo
+        });
+        if (evalPr.unknown) return false;
+        if (evalPr.qualified) return true;
+        if (evalPr.status === 'review-response-expired') expiredReview = true
+    }
+
+    if (expiredReview) return false;
+
+    return evalMs <= effectiveDeadlineMs
+}
+
+/**
  * @summary Reports whether the latest valid `pr-admission` transition on `repo#pr` is `held`.
  * @param {Object[]} prComments Pull request comments
  * @param {Object} target `{repo, pr, actorId?}`
@@ -788,42 +993,158 @@ export function renderGoodFirstIssueRefusal({claimant, commentId, goodFirstIssue
 }
 
 /**
- * @summary Renders the concise transition comment on a held pull request carrying the canonical `neo-claim:v1`
+ * @summary Formats active holder links (without pinging) for a held pull request notice.
+ * @param {Object[]} [held=[]] Active holders from `claimResponse#holders`
+ * @returns {String}
+ * @private
+ */
+function formatHolderDescriptions(held = []) {
+    const person = login => `[${login}](https://github.com/${login})`,
+          parts  = held.map(holder =>
+              holder.kind === 'assignee'     ? `${person(holder.login)} is currently assigned` :
+              holder.kind === 'pull-request' ? `#${holder.number} is already open for it` :
+                                               `${person(holder.login)} holds an earlier active claim`
+          );
+
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] || 'another contributor holds an active claim')
+}
+
+/**
+ * @summary Renders the single neutral transition comment on a held pull request carrying the canonical `neo-claim:v1`
  * `kind: "pr-admission"` marker (`outcome: "held"`, `handledCommandId`, `reviewAfter`).
+ * Explicitly distinguishes submitted, held, and accepted status: states that the PR is held and not accepted for CI,
+ * review, or merge, confers no reservation or priority, explains the current reason, and gives the fair return path
+ * without inventing dates or requiring a replacement pull request. Appends {@link HELD_WAIT_MAINTAINER_MARKER} when
+ * the next step belongs to maintainers (`closed-target`, `uncurated-target`, `unknown`, `paused`) so `decideHeldExpiry`
+ * never closes the pull request while waiting on us.
  * @param {Object} options
  * @returns {String}
  */
 export function renderPrThroughputNotice({
-    actorId, author, goodFirstIssueBlocked = false, goodFirstIssueMaxMerges = DEFAULT_GFI_MAX_MERGES,
-    handledCommandId = null, maxOpenTickets = DEFAULT_MAX_OPEN_TICKETS, maxTicketsPerDay = DEFAULT_MAX_TICKETS_PER_DAY,
-    paused = false, prNumber, repo, repoUrl, reviewEligibleAt = null, stockOver = false
+    actorId, author, claimLimit = 1, goodFirstIssueBlocked = false, goodFirstIssueMaxMerges = DEFAULT_GFI_MAX_MERGES,
+    handledCommandId = null, heldByAuthor = [], holders: activeHolders = [], issueNumber = null,
+    maxOpenTickets = DEFAULT_MAX_OPEN_TICKETS, maxTicketsPerDay = DEFAULT_MAX_TICKETS_PER_DAY,
+    mergedPullRequests = [], paused = false, prNumber, reason = null, repo, repoUrl,
+    reviewEligibleAt = null, stockOver = false, targetNumbers = []
 }) {
     const
-        effectiveReviewAfter = (paused || stockOver || goodFirstIssueBlocked) ? null : reviewEligibleAt,
-        marker               = prAdmissionMarker({actorId, handledCommandId, outcome: 'held', pr: prNumber, repo, reviewAfter: effectiveReviewAfter});
+        effectiveReason      = reason || (paused ? 'paused' : goodFirstIssueBlocked ? 'good-first-issue' : 'over-limit'),
+        effectiveReviewAfter = (effectiveReason === 'over-limit' && !paused && !stockOver && !goodFirstIssueBlocked)
+            ? reviewEligibleAt
+            : null,
+        marker               = prAdmissionMarker({actorId, handledCommandId, outcome: 'held', pr: prNumber, repo, reviewAfter: effectiveReviewAfter}),
+        markers              = MAINTAINER_WAIT_HOLD_REASONS.has(effectiveReason)
+            ? `${marker}\n${HELD_WAIT_MAINTAINER_MARKER}`
+            : marker,
+        footer               = replyFooter(repoUrl, markers, {kind: 'notice'}),
+        statusLine           = `Thanks for submitting #${prNumber}, @${author} — this pull request is currently **held** (not accepted for CI, review, or merge) and stays open without creating a reservation or priority.`,
+        reply                = lines => [...lines, '', footer].join('\n');
 
-    if (paused) {
-        return [
-            `Thanks for opening #${prNumber}, @${author} — this pull request stays open on hold while automatic claims are paused for this account in \`neomjs/pages\` (\`contributors/paused.json\`). Until a maintainer lifts the pause, someone else can take the ticket.`,
-            '', replyFooter(repoUrl, marker, {kind: 'notice'})
-        ].join('\n')
+    if (effectiveReason === 'paused') {
+        return reply([
+            `Thanks for opening #${prNumber}, @${author} — this pull request stays open on **hold** (not accepted for CI, review, or merge) while automatic claims are paused for this account in \`neomjs/pages\` (\`contributors/paused.json\`). Until a maintainer lifts the pause, this submission reserves nothing and someone else can take the ticket.`
+        ])
     }
-    if (goodFirstIssueBlocked) {
-        return [
-            `Thanks for opening #${prNumber}, @${author} — this pull request stays open on hold because \`good first issue\` tickets are reserved for contributors with fewer than ${goodFirstIssueMaxMerges} merged pull requests across \`neomjs\`. Until a maintainer decides otherwise, someone else can take the ticket.`,
-            '', replyFooter(repoUrl, marker, {kind: 'notice'})
-        ].join('\n')
+
+    if (effectiveReason === 'occupied') {
+        const who = formatHolderDescriptions(activeHolders);
+        return reply([
+            statusLine,
+            '',
+            `#${issueNumber} is currently reserved (${who}). A quota slot alone does not grant access to a reserved ticket, and this pull request will not displace the active holder. If you want to work on something else, claim an unclaimed curated issue first and wait for bot acceptance before opening a pull request.`
+        ])
     }
+
+    if (effectiveReason === 'good-first-issue') {
+        return reply([
+            `Thanks for opening #${prNumber}, @${author} — this pull request stays open on **hold** (not accepted for CI, review, or merge) because \`good first issue\` tickets are reserved for contributors with fewer than ${goodFirstIssueMaxMerges} merged pull requests across \`neomjs\`. This submission reserves nothing, and someone else can take the ticket.`
+        ])
+    }
+
+    if (effectiveReason === 'no-accepted-claim') {
+        return reply([
+            statusLine,
+            '',
+            `Curated work on #${issueNumber} requires an **accepted** \`/claim\` on the issue before a pull request can be admitted. Opening a pull request first does not claim #${issueNumber} or take precedence over another contributor's valid claim.`,
+            '',
+            `**Next step:** Comment \`/claim\` on #${issueNumber}. If the bot accepts your claim there, return here and comment \`/claim\` on this same pull request to bring it in without opening a new one.`
+        ])
+    }
+
+    if (effectiveReason === 'repo-claim-cap') {
+        const list = heldByAuthor.map(n => `#${n}`).join(', ');
+        return reply([
+            statusLine,
+            '',
+            `You already hold ${list || `${claimLimit} open curated ticket(s)`} in this repository (limit: ${claimLimit} open curated claim${claimLimit === 1 ? '' : 's'} here), and you do not have an accepted claim on #${issueNumber}.`,
+            '',
+            `**Next step:** Finish, merge, or \`/unclaim\` your existing ticket in this repository, then comment \`/claim\` on #${issueNumber} if it is still free, and finally comment \`/claim\` on this same pull request.`
+        ])
+    }
+
+    if (effectiveReason === 'missing-target') {
+        return reply([
+            statusLine,
+            '',
+            'No linked issue (`Resolves #<issue>`) was found in this pull request description, so no implicit claim or admission can be granted.',
+            '',
+            '**Next step:** Secure an accepted `/claim` on an open issue first, add `Resolves #<issue>` on its own line to this pull request description, and then comment `/claim` here to have it reconsidered.'
+        ])
+    }
+
+    if (effectiveReason === 'ambiguous-target') {
+        const list = targetNumbers.map(n => `#${n}`).join(', ');
+        return reply([
+            statusLine,
+            '',
+            `Multiple closing targets (${list}) were found in this pull request description, and each pull request resolves one issue. No implicit claim or admission can be granted.`,
+            '',
+            '**Next step:** Update the description to link the single open issue you hold an accepted claim for (`Resolves #<issue>`), and then comment `/claim` here to have it reconsidered.'
+        ])
+    }
+
+    if (effectiveReason === 'closed-target') {
+        const mergedNote = mergedPullRequests.length > 0
+            ? ` (#${issueNumber} was already completed by ${mergedPullRequests.map(pr => `#${pr.number}`).join(', ')})`
+            : '';
+        return reply([
+            statusLine,
+            '',
+            `#${issueNumber} is not an open issue${mergedNote}, so this pull request cannot be accepted as-is and creates no implicit claim. Wait for a maintainer to check whether distinct residual scope remains, or claim an open curated issue first.`
+        ])
+    }
+
+    if (effectiveReason === 'uncurated-target') {
+        return reply([
+            statusLine,
+            '',
+            `#${issueNumber} does not carry a curated label (\`good first issue\`, \`help wanted\`, or \`help appreciated\`) and is not assigned to you, so no implicit claim can be granted.`,
+            '',
+            `**Next step:** Wait for a maintainer to triage #${issueNumber} and confirm scope/assignment (if assigned to you, comment \`/claim\` here to reconsider), or pick an open curated issue and \`/claim\` it first.`
+        ])
+    }
+
+    if (effectiveReason === 'unknown') {
+        return reply([
+            statusLine,
+            '',
+            'The bot could not verify your claim status or contributor limits right now, so this pull request cannot be admitted automatically. Wait for a maintainer to check, or comment `/claim` here once verification recovers.'
+        ])
+    }
+
     const when = stockOver
-        ? `it stays on hold until your open tickets drop below ${maxOpenTickets}; once a slot is free, comment \`/claim\` here to bring it in`
+        ? `it stays on hold until your open tickets drop below ${maxOpenTickets}`
         : effectiveReviewAfter
-            ? `it can come in after \`${effectiveReviewAfter}\` — comment \`/claim\` here once that window opens`
-            : 'it stays on hold until a slot is free — comment `/claim` here once an open reservation finishes or is released';
+            ? `your earliest rolling 24-hour window opens after \`${effectiveReviewAfter}\` (elapsed time alone does not admit a held pull request)`
+            : 'it stays on hold until a slot is free';
 
-    return [
-        `Thanks for opening #${prNumber}, @${author} — this pull request stays open, and under our contributor limits (up to ${maxTicketsPerDay} curated tickets across \`neomjs\` in any rolling 24 hours, max ${maxOpenTickets} open at a time), ${when}. Until then, someone else can take the ticket.`,
-        '', replyFooter(repoUrl, marker, {kind: 'notice'})
-    ].join('\n')
+    const returnStep = issueNumber
+        ? `Once you are eligible again, if #${issueNumber} is still free and you do not already hold an accepted claim on it, comment \`/claim\` on #${issueNumber} first, then comment \`/claim\` on this same pull request to bring it in without opening a new one.`
+        : 'Once you are eligible again, secure an accepted `/claim` on the still-available issue if needed, then comment `/claim` on this same pull request to bring it in without opening a new one.';
+
+    return reply([
+        `Thanks for opening #${prNumber}, @${author} — this pull request stays open on **hold** (not accepted for CI, review, or merge). Under our contributor limits (up to ${maxTicketsPerDay} curated tickets across \`neomjs\` in any rolling 24 hours, max ${maxOpenTickets} open at a time), ${when}. ${returnStep} This submission confers no reservation or priority. Until then, someone else can take the ticket.`
+    ])
 }
 
 /**
