@@ -77,26 +77,6 @@ class RowModel extends BaseModel {
     }
 
     /**
-     * Hands the single selected row of a tree grid to {@link Neo.grid.Container#toggleTreeNode}.
-     * Nothing happens outside a tree grid, with no or more than one selected row, on a leaf, or when the row
-     * already is in the requested state. The selection stays as it is in every case.
-     * @param {Boolean} expand `true` to expand, `false` to collapse
-     * @returns {Boolean} `true` if the row changed its expansion state
-     * @protected
-     */
-    toggleSelectedTreeNode(expand) {
-        let me            = this,
-            gridContainer = me.view?.gridContainer,
-            {selectedRows} = me;
-
-        if (!gridContainer?.isTreeGrid || selectedRows.length !== 1) {
-            return false
-        }
-
-        return gridContainer.toggleTreeNode(me.getRowRecord(selectedRows[0]), expand)
-    }
-
-    /**
      * @param {Number} step
      */
     onNavKeyRow(step) {
@@ -191,6 +171,26 @@ class RowModel extends BaseModel {
             {fn: 'onKeyDownRight', key: 'Right', scope: id},
             {fn: 'onKeyDownUp',    key: 'Up',    scope: id}
         )
+    }
+
+    /**
+     * Hands the single selected row of a tree grid to {@link Neo.grid.Container#toggleTreeNode}.
+     * Nothing happens outside a tree grid, with no or more than one selected row, on a leaf, or when the row
+     * already is in the requested state. The selection stays as it is in every case.
+     * @param {Boolean} expand `true` to expand, `false` to collapse
+     * @returns {Boolean} `true` if the row changed its expansion state
+     * @protected
+     */
+    toggleSelectedTreeNode(expand) {
+        let me             = this,
+            gridContainer  = me.view?.gridContainer,
+            {selectedRows} = me;
+
+        if (!gridContainer?.isTreeGrid || selectedRows.length !== 1) {
+            return false
+        }
+
+        return gridContainer.toggleTreeNode(me.getRowRecord(selectedRows[0]), expand)
     }
 
     /**
