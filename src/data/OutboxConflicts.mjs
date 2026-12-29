@@ -34,11 +34,11 @@ class OutboxConflicts extends Base {
 
     /**
      * Built-in conflict policy identifiers accepted by {@link #conflictPolicy_}.
-     * @member {Set<String>} validConflictPolicies
+     * @member {String[]} conflictPolicies=['client-wins','reject-conflict','server-wins']
      * @protected
      * @static
      */
-    static validConflictPolicies = new Set(['client-wins', 'reject-conflict', 'server-wins'])
+    static conflictPolicies = ['client-wins', 'reject-conflict', 'server-wins']
 
     static config = {
         /**
@@ -191,20 +191,18 @@ class OutboxConflicts extends Base {
     }
 
     /**
-     * @summary Validates {@link #conflictPolicy_} against the built-in enum or a resolver function.
+     * @summary Validates {@link #conflictPolicy_} against {@link #conflictPolicies} or a resolver function.
      * @param {String|Function} value    Proposed conflict policy or resolver function
      * @param {String|Function} oldValue Previous conflict policy
      * @returns {String|Function}
      * @protected
      */
     beforeSetConflictPolicy(value, oldValue) {
-        if (typeof value === 'function' || OutboxConflicts.validConflictPolicies.has(value)) {
+        if (typeof value === 'function') {
             return value
         }
 
-        throw new TypeError(
-            `${this.className}: invalid conflictPolicy "${value}". Expected 'reject-conflict', 'server-wins', 'client-wins', or a resolver function.`
-        )
+        return this.beforeSetEnumValue(value, oldValue, 'conflictPolicy', OutboxConflicts.conflictPolicies)
     }
 
     /**
@@ -219,12 +217,12 @@ class OutboxConflicts extends Base {
     }
 
     /**
-     * @summary Builds ordered saved-row baseline updates from settled dispatch-plan receipts and journal deltas.
+     * @summary Builds ordered saved-row baseline and pending-rebase descriptors from settled dispatch-plan receipts and journal deltas.
      * @param {Object}      data
      * @param {Object|null} [data.binding=null] Immutable delivery binding snapshot
      * @param {Object}      data.entry          Settled journal entry
      * @param {Object|null} [data.plan=null]    Settled per-record dispatch plan
-     * @returns {Object[]} Ordered `[{fields, key, serverRecord}]` updates
+     * @returns {Object[]} Ordered `[{allowRebase, entryAfter, entrySeq, fields, key, resolution, serverRecord}]` updates
      * @protected
      */
     buildAckRecordUpdates({binding=null, entry, plan=null}) {
@@ -235,27 +233,33 @@ class OutboxConflicts extends Base {
             let record       = records[i],
                 member       = plan?.records?.[i] || null,
                 receipt      = member?.receipt || null,
+                resolution   = member?.resolution || 'ack',
+                entryAfter   = Neo.isObject(record.after) ? Neo.clone(record.after, true) : {},
                 serverRecord = Neo.isObject(receipt?.serverRecord) ? Neo.clone(receipt.serverRecord, true) : null,
                 fields;
 
-            if (member?.resolution === 'server-wins' && serverRecord) {
+            if (resolution === 'server-wins' && serverRecord) {
                 fields = serverRecord
             } else if (serverRecord) {
                 fields = {
-                    ...(Neo.isObject(record.after) ? record.after : {}),
+                    ...entryAfter,
                     ...(Neo.isObject(member?.appliedChanges) ? member.appliedChanges : {}),
                     ...serverRecord
                 }
             } else {
                 fields = {
-                    ...(Neo.isObject(record.after) ? record.after : {}),
+                    ...entryAfter,
                     ...(Neo.isObject(member?.appliedChanges) ? member.appliedChanges : {})
                 }
             }
 
             updates.push({
-                fields: Neo.clone(fields, true),
-                key   : record.key,
+                allowRebase: resolution !== 'server-wins' && resolution !== 'custom-merge',
+                entryAfter,
+                entrySeq   : entry?.seq ?? null,
+                fields     : Neo.clone(fields, true),
+                key        : record.key,
+                resolution,
                 serverRecord
             })
         }
@@ -349,200 +353,6 @@ class OutboxConflicts extends Base {
                 Neo.logError(observerError)
             }
         }
-    }
-
-    /**
-     * @summary Executes bounded `'client-wins'` or custom-merge re-dispatches with `expectedBefore` refreshed from each `409.data.serverRecord`.
-     * @param {Object}      data
-     * @param {Number}      data.ackedRecords
-     * @param {Array}       data.appliedKeys
-     * @param {Object|null} data.binding
-     * @param {Object}      data.changes
-     * @param {String|null} data.claimToken
-     * @param {Array}       data.conflictedKeys
-     * @param {Object}      data.entry
-     * @param {*}           data.error
-     * @param {Number}      data.expectedRevision
-     * @param {Object}      data.localRecord
-     * @param {Number}      data.memberIndex
-     * @param {Object}      data.plan
-     * @param {String}      data.policy
-     * @param {Object}      data.record
-     * @param {String}      data.resolution
-     * @param {Object}      data.serverRecord
-     * @returns {Promise<Object>}
-     * @protected
-     */
-    async executeClientWinsRetry({
-        ackedRecords,
-        appliedKeys,
-        binding,
-        changes,
-        claimToken,
-        conflictedKeys,
-        entry,
-        error,
-        expectedRevision,
-        localRecord,
-        memberIndex,
-        plan,
-        policy,
-        record,
-        resolution,
-        serverRecord
-    }) {
-        let me              = this,
-            member          = plan.records[memberIndex],
-            maxRetries      = me.maxConflictRetries,
-            latestError     = error,
-            latestServer    = serverRecord,
-            outgoingChanges = Neo.clone(changes, true);
-
-        for (let attempt = 0; attempt < maxRetries; attempt++) {
-            if (!me.isBindingActive(binding)) {
-                let releasePatch = {attemptCount: Math.max(0, (member.attemptCount || 1) - 1), claimToken: null, leaseAt: null, state: 'pending'};
-
-                try {
-                    await me.updateMemberState({binding, claimToken, expectedRevision, memberIndex, patch: releasePatch, plan, releaseLease: true})
-                } catch (releaseError) {
-                    Neo.logError(releaseError)
-                }
-
-                return {ackedRecords, status: me.getInactiveStatus()}
-            }
-
-            let expectedBefore = me.buildConflictExpectedBefore({changes: outgoingChanges, record, serverRecord: latestServer}),
-                retryRecord    = {...record, after: outgoingChanges, before: expectedBefore},
-                response;
-
-            me.inFlightCount = me.inFlightCount + 1;
-
-            try {
-                response = await me.dispatchRecord({binding, entry, record: retryRecord, requestOpId: member.requestOpId})
-            } catch (retryError) {
-                if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
-
-                let retryStatus = Number.isInteger(retryError?.status) ? retryError.status : null;
-
-                if (retryStatus === 409 && Neo.isObject(retryError?.data?.serverRecord)) {
-                    latestError  = retryError;
-                    latestServer = Neo.clone(retryError.data.serverRecord, true);
-                    continue
-                }
-
-                if (retryStatus === 409) {
-                    latestError = retryError;
-                    break
-                }
-
-                return me.handleDispatchError({
-                    ackedRecords,
-                    binding,
-                    claimToken,
-                    entry,
-                    error: retryError,
-                    expectedRevision,
-                    memberIndex,
-                    plan,
-                    record
-                })
-            }
-
-            if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
-
-            let payload = Neo.isObject(response) && Object.hasOwn(response, 'data') ? response.data : response;
-
-            if (!me.validateAck({entry, payload, record, requestOpId: member.requestOpId})) {
-                let mismatchError = new Error(`${me.className}: ACK mismatch for key "${record.key}" and opId "${member.requestOpId}"`),
-                    failCommitted = true,
-                    failPatch     = {claimToken: null, lastError: {code: 'NEO_OUTBOX_ACK_MISMATCH', message: mismatchError.message}, leaseAt: null, state: 'failed'};
-
-                mismatchError.code = 'NEO_OUTBOX_ACK_MISMATCH';
-
-                try {
-                    failCommitted = (await me.updateMemberState({binding, claimToken, expectedRevision, memberIndex, patch: failPatch, plan})).committed
-                } catch (storageError) {
-                    Neo.logError(storageError)
-                }
-
-                if (!failCommitted) return {ackedRecords, status: 'stale'};
-
-                me.reportBindingError({
-                    binding, code: 'NEO_OUTBOX_ACK_MISMATCH', entry, error: mismatchError, record, requestOpId: member.requestOpId, status: response?.status ?? 200
-                });
-
-                return {ackedRecords, status: me.isDestroyed ? 'destroyed' : 'error'}
-            }
-
-            let ackPatch = {
-                    ackedAt       : Date.now(),
-                    appliedChanges: Neo.clone(outgoingChanges, true),
-                    claimToken    : null,
-                    lastError     : null,
-                    leaseAt       : null,
-                    receipt       : Neo.clone(payload, true),
-                    resolution,
-                    state         : 'acked'
-                },
-                ackSave;
-
-            try {
-                ackSave = await me.updateMemberState({binding, claimToken, expectedRevision, memberIndex, patch: ackPatch, plan})
-            } catch (storageError) {
-                me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry, error: storageError, record, requestOpId: member.requestOpId});
-                return {ackedRecords, status: 'error'}
-            }
-
-            if (!ackSave.committed) return {ackedRecords, status: 'stale'};
-
-            await me.applyAckBaseline({binding, entry, payload, record, requestOpId: member.requestOpId});
-
-            if (me.isDestroyed || !me.isDeliveryTargetCurrent(binding)) {
-                return {ackedRecords: ackedRecords + 1, status: me.isDestroyed ? 'destroyed' : 'rebound'}
-            }
-
-            me.emitConflict({
-                appliedKeys,
-                conflictedKeys,
-                entry,
-                localRecord,
-                policy,
-                record,
-                requestOpId : member.requestOpId,
-                resolution,
-                serverRecord: latestServer
-            });
-
-            try {
-                me.fire('recordAcked', {
-                    entry      : Neo.clone(entry, true),
-                    receipt    : Neo.clone(payload, true),
-                    record     : Neo.clone(record, true),
-                    requestOpId: member.requestOpId
-                })
-            } catch (observerError) {
-                Neo.logError(observerError)
-            }
-
-            return {ackedRecords: ackedRecords + 1, plan: ackSave.plan, resolved: true, status: 'resolved'}
-        }
-
-        return me.rejectConflictMember({
-            ackedRecords,
-            appliedKeys,
-            binding,
-            claimToken,
-            conflictedKeys,
-            entry,
-            error       : latestError,
-            expectedRevision,
-            localRecord,
-            memberIndex,
-            plan,
-            policy,
-            record,
-            serverRecord: latestServer
-        })
     }
 
     /**
@@ -717,24 +527,25 @@ class OutboxConflicts extends Base {
         }
 
         if ((normalized.resolution === 'client-wins' || normalized.resolution === 'custom-merge') && serverRecord) {
-            return me.executeClientWinsRetry({
+            let outgoingChanges = Neo.clone(normalized.changes || record.after || {}, true),
+                expectedBefore  = me.buildConflictExpectedBefore({changes: outgoingChanges, record, serverRecord}),
+                retryRecord     = {...record, after: outgoingChanges, before: expectedBefore};
+
+            return {
                 ackedRecords,
-                appliedKeys,
-                binding,
-                changes   : normalized.changes || record.after || {},
-                claimToken,
-                conflictedKeys,
-                entry,
-                error,
-                expectedRevision,
-                localRecord,
-                memberIndex,
-                plan,
-                policy,
-                record,
-                resolution: normalized.resolution,
-                serverRecord
-            })
+                retry       : true,
+                retryContext: {
+                    appliedKeys,
+                    changes   : outgoingChanges,
+                    conflictedKeys,
+                    localRecord,
+                    policy,
+                    resolution: normalized.resolution,
+                    serverRecord
+                },
+                retryRecord,
+                status      : 'retry'
+            }
         }
 
         return me.rejectConflictMember({

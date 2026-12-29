@@ -254,33 +254,35 @@ class Outbox extends Base {
 
     /**
      * @summary Marks `entry.opId` acknowledged on `binding.journal` (writing reconciled saved-row baselines atomically
-     * when a records store is active) and verifies persistence on `binding.connection`.
+     * when a records store is active and rebasing newer pending edits on server-normalized fields) and verifies
+     * persistence on `binding.connection`.
      * @param {Object}      data
      * @param {Object}      data.binding     Immutable delivery binding snapshot
      * @param {Object}      data.entry       Journal entry containing `opId` and optional `seq`
      * @param {Object|null} [data.plan=null] Settled dispatch plan carrying per-record server receipts
-     * @returns {Promise<'acked'|'destroyed'|'error'|'rebound'>}
+     * @returns {Promise<{rebased: Boolean, status: 'acked'|'destroyed'|'error'|'rebound'}>}
      * @protected
      */
     async ackEntryOnBinding({binding, entry, plan=null}) {
         let me = this;
 
         if (me.isDestroyed || !me.isJournalBindingCurrent(binding)) {
-            return me.isDestroyed ? 'destroyed' : 'rebound'
+            return {rebased: false, status: me.isDestroyed ? 'destroyed' : 'rebound'}
         }
 
         let recordsStoreName = me.resolveRecordsStoreName(binding),
-            recordUpdates    = recordsStoreName ? me.buildAckRecordUpdates({binding, entry, plan}) : null,
+            recordUpdates    = me.buildAckRecordUpdates({binding, entry, plan}),
             ackResult;
 
         try {
             ackResult = await binding.journal.markAcked({
                 opIds: [entry.opId],
-                ...(recordsStoreName ? {recordUpdates, recordsStoreName} : {})
+                recordUpdates,
+                ...(recordsStoreName ? {recordsStoreName} : {})
             })
         } catch (error) {
             me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry, error});
-            return 'error'
+            return {rebased: false, status: 'error'}
         }
 
         let confirmed = Boolean(ackResult?.ackedCount > 0 && ackResult.opIds?.includes(entry.opId))
@@ -291,13 +293,16 @@ class Outbox extends Base {
                 let error = new Error(`${me.className}: failed to confirm journal acknowledgement for "${entry.opId}"`);
 
                 me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry, error});
-                return 'error'
+                return {rebased: false, status: 'error'}
             }
 
-            return 'rebound'
+            return {rebased: false, status: 'rebound'}
         }
 
-        return me.isDestroyed ? 'destroyed' : me.isJournalBindingCurrent(binding) ? 'acked' : 'rebound'
+        return {
+            rebased: Boolean(ackResult?.rebasedOpIds?.length > 0),
+            status : me.isDestroyed ? 'destroyed' : me.isJournalBindingCurrent(binding) ? 'acked' : 'rebound'
+        }
     }
 
     /**
@@ -471,7 +476,7 @@ class Outbox extends Base {
                 pendingEntry = pendingEntries.find(item => item?.opId === entryOpId) || null;
 
             if (pendingEntry) {
-                let ackStatus = await me.ackEntryOnBinding({binding, entry: pendingEntry, plan});
+                let {status: ackStatus} = await me.ackEntryOnBinding({binding, entry: pendingEntry, plan});
 
                 if (ackStatus !== 'acked') return {ackedCount, cleanedCount, status: ackStatus};
                 ackedCount++
@@ -693,7 +698,12 @@ class Outbox extends Base {
 
                 if (outcome.status === 'synced') {
                     ackedEntries++;
-                    me.isJournalBindingCurrent(binding) && me.updatePendingCount(binding.journal.pendingCount)
+                    me.isJournalBindingCurrent(binding) && me.updatePendingCount(binding.journal.pendingCount);
+
+                    if (outcome.rebased) {
+                        me.#flushRequested = true;
+                        break
+                    }
                 } else {
                     stopped = true;
                     if (['leased', 'paused', 'rebound', 'stale'].includes(outcome.status) && !me.isDestroyed) me.syncState = 'idle';
@@ -1130,102 +1140,175 @@ class Outbox extends Base {
             plan       = claimedPlan || claimPlan;
             member     = plan.records[i];
 
-            let claimedRev = Number.isInteger(plan.revision) ? plan.revision : expectedRev + 1;
+            let claimedRev      = Number.isInteger(plan.revision) ? plan.revision : expectedRev + 1,
+                dispatchRecord  = record,
+                conflictRetries = 0,
+                conflictContext = null;
 
-            if (!me.isBindingActive(binding)) {
-                let patch = {attemptCount: Math.max(0, (member.attemptCount || 1) - 1), claimToken: null, leaseAt: null, state: 'pending'};
+            while (true) {
+                if (!me.isBindingActive(binding)) {
+                    let patch = {attemptCount: Math.max(0, (member.attemptCount || 1) - 1), claimToken: null, leaseAt: null, state: 'pending'};
 
-                try {
-                    await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch, plan, releaseLease: true})
-                } catch (releaseError) {
-                    Neo.logError(releaseError)
+                    try {
+                        await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch, plan, releaseLease: true})
+                    } catch (releaseError) {
+                        Neo.logError(releaseError)
+                    }
+
+                    return {ackedRecords, status: me.getInactiveStatus()}
                 }
 
-                return {ackedRecords, status: me.getInactiveStatus()}
-            }
+                me.inFlightCount = me.inFlightCount + 1;
 
-            me.inFlightCount = me.inFlightCount + 1;
+                let response;
 
-            let response;
+                try {
+                    response = await me.dispatchRecord({binding, entry: workEntry, record: dispatchRecord, requestOpId: member.requestOpId})
+                } catch (error) {
+                    if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
 
-            try {
-                response = await me.dispatchRecord({binding, entry: workEntry, record, requestOpId: member.requestOpId})
-            } catch (error) {
+                    let errStatus = Number.isInteger(error?.status) ? error.status : null;
+
+                    if (errStatus === 409 && conflictContext) {
+                        let nextServer = Neo.isObject(error?.data?.serverRecord) ? Neo.clone(error.data.serverRecord, true) : null;
+
+                        if (conflictRetries < me.maxConflictRetries && nextServer) {
+                            conflictRetries++;
+                            conflictContext.serverRecord = nextServer;
+                            dispatchRecord               = {
+                                ...record,
+                                after : conflictContext.changes,
+                                before: me.buildConflictExpectedBefore({changes: conflictContext.changes, record, serverRecord: nextServer})
+                            };
+                            continue
+                        }
+
+                        return me.rejectConflictMember({
+                            ackedRecords,
+                            appliedKeys     : conflictContext.appliedKeys,
+                            binding,
+                            claimToken,
+                            conflictedKeys  : conflictContext.conflictedKeys,
+                            entry           : workEntry,
+                            error,
+                            expectedRevision: claimedRev,
+                            localRecord     : conflictContext.localRecord,
+                            memberIndex     : i,
+                            plan,
+                            policy          : conflictContext.policy,
+                            record,
+                            serverRecord    : nextServer || conflictContext.serverRecord
+                        })
+                    }
+
+                    let errorOutcome = await me.handleDispatchError({
+                        ackedRecords, binding, claimToken, entry: workEntry, error, expectedRevision: claimedRev, memberIndex: i, plan, record
+                    });
+
+                    if (errorOutcome.retry) {
+                        conflictRetries = 1;
+                        conflictContext = errorOutcome.retryContext;
+                        dispatchRecord  = errorOutcome.retryRecord;
+                        continue
+                    }
+
+                    if (errorOutcome.resolved) {
+                        plan               = errorOutcome.plan;
+                        ackedRecords       = errorOutcome.ackedRecords;
+                        me.#backoffAttempt = 0;
+                        break
+                    }
+
+                    return errorOutcome
+                }
+
                 if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
 
-                let errorOutcome = await me.handleDispatchError({
-                    ackedRecords, binding, claimToken, entry: workEntry, error, expectedRevision: claimedRev, memberIndex: i, plan, record
-                });
+                let payload = Neo.isObject(response) && Object.hasOwn(response, 'data') ? response.data : response;
 
-                if (errorOutcome.resolved) {
-                    plan               = errorOutcome.plan;
-                    ackedRecords       = errorOutcome.ackedRecords;
-                    me.#backoffAttempt = 0;
-                    continue
+                if (!me.validateAck({entry: workEntry, payload, record, requestOpId: member.requestOpId})) {
+                    let mismatchError = new Error(`${me.className}: ACK mismatch for key "${record.key}" and opId "${member.requestOpId}"`),
+                        failCommitted = true,
+                        failPatch     = {claimToken: null, lastError: {code: 'NEO_OUTBOX_ACK_MISMATCH', message: mismatchError.message}, leaseAt: null, state: 'failed'};
+
+                    mismatchError.code = 'NEO_OUTBOX_ACK_MISMATCH';
+
+                    try {
+                        failCommitted = (await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch: failPatch, plan})).committed
+                    } catch (storageError) {
+                        Neo.logError(storageError)
+                    }
+
+                    if (!failCommitted) return {ackedRecords, status: 'stale'};
+
+                    me.reportBindingError({
+                        binding, code: 'NEO_OUTBOX_ACK_MISMATCH', entry: workEntry, error: mismatchError, record, requestOpId: member.requestOpId, status: response?.status ?? 200
+                    });
+
+                    return {ackedRecords, status: me.isDestroyed ? 'destroyed' : 'error'}
                 }
 
-                return errorOutcome
-            }
-
-            if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
-
-            let payload = Neo.isObject(response) && Object.hasOwn(response, 'data') ? response.data : response;
-
-            if (!me.validateAck({entry: workEntry, payload, record, requestOpId: member.requestOpId})) {
-                let mismatchError = new Error(`${me.className}: ACK mismatch for key "${record.key}" and opId "${member.requestOpId}"`),
-                    failCommitted = true,
-                    failPatch     = {claimToken: null, lastError: {code: 'NEO_OUTBOX_ACK_MISMATCH', message: mismatchError.message}, leaseAt: null, state: 'failed'};
-
-                mismatchError.code = 'NEO_OUTBOX_ACK_MISMATCH';
+                let ackPatch = {
+                        ackedAt   : Date.now(),
+                        claimToken: null,
+                        lastError : null,
+                        leaseAt   : null,
+                        receipt   : Neo.clone(payload, true),
+                        state     : 'acked',
+                        ...(conflictContext ? {
+                            appliedChanges: Neo.clone(conflictContext.changes, true),
+                            resolution    : conflictContext.resolution
+                        } : {})
+                    },
+                    ackSave;
 
                 try {
-                    failCommitted = (await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch: failPatch, plan})).committed
-                } catch (storageError) {
-                    Neo.logError(storageError)
+                    ackSave = await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch: ackPatch, plan})
+                } catch (error) {
+                    me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry: workEntry, error, record, requestOpId: member.requestOpId});
+                    return {ackedRecords, status: 'error'}
                 }
 
-                if (!failCommitted) return {ackedRecords, status: 'stale'};
+                if (!ackSave.committed) return {ackedRecords, status: 'stale'};
 
-                me.reportBindingError({
-                    binding, code: 'NEO_OUTBOX_ACK_MISMATCH', entry: workEntry, error: mismatchError, record, requestOpId: member.requestOpId, status: response?.status ?? 200
-                });
+                plan = ackSave.plan;
+                ackedRecords++;
 
-                return {ackedRecords, status: me.isDestroyed ? 'destroyed' : 'error'}
-            }
+                await me.applyAckBaseline({binding, entry: workEntry, payload, record, requestOpId: member.requestOpId});
 
-            let ackPatch = {ackedAt: Date.now(), claimToken: null, lastError: null, leaseAt: null, receipt: Neo.clone(payload, true), state: 'acked'},
-                ackSave;
+                if (me.isDestroyed || !me.isDeliveryTargetCurrent(binding)) {
+                    return {ackedRecords, status: me.isDestroyed ? 'destroyed' : 'rebound'}
+                }
 
-            try {
-                ackSave = await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch: ackPatch, plan})
-            } catch (error) {
-                me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry: workEntry, error, record, requestOpId: member.requestOpId});
-                return {ackedRecords, status: 'error'}
-            }
+                if (conflictContext) {
+                    me.emitConflict({
+                        appliedKeys   : conflictContext.appliedKeys,
+                        conflictedKeys: conflictContext.conflictedKeys,
+                        entry         : workEntry,
+                        localRecord   : conflictContext.localRecord,
+                        policy        : conflictContext.policy,
+                        record,
+                        requestOpId   : member.requestOpId,
+                        resolution    : conflictContext.resolution,
+                        serverRecord  : conflictContext.serverRecord
+                    })
+                }
 
-            if (!ackSave.committed) return {ackedRecords, status: 'stale'};
+                me.#backoffAttempt = 0;
 
-            plan = ackSave.plan;
-            ackedRecords++;
+                try {
+                    me.fire('recordAcked', {
+                        entry: Neo.clone(workEntry, true), receipt: Neo.clone(payload, true), record: Neo.clone(record, true), requestOpId: member.requestOpId
+                    })
+                } catch (observerError) {
+                    Neo.logError(observerError)
+                }
 
-            await me.applyAckBaseline({binding, entry: workEntry, payload, record, requestOpId: member.requestOpId});
-
-            if (me.isDestroyed || !me.isDeliveryTargetCurrent(binding)) {
-                return {ackedRecords, status: me.isDestroyed ? 'destroyed' : 'rebound'}
-            }
-
-            me.#backoffAttempt = 0;
-
-            try {
-                me.fire('recordAcked', {
-                    entry: Neo.clone(workEntry, true), receipt: Neo.clone(payload, true), record: Neo.clone(record, true), requestOpId: member.requestOpId
-                })
-            } catch (observerError) {
-                Neo.logError(observerError)
+                break
             }
         }
 
-        let ackStatus = await me.ackEntryOnBinding({binding, entry: workEntry, plan});
+        let {rebased, status: ackStatus} = await me.ackEntryOnBinding({binding, entry: workEntry, plan});
 
         if (ackStatus !== 'acked') return {ackedRecords, status: ackStatus};
 
@@ -1244,7 +1327,7 @@ class Outbox extends Base {
             }
         }
 
-        return {ackedRecords, status: 'synced'}
+        return {ackedRecords, rebased, status: 'synced'}
     }
 
     /**

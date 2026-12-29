@@ -78,6 +78,9 @@ function createMemoryConnection({dbName='test-conflicts-db', withRecordsStore=tr
         destroy() {
             this.isDestroyed = true
         },
+        promisifyRequest(request) {
+            return Promise.resolve(request)
+        },
         async read({key, keys, storeName='journal'}={}) {
             const map = getStore(storeName);
 
@@ -94,6 +97,62 @@ function createMemoryConnection({dbName='test-conflicts-db', withRecordsStore=tr
 
             const rows = [...map.values()].map(v => structuredClone(v));
             return {data: rows, totalCount: rows.length}
+        },
+        async runRequests(items, executor) {
+            const results = [];
+
+            for (const item of items) {
+                results.push(await this.promisifyRequest(executor(item)))
+            }
+
+            return results
+        },
+        async runTransaction({mode='readonly', operation, storeName='journal', storeNames=null}={}) {
+            const list      = Array.isArray(storeNames) ? storeNames : [storeName];
+            const snapshots = new Map(list.map(name => {
+                const map = getStore(name);
+                return [name, new Map([...map.entries()].map(([k, v]) => [k, structuredClone(v)]))]
+            }));
+
+            const makeHandle = name => {
+                const map     = getStore(name);
+                const keyPath = keyPaths[name] || 'id';
+
+                return {
+                    keyPath,
+                    delete: key => {
+                        map.delete(key);
+                        return undefined
+                    },
+                    get: key => {
+                        const val = map.get(key);
+                        return val !== undefined ? structuredClone(val) : undefined
+                    },
+                    getAll: () => [...map.values()].map(v => structuredClone(v)),
+                    put   : rec => {
+                        const copy = structuredClone(rec);
+                        const k    = copy[keyPath];
+
+                        if (k === undefined) {
+                            throw new Error(`Missing keyPath "${keyPath}"`)
+                        }
+
+                        map.set(k, copy);
+                        return k
+                    }
+                }
+            };
+
+            const target = Array.isArray(storeNames)
+                ? Object.fromEntries(list.map(name => [name, makeHandle(name)]))
+                : makeHandle(list[0]);
+
+            try {
+                return await operation(target, {mode, names: list})
+            } catch (err) {
+                snapshots.forEach((snap, name) => stores.set(name, snap));
+                throw err
+            }
         },
         async update({record, records, storeName='journal'}={}) {
             const list    = Array.isArray(records) ? records : record !== undefined ? [record] : [],
@@ -270,28 +329,46 @@ test.describe('Neo.data.OutboxConflicts', () => {
         return server
     };
 
-    test('AC-3: defaults to reject-conflict and rejects invalid conflictPolicy values in beforeSetConflictPolicy', () => {
-        const outbox = Neo.create(Outbox, {});
-        owned.push(outbox);
+    test('AC-3: defaults to reject-conflict and validates conflictPolicy via beforeSetEnumValue', () => {
+        const origError = console.error;
+        const logged    = [];
+        console.error   = (...args) => logged.push(args.map(String).join(' '));
 
-        expect(outbox.conflictPolicy).toBe('reject-conflict');
+        try {
+            const outbox = Neo.create(Outbox, {});
+            owned.push(outbox);
 
-        for (const bad of ['last-write-wins', '', null, 42, {}, []]) {
-            expect(() => { outbox.conflictPolicy = bad }).toThrow(TypeError);
-            expect(() => Neo.create(Outbox, {conflictPolicy: bad})).toThrow(TypeError)
+            expect(outbox.conflictPolicy).toBe('reject-conflict');
+
+            for (const bad of ['last-write-wins', '', null, 42, {}, []]) {
+                outbox.conflictPolicy = bad;
+                expect(outbox.conflictPolicy).toBe('reject-conflict');
+
+                const constructed = Neo.create(Outbox, {conflictPolicy: bad});
+                owned.push(constructed);
+                expect(constructed.conflictPolicy).toBe('reject-conflict')
+            }
+
+            expect(logged.length).toBeGreaterThan(0);
+            expect(logged[0]).toContain('Supported values for conflictPolicy are:');
+            expect(logged[0]).toContain('reject-conflict');
+
+            outbox.conflictPolicy = 'server-wins';
+            expect(outbox.conflictPolicy).toBe('server-wins');
+
+            // Invalid write after a valid change preserves the previous value rather than resetting or throwing
+            outbox.conflictPolicy = 'typo-policy';
+            expect(outbox.conflictPolicy).toBe('server-wins');
+
+            outbox.conflictPolicy = 'client-wins';
+            expect(outbox.conflictPolicy).toBe('client-wins');
+
+            const resolver = () => 'server-wins';
+            outbox.conflictPolicy = resolver;
+            expect(outbox.conflictPolicy).toBe(resolver)
+        } finally {
+            console.error = origError
         }
-
-        expect(outbox.conflictPolicy).toBe('reject-conflict');
-
-        outbox.conflictPolicy = 'server-wins';
-        expect(outbox.conflictPolicy).toBe('server-wins');
-
-        outbox.conflictPolicy = 'client-wins';
-        expect(outbox.conflictPolicy).toBe('client-wins');
-
-        const resolver = () => 'server-wins';
-        outbox.conflictPolicy = resolver;
-        expect(outbox.conflictPolicy).toBe(resolver)
     });
 
     test('AC-1 & AC-4: partial-batch Cedar 200 / North 409 under default reject-conflict preserves Cedar receipt and emits structured conflict', async () => {
@@ -496,8 +573,9 @@ test.describe('Neo.data.OutboxConflicts', () => {
         expect(store.get('Cedar').status).toBe('server-tag');
         expect((await connection.read({storeName: 'journal'})).data).toHaveLength(1);
 
-        // Bounded retry guard: persistent 409 on every retry terminates in reject-conflict instead of looping forever
+        // Bounded retry guard: persistent 409 on every retry terminates in reject-conflict without re-asking resolver
         let   attempts           = 0;
+        let   resolverCalls      = 0;
         const alwaysConflictPipe = {
             connection: {url: 'http://127.0.0.1:1'},
             async update() {
@@ -512,7 +590,12 @@ test.describe('Neo.data.OutboxConflicts', () => {
         const conn2   = createMemoryConnection();
         const store2  = createStore({history: null});
         const j2      = Neo.create(OfflineJournal, {connection: conn2, history: null, store: store2});
-        const outbox2 = Neo.create(Outbox, {conflictPolicy: 'client-wins', journal: j2, maxConflictRetries: 2, pipeline: alwaysConflictPipe});
+        const outbox2 = Neo.create(Outbox, {
+            conflictPolicy    : () => { resolverCalls++; return 'client-wins' },
+            journal           : j2,
+            maxConflictRetries: 2,
+            pipeline          : alwaysConflictPipe
+        });
 
         owned.push(j2, outbox2);
         outbox2.pause();
@@ -522,7 +605,8 @@ test.describe('Neo.data.OutboxConflicts', () => {
 
         const res2 = await outbox2.resume();
         expect(res2.syncState).toBe('error');
-        expect(attempts).toBe(3) // 1 initial + 2 retries
+        expect(attempts).toBe(3); // 1 initial + 2 retries
+        expect(resolverCalls).toBe(1) // resolver asked once; further 409s only refresh expectedBefore
     });
 
     test('AC-2: async custom resolver merges fields cleanly, failing resolvers fall back safely, and pause mid-resolver releases lease', async () => {
@@ -860,5 +944,428 @@ test.describe('Neo.data.OutboxConflicts', () => {
         expect(res).toEqual({ackedEntries: 1, ackedRecords: 1, pendingCount: 0, syncState: 'idle'});
         expect(server.records.get('Cedar').score).toBe(55);
         expect(store.get('Cedar').score).toBe(55)
+    });
+
+    test('ACK preserves saved-row old values for fields touched by newer pending edits across compact() and cold offline restart', async () => {
+        const fakeDb = createFakeIdbDatabase(['journal', 'records', 'meta']);
+        fakeDb.data.get('records').set(1, {id: 1, name: 'Row 1', status: 'open'});
+
+        const idbConn = Neo.create(IndexedDB, {
+            dbName      : 'ra1a-pending-other-field-db',
+            objectStores: [
+                {keyPath: 'id',  name: 'records'},
+                {keyPath: 'seq', name: 'journal'},
+                {keyPath: 'id',  name: 'meta'}
+            ],
+            storeName: 'records'
+        });
+        owned.push(idbConn);
+        idbConn.openDatabase = async () => fakeDb;
+
+        const server = await startReconciliationServer({
+            1: {id: 1, name: 'Row 1', status: 'open'}
+        });
+
+        const rowModel = {
+            keyProperty: 'id',
+            module     : Model,
+            fields     : [
+                {name: 'id',     type: 'Integer'},
+                {name: 'name',   type: 'String'},
+                {name: 'status', type: 'String'}
+            ]
+        };
+
+        const store1 = Neo.create(Store, {
+            data    : [{id: 1, name: 'Row 1', status: 'open'}],
+            history : null,
+            model   : rowModel,
+            pipeline: {connection: idbConn}
+        });
+        const journal1 = Neo.create(OfflineJournal, {
+            connection      : idbConn,
+            history         : null,
+            recordsStoreName: 'records',
+            store           : store1
+        });
+        const remotePipe = Neo.create(Pipeline, {connection: {module: Fetch, url: server.url}});
+        const outbox1    = Neo.create(Outbox, {journal: journal1, pipeline: remotePipe});
+        owned.push(store1, journal1, remotePipe, outbox1);
+
+        outbox1.pause();
+
+        // Offline: edit name -> 'my name', then status -> 'mine'
+        store1.updateRows([{key: 1, values: {name: 'my name'}}]);
+        await journal1.flush();
+        store1.updateRows([{key: 1, values: {status: 'mine'}}]);
+        await journal1.flush();
+
+        // Meanwhile a colleague sets status -> 'closed' on the server
+        server.mutateServerRecord(1, {status: 'closed'});
+
+        // Resume under default reject-conflict: seq 1 acks 200 (serverRecord has status:'closed'), seq 2 hits 409
+        const syncRes = await outbox1.resume();
+        expect(syncRes).toEqual({ackedEntries: 1, ackedRecords: 1, pendingCount: 1, syncState: 'error'});
+
+        // Live row keeps both edits; saved row updated name='my name' and preserved old status='open' for pending seq 2
+        expect(store1.get(1).name).toBe('my name');
+        expect(store1.get(1).status).toBe('mine');
+        expect(fakeDb.data.get('records').get(1)).toEqual({id: 1, name: 'my name', status: 'open'});
+
+        await journal1.compact();
+
+        // Cold offline restart: seq 2 replays cleanly over saved status='open' -> zero skippedOps
+        const journal2 = Neo.create(OfflineJournal, {connection: idbConn, history: null, recordsStoreName: 'records'});
+        const store2   = Neo.create(Store, {history: null, model: rowModel, offlineJournal: journal2, pipeline: {connection: idbConn}});
+        owned.push(journal2, store2);
+
+        let hydrateEvent = null;
+        store2.on('localHydrate', event => { hydrateEvent = event });
+        await store2.load();
+
+        expect(hydrateEvent.replayedOps).toBe(1);
+        expect(hydrateEvent.skippedOps).toEqual([]);
+        expect(store2.get(1).name).toBe('my name');
+        expect(store2.get(1).status).toBe('mine')
+    });
+
+    test('server-trimmed accepted write rebases earliest newer pending edit and saved row across default policy, server-wins, restart, and journal-only mode', async () => {
+        const makeTrimmingPipeline = initialRow => {
+            const state    = structuredClone(initialRow);
+            const requests = [];
+            const pipeline = {
+                connection: {url: 'http://127.0.0.1:1'},
+                state,
+                requests,
+                async update({data}) {
+                    requests.push(structuredClone(data));
+
+                    for (const [field, expected] of Object.entries(data.expectedBefore || {})) {
+                        if (!Neo.isEqual(state[field], expected)) {
+                            const err = new Error('Conflict');
+                            err.status = 409;
+                            err.data   = {revision: requests.length, serverRecord: structuredClone(state)};
+                            throw err
+                        }
+                    }
+
+                    for (const [field, value] of Object.entries(data.changes || {})) {
+                        state[field] = typeof value === 'string' ? value.trim() : value
+                    }
+
+                    return {
+                        data  : {key: state.id, opId: data.opId, serverRecord: structuredClone(state)},
+                        status: 200
+                    }
+                }
+            };
+
+            return pipeline
+        };
+
+        const rowModel = {
+            keyProperty: 'id',
+            module     : Model,
+            fields     : [
+                {name: 'id',   type: 'Integer'},
+                {name: 'name', type: 'String'}
+            ]
+        };
+
+        // 1. Default policy + records store + pause after first ACK + compact() + cold offline restart
+        const fakeDb1 = createFakeIdbDatabase(['journal', 'records', 'meta']);
+        fakeDb1.data.get('records').set(1, {id: 1, name: 'Row 1'});
+
+        const idb1 = Neo.create(IndexedDB, {
+            dbName      : 'ra1b-trim-restart-db',
+            objectStores: [
+                {keyPath: 'id',  name: 'records'},
+                {keyPath: 'seq', name: 'journal'},
+                {keyPath: 'id',  name: 'meta'}
+            ],
+            storeName: 'records'
+        });
+        owned.push(idb1);
+        idb1.openDatabase = async () => fakeDb1;
+
+        const store1   = Neo.create(Store, {data: [{id: 1, name: 'Row 1'}], history: null, model: rowModel, pipeline: {connection: idb1}});
+        const journal1 = Neo.create(OfflineJournal, {connection: idb1, history: null, recordsStoreName: 'records', store: store1});
+        const pipe1    = makeTrimmingPipeline({id: 1, name: 'Row 1'});
+        const outbox1  = Neo.create(Outbox, {journal: journal1, pipeline: pipe1});
+        owned.push(store1, journal1, outbox1);
+
+        outbox1.pause();
+        store1.updateRows([{key: 1, values: {name: 'Ann '}}]);
+        await journal1.flush();
+        store1.updateRows([{key: 1, values: {name: 'Ann Lee'}}]);
+        await journal1.flush();
+
+        let pausedAfterFirst = false;
+        outbox1.on('entrySynced', () => {
+            if (!pausedAfterFirst) {
+                pausedAfterFirst = true;
+                outbox1.pause()
+            }
+        });
+
+        await outbox1.resume();
+        expect(fakeDb1.data.get('records').get(1)).toEqual({id: 1, name: 'Ann'});
+        expect((await journal1.getPendingEntries())[0].records[0].before).toEqual({name: 'Ann'});
+
+        await journal1.compact();
+
+        const journal1b = Neo.create(OfflineJournal, {connection: idb1, history: null, recordsStoreName: 'records'});
+        const store1b   = Neo.create(Store, {history: null, model: rowModel, offlineJournal: journal1b, pipeline: {connection: idb1}});
+        owned.push(journal1b, store1b);
+
+        let hydrate1 = null;
+        store1b.on('localHydrate', event => { hydrate1 = event });
+        await store1b.load();
+
+        expect(hydrate1.replayedOps).toBe(1);
+        expect(hydrate1.skippedOps).toEqual([]);
+        expect(store1b.get(1).name).toBe('Ann Lee');
+
+        // Resuming sync on the restarted store drains seq 2 with zero self-conflict
+        const outbox1b = Neo.create(Outbox, {journal: journal1b, pipeline: pipe1, store: store1b});
+        owned.push(outbox1b);
+        const drain1b = await outbox1b.flush();
+        expect(drain1b).toEqual({ackedEntries: 1, ackedRecords: 1, pendingCount: 0, syncState: 'idle'});
+        expect(pipe1.state.name).toBe('Ann Lee');
+
+        // 2. Full uninterrupted drain under BOTH default policy and 'server-wins', WITHOUT a records store (journal-only)
+        for (const policy of ['reject-conflict', 'server-wins']) {
+            const conn   = createMemoryConnection({withRecordsStore: false});
+            const store  = Neo.create(Store, {data: [{id: 1, name: 'Row 1'}], history: null, model: rowModel});
+            const j      = Neo.create(OfflineJournal, {connection: conn, history: null, store});
+            const pipe   = makeTrimmingPipeline({id: 1, name: 'Row 1'});
+            const outbox = Neo.create(Outbox, {conflictPolicy: policy, journal: j, pipeline: pipe});
+            owned.push(store, j, outbox);
+
+            outbox.pause();
+            store.updateRows([{key: 1, values: {name: 'Ann '}}]);
+            await j.flush();
+            store.updateRows([{key: 1, values: {name: 'Ann Lee'}}]);
+            await j.flush();
+
+            const conflicts = [];
+            outbox.on('conflict', event => conflicts.push(event));
+
+            const res = await outbox.resume();
+            expect(res).toEqual({ackedEntries: 2, ackedRecords: 2, pendingCount: 0, syncState: 'idle'});
+            expect(conflicts).toHaveLength(0);
+            expect(pipe.requests[1].expectedBefore).toEqual({name: 'Ann'});
+            expect(pipe.state.name).toBe('Ann Lee');
+            expect(store.get(1).name).toBe('Ann Lee')
+        }
+
+        // 3. 'server-wins' and 'custom-merge' MUST NOT rebase newer pending edit's before (conflict with colleague is real)
+        for (const policy of ['server-wins', () => ({changes: {name: 'Merged'}, resolution: 'custom-merge'})]) {
+            const fakeDb = createFakeIdbDatabase(['journal', 'records', 'meta']);
+            fakeDb.data.get('records').set(1, {id: 1, name: 'Row 1'});
+
+            const idb = Neo.create(IndexedDB, {
+                dbName      : `ra1b-no-rebase-${typeof policy === 'string' ? policy : 'custom'}-db`,
+                objectStores: [
+                    {keyPath: 'id',  name: 'records'},
+                    {keyPath: 'seq', name: 'journal'},
+                    {keyPath: 'id',  name: 'meta'}
+                ],
+                storeName: 'records'
+            });
+            owned.push(idb);
+            idb.openDatabase = async () => fakeDb;
+
+            const server = await startReconciliationServer({1: {id: 1, name: 'Row 1'}});
+            const store  = Neo.create(Store, {data: [{id: 1, name: 'Row 1'}], history: null, model: rowModel, pipeline: {connection: idb}});
+            const j      = Neo.create(OfflineJournal, {connection: idb, history: null, recordsStoreName: 'records', store});
+            const pipe   = Neo.create(Pipeline, {connection: {module: Fetch, url: server.url}});
+            const outbox = Neo.create(Outbox, {conflictPolicy: policy, journal: j, pipeline: pipe});
+            owned.push(store, j, pipe, outbox);
+
+            outbox.pause();
+            server.mutateServerRecord(1, {name: 'Colleague'});
+            store.updateRows([{key: 1, values: {name: 'Mine 1'}}]);
+            await j.flush();
+            store.updateRows([{key: 1, values: {name: 'Mine 2'}}]);
+            await j.flush();
+
+            let paused = false;
+            outbox.on('entrySynced', () => {
+                if (!paused) {
+                    paused = true;
+                    outbox.pause()
+                }
+            });
+
+            await outbox.resume();
+
+            // Pending seq 2 keeps its real baseline 'Mine 1'; saved row holds 'Mine 1' so offline restart preserves 'Mine 2'
+            expect((await j.getPendingEntries())[0].records[0].before).toEqual({name: 'Mine 1'});
+            expect(fakeDb.data.get('records').get(1)).toEqual({id: 1, name: 'Mine 1'});
+
+            // Switching to default policy and flushing seq 2 surfaces the real 409 conflict
+            outbox.conflictPolicy = 'reject-conflict';
+            const conflicts = [];
+            outbox.on('conflict', event => conflicts.push(event));
+
+            const res = await outbox.resume();
+            expect(res.syncState).toBe('error');
+            expect(conflicts).toHaveLength(1)
+        }
+    });
+
+    test('three edits on one field survive compact() and cold offline restart after first acknowledgement (plain and server-trimmed)', async () => {
+        const rowModel = {
+            keyProperty: 'id',
+            module     : Model,
+            fields     : [
+                {name: 'id',   type: 'Integer'},
+                {name: 'name', type: 'String'}
+            ]
+        };
+
+        for (const {firstEdit, serverTrimmed, expectedSaved} of [
+            {firstEdit: 'v1',  serverTrimmed: false, expectedSaved: 'v1'},
+            {firstEdit: 'v1 ', serverTrimmed: true,  expectedSaved: 'v1'}
+        ]) {
+            const fakeDb = createFakeIdbDatabase(['journal', 'records', 'meta']);
+            fakeDb.data.get('records').set(1, {id: 1, name: 'Row 1'});
+
+            const idb = Neo.create(IndexedDB, {
+                dbName      : `ra1-three-edits-${serverTrimmed ? 'trim' : 'plain'}-db`,
+                objectStores: [
+                    {keyPath: 'id',  name: 'records'},
+                    {keyPath: 'seq', name: 'journal'},
+                    {keyPath: 'id',  name: 'meta'}
+                ],
+                storeName: 'records'
+            });
+            owned.push(idb);
+            idb.openDatabase = async () => fakeDb;
+
+            const state = {id: 1, name: 'Row 1'};
+            const pipe  = {
+                connection: {url: 'http://127.0.0.1:1'},
+                async update({data}) {
+                    for (const [k, expected] of Object.entries(data.expectedBefore || {})) {
+                        if (!Neo.isEqual(state[k], expected)) {
+                            const err = new Error('Conflict');
+                            err.status = 409;
+                            err.data   = {serverRecord: structuredClone(state)};
+                            throw err
+                        }
+                    }
+
+                    for (const [k, val] of Object.entries(data.changes || {})) {
+                        state[k] = serverTrimmed && typeof val === 'string' ? val.trim() : val
+                    }
+
+                    return {data: {key: 1, opId: data.opId, serverRecord: structuredClone(state)}, status: 200}
+                }
+            };
+
+            const store1   = Neo.create(Store, {data: [{id: 1, name: 'Row 1'}], history: null, model: rowModel, pipeline: {connection: idb}});
+            const journal1 = Neo.create(OfflineJournal, {connection: idb, history: null, recordsStoreName: 'records', store: store1});
+            const outbox1  = Neo.create(Outbox, {journal: journal1, pipeline: pipe});
+            owned.push(store1, journal1, outbox1);
+
+            outbox1.pause();
+            store1.updateRows([{key: 1, values: {name: firstEdit}}]);
+            await journal1.flush();
+            store1.updateRows([{key: 1, values: {name: 'v2'}}]);
+            await journal1.flush();
+            store1.updateRows([{key: 1, values: {name: 'v3'}}]);
+            await journal1.flush();
+
+            let paused = false;
+            outbox1.on('entrySynced', () => {
+                if (!paused) {
+                    paused = true;
+                    outbox1.pause()
+                }
+            });
+
+            await outbox1.resume();
+
+            expect(fakeDb.data.get('records').get(1)).toEqual({id: 1, name: expectedSaved});
+
+            const pendingAfterAck = await journal1.getPendingEntries();
+            expect(pendingAfterAck).toHaveLength(2);
+            expect(pendingAfterAck[0].records[0].before).toEqual({name: expectedSaved});
+            expect(pendingAfterAck[1].records[0].before).toEqual({name: 'v2'});
+
+            await journal1.compact();
+
+            const journal2 = Neo.create(OfflineJournal, {connection: idb, history: null, recordsStoreName: 'records'});
+            const store2   = Neo.create(Store, {history: null, model: rowModel, offlineJournal: journal2, pipeline: {connection: idb}});
+            owned.push(journal2, store2);
+
+            let hydrate = null;
+            store2.on('localHydrate', event => { hydrate = event });
+            await store2.load();
+
+            expect(hydrate.replayedOps).toBe(2);
+            expect(hydrate.skippedOps).toEqual([]);
+            expect(store2.get(1).name).toBe('v3')
+        }
+    });
+
+    test('markAcked never fabricates a half-row without a saved row or serverRecord, and refuses non-transactional saved-row writes', async () => {
+        // Missing saved row + no serverRecord writes nothing instead of fabricating a partial row
+        const fakeDb = createFakeIdbDatabase(['journal', 'records', 'meta']);
+        fakeDb.data.get('records').set('Cedar', {id: 'Cedar', name: 'Cedar', status: 'open'});
+
+        const idb = Neo.create(IndexedDB, {
+            dbName      : 'ra2-no-half-row-db',
+            objectStores: [
+                {keyPath: 'id',  name: 'records'},
+                {keyPath: 'seq', name: 'journal'},
+                {keyPath: 'id',  name: 'meta'}
+            ],
+            storeName: 'records'
+        });
+        owned.push(idb);
+        idb.openDatabase = async () => fakeDb;
+
+        const store = Neo.create(Store, {
+            data   : [{id: 'Cedar', name: 'Cedar', status: 'open'}, {id: 'North', name: 'North', status: 'open'}],
+            history: null,
+            model  : createModelConfig()
+        });
+        const journal = Neo.create(OfflineJournal, {connection: idb, history: null, recordsStoreName: 'records', store});
+        owned.push(store, journal);
+
+        store.updateRows([
+            {key: 'Cedar', values: {name: 'edited-Cedar'}},
+            {key: 'North', values: {name: 'edited-North'}}
+        ]);
+        await journal.flush();
+
+        const [entry] = await journal.getPendingEntries();
+        await journal.markAcked({opIds: [entry.opId]});
+
+        expect(fakeDb.data.get('records').get('Cedar')).toEqual({id: 'Cedar', name: 'edited-Cedar', status: 'open'});
+        expect(fakeDb.data.get('records').has('North')).toBe(false);
+
+        // Connection without runTransaction() fails closed when recordsStoreName is active
+        const noTxConn = createMemoryConnection();
+        delete noTxConn.runTransaction;
+
+        const storeNoTx   = Neo.create(Store, {data: [{id: 1, name: 'Row 1', status: 'open'}], history: null, model: createModelConfig()});
+        const journalNoTx = Neo.create(OfflineJournal, {connection: noTxConn, history: null, recordsStoreName: 'records', store: storeNoTx});
+        owned.push(storeNoTx, journalNoTx);
+
+        storeNoTx.updateRows([{key: 1, values: {name: 'local'}}]);
+        await journalNoTx.flush();
+
+        const [noTxEntry] = await journalNoTx.getPendingEntries();
+
+        await expect(journalNoTx.markAcked({opIds: [noTxEntry.opId]}))
+            .rejects.toMatchObject({code: 'NEO_OFFLINE_JOURNAL_TRANSACTION_REQUIRED'});
+
+        // Journal entry stays pending and records store stays untouched
+        expect((await journalNoTx.getPendingEntries())).toHaveLength(1);
+        expect(noTxConn.stores.get('records').size).toBe(0)
     })
 });
