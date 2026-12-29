@@ -217,7 +217,7 @@ test.describe('Neo.chat.agent.OpenAiCompatible', () => {
         store?.destroy();
     });
 
-    test('validates required url and converts messages, tools, images, unknown roles, and non-image files', async () => {
+    test('validates required url and converts Session AG-UI messages, InputContent parts, tools, and warn-once omissions', async () => {
         const agentNoUrl = Neo.create(OpenAiCompatible);
         await expect(agentNoUrl.run({messages: []})).rejects.toThrow(/url config is required/);
         agentNoUrl.destroy();
@@ -240,15 +240,51 @@ test.describe('Neo.chat.agent.OpenAiCompatible', () => {
                 url         : 'http://127.0.0.1:1/v1/chat/completions'
             });
 
+            // Matches the whole AG-UI RunAgentInput shape emitted by Neo.chat.Session#buildRunInput()
             const body = agent.getRequestBody({
-                messages: [
+                context       : [],
+                forwardedProps: {},
+                messages      : [
                     {
                         content: [
                             {text: 'Inspect this image and file.', type: 'text'},
-                            {mimeType: 'image/png', type: 'binary', url: 'https://example.com/a.png'},
-                            {data: 'AQID', mimeType: 'image/jpeg', type: 'file'},
-                            {mimeType: 'application/pdf', type: 'binary', url: 'https://example.com/doc.pdf'},
-                            {mimeType: 'application/pdf', type: 'file', url: 'https://example.com/doc2.pdf'}
+                            {
+                                metadata: {name: 'a.png'},
+                                source  : {mimeType: 'image/png', type: 'url', value: 'https://example.com/a.png'},
+                                type    : 'image'
+                            },
+                            {
+                                source: {mimeType: 'image/jpeg', type: 'data', value: 'AQID'},
+                                type  : 'image'
+                            },
+                            {
+                                metadata: {name: 'doc.pdf'},
+                                source  : {mimeType: 'application/pdf', type: 'url', value: 'https://example.com/doc.pdf'},
+                                type    : 'document'
+                            },
+                            {
+                                metadata: {name: 'doc2.pdf'},
+                                source  : {mimeType: 'application/pdf', type: 'url', value: 'https://example.com/doc2.pdf'},
+                                type    : 'document'
+                            },
+                            {
+                                source: {mimeType: 'audio/mpeg', type: 'url', value: 'https://example.com/clip.mp3'},
+                                type  : 'audio'
+                            },
+                            {
+                                source: {mimeType: 'audio/wav', type: 'url', value: 'https://example.com/clip2.wav'},
+                                type  : 'audio'
+                            },
+                            {
+                                source: {mimeType: 'video/mp4', type: 'url', value: 'https://example.com/demo.mp4'},
+                                type  : 'video'
+                            },
+                            {
+                                source: {mimeType: 'video/webm', type: 'url', value: 'https://example.com/demo2.webm'},
+                                type  : 'video'
+                            },
+                            {payload: 1, type: 'custom_widget'},
+                            {payload: 2, type: 'custom_widget'}
                         ],
                         id  : 'u1',
                         role: 'user'
@@ -267,12 +303,14 @@ test.describe('Neo.chat.agent.OpenAiCompatible', () => {
                     },
                     {
                         content   : '{"tempC":18}',
-                        id        : 't1',
+                        id        : 'call_1-result',
                         role      : 'tool',
                         toolCallId: 'call_1'
                     }
                 ],
-                tools: [{
+                runId   : 'run-1',
+                threadId: 'thread-1',
+                tools   : [{
                     description: 'Read time',
                     name       : 'get_time',
                     parameters : {properties: {tz: {type: 'string'}}, type: 'object'}
@@ -328,9 +366,39 @@ test.describe('Neo.chat.agent.OpenAiCompatible', () => {
                 ]
             });
 
-            // Unknown role and unsupported file type each reported exactly once
-            expect(warnings.filter(w => w.includes('critic'))).toHaveLength(1);
-            expect(warnings.filter(w => w.includes('application/pdf'))).toHaveLength(1);
+            // Unknown role and each unsupported/unknown content part type reported exactly once
+            expect(warnings.filter(w => w.includes('"critic"'))).toHaveLength(1);
+            expect(warnings.filter(w => w.includes('"document"'))).toHaveLength(1);
+            expect(warnings.filter(w => w.includes('"audio"'))).toHaveLength(1);
+            expect(warnings.filter(w => w.includes('"video"'))).toHaveLength(1);
+            expect(warnings.filter(w => w.includes('"custom_widget"'))).toHaveLength(1);
+
+            // Incomplete image and non-AG-UI part/message keys are not guessed
+            const strictBody = agent.getRequestBody({
+                messages: [
+                    {
+                        content: [
+                            {source: {type: 'data', value: 'AQID'}, type: 'image'},
+                            {mimeType: 'image/png', type: 'binary', url: 'https://example.com/old.png'}
+                        ],
+                        id  : 'u2',
+                        role: 'user'
+                    },
+                    {id: 'u3', parts: [{text: 'legacy', type: 'text'}], role: 'user'},
+                    {content: '', id: 'a2', role: 'assistant', tool_calls: [{id: 'c2', name: 'x'}]},
+                    {content: 'ok', id: 't2', role: 'tool', tool_call_id: 'c2'}
+                ]
+            });
+
+            expect(strictBody.messages).toEqual([
+                {content: 'Be concise.', role: 'system'},
+                {content: '', role: 'user'},
+                {content: '', role: 'user'},
+                {content: '', role: 'assistant'},
+                {content: 'ok', role: 'tool', tool_call_id: ''}
+            ]);
+            expect(warnings.filter(w => w.includes('"image"'))).toHaveLength(1);
+            expect(warnings.filter(w => w.includes('"binary"'))).toHaveLength(1);
 
             agent.destroy();
 
@@ -771,13 +839,13 @@ test.describe('Neo.chat.agent.OpenAiCompatible', () => {
         })
     });
 
-    test('translates reasoning_content deltas (DeepSeek/vLLM style) alongside text', async () => {
+    test('translates reasoning_content deltas (DeepSeek/vLLM style) and falls back to reasoning when reasoning_content is empty', async () => {
         const server = await startServer(async (req, res) => {
             await readBody(req);
             res.writeHead(200, {'Content-Type': 'text/event-stream'});
             res.end(toSse([
                 {id: 'cmpl-rc', choices: [{index: 0, delta: {reasoning_content: 'Step 1. '}, finish_reason: null}]},
-                {id: 'cmpl-rc', choices: [{index: 0, delta: {reasoning_content: 'Step 2.'}, finish_reason: null}]},
+                {id: 'cmpl-rc', choices: [{index: 0, delta: {reasoning: 'Step 2.', reasoning_content: ''}, finish_reason: null}]},
                 {id: 'cmpl-rc', choices: [{index: 0, delta: {content: 'Done.'}, finish_reason: null}]},
                 {id: 'cmpl-rc', choices: [{index: 0, delta: {}, finish_reason: 'stop'}]}
             ]))

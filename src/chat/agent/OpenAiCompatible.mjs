@@ -83,7 +83,7 @@ class OpenAiCompatible extends Base {
          */
         ntype: 'chat-agent-openai-compatible',
         /**
-         * Maps OpenAI `finish_reason` strings to completion directives (`{endRun, metadata, toolCalls}`),
+         * Maps OpenAI `finish_reason` strings to completion directives (`{endRun, metadata}`),
          * method names on this instance, or functions `(state, finishReason) => events`.
          * Merged shallowly entry by entry so subclasses can add or replace individual reasons.
          * Read during a run.
@@ -96,7 +96,7 @@ class OpenAiCompatible extends Base {
                 content_filter: {endRun: true, metadata: {finishReason: 'content_filter'}},
                 length        : {endRun: true, metadata: {finishReason: 'length'}},
                 stop          : {endRun: true},
-                tool_calls    : {endRun: true, toolCalls: true}
+                tool_calls    : {endRun: true}
             }
         },
         /**
@@ -174,11 +174,11 @@ class OpenAiCompatible extends Base {
     }
 
     /**
-     * Tracks unsupported outgoing file/binary MIME types already reported via `console.warn`.
-     * @member {Set<String>} #warnedFileTypes=new Set()
+     * Tracks unsupported or unknown AG-UI content part types already reported via `console.warn`.
+     * @member {Set<String>} #warnedContentTypes=new Set()
      * @private
      */
-    #warnedFileTypes = new Set()
+    #warnedContentTypes = new Set()
     /**
      * Tracks unknown AG-UI message roles already reported via `console.warn`.
      * @member {Set<String>} #warnedRoles=new Set()
@@ -255,15 +255,16 @@ class OpenAiCompatible extends Base {
     }
 
     /**
-     * @summary Converts one AG-UI content or attachment part into an OpenAI multimodal content part.
-     * Image files become `{type: 'image_url', image_url: {url}}`; non-image files are omitted and warned once.
-     * @param {Object} part AG-UI content, `binary`, or `file` part
+     * @summary Converts one AG-UI `InputContent` part into an OpenAI multimodal content part.
+     * `text` passes through, `image` (`source: {type: 'url'|'data', value, mimeType}`) becomes `image_url`,
+     * and `audio`, `video`, `document`, incomplete `image`, or unknown part types are omitted and warned once.
+     * @param {Object} part AG-UI `InputContent` part
      * @returns {Object|null} OpenAI content part, or `null` when omitted
      * @protected
      */
     convertContentPart(part) {
         let me = this,
-            mimeType, url, warnKey;
+            source, url, warnKey;
 
         if (!part || typeof part !== 'object') return null;
 
@@ -271,24 +272,29 @@ class OpenAiCompatible extends Base {
             return {text: part.text ?? '', type: 'text'}
         }
 
-        if (part.type === 'image_url' && part.image_url?.url) {
-            return {image_url: {...part.image_url}, type: 'image_url'}
-        }
+        if (part.type === 'image') {
+            source = part.source;
 
-        if (part.type === 'binary' || part.type === 'file') {
-            mimeType = part.mimeType ?? part.mime_type ?? '';
-            url      = part.url || (part.data && mimeType ? `data:${mimeType};base64,${part.data}` : null);
+            if (source?.type === 'url' && typeof source.value === 'string' && source.value.length > 0) {
+                url = source.value
+            } else if (
+                source?.type === 'data' &&
+                typeof source.value === 'string' && source.value.length > 0 &&
+                typeof source.mimeType === 'string' && source.mimeType.length > 0
+            ) {
+                url = `data:${source.mimeType};base64,${source.value}`
+            }
 
-            if (typeof mimeType === 'string' && mimeType.toLowerCase().startsWith('image/') && url) {
+            if (url) {
                 return {image_url: {url}, type: 'image_url'}
             }
+        }
 
-            warnKey = mimeType || part.type;
-            if (!me.#warnedFileTypes.has(warnKey)) {
-                me.#warnedFileTypes.add(warnKey);
-                console.warn(`Neo.chat.agent.OpenAiCompatible: omitting unsupported or incomplete file part "${warnKey}"`)
-            }
-            return null
+        warnKey = typeof part.type === 'string' && part.type.length > 0 ? part.type : 'unknown';
+
+        if (!me.#warnedContentTypes.has(warnKey)) {
+            me.#warnedContentTypes.add(warnKey);
+            console.warn(`Neo.chat.agent.OpenAiCompatible: omitting unsupported or incomplete content part "${warnKey}"`)
         }
 
         return null
@@ -296,7 +302,7 @@ class OpenAiCompatible extends Base {
 
     /**
      * @summary Converts one AG-UI message into an OpenAI `/v1/chat/completions` message object.
-     * Unknown roles are omitted and warned once; non-image files are omitted and warned once.
+     * Unknown roles and unsupported content part types are each omitted and warned once.
      * @param {Object} message AG-UI message object from `input.messages`
      * @returns {Object|null} OpenAI message object, or `null` when omitted
      * @protected
@@ -306,7 +312,7 @@ class OpenAiCompatible extends Base {
             roles      = me.roles || {},
             sourceRole = message?.role,
             mappedRole = sourceRole ? roles[sourceRole] : null,
-            content, converted, out, rawCalls, rawContent, textParts, toolCallId;
+            content, converted, out;
 
         if (!message || typeof message !== 'object') return null;
 
@@ -319,21 +325,16 @@ class OpenAiCompatible extends Base {
         }
 
         if (mappedRole === 'tool') {
-            toolCallId = message.toolCallId ?? message.tool_call_id ?? '';
-            content    = typeof message.content === 'string'
+            content = typeof message.content === 'string'
                 ? message.content
                 : JSON.stringify(message.content ?? '');
 
-            return {content, role: 'tool', tool_call_id: toolCallId}
+            return {content, role: 'tool', tool_call_id: message.toolCallId ?? ''}
         }
 
-        rawContent = Array.isArray(message.content)
-            ? message.content
-            : (Array.isArray(message.parts) ? message.parts : message.content);
-
-        if (Array.isArray(rawContent)) {
+        if (Array.isArray(message.content)) {
             converted = [];
-            for (const part of rawContent) {
+            for (const part of message.content) {
                 let item = me.convertContentPart(part);
                 if (item) converted.push(item)
             }
@@ -346,25 +347,19 @@ class OpenAiCompatible extends Base {
                 content = converted
             }
         } else {
-            content = typeof rawContent === 'string' ? rawContent : ''
+            content = typeof message.content === 'string' ? message.content : ''
         }
 
         out = {content, role: mappedRole};
 
-        rawCalls = Array.isArray(message.toolCalls)
-            ? message.toolCalls
-            : (Array.isArray(message.tool_calls)
-                ? message.tool_calls
-                : (Array.isArray(message.parts) ? message.parts.filter(part => part?.type === 'toolCall') : null));
-
-        if (mappedRole === 'assistant' && rawCalls?.length > 0) {
-            out.tool_calls = rawCalls.map(tc => {
-                let args = tc.function?.arguments ?? tc.args ?? '';
+        if (mappedRole === 'assistant' && Array.isArray(message.toolCalls) && message.toolCalls.length > 0) {
+            out.tool_calls = message.toolCalls.map(tc => {
+                let args = tc.function?.arguments ?? '';
 
                 return {
                     function: {
                         arguments: typeof args === 'string' ? args : JSON.stringify(args),
-                        name     : tc.function?.name ?? tc.name ?? ''
+                        name     : tc.function?.name ?? ''
                     },
                     id  : tc.id ?? '',
                     type: 'function'
@@ -372,11 +367,6 @@ class OpenAiCompatible extends Base {
             });
 
             if (out.content === '') out.content = null
-        } else if (Array.isArray(out.content)) {
-            textParts = out.content.filter(item => item.type === 'text');
-            if (textParts.length === out.content.length) {
-                out.content = textParts.map(item => item.text).join('')
-            }
         }
 
         return out
@@ -431,20 +421,11 @@ class OpenAiCompatible extends Base {
      * @protected
      */
     createPipeline() {
-        let config = Neo.clone(this.pipelineConfig || {}, true);
-
-        config.connection = {
-            method: 'POST',
-            module: StreamConnection,
-            ...(config.connection || {})
-        };
-        config.parser = {
-            json  : true,
-            module: EventStreamParser,
-            ...(config.parser || {})
-        };
-
-        return Neo.create(Pipeline, config)
+        return Neo.create(Pipeline, Neo.mergeConfig(
+            this.constructor.config.pipelineConfig,
+            this.pipelineConfig || {},
+            'deep'
+        ))
     }
 
     /**
@@ -745,7 +726,7 @@ class OpenAiCompatible extends Base {
     translateDelta(delta, state) {
         let me        = this,
             events    = [],
-            reasoning = typeof delta.reasoning_content === 'string'
+            reasoning = typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0
                 ? delta.reasoning_content
                 : (typeof delta.reasoning === 'string' ? delta.reasoning : ''),
             args, entry, fn, index, name, timestamp;
