@@ -8,13 +8,29 @@ const
     supportedScalarTypes = new Set(['auto', 'boolean', 'float', 'html', 'int', 'integer', 'number', 'string']);
 
 /**
- * @summary Stages field edits for a fixed set of rows beside one flat local Store without writing to or hydrating the Store.
+ * @summary Stages field edits for a fixed set of rows beside one flat local Store, explains live conflicts,
+ * and resolves pending entries without writing to or hydrating the Store.
  *
  * `Neo.data.StoreProposal` is an opt-in sibling of {@link Neo.data.StoreHistory} that captures canonical keys,
  * opaque row membership proofs, and canonical scalar baselines for the selected target fields and declared
  * prerequisite inputs at construction time. Calling {@link #inspect} reads fresh live values for only the
- * captured keys and returns a detached plain review structure `{status, entries}` without mutating or hydrating
- * the Store. Calling {@link #discard} disposes the proposal idempotently and releases all references.
+ * captured keys, classifies conflicts, runs an optional trusted synchronous {@link #validate} callback over
+ * detached selected rows, and returns a detached plain review structure `{status, entries}` without mutating
+ * or hydrating the Store.
+ *
+ * **Status values:** `'closed'` (disposed or owning Store destroyed), `'empty'` (active with zero remaining
+ * entries), `'conflict'` (at least one entry has a non-null `reason`), or `'ready'` (every entry is clean and
+ * validation succeeded).
+ *
+ * **Entry conflict precedence:** `'missing'` > `'replaced'` > `'target-changed'` > `'input-changed'` >
+ * `'rule-failed'` > `null`.
+ *
+ * **Trusted `validate` callback contract:** Pass a synchronous controller or model method (optionally with
+ * {@link #validateScope}) accepting one detached options object `{entries, rows}`. Each item in `rows` has
+ * detached `{key, exists, held, base, current, values, proposed, dependencies}` snapshots for the remaining
+ * selection. Return `true` or `{ok: true}` for explicit approval, or `{ok: false, refusedKeys: [key, ...]}`
+ * for explicit per-key refusal. Thrown, asynchronous (thenable), false, or malformed results fail closed as
+ * `'rule-failed'` without writing to the Store. Never execute rules stored inside Store records.
  *
  * @example
  * import Neo           from './node_modules/neo.mjs/src/Neo.mjs';
@@ -34,9 +50,21 @@ const
  *     }
  * });
  *
+ * const controller = {
+ *     validateDealBatch({rows}) {
+ *         const refusedKeys = rows
+ *             .filter(row => row.proposed.owner === 'Morgan' && row.current.amount < 8000)
+ *             .map(row => row.key);
+ *
+ *         return refusedKeys.length ? {ok: false, refusedKeys} : {ok: true}
+ *     }
+ * };
+ *
  * const proposal = Neo.create(StoreProposal, {
  *     store,
- *     changes: [{
+ *     validate     : controller.validateDealBatch,
+ *     validateScope: controller,
+ *     changes      : [{
  *         key    : 'cedar-library',
  *         values : {owner: 'Morgan'},
  *         depends: ['amount', 'status']
@@ -69,11 +97,17 @@ class StoreProposal extends Base {
          */
         store: null,
         /**
-         * Reserved plain trusted synchronous validation callback for downstream comparison.
+         * Trusted synchronous app validation callback invoked on detached selected rows during {@link #inspect}.
          * Plain config: replacing it after construction never retargets the captured proposal.
          * @member {Function|null} validate=null
          */
-        validate: null
+        validate: null,
+        /**
+         * Optional `this` scope (for example a controller or model instance) bound when invoking {@link #validate}.
+         * Plain config: replacing it after construction never retargets the captured proposal.
+         * @member {Object|null} validateScope=null
+         */
+        validateScope: null
     }
 
     /**
@@ -95,7 +129,7 @@ class StoreProposal extends Base {
      */
     #storeDestroyCleanup = null
     /**
-     * Authoritative per-instance captured targets (`[{depends, key, membership, values}]`).
+     * Authoritative per-instance captured targets (`[{key, membership, values: [{base, depends, field, proposed}]}]`).
      * Never exposed directly to callers or projection overrides.
      * @member {Object[]} #targets=[]
      * @private
@@ -107,6 +141,18 @@ class StoreProposal extends Base {
      * @private
      */
     #validate = null
+    /**
+     * Private scope captured at construction for invoking {@link ##validate}.
+     * @member {Object|null} #validateScope=null
+     * @private
+     */
+    #validateScope = null
+    /**
+     * Active validation nesting depth keeping `keepCurrent()` and `revise()` blocked until the outermost callback exits.
+     * @member {Number} #validationDepth=0
+     * @private
+     */
+    #validationDepth = 0
 
     /**
      * Captures isolated per-instance proposal authority and disposes cleanly if validation fails so no
@@ -124,6 +170,27 @@ class StoreProposal extends Base {
             me.destroy();
             throw error
         }
+    }
+
+    /**
+     * @summary Ensures the proposal and its owning Store are active before a resolution operation.
+     * @returns {Neo.data.Store}
+     * @protected
+     */
+    assertActive() {
+        let me    = this,
+            store = me.#store;
+
+        if (me.#validationDepth > 0) {
+            throw new TypeError('StoreProposal cannot modify selection during validation')
+        }
+
+        if (me.#status === 'closed' || me.isDestroyed || me.isDestroying || !store || store.isDestroyed || store.isDestroying) {
+            me.#status = 'closed';
+            throw new TypeError('StoreProposal cannot modify a closed proposal')
+        }
+
+        return store
     }
 
     /**
@@ -241,43 +308,92 @@ class StoreProposal extends Base {
     }
 
     /**
-     * @summary Pulls fresh detached comparison entries from the owning Store for only the captured targets.
+     * @summary Pulls fresh detached comparison entries and detached validation rows from the owning Store for
+     * only the captured remaining targets, applying deterministic conflict precedence.
      * Never exposes membership tokens or live row references.
-     * @returns {Object[]}
+     * @returns {{entries: Object[], rows: Object[]}}
      * @protected
      */
     buildEntries() {
         let me      = this,
             store   = me.#store,
-            entries = [];
+            entries = [],
+            rows    = [];
 
         for (const target of me.#targets) {
-            let isHeld     = store.hasMembership(target.key, target.membership),
-                item       = isHeld ? store.getRow(target.key) : undefined,
-                fieldNames = [
-                    ...target.values.map(spec => spec.field),
-                    ...target.depends.map(dep => dep.field)
-                ],
-                currentValues = me.readCurrentRowValues(item, fieldNames);
+            let liveItem  = store.getRow(target.key),
+                exists    = Boolean(liveItem),
+                held      = exists && Object.is(store.getKey(liveItem), target.key) && store.hasMembership(target.key, target.membership),
+                item      = held ? liveItem : undefined,
+                fieldSet  = new Set(),
+                rowBase   = {},
+                rowDeps   = {},
+                rowValues = {};
 
             for (const spec of target.values) {
+                fieldSet.add(spec.field);
+
+                for (const dep of spec.depends) {
+                    fieldSet.add(dep.field)
+                }
+            }
+
+            let fieldNames    = [...fieldSet],
+                currentValues = me.readCurrentRowValues(item, fieldNames),
+                rowProposed   = {};
+
+            for (const fieldName of fieldNames) {
+                rowProposed[fieldName] = me.cloneDetachedValue(currentValues[fieldName])
+            }
+
+            for (const spec of target.values) {
+                let reason = me.classifyEntry({currentValues, exists, held, spec});
+
+                rowBase[spec.field]     = spec.base;
+                rowValues[spec.field]   = spec.proposed;
+                rowProposed[spec.field] = spec.proposed;
+
+                for (const dep of spec.depends) {
+                    if (!Object.hasOwn(rowBase, dep.field)) {
+                        rowBase[dep.field] = dep.base
+                    }
+
+                    if (!Object.hasOwn(rowDeps, dep.field)) {
+                        rowDeps[dep.field] = {
+                            base   : dep.base,
+                            current: me.cloneDetachedValue(currentValues[dep.field])
+                        }
+                    }
+                }
+
                 entries.push({
                     base        : spec.base,
-                    current     : currentValues[spec.field],
-                    dependencies: target.depends.map(dep => ({
+                    current     : me.cloneDetachedValue(currentValues[spec.field]),
+                    dependencies: spec.depends.map(dep => ({
                         base   : dep.base,
-                        current: currentValues[dep.field],
+                        current: me.cloneDetachedValue(currentValues[dep.field]),
                         field  : dep.field
                     })),
                     field   : spec.field,
                     key     : target.key,
                     proposed: spec.proposed,
-                    reason  : null
+                    reason
                 })
             }
+
+            rows.push({
+                base        : rowBase,
+                current     : currentValues,
+                dependencies: rowDeps,
+                exists,
+                held,
+                key         : target.key,
+                proposed    : rowProposed,
+                values      : rowValues
+            })
         }
 
-        return entries
+        return {entries, rows}
     }
 
     /**
@@ -286,15 +402,20 @@ class StoreProposal extends Base {
      * @protected
      */
     captureProposal() {
-        let me       = this,
-            store    = me.store,
-            changes  = me.changes,
-            validate = me.validate;
+        let me            = this,
+            store         = me.store,
+            changes       = me.changes,
+            validate      = me.validate,
+            validateScope = me.validateScope;
 
         me.validateStore(store);
 
         if (validate !== null && validate !== undefined && typeof validate !== 'function') {
             throw new TypeError('StoreProposal validate config must be a function or null')
+        }
+
+        if (validateScope !== null && validateScope !== undefined && typeof validateScope !== 'object') {
+            throw new TypeError('StoreProposal validateScope config must be an object or null')
         }
 
         if (!Array.isArray(changes) || !changes.length) {
@@ -409,26 +530,61 @@ class StoreProposal extends Base {
                 throw new TypeError(`StoreProposal failed to capture membership for row: ${rowKey}`)
             }
 
-            targets.push(Object.freeze({
-                depends   : Object.freeze(depNames.map(field => Object.freeze({
-                    base : baseValues[field],
-                    field
-                }))),
+            let initialDepends = Object.freeze(depNames.map(field => Object.freeze({
+                base : baseValues[field],
+                field
+            })));
+
+            targets.push({
                 key   : rowKey,
                 membership,
-                values: Object.freeze(proposedSpecs.map(({field, proposed}) => Object.freeze({
-                    base    : baseValues[field],
+                values: proposedSpecs.map(({field, proposed}) => Object.freeze({
+                    base   : baseValues[field],
+                    depends: initialDepends,
                     field,
                     proposed
-                })))
-            }))
+                }))
+            })
         }
 
         me.#status              = 'ready';
         me.#store               = store;
         me.#targets             = targets;
         me.#validate            = validate || null;
+        me.#validateScope       = validateScope || null;
         me.#storeDestroyCleanup = me.observeConfig(store, 'isDestroying', me.onStoreIsDestroying.bind(me))
+    }
+
+    /**
+     * @summary Classifies one entry's structural or staleness conflict according to strict precedence:
+     * `'missing'` > `'replaced'` > `'target-changed'` > `'input-changed'` > `null`.
+     * Overridable by subclasses without mutating private captured baselines.
+     * @param {Object}  data
+     * @param {Object}  data.currentValues Fresh detached current field values for the held row
+     * @param {Boolean} data.exists        True when `store.getRow(key)` currently finds a row
+     * @param {Boolean} data.held          True when `store.hasMembership(key, membership)` holds
+     * @param {Object}  data.spec          Captured per-field `{base, depends, field, proposed}` spec
+     * @returns {'missing'|'replaced'|'target-changed'|'input-changed'|null}
+     * @protected
+     */
+    classifyEntry({currentValues, exists, held, spec}) {
+        if (!exists) {
+            return 'missing'
+        }
+
+        if (!held) {
+            return 'replaced'
+        }
+
+        if (!Object.is(currentValues[spec.field], spec.base)) {
+            return 'target-changed'
+        }
+
+        if (spec.depends.some(dep => !Object.is(currentValues[dep.field], dep.base))) {
+            return 'input-changed'
+        }
+
+        return null
     }
 
     /**
@@ -537,11 +693,13 @@ class StoreProposal extends Base {
         me.#store               = null;
         me.#targets             = [];
         me.#validate            = null;
+        me.#validateScope       = null;
 
         me.set({
-            changes : null,
-            store   : null,
-            validate: null
+            changes      : null,
+            store        : null,
+            validate     : null,
+            validateScope: null
         });
 
         super.destroy(...args)
@@ -568,6 +726,57 @@ class StoreProposal extends Base {
     }
 
     /**
+     * @summary Runs the trusted synchronous {@link #validate} callback against deeply detached copies of the
+     * remaining selected rows and applies `'rule-failed'` strictly below structural and staleness reasons.
+     * Overridable by subclasses; thrown, asynchronous, or non-explicit results fail closed.
+     * @param {Object}   data
+     * @param {Object[]} data.entries Fresh classified entries for the current selection
+     * @param {Object[]} data.rows    Fresh detached row snapshots for the current selection
+     * @returns {Object[]} Entries with `'rule-failed'` applied where refused
+     * @protected
+     */
+    evaluateValidation({entries, rows}) {
+        let me       = this,
+            validate = me.#validate;
+
+        if (!validate || !entries.length) {
+            return entries
+        }
+
+        let activeKeys      = new Set(rows.map(row => row.key)),
+            detachedEntries = me.cloneDetachedValue(entries),
+            detachedRows    = me.cloneDetachedValue(rows),
+            outcome;
+
+        me.#validationDepth++;
+
+        try {
+            let rawResult = validate.call(me.#validateScope || null, {
+                entries: detachedEntries,
+                rows   : detachedRows
+            });
+
+            outcome = me.normalizeValidationResult(rawResult, activeKeys)
+        } catch {
+            outcome = {failAll: true, ok: false, refusedKeys: new Set()}
+        } finally {
+            me.#validationDepth = Math.max(0, me.#validationDepth - 1)
+        }
+
+        if (outcome.ok) {
+            return entries
+        }
+
+        for (const entry of entries) {
+            if (entry.reason === null && (outcome.failAll || outcome.refusedKeys.has(entry.key))) {
+                entry.reason = 'rule-failed'
+            }
+        }
+
+        return entries
+    }
+
+    /**
      * @summary Checks uninterrupted membership for a captured key without exposing the opaque membership token.
      * @param {Number|String} key Canonical target key
      * @returns {Boolean}
@@ -587,9 +796,9 @@ class StoreProposal extends Base {
     }
 
     /**
-     * @summary Pulls fresh live values for the captured keys without hydrating or mutating the Store and
-     * returns a detached `{status, entries}` review view.
-     * @returns {{entries: Object[], status: String}} Detached review snapshot
+     * @summary Pulls fresh live values for the remaining captured keys without hydrating or mutating the Store,
+     * classifies conflicts and app rules, and returns a detached `{status, entries}` review snapshot.
+     * @returns {{entries: Object[], status: 'ready'|'conflict'|'empty'|'closed'}} Detached review snapshot
      */
     inspect() {
         let me    = this,
@@ -604,10 +813,155 @@ class StoreProposal extends Base {
             }
         }
 
-        return {
-            entries: me.projectEntries(me.buildEntries()),
-            status : me.#status
+        if (!me.#targets.length) {
+            return {
+                entries: [],
+                status : 'empty'
+            }
         }
+
+        let {entries, rows} = me.buildEntries(),
+            evaluated       = me.evaluateValidation({entries, rows});
+
+        if (me.#status === 'closed' || me.isDestroyed || me.isDestroying) {
+            return {
+                entries: [],
+                status : 'closed'
+            }
+        }
+
+        let hasConflict = evaluated.some(entry => entry.reason !== null);
+
+        return {
+            entries: me.projectEntries(evaluated),
+            status : hasConflict ? 'conflict' : 'ready'
+        }
+    }
+
+    /**
+     * @summary Drops a pending row (`keepCurrent(key)`) or one named field on that row (`keepCurrent({key, field})`)
+     * from the proposal so the current live value is kept, then re-evaluates the remaining selection.
+     * Never writes to or hydrates the Store.
+     * @param {Number|String|{field?: String, key: Number|String}} target Canonical row key or `{key, field}` descriptor
+     * @returns {{entries: Object[], status: 'ready'|'conflict'|'empty'|'closed'}} Fresh detached review snapshot
+     */
+    keepCurrent(target) {
+        let me    = this,
+            store = me.assertActive(),
+            field, rawKey;
+
+        if (Neo.isObject(target)) {
+            rawKey = target.key;
+            field  = target.field
+        } else {
+            rawKey = target
+        }
+
+        if (rawKey === null || rawKey === undefined) {
+            throw new TypeError('StoreProposal#keepCurrent requires a key')
+        }
+
+        if (field !== undefined && field !== null && (typeof field !== 'string' || !field)) {
+            throw new TypeError('StoreProposal#keepCurrent field must be a non-empty string when provided')
+        }
+
+        let canonicalKey = store.getCanonicalKey(rawKey);
+
+        if (canonicalKey === undefined) {
+            throw new TypeError(`StoreProposal#keepCurrent cannot canonicalize key: ${rawKey}`)
+        }
+
+        me.assertImmutableKey(canonicalKey);
+
+        let targetIndex = me.#targets.findIndex(entry => Object.is(entry.key, canonicalKey));
+
+        if (targetIndex < 0) {
+            throw new TypeError(`StoreProposal#keepCurrent target key is not pending: ${canonicalKey}`)
+        }
+
+        if (field === undefined || field === null) {
+            me.#targets.splice(targetIndex, 1)
+        } else {
+            let entry      = me.#targets[targetIndex],
+                fieldIndex = entry.values.findIndex(spec => spec.field === field);
+
+            if (fieldIndex < 0) {
+                throw new TypeError(`StoreProposal#keepCurrent field is not pending for key ${canonicalKey}: ${field}`)
+            }
+
+            entry.values.splice(fieldIndex, 1);
+
+            if (!entry.values.length) {
+                me.#targets.splice(targetIndex, 1)
+            }
+        }
+
+        return me.inspect()
+    }
+
+    /**
+     * @summary Interprets the raw return value of {@link #validate}, requiring explicit approval or explicit
+     * per-key refusal and failing closed on asynchronous, false, or unrecognized outcomes.
+     * @param {*}   result     Raw value returned by the validator callback
+     * @param {Set} activeKeys Canonical keys currently present in the remaining selection
+     * @returns {{failAll: Boolean, ok: Boolean, refusedKeys: Set}}
+     * @protected
+     */
+    normalizeValidationResult(result, activeKeys) {
+        let store = this.#store;
+
+        if (result !== null && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function') {
+            // Prevent unhandled rejections from async validators while rejecting them fail-closed.
+            Promise.resolve(result).catch(() => {});
+            return {failAll: true, ok: false, refusedKeys: new Set()}
+        }
+
+        if (result === true) {
+            return {failAll: false, ok: true, refusedKeys: new Set()}
+        }
+
+        if (!Neo.isObject(result)) {
+            return {failAll: true, ok: false, refusedKeys: new Set()}
+        }
+
+        let explicitSuccess = result.ok === true || result.valid === true,
+            explicitFailure = result.ok === false || result.valid === false,
+            rawRefused      = result.refusedKeys ?? result.keys ?? result.refused,
+            hasRefusedField = rawRefused !== undefined && rawRefused !== null,
+            refusedKeys     = new Set();
+
+        if (hasRefusedField) {
+            let candidates = Array.isArray(rawRefused) || rawRefused instanceof Set
+                ? [...rawRefused]
+                : (Neo.isObject(rawRefused) ? Object.keys(rawRefused) : null);
+
+            if (!candidates) {
+                return {failAll: true, ok: false, refusedKeys: new Set()}
+            }
+
+            for (const key of candidates) {
+                let canonical = activeKeys.has(key) ? key : store?.getCanonicalKey(key);
+
+                if (canonical !== undefined && activeKeys.has(canonical)) {
+                    refusedKeys.add(canonical)
+                }
+            }
+        }
+
+        if (
+            explicitSuccess
+            && !explicitFailure
+            && refusedKeys.size === 0
+            && (!hasRefusedField || (Array.isArray(rawRefused) && rawRefused.length === 0) || (rawRefused instanceof Set && rawRefused.size === 0))
+        ) {
+            return {failAll: false, ok: true, refusedKeys}
+        }
+
+        if (refusedKeys.size > 0) {
+            return {failAll: false, ok: false, refusedKeys}
+        }
+
+        return {failAll: true, ok: false, refusedKeys}
     }
 
     /**
@@ -785,6 +1139,104 @@ class StoreProposal extends Base {
         }
 
         return values
+    }
+
+    /**
+     * @summary Deliberately revises one staged field on a still-held original row, refreshing ONLY that field's
+     * baseline, proposed value, and declared dependency baselines while leaving sibling fields and other rows
+     * untouched, then re-evaluates the remaining selection. Refuses missing or replaced rows without mutation.
+     * @param {Object}        change          `{key, field, proposed}` (or `{key, field, value}` / `{key, values: {[field]: proposed}}`)
+     * @param {String}        [change.field]  Canonical staged field name to revise
+     * @param {Number|String} change.key      Canonical row key
+     * @param {*}             [change.proposed] New canonical scalar proposed value
+     * @param {*}             [change.value]  Alias for `proposed` when `proposed` is omitted
+     * @param {Object}        [change.values] Single-field `{[field]: proposed}` map
+     * @returns {{entries: Object[], status: 'ready'|'conflict'|'empty'|'closed'}} Fresh detached review snapshot
+     */
+    revise(change) {
+        let me    = this,
+            store = me.assertActive();
+
+        if (!Neo.isObject(change)) {
+            throw new TypeError('StoreProposal#revise requires a plain change object')
+        }
+
+        if (change.key === null || change.key === undefined) {
+            throw new TypeError('StoreProposal#revise requires a key')
+        }
+
+        let canonicalKey = store.getCanonicalKey(change.key);
+
+        if (canonicalKey === undefined) {
+            throw new TypeError(`StoreProposal#revise cannot canonicalize key: ${change.key}`)
+        }
+
+        me.assertImmutableKey(canonicalKey);
+
+        let target = me.#targets.find(entry => Object.is(entry.key, canonicalKey));
+
+        if (!target) {
+            throw new TypeError(`StoreProposal#revise target key is not pending: ${canonicalKey}`)
+        }
+
+        let fieldName, rawProposed;
+
+        if (typeof change.field === 'string' && change.field) {
+            fieldName   = change.field;
+            rawProposed = Object.hasOwn(change, 'proposed') ? change.proposed : change.value
+        } else if (Neo.isObject(change.values)) {
+            let valueKeys = Object.keys(change.values);
+
+            if (valueKeys.length !== 1) {
+                throw new TypeError('StoreProposal#revise values map must name exactly one field')
+            }
+
+            fieldName   = valueKeys[0];
+            rawProposed = change.values[fieldName]
+        } else {
+            throw new TypeError('StoreProposal#revise requires a field name')
+        }
+
+        let specIndex = target.values.findIndex(spec => spec.field === fieldName);
+
+        if (specIndex < 0) {
+            throw new TypeError(`StoreProposal#revise field is not pending for key ${canonicalKey}: ${fieldName}`)
+        }
+
+        let item = store.getRow(target.key);
+
+        if (!item) {
+            throw new TypeError(`StoreProposal#revise cannot revise missing row: ${canonicalKey}`)
+        }
+
+        if (!store.hasMembership(target.key, target.membership)) {
+            throw new TypeError(`StoreProposal#revise cannot revise replaced row: ${canonicalKey}`)
+        }
+
+        let model      = store.model,
+            modelField = model.getField(fieldName),
+            proposed   = me.assertCanonicalScalar({
+                field: modelField,
+                fieldName,
+                role : 'proposed',
+                value: rawProposed
+            }),
+            spec       = target.values[specIndex],
+            depNames   = spec.depends.map(dep => dep.field),
+            fieldNames = [...new Set([fieldName, ...depNames])],
+            liveValues = me.readValidatedRowValues({fieldNames, item, model, store});
+
+        target.values[specIndex] = Object.freeze({
+            base   : liveValues[fieldName],
+            depends: Object.freeze(depNames.map(depField => Object.freeze({
+                base : liveValues[depField],
+                field: depField
+            }))),
+            field  : fieldName,
+            proposed
+        });
+
+        return me.inspect()
     }
 
     /**
