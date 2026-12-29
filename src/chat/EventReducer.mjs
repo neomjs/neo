@@ -1,5 +1,6 @@
-import Base           from '../core/Base.mjs';
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import Base                 from '../core/Base.mjs';
+import EventReducerSnapshot from './EventReducerSnapshot.mjs';
+import {isDescriptor}       from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Reduces batches of AG-UI protocol events into coalesced {@link Neo.chat.store.Messages} record updates.
@@ -11,6 +12,7 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
  *
  * @class Neo.chat.EventReducer
  * @extends Neo.core.Base
+ * @mixes Neo.chat.EventReducerSnapshot
  * @mixes Neo.core.Observable
  */
 class EventReducer extends Base {
@@ -72,6 +74,11 @@ class EventReducer extends Base {
             }
         },
         /**
+         * Mixins applied to this class.
+         * @member {Array} mixins=[EventReducerSnapshot]
+         */
+        mixins: [EventReducerSnapshot],
+        /**
          * Target message store updated by {@link #apply}. Required before applying events.
          * @member {Neo.chat.store.Messages|null} store=null
          */
@@ -84,6 +91,12 @@ class EventReducer extends Base {
      * @private
      */
     #activeRun = null
+    /**
+     * Maps reasoning part ID to its owning message ID for O(1) lookup across batches.
+     * @member {Map<String, String>} #reasoningMessageMap=new Map()
+     * @private
+     */
+    #reasoningMessageMap = new Map()
     /**
      * Monotonic counter for deterministic synthetic message, reasoning, toolCall, and interrupt IDs.
      * @member {Number} #syntheticIdCounter=0
@@ -138,16 +151,26 @@ class EventReducer extends Base {
 
         if (run) {
             run.idAliases.set(resolvedId, newId);
-            if (run.openMessageIds.delete(resolvedId))          run.openMessageIds.add(newId);
-            if (run.touchedMessageIds.delete(resolvedId))       run.touchedMessageIds.add(newId);
+            for (const set of [run.openMessageIds, run.openTextMessageIds, run.touchedMessageIds]) {
+                if (set.delete(resolvedId)) set.add(newId)
+            }
             if (run.lastAssistantMessageId        === resolvedId) run.lastAssistantMessageId        = newId;
             if (run.activeReasoningMessageId      === resolvedId) run.activeReasoningMessageId      = newId;
             if (run.activeChunkReasoningMessageId === resolvedId) run.activeChunkReasoningMessageId = newId;
             if (run.activeChunkTextMessageId      === resolvedId) run.activeChunkTextMessageId      = newId;
-            if (run.reasoningCarrierMessageId     === resolvedId) run.reasoningCarrierMessageId     = null
+            if (run.reasoningCarrierMessageId     === resolvedId) run.reasoningCarrierMessageId     = null;
+
+            for (const block of run.openReasoningBlocks.values()) {
+                if (block.messageId === resolvedId) block.messageId = newId
+            }
         }
 
-        for (const [tcId, ownerId] of me.#toolCallMessageMap.entries()) if (ownerId === resolvedId) me.#toolCallMessageMap.set(tcId, newId);
+        for (const map of [me.#reasoningMessageMap, me.#toolCallMessageMap]) {
+            for (const [partId, ownerId] of map.entries()) {
+                if (ownerId === resolvedId) map.set(partId, newId)
+            }
+        }
+
         return draft
     }
 
@@ -172,7 +195,12 @@ class EventReducer extends Base {
             type        = event.type;
             handlerName = handlers[type];
 
-            if (me.#activeRun?.activeChunkReasoningPartId && type !== 'REASONING_MESSAGE_CHUNK' && type !== 'REASONING_MESSAGE_END' && type !== 'REASONING_END') {
+            if (
+                me.#activeRun?.activeChunkReasoningPartId &&
+                type !== 'REASONING_MESSAGE_CHUNK' &&
+                type !== 'REASONING_MESSAGE_END' &&
+                type !== 'REASONING_END'
+            ) {
                 me.closeActiveChunkReasoning(event, ctx)
             }
 
@@ -233,13 +261,22 @@ class EventReducer extends Base {
     closeActiveChunkReasoning(event, ctx) {
         let me     = this,
             run    = me.#activeRun,
-            partId = run?.activeChunkReasoningPartId;
+            partId = run?.activeChunkReasoningPartId,
+            draft, existing;
 
         if (!run || !partId) return;
 
-        me.finalizeReasoningPart({draft: run.activeChunkReasoningMessageId ? me.getDraft(run.activeChunkReasoningMessageId, ctx) : null, partId, timestamp: event?.timestamp});
+        existing = me.findReasoningPart(partId, ctx);
+        draft    = existing?.draft
+            || (run.activeChunkReasoningMessageId ? me.getDraft(run.activeChunkReasoningMessageId, ctx) : null);
 
-        if (run.activeReasoningPartId === partId) run.activeReasoningMessageId = run.activeReasoningPartId = null;
+        me.finalizeReasoningPart({draft, partId, timestamp: event?.timestamp});
+        run.openReasoningPartIds.delete(partId);
+
+        if (run.activeReasoningPartId === partId) {
+            run.activeReasoningMessageId = run.activeReasoningPartId = null
+        }
+
         run.activeChunkReasoningMessageId = run.activeChunkReasoningPartId = null
     }
 
@@ -253,17 +290,20 @@ class EventReducer extends Base {
         let me        = this,
             run       = me.#activeRun,
             messageId = run?.activeChunkTextMessageId,
-            draft;
+            draft, resolvedId;
 
         if (!run || !messageId) return;
 
-        draft = me.getDraft(messageId, ctx);
+        draft      = me.getDraft(messageId, ctx);
+        resolvedId = draft?.id ?? messageId;
+
         if (draft?.status === 'streaming') {
             draft.status = 'complete';
             draft.dirtyFields.add('status')
         }
 
-        run.openMessageIds.delete(draft?.id ?? messageId);
+        run.openMessageIds.delete(resolvedId);
+        run.openTextMessageIds.delete(resolvedId);
         run.activeChunkTextMessageId = null
     }
 
@@ -283,6 +323,7 @@ class EventReducer extends Base {
         if (!run || !toolCallId) return;
 
         existing = me.findToolCall(toolCallId, ctx);
+
         if (existing && existing.draft.parts[existing.index].status === 'streaming') {
             part            = me.clonePartAt(existing.draft, existing.index);
             part.parsedArgs = me.parseToolArgs(part.args);
@@ -322,12 +363,21 @@ class EventReducer extends Base {
 
         for (const messageId of ctx.addedOrder) {
             draft = ctx.drafts.get(messageId);
-            if (draft?.isNew) newItems.push({createdAt: draft.createdAt, id: draft.id, metadata: draft.metadata, parentId: draft.parentId, parts: draft.parts, role: draft.role, status: draft.status})
+
+            if (draft?.isNew) {
+                newItems.push({
+                    createdAt: draft.createdAt, id    : draft.id,    metadata: draft.metadata,
+                    parentId : draft.parentId,  parts : draft.parts, role    : draft.role,
+                    status   : draft.status
+                })
+            }
         }
 
         if (newItems.length > 0) store.add(newItems);
         ctx.addedOrder.length = 0;
-        ctx.drafts.clear(); ctx.rekeyed.clear(); ctx.rekeyedOldIds.clear()
+        ctx.drafts.clear();
+        ctx.rekeyed.clear();
+        ctx.rekeyedOldIds.clear()
     }
 
     /**
@@ -343,10 +393,15 @@ class EventReducer extends Base {
         let me = this;
 
         return {
-            expiresAt     : me.formatTimestamp(item.expiresAt ?? null), id: item.id ?? fallbackId ?? me.nextId('interrupt', ctx),
-            message       : item.message ?? null, metadata: Neo.isObject(item.metadata) ? {...item.metadata} : null,
-            reason        : item.reason ?? null, resolution: item.resolution ?? null,
-            responseSchema: item.responseSchema ?? null, toolCallId: item.toolCallId ?? null, type: 'interrupt'
+            expiresAt     : me.formatTimestamp(item.expiresAt ?? null),
+            id            : item.id ?? fallbackId ?? me.nextId('interrupt', ctx),
+            message       : item.message ?? null,
+            metadata      : Neo.isObject(item.metadata) ? {...item.metadata} : null,
+            reason        : item.reason ?? null,
+            resolution    : item.resolution ?? null,
+            responseSchema: item.responseSchema ?? null,
+            toolCallId    : item.toolCallId ?? null,
+            type          : 'interrupt'
         }
     }
 
@@ -359,12 +414,16 @@ class EventReducer extends Base {
      */
     createRunState(runId, hasRunStarted) {
         return {
-            activeChunkReasoningMessageId: null, activeChunkReasoningPartId: null, activeChunkTextMessageId: null,
-            activeChunkToolCallId        : null, activeReasoningMessageId  : null, activeReasoningPartId   : null,
-            hasRunStarted,                       idAliases                 : new Map(),
-            lastAssistantMessageId  : null, openMessageIds            : new Set(), openToolCallIds    : new Set(),
-            pendingReasoningMetadata: null, pendingReasoningStartedAt : null, reasoningCarrierMessageId: null,
-            runId                   : runId ?? null, touchedMessageIds: new Set()
+            activeChunkReasoningMessageId: null,     activeChunkReasoningPartId: null,
+            activeChunkTextMessageId     : null,     activeChunkToolCallId     : null,
+            activeReasoningBlockId       : null,     activeReasoningMessageId  : null,
+            activeReasoningPartId        : null,     hasRunStarted,
+            idAliases                    : new Map(), lastAssistantMessageId   : null,
+            openMessageIds               : new Set(), openReasoningBlocks      : new Map(),
+            openReasoningPartIds         : new Set(), openTextMessageIds       : new Set(),
+            openToolCallIds              : new Set(), pendingReasoningMetadata : null,
+            pendingReasoningStartedAt    : null,     reasoningCarrierMessageId : null,
+            runId                        : runId ?? null, touchedMessageIds    : new Set()
         }
     }
 
@@ -394,8 +453,8 @@ class EventReducer extends Base {
         if (draft) return draft;
 
         draft = {
-            clonedParts: new Set(), createdAt: defaults.createdAt ?? null, dirtyFields: new Set(),
-            id         : resolvedId, isNew   : true,
+            clonedParts: new Set(), createdAt     : defaults.createdAt ?? null, dirtyFields: new Set(),
+            id         : resolvedId, isNew        : true,
             metadata   : defaults.metadata ? {...defaults.metadata} : {}, metadataCloned: true,
             parentId   : defaults.parentId ?? null, parts: [], partsCloned: true,
             record     : null, role: defaults.role || 'assistant', status: defaults.status || 'streaming'
@@ -419,18 +478,47 @@ class EventReducer extends Base {
             rawMessageId      = event.messageId ?? null,
             resolvedMessageId = rawMessageId ? me.resolveMessageId(rawMessageId) : null,
             partId            = rawMessageId ?? event.reasoningId ?? run.activeReasoningPartId ?? me.nextId('reasoning', ctx),
-            startedAt         = run.pendingReasoningStartedAt ?? me.formatTimestamp(event.timestamp),
+            block             = (partId && run.openReasoningBlocks.get(partId))
+                || (run.activeReasoningBlockId ? run.openReasoningBlocks.get(run.activeReasoningBlockId) : null),
+            startedAt         = me.formatTimestamp(event.timestamp) ?? block?.startedAt ?? run.pendingReasoningStartedAt,
+            existing          = me.findReasoningPart(partId, ctx),
             draft, index, part;
 
-        if (resolvedMessageId && me.hasMessage(resolvedMessageId, ctx)) {
-            draft = me.getDraft(resolvedMessageId, ctx)
-        } else if (run.reasoningCarrierMessageId && me.hasMessage(run.reasoningCarrierMessageId, ctx)) {
-            draft = me.getDraft(run.reasoningCarrierMessageId, ctx)
-        } else if (!rawMessageId && run.activeReasoningMessageId && me.hasMessage(run.activeReasoningMessageId, ctx)) {
-            draft = me.getDraft(run.activeReasoningMessageId, ctx)
+        if (existing) {
+            draft = existing.draft;
+            index = existing.index;
+            part  = me.clonePartAt(draft, index);
+            if (part.startedAt === null && startedAt !== null) part.startedAt = startedAt
         } else {
-            draft = me.ensureMessageDraft({ctx, defaults: {createdAt: startedAt, parentId: event.parentMessageId ?? event.parentId ?? null, role: 'assistant', status: 'streaming'}, messageId: resolvedMessageId ?? me.nextId('msg', ctx)});
-            run.reasoningCarrierMessageId = draft.id
+            if (event.parentMessageId && me.hasMessage(event.parentMessageId, ctx)) {
+                draft = me.getDraft(event.parentMessageId, ctx)
+            } else if (resolvedMessageId && me.hasMessage(resolvedMessageId, ctx)) {
+                draft = me.getDraft(resolvedMessageId, ctx)
+            } else if (block?.messageId && me.hasMessage(block.messageId, ctx)) {
+                draft = me.getDraft(block.messageId, ctx)
+            } else if (run.reasoningCarrierMessageId && me.hasMessage(run.reasoningCarrierMessageId, ctx)) {
+                draft = me.getDraft(run.reasoningCarrierMessageId, ctx)
+            } else if (!rawMessageId && run.activeReasoningMessageId && me.hasMessage(run.activeReasoningMessageId, ctx)) {
+                draft = me.getDraft(run.activeReasoningMessageId, ctx)
+            } else {
+                draft = me.ensureMessageDraft({
+                    ctx,
+                    defaults : {createdAt: startedAt, parentId: event.parentMessageId ?? event.parentId ?? null, role: 'assistant', status: 'streaming'},
+                    messageId: resolvedMessageId ?? me.nextId('msg', ctx)
+                });
+                run.reasoningCarrierMessageId = draft.id
+            }
+
+            part  = {endedAt: null, id: partId, startedAt, text: '', type: 'reasoning'};
+            index = me.insertReasoningPart(draft, part);
+            me.#reasoningMessageMap.set(partId, draft.id);
+            run.openReasoningPartIds.add(partId)
+        }
+
+        if (block) {
+            block.messageId ??= draft.id;
+            block.partIds.add(partId);
+            if (block.metadata) {me.mergeMetadata(draft, block.metadata); block.metadata = null}
         }
 
         run.touchedMessageIds.add(draft.id);
@@ -441,16 +529,6 @@ class EventReducer extends Base {
         run.activeReasoningMessageId  = draft.id;
         run.activeReasoningPartId     = partId;
         run.pendingReasoningStartedAt = null;
-        index                         = draft.parts.findIndex(item => item.type === 'reasoning' && item.id === partId);
-
-        if (index === -1) {
-            part  = {endedAt: null, id: partId, startedAt, text: '', type: 'reasoning'};
-            index = me.insertReasoningPart(draft, part)
-        } else {
-            part = me.clonePartAt(draft, index);
-            if (part.startedAt === null && startedAt !== null) part.startedAt = startedAt
-        }
-
         return {draft, index, part}
     }
 
@@ -486,7 +564,16 @@ class EventReducer extends Base {
             messageId = me.nextId('msg', ctx)
         }
 
-        draft = me.ensureMessageDraft({ctx, defaults: {createdAt: me.formatTimestamp(event.timestamp), parentId: event.parentMessageId ?? event.parentId ?? null, role, status: 'streaming'}, messageId});
+        draft = me.ensureMessageDraft({
+            ctx,
+            defaults: {
+                createdAt: me.formatTimestamp(event.timestamp),
+                parentId : event.parentMessageId ?? event.parentId ?? null,
+                role,
+                status   : 'streaming'
+            },
+            messageId
+        });
 
         run.touchedMessageIds.add(draft.id);
         if (draft.status === 'streaming') run.openMessageIds.add(draft.id);
@@ -515,15 +602,26 @@ class EventReducer extends Base {
 
         if (event.parentMessageId) {
             parentId = me.resolveMessageId(event.parentMessageId);
+
             if (run.reasoningCarrierMessageId && run.reasoningCarrierMessageId !== parentId && !me.hasMessage(parentId, ctx)) {
                 me.adoptMessageId({ctx, newId: parentId, oldId: run.reasoningCarrierMessageId})
             }
+
             messageId = parentId
         } else {
             messageId = run.lastAssistantMessageId ?? me.nextId('msg', ctx)
         }
 
-        draft = me.ensureMessageDraft({ctx, defaults: {createdAt: me.formatTimestamp(event.timestamp), role: 'assistant', status: 'streaming'}, messageId});
+        draft = me.ensureMessageDraft({
+            ctx,
+            defaults : {createdAt: me.formatTimestamp(event.timestamp), role: 'assistant', status: 'streaming'},
+            messageId
+        });
+
+        if (draft.status !== 'streaming' && !draft.parts.some(item => item.type === 'text')) {
+            draft.status = 'streaming';
+            draft.dirtyFields.add('status')
+        }
 
         run.touchedMessageIds.add(draft.id);
         run.openToolCallIds.add(toolCallId);
@@ -532,7 +630,11 @@ class EventReducer extends Base {
         if (draft.role === 'assistant')                 run.lastAssistantMessageId    = draft.id;
 
         me.#toolCallMessageMap.set(toolCallId, draft.id);
-        part = {args: '', endedAt: null, id: toolCallId, metadata: null, name: event.toolCallName ?? event.name ?? '', parsedArgs: null, result: null, startedAt: me.formatTimestamp(event.timestamp), status: 'streaming', type: 'toolCall'};
+        part = {
+            args     : '', endedAt: null, id: toolCallId, metadata: null,
+            name     : event.toolCallName ?? event.name ?? '', parsedArgs: null, result: null,
+            startedAt: me.formatTimestamp(event.timestamp), status: 'streaming', type: 'toolCall'
+        };
         draft.clonedParts.add(part);
         index = me.cloneDraftParts(draft).push(part) - 1;
         return {draft, index, part}
@@ -547,11 +649,34 @@ class EventReducer extends Base {
      */
     extractInterrupts(event, ctx=null) {
         let me         = this,
-            interrupts = event.outcome?.type === 'interrupt' && Array.isArray(event.outcome.interrupts) ? event.outcome.interrupts : [];
+            interrupts = event.outcome?.type === 'interrupt' && Array.isArray(event.outcome.interrupts)
+                ? event.outcome.interrupts
+                : [];
 
         return interrupts
             .filter(item => item && typeof item === 'object')
             .map(item => me.createInterruptPart({ctx, item}))
+    }
+
+    /**
+     * @summary Populates `endedAt` on every open (`endedAt === null`) reasoning part on `draft`.
+     * @param {Object}      draft   Active message draft
+     * @param {String|null} endedAt Formatted ISO timestamp or `null` to fall back to `Date.now()`
+     * @returns {void}
+     * @protected
+     */
+    finalizeOpenReasoningParts(draft, endedAt) {
+        let me = this,
+            i, part, resolvedEnd;
+
+        for (i = 0; i < draft.parts.length; i++) {
+            part = draft.parts[i];
+
+            if (part.type === 'reasoning' && part.endedAt === null) {
+                resolvedEnd ??= endedAt ?? me.formatTimestamp(Date.now());
+                me.clonePartAt(draft, i).endedAt = resolvedEnd
+            }
+        }
     }
 
     /**
@@ -566,6 +691,7 @@ class EventReducer extends Base {
 
         for (i = 0; i < draft.parts.length; i++) {
             part = draft.parts[i];
+
             if (part.type === 'toolCall' && (part.status === 'streaming' || part.status === 'running')) {
                 this.clonePartAt(draft, i).status = status
             }
@@ -592,8 +718,66 @@ class EventReducer extends Base {
         if (index === -1) return;
 
         part = draft.parts[index];
+
         if (endedAt !== null) me.clonePartAt(draft, index).endedAt = endedAt;
         else if (part.endedAt === null) me.clonePartAt(draft, index).endedAt = me.formatTimestamp(Date.now())
+    }
+
+    /**
+     * @summary Locates a typed part across the cache map, active batch drafts, and store records.
+     * @param {Object}              data      Part lookup payload
+     * @param {Object}              data.ctx  Active batch context
+     * @param {String}              data.id   Part identifier
+     * @param {Map<String, String>} data.map  Owning-message lookup map
+     * @param {String}              data.type Expected part type (`'reasoning'` or `'toolCall'`)
+     * @returns {{draft: Object, index: Number}|null} Match info or `null`
+     * @protected
+     */
+    findPart({ctx, id, map, type}) {
+        let me      = this,
+            ownerId = map.get(id),
+            draft, i, index, len, rec;
+
+        if (ownerId) {
+            draft = me.getDraft(ownerId, ctx);
+            index = draft?.parts.findIndex(part => part.type === type && part.id === id) ?? -1;
+            if (index !== -1) return {draft, index}
+        }
+
+        for (const item of ctx.drafts.values()) {
+            index = item.parts.findIndex(part => part.type === type && part.id === id);
+
+            if (index !== -1) {
+                map.set(id, item.id);
+                return {draft: item, index}
+            }
+        }
+
+        for (i = 0, len = me.store.count; i < len; i++) {
+            rec = me.store.getAt(i);
+            if (!rec || ctx.rekeyedOldIds.has(rec.id)) continue;
+
+            index = rec.parts?.findIndex(part => part.type === type && part.id === id) ?? -1;
+
+            if (index !== -1) {
+                draft = me.getDraft(rec.id, ctx);
+                map.set(id, draft.id);
+                return {draft, index}
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Finds the message draft and part index owning a `reasoning` part with `partId`.
+     * @param {String} partId Reasoning part identifier
+     * @param {Object} ctx    Active batch context
+     * @returns {{draft: Object, index: Number}|null} Match info or `null`
+     * @protected
+     */
+    findReasoningPart(partId, ctx) {
+        return this.findPart({ctx, id: partId, map: this.#reasoningMessageMap, type: 'reasoning'})
     }
 
     /**
@@ -604,37 +788,7 @@ class EventReducer extends Base {
      * @protected
      */
     findToolCall(toolCallId, ctx) {
-        let me      = this,
-            ownerId = me.#toolCallMessageMap.get(toolCallId),
-            draft, index, i, len, rec;
-
-        if (ownerId) {
-            draft = me.getDraft(ownerId, ctx);
-            index = draft?.parts.findIndex(part => part.type === 'toolCall' && part.id === toolCallId) ?? -1;
-            if (index !== -1) return {draft, index}
-        }
-
-        for (const item of ctx.drafts.values()) {
-            index = item.parts.findIndex(part => part.type === 'toolCall' && part.id === toolCallId);
-            if (index !== -1) {
-                me.#toolCallMessageMap.set(toolCallId, item.id);
-                return {draft: item, index}
-            }
-        }
-
-        for (i = 0, len = me.store.count; i < len; i++) {
-            rec = me.store.getAt(i);
-            if (!rec || ctx.rekeyedOldIds.has(rec.id)) continue;
-
-            index = rec.parts?.findIndex(part => part.type === 'toolCall' && part.id === toolCallId) ?? -1;
-            if (index !== -1) {
-                draft = me.getDraft(rec.id, ctx);
-                me.#toolCallMessageMap.set(toolCallId, draft.id);
-                return {draft, index}
-            }
-        }
-
-        return null
+        return this.findPart({ctx, id: toolCallId, map: this.#toolCallMessageMap, type: 'toolCall'})
     }
 
     /**
@@ -673,7 +827,7 @@ class EventReducer extends Base {
             clonedParts: new Set(), createdAt: record.createdAt, dirtyFields: new Set(),
             id         : record.id, isNew    : false, metadata: record.metadata || {}, metadataCloned: false,
             parentId   : record.parentId, parts: record.parts || [], partsCloned: false,
-            record, role: record.role, status: record.status
+            record, role  : record.role, status : record.status
         };
 
         ctx.drafts.set(resolvedId, draft);
@@ -695,6 +849,19 @@ class EventReducer extends Base {
     }
 
     /**
+     * @summary Checks whether `draft` still has any in-flight `toolCall` or unclosed `reasoning` part.
+     * @param {Object} draft Active message draft
+     * @returns {Boolean} True when at least one part is still open
+     * @protected
+     */
+    hasOpenParts(draft) {
+        return draft.parts.some(part =>
+            (part.type === 'toolCall' && (part.status === 'streaming' || part.status === 'running')) ||
+            (part.type === 'reasoning' && part.endedAt === null)
+        )
+    }
+
+    /**
      * @summary Inserts a reasoning part into `draft.parts` directly in front of the first `text` part.
      * @param {Object} draft Active message draft
      * @param {Object} part  Newly created reasoning part object
@@ -710,6 +877,30 @@ class EventReducer extends Base {
 
         parts.splice(firstTextIndex, 0, part);
         return firstTextIndex
+    }
+
+    /**
+     * @summary Completes a tool-only assistant draft once every tool call and reasoning part on it has settled.
+     * @param {Object|null} draft Active message draft
+     * @param {Object|null} run   Active run coordination state
+     * @returns {void}
+     * @protected
+     */
+    maybeCompleteToolOnlyDraft(draft, run) {
+        if (
+            !draft ||
+            draft.status !== 'streaming' ||
+            run?.openTextMessageIds.has(draft.id) ||
+            !draft.parts.some(part => part.type === 'toolCall') ||
+            draft.parts.some(part => part.type === 'text') ||
+            this.hasOpenParts(draft)
+        ) {
+            return
+        }
+
+        draft.status = 'complete';
+        draft.dirtyFields.add('status');
+        run?.openMessageIds.delete(draft.id)
     }
 
     /**
@@ -758,133 +949,11 @@ class EventReducer extends Base {
             candidate = `${prefix}-${++me.#syntheticIdCounter}`
         } while (
             me.store?.get(candidate) || ctx?.drafts?.has(candidate) ||
-            me.#toolCallMessageMap.has(candidate) || me.#activeRun?.idAliases?.has(candidate)
+            me.#reasoningMessageMap.has(candidate) || me.#toolCallMessageMap.has(candidate) ||
+            me.#activeRun?.idAliases?.has(candidate)
         );
 
         return candidate
-    }
-
-    /**
-     * @summary Normalizes an AG-UI snapshot message into canonical `Neo.chat.model.Message` field data and presence flags.
-     * @param {Object}      message    Raw snapshot message entry
-     * @param {Object|null} [ctx=null] Active batch context
-     * @returns {Object} Normalized message envelope `{data, flags, syntheticParts}`
-     * @protected
-     */
-    normalizeSnapshotMessage(message, ctx=null) {
-        let me             = this,
-            id             = message.id ?? me.nextId('msg', ctx),
-            parts          = [],
-            syntheticParts = new Set(),
-            rawParts       = Array.isArray(message.parts) ? message.parts : (Array.isArray(message.content) ? message.content : null),
-            args, i, item, part, tc;
-
-        if (rawParts) {
-            for (i = 0; i < rawParts.length; i++) {
-                item = rawParts[i];
-                if (item && typeof item === 'object') {
-                    part = me.normalizeSnapshotPart({ctx, fallbackId: `${id}-part-${i}`, item});
-                    parts.push(part);
-                    if (item.id == null) syntheticParts.add(part)
-                }
-            }
-        } else if (typeof message.content === 'string' && message.content.length > 0) {
-            part = {id: `${id}-text`, text: message.content, type: 'text'};
-            parts.push(part);
-            syntheticParts.add(part)
-        }
-
-        if (Array.isArray(message.toolCalls)) {
-            for (i = 0; i < message.toolCalls.length; i++) {
-                tc   = message.toolCalls[i];
-                args = tc.function?.arguments ?? tc.args ?? '';
-                part = me.normalizeSnapshotPart({ctx, fallbackId: `${id}-tool-${i}`, item: {...tc, args, name: tc.function?.name ?? tc.name ?? '', status: tc.status || (tc.result != null ? 'done' : 'waiting'), type: 'toolCall'}});
-                parts.push(part);
-                if (tc.id == null) syntheticParts.add(part)
-            }
-        }
-
-        return {
-            data : {createdAt: me.formatTimestamp(message.createdAt ?? message.timestamp ?? null), id, metadata: Neo.isObject(message.metadata) ? {...message.metadata} : {}, parentId: message.parentId ?? message.parentMessageId ?? null, parts, role: message.role || 'assistant', status: message.status || 'complete'},
-            flags: {hasCreatedAt: message.createdAt !== undefined || message.timestamp !== undefined, hasMetadata: message.metadata !== undefined, hasParentId: message.parentId !== undefined || message.parentMessageId !== undefined, hasSnapshotInterrupts: parts.some(p => p.type === 'interrupt'), hasSnapshotReasoning: parts.some(p => p.type === 'reasoning'), hasStatus: message.status !== undefined},
-            syntheticParts
-        }
-    }
-
-    /**
-     * @summary Normalizes one part entry inside a `MESSAGES_SNAPSHOT` message, including multimodal `file` parts.
-     * @param {Object}      data            Snapshot part payload
-     * @param {Object|null} [data.ctx=null] Active batch context
-     * @param {String}      data.fallbackId Fallback part ID when the entry omits `id`
-     * @param {Object}      data.item       Raw snapshot part object
-     * @returns {Object} Normalized part object
-     * @protected
-     */
-    normalizeSnapshotPart({ctx=null, fallbackId, item}) {
-        let me   = this,
-            type = item.type,
-            args, mimeType, rawData, source, url;
-
-        if (type === 'file' || type === 'binary' || type === 'image' || type === 'audio' || type === 'video' || type === 'document') {
-            source   = Neo.isObject(item.source) ? item.source : null;
-            mimeType = item.mimeType ?? source?.mimeType ?? null;
-            rawData  = source?.type === 'data' ? (source.value ?? source.data ?? null) : (typeof item.data === 'string' ? item.data : null);
-            url      = item.url ?? (source?.type === 'url' ? (source.value ?? source.url ?? null) : null)
-                ?? (typeof rawData === 'string' ? (rawData.startsWith('data:') ? rawData : `data:${mimeType || 'application/octet-stream'};base64,${rawData}`) : null);
-
-            return {
-                id  : item.id ?? fallbackId, mimeType,
-                name: item.name ?? item.filename ?? source?.name ?? source?.filename ?? null,
-                size: item.size ?? source?.size ?? null, type: 'file', url
-            }
-        }
-
-        if (type === 'text') return {id: item.id ?? fallbackId, text: item.text ?? '', type: 'text'};
-
-        if (type === 'reasoning') {
-            return {
-                endedAt  : me.formatTimestamp(item.endedAt ?? null), id: item.id ?? fallbackId,
-                startedAt: me.formatTimestamp(item.startedAt ?? null), text: item.text ?? '', type: 'reasoning'
-            }
-        }
-
-        if (type === 'toolCall') {
-            args = item.args ?? '';
-            return {
-                args, endedAt: me.formatTimestamp(item.endedAt ?? null), id: item.id ?? fallbackId,
-                metadata  : Neo.isObject(item.metadata) ? {...item.metadata} : null, name: item.name ?? '',
-                parsedArgs: item.parsedArgs !== undefined ? item.parsedArgs : me.parseToolArgs(args),
-                result    : item.result ?? null, startedAt: me.formatTimestamp(item.startedAt ?? null),
-                status    : item.status || 'done', type: 'toolCall'
-            }
-        }
-
-        if (type === 'interrupt') return me.createInterruptPart({ctx, fallbackId, item});
-
-        return {...item}
-    }
-
-    /**
-     * @summary Normalizes an AG-UI `role: 'reasoning'` snapshot message into a pending reasoning part entry.
-     * @param {Object}      entry      Raw snapshot message with `role: 'reasoning'`
-     * @param {Object|null} [ctx=null] Active batch context
-     * @returns {Object} Pending reasoning wrapper `{createdAt, id, isSyntheticId, metadata, parentId, part}`
-     * @protected
-     */
-    normalizeSnapshotReasoning(entry, ctx=null) {
-        let me        = this,
-            id        = entry.id ?? me.nextId('reasoning', ctx),
-            startedAt = me.formatTimestamp(entry.startedAt ?? entry.createdAt ?? entry.timestamp ?? null),
-            text      = typeof entry.content === 'string'
-                ? entry.content
-                : (Array.isArray(entry.content) ? entry.content.map(i => typeof i === 'string' ? i : (i?.text ?? '')).join('') : (typeof entry.text === 'string' ? entry.text : ''));
-
-        return {
-            createdAt: startedAt, id, isSyntheticId: entry.id == null,
-            metadata : Neo.isObject(entry.metadata) ? {...entry.metadata} : {},
-            parentId : entry.parentId ?? entry.parentMessageId ?? null,
-            part     : {endedAt: me.formatTimestamp(entry.endedAt ?? null), id, startedAt, text, type: 'reasoning'}
-        }
     }
 
     /**
@@ -915,103 +984,6 @@ class EventReducer extends Base {
     onCustom(event, ctx) {}
 
     /**
-     * @summary Non-destructively reconciles {@link #store} with a `MESSAGES_SNAPSHOT` without ending the active run.
-     * @param {Object} event AG-UI `MESSAGES_SNAPSHOT` event
-     * @param {Object} ctx   Active batch context
-     * @returns {void}
-     * @protected
-     */
-    onMessagesSnapshot(event, ctx) {
-        let me               = this,
-            {store}          = me,
-            rawMessages      = Array.isArray(event.messages) ? event.messages : [],
-            normalized       = [],
-            pendingReasoning = [],
-            toolResults      = new Map(),
-            incomingIds      = new Set(),
-            toRemove         = [],
-            run              = me.#activeRun,
-            flushPending, i, lastAssistantId, msg, part, rec, result, targetIndex;
-
-        me.commitBatch(ctx);
-
-        flushPending = () => {
-            if (pendingReasoning.length === 0) return;
-
-            let first          = pendingReasoning[0],
-                syntheticParts = new Set(),
-                parts          = pendingReasoning.map(item => {if (item.isSyntheticId) syntheticParts.add(item.part); return item.part});
-
-            normalized.push({
-                data : {createdAt: first.createdAt, id: first.id, metadata: first.metadata, parentId: first.parentId, parts, role: 'assistant', status: 'complete'},
-                flags: {hasCreatedAt: first.createdAt !== null, hasMetadata: Object.keys(first.metadata).length > 0, hasParentId: first.parentId !== null, hasSnapshotInterrupts: false, hasSnapshotReasoning: true, hasStatus: false},
-                syntheticParts
-            });
-            incomingIds.add(first.id);
-            pendingReasoning.length = 0
-        };
-
-        for (const entry of rawMessages) {
-            if (!entry || typeof entry !== 'object') continue;
-
-            if (entry.role === 'tool' && entry.toolCallId) {
-                toolResults.set(entry.toolCallId, {isError: Boolean(entry.isError || entry.error), result: entry.content !== undefined ? entry.content : (entry.result ?? null)});
-                continue
-            }
-
-            if (entry.role === 'reasoning') {pendingReasoning.push(me.normalizeSnapshotReasoning(entry, ctx)); continue}
-
-            msg = me.normalizeSnapshotMessage(entry, ctx);
-
-            if (pendingReasoning.length > 0) {
-                if (msg.data.role === 'assistant') {
-                    let insertAt = msg.data.parts.findIndex(item => item.type === 'text');
-                    msg.data.parts.splice(insertAt === -1 ? 0 : insertAt, 0, ...pendingReasoning.map(item => {if (item.isSyntheticId) msg.syntheticParts.add(item.part); return item.part}));
-                    msg.flags.hasSnapshotReasoning = true;
-                    if (!msg.flags.hasCreatedAt && pendingReasoning[0].createdAt !== null) msg.fallbackCreatedAt = pendingReasoning[0].createdAt;
-                    pendingReasoning.length = 0
-                } else {flushPending()}
-            }
-
-            normalized.push(msg);
-            incomingIds.add(msg.data.id)
-        }
-
-        flushPending();
-
-        if (toolResults.size > 0) {
-            for (const item of normalized) {
-                for (part of item.data.parts) {
-                    if (part.type === 'toolCall' && toolResults.has(part.id)) {
-                        result      = toolResults.get(part.id);
-                        part.result = result.result;
-                        part.status = result.isError ? 'failed' : 'done'
-                    }
-                }
-            }
-        }
-
-        for (i = 0; i < store.count; i++) {rec = store.getAt(i); if (rec && !incomingIds.has(rec.id)) toRemove.push(rec)}
-        if (toRemove.length > 0) store.remove(toRemove);
-
-        me.#toolCallMessageMap.clear();
-        lastAssistantId = null;
-
-        for (targetIndex = 0; targetIndex < normalized.length; targetIndex++) {
-            msg = normalized[targetIndex];
-            me.reconcileSnapshotMessage(msg, targetIndex);
-            if (msg.data.role === 'assistant') lastAssistantId = msg.data.id;
-            for (part of msg.data.parts) if (part.type === 'toolCall') me.#toolCallMessageMap.set(part.id, msg.data.id)
-        }
-
-        if (run) {
-            for (const id of run.openMessageIds)    if (!incomingIds.has(id)) run.openMessageIds.delete(id);
-            for (const id of run.touchedMessageIds) if (!incomingIds.has(id)) run.touchedMessageIds.delete(id);
-            if (!run.lastAssistantMessageId || !incomingIds.has(run.lastAssistantMessageId)) run.lastAssistantMessageId = lastAssistantId
-        }
-    }
-
-    /**
      * @summary Extension hook for AG-UI `RAW` events.
      * @param {Object} event AG-UI `RAW` event
      * @param {Object} ctx   Active batch context
@@ -1030,22 +1002,62 @@ class EventReducer extends Base {
     onReasoningEncryptedValue(event, ctx) {}
 
     /**
-     * @summary Closes an active reasoning block and records its `endedAt` timestamp.
+     * @summary Closes an active reasoning block and records `endedAt` on any still-open child thought parts.
      * @param {Object} event AG-UI `REASONING_END` event
      * @param {Object} ctx   Active batch context
      * @returns {void}
      * @protected
      */
     onReasoningEnd(event, ctx) {
-        let me  = this,
-            run = me.#activeRun;
+        let me      = this,
+            run     = me.#activeRun,
+            blockId = event.messageId ?? event.reasoningId ?? run?.activeReasoningBlockId,
+            block   = blockId ? run?.openReasoningBlocks?.get(blockId) : null,
+            existing, lastDraft, partId, remaining;
 
-        me.onReasoningMessageEnd(event, ctx);
+        if (block) {
+            for (const pid of block.partIds) {
+                existing = me.findReasoningPart(pid, ctx);
+                if (!existing) continue;
 
-        if (run) {
-            run.activeChunkReasoningMessageId = run.activeChunkReasoningPartId = null;
-            run.activeReasoningMessageId      = run.activeReasoningPartId      = null;
-            run.pendingReasoningMetadata      = run.pendingReasoningStartedAt  = null
+                lastDraft = existing.draft;
+
+                if (run.openReasoningPartIds.has(pid) || existing.draft.parts[existing.index].endedAt === null) {
+                    me.finalizeReasoningPart({draft: existing.draft, partId: pid, timestamp: event.timestamp});
+                    run.openReasoningPartIds.delete(pid);
+                    me.maybeCompleteToolOnlyDraft(existing.draft, run)
+                }
+
+                if (run.activeChunkReasoningPartId === pid) run.activeChunkReasoningMessageId = run.activeChunkReasoningPartId = null;
+                if (run.activeReasoningPartId      === pid) run.activeReasoningPartId         = null
+            }
+
+            if (lastDraft) me.mergeMetadata(lastDraft, event.metadata);
+
+            run.openReasoningBlocks.delete(blockId);
+
+            if (run.activeReasoningBlockId === blockId) {
+                remaining                  = Array.from(run.openReasoningBlocks.keys());
+                run.activeReasoningBlockId = remaining.length > 0 ? remaining[remaining.length - 1] : null
+            }
+        } else {
+            partId   = event.messageId ?? event.reasoningId ?? run?.activeReasoningPartId;
+            existing = partId ? me.findReasoningPart(partId, ctx) : null;
+
+            if (existing && run && !run.openReasoningPartIds.has(partId) && existing.draft.parts[existing.index].endedAt !== null) {
+                me.mergeMetadata(existing.draft, event.metadata)
+            } else {
+                me.onReasoningMessageEnd(event, ctx)
+            }
+        }
+
+        if (run && run.openReasoningBlocks.size === 0) {
+            if (run.openReasoningPartIds.size === 0) {
+                run.activeChunkReasoningMessageId = run.activeChunkReasoningPartId = null;
+                run.activeReasoningMessageId      = run.activeReasoningPartId      = null
+            }
+
+            run.pendingReasoningMetadata = run.pendingReasoningStartedAt = null
         }
     }
 
@@ -1060,13 +1072,16 @@ class EventReducer extends Base {
         let me         = this,
             run        = me.ensureActiveRun(event),
             incomingId = event.messageId ?? event.reasoningId ?? null,
-            res;
+            effectiveEvent, res;
 
         if (run.activeChunkReasoningPartId && incomingId && incomingId !== run.activeChunkReasoningPartId) {
             me.closeActiveChunkReasoning(event, ctx)
         }
 
-        res = me.ensureReasoningPart(!incomingId && run.activeChunkReasoningPartId ? {...event, messageId: run.activeChunkReasoningPartId} : event, ctx);
+        effectiveEvent = !incomingId && run.activeChunkReasoningPartId
+            ? {...event, messageId: run.activeChunkReasoningPartId}
+            : event;
+        res = me.ensureReasoningPart(effectiveEvent, ctx);
 
         if (typeof event.delta === 'string' && event.delta.length > 0) res.part.text += event.delta;
         me.mergeMetadata(res.draft, event.metadata);
@@ -1091,28 +1106,40 @@ class EventReducer extends Base {
     }
 
     /**
-     * @summary Finalizes a reasoning message part, always populating `endedAt` when it was not yet set.
+     * @summary Finalizes a reasoning message part, resolving its owning message via the reasoning map and populating `endedAt`.
      * @param {Object} event AG-UI `REASONING_MESSAGE_END` event
      * @param {Object} ctx   Active batch context
      * @returns {void}
      * @protected
      */
     onReasoningMessageEnd(event, ctx) {
-        let me        = this,
-            run       = me.#activeRun,
-            messageId = (event.messageId && me.resolveMessageId(event.messageId)) || run?.activeReasoningMessageId || run?.reasoningCarrierMessageId,
-            partId    = event.messageId ?? event.reasoningId ?? run?.activeReasoningPartId,
-            draft     = messageId ? me.getDraft(messageId, ctx) : null;
+        let me       = this,
+            run      = me.#activeRun,
+            partId   = event.messageId ?? event.reasoningId ?? run?.activeReasoningPartId,
+            existing = partId ? me.findReasoningPart(partId, ctx) : null,
+            draft, messageId;
+
+        if (existing) {
+            draft = existing.draft
+        } else {
+            messageId = (event.messageId && me.resolveMessageId(event.messageId))
+                || run?.activeReasoningMessageId
+                || run?.reasoningCarrierMessageId;
+            draft     = messageId ? me.getDraft(messageId, ctx) : null
+        }
 
         if (!draft) return;
 
         me.finalizeReasoningPart({draft, partId, timestamp: event.timestamp});
 
-        if (run && (!partId || run.activeChunkReasoningPartId === partId)) {
-            run.activeChunkReasoningMessageId = run.activeChunkReasoningPartId = null
+        if (run) {
+            if (partId) run.openReasoningPartIds.delete(partId);
+            if (!partId || run.activeChunkReasoningPartId === partId) run.activeChunkReasoningMessageId = run.activeChunkReasoningPartId = null;
+            if (!partId || run.activeReasoningPartId      === partId) run.activeReasoningPartId         = null
         }
 
-        me.mergeMetadata(draft, event.metadata)
+        me.mergeMetadata(draft, event.metadata);
+        me.maybeCompleteToolOnlyDraft(draft, run)
     }
 
     /**
@@ -1127,27 +1154,28 @@ class EventReducer extends Base {
     }
 
     /**
-     * @summary Begins a reasoning block; opens the carrier part immediately when `messageId` is present.
+     * @summary Opens a reasoning block without eagerly creating an empty thought part.
      * @param {Object} event AG-UI `REASONING_START` event
      * @param {Object} ctx   Active batch context
      * @returns {void}
      * @protected
      */
     onReasoningStart(event, ctx) {
-        let me  = this,
-            run = me.ensureActiveRun(event);
+        let me        = this,
+            run       = me.ensureActiveRun(event),
+            blockId   = event.messageId ?? event.reasoningId ?? '__anonymous__',
+            startedAt = me.formatTimestamp(event.timestamp),
+            metadata  = Neo.isObject(event.metadata) ? {...event.metadata} : null;
 
-        run.pendingReasoningStartedAt = me.formatTimestamp(event.timestamp);
+        run.openReasoningBlocks.set(blockId, {id: blockId, messageId: null, metadata, partIds: new Set(), startedAt});
+        run.activeReasoningBlockId    = blockId;
+        run.pendingReasoningStartedAt = startedAt;
 
-        if (event.messageId) {
-            me.mergeMetadata(me.ensureReasoningPart(event, ctx).draft, event.metadata)
-        } else if (Neo.isObject(event.metadata)) {
-            run.pendingReasoningMetadata = {...(run.pendingReasoningMetadata || {}), ...event.metadata}
-        }
+        if (metadata) run.pendingReasoningMetadata = {...(run.pendingReasoningMetadata || {}), ...metadata}
     }
 
     /**
-     * @summary Fails only open streaming messages and open tool calls (or adds one failed message) and records `metadata.error`.
+     * @summary Fails only open streaming messages and open tool calls, closes open reasoning parts, and records `metadata.error`.
      * @param {Object} event AG-UI `RUN_ERROR` event
      * @param {Object} ctx   Active batch context
      * @returns {void}
@@ -1156,36 +1184,61 @@ class EventReducer extends Base {
     onRunError(event, ctx) {
         let me           = this,
             run          = me.#activeRun,
+            endedAt      = me.formatTimestamp(event.timestamp),
             errorInfo    = {code: event.code ?? null, message: event.message ?? 'Run failed'},
             streamingIds = new Set(),
             draft, existing, i, len, rec;
 
+        me.closeActiveChunkReasoning(event, ctx);
+
         if (run) {
-            for (const id of run.openMessageIds) {draft = me.getDraft(id, ctx); if (draft?.status === 'streaming') streamingIds.add(draft.id)}
+            for (const id of run.openMessageIds) {
+                draft = me.getDraft(id, ctx);
+                if (draft?.status === 'streaming') streamingIds.add(draft.id)
+            }
         }
 
         for (const item of ctx.drafts.values()) if (item.status === 'streaming') streamingIds.add(item.id);
 
         for (i = 0, len = me.store.count; i < len; i++) {
             rec = me.store.getAt(i);
-            if (rec && !ctx.rekeyedOldIds.has(rec.id) && rec.status === 'streaming' && me.getDraft(rec.id, ctx)?.status === 'streaming') streamingIds.add(rec.id)
+            if (rec && !ctx.rekeyedOldIds.has(rec.id) && rec.status === 'streaming' && me.getDraft(rec.id, ctx)?.status === 'streaming') {
+                streamingIds.add(rec.id)
+            }
         }
 
         if (streamingIds.size === 0) {
-            me.ensureMessageDraft({ctx, defaults: {createdAt: me.formatTimestamp(event.timestamp), metadata: {error: errorInfo}, role: 'assistant', status: 'failed'}, messageId: event.messageId ?? me.nextId('msg', ctx)})
+            me.ensureMessageDraft({
+                ctx,
+                defaults : {createdAt: endedAt, metadata: {error: errorInfo}, role: 'assistant', status: 'failed'},
+                messageId: event.messageId ?? me.nextId('msg', ctx)
+            })
         } else {
             for (const messageId of streamingIds) {
                 draft        = me.getDraft(messageId, ctx);
                 draft.status = 'failed';
                 draft.dirtyFields.add('status');
+                me.finalizeOpenReasoningParts(draft, endedAt);
                 me.finalizeOpenToolCalls(draft, 'failed');
                 me.mergeMetadata(draft, {error: errorInfo})
             }
         }
 
         if (run) {
-            for (const messageId of run.touchedMessageIds) {draft = me.getDraft(messageId, ctx); if (draft) me.finalizeOpenToolCalls(draft, 'failed')}
-            for (const toolCallId of run.openToolCallIds)  {existing = me.findToolCall(toolCallId, ctx); if (existing) me.finalizeOpenToolCalls(existing.draft, 'failed')}
+            for (const messageId of run.touchedMessageIds) {
+                draft = me.getDraft(messageId, ctx);
+                if (draft) {me.finalizeOpenReasoningParts(draft, endedAt); me.finalizeOpenToolCalls(draft, 'failed')}
+            }
+
+            for (const partId of run.openReasoningPartIds) {
+                existing = me.findReasoningPart(partId, ctx);
+                if (existing) me.finalizeReasoningPart({draft: existing.draft, partId, timestamp: event.timestamp})
+            }
+
+            for (const toolCallId of run.openToolCallIds) {
+                existing = me.findToolCall(toolCallId, ctx);
+                if (existing) me.finalizeOpenToolCalls(existing.draft, 'failed')
+            }
         }
 
         me.#activeRun = null
@@ -1203,7 +1256,7 @@ class EventReducer extends Base {
             run        = me.#activeRun,
             interrupts = me.extractInterrupts(event, ctx),
             endedAt    = me.formatTimestamp(event.timestamp),
-            draft, existing, i, part, targetDraft;
+            draft, existing, part, targetDraft;
 
         me.closeActiveChunkToolCall(event, ctx);
         me.closeActiveChunkText(ctx);
@@ -1219,14 +1272,13 @@ class EventReducer extends Base {
                 if (!draft) continue;
 
                 me.finalizeOpenToolCalls(draft, 'waiting');
-                for (i = 0; i < draft.parts.length; i++) {
-                    if (draft.parts[i].type === 'reasoning' && draft.parts[i].endedAt === null) me.clonePartAt(draft, i).endedAt = endedAt ?? me.formatTimestamp(Date.now())
-                }
+                me.finalizeOpenReasoningParts(draft, endedAt)
             }
         }
 
         for (const interrupt of interrupts) {
             existing = interrupt.toolCallId ? me.findToolCall(interrupt.toolCallId, ctx) : null;
+
             if (existing) {
                 part = existing.draft.parts[existing.index];
                 if (part.status === 'streaming' || part.status === 'running') me.clonePartAt(existing.draft, existing.index).status = 'waiting'
@@ -1235,7 +1287,11 @@ class EventReducer extends Base {
             targetDraft = existing?.draft
                 || (event.messageId && me.getDraft(event.messageId, ctx))
                 || (run?.lastAssistantMessageId && me.getDraft(run.lastAssistantMessageId, ctx))
-                || me.ensureMessageDraft({ctx, defaults: {createdAt: endedAt, role: 'assistant', status: 'complete'}, messageId: event.messageId ?? me.nextId('msg', ctx)});
+                || me.ensureMessageDraft({
+                    ctx,
+                    defaults : {createdAt: endedAt, role: 'assistant', status: 'complete'},
+                    messageId: event.messageId ?? me.nextId('msg', ctx)
+                });
 
             targetDraft.clonedParts.add(interrupt);
             me.cloneDraftParts(targetDraft).push(interrupt)
@@ -1306,16 +1362,21 @@ class EventReducer extends Base {
         let me         = this,
             run        = me.ensureActiveRun(event),
             incomingId = event.messageId ? me.resolveMessageId(event.messageId) : null,
-            effectiveEvent, draft;
+            draft, effectiveEvent;
 
         if (run.activeChunkTextMessageId && incomingId && incomingId !== run.activeChunkTextMessageId) {
             me.closeActiveChunkText(ctx)
         }
 
-        effectiveEvent = !incomingId && run.activeChunkTextMessageId ? {...event, messageId: run.activeChunkTextMessageId} : event;
+        effectiveEvent = !incomingId && run.activeChunkTextMessageId
+            ? {...event, messageId: run.activeChunkTextMessageId}
+            : event;
         me.onTextMessageContent(effectiveEvent, ctx);
 
-        draft = effectiveEvent.messageId ? me.getDraft(effectiveEvent.messageId, ctx) : (run.lastAssistantMessageId ? me.getDraft(run.lastAssistantMessageId, ctx) : null);
+        draft = effectiveEvent.messageId
+            ? me.getDraft(effectiveEvent.messageId, ctx)
+            : (run.lastAssistantMessageId ? me.getDraft(run.lastAssistantMessageId, ctx) : null);
+
         if (draft) run.activeChunkTextMessageId = draft.id
     }
 
@@ -1328,6 +1389,7 @@ class EventReducer extends Base {
      */
     onTextMessageContent(event, ctx) {
         let me     = this,
+            run    = me.ensureActiveRun(event),
             draft  = me.ensureTextDraft(event, ctx),
             partId = event.partId ?? draft.id,
             index  = draft.parts.findIndex(item => item.type === 'text' && item.id === partId),
@@ -1344,6 +1406,7 @@ class EventReducer extends Base {
             if (typeof event.delta === 'string' && event.delta.length > 0) part.text += event.delta
         }
 
+        if (draft.status === 'streaming') run.openTextMessageIds.add(draft.id);
         me.mergeMetadata(draft, event.metadata)
     }
 
@@ -1357,7 +1420,9 @@ class EventReducer extends Base {
     onTextMessageEnd(event, ctx) {
         let me        = this,
             run       = me.#activeRun,
-            messageId = event.messageId ? me.resolveMessageId(event.messageId) : (run?.activeChunkTextMessageId ?? run?.lastAssistantMessageId),
+            messageId = event.messageId
+                ? me.resolveMessageId(event.messageId)
+                : (run?.activeChunkTextMessageId ?? run?.lastAssistantMessageId),
             draft     = messageId ? me.getDraft(messageId, ctx) : null;
 
         if (!draft) return;
@@ -1371,6 +1436,7 @@ class EventReducer extends Base {
 
         if (run) {
             run.openMessageIds.delete(draft.id);
+            run.openTextMessageIds.delete(draft.id);
             if (run.activeChunkTextMessageId === draft.id) run.activeChunkTextMessageId = null
         }
     }
@@ -1395,17 +1461,12 @@ class EventReducer extends Base {
         draft  = me.ensureTextDraft(event, ctx);
         partId = event.partId ?? draft.id;
 
-        if (draft.status !== 'streaming') {
-            draft.status = 'streaming';
-            draft.dirtyFields.add('status')
-        }
+        if (draft.status !== 'streaming') {draft.status = 'streaming'; draft.dirtyFields.add('status')}
 
         run.openMessageIds.add(draft.id);
+        run.openTextMessageIds.add(draft.id);
 
-        if (event.role && draft.role !== event.role) {
-            draft.role = event.role;
-            draft.dirtyFields.add('role')
-        }
+        if (event.role && draft.role !== event.role) {draft.role = event.role; draft.dirtyFields.add('role')}
 
         if (!draft.parts.some(item => item.type === 'text' && item.id === partId)) {
             part = {id: partId, text: '', type: 'text'};
@@ -1443,13 +1504,16 @@ class EventReducer extends Base {
         let me         = this,
             run        = me.ensureActiveRun(event),
             incomingId = event.toolCallId ?? null,
-            part;
+            effectiveEvent, part;
 
         if (run.activeChunkToolCallId && incomingId && incomingId !== run.activeChunkToolCallId) {
             me.closeActiveChunkToolCall(event, ctx)
         }
 
-        ({part} = me.ensureToolCallPart(!incomingId && run.activeChunkToolCallId ? {...event, toolCallId: run.activeChunkToolCallId} : event, ctx));
+        effectiveEvent = !incomingId && run.activeChunkToolCallId
+            ? {...event, toolCallId: run.activeChunkToolCallId}
+            : event;
+        ({part} = me.ensureToolCallPart(effectiveEvent, ctx));
 
         if (!part.name && (event.toolCallName || event.name)) part.name = event.toolCallName ?? event.name;
         if (typeof event.delta === 'string' && event.delta.length > 0) part.args += event.delta;
@@ -1510,12 +1574,14 @@ class EventReducer extends Base {
         part.status = isError ? 'failed' : 'done';
 
         if (endedAt !== null) part.endedAt = endedAt;
+
         if (run) {
             run.openToolCallIds.delete(part.id);
             if (run.activeChunkToolCallId === part.id) run.activeChunkToolCallId = null
         }
 
-        me.mergePartMetadata(part, event.metadata)
+        me.mergePartMetadata(part, event.metadata);
+        me.maybeCompleteToolOnlyDraft(existing.draft, run)
     }
 
     /**
@@ -1551,87 +1617,6 @@ class EventReducer extends Base {
     }
 
     /**
-     * @summary Reconciles one normalized snapshot message envelope against {@link #store}, preserving omitted fields and part identity.
-     * @param {Object} msg         Normalized message envelope `{data, flags, syntheticParts, fallbackCreatedAt}`
-     * @param {Number} targetIndex Desired index inside {@link #store}
-     * @returns {void}
-     * @protected
-     */
-    reconcileSnapshotMessage(msg, targetIndex) {
-        let me                            = this,
-            {store}                       = me,
-            {data, flags, syntheticParts} = msg,
-            existing                      = store.get(data.id),
-            matchedPrev                   = new Set(),
-            currentIndex, existingParts, i, part, patch, prev;
-
-        if (!existing) {
-            if (!flags.hasCreatedAt && msg.fallbackCreatedAt !== undefined) data.createdAt = msg.fallbackCreatedAt;
-            store.insert(targetIndex, data);
-            return
-        }
-
-        if (!flags.hasCreatedAt) data.createdAt = existing.createdAt;
-        if (!flags.hasMetadata)  data.metadata  = existing.metadata;
-        if (!flags.hasParentId)  data.parentId  = existing.parentId;
-        if (!flags.hasStatus)    data.status    = existing.status;
-
-        existingParts = Array.isArray(existing.parts) ? existing.parts : [];
-
-        if (!flags.hasSnapshotReasoning) {
-            let kept = existingParts.filter(item => item.type === 'reasoning');
-            if (kept.length > 0) {
-                let firstText = data.parts.findIndex(item => item.type === 'text');
-                data.parts.splice(firstText === -1 ? 0 : firstText, 0, ...kept);
-                kept.forEach(item => matchedPrev.add(item))
-            }
-        }
-
-        if (!flags.hasSnapshotInterrupts) {
-            let kept = existingParts.filter(item => item.type === 'interrupt');
-            if (kept.length > 0) {data.parts.push(...kept); kept.forEach(item => matchedPrev.add(item))}
-        }
-
-        for (i = 0; i < data.parts.length; i++) {
-            part = data.parts[i];
-            if (matchedPrev.has(part)) continue;
-
-            prev = syntheticParts.has(part)
-                ? existingParts.find(item => !matchedPrev.has(item) && item.type === part.type)
-                : existingParts.find(item => !matchedPrev.has(item) && item.id != null && item.id === part.id);
-
-            if (prev) {
-                matchedPrev.add(prev);
-                if (syntheticParts.has(part)) part.id = prev.id;
-
-                if (part.type === 'reasoning' || part.type === 'toolCall') {
-                    if (part.startedAt === null) part.startedAt = prev.startedAt;
-                    if (part.endedAt   === null) part.endedAt   = prev.endedAt;
-                    if (part.type === 'toolCall' && part.metadata === null) part.metadata = prev.metadata
-                }
-
-                if (Neo.isEqual(prev, part)) data.parts[i] = prev
-            }
-        }
-
-        patch = null;
-
-        for (const field of ['createdAt', 'metadata', 'parentId', 'parts', 'role', 'status']) {
-            if (field === 'parts') {
-                let sameRefs = existingParts.length === data.parts.length && existingParts.every((item, idx) => item === data.parts[idx]);
-                if (!sameRefs && !Neo.isEqual(existingParts, data.parts)) (patch ??= {}).parts = data.parts
-            } else if (!Neo.isEqual(existing[field], data[field])) {
-                (patch ??= {})[field] = data[field]
-            }
-        }
-
-        if (patch) existing.set(patch);
-
-        currentIndex = store.indexOf(existing);
-        if (currentIndex !== -1 && currentIndex !== targetIndex) store.move(currentIndex, targetIndex)
-    }
-
-    /**
      * @summary Follows any active run ID adoption aliases to resolve a carrier ID to its current message ID.
      * @param {String|null|undefined} messageId Raw message identifier
      * @returns {String|null|undefined} Canonical message identifier
@@ -1645,12 +1630,60 @@ class EventReducer extends Base {
         if (!aliases || !current || !aliases.has(current)) return current;
 
         seen = new Set();
+
         while (aliases.has(current) && !seen.has(current)) {
             seen.add(current);
             current = aliases.get(current)
         }
 
         return current
+    }
+
+    /**
+     * @summary Rebuilds part lookup maps and prunes active run references after a `MESSAGES_SNAPSHOT` reconciliation.
+     * @param {Object}      data                 Snapshot sync payload
+     * @param {Set<String>} data.incomingIds     Message IDs retained after snapshot reconciliation
+     * @param {String|null} data.lastAssistantId Latest assistant message ID from the snapshot
+     * @param {Object[]}    data.normalized      Normalized snapshot message envelopes
+     * @returns {void}
+     * @protected
+     */
+    syncSnapshotState({incomingIds, lastAssistantId, normalized}) {
+        let me  = this,
+            run = me.#activeRun,
+            msg, part;
+
+        me.#reasoningMessageMap.clear();
+        me.#toolCallMessageMap.clear();
+
+        for (msg of normalized) {
+            for (part of msg.data.parts) {
+                if (part.type === 'reasoning' && part.id != null) me.#reasoningMessageMap.set(part.id, msg.data.id);
+                else if (part.type === 'toolCall' && part.id != null) me.#toolCallMessageMap.set(part.id, msg.data.id)
+            }
+        }
+
+        if (run) {
+            for (const set of [run.openMessageIds, run.openTextMessageIds, run.touchedMessageIds]) {
+                for (const id of set) if (!incomingIds.has(id)) set.delete(id)
+            }
+
+            for (const partId of run.openReasoningPartIds) {
+                if (!me.#reasoningMessageMap.has(partId)) run.openReasoningPartIds.delete(partId)
+            }
+
+            for (const [blockId, block] of run.openReasoningBlocks.entries()) {
+                if (block.messageId && !incomingIds.has(block.messageId)) run.openReasoningBlocks.delete(blockId)
+            }
+
+            if (run.activeReasoningBlockId && !run.openReasoningBlocks.has(run.activeReasoningBlockId)) {
+                run.activeReasoningBlockId = null
+            }
+
+            if (!run.lastAssistantMessageId || !incomingIds.has(run.lastAssistantMessageId)) {
+                run.lastAssistantMessageId = lastAssistantId
+            }
+        }
     }
 }
 

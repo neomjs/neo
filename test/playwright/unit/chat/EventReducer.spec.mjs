@@ -1245,6 +1245,323 @@ test.describe('Neo.chat.EventReducer', () => {
         expect(store.count).toBe(0);
     });
 
+    test('distinct AG-UI reasoning block and thought IDs leave 1 reasoning part and stamp endedAt on REASONING_MESSAGE_END', () => {
+        // 1. Explicit timestamps (1s ticks + 10s text answer -> 2s thinking duration, not 16s)
+        const t0     = 1770000100000,
+              events = [
+                  {type: 'RUN_STARTED', runId: 'run-agui-r', timestamp: t0},
+                  {type: 'REASONING_START', messageId: 'reasoning-001', timestamp: t0 + 1000},
+                  {type: 'REASONING_MESSAGE_START', messageId: 'msg-123', role: 'reasoning', timestamp: t0 + 2000},
+                  {type: 'REASONING_MESSAGE_CONTENT', messageId: 'msg-123', delta: 'First ', timestamp: t0 + 3000},
+                  {type: 'REASONING_MESSAGE_CONTENT', messageId: 'msg-123', delta: 'step.', timestamp: t0 + 3500},
+                  {type: 'REASONING_MESSAGE_END', messageId: 'msg-123', timestamp: t0 + 4000},
+                  {type: 'REASONING_END', messageId: 'reasoning-001', timestamp: t0 + 5000},
+                  {type: 'TEXT_MESSAGE_START', messageId: 'ans-1', role: 'assistant', timestamp: t0 + 6000},
+                  {type: 'TEXT_MESSAGE_CONTENT', messageId: 'ans-1', delta: 'Final answer.', timestamp: t0 + 11000},
+                  {type: 'TEXT_MESSAGE_END', messageId: 'ans-1', timestamp: t0 + 16000},
+                  {type: 'RUN_FINISHED', runId: 'run-agui-r', timestamp: t0 + 18000}
+              ];
+
+        const snapshots = [];
+
+        for (const batchSize of [1, 2, 3, events.length]) {
+            const s = Neo.create(MessagesStore),
+                  r = Neo.create(EventReducer, {store: s});
+
+            try {
+                for (let i = 0; i < events.length; i += batchSize) {
+                    r.apply(events.slice(i, i + batchSize));
+                }
+
+                expect(s.count).toBe(1);
+                expect(s.get('reasoning-001')).toBeNull();
+                expect(s.get('msg-123')).toBeNull();
+
+                const msg = s.get('ans-1');
+                expect(msg.status).toBe('complete');
+                expect(msg.parts.map(p => p.type)).toEqual(['reasoning', 'text']);
+                expect(msg.parts[0]).toEqual({
+                    endedAt  : new Date(t0 + 4000).toISOString(),
+                    id       : 'msg-123',
+                    startedAt: new Date(t0 + 2000).toISOString(),
+                    text     : 'First step.',
+                    type     : 'reasoning'
+                });
+                expect(Date.parse(msg.parts[0].endedAt) - Date.parse(msg.parts[0].startedAt)).toBe(2000);
+                expect(msg.parts[1].text).toBe('Final answer.');
+
+                snapshots.push(snapshotStore(s));
+            } finally {
+                r.destroy();
+                s.destroy();
+            }
+        }
+
+        for (let i = 1; i < snapshots.length; i++) {
+            expect(snapshots[i]).toEqual(snapshots[0]);
+        }
+
+        // 2. Omitted timestamps with 1s wall-clock ticks -> endedAt stamped at REASONING_MESSAGE_END, not RUN_FINISHED
+        const origNow = Date.now;
+        let   tickNow = t0;
+
+        Date.now = () => tickNow;
+
+        try {
+            const noTsEvents = [
+                {type: 'RUN_STARTED', runId: 'run-agui-nots'},
+                {type: 'REASONING_START', messageId: 'reasoning-001'},
+                {type: 'REASONING_MESSAGE_START', messageId: 'msg-123', role: 'reasoning'},
+                {type: 'REASONING_MESSAGE_CONTENT', messageId: 'msg-123', delta: 'Quick thought'},
+                {type: 'REASONING_MESSAGE_END', messageId: 'msg-123'},
+                {type: 'REASONING_END', messageId: 'reasoning-001'},
+                {type: 'TEXT_MESSAGE_START', messageId: 'ans-nots', role: 'assistant'},
+                {type: 'TEXT_MESSAGE_CONTENT', messageId: 'ans-nots', delta: 'Long answer'}
+            ];
+
+            for (const ev of noTsEvents) {
+                tickNow += 1000;
+                reducer.apply([ev]);
+            }
+
+            const expectedEndIso = new Date(t0 + 5000).toISOString();
+
+            // Simulate 10 seconds passing while text finishes and run closes
+            tickNow += 10000;
+            reducer.apply([
+                {type: 'TEXT_MESSAGE_END', messageId: 'ans-nots'},
+                {type: 'RUN_FINISHED', runId: 'run-agui-nots'}
+            ]);
+
+            expect(store.count).toBe(1);
+            const msg = store.get('ans-nots');
+            expect(msg.parts.map(p => p.type)).toEqual(['reasoning', 'text']);
+            expect(msg.parts[0].id).toBe('msg-123');
+            expect(msg.parts[0].text).toBe('Quick thought');
+            expect(msg.parts[0].endedAt).toBe(expectedEndIso);
+        } finally {
+            Date.now = origNow;
+        }
+    });
+
+    test('consecutive thoughts and concurrent/overlapping thoughts keep accurate parts and endedAt', () => {
+        const t0 = 1770000200000;
+
+        // 1. Two consecutive thoughts within one REASONING_START..REASONING_END block
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'run-seq'},
+            {type: 'REASONING_START', messageId: 'block-1', timestamp: t0},
+            {type: 'REASONING_MESSAGE_START', messageId: 'thought-1', role: 'reasoning', timestamp: t0 + 1000},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought-1', delta: 'Plan A'},
+            {type: 'REASONING_MESSAGE_END', messageId: 'thought-1', timestamp: t0 + 2000},
+            {type: 'REASONING_MESSAGE_START', messageId: 'thought-2', role: 'reasoning', timestamp: t0 + 3000},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought-2', delta: 'Plan B'},
+            {type: 'REASONING_MESSAGE_END', messageId: 'thought-2', timestamp: t0 + 5000},
+            {type: 'REASONING_END', messageId: 'block-1', timestamp: t0 + 6000},
+            {type: 'TEXT_MESSAGE_START', messageId: 'ans-seq', role: 'assistant', timestamp: t0 + 7000},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'ans-seq', delta: 'Done'},
+            {type: 'TEXT_MESSAGE_END', messageId: 'ans-seq', timestamp: t0 + 8000},
+            {type: 'RUN_FINISHED', runId: 'run-seq', timestamp: t0 + 9000}
+        ]);
+
+        expect(store.count).toBe(1);
+        const seqMsg = store.get('ans-seq');
+        expect(seqMsg.parts).toEqual([
+            {endedAt: new Date(t0 + 2000).toISOString(), id: 'thought-1', startedAt: new Date(t0 + 1000).toISOString(), text: 'Plan A', type: 'reasoning'},
+            {endedAt: new Date(t0 + 5000).toISOString(), id: 'thought-2', startedAt: new Date(t0 + 3000).toISOString(), text: 'Plan B', type: 'reasoning'},
+            {id: 'ans-seq', text: 'Done', type: 'text'}
+        ]);
+
+        // 2. Two overlapping/concurrent thoughts across separate blocks
+        const concEvents = [
+            {type: 'RUN_STARTED', runId: 'run-conc', timestamp: t0},
+            {type: 'REASONING_START', messageId: 'block-a', timestamp: t0 + 1000},
+            {type: 'REASONING_MESSAGE_START', messageId: 'thought-a', role: 'reasoning', timestamp: t0 + 1000},
+            {type: 'REASONING_START', messageId: 'block-b', timestamp: t0 + 1500},
+            {type: 'REASONING_MESSAGE_START', messageId: 'thought-b', role: 'reasoning', timestamp: t0 + 1500},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought-a', delta: 'A1 '},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought-b', delta: 'B1 '},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought-a', delta: 'A2'},
+            {type: 'REASONING_MESSAGE_END', messageId: 'thought-a', timestamp: t0 + 2500},
+            {type: 'REASONING_END', messageId: 'block-a', timestamp: t0 + 2600},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought-b', delta: 'B2'},
+            {type: 'REASONING_MESSAGE_END', messageId: 'thought-b', timestamp: t0 + 4000},
+            {type: 'REASONING_END', messageId: 'block-b', timestamp: t0 + 4100},
+            {type: 'TEXT_MESSAGE_START', messageId: 'ans-conc', role: 'assistant', timestamp: t0 + 5000},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'ans-conc', delta: 'Merged answer'},
+            {type: 'TEXT_MESSAGE_END', messageId: 'ans-conc', timestamp: t0 + 6000},
+            {type: 'RUN_FINISHED', runId: 'run-conc', timestamp: t0 + 7000}
+        ];
+
+        const concSnapshots = [];
+
+        for (const batchSize of [1, 2, 3, concEvents.length]) {
+            const s = Neo.create(MessagesStore),
+                  r = Neo.create(EventReducer, {store: s});
+
+            try {
+                for (let i = 0; i < concEvents.length; i += batchSize) {
+                    r.apply(concEvents.slice(i, i + batchSize));
+                }
+
+                expect(s.count).toBe(1);
+                const msg = s.get('ans-conc');
+                expect(msg.parts).toEqual([
+                    {endedAt: new Date(t0 + 2500).toISOString(), id: 'thought-a', startedAt: new Date(t0 + 1000).toISOString(), text: 'A1 A2', type: 'reasoning'},
+                    {endedAt: new Date(t0 + 4000).toISOString(), id: 'thought-b', startedAt: new Date(t0 + 1500).toISOString(), text: 'B1 B2', type: 'reasoning'},
+                    {id: 'ans-conc', text: 'Merged answer', type: 'text'}
+                ]);
+                concSnapshots.push(snapshotStore(s));
+            } finally {
+                r.destroy();
+                s.destroy();
+            }
+        }
+
+        for (let i = 1; i < concSnapshots.length; i++) {
+            expect(concSnapshots[i]).toEqual(concSnapshots[0]);
+        }
+    });
+
+    test('RUN_ERROR closes open reasoning parts with endedAt (with and without timestamps)', () => {
+        const t0 = 1770000300000;
+
+        // 1. Open distinct-ID reasoning thought closed by RUN_ERROR with explicit timestamp
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'run-r-err-1', timestamp: t0},
+            {type: 'REASONING_START', messageId: 'block-err-1', timestamp: t0 + 1000},
+            {type: 'REASONING_MESSAGE_START', messageId: 'thought-err-1', role: 'reasoning', timestamp: t0 + 1000},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought-err-1', delta: 'Halfway through'},
+            {type: 'RUN_ERROR', message: 'Model crashed', code: 'ECRASH', timestamp: t0 + 3000}
+        ]);
+
+        expect(store.count).toBe(1);
+        const msg1 = store.getAt(0);
+        expect(msg1.status).toBe('failed');
+        expect(msg1.metadata.error).toEqual({code: 'ECRASH', message: 'Model crashed'});
+        expect(msg1.parts).toEqual([{
+            endedAt  : new Date(t0 + 3000).toISOString(),
+            id       : 'thought-err-1',
+            startedAt: new Date(t0 + 1000).toISOString(),
+            text     : 'Halfway through',
+            type     : 'reasoning'
+        }]);
+
+        // 2. Open reasoning thought closed by RUN_ERROR without timestamp falls back to ISO Date.now()
+        const s2 = Neo.create(MessagesStore),
+              r2 = Neo.create(EventReducer, {store: s2});
+
+        try {
+            r2.apply([
+                {type: 'RUN_STARTED', runId: 'run-r-err-2'},
+                {type: 'REASONING_START', messageId: 'block-err-2'},
+                {type: 'REASONING_MESSAGE_START', messageId: 'thought-err-2', role: 'reasoning'},
+                {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought-err-2', delta: 'Interrupted'},
+                {type: 'RUN_ERROR', message: 'Dropped', code: 'EDROP'}
+            ]);
+
+            expect(s2.count).toBe(1);
+            const msg2 = s2.getAt(0);
+            expect(msg2.status).toBe('failed');
+            expect(msg2.parts).toHaveLength(1);
+            expect(msg2.parts[0].id).toBe('thought-err-2');
+            expect(typeof msg2.parts[0].endedAt).toBe('string');
+            expect(Number.isNaN(Date.parse(msg2.parts[0].endedAt))).toBe(false);
+        } finally {
+            r2.destroy();
+            s2.destroy();
+        }
+    });
+
+    test('completed tool-only steps stay complete on later RUN_ERROR while open tool calls still fail cleanly', () => {
+        const events = [
+            {type: 'RUN_STARTED', runId: 'run-tool-only'},
+            {type: 'STEP_STARTED', stepName: 'step-1'},
+            {type: 'TOOL_CALL_START', toolCallId: 'tc-1', toolCallName: 'fetch_a', parentMessageId: 'm-tool-1'},
+            {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-1', delta: '{"a":1}'},
+            {type: 'TOOL_CALL_END', toolCallId: 'tc-1'},
+            {type: 'TOOL_CALL_RESULT', toolCallId: 'tc-1', content: 'ok-a'},
+            {type: 'STEP_FINISHED', stepName: 'step-1'},
+            {type: 'STEP_STARTED', stepName: 'step-2'},
+            {type: 'TOOL_CALL_START', toolCallId: 'tc-2', toolCallName: 'fetch_b', parentMessageId: 'm-tool-2'},
+            {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-2', delta: '{"b":2}'},
+            {type: 'TOOL_CALL_END', toolCallId: 'tc-2'},
+            {type: 'TOOL_CALL_RESULT', toolCallId: 'tc-2', content: 'ok-b'},
+            {type: 'STEP_FINISHED', stepName: 'step-2'},
+            {type: 'RUN_ERROR', message: 'Upstream 500', code: 'E500'}
+        ];
+
+        const snapshots = [];
+
+        for (const batchSize of [1, 2, 3, events.length]) {
+            const s = Neo.create(MessagesStore),
+                  r = Neo.create(EventReducer, {store: s});
+
+            try {
+                for (let i = 0; i < events.length; i += batchSize) {
+                    r.apply(events.slice(i, i + batchSize));
+                }
+
+                expect(s.count).toBe(3);
+
+                const m1  = s.get('m-tool-1'),
+                      m2  = s.get('m-tool-2'),
+                      err = s.getAt(2);
+
+                expect(m1.status).toBe('complete');
+                expect(m1.metadata.error).toBeUndefined();
+                expect(m1.parts[0].status).toBe('done');
+
+                expect(m2.status).toBe('complete');
+                expect(m2.metadata.error).toBeUndefined();
+                expect(m2.parts[0].status).toBe('done');
+
+                expect(err.role).toBe('assistant');
+                expect(err.status).toBe('failed');
+                expect(err.metadata.error).toEqual({code: 'E500', message: 'Upstream 500'});
+
+                snapshots.push(snapshotStore(s));
+            } finally {
+                r.destroy();
+                s.destroy();
+            }
+        }
+
+        for (let i = 1; i < snapshots.length; i++) {
+            expect(snapshots[i]).toEqual(snapshots[0]);
+        }
+
+        // Tool-only step 1 complete, step 2 still in-flight (no TOOL_CALL_RESULT) -> step 1 stays complete, step 2 fails
+        const sOpen = Neo.create(MessagesStore),
+              rOpen = Neo.create(EventReducer, {store: sOpen});
+
+        try {
+            rOpen.apply([
+                {type: 'RUN_STARTED', runId: 'run-tool-open'},
+                {type: 'TOOL_CALL_START', toolCallId: 'tc-ok', toolCallName: 'fetch_a', parentMessageId: 'm-ok'},
+                {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-ok', delta: '{}'},
+                {type: 'TOOL_CALL_END', toolCallId: 'tc-ok'},
+                {type: 'TOOL_CALL_RESULT', toolCallId: 'tc-ok', content: 'done'},
+                {type: 'TOOL_CALL_START', toolCallId: 'tc-hang', toolCallName: 'fetch_b', parentMessageId: 'm-hang'},
+                {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-hang', delta: '{}'},
+                {type: 'TOOL_CALL_END', toolCallId: 'tc-hang'},
+                {type: 'RUN_ERROR', message: 'Timeout', code: 'ETIMEOUT'}
+            ]);
+
+            expect(sOpen.count).toBe(2);
+            expect(sOpen.get('m-ok').status).toBe('complete');
+            expect(sOpen.get('m-ok').metadata.error).toBeUndefined();
+            expect(sOpen.get('m-ok').parts[0].status).toBe('done');
+
+            expect(sOpen.get('m-hang').status).toBe('failed');
+            expect(sOpen.get('m-hang').metadata.error).toEqual({code: 'ETIMEOUT', message: 'Timeout'});
+            expect(sOpen.get('m-hang').parts[0].status).toBe('failed');
+        } finally {
+            rOpen.destroy();
+            sOpen.destroy();
+        }
+    });
+
     test('2,000+ randomized multi-batch-size parity test across batch sizes [1, 2, 3, 4, 10, all]', () => {
         const mulberry32 = (seed) => {
             let a = seed >>> 0;
