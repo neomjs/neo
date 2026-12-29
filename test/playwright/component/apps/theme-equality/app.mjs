@@ -8,6 +8,7 @@ import Button                from '../../../../../src/button/Base.mjs';
 import Calendar              from '../../../../../src/calendar/view/MainContainer.mjs';
 import CardModel             from '../../../../../src/board/CardModel.mjs';
 import Carousel              from '../../../../../src/component/Carousel.mjs';
+import ChatMessageView       from '../../../../../src/chat/MessageView.mjs';
 import CheckBox              from '../../../../../src/form/field/CheckBox.mjs';
 import Chip                  from '../../../../../src/component/Chip.mjs';
 import ChipField             from '../../../../../src/form/field/Chip.mjs';
@@ -189,6 +190,22 @@ export const onStart = () => {
                         endTime    : '13:00'
                     }
                 }, 'Calendar'),
+
+                // chat
+                cell('chat-message-view', {
+                    module: ChatMessageView,
+                    width : 380,
+                    record: {
+                        createdAt: '2024-07-21T12:00:00.000Z',
+                        id       : 'eq-chat-msg-1',
+                        parts    : [
+                            {text: 'Theme equality preview with **Markdown**.', type: 'text'},
+                            {id: 'eq-tc-1', name: 'inspect_theme', status: 'done', type: 'toolCall'}
+                        ],
+                        role  : 'assistant',
+                        status: 'streaming'
+                    }
+                }),
 
                 // code (LivePreview container shell + TabContainer without external Monaco worker)
                 cell('live-preview', {
