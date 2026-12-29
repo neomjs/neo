@@ -510,13 +510,17 @@ class InstanceService extends Service {
                 ? me.flattenCreateColumns(sent, keyPath)
                 : sent.map((config, index) => ({config, path: `${keyPath}[${index}]`}));
 
-        if (key === 'items' && actual?.getCardContainer) {
-            actualItems = actual.getCardContainer()?.items || actualItems
+        if (key === 'items') {
+            let bodyContainer = me.getCreateBodyContainer({instance: actual});
+
+            actualItems = bodyContainer
+                ? bodyContainer.items
+                : actual?.getCardContainer
+                    ? actual.getCardContainer()?.items || actualItems
+                    : actualItems
         }
 
-        let pairs = me.pairCreateArrayItems({entries, actualItems, key}) ||
-            key === 'items' && me.pairCreateArrayItems({entries, actualItems: actual?.getReference?.('bodyContainer')?.items, key}) ||
-            null;
+        let pairs = me.pairCreateArrayItems({entries, actualItems, key}) || null;
 
         pairs?.forEach(({entry, actualItem}) => {
             let extraClasses = key === 'columns' ? [Neo.ns('Neo.grid.header.Button', false)] : [];
@@ -855,6 +859,19 @@ class InstanceService extends Service {
      */
     getCreateActualValue({instance, key}) {
         return instance.isConfig(key) && `_${key}` in instance ? instance[`_${key}`] : instance[key]
+    }
+
+    /**
+     * @summary Finds the body container that is a direct child of a created panel-like instance.
+     * @param {Object} params
+     * @param {Neo.core.Base} params.instance The created instance.
+     * @returns {Neo.core.Base|null} The direct `bodyContainer` child, or `null` when there is none.
+     * @protected
+     */
+    getCreateBodyContainer({instance}) {
+        return Array.isArray(instance?.items)
+            ? instance.items.find(item => item?.reference === 'bodyContainer') ?? null
+            : null
     }
 
     /**
