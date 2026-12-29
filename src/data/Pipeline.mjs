@@ -832,9 +832,9 @@ class Pipeline extends Base {
      * @protected
      */
     async runPrepared(operation, params, method, telemetry, context=null) {
-        let me = this, Stream = Neo.ns('Neo.data.parser.Stream', false);
+        let me = this;
 
-        if (operation === 'read' && me.cache && !(Stream && me.parser instanceof Stream)) {
+        if (operation === 'read' && me.cache && !me.parser?.isStreamParser) {
             if (context) {
                 if (!context.isCurrent()) return me.runStages(operation, params, method, telemetry, context);
                 if (me.readCacheChains?.[0] !== context.globalChain || me.readCacheChains?.[1] !== context.localChain) {
@@ -891,8 +891,8 @@ class Pipeline extends Base {
         if (!rawData && (invoke || operation === 'execute')) return null;
 
         let shapedData = rawData;
-        let {parser}   = me, Stream = Neo.ns('Neo.data.parser.Stream', false),
-              streaming    = !!(Stream && parser instanceof Stream);
+        let {parser}   = me,
+            streaming = Boolean(parser?.isStreamParser);
         let parserMethod = operation === 'execute' && typeof parser?.[method] === 'function' ? method
             : ['read', 'execute', 'push'].includes(operation) ? 'read' : operation;
         if (parser && (operation === 'read' || parser[parserMethod])) {
@@ -1151,10 +1151,11 @@ class Pipeline extends Base {
 }
 
 /**
- * Fires for each batch of rows while a streamed response arrives, with {@link Neo.data.parser.Stream} as the parser. The
- * argument is the array itself, not an object. A Data worker pipeline fires it on the App worker side.
+ * Fires for each batch of items while a streamed response arrives, with a streaming parser such as
+ * {@link Neo.data.parser.Stream} or {@link Neo.data.parser.EventStream}. The argument is the array itself,
+ * not an object. A Data worker pipeline fires it on the App worker side.
  * @event data
- * @param {Object[]} rows The next rows from the parser; a normalizer does not see them
+ * @param {Object[]} rows The next rows or events from the parser; a normalizer does not see them
  */
 
 /**
@@ -1167,7 +1168,8 @@ class Pipeline extends Base {
  */
 
 /**
- * Fires for each piece of a streamed response, with {@link Neo.data.parser.Stream} as the parser. The store fires it too.
+ * Fires for each piece of a streamed response, with a streaming parser such as {@link Neo.data.parser.Stream}
+ * or {@link Neo.data.parser.EventStream}. The store fires it too.
  * @event progress
  * @param {Object} data
  * @param {Number} data.loaded The bytes received so far
