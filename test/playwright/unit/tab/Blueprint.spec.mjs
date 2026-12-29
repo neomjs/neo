@@ -11,6 +11,7 @@ import BodyContainer  from '../../../../src/tab/BodyContainer.mjs';
 import Container      from '../../../../src/container/Base.mjs';
 import Effect         from '../../../../src/core/Effect.mjs';
 import EffectButton   from '../../../../src/tab/header/EffectButton.mjs';
+import HeaderButton   from '../../../../src/tab/header/Button.mjs';
 import TabContainer   from '../../../../src/tab/Container.mjs';
 import '../../../../src/manager/Instance.mjs';
 
@@ -36,6 +37,7 @@ const NormalizedTabs = Neo.setupClass(class extends TabContainer {
                 text        : 'Home',
                 iconCls     : 'fa fa-home',
                 ariaCurrent : true,
+                repeat      : true,
                 align       : 't-b',
                 vdom        : {tabIndex: 0},
                 handler     : () => {},
@@ -43,6 +45,41 @@ const NormalizedTabs = Neo.setupClass(class extends TabContainer {
             },
             html: 'Content'
         }]
+    }
+});
+
+const CaptionButton = Neo.setupClass(class extends HeaderButton {
+    static config = {className: 'Test.Unit.Tab.Blueprint.CaptionButton', caption_: null};
+
+    beforeSetCaption(value) {
+        return value?.toUpperCase()
+    }
+
+    getBlueprintBaseline(config) {
+        let baseline = super.getBlueprintBaseline(config);
+
+        return {...baseline, caption: baseline.caption?.toUpperCase()}
+    }
+});
+
+const CaptionTabs = Neo.setupClass(class extends TabContainer {
+    static config = {
+        className: 'Test.Unit.Tab.Blueprint.CaptionTabs',
+        items    : [{header: {module: CaptionButton, caption: 'home', handler: () => {}}}]
+    }
+});
+
+const ClassTabs = Neo.setupClass(class extends TabContainer {
+    static config = {
+        className: 'Test.Unit.Tab.Blueprint.ClassTabs',
+        items    : [{header: {cls: 'brand', handler: () => {}}}]
+    }
+});
+
+const SelectableTabs = Neo.setupClass(class extends TabContainer {
+    static config = {
+        className: 'Test.Unit.Tab.Blueprint.SelectableTabs',
+        items    : [{header: {vdom: {tabIndex: 0}}, html: 'first'}, {html: 'second'}]
     }
 });
 
@@ -181,6 +218,117 @@ test.describe('Neo.tab.Container blueprints', () => {
         expect(missing).toEqual([])
     });
 
+    test('empty headers stay out of the data after reading the live button', () => {
+        const tabs = build({items: [
+            {html: 'headerless'},
+            {html: 'handler only', header: {handler: () => {}}},
+            {html: 'cleared', header: {text: 'Before'}}
+        ]}),
+            missing = [];
+
+        tabs.getTabAtIndex(2).text = null;
+
+        expect(tabs.toConfig({missing}).items).toEqual([{html: 'headerless'}, {html: 'handler only'}, {html: 'cleared'}]);
+        expect(missing).toEqual(['items[1].header.handler'])
+    });
+
+    test('switching default tabs leaves the header markup and cards implicit', async () => {
+        const tabs = own(Neo.create(SelectableTabs, {appName}));
+
+        tabs.activeIndex = 1;
+        await expect.poll(() => tabs.getTabAtIndex(0).vdom['aria-selected']).toBe(false);
+
+        expect(tabs.toConfig()).toEqual({className: SelectableTabs.prototype.className, activeIndex: 1});
+
+        const button = tabs.getTabAtIndex(0);
+
+        button.vdom.tabIndex = -1;
+        expect(tabs.toConfig().items[0].header.vdom.tabIndex).toBe(-1);
+        button.vdom.tabIndex = 0;
+        button.vdom['data-live'] = 'edited';
+        expect(tabs.toConfig().items[0].header.vdom['data-live']).toBe('edited')
+    });
+
+    test('reading a changed header omits generated markup and keeps a root tag edit', () => {
+        const tabs = own(Neo.create(SelectableTabs, {appName})),
+            button = tabs.getTabAtIndex(0);
+
+        button.text = 'changed';
+        expect.soft(tabs.toConfig().items[0].header.vdom).toEqual({tabIndex: 0});
+
+        button.text = null;
+        button.vdom.tag = 'a';
+        expect(tabs.toConfig().items?.[0].header.vdom.tag).toBe('a')
+    });
+
+    test('both tab buttons omit generated link attributes but keep a live data attribute', () => {
+        for (const module of [HeaderButton, EffectButton]) {
+            const tabs   = build({items: [{header: {module, text: 'Docs', url: '/docs'}}]}),
+                  button = tabs.getTabAtIndex(0);
+
+            expect(tabs.toConfig().items[0].header.vdom).toBeUndefined();
+            button.vdom['data-owner'] = 'author';
+            expect(tabs.toConfig().items[0].header.vdom).toEqual({'data-owner': 'author'})
+        }
+    });
+
+    test('authored root attributes survive rebuilding a tab with a standard button', () => {
+        const tabs   = build({items: [{header: {text: 'Docs', vdom: {tabIndex: 0}}}]}),
+              button = tabs.getTabAtIndex(0);
+
+        button.vdom['data-owner'] = 'author';
+        button.url = '/docs';
+
+        const data = tabs.toConfig(),
+              copy = build(JSON.parse(JSON.stringify(data))),
+              root = copy.getTabAtIndex(0).vdom;
+
+        expect(data.items[0].header.vdom).toEqual({tabIndex: 0, 'data-owner': 'author'});
+        expect(root).toMatchObject({tag: 'a', tabIndex: 0, 'data-owner': 'author'});
+        expect(copy.toConfig()).toEqual(data)
+    });
+
+    test('a generated header leaves appended children in the data and a standalone button keeps its own markup', () => {
+        for (const module of [HeaderButton, EffectButton]) {
+            const tabs       = build({items: [{header: {module, vdom: {tabIndex: 0}}}]}),
+                  standalone = own(Neo.create(module, {appName, vdom: {tabIndex: 0}})),
+                  child      = {tag: 'small', text: 'Authored'};
+
+            tabs.getTabAtIndex(0).vdom.cn.push({...child});
+            standalone.vdom.cn.push({...child});
+
+            expect(tabs.toConfig().items[0].header.vdom.cn).toEqual([child]);
+            expect(standalone.toConfig().vdom.cn).toContainEqual(child)
+        }
+    });
+
+    test('an ordinary string class default stays implicit with its handler', () => {
+        const tabs    = own(Neo.create(ClassTabs, {appName})),
+              missing = [];
+
+        expect(tabs.toConfig({missing})).toEqual({className: ClassTabs.prototype.className});
+        expect(missing).toEqual([]);
+
+        const component = own(Neo.create(Container, {appName, cls: 'brand', wrapperCls: ['shell']}));
+
+        expect(component.matchesConfig({module: Container, cls: 'brand', wrapperCls: 'shell'})).toBe(true);
+        component.wrapperCls = ['other'];
+        expect(component.matchesConfig({module: Container, cls: 'brand', wrapperCls: 'shell'})).toBe(false)
+    });
+
+    test('a custom header owns the read-time mapping for its normalized config', () => {
+        const tabs   = own(Neo.create(CaptionTabs, {appName})),
+              button = tabs.getTabAtIndex(0);
+
+        expect(button.caption).toBe('HOME');
+        expect(tabs.toConfig()).toEqual({className: CaptionTabs.prototype.className});
+
+        button.caption = 'away';
+        expect(tabs.toConfig().items[0].header.caption).toBe('AWAY');
+        button.caption = 'home';
+        expect(tabs.toConfig()).toEqual({className: CaptionTabs.prototype.className})
+    });
+
     test('a change to a default tab header prevents elision of the default cards', () => {
         const tabs = own(Neo.create(DefaultTabs, {appName}));
 
@@ -242,7 +390,10 @@ test.describe('Neo.tab.Container blueprints', () => {
               copy = own(Neo.create(JSON.parse(JSON.stringify(data))));
 
         expect(data.items[0].header.iconCls).toEqual(['fa', 'fa-user']);
-        expect(copy.getTabAtIndex(0).iconCls).toBe('fa fa-user')
+        expect(copy.getTabAtIndex(0).iconCls).toBe('fa fa-user');
+
+        copy.getTabAtIndex(0).iconCls = 'fa fa-home';
+        expect(copy.toConfig()).toEqual({className: NormalizedNoHandlerTabs.prototype.className})
     });
 
     test('adding and removing a header handler changes missing data even with normalized defaults', () => {
