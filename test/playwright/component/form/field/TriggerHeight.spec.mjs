@@ -249,8 +249,8 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         expect(Math.abs((downSpin.y + downSpin.height) - (numG.wrapper.y + numG.wrapper.height - numG.wrapper.borderBottom))).toBeLessThan(1);
 
         const numTopDefaultG = await readFieldGeometry(page, numTopDefaultId);
-        expect(numTopDefaultG.wrapper.height).toBeCloseTo(25, 0);
-        expect(numTopDefaultG.wrapper.clientHeight).toBeCloseTo(23, 0);
+        expect(numTopDefaultG.wrapper.height).toBeCloseTo(32, 0);
+        expect(numTopDefaultG.wrapper.clientHeight).toBeCloseTo(30, 0);
         expect(numTopDefaultG.spins).toHaveLength(2);
         expect(numTopDefaultG.spins[0].height + numTopDefaultG.spins[1].height).toBeCloseTo(numTopDefaultG.wrapper.clientHeight, 0);
         expect(numTopDefaultG.spins[0].height).toBeGreaterThanOrEqual(11);
@@ -300,15 +300,15 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
               defBottom = await readFieldGeometry(page, defaultBottomId),
               chipG     = await readFieldGeometry(page, chipId);
 
-        expect(defLeft.field.height).toBeCloseTo(27, 0);
-        expect(defLeft.wrapper.clientHeight).toBeCloseTo(25, 0);
-        expect(defLeft.triggers[0].height).toBeCloseTo(25, 0);
+        expect(defLeft.field.height).toBeCloseTo(32, 0);
+        expect(defLeft.wrapper.clientHeight).toBeCloseTo(30, 0);
+        expect(defLeft.triggers[0].height).toBeCloseTo(30, 0);
 
-        // ChipField preserves its 31px padded wrapper height rather than clamping to 27px
-        expect(chipG.wrapper.height).toBeCloseTo(31, 0);
+        // ChipField preserves its 36px padded wrapper height rather than clamping to 32px
+        expect(chipG.wrapper.height).toBeCloseTo(36, 0);
 
-        // Bottom-labelled default field contains both its 25px outer input wrapper and its bottom label without clipping
-        expect(defBottom.wrapper.height).toBeCloseTo(25, 0);
+        // Bottom-labelled default field contains both its 32px outer input wrapper and its bottom label without clipping
+        expect(defBottom.wrapper.height).toBeCloseTo(32, 0);
         expect(defBottom.triggers[0].height).toBeCloseTo(defBottom.wrapper.clientHeight, 0);
         expect(defBottom.field.height).toBeGreaterThanOrEqual(defBottom.wrapper.height + defBottom.label.height);
 
@@ -449,7 +449,8 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
                 const field = document.getElementById(fieldId),
                       probe = document.createElement('div');
 
-                probe.style.height = 'var(--neo-textfield-input-height)';
+                probe.style.height   = 'var(--neo-textfield-input-height)';
+                probe.style.position = 'absolute';
                 field.appendChild(probe);
 
                 const value = parseFloat(getComputedStyle(probe).height);
