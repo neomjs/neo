@@ -376,15 +376,16 @@ export function evaluateContributorThroughput({
         orgEntries       = [...tickets.values()],
         outstandingCount = outstandingMap.size,
         orgAtCap         = !effRegular && orgEntries.length >= effMaxTicketsPerDay,
+        orgExceedsCap    = !effRegular && orgEntries.length > effMaxTicketsPerDay,
         stockAtCap       = !effRegular && outstandingCount >= effMaxOpenTickets,
         atCeiling        = orgAtCap || stockAtCap,
         orgNextMs        = orgAtCap ? computeNextEligibleMs(orgEntries, effMaxTicketsPerDay, windowMs) : -Infinity,
         combinedNextMs   = stockAtCap ? null : orgAtCap ? orgNextMs : -Infinity,
         // A held PR returning against its own live claim converts that reservation. A bare assignment
-        // or a claim already paired to another PR cannot lend a second place.
+        // or a claim already paired to another PR cannot lend a second place, and an excess daily count never passes.
         original         = alreadyAssignedToTarget && isPositiveInt(targetIssueNumber)
             ? allAcceptedClaims.get(issueKey(repoSlug, targetIssueNumber)) : null,
-        claimAllowed     = !atCeiling || Boolean(original && !original.convertedByPr && !stockAtCap),
+        claimAllowed     = !atCeiling || Boolean(original && !original.convertedByPr && !stockAtCap && !orgExceedsCap),
         base             = {
             atCeiling, claimAllowed, isRegular: effRegular, nextEligibleAt: toIsoOrNull(combinedNextMs),
             orgAtCap, orgCount: orgEntries.length, orgNextEligibleAt: toIsoOrNull(orgNextMs), outstandingCount,

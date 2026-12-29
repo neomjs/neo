@@ -927,7 +927,7 @@ export function decidePullRequestTarget({
         return {assign: false}
     }
 
-    if (throughput && (throughput.unknown || throughput.overLimit || throughput.paused ||
+    if (throughput && ((throughput.policyEffective && throughput.reason !== 'before-policy-since') || throughput.unknown || throughput.overLimit || throughput.paused ||
         (label === 'good first issue' && throughput.goodFirstIssueBlocked) ||
         (throughput.reason === 'outside-rolling-window' && throughput.claimAllowed === false))) {
         return {assign: false}
@@ -986,7 +986,11 @@ export function decideTargetRemoval({pullRequest, issue, comments = [], events =
             !hasWithdrawalAfter(sortedComments, authorLower, claim) &&
             !hasUnassignedAfter(sortedEvents, authorLower, Date.parse(claim.created_at))
         ),
-        hasAcceptedClaimReply = botComments.some(reply => isClaimReply(reply, authorLower) && !refusedClaim(reply, authorLower));
+        hasAcceptedClaimReply = botComments.some(reply => isClaimReply(reply, authorLower) && !refusedClaim(reply, authorLower)) ||
+            claimRecords(botComments).some(record =>
+                record.kind === 'claim' && record.issue === issue.number &&
+                lower(record.repo) === repoLower && lower(record.login) === authorLower
+            );
 
     if (hasLiveCommentClaim || hasAcceptedClaimReply) return {unassign: false};
 

@@ -788,42 +788,153 @@ export function renderGoodFirstIssueRefusal({claimant, commentId, goodFirstIssue
 }
 
 /**
- * @summary Renders the concise transition comment on a held pull request carrying the canonical `neo-claim:v1`
+ * @summary Formats active holder links (without pinging) for a held pull request notice.
+ * @param {Object[]} [held=[]] Active holders from `claimResponse#holders`
+ * @returns {String}
+ * @private
+ */
+function formatHolderDescriptions(held = []) {
+    const person = login => `[${login}](https://github.com/${login})`,
+          parts  = held.map(holder =>
+              holder.kind === 'assignee'     ? `${person(holder.login)} is currently assigned` :
+              holder.kind === 'pull-request' ? `#${holder.number} is already open for it` :
+                                               `${person(holder.login)} holds an earlier active claim`
+          );
+
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] || 'another contributor holds an active claim')
+}
+
+/**
+ * @summary Renders the single neutral transition comment on a held pull request carrying the canonical `neo-claim:v1`
  * `kind: "pr-admission"` marker (`outcome: "held"`, `handledCommandId`, `reviewAfter`).
+ * Explicitly distinguishes submitted, held, and accepted status: states that the PR is held and not accepted for CI,
+ * review, or merge, confers no reservation or priority, explains the current reason, and gives the fair return path
+ * without inventing dates or requiring a replacement pull request.
  * @param {Object} options
  * @returns {String}
  */
 export function renderPrThroughputNotice({
-    actorId, author, goodFirstIssueBlocked = false, goodFirstIssueMaxMerges = DEFAULT_GFI_MAX_MERGES,
-    handledCommandId = null, maxOpenTickets = DEFAULT_MAX_OPEN_TICKETS, maxTicketsPerDay = DEFAULT_MAX_TICKETS_PER_DAY,
-    paused = false, prNumber, repo, repoUrl, reviewEligibleAt = null, stockOver = false
+    actorId, author, claimLimit = 1, goodFirstIssueBlocked = false, goodFirstIssueMaxMerges = DEFAULT_GFI_MAX_MERGES,
+    handledCommandId = null, heldByAuthor = [], holders: activeHolders = [], issueNumber = null,
+    maxOpenTickets = DEFAULT_MAX_OPEN_TICKETS, maxTicketsPerDay = DEFAULT_MAX_TICKETS_PER_DAY,
+    mergedPullRequests = [], paused = false, prNumber, reason = null, repo, repoUrl,
+    reviewEligibleAt = null, stockOver = false, targetNumbers = []
 }) {
     const
-        effectiveReviewAfter = (paused || stockOver || goodFirstIssueBlocked) ? null : reviewEligibleAt,
-        marker               = prAdmissionMarker({actorId, handledCommandId, outcome: 'held', pr: prNumber, repo, reviewAfter: effectiveReviewAfter});
+        effectiveReason      = reason || (paused ? 'paused' : goodFirstIssueBlocked ? 'good-first-issue' : 'over-limit'),
+        effectiveReviewAfter = (effectiveReason === 'over-limit' && !paused && !stockOver && !goodFirstIssueBlocked)
+            ? reviewEligibleAt
+            : null,
+        marker               = prAdmissionMarker({actorId, handledCommandId, outcome: 'held', pr: prNumber, repo, reviewAfter: effectiveReviewAfter}),
+        footer               = replyFooter(repoUrl, marker, {kind: 'notice'}),
+        statusLine           = `Thanks for submitting #${prNumber}, @${author} — this pull request is currently **held** (not accepted for CI, review, or merge) and stays open without creating a reservation or priority.`,
+        reply                = lines => [...lines, '', footer].join('\n');
 
-    if (paused) {
-        return [
-            `Thanks for opening #${prNumber}, @${author} — this pull request stays open on hold while automatic claims are paused for this account in \`neomjs/pages\` (\`contributors/paused.json\`). Until a maintainer lifts the pause, someone else can take the ticket.`,
-            '', replyFooter(repoUrl, marker, {kind: 'notice'})
-        ].join('\n')
+    if (effectiveReason === 'paused') {
+        return reply([
+            `Thanks for opening #${prNumber}, @${author} — this pull request stays open on **hold** (not accepted for CI, review, or merge) while automatic claims are paused for this account in \`neomjs/pages\` (\`contributors/paused.json\`). Until a maintainer lifts the pause, this submission reserves nothing and someone else can take the ticket.`
+        ])
     }
-    if (goodFirstIssueBlocked) {
-        return [
-            `Thanks for opening #${prNumber}, @${author} — this pull request stays open on hold because \`good first issue\` tickets are reserved for contributors with fewer than ${goodFirstIssueMaxMerges} merged pull requests across \`neomjs\`. Until a maintainer decides otherwise, someone else can take the ticket.`,
-            '', replyFooter(repoUrl, marker, {kind: 'notice'})
-        ].join('\n')
+
+    if (effectiveReason === 'occupied') {
+        const who = formatHolderDescriptions(activeHolders);
+        return reply([
+            statusLine,
+            '',
+            `#${issueNumber} is currently reserved (${who}). A quota slot alone does not grant access to a reserved ticket, and this pull request will not displace the active holder. If you want to work on something else, claim an unclaimed curated issue first and wait for bot acceptance before opening a pull request.`
+        ])
     }
+
+    if (effectiveReason === 'good-first-issue') {
+        return reply([
+            `Thanks for opening #${prNumber}, @${author} — this pull request stays open on **hold** (not accepted for CI, review, or merge) because \`good first issue\` tickets are reserved for contributors with fewer than ${goodFirstIssueMaxMerges} merged pull requests across \`neomjs\`. This submission reserves nothing, and someone else can take the ticket.`
+        ])
+    }
+
+    if (effectiveReason === 'no-accepted-claim') {
+        return reply([
+            statusLine,
+            '',
+            `Curated work on #${issueNumber} requires an **accepted** \`/claim\` on the issue before a pull request can be admitted. Opening a pull request first does not claim #${issueNumber} or take precedence over another contributor's valid claim.`,
+            '',
+            `**Next step:** Comment \`/claim\` on #${issueNumber}. If the bot accepts your claim there, return here and comment \`/claim\` on this same pull request to bring it in without opening a new one.`
+        ])
+    }
+
+    if (effectiveReason === 'repo-claim-cap') {
+        const list = heldByAuthor.map(n => `#${n}`).join(', ');
+        return reply([
+            statusLine,
+            '',
+            `You already hold ${list || `${claimLimit} open curated ticket(s)`} in this repository (limit: ${claimLimit} open curated claim${claimLimit === 1 ? '' : 's'} here), and you do not have an accepted claim on #${issueNumber}.`,
+            '',
+            `**Next step:** Finish, merge, or \`/unclaim\` your existing ticket in this repository, then comment \`/claim\` on #${issueNumber} if it is still free, and finally comment \`/claim\` on this same pull request.`
+        ])
+    }
+
+    if (effectiveReason === 'missing-target') {
+        return reply([
+            statusLine,
+            '',
+            'No linked issue (`Resolves #<issue>`) was found in this pull request description, so no implicit claim or admission can be granted.',
+            '',
+            '**Next step:** Secure an accepted `/claim` on an open issue first, add `Resolves #<issue>` on its own line to this pull request description, and then comment `/claim` here to have it reconsidered.'
+        ])
+    }
+
+    if (effectiveReason === 'ambiguous-target') {
+        const list = targetNumbers.map(n => `#${n}`).join(', ');
+        return reply([
+            statusLine,
+            '',
+            `Multiple closing targets (${list}) were found in this pull request description, and each pull request resolves one issue. No implicit claim or admission can be granted.`,
+            '',
+            '**Next step:** Update the description to link the single open issue you hold an accepted claim for (`Resolves #<issue>`), and then comment `/claim` here to have it reconsidered.'
+        ])
+    }
+
+    if (effectiveReason === 'closed-target') {
+        const mergedNote = mergedPullRequests.length > 0
+            ? ` (#${issueNumber} was already completed by ${mergedPullRequests.map(pr => `#${pr.number}`).join(', ')})`
+            : '';
+        return reply([
+            statusLine,
+            '',
+            `#${issueNumber} is not an open issue${mergedNote}, so this pull request cannot be accepted as-is and creates no implicit claim. Wait for a maintainer to check whether distinct residual scope remains, or claim an open curated issue first.`
+        ])
+    }
+
+    if (effectiveReason === 'uncurated-target') {
+        return reply([
+            statusLine,
+            '',
+            `#${issueNumber} does not carry a curated label (\`good first issue\`, \`help wanted\`, or \`help appreciated\`) and is not assigned to you, so no implicit claim can be granted.`,
+            '',
+            `**Next step:** Wait for a maintainer to triage #${issueNumber} and confirm scope/assignment (if assigned to you, comment \`/claim\` here to reconsider), or pick an open curated issue and \`/claim\` it first.`
+        ])
+    }
+
+    if (effectiveReason === 'unknown') {
+        return reply([
+            statusLine,
+            '',
+            'The bot could not verify your claim status or contributor limits right now, so this pull request cannot be admitted automatically. Wait for a maintainer to check, or comment `/claim` here once verification recovers.'
+        ])
+    }
+
     const when = stockOver
-        ? `it stays on hold until your open tickets drop below ${maxOpenTickets}; once a slot is free, comment \`/claim\` here to bring it in`
+        ? `it stays on hold until your open tickets drop below ${maxOpenTickets}`
         : effectiveReviewAfter
-            ? `it can come in after \`${effectiveReviewAfter}\` — comment \`/claim\` here once that window opens`
-            : 'it stays on hold until a slot is free — comment `/claim` here once an open reservation finishes or is released';
+            ? `your earliest rolling 24-hour window opens after \`${effectiveReviewAfter}\` (elapsed time alone does not admit a held pull request)`
+            : 'it stays on hold until a slot is free';
 
-    return [
-        `Thanks for opening #${prNumber}, @${author} — this pull request stays open, and under our contributor limits (up to ${maxTicketsPerDay} curated tickets across \`neomjs\` in any rolling 24 hours, max ${maxOpenTickets} open at a time), ${when}. Until then, someone else can take the ticket.`,
-        '', replyFooter(repoUrl, marker, {kind: 'notice'})
-    ].join('\n')
+    const returnStep = issueNumber
+        ? `Once you are eligible again, if #${issueNumber} is still free and you do not already hold an accepted claim on it, comment \`/claim\` on #${issueNumber} first, then comment \`/claim\` on this same pull request to bring it in without opening a new one.`
+        : 'Once you are eligible again, secure an accepted `/claim` on the still-available issue if needed, then comment `/claim` on this same pull request to bring it in without opening a new one.';
+
+    return reply([
+        `Thanks for opening #${prNumber}, @${author} — this pull request stays open on **hold** (not accepted for CI, review, or merge). Under our contributor limits (up to ${maxTicketsPerDay} curated tickets across \`neomjs\` in any rolling 24 hours, max ${maxOpenTickets} open at a time), ${when}. ${returnStep} This submission confers no reservation or priority. Until then, someone else can take the ticket.`
+    ])
 }
 
 /**
