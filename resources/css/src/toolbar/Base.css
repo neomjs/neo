@@ -49,6 +49,40 @@
     align-items: flex-end;
 }
 
+/* Keep visible controls aligned on each line of a horizontal bottom-aligned toolbar when a field
+   displays an inline validation error: take the error out of the field's flex-end box so sibling
+   controls do not drop by the error's height, and reserve matching line-end space across the bar so
+   error text stays readable without clipping or overlapping wrapped lines. */
+.neo-toolbar:not(.neo-flex-direction-column, .neo-flex-direction-column-reverse):is(
+    .neo-flex-align-end,
+    .neo-flex-align-center:has(
+        > .neo-textfield.label-top > .neo-textfield-label:not(:empty),
+        > .neo-selectfield:not(.label-left) > .neo-selectfield-label:not(:empty),
+        > .neo-checkboxfield.neo-label-top > .neo-checkbox-label > .neo-checkbox-label:not(:empty),
+        > .neo-sliderfield.neo-label-top > .neo-sliderfield-body > .neo-sliderfield-label:not(:empty)
+    )
+) {
+    > .neo-textfield > .neo-textfield-error-wrapper {
+        height  : 0;
+        overflow: visible;
+
+        > .neo-textfield-error {
+            inset-inline-start: 0;
+            max-width         : 100%;
+            position          : absolute;
+            top               : 0;
+        }
+    }
+
+    &:has(> .neo-textfield > .neo-textfield-error-wrapper > .neo-textfield-error:not(:empty)) {
+        --neo-toolbar-error-clearance: calc(var(--neo-textfield-error-font-size, 0.75em) * 1.85);
+
+        > * {
+            margin-block-end: var(--neo-toolbar-error-clearance);
+        }
+    }
+}
+
 /* A phone's toolbar padding for a button without a size; a size class re-values the variable on the button itself */
 @media (max-width: 600px) {
     :where(.neo-toolbar) {

@@ -358,5 +358,147 @@ test.describe('Toolbar and form field height and top-label alignment (#25410)', 
             await page.keyboard.press('Escape');
             await expect(page.locator('.neo-grid-editor')).toHaveCount(0)
         }
-    })
+    });
+
+    for (const scenario of [
+        {
+            label   : 'desktop default toolbar (1280, Blue Slate Light)',
+            theme   : 'neo-theme-blue-slate-light',
+            viewport: {width: 1280, height: 720},
+            width   : 1200,
+            layout  : undefined
+        },
+        {
+            label   : 'wrapped phone align:end toolbar (390, Blue Slate Dark)',
+            theme   : 'neo-theme-blue-slate-dark',
+            viewport: {width: 390, height: 844},
+            width   : 370,
+            layout  : {ntype: 'flexbox', align: 'end', direction: 'row', pack: 'start', wrap: 'wrap'}
+        }
+    ]) {
+        test(`keeps visible toolbar controls aligned within 0.5px through Required error and correction on ${scenario.label}`, async ({page}) => {
+            await page.setViewportSize(scenario.viewport);
+            await page.route('**/empty-viewport/neo-config.json', async route => {
+                const response = await route.fetch();
+                await route.fulfill({json: {...await response.json(), themes: [scenario.theme]}})
+            });
+
+            await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
+            await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+            await preloadModules(page);
+
+            await mount(page, {
+                importPath: '../toolbar/Base.mjs',
+                ntype     : 'toolbar',
+                id        : 'tb-val-row',
+                theme     : scenario.theme,
+                width     : scenario.width,
+                ...(scenario.layout ? {layout: scenario.layout} : {}),
+                items     : [
+                    {ntype: 'button',      id: 'tb-val-add',       text: 'Add'},
+                    {ntype: 'selectfield', id: 'tb-val-country',   labelPosition: 'top', labelText: 'Country', options: ['Germany', 'Spain'], value: 'Germany', width: 210},
+                    {ntype: 'textfield',   id: 'tb-val-name',      labelPosition: 'top', labelText: 'Name', required: true, value: '', width: 150},
+                    {ntype: 'textfield',   id: 'tb-val-unlabeled', hideLabel: true, value: 'Notes', width: 140},
+                    {ntype: 'button',      id: 'tb-val-search',    text: 'Search'}
+                ]
+            });
+
+            await page.waitForSelector('#tb-val-name input', {state: 'visible'});
+            await page.evaluate(() => document.fonts.ready);
+
+            const measure = () => page.evaluate(() => {
+                const box = el => {
+                    const r = el.getBoundingClientRect();
+                    return {top: +r.top.toFixed(2), bottom: +r.bottom.toFixed(2), left: +r.left.toFixed(2), right: +r.right.toFixed(2), height: +r.height.toFixed(2)}
+                };
+
+                const errorEl = document.querySelector('#tb-val-name .neo-textfield-error');
+
+                return {
+                    toolbar  : box(document.getElementById('tb-val-row')),
+                    add      : box(document.getElementById('tb-val-add')),
+                    country  : box(document.querySelector('#tb-val-country .neo-selectfield-input')),
+                    name     : box(document.querySelector('#tb-val-name .neo-input-wrapper')),
+                    unlabeled: box(document.querySelector('#tb-val-unlabeled .neo-input-wrapper')),
+                    search   : box(document.getElementById('tb-val-search')),
+                    error    : errorEl ? {...box(errorEl), text: errorEl.textContent.trim()} : null
+                }
+            });
+
+            const assertSameLineAligned = (snapshot, phase) => {
+                const controls = [
+                    ['add',       snapshot.add],
+                    ['country',   snapshot.country],
+                    ['name',      snapshot.name],
+                    ['unlabeled', snapshot.unlabeled],
+                    ['search',    snapshot.search]
+                ];
+
+                for (const [key, rect] of controls) {
+                    expect(Math.abs(rect.height - 32), `${scenario.label} ${phase} ${key} height`).toBeLessThanOrEqual(0.5)
+                }
+
+                // Group controls sharing a visual flex line (within half a control height of Name / each other)
+                // and verify every pair on the same line matches top & bottom within 0.5 px.
+                for (let i = 0; i < controls.length; i++) {
+                    for (let j = i + 1; j < controls.length; j++) {
+                        const [kA, rA] = controls[i],
+                              [kB, rB] = controls[j];
+
+                        if (Math.abs(rA.top - rB.top) < 24) {
+                            expect(Math.abs(rA.top    - rB.top),    `${scenario.label} ${phase} ${kA}/${kB} top`).toBeLessThanOrEqual(0.5);
+                            expect(Math.abs(rA.bottom - rB.bottom), `${scenario.label} ${phase} ${kA}/${kB} bottom`).toBeLessThanOrEqual(0.5)
+                        }
+                    }
+                }
+            };
+
+            const clean = await measure();
+            assertSameLineAligned(clean, 'clean');
+
+            // Real interaction: focus empty required Name input, then Tab out to trigger Required error
+            const nameInput = page.locator('#tb-val-name input');
+            await nameInput.click();
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#tb-val-name .neo-textfield-error')).toBeVisible();
+            await expect(page.locator('#tb-val-name .neo-textfield-error')).toContainText('Required');
+
+            const invalid = await measure();
+            assertSameLineAligned(invalid, 'invalid');
+
+            // Every control sharing Name's clean line must remain aligned with Name while Required is visible
+            for (const key of ['add', 'country', 'unlabeled', 'search']) {
+                if (Math.abs(clean[key].top - clean.name.top) < 1) {
+                    expect(Math.abs(invalid[key].top    - invalid.name.top),    `${scenario.label} invalid ${key} vs name top`).toBeLessThanOrEqual(0.5);
+                    expect(Math.abs(invalid[key].bottom - invalid.name.bottom), `${scenario.label} invalid ${key} vs name bottom`).toBeLessThanOrEqual(0.5)
+                }
+            }
+
+            // Error text must be readable, inside the toolbar bounds, and not overlap any control on any line
+            expect(invalid.error?.height, `${scenario.label} error height`).toBeGreaterThan(8);
+            expect(invalid.error.top,     `${scenario.label} error sits below Name input`).toBeGreaterThanOrEqual(invalid.name.bottom - 0.5);
+            expect(invalid.error.bottom,  `${scenario.label} error stays inside toolbar bounds`).toBeLessThanOrEqual(invalid.toolbar.bottom + 0.5);
+
+            for (const key of ['add', 'country', 'name', 'unlabeled', 'search']) {
+                const r        = invalid[key],
+                      overlaps = invalid.error.left < r.right && invalid.error.right > r.left &&
+                                 invalid.error.top  < r.bottom && invalid.error.bottom > r.top;
+
+                expect(overlaps, `${scenario.label} error must not overlap ${key}`).toBe(false)
+            }
+
+            // Real interaction: correct Name and Tab out -> Required clears and clean alignment holds
+            await nameInput.click();
+            await nameInput.fill('Ada');
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#tb-val-name .neo-textfield-error')).toHaveCount(0);
+
+            const corrected = await measure();
+            assertSameLineAligned(corrected, 'corrected');
+
+            for (const key of ['add', 'country', 'name', 'unlabeled', 'search']) {
+                expect(Math.abs(corrected[key].top - clean[key].top), `${scenario.label} corrected ${key} top restores`).toBeLessThanOrEqual(0.5)
+            }
+        })
+    }
 });
