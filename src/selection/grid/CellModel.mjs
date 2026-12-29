@@ -105,7 +105,7 @@ class CellModel extends BaseModel {
     onKeyDownEnd(data) {
         let me = this;
 
-        me.canJump(data) && me.onNavKeyRow(data.ctrlKey ? me.getRowStep(Infinity) : 0, me.dataFields.at(-1))
+        me.canJump(data) && me.onNavKeyRow(me.getRowStep(data.ctrlKey ? Infinity : 0), me.dataFields.at(-1))
     }
 
     /**
@@ -115,7 +115,7 @@ class CellModel extends BaseModel {
     onKeyDownHome(data) {
         let me = this;
 
-        me.canJump(data) && me.onNavKeyRow(data.ctrlKey ? me.getRowStep(-Infinity) : 0, me.dataFields[0])
+        me.canJump(data) && me.onNavKeyRow(me.getRowStep(data.ctrlKey ? -Infinity : 0), me.dataFields[0])
     }
 
     /**

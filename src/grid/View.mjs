@@ -1803,7 +1803,7 @@ class View extends Base {
         }
 
         if (newIndex <= visibleRows[0] || newIndex >= visibleRows[1]) {
-            alignTop = step < 0 || (step === 0 && newIndex <= visibleRows[0]);
+            alignTop = step < 0 || newIndex <= visibleRows[0];
 
             if (me.rowGeometry) {
                 me.scrollRowIntoView(newIndex, alignTop ? 'top' : 'bottom');
@@ -2287,7 +2287,8 @@ class View extends Base {
      * Fires `scrollEdge` on this View and forwards it on the center body (`this.body`) for existing subscribers.
      *
      * The mounted window follows {@link #startIndex}, which stays put while a scroll is shorter than
-     * {@link #bufferRowRange}. The visible one follows the scroll offset, so keyboard navigation knows which rows show.
+     * {@link #bufferRowRange}. The visible one follows the scroll offset and ends before a row cut at the bottom edge, so
+     * keyboard navigation knows which rows show.
      */
     updateMountedAndVisibleRows() {
         let me                                                              = this,
@@ -2297,14 +2298,16 @@ class View extends Base {
             endIndex                                                        = rowGeometry ?
                 Math.min(countRecords, rowGeometry.indexAt(me.scrollTop + me.availableHeight)) :
                 Math.min(countRecords, startIndex + availableRows),
-            firstVisible                                                    = rowGeometry || !me.rowHeight ?
-                startIndex :
-                Math.floor(me.scrollTop / me.rowHeight),
             mountedStart                                                    = startIndex - bufferRowRange,
             mountedEnd                                                      = endIndex + bufferRowRange;
 
-        me.visibleRows[0] = firstVisible;
-        me.visibleRows[1] = rowGeometry ? endIndex : Math.min(countRecords, firstVisible + availableRows);
+        if (rowGeometry || !me.rowHeight) {
+            me.visibleRows[0] = startIndex;
+            me.visibleRows[1] = endIndex
+        } else {
+            me.visibleRows[0] = Math.floor(me.scrollTop / me.rowHeight);
+            me.visibleRows[1] = Math.min(countRecords, Math.floor((me.scrollTop + me.availableHeight) / me.rowHeight))
+        }
 
         if (mountedStart < 0) {
             mountedEnd  += Math.abs(mountedStart);

@@ -644,9 +644,35 @@ test.describe('Neo.grid.RowScroll: main-thread GridRowScrollPinning lifecycle co
         // Row 1 is cut at the top edge. The mounted window has not moved yet
         view.syncBodies(60);
         expect(view.startIndex).toBe(0);
-        expect(view.visibleRows).toEqual([1, 1 + view.availableRows]);
+        // Rows 2 to 9 show in full, row 10 is cut at the bottom edge
+        expect(view.visibleRows).toEqual([1, 10]);
 
         view.scrollByRows(2, -1);
         expect(view.scrollTop).toBe(40)
+    });
+
+    test('scrollByRows leaves the view where it is for a row that shows in full, and reveals a cut one at its edge', async () => {
+        store = createStore(500);
+        grid  = await createGrid(store);
+
+        let {view} = grid;
+
+        for (const [availableHeight, revealed] of [[360, 80], [350, 90]]) {
+            view.availableHeight = availableHeight;
+            view.syncBodies(60);
+
+            view.scrollByRows(8, 1);
+            expect(view.scrollTop, `row 9 in ${availableHeight}px`).toBe(60);
+
+            view.scrollByRows(9, 1);
+            expect(view.scrollTop, `row 10 in ${availableHeight}px`).toBe(revealed)
+        }
+
+        // From row 0, above the view. Row 1 is the topmost one, first in full and then cut
+        for (const scrollTop of [40, 60]) {
+            view.syncBodies(scrollTop);
+            view.scrollByRows(0, 1);
+            expect(view.scrollTop, `row 1 at ${scrollTop}`).toBe(40)
+        }
     })
 });

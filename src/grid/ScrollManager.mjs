@@ -513,7 +513,7 @@ class ScrollManager extends Base {
 
         addon = await Neo.currentWorker.getAddon('GridRowScrollPinning', windowId);
 
-        if (active && me.isDestroyed) {
+        if (active && (me.isDestroyed || !me.mounted || me.windowId !== windowId)) {
             return
         }
 
@@ -527,7 +527,7 @@ class ScrollManager extends Base {
                 windowId
             });
 
-            me.appliesScrollCorrections = me.mounted
+            me.appliesScrollCorrections = true
         } else {
             addon.unregister({id: me.id, windowId})
         }

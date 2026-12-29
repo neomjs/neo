@@ -162,6 +162,20 @@ test.describe('Neo.selection.grid: Home, End, PageUp and PageDown', () => {
         }
     });
 
+    test('a selected cell whose row the store filtered out: the keys go to rows it shows', async () => {
+        await createGrid({selectionModel: {module: CellModel}});
+
+        for (const [key, ctrlKey, row, dataField] of [
+            ['Home', false, 0, 'id'], ['End', false, 0, 'note'], ['Home', true, 0, 'id'], ['End', true, 98, 'note']
+        ]) {
+            store.clearFilters();
+            model.select(view.getLogicalCellId(store.get(99), 'name'));
+            store.filters = [{operator: '<', property: 'id', value: 99}];
+            press(key, {ctrlKey});
+            expect(model.items, `${ctrlKey ? 'Ctrl+' : ''}${key}`).toEqual([view.getLogicalCellId(store.get(row), dataField)])
+        }
+    });
+
     test('an empty store: no key throws or selects', async () => {
         for (const module of [RowModel, CellModel, CellColumnRowModel]) {
             await createGrid({selectionModel: {module}});

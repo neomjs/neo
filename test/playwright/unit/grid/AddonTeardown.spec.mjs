@@ -184,5 +184,47 @@ test.describe('grid.Container — addon registrations end with the grid', () => 
 
         expect(rejections).toEqual([]);
         expect(held()).toEqual([])
+    });
+
+    test('a grid that moves on while the row scroll addon loads registers only where it is', async () => {
+        const
+            {scrollManager} = grid,
+            loaded          = {},
+            registered      = [];
+
+        Neo.currentWorker.getAddon = async (name, windowId) => {
+            if (name !== 'GridRowScrollPinning') {
+                return addon(name)
+            }
+
+            await new Promise(resolve => {(loaded[windowId] ??= []).push(resolve)});
+
+            return {register: data => {registered.push(data.windowId)}, unregister() {}}
+        };
+
+        const load = async windowId => {
+            loaded[windowId].forEach(resolve => resolve());
+            await settle()
+        };
+
+        scrollManager.windowId = 'opener';
+        scrollManager.mounted  = true;
+        scrollManager.windowId = 'popup';
+
+        await load('opener');
+        expect(registered, 'the window it left').toEqual([]);
+        expect(scrollManager.appliesScrollCorrections, 'the popup has no addon yet').toBe(false);
+
+        await load('popup');
+        expect(registered).toEqual(['popup']);
+        expect(scrollManager.appliesScrollCorrections).toBe(true);
+
+        loaded.popup.length = registered.length = 0;
+        scrollManager.syncRowRegionAddons();
+        scrollManager.mounted = false;
+
+        await load('popup');
+        expect(registered, 'unmounted').toEqual([]);
+        expect(scrollManager.appliesScrollCorrections).toBe(false)
     })
 });
