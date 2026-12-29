@@ -8,6 +8,7 @@ import KeyboardNavigation     from '../timeline/KeyboardNavigation.mjs';
 import SchedulerEventDragZone from './EventDragZone.mjs';
 import TimeAxis               from '../timeline/TimeAxis.mjs';
 import TimelineColumn         from '../timeline/Column.mjs';
+import {isDescriptor}         from '../core/ConfigSymbols.mjs';
 
 const MS_PER_MINUTE = 60_000;
 
@@ -133,6 +134,19 @@ class Container extends GridContainer {
         viewportWidth                   : {column: 'viewportWidth'}
     }
 
+    /**
+     * Static configs are inherited, not merged, so the grid container's delayable methods are spread in:
+     * a scheduler keeps the parent's buffered `onResize` and `onColumnDataFieldChange` next to its own
+     * throttled scroll reflection.
+     * @member {Object} delayable
+     * @protected
+     * @static
+     */
+    static delayable = {
+        ...GridContainer.delayable,
+        syncViewStartDateFromScroll: {type: 'throttle', timer: 100}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.scheduler.Container'
@@ -219,6 +233,15 @@ class Container extends GridContainer {
          * @reactive
          */
         eventStore_: null,
+        /**
+         * When `true`, the whole `[start, end]` range fills the visible timeline width by driving
+         * {@link Neo.timeline.TimeAxis#size}, and refits whenever the visible width changes.
+         * A commanded {@link #zoomTo} scale replaces fit-to-width and turns this config off; at creation,
+         * fit wins when a `zoomLevel` is supplied too (the zoom apply is skipped).
+         * @member {Boolean} fitRange_=false
+         * @reactive
+         */
+        fitRange_: false,
         /**
          * Enables explicit keyboard move and resize commands. Null follows editable (the safe default).
          * A pointer-editable application with its own editor may explicitly opt into the keyboard commands.
@@ -355,7 +378,44 @@ class Container extends GridContainer {
          * @member {Number} viewportWidth_=1200
          * @reactive
          */
-        viewportWidth_: 1200
+        viewportWidth_: 1200,
+        /**
+         * The date at the visible timeline's left edge, or `null` when the axis start is in view.
+         * Writing a date scrolls it to the left edge ({@link #scrollToDate}); a creation-time value applies
+         * once the body is measured. A user scroll updates this config, throttled via
+         * {@link Neo.scheduler.Container.delayable}, and the reflection never commands a scroll back.
+         * Accepts a `Date`, timestamp or date string, coerced on the axis calendar. Config equality skips an
+         * equal-value write before the reflection token logic runs, so after a public command invalidated
+         * queued scroll samples, reassert the same date with {@link #scrollToDate} instead of rewriting
+         * this config.
+         * @member {Date|null} viewStartDate_=null
+         * @reactive
+         */
+        viewStartDate_: null,
+        /**
+         * The name of the scale applied through {@link #zoomTo}, or `null` when no named scale is in effect
+         * (a custom scale object, or {@link #fitRange} winning at creation). Writing a name applies that scale
+         * through {@link #zoomTo} (the override point), keeping the date at the visible left edge;
+         * {@link #zoomTo} writes the name back, so commands and bindings stay in sync.
+         * Unknown names are rejected. A creation-time value applies once the construction chain completed.
+         * @member {String|null} zoomLevel_=null
+         * @reactive
+         */
+        zoomLevel_: null,
+        /**
+         * Named zoom scales, merged over the static {@link Neo.scheduler.Container.zoomPresets} instead of
+         * replacing them: reading this config always yields the three built-ins plus every custom scale,
+         * and live writes merge into the current map. The static field stays the defaults, so subclass
+         * presets and the gantt examples reading it keep working. The deep-merge descriptor lets a
+         * subclass static config and an instance config each add scales without losing the other's.
+         * @member {Object} zoomLevels_={[isDescriptor]: true, merge: 'deep', value: null}
+         * @reactive
+         */
+        zoomLevels_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        }
     }
 
     /**
@@ -393,11 +453,48 @@ class Container extends GridContainer {
     /** A theme supplied at editor creation takes precedence for that editor's lifetime. */
     #editorInheritsTheme = false
 
+    /** The zoom level name currently applied through {@link #zoomTo}; `null` marks a custom scale. */
+    #activeZoomLevel = null
+
     /** Axis instances constructed from this container's config. */
     #ownedAxes = new WeakSet()
 
     /** Event stores constructed from this container's config. */
     #ownedStores = new WeakSet()
+
+    /** A creation-time {@link #zoomLevel} write, applied once the construction chain completed. */
+    #pendingZoomLevel
+
+    /** A {@link #viewStartDate} write waiting for the body measurement (`body.columnPositions`). */
+    #pendingViewStartDate
+
+    /**
+     * The time value ({@link Date#getTime}, or `null` for the axis start) the scroll reflection just
+     * assigned, so {@link #afterSetViewStartDate} suppresses only that write. `undefined` when no
+     * reflection is in flight.
+     */
+    #reflectedScrollToken = undefined
+
+    /**
+     * Bumped by every command that moves the viewport or re-maps it (a {@link #viewStartDate} write,
+     * a {@link #scrollToDate} call, any {@link #zoomTo}, a {@link #fitRange} rescale, an axis replacement
+     * or a direct axis mapping write). A throttled scroll sample captured before a bump is stale and
+     * gets dropped when it fires.
+     */
+    #scrollGeneration = 0
+
+    /** Cleanup functions for the viewport state observers installed by {@link #bindViewportStateObservers}. */
+    #viewportCleanups = []
+
+    /** Cleanup functions for the axis mapping observers installed by {@link #bindAxisMappingObservers}. */
+    #axisCleanups = []
+
+    /**
+     * `true` once {@link #onConstructed} drained the creation-time zoom slot. Zoom writes landing after
+     * that (a subclass `onConstructed` body still runs while `isConstructed` is false) apply at once
+     * instead of re-queueing into a slot nobody drains again.
+     */
+    #zoomLevelSlotDrained = false
 
     /** @member {Neo.timeline.KeyboardNavigation|null} keyboardNavigation=null */
     keyboardNavigation = null
@@ -495,6 +592,33 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Applies or clears the fit-to-width scale when `fitRange` changes at runtime.
+     * @description A creation-time value waits for {@link #onConstructed}, so the axis and the width
+     * signals exist; the construction chain is still running while configs apply. Entering fit at runtime
+     * replaces any named scale, so the config takes the same null semantics as at creation: no named scale
+     * is in effect, and a later write of the same name re-applies it (and exits fit) instead of no-oping
+     * on config equality.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetFitRange(value, oldValue) {
+        if (oldValue !== undefined) {
+            let me = this;
+
+            if (value) {
+                me.#activeZoomLevel = null;
+
+                if (me.zoomLevel !== null) {
+                    me.zoomLevel = null
+                }
+            }
+
+            me.applyFitRange()
+        }
+    }
+
+    /**
      * @summary Refreshes keyboard affordances when the focused bar edit policy changes.
      * @protected
      */
@@ -544,8 +668,46 @@ class Container extends GridContainer {
      * @protected
      */
     afterSetTimeAxis(value, oldValue) {
-        this.relayTimelineConfig('timeAxis', value, oldValue);
-        if (oldValue && oldValue !== value && this.#ownedAxes.has(oldValue)) oldValue.destroy()
+        let me = this;
+
+        // A replacement axis re-maps every pixel offset: samples queued on the old axis are stale
+        me.#scrollGeneration += 1;
+
+        me.relayTimelineConfig('timeAxis', value, oldValue);
+        if (oldValue && oldValue !== value && me.#ownedAxes.has(oldValue)) oldValue.destroy();
+
+        me.bindAxisMappingObservers()
+    }
+
+    /**
+     * @summary Commands a scroll for a written `viewStartDate`, unless the write reflects a scroll.
+     * @description A write coming from {@link #syncViewStartDateFromScroll} mirrors a scroll that already
+     * happened; commanding one back would feed the scrollbar/state loop. The suppression is scoped to the
+     * reflected assignment itself: the hook compares the incoming value against the token the reflection
+     * remembered, so a subscriber writing a *different* date during the same notification still commands
+     * its scroll (an equal `Date` write never reaches this hook). A value written before the body is
+     * measured stays pending in {@link #applyPendingViewStartDate}.
+     * @param {Date|null} value
+     * @param {Date|null} oldValue
+     * @protected
+     */
+    afterSetViewStartDate(value, oldValue) {
+        let me    = this,
+            token = value === null ? null : +value;
+
+        if (me.#reflectedScrollToken !== undefined && token === me.#reflectedScrollToken) {
+            me.#reflectedScrollToken = undefined;
+            return
+        }
+
+        if (oldValue === undefined && value === null) {
+            return
+        }
+
+        // A commanded write takes ownership of the viewport: queued scroll samples captured earlier are stale
+        me.#scrollGeneration += 1;
+        me.#pendingViewStartDate = value;
+        me.applyPendingViewStartDate()
     }
 
     /**
@@ -560,6 +722,31 @@ class Container extends GridContainer {
         me.keyboardNavigation?.closeEditMenu(true);
         if (me.eventDragZone) me.eventDragZone.windowId = value;
         if (me.eventEditor) me.eventEditor.windowId = value
+    }
+
+    /**
+     * @summary Applies a written `zoomLevel` name through {@link #zoomTo}, the override point.
+     * @description The config write inside {@link #zoomTo} echoes back here and stops at the
+     * `#activeZoomLevel` check, so the two never call each other in a loop. A creation-time value
+     * waits for {@link #onConstructed}, so subclass `zoomTo` overrides find their internals; once that
+     * slot is drained, later writes apply at once even while `isConstructed` is still false.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetZoomLevel(value, oldValue) {
+        let me = this;
+
+        if (value === me.#activeZoomLevel) {
+            return
+        }
+
+        if (!me.isConstructed && !me.#zoomLevelSlotDrained) {
+            me.#pendingZoomLevel = value;
+            return
+        }
+
+        me.applyZoomLevel(value)
     }
 
     /**
@@ -611,6 +798,70 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Drives {@link Neo.timeline.TimeAxis#size} from {@link #fitRange} and the visible width.
+     * @description While `fitRange` is on, the whole range fills the visible timeline; off, `size` clears
+     * and the `pxPerMinute` scale applies again. Width observers call this only while `fitRange` is on,
+     * so a manually sized axis is never cleared behind the app's back. A changed `size` rescales the
+     * viewport, so queued scroll samples captured on the old mapping are invalidated.
+     * @protected
+     */
+    applyFitRange() {
+        let me   = this,
+            axis = me.timeAxis;
+
+        if (!axis || me.isDestroyed) {
+            return
+        }
+
+        let size = me.fitRange ? me.getTimelineViewportWidth() : null;
+
+        if (axis.size !== size) {
+            me.#scrollGeneration += 1;
+            axis.size = size
+        }
+    }
+
+    /**
+     * @summary Scrolls a pending {@link #viewStartDate} write once the body measurement allows it.
+     * @description The timeline column's position in `body.columnPositions` is the measurement gate:
+     * before it exists, `scrollToDate` would clamp to a wrong offset. A `null` write means the axis start.
+     * @protected
+     */
+    applyPendingViewStartDate() {
+        let me      = this,
+            pending = me.#pendingViewStartDate;
+
+        if (pending === undefined || me.isDestroyed || !me.timeAxis) {
+            return
+        }
+
+        let column   = me.timelineColumn,
+            position = column && me.body?.columnPositions?.get(column.dataField);
+
+        if (!position) {
+            return
+        }
+
+        me.#pendingViewStartDate = undefined;
+        me.scrollToDate(pending ?? me.timeAxis.start)
+    }
+
+    /**
+     * @summary Applies a `zoomLevel` value: a named scale through {@link #zoomTo}, `null` marks a custom scale.
+     * @param {String|null} value
+     * @protected
+     */
+    applyZoomLevel(value) {
+        let me = this;
+
+        if (typeof value === 'string') {
+            me.zoomTo(value)
+        } else {
+            me.#activeZoomLevel = null
+        }
+    }
+
+    /**
      * @summary Coerces `eventStore` config objects into a {@link Neo.timeline.store.Events} instance.
      * @param {Neo.timeline.store.Events|Object|null} value
      * @returns {Neo.timeline.store.Events|null}
@@ -638,6 +889,135 @@ class Container extends GridContainer {
         let axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
         if (axis !== value) this.#ownedAxes.add(axis);
         return axis
+    }
+
+    /**
+     * @summary Coerces a `viewStartDate` input into a `Date` on the axis calendar.
+     * @param {Date|Number|String|null} value
+     * @param {Date|null} oldValue
+     * @returns {Date|null}
+     * @protected
+     */
+    beforeSetViewStartDate(value, oldValue) {
+        if (value === null) {
+            return null
+        }
+
+        let date = value instanceof Date ? value : (this.timeAxis ?? TimeAxis).toDate(value);
+
+        // An unparseable input keeps the previous value instead of poisoning the config
+        return isNaN(date.getTime()) ? oldValue ?? null : date
+    }
+
+    /**
+     * @summary Rejects `zoomLevel` names which no merged scale provides.
+     * @description Reading `zoomLevels` here also applies a still-pending creation-time value first:
+     * the config order applies `zoomLevel` before `zoomLevels`, and the getter routes a pending key
+     * through its own setter.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetZoomLevel(value, oldValue) {
+        if (typeof value === 'string' && !this.zoomLevels?.[value]) {
+            return oldValue ?? null
+        }
+
+        return value
+    }
+
+    /**
+     * @summary Merges written scales over the current map instead of replacing it.
+     * @description The base is the current map, or the static {@link Neo.scheduler.Container.zoomPresets}
+     * on first application, so the three built-ins always survive and subclass presets stay the defaults.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @returns {Object}
+     * @protected
+     */
+    beforeSetZoomLevels(value, oldValue) {
+        let base = oldValue ?? this.constructor.zoomPresets;
+        return Neo.merge(Neo.clone(base, true), value && typeof value === 'object' ? value : {})
+    }
+
+    /**
+     * @summary Invalidates queued scroll samples when the axis mapping changes under them.
+     * @description Direct writes to the axis instance — a boundary, a scale or the calendar zone — re-map every
+     * pixel offset, so a throttled sample captured on the old mapping is stale. Re-runs cleanly when the axis
+     * is replaced. This also observes the writes the commanded entry points make themselves ({@link #zoomTo}
+     * writing `pxPerMinute`, {@link #applyFitRange} writing `size`): those synchronous extra invalidations are
+     * idempotent and cause no recursion, and the guard is what covers the writes that bypass every command.
+     * @protected
+     */
+    bindAxisMappingObservers() {
+        let me = this;
+
+        me.#axisCleanups.forEach(cleanup => cleanup());
+        me.#axisCleanups = [];
+
+        let axis = me.timeAxis;
+
+        if (axis) {
+            for (const prop of ['start', 'end', 'pxPerMinute', 'size', 'timeZone']) {
+                me.#axisCleanups.push(
+                    me.observeConfig(axis, prop, () => { me.#scrollGeneration += 1 })
+                )
+            }
+        }
+    }
+
+    /**
+     * @summary Installs the observers keeping {@link #viewStartDate} and {@link #fitRange} in sync with
+     * the header toolbar's scroll position and the body's width.
+     * @description Follows the {@link Neo.timeline.Column#bindGridContext} precedent: the header toolbar's
+     * reactive `scrollLeft` feeds the scroll reflection, and the body's width signals feed the fit refit.
+     * Re-runs cleanly when the grid bodies are replaced, and refits from the post-rebind state: a width
+     * reset can land before the fallback observers exist (the last locked column unlocking resets the
+     * scrollbar inset before `bodiesChange` fires), so rebinding alone would never see it.
+     * @protected
+     */
+    bindViewportStateObservers() {
+        let me = this;
+
+        me.#viewportCleanups.forEach(cleanup => cleanup());
+        me.#viewportCleanups = [];
+
+        let {body, bodyEnd, bodyStart, headerToolbar, horizontalScrollbar} = me,
+            refit                                                          = () => { me.fitRange && me.applyFitRange() };
+
+        if (headerToolbar && typeof headerToolbar.getConfig === 'function' && headerToolbar.getConfig('scrollLeft')) {
+            me.#viewportCleanups.push(
+                // The generation is captured at sample time: a sample queued before a newer command
+                // took ownership of the viewport is dropped when the throttle fires it
+                me.observeConfig(headerToolbar, 'scrollLeft', scrollLeft => me.syncViewStartDateFromScroll(scrollLeft, me.#scrollGeneration))
+            )
+        }
+
+        if (body) {
+            // The first position measurement applies a creation-time viewStartDate
+            let onPositions = () => me.applyPendingViewStartDate();
+            body.columnPositions.on('mutate', onPositions);
+
+            me.#viewportCleanups.push(
+                me.observeConfig(body, 'containerWidth', refit),
+                () => body.isDestroyed || body.columnPositions.un('mutate', onPositions)
+            )
+        }
+
+        if (bodyStart) {
+            me.#viewportCleanups.push(me.observeConfig(bodyStart, 'availableWidth', refit))
+        } else if (horizontalScrollbar) {
+            me.#viewportCleanups.push(me.observeConfig(horizontalScrollbar, 'startWidth', refit))
+        }
+
+        if (bodyEnd) {
+            me.#viewportCleanups.push(me.observeConfig(bodyEnd, 'availableWidth', refit))
+        } else if (horizontalScrollbar) {
+            me.#viewportCleanups.push(me.observeConfig(horizontalScrollbar, 'endWidth', refit))
+        }
+
+        refit()
     }
 
     /**
@@ -797,6 +1177,11 @@ class Container extends GridContainer {
      */
     destroy(...args) {
         let me = this, axis = me.timeAxis, store = me.eventStore;
+        me.#viewportCleanups.forEach(cleanup => cleanup());
+        me.#viewportCleanups = [];
+        me.#axisCleanups.forEach(cleanup => cleanup());
+        me.#axisCleanups = [];
+        me.syncViewStartDateFromScroll.cancel?.();
         me.unbindEventSelection(store);
         me.keyboardNavigation?.destroy();
         me.keyboardNavigation = null;
@@ -1096,6 +1481,32 @@ class Container extends GridContainer {
      * @protected
      */
     getTimelineRecordStore() { return this.eventStore }
+
+    /**
+     * @summary Returns the horizontal space available to the timeline: the center body clip width minus the
+     * locked regions, falling back to {@link #viewportWidth} before live measurement completes.
+     * @description Reads the same sources {@link #bindViewportStateObservers} observes — a live region's
+     * `availableWidth`, else the scrollbar inset that replaces it once the region is gone — so a refit
+     * always recomputes from the state its observers watch.
+     * @returns {Number}
+     * @protected
+     */
+    getTimelineViewportWidth() {
+        let me   = this,
+            body = me.body;
+
+        if (body?.containerWidth > 0) {
+            let startWidth = me.bodyStart ? (me.bodyStart.availableWidth || 0) : (me.horizontalScrollbar?.startWidth || 0),
+                endWidth   = me.bodyEnd   ? (me.bodyEnd.availableWidth   || 0) : (me.horizontalScrollbar?.endWidth   || 0),
+                clipWidth  = body.containerWidth - startWidth - endWidth;
+
+            if (clipWidth > 0) {
+                return clipWidth
+            }
+        }
+
+        return Math.max(1, me.viewportWidth || 1200)
+    }
 
     /**
      * @summary Single writer for rescheduling, reassigning, or editing an event record (`drag`, `resize`, `keyboard`,
@@ -1538,6 +1949,46 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Applies the creation-time viewport configs and installs the viewport state observers.
+     * @description Runs after the whole construction chain, so subclass `construct` bodies and `zoomTo`
+     * overrides find their internals. The pending zoom applies before the pending `viewStartDate`, so the
+     * opening scroll converts the date through the zoomed scale. `fitRange` wins when both it and a
+     * `zoomLevel` were given at creation: the observer install already refit the axis, the zoom apply is
+     * skipped, and the config is marked truthful (no named scale is in effect). Draining the zoom slot
+     * also opens it for immediate writes, so a subclass `onConstructed` body assigning `zoomLevel` after
+     * `super.onConstructed()` applies at once instead of re-queueing into a drained slot.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        me.bindViewportStateObservers();
+        me.bindAxisMappingObservers();
+        me.on('bodiesChange', me.bindViewportStateObservers, me);
+
+        if (me.#pendingZoomLevel !== undefined) {
+            let level = me.#pendingZoomLevel;
+            me.#pendingZoomLevel = undefined;
+
+            if (me.fitRange) {
+                // Fit wins at creation: apply no scale, and keep the config consistent and truthful
+                me.#activeZoomLevel = null;
+
+                if (me.zoomLevel !== null) {
+                    me.zoomLevel = null
+                }
+            } else {
+                me.applyZoomLevel(level)
+            }
+        }
+
+        me.#zoomLevelSlotDrained = true;
+
+        me.applyPendingViewStartDate()
+    }
+
+    /**
      * @summary Refreshes translated timeline keyboard descriptions after a locale change.
      * @param {Object} payload
      */
@@ -1680,13 +2131,18 @@ class Container extends GridContainer {
     /**
      * @summary Scrolls the timeline so `date` sits at its visible left edge, as far as the timeline's end allows.
      * @description Waits for the horizontal scrollbar's update first: after a scale change the scrollbar takes the
-     * timeline's new width in that update, and a scroll sent before it lands is clamped to the old width.
+     * timeline's new width in that update, and a scroll sent before it lands is clamped to the old width. The command
+     * takes ownership of the viewport, so scroll samples queued before it are invalidated.
      * @param {Date} date
      * @returns {Promise<void>}
      */
     async scrollToDate(date) {
-        let me                                    = this,
-            {horizontalScrollbar, timelineColumn} = me,
+        let me = this;
+
+        // A commanded scroll re-maps the viewport: samples queued before it captured another position
+        me.#scrollGeneration += 1;
+
+        let {horizontalScrollbar, timelineColumn} = me,
             isRtl, offset, position;
 
         if (horizontalScrollbar && timelineColumn) {
@@ -1735,11 +2191,57 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Reflects a horizontal scroll into {@link #viewStartDate}, throttled via {@link Neo.scheduler.Container.delayable}.
+     * @description Reads the date at the visible left edge the same way {@link #zoomTo} does (`|scrollLeft|`
+     * minus the column's position, so RTL mirrors), and writes it under the reflected-value token: the hook
+     * then commands no scroll back for that write, while a subscriber writing a different date during the
+     * same notification still scrolls. An unchanged edge writes nothing at all, which is the echo guard for
+     * scrolls this config commanded itself. A sample whose captured generation no longer matches was queued
+     * before a newer command moved the viewport and is dropped.
+     * @param {Number} scrollLeft Absolute center-content scroll position from the header toolbar
+     * @param {Number} [generation] The {@link #scrollGeneration} captured when the sample was taken
+     * @protected
+     */
+    syncViewStartDateFromScroll(scrollLeft, generation) {
+        let me       = this,
+            axis     = me.timeAxis,
+            column   = me.timelineColumn,
+            position = column && me.body?.columnPositions?.get(column.dataField);
+
+        if (!axis || !position || me.isDestroyed) {
+            return
+        }
+
+        if (generation !== undefined && generation !== me.#scrollGeneration) {
+            return
+        }
+
+        let edgeOffset = Math.min(axis.totalSize, Math.abs(Number(scrollLeft) || 0) - position.x),
+            date       = edgeOffset > 0 ? axis.offsetToDate(edgeOffset) : null,
+            current    = me.viewStartDate;
+
+        if (date === null ? current === null : current !== null && +date === +current) {
+            return
+        }
+
+        me.#reflectedScrollToken = date === null ? null : +date;
+
+        try {
+            me.viewStartDate = date
+        } finally {
+            me.#reflectedScrollToken = undefined
+        }
+    }
+
+    /**
      * @summary Applies a named zoom preset (`'hour' | 'day' | 'week'`) or custom `timeAxis` configuration object,
      * keeping the date at the visible timeline's left edge where it is.
      * @description A new scale changes how many pixels a minute takes, so the old scroll offset would show another
-     * date. The date at the visible timeline's left edge is read before the scale changes and scrolled back to the
-     * edge after it ({@link #scrollToDate}). While the timeline's start is in view, nothing scrolls.
+     * date. The date at the visible timeline's left edge is read before the scale changes — and before an active
+     * `fitRange` clears, so a fit-mode offset is interpreted on the scale it was measured on — and scrolled back
+     * to the edge after it ({@link #scrollToDate}). While the timeline's start is in view, nothing scrolls; the
+     * visible start still republishes to `viewStartDate`, because the scale change invalidated the queued scroll
+     * reflection.
      * @param {String|Object} presetOrConfig
      * @returns {Neo.timeline.TimeAxis|null}
      */
@@ -1748,21 +2250,31 @@ class Container extends GridContainer {
             me     = this,
             axis   = me.timeAxis,
             config = typeof presetOrConfig === 'string'
-                ? me.constructor.zoomPresets[presetOrConfig]
+                ? (me.zoomLevels ?? me.constructor.zoomPresets)[presetOrConfig]
                 : presetOrConfig;
 
         if (!axis || !config || typeof config !== 'object') {
             return axis
         }
 
+        // A commanded scale re-maps every pixel offset: samples queued before it are stale, with or without an anchor
+        me.#scrollGeneration += 1;
+
         let {majorTickStep, majorTickUnit, ...axisConfig} = config;
 
+        // Capture the anchor first: a fit-mode offset is measured on the fit scale, so reading it after
+        // clearing `size` would reinterpret the same pixels on the restored scale and scroll to another date
         let
             {timelineColumn} = me,
             position         = me.mounted && timelineColumn && me.body.columnPositions?.get(timelineColumn.dataField),
             // The visible timeline's start edge on the axis, 0 while the timeline's start is in view
             edgeOffset       = position ? Math.min(axis.totalSize, Math.abs(timelineColumn.scrollLeft || 0) - position.x) : 0,
             edgeDate         = edgeOffset > 0 ? axis.offsetToDate(edgeOffset) : null;
+
+        // A commanded scale replaces fit-to-width: clear `size` first, so `pxPerMinute` takes effect again
+        if (me.fitRange) {
+            me.fitRange = false
+        }
 
         if (majorTickUnit !== undefined) {
             me.majorTickUnit = majorTickUnit
@@ -1773,8 +2285,27 @@ class Container extends GridContainer {
 
         axis.set(axisConfig);
 
-        // The new scale moved that date: bring it back to the edge
-        edgeDate && me.scrollToDate(edgeDate);
+        // The new scale moved that date: bring it back to the edge. scrollToDate invalidates the
+        // scroll samples queued before this command
+        if (edgeDate) {
+            me.scrollToDate(edgeDate)
+        } else if (position) {
+            // The generation bump above dropped the queued reflection: a mounted zoom that keeps the
+            // timeline start in view republishes the current viewport, so `viewStartDate` cannot
+            // stay at the date the invalidated sample still held. The generation travels with the
+            // sample: the throttle stores the args for its trailing timer, and a command landing
+            // inside the window bumps the generation so the stale trailing call drops out
+            me.syncViewStartDateFromScroll(timelineColumn.scrollLeft, me.#scrollGeneration)
+        }
+
+        // Keep the reactive config in sync: a named scale sets its name, a custom object marks `null`.
+        // The echo stops at the #activeZoomLevel check in afterSetZoomLevel.
+        me.#activeZoomLevel = typeof presetOrConfig === 'string' ? presetOrConfig : null;
+
+        if (me.zoomLevel !== me.#activeZoomLevel) {
+            me.zoomLevel = me.#activeZoomLevel
+        }
+
         return axis
     }
 }

@@ -45,6 +45,10 @@ test('a zoom moves the gridlines with the ticks', async ({page}) => {
     await page.goto('/examples/scheduler/basic/index.html?theme=neo-theme-neo-dark');
     await expect(page.locator('.neo-timeline-track').first()).toBeAttached();
 
+    // the creation-time provider value opens the plan on the day scale: Day pressed, Hour not
+    await expect(page.locator('.studio-zoom').filter({hasText: 'Day'})).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.studio-zoom').filter({hasText: 'Hour'})).toHaveAttribute('aria-pressed', 'false');
+
     const before = await measure(page);
 
     await page.locator('.studio-zoom').filter({hasText: 'Hour'}).click();
