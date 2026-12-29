@@ -155,17 +155,17 @@ const __filename  = fileURLToPath(import.meta.url),
  */
 const RECORDED_FIXTURES = {
     lmstudioReasoningText: {
-        file  : 'lmstudio-0.4.28-gpt-oss-20b-reasoning-text.sse',
+        file  : 'lmstudio-0.4.28-gpt-oss-20b-reasoning-text.txt',
         model : 'gpt-oss-20b (MLX)',
         server: 'LM Studio 0.4.28+2'
     },
     lmstudioStreamedTool: {
-        file  : 'lmstudio-0.4.28-gpt-oss-20b-streamed-tool.sse',
+        file  : 'lmstudio-0.4.28-gpt-oss-20b-streamed-tool.txt',
         model : 'gpt-oss-20b (MLX)',
         server: 'LM Studio 0.4.28+2'
     },
     ollamaReasoningTools: {
-        file  : 'ollama-0.20.2-gemma4-31b-reasoning-tools.sse',
+        file  : 'ollama-0.20.2-gemma4-31b-reasoning-tools.txt',
         model : 'gemma4:31b',
         server: 'Ollama 0.20.2'
     }
