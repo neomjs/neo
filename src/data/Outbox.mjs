@@ -1,6 +1,7 @@
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
 import Base                      from '../core/Base.mjs';
 import ClassSystemUtil           from '../util/ClassSystem.mjs';
+import OutboxConflicts           from './OutboxConflicts.mjs';
 import Pipeline                  from './Pipeline.mjs';
 import {generateUUID}            from '../util/UUID.mjs';
 
@@ -22,6 +23,7 @@ import {generateUUID}            from '../util/UUID.mjs';
  *
  * @class Neo.data.Outbox
  * @extends Neo.core.Base
+ * @mixes Neo.data.OutboxConflicts
  */
 class Outbox extends Base {
     /**
@@ -109,6 +111,11 @@ class Outbox extends Base {
          * @reactive
          */
         maxDelayMs_: 30000,
+        /**
+         * Mixins applied to this class.
+         * @member {Neo.core.Base[]} mixins=[OutboxConflicts]
+         */
+        mixins: [OutboxConflicts],
         /**
          * Optional IndexedDB object store name for durable per-record dispatch plans.
          * Defaults to `journal.metaStoreName || 'meta'` using an `'outbox:'` record id prefix.
@@ -246,23 +253,31 @@ class Outbox extends Base {
     }
 
     /**
-     * @summary Marks `entry.opId` acknowledged on `binding.journal` and verifies persistence on `binding.connection`.
-     * @param {Object} entry   Journal entry containing `opId` and optional `seq`
-     * @param {Object} binding Immutable delivery binding snapshot
+     * @summary Marks `entry.opId` acknowledged on `binding.journal` (writing reconciled saved-row baselines atomically
+     * when a records store is active) and verifies persistence on `binding.connection`.
+     * @param {Object}      data
+     * @param {Object}      data.binding     Immutable delivery binding snapshot
+     * @param {Object}      data.entry       Journal entry containing `opId` and optional `seq`
+     * @param {Object|null} [data.plan=null] Settled dispatch plan carrying per-record server receipts
      * @returns {Promise<'acked'|'destroyed'|'error'|'rebound'>}
      * @protected
      */
-    async ackEntryOnBinding(entry, binding) {
+    async ackEntryOnBinding({binding, entry, plan=null}) {
         let me = this;
 
         if (me.isDestroyed || !me.isJournalBindingCurrent(binding)) {
             return me.isDestroyed ? 'destroyed' : 'rebound'
         }
 
-        let ackResult;
+        let recordsStoreName = me.resolveRecordsStoreName(binding),
+            recordUpdates    = recordsStoreName ? me.buildAckRecordUpdates({binding, entry, plan}) : null,
+            ackResult;
 
         try {
-            ackResult = await binding.journal.markAcked({opIds: [entry.opId]})
+            ackResult = await binding.journal.markAcked({
+                opIds: [entry.opId],
+                ...(recordsStoreName ? {recordUpdates, recordsStoreName} : {})
+            })
         } catch (error) {
             me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry, error});
             return 'error'
@@ -456,7 +471,7 @@ class Outbox extends Base {
                 pendingEntry = pendingEntries.find(item => item?.opId === entryOpId) || null;
 
             if (pendingEntry) {
-                let ackStatus = await me.ackEntryOnBinding(pendingEntry, binding);
+                let ackStatus = await me.ackEntryOnBinding({binding, entry: pendingEntry, plan});
 
                 if (ackStatus !== 'acked') return {ackedCount, cleanedCount, status: ackStatus};
                 ackedCount++
@@ -854,15 +869,20 @@ class Outbox extends Base {
     async handleDispatchError({ackedRecords, binding=null, claimToken=null, entry, error, expectedRevision, memberIndex, plan, record}) {
         let me         = this,
             status     = Number.isInteger(error?.status) ? error.status : null,
-            isTerminal = me.isTerminalStatus(status),
-            isConflict = status === 409,
+            isConflict = status === 409;
+
+        if (isConflict) {
+            return me.handleConflict({ackedRecords, binding, claimToken, entry, error, expectedRevision, memberIndex, plan, record})
+        }
+
+        let isTerminal = me.isTerminalStatus(status),
             member     = plan.records[memberIndex],
             committed  = true,
             patch      = {
                 claimToken: null,
                 lastError : {message: error?.message || error?.statusText || String(error), status},
                 leaseAt   : isTerminal ? null : 0,
-                state     : isTerminal ? (isConflict ? 'conflict' : 'failed') : 'inFlight'
+                state     : isTerminal ? 'failed' : 'inFlight'
             };
 
         try {
@@ -876,9 +896,7 @@ class Outbox extends Base {
         if (binding && !me.isDeliveryTargetCurrent(binding)) return {ackedRecords, status: 'rebound'};
 
         if (isTerminal) {
-            let code = isConflict ? 'NEO_OUTBOX_CONFLICT' : 'NEO_OUTBOX_TERMINAL_ERROR';
-
-            me.reportBindingError({binding, code, entry, error, record, requestOpId: member.requestOpId, status});
+            me.reportBindingError({binding, code: 'NEO_OUTBOX_TERMINAL_ERROR', entry, error, record, requestOpId: member.requestOpId, status});
             return {ackedRecords, status: 'error'}
         }
 
@@ -1071,7 +1089,7 @@ class Outbox extends Base {
                 continue
             }
 
-            if (member.state === 'conflict' || member.state === 'failed') {
+            if (member.state === 'failed' || (member.state === 'conflict' && me.conflictPolicy === 'reject-conflict')) {
                 me.syncState = 'error';
                 return {ackedRecords, status: 'error'}
             }
@@ -1135,9 +1153,18 @@ class Outbox extends Base {
             } catch (error) {
                 if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
 
-                return await me.handleDispatchError({
+                let errorOutcome = await me.handleDispatchError({
                     ackedRecords, binding, claimToken, entry: workEntry, error, expectedRevision: claimedRev, memberIndex: i, plan, record
-                })
+                });
+
+                if (errorOutcome.resolved) {
+                    plan               = errorOutcome.plan;
+                    ackedRecords       = errorOutcome.ackedRecords;
+                    me.#backoffAttempt = 0;
+                    continue
+                }
+
+                return errorOutcome
             }
 
             if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
@@ -1181,6 +1208,8 @@ class Outbox extends Base {
             plan = ackSave.plan;
             ackedRecords++;
 
+            await me.applyAckBaseline({binding, entry: workEntry, payload, record, requestOpId: member.requestOpId});
+
             if (me.isDestroyed || !me.isDeliveryTargetCurrent(binding)) {
                 return {ackedRecords, status: me.isDestroyed ? 'destroyed' : 'rebound'}
             }
@@ -1196,7 +1225,7 @@ class Outbox extends Base {
             }
         }
 
-        let ackStatus = await me.ackEntryOnBinding(workEntry, binding);
+        let ackStatus = await me.ackEntryOnBinding({binding, entry: workEntry, plan});
 
         if (ackStatus !== 'acked') return {ackedRecords, status: ackStatus};
 
@@ -1300,7 +1329,8 @@ class Outbox extends Base {
                         if (options.expectedClaimToken !== undefined && cur.claimToken !== options.expectedClaimToken) return reject();
 
                         if (options.acquireLease && (
-                            cur.state === 'conflict' || cur.state === 'failed'
+                            cur.state === 'failed'
+                            || (cur.state === 'conflict' && me.conflictPolicy === 'reject-conflict')
                             || (cur.state === 'inFlight' && Number.isFinite(cur.leaseAt) && cur.leaseAt > 0 && (now - cur.leaseAt) < me.leaseTimeoutMs)
                         )) {
                             return reject()

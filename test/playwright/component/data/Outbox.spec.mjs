@@ -456,5 +456,126 @@ test.describe('Neo.data.Outbox in real browser IndexedDB and Fetch', () => {
             pendingCount: 0,
             syncState   : 'idle'
         })
+    });
+
+    test('#25282: handles partial-batch Cedar 200 / North 409 across reject-conflict, server-wins, client-wins, and custom-merge in real Chromium', async ({page}) => {
+        const pageErrors = [];
+
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.goto(FIXTURE);
+        await page.waitForSelector('#outbox-viewport', {state: 'attached'});
+
+        // 1. reject-conflict (default)
+        const dbReject  = nextDbName('conflict-reject');
+        const srvReject = await startServer();
+        srvReject.mutateServerRecord('North', {score: 99, status: 'remote-edit'});
+
+        await drive(page, {action: 'conflicts-partial-batch-and-policies', baseUrl: srvReject.url, dbName: dbReject, policy: 'reject-conflict'});
+        const rReject = await readReceipt(page);
+
+        expect(pageErrors).toEqual([]);
+        expect(rReject.result).toEqual({ackedEntries: 0, ackedRecords: 1, pendingCount: 1, syncState: 'error'});
+        expect(rReject.planStates).toEqual(['acked', 'conflict']);
+        expect(rReject.pendingAfterCount).toBe(1);
+        expect(rReject.syncedCount).toBe(0);
+        expect(rReject.conflicts).toEqual([{
+            appliedKeys   : ['Cedar'],
+            conflictedKeys: ['North'],
+            localScore    : 52,
+            policy        : 'reject-conflict',
+            resolution    : 'reject-conflict',
+            serverScore   : 99
+        }]);
+        expect(rReject.storeNorth.score).toBe(52);
+
+        // 2. server-wins
+        const dbServer  = nextDbName('conflict-server-wins');
+        const srvServer = await startServer();
+        srvServer.mutateServerRecord('North', {score: 99, status: 'remote-edit'});
+
+        await drive(page, {action: 'conflicts-partial-batch-and-policies', baseUrl: srvServer.url, dbName: dbServer, policy: 'server-wins'});
+        const rServer = await readReceipt(page);
+
+        expect(pageErrors).toEqual([]);
+        expect(rServer.result).toEqual({ackedEntries: 1, ackedRecords: 2, pendingCount: 0, syncState: 'idle'});
+        expect(rServer.syncedCount).toBe(1);
+        expect(rServer.storeNorth).toEqual({score: 99, status: 'remote-edit'});
+        expect(rServer.savedNorth).toMatchObject({id: 'North', score: 99, status: 'remote-edit'});
+
+        // 3. client-wins
+        const dbClient  = nextDbName('conflict-client-wins');
+        const srvClient = await startServer();
+        srvClient.mutateServerRecord('North', {score: 99, status: 'remote-edit'});
+
+        await drive(page, {action: 'conflicts-partial-batch-and-policies', baseUrl: srvClient.url, dbName: dbClient, policy: 'client-wins'});
+        const rClient = await readReceipt(page);
+
+        expect(pageErrors).toEqual([]);
+        expect(rClient.result).toEqual({ackedEntries: 1, ackedRecords: 2, pendingCount: 0, syncState: 'idle'});
+        expect(rClient.storeNorth).toEqual({score: 52, status: 'updated'});
+        expect(srvClient.records.get('North')).toMatchObject({score: 52, status: 'updated'});
+
+        // 4. custom async merge
+        const dbCustom  = nextDbName('conflict-custom-merge');
+        const srvCustom = await startServer();
+        srvCustom.mutateServerRecord('North', {score: 99, status: 'remote-edit'});
+
+        await drive(page, {action: 'conflicts-partial-batch-and-policies', baseUrl: srvCustom.url, dbName: dbCustom, policy: 'custom-merge'});
+        const rCustom = await readReceipt(page);
+
+        expect(pageErrors).toEqual([]);
+        expect(rCustom.result).toEqual({ackedEntries: 1, ackedRecords: 2, pendingCount: 0, syncState: 'idle'});
+        expect(rCustom.conflicts[0]).toMatchObject({policy: 'custom', resolution: 'custom-merge'});
+        expect(rCustom.storeNorth).toEqual({score: 151, status: 'merged'});
+        expect(rCustom.savedNorth).toMatchObject({id: 'North', score: 151, status: 'merged'});
+        expect(srvCustom.records.get('North')).toMatchObject({score: 151, status: 'merged'})
+    });
+
+    test('#25282: atomically writes acknowledged baselines into saved IndexedDB rows across compact() and full page reload with zero skippedOps', async ({page}) => {
+        const dbName = nextDbName('ack-writethrough');
+        const server = new ReconciliationServer({
+            records: {
+                Row1: {id: 'Row1', name: 'Row 1', score: 1, status: 'open'},
+                Row2: {id: 'Row2', name: 'Row 2', score: 2, status: 'open'}
+            }
+        });
+        await server.start();
+        servers.push(server);
+
+        const pageErrors = [];
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.goto(FIXTURE);
+        await page.waitForSelector('#outbox-viewport', {state: 'attached'});
+
+        // Phase 1: ack edit on Row1 + Row2, queue newer pending edit on Row1, prove rollback on missing store, compact()
+        await drive(page, {action: 'ack-writethrough-phase1', baseUrl: server.url, dbName});
+        const r1 = await readReceipt(page);
+
+        expect(pageErrors).toEqual([]);
+        expect(r1.syncRes).toEqual({ackedEntries: 1, ackedRecords: 2, pendingCount: 0, syncState: 'idle'});
+        expect(r1.rollbackCode).toBe('NEO_INDEXEDDB_STORE_NOT_FOUND');
+        expect(r1.compactRes.removedCount).toBe(1);
+        expect(r1.journalStates).toEqual([{baselinePersisted: null, seq: 2, state: 'pending'}]);
+        expect(r1.savedRow1).toMatchObject({id: 'Row1', name: 'sent and acknowledged'});
+        expect(r1.savedRow2).toMatchObject({id: 'Row2', name: 'sent and acknowledged'});
+
+        // Full browser page reload (new App worker, fresh JS heap, offline — server closed before reload!)
+        await server.close();
+        await page.reload();
+        await page.waitForSelector('#outbox-viewport', {state: 'attached'});
+
+        // Phase 2: Offline cold Store#load() from IndexedDB alone recovers both Row1 (newer pending) and Row2 (acked) with 0 skippedOps
+        await drive(page, {action: 'ack-writethrough-cold-reload', dbName});
+        const r2 = await readReceipt(page);
+
+        expect(pageErrors).toEqual([]);
+        expect(r2.hydrateEvent).toMatchObject({
+            replayedOps: 1,
+            skippedOps : []
+        });
+        expect(r2.row1Name).toBe('typed afterwards');
+        expect(r2.row2Name).toBe('sent and acknowledged')
     })
 });

@@ -828,4 +828,232 @@ if (action === 'destroy') {
         resB,
         resC
     }
+} else if (action === 'conflicts-partial-batch-and-policies') {
+    cleanupActive();
+
+    const policy = query.get('policy') || 'reject-conflict';
+    const conn   = Neo.create(IndexedDB, {
+        dbName,
+        objectStores: multiStoreSchema,
+        storeName   : 'records',
+        version     : 1
+    });
+
+    await conn.update({
+        records  : [
+            {id: 'Cedar', name: 'Cedar', score: 10, status: 'open'},
+            {id: 'North', name: 'North', score: 20, status: 'open'}
+        ],
+        storeName: 'records'
+    });
+
+    const store = Neo.create(Store, {
+        data: [
+            {id: 'Cedar', name: 'Cedar', score: 10, status: 'open'},
+            {id: 'North', name: 'North', score: 20, status: 'open'}
+        ],
+        history: null,
+        model  : createModel()
+    });
+    const journal = Neo.create(OfflineJournal, {
+        connection      : conn,
+        history         : null,
+        recordsStoreName: 'records',
+        store
+    });
+    const pipeline = Neo.create(Pipeline, {
+        connection: {
+            module: Fetch,
+            url   : baseUrl
+        }
+    });
+    const conflictPolicy = policy === 'custom-merge'
+        ? async ctx => ({
+            changes   : {score: ctx.localRecord.score + ctx.serverRecord.score, status: 'merged'},
+            resolution: 'client-wins'
+        })
+        : policy;
+
+    const outbox = Neo.create(Outbox, {
+        conflictPolicy,
+        journal,
+        pipeline
+    });
+
+    view.activeConn     = conn;
+    view.activeStore    = store;
+    view.activeJournal  = journal;
+    view.activePipeline = pipeline;
+    view.activeOutbox   = outbox;
+
+    outbox.pause();
+
+    store.updateRows([
+        {key: 'Cedar', values: {score: 41, status: 'updated'}},
+        {key: 'North', values: {score: 52, status: 'updated'}}
+    ]);
+    await journal.flush();
+
+    const [entry]   = await journal.getPendingEntries();
+    const conflicts = [];
+    const synced    = [];
+
+    outbox.on('conflict',    event => conflicts.push(event));
+    outbox.on('entrySynced', event => synced.push(event));
+
+    const result       = await outbox.resume();
+    const plan         = await outbox.loadDispatchPlan(entry.opId);
+    const pendingAfter = await journal.getPendingEntries();
+    const savedNorth   = (await conn.read({key: 'North', storeName: 'records'})).data[0] || null;
+    const savedCedar   = (await conn.read({key: 'Cedar', storeName: 'records'})).data[0] || null;
+
+    const receipt = {
+        conflicts         : conflicts.map(c => ({
+            appliedKeys   : c.appliedKeys,
+            conflictedKeys: c.conflictedKeys,
+            localScore    : c.localRecord?.score,
+            policy        : c.policy,
+            resolution    : c.resolution,
+            serverScore   : c.serverRecord?.score
+        })),
+        pendingAfterCount: pendingAfter.length,
+        planStates       : plan?.records?.map(r => r.state) || null,
+        result,
+        savedCedar,
+        savedNorth,
+        storeCedar       : {score: store.get('Cedar').score, status: store.get('Cedar').status},
+        storeNorth       : {score: store.get('North').score, status: store.get('North').status},
+        syncedCount      : synced.length
+    };
+
+    cleanupActive();
+    view.receipt = receipt
+} else if (action === 'ack-writethrough-phase1') {
+    cleanupActive();
+
+    const conn = Neo.create(IndexedDB, {
+        dbName,
+        objectStores: multiStoreSchema,
+        storeName   : 'records',
+        version     : 1
+    });
+
+    await conn.update({
+        records  : [
+            {id: 'Row1', name: 'Row 1', score: 1, status: 'open'},
+            {id: 'Row2', name: 'Row 2', score: 2, status: 'open'}
+        ],
+        storeName: 'records'
+    });
+
+    const store = Neo.create(Store, {
+        data: [
+            {id: 'Row1', name: 'Row 1', score: 1, status: 'open'},
+            {id: 'Row2', name: 'Row 2', score: 2, status: 'open'}
+        ],
+        history : null,
+        model   : createModel(),
+        pipeline: {connection: conn}
+    });
+    const journal = Neo.create(OfflineJournal, {
+        connection      : conn,
+        history         : null,
+        recordsStoreName: 'records',
+        store
+    });
+    const remotePipe = Neo.create(Pipeline, {
+        connection: {
+            module: Fetch,
+            url   : baseUrl
+        }
+    });
+    const outbox = Neo.create(Outbox, {
+        journal,
+        pipeline: remotePipe
+    });
+
+    view.activeConn     = conn;
+    view.activeStore    = store;
+    view.activeJournal  = journal;
+    view.activePipeline = remotePipe;
+    view.activeOutbox   = outbox;
+
+    // 1. Both Row1 and Row2 edited and acknowledged through Outbox (atomic saved-row write-through)
+    outbox.pause();
+    store.updateRows([
+        {key: 'Row1', values: {name: 'sent and acknowledged'}},
+        {key: 'Row2', values: {name: 'sent and acknowledged'}}
+    ]);
+    await journal.flush();
+    const syncRes = await outbox.resume();
+
+    // 2. Row1 edited again offline (stays pending)
+    outbox.pause();
+    store.updateRows([{key: 'Row1', values: {name: 'typed afterwards'}}]);
+    await journal.flush();
+
+    // 3. Prove atomic rollback when target recordsStoreName does not exist: markAcked rejects and pending entry stays pending
+    const [pendingEntry] = await journal.getPendingEntries();
+    let   rollbackCode   = null;
+
+    try {
+        await journal.markAcked({opIds: [pendingEntry.opId], recordsStoreName: 'missing_store'})
+    } catch (err) {
+        rollbackCode = err?.code || null
+    }
+
+    // 4. Compact removes seq 1 (baselinePersisted === true) and preserves seq 2 (pending)
+    const compactRes   = await journal.compact();
+    const journalAfter = (await conn.read({storeName: 'journal'})).data;
+    const savedRow1    = (await conn.read({key: 'Row1', storeName: 'records'})).data[0];
+    const savedRow2    = (await conn.read({key: 'Row2', storeName: 'records'})).data[0];
+
+    cleanupActive();
+
+    view.receipt = {
+        compactRes,
+        journalStates: journalAfter.map(e => ({baselinePersisted: e.baselinePersisted ?? null, seq: e.seq, state: e.state})),
+        rollbackCode,
+        savedRow1,
+        savedRow2,
+        syncRes
+    }
+} else if (action === 'ack-writethrough-cold-reload') {
+    cleanupActive();
+
+    const conn = Neo.create(IndexedDB, {
+        dbName,
+        objectStores: multiStoreSchema,
+        storeName   : 'records',
+        version     : 1
+    });
+    const journal = Neo.create(OfflineJournal, {
+        connection      : conn,
+        history         : null,
+        recordsStoreName: 'records'
+    });
+    const store = Neo.create(Store, {
+        history       : null,
+        model         : createModel(),
+        offlineJournal: journal,
+        pipeline      : {connection: conn}
+    });
+
+    view.activeConn    = conn;
+    view.activeJournal = journal;
+    view.activeStore   = store;
+
+    let hydrateEvent = null;
+    store.on('localHydrate', event => { hydrateEvent = event });
+
+    await store.load();
+
+    const receipt = {
+        hydrateEvent,
+        row1Name: store.get('Row1')?.name ?? null,
+        row2Name: store.get('Row2')?.name ?? null
+    };
+
+    cleanupActive();
+    view.receipt = receipt
 }

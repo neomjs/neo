@@ -511,12 +511,21 @@ class IndexedDB extends Base {
     }
 
     /**
-     * @summary Executes an operation inside a validated IndexedDB transaction with quota and abort handling.
-     * @param {Object} [data={}] Transaction options (`{mode, storeName, operation, signal}`)
+     * @summary Executes an operation inside a validated single- or multi-store IndexedDB transaction with quota and abort handling.
+     *
+     * When `storeNames` is supplied, opens one `IDBTransaction` spanning every requested store and passes a
+     * `{[name]: IDBObjectStore}` map as the first argument to `operation(stores, transaction)`. When omitted,
+     * preserves the single-store signature `operation(objectStore, transaction)`.
+     * @param {Object}      [data={}]          Transaction options
+     * @param {String}      [data.mode='readonly'] IndexedDB transaction mode (`'readonly'` or `'readwrite'`)
+     * @param {Function}    data.operation     Callback receiving `(objectStoreOrStoresMap, transaction)`
+     * @param {AbortSignal} [data.signal]      Optional abort signal cancelling the transaction
+     * @param {String}      [data.storeName]   Target object store name for single-store transactions
+     * @param {String[]}    [data.storeNames]  Ordered list of object store names for an atomic multi-store transaction
      * @returns {Promise<*>}
      * @protected
      */
-    async runTransaction({mode='readonly', operation, signal, storeName}={}) {
+    async runTransaction({mode='readonly', operation, signal, storeName, storeNames}={}) {
         let me = this;
 
         if (signal?.aborted) {
@@ -529,22 +538,54 @@ class IndexedDB extends Base {
             throw me.normalizeError({cause: signal.reason, code: 'NEO_INDEXEDDB_ABORTED', message: 'IndexedDB operation aborted'})
         }
 
-        let targetStore = storeName || me.storeName;
+        let hasMulti = Array.isArray(storeNames),
+            targetArg, transaction;
 
-        if (!targetStore || !db.objectStoreNames.contains(targetStore)) {
-            throw me.normalizeError({
-                code   : 'NEO_INDEXEDDB_STORE_NOT_FOUND',
-                message: `IndexedDB object store "${targetStore}" not found in "${me.dbName}"`
-            })
-        }
+        if (hasMulti) {
+            let names = [...new Set(storeNames.filter(name => typeof name === 'string' && name.length > 0))];
 
-        let transaction, objectStore;
+            if (names.length === 0) {
+                throw me.normalizeError({
+                    code   : 'NEO_INDEXEDDB_STORE_NOT_FOUND',
+                    message: `IndexedDB transaction requires at least one object store in "${me.dbName}"`
+                })
+            }
 
-        try {
-            transaction = db.transaction(targetStore, mode);
-            objectStore = transaction.objectStore(targetStore)
-        } catch (err) {
-            throw me.normalizeError(err, 'NEO_INDEXEDDB_TRANSACTION_FAILED')
+            for (let name of names) {
+                if (!db.objectStoreNames.contains(name)) {
+                    throw me.normalizeError({
+                        code   : 'NEO_INDEXEDDB_STORE_NOT_FOUND',
+                        message: `IndexedDB object store "${name}" not found in "${me.dbName}"`
+                    })
+                }
+            }
+
+            try {
+                transaction = db.transaction(names, mode);
+                targetArg   = {};
+
+                for (let name of names) {
+                    targetArg[name] = transaction.objectStore(name)
+                }
+            } catch (err) {
+                throw me.normalizeError(err, 'NEO_INDEXEDDB_TRANSACTION_FAILED')
+            }
+        } else {
+            let targetStore = storeName || me.storeName;
+
+            if (!targetStore || !db.objectStoreNames.contains(targetStore)) {
+                throw me.normalizeError({
+                    code   : 'NEO_INDEXEDDB_STORE_NOT_FOUND',
+                    message: `IndexedDB object store "${targetStore}" not found in "${me.dbName}"`
+                })
+            }
+
+            try {
+                transaction = db.transaction(targetStore, mode);
+                targetArg   = transaction.objectStore(targetStore)
+            } catch (err) {
+                throw me.normalizeError(err, 'NEO_INDEXEDDB_TRANSACTION_FAILED')
+            }
         }
 
         return new Promise((resolve, reject) => {
@@ -584,7 +625,7 @@ class IndexedDB extends Base {
             transaction.onerror = () => fail(transaction.error);
 
             try {
-                Promise.resolve(operation(objectStore, transaction)).then(
+                Promise.resolve(operation(targetArg, transaction)).then(
                     value => {
                         result    = value;
                         hasResult = true;

@@ -132,6 +132,15 @@ class OfflineJournal extends Base {
          */
         pendingCount_: 0,
         /**
+         * Optional IndexedDB object store name holding saved local rows on the shared database.
+         * When configured (or passed to {@link #markAcked}), acknowledged fields are written into saved rows
+         * atomically inside the same IndexedDB transaction that marks entries `'acked'`, and {@link #compact}
+         * removes only acknowledged entries whose baseline was persisted.
+         * @member {String|null} recordsStoreName_=null
+         * @reactive
+         */
+        recordsStoreName_: null,
+        /**
          * Recovery lineage identifier persisted alongside history snapshots for restart verification.
          * Adopts an existing persisted lineage on reopen when omitted, or generates a UUID lazily on first write.
          * @member {String|null} recoveryId_=null
@@ -309,6 +318,18 @@ class OfflineJournal extends Base {
     }
 
     /**
+     * @summary Updates the active storage session's saved-row object store name when `recordsStoreName` changes.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetRecordsStoreName(value, oldValue) {
+        if (oldValue !== undefined && this.#session) {
+            this.#session.recordsStoreName = value || null
+        }
+    }
+
+    /**
      * @summary Tracks explicit recovery lineage handovers and isolates queued writes on the prior session.
      * @param {String|null} value
      * @param {String|null} oldValue
@@ -341,6 +362,41 @@ class OfflineJournal extends Base {
      */
     afterSetStore(value, oldValue) {
         oldValue !== undefined && !this.isDestroyed && this.syncBindings()
+    }
+
+    /**
+     * @summary Clones `row` and merges plain or dotted-path field updates without mutating caller objects.
+     * @param {Object} row    Base row object
+     * @param {Object} fields Field-value map (flat or dotted paths)
+     * @returns {Object}
+     * @protected
+     */
+    applyRowFields(row, fields) {
+        let target = Neo.clone(row || {}, true);
+
+        for (let [name, value] of Object.entries(fields || {})) {
+            if (name.includes('.')) {
+                let parts   = name.split('.'),
+                    cursor  = target,
+                    lastIdx = parts.length - 1;
+
+                for (let i = 0; i < lastIdx; i++) {
+                    let part = parts[i];
+
+                    if (!Neo.isObject(cursor[part])) {
+                        cursor[part] = {}
+                    }
+
+                    cursor = cursor[part]
+                }
+
+                cursor[parts[lastIdx]] = Neo.clone(value, true)
+            } else {
+                target[name] = Neo.clone(value, true)
+            }
+        }
+
+        return target
     }
 
     /**
@@ -476,10 +532,12 @@ class OfflineJournal extends Base {
             try {
                 await me.ensureInitialized(session);
 
-                let {data=[]} = await session.connection.read({storeName: session.journalStoreName}),
-                    toDelete  = data.filter(entry => entry?.state === 'acked'
+                let requirePersisted = Boolean(session.recordsStoreName),
+                    {data=[]}        = await session.connection.read({storeName: session.journalStoreName}),
+                    toDelete         = data.filter(entry => entry?.state === 'acked'
+                        && (requirePersisted ? entry.baselinePersisted === true : entry.baselinePersisted !== false)
                         && (upToSeq === undefined || entry.seq <= upToSeq)),
-                    keys      = toDelete.map(entry => entry.seq);
+                    keys             = toDelete.map(entry => entry.seq);
 
                 if (keys.length > 0) {
                     await session.connection.update({
@@ -562,6 +620,7 @@ class OfflineJournal extends Base {
             metaStoreName   : me.metaStoreName,
             nextSeq         : 0,
             pendingCount    : 0,
+            recordsStoreName: me.recordsStoreName || null,
             recoveryId      : me.#recoveryIdExplicit ? me.recoveryId : null
         }
     }
@@ -895,12 +954,15 @@ class OfflineJournal extends Base {
     }
 
     /**
-     * @summary Marks pending journal entries matching `opIds` as `'acked'` and updates {@link #pendingCount}.
-     * @param {Object}   [params={}]
-     * @param {String[]} [params.opIds=[]] Operation identifiers to acknowledge
+     * @summary Marks pending journal entries matching `opIds` as `'acked'`, optionally writing acknowledged fields into
+     * saved local rows inside the same IndexedDB transaction, and updates {@link #pendingCount}.
+     * @param {Object}        [params={}]
+     * @param {String[]}      [params.opIds=[]]             Operation identifiers to acknowledge
+     * @param {Object[]|null} [params.recordUpdates=null]   Optional `[{key, fields, serverRecord?}]` saved-row patches
+     * @param {String|null}   [params.recordsStoreName=null] Saved-row object store override (defaults to {@link #recordsStoreName})
      * @returns {Promise<{ackedCount: Number, opIds: String[]}>}
      */
-    async markAcked({opIds=[]}={}) {
+    async markAcked({opIds=[], recordUpdates=null, recordsStoreName=null}={}) {
         let me      = this,
             session = me.#session;
 
@@ -912,24 +974,122 @@ class OfflineJournal extends Base {
             try {
                 await me.ensureInitialized(session);
 
-                let idSet = new Set(opIds),
-                    {data=[]} = await session.connection.read({storeName: session.journalStoreName}),
-                    now       = Date.now(),
-                    updated   = [],
-                    pending   = 0;
+                let idSet              = new Set(opIds),
+                    targetRecordsStore = recordsStoreName ?? session.recordsStoreName ?? null,
+                    now                = Date.now(),
+                    updated            = [],
+                    pending            = 0;
 
-                for (const entry of data) {
-                    if (entry?.state === 'pending') {
-                        if (idSet.has(entry.opId)) {
-                            updated.push({...entry, ackedAt: now, state: 'acked'})
-                        } else {
-                            pending++
+                if (targetRecordsStore && typeof session.connection.runTransaction === 'function') {
+                    let txResult = await session.connection.runTransaction({
+                        mode      : 'readwrite',
+                        storeNames: [session.journalStoreName, targetRecordsStore],
+                        operation : async stores => {
+                            let journalStore = stores[session.journalStoreName],
+                                recStore     = stores[targetRecordsStore],
+                                rows         = await session.connection.promisifyRequest(journalStore.getAll()),
+                                matched      = [],
+                                remPending   = 0;
+
+                            for (let entry of rows || []) {
+                                if (entry?.state === 'pending') {
+                                    if (idSet.has(entry.opId)) {
+                                        matched.push(entry)
+                                    } else {
+                                        remPending++
+                                    }
+                                }
+                            }
+
+                            if (matched.length === 0) {
+                                return {pending: remPending, updated: []}
+                            }
+
+                            matched.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+
+                            let patchList = me.resolveAckRecordUpdates({entries: matched, recordUpdates}),
+                                keyPath   = typeof recStore.keyPath === 'string' && recStore.keyPath.length > 0
+                                    ? recStore.keyPath
+                                    : null;
+
+                            for (let item of patchList) {
+                                let existing = await session.connection.promisifyRequest(recStore.get(item.key)),
+                                    baseRow  = existing !== undefined
+                                        ? existing
+                                        : Neo.isObject(item.serverRecord)
+                                            ? item.serverRecord
+                                            : keyPath ? {[keyPath]: item.key} : null;
+
+                                if (!baseRow) continue;
+
+                                let merged = me.applyRowFields(baseRow, item.fields);
+
+                                if (keyPath && merged[keyPath] === undefined) {
+                                    merged[keyPath] = item.key
+                                }
+
+                                await session.connection.promisifyRequest(recStore.put(merged))
+                            }
+
+                            let ackedEntries = matched.map(entry => ({
+                                ...entry,
+                                ackedAt          : now,
+                                baselinePersisted: true,
+                                state            : 'acked'
+                            }));
+
+                            await session.connection.runRequests(ackedEntries, record => journalStore.put(record));
+
+                            return {pending: remPending, updated: ackedEntries}
+                        }
+                    });
+
+                    pending = txResult.pending;
+                    updated = txResult.updated
+                } else {
+                    let {data=[]} = await session.connection.read({storeName: session.journalStoreName}),
+                        matched   = [];
+
+                    for (const entry of data) {
+                        if (entry?.state === 'pending') {
+                            if (idSet.has(entry.opId)) {
+                                matched.push(entry)
+                            } else {
+                                pending++
+                            }
                         }
                     }
-                }
 
-                if (updated.length > 0) {
-                    await session.connection.update({records: updated, storeName: session.journalStoreName})
+                    if (matched.length > 0) {
+                        matched.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+
+                        if (targetRecordsStore) {
+                            let patchList = me.resolveAckRecordUpdates({entries: matched, recordUpdates});
+
+                            for (let item of patchList) {
+                                let existing = (await session.connection.read({key: item.key, storeName: targetRecordsStore}))?.data?.[0],
+                                    baseRow  = existing !== undefined
+                                        ? existing
+                                        : Neo.isObject(item.serverRecord)
+                                            ? item.serverRecord
+                                            : {id: item.key},
+                                    merged   = me.applyRowFields(baseRow, item.fields);
+
+                                await session.connection.update({record: merged, storeName: targetRecordsStore})
+                            }
+
+                            updated = matched.map(entry => ({
+                                ...entry,
+                                ackedAt          : now,
+                                baselinePersisted: true,
+                                state            : 'acked'
+                            }))
+                        } else {
+                            updated = matched.map(entry => ({...entry, ackedAt: now, state: 'acked'}))
+                        }
+
+                        await session.connection.update({records: updated, storeName: session.journalStoreName})
+                    }
                 }
 
                 session.pendingCount = pending;
@@ -1149,6 +1309,42 @@ class OfflineJournal extends Base {
             snapshotStale   = Boolean(snap && (snapshotHeadSeq === null || snapshotHeadSeq < journalHeadSeq));
 
         return {head, journalHeadSeq, snap, snapshotHeadSeq, snapshotStale}
+    }
+
+    /**
+     * @summary Resolves the ordered list of saved-row `{fields, key, serverRecord}` patches for acknowledged entries.
+     * @param {Object}        data
+     * @param {Object[]}      data.entries       Matched journal entries sorted ascending by `seq`
+     * @param {Object[]|null} data.recordUpdates Optional explicit patches supplied by the caller
+     * @returns {Object[]}
+     * @protected
+     */
+    resolveAckRecordUpdates({entries=[], recordUpdates=null}={}) {
+        if (Array.isArray(recordUpdates)) {
+            return recordUpdates
+                .filter(item => item && item.key !== undefined && item.key !== null)
+                .map(item => ({
+                    fields      : Neo.isObject(item.fields) ? item.fields : {},
+                    key         : item.key,
+                    serverRecord: Neo.isObject(item.serverRecord) ? item.serverRecord : null
+                }))
+        }
+
+        let updates = [];
+
+        for (let entry of entries) {
+            for (let rec of entry?.records || []) {
+                if (rec && rec.key !== undefined && rec.key !== null) {
+                    updates.push({
+                        fields      : Neo.isObject(rec.after) ? rec.after : {},
+                        key         : rec.key,
+                        serverRecord: null
+                    })
+                }
+            }
+        }
+
+        return updates
     }
 
     /**
