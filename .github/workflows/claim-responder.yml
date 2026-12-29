@@ -1593,11 +1593,11 @@ jobs:
               : [];
 
             const repoUrl         = `https://github.com/${owner}/${repo}`;
-            const alreadyAssigned = (issue.assignees || []).some(a => String(a.login).toLowerCase() === String(comment.user.login).toLowerCase());
+            // An issue retry needs a new place. Only returning a held PR can convert a live reservation.
             const claimThroughput = label
               ? await resolveContributorThroughput({
                   actorId                : comment.user.id,
-                  alreadyAssignedToTarget: alreadyAssigned,
+                  alreadyAssignedToTarget: false,
                   at                     : comment.created_at,
                   currentRepoAssigned    : assignedIssues,
                   github,

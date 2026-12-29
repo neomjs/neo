@@ -497,11 +497,6 @@ export function decideScheduledExpiry({
             continue
         }
 
-        if (!isOutsideAssignee(loginLower, {comments: sortedComments, issue})) {
-            skipped.push({assignee: login, reason: 'not-outside-claim'});
-            continue
-        }
-
         const
             assignedEvents   = sortedEvents.filter(ev => ev.event === 'assigned'   && lower(ev.assignee?.login) === loginLower),
             unassignedEvents = sortedEvents.filter(ev => ev.event === 'unassigned' && lower(ev.assignee?.login) === loginLower);
@@ -528,6 +523,10 @@ export function decideScheduledExpiry({
             at: nowMs, claimant: login, comments: sortedComments, events: sortedEvents,
             issue, openPullRequests, policySince, repository
         });
+        if (state.status === 'team') {
+            skipped.push({assignee: login, reason: 'not-outside-claim'});
+            continue
+        }
 
         if (state.status === 'unknown') {
             skipped.push({assignee: login, reason: state.reason || 'incomplete-history'});
@@ -537,7 +536,7 @@ export function decideScheduledExpiry({
             skipped.push({assignee: login, reason: state.status === 'review-response-active' ? 'review-response-active' : 'open-pr-hold'});
             continue
         }
-        if (state.status === 'active' || state.status === 'extended' || state.status === 'team') {
+        if (state.status === 'active' || state.status === 'extended') {
             skipped.push({assignee: login, reason: state.status === 'extended' ? 'extended-claim' : 'active-claim'});
             continue
         }
