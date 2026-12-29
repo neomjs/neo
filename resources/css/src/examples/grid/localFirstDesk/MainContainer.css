@@ -1,0 +1,306 @@
+.neo-examples-grid-local-first-desk,
+.neo-examples-grid-local-first-desk [class*=neo-theme-],
+.neo-examples-grid-local-first-desk-borrower,
+.neo-examples-grid-local-first-desk-borrower [class*=neo-theme-],
+body:has(.neo-examples-grid-local-first-desk) .neo-dragproxy,
+body:has(.neo-examples-grid-local-first-desk) .neo-dragproxy [class*=neo-theme-] {
+    --neo-grid-container-border-color                  : var(--local-desk-border);
+    --neo-grid-container-cell-background-color         : var(--local-desk-surface);
+    --neo-grid-container-cell-background-color-even    : var(--local-desk-alternate);
+    --neo-grid-container-color                         : var(--local-desk-text);
+    --neo-grid-container-font-size                     : 13px;
+    --neo-grid-cell-background-color-hover             : var(--local-desk-hover);
+    --neo-grid-header-button-background-color          : var(--local-desk-header);
+    --neo-grid-header-button-background-color-hover    : var(--local-desk-hover);
+    --neo-grid-header-button-background-image          : none;
+    --neo-grid-header-button-border-right-color        : var(--local-desk-border);
+    --neo-grid-header-button-color                     : var(--local-desk-title);
+    --neo-grid-header-button-color-hover               : var(--local-desk-accent);
+    --neo-grid-header-button-font-size                 : 12px;
+    --neo-grid-header-button-font-weight               : 600;
+    --neo-grid-cellmodel-cell-background-color-selected: var(--local-desk-selected-bg);
+    --neo-grid-cellmodel-cell-color-selected           : var(--local-desk-title);
+    --neo-textfield-border-color                       : var(--local-desk-border);
+    --neo-textfield-border-color-active                : var(--local-desk-accent);
+    --neo-textfield-input-background-color             : var(--local-desk-surface);
+    --neo-textfield-input-color                        : var(--local-desk-title);
+    --neo-textfield-placeholder-color                  : var(--local-desk-muted);
+}
+
+.neo-examples-grid-local-first-desk.neo-viewport,
+.neo-examples-grid-local-first-desk-borrower.neo-viewport {
+    background-color: var(--local-desk-background);
+    box-sizing      : border-box;
+    color           : var(--local-desk-text);
+    font-family     : var(--neo-global-font-family);
+    overflow-x      : hidden;
+    padding         : 16px 20px 12px;
+}
+
+.local-desk-view {
+    background-color: transparent;
+    gap             : 10px;
+    min-height      : 0;
+
+    .local-desk-header {
+        background-color: transparent;
+        gap             : 12px;
+
+        .local-desk-title {
+            color         : var(--local-desk-title);
+            font-size     : 22px;
+            font-weight   : 700;
+            letter-spacing: -0.02em;
+            line-height   : 1.2;
+            margin        : 0 0 4px;
+        }
+
+        .local-desk-subtitle {
+            color      : var(--local-desk-muted);
+            font-size  : 13px;
+            line-height: 1.45;
+            margin     : 0;
+        }
+    }
+
+    .local-desk-role-badge,
+    .local-desk-sync-pill {
+        border-radius       : 999px;
+        font-size           : 12px;
+        font-variant-numeric: tabular-nums;
+        font-weight         : 700;
+        line-height         : 1;
+        padding             : 7px 12px;
+        white-space         : nowrap;
+    }
+
+    .local-desk-role-badge {
+        background-color: var(--local-desk-surface);
+        border          : 1px solid var(--local-desk-border);
+        color           : var(--local-desk-muted);
+
+        &.is-borrower {
+            border-color: var(--local-desk-accent);
+            color       : var(--local-desk-accent);
+        }
+    }
+
+    .local-desk-sync-pill {
+        &.is-synced {
+            background-color: var(--local-desk-ok-bg);
+            border          : 1px solid var(--local-desk-ok-border);
+            color           : var(--local-desk-ok-text);
+        }
+
+        &.is-pending {
+            background-color: var(--local-desk-warn-bg);
+            border          : 1px solid var(--local-desk-warn-border);
+            color           : var(--local-desk-warn-text);
+        }
+
+        &.is-syncing {
+            background-color: var(--local-desk-info-bg);
+            border          : 1px solid var(--local-desk-info-border);
+            color           : var(--local-desk-info-text);
+        }
+
+        &.is-conflict {
+            background-color: var(--local-desk-conflict-bg);
+            border          : 1px solid var(--local-desk-conflict-border);
+            color           : var(--local-desk-conflict-text);
+        }
+    }
+
+    .local-desk-toolbar {
+        background-color: transparent;
+        gap             : 8px 10px;
+    }
+
+    .local-desk-action-btn.neo-button,
+    .local-desk-theme-btn.neo-button {
+        --neo-button-background-color         : var(--local-desk-surface);
+        --neo-button-background-color-disabled: var(--local-desk-disabled-bg);
+        --neo-button-background-color-hover   : var(--local-desk-hover);
+        --neo-button-background-image         : none;
+        --neo-button-border                   : 1px solid var(--local-desk-border);
+        --neo-button-border-disabled          : 1px solid var(--local-desk-border);
+        --neo-button-border-hover             : 1px solid var(--local-desk-accent);
+        --neo-button-border-radius            : 8px;
+        --neo-button-color                    : var(--local-desk-title);
+        --neo-button-color-disabled           : var(--local-desk-disabled-text);
+        --neo-button-color-hover              : var(--local-desk-title);
+        --neo-button-glyph-color              : var(--local-desk-title);
+        --neo-button-glyph-color-disabled     : var(--local-desk-disabled-text);
+        --neo-button-glyph-color-hover        : var(--local-desk-title);
+        font-size                             : 12px;
+        font-weight                           : 600;
+        min-height                            : 32px;
+        padding                               : 0 11px;
+    }
+
+    .local-desk-danger-btn.neo-button {
+        --neo-button-background-color      : var(--local-desk-conflict-bg);
+        --neo-button-background-color-hover: var(--local-desk-conflict-bg);
+        --neo-button-background-image      : none;
+        --neo-button-border                : 1px solid var(--local-desk-conflict-border);
+        --neo-button-border-hover          : 1px solid var(--local-desk-conflict-text);
+        --neo-button-border-radius         : 8px;
+        --neo-button-color                 : var(--local-desk-conflict-text);
+        --neo-button-color-hover           : var(--local-desk-conflict-text);
+        --neo-button-glyph-color           : var(--local-desk-conflict-text);
+        --neo-button-glyph-color-hover     : var(--local-desk-conflict-text);
+        font-size                          : 12px;
+        font-weight                        : 600;
+        margin-inline-start                : auto;
+        min-height                         : 32px;
+        padding                            : 0 11px;
+    }
+
+    .local-desk-primary-btn.neo-button {
+        --neo-button-background-color      : var(--local-desk-pill-active-bg);
+        --neo-button-background-color-hover: var(--local-desk-accent);
+        --neo-button-background-image      : none;
+        --neo-button-border                : 1px solid var(--local-desk-accent);
+        --neo-button-border-hover          : 1px solid var(--local-desk-accent);
+        --neo-button-border-radius         : 8px;
+        --neo-button-color                 : var(--local-desk-pill-active-text);
+        --neo-button-color-hover           : var(--local-desk-pill-active-text);
+        --neo-button-glyph-color           : var(--local-desk-pill-active-text);
+        --neo-button-glyph-color-hover     : var(--local-desk-pill-active-text);
+        font-size                          : 12px;
+        font-weight                        : 600;
+        min-height                         : 32px;
+        padding                            : 0 12px;
+    }
+
+    .local-desk-sync-url {
+        min-width: 292px;
+        max-width: 360px;
+
+        .neo-textfield-input::placeholder {
+            color  : var(--local-desk-muted);
+            opacity: 1;
+        }
+    }
+
+    .local-desk-telemetry {
+        background-color: var(--local-desk-surface);
+        border          : 1px solid var(--local-desk-border);
+        border-radius   : 8px;
+        gap             : 12px 20px;
+        padding         : 8px 14px;
+    }
+
+    .local-desk-metric {
+        background-color: transparent;
+        gap             : 2px;
+
+        .local-desk-metric-label {
+            color         : var(--local-desk-muted);
+            font-size     : 10.5px;
+            font-weight   : 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .local-desk-metric-value {
+            color               : var(--local-desk-title);
+            font-size           : 12.5px;
+            font-variant-numeric: tabular-nums;
+            font-weight         : 600;
+        }
+    }
+
+    .local-desk-receipt {
+        background-color    : var(--local-desk-receipt-bg);
+        border              : 1px solid var(--local-desk-border);
+        border-radius       : 8px;
+        color               : var(--local-desk-title);
+        font-size           : 12.5px;
+        font-variant-numeric: tabular-nums;
+        line-height         : 1.45;
+        padding             : 8px 12px;
+        white-space         : normal;
+
+        &.has-conflict {
+            background-color: var(--local-desk-conflict-bg);
+            border-color    : var(--local-desk-conflict-border);
+            color           : var(--local-desk-conflict-text);
+        }
+    }
+
+    .local-desk-qty-cell {
+        border              : 1px dashed var(--local-desk-border);
+        border-radius       : 5px;
+        display             : inline-block;
+        font-variant-numeric: tabular-nums;
+        min-width           : 36px;
+        padding             : 1px 6px;
+        text-align          : right;
+
+        &.is-pending {
+            background-color: var(--local-desk-warn-bg);
+            border          : 1px solid var(--local-desk-warn-border);
+            color           : var(--local-desk-warn-text);
+            font-weight     : 700;
+        }
+    }
+
+    .local-desk-status-badge {
+        border-radius: 999px;
+        display      : inline-block;
+        font-size    : 11px;
+        font-weight  : 600;
+        padding      : 2px 8px;
+
+        &.is-allocated {
+            background-color: var(--local-desk-info-bg);
+            color           : var(--local-desk-info-text);
+        }
+
+        &.is-staged {
+            background-color: var(--local-desk-warn-bg);
+            color           : var(--local-desk-warn-text);
+        }
+
+        &.is-dispatch-ready {
+            background-color: var(--local-desk-ok-bg);
+            color           : var(--local-desk-ok-text);
+        }
+
+        &.is-hold-review {
+            background-color: var(--local-desk-conflict-bg);
+            color           : var(--local-desk-conflict-text);
+        }
+    }
+
+    .local-desk-disconnected {
+        background-color: var(--local-desk-surface);
+        border          : 1px solid var(--local-desk-border);
+        border-radius   : 12px;
+        gap             : 10px;
+        padding         : 32px 24px;
+        text-align      : center;
+
+        .local-desk-disconnected-title {
+            color      : var(--local-desk-title);
+            font-size  : 18px;
+            font-weight: 700;
+            margin     : 0 0 6px;
+        }
+
+        .local-desk-disconnected-body {
+            color      : var(--local-desk-muted);
+            font-size  : 13.5px;
+            line-height: 1.5;
+            margin     : 0;
+            max-width  : 460px;
+        }
+    }
+
+    .local-desk-footer {
+        color               : var(--local-desk-muted);
+        font-size           : 11.5px;
+        font-variant-numeric: tabular-nums;
+    }
+}
