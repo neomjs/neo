@@ -207,6 +207,12 @@ class GraphScene extends Base {
          */
         orbitSpeed: 0.006,
         /**
+         * @summary Button masks for pan, and whether Shift with the primary button pans. A browser may open its
+         * native context menu before a secondary drag moves; Shift-primary and middle-button drags remain available.
+         * @member {Object} panButtons={buttons: 6, shiftPrimary: true}
+         */
+        panButtons: {buttons: 6, shiftPrimary: true},
+        /**
          * How far from a node's projected centre `pick` still answers, in CSS pixels.
          * @member {Number} pickRadius=14
          */
@@ -220,6 +226,7 @@ class GraphScene extends Base {
             app: [
                 'clearGraph',
                 'flyTo',
+                'frameScene',
                 'getStats',
                 'initGraph',
                 'pause',
@@ -706,6 +713,28 @@ class GraphScene extends Base {
             target[1] + v * cp,
             target[2] + u * sy - v * cy * sp
         ]
+    }
+
+    /**
+     * @summary The target after dragging the target's depth plane by CSS pixels.
+     * @param {Object} options
+     * @param {Number} options.aspect Picture width over height
+     * @param {Object} options.camera Orbit camera before the move
+     * @param {Number} options.dx Horizontal movement in CSS pixels
+     * @param {Number} options.dy Vertical movement in CSS pixels
+     * @param {Number} options.fov Vertical field of view in radians
+     * @param {Number} options.height Picture height in CSS pixels
+     * @param {Number} options.width Picture width in CSS pixels
+     * @returns {Number[]} New orbit target
+     */
+    static panTarget({aspect, camera, dx, dy, fov, height, width}) {
+        let {pitch, target, yaw} = camera,
+            span                 = 2 * camera.dist * Math.tan(fov / 2),
+            u                    = -dx / width * aspect * span,
+            v                    = dy / height * span,
+            cy                   = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+
+        return [target[0] + u * cy + v * sy * sp, target[1] + v * cp, target[2] + u * sy - v * cy * sp]
     }
 
     /**
@@ -1340,6 +1369,23 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Eases back to the fitted view of the current scene.
+     * @param {Object} [data]
+     * @param {Number} [data.duration=this.flight.duration] Milliseconds; zero lands immediately
+     */
+    frameScene({duration = this.flight.duration} = {}) {
+        let me = this, {camera, fittedDistance, scene, sphere} = me;
+
+        if (!scene) return;
+
+        me.flightPlan = {duration, from: {dist: camera.dist, target: [...camera.target]}, start: null,
+            to: {dist: fittedDistance, target: [...sphere.center]}};
+        camera.touched = true;
+        duration > 0 || me.stepFlight();
+        me.requestFrame()
+    }
+
+    /**
      * @summary Remote entry for tests and diagnostics: the camera and whether a flight moves it, the drawing
      * buffer, the scene's counts, the level of detail of a clustered scene (`null` otherwise), the scene's
      * labels with the ones the last frame drew, names included (`null` without labels or names), the near look's
@@ -1866,18 +1912,30 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Pointer reports orbit the camera while a primary press from this canvas is held; the base keeps the state.
+     * @summary Pointer reports pan or orbit while a press from this canvas is held; the base keeps the state.
      * @param {Object} data
      */
     updateMouseState(data) {
-        let me = this, {camera, mouse, orbitSpeed} = me;
+        let me = this, {camera, mouse, orbitSpeed, panButtons} = me;
 
         super.updateMouseState(data);
 
-        if (!data.leave && (mouse.pressedButtons & 1) && (mouse.dx || mouse.dy)) {
+        let pan = (mouse.pressedButtons & panButtons.buttons) ||
+            (panButtons.shiftPrimary && mouse.shiftKey && (mouse.pressedButtons & 1));
+
+        if (!data.leave && (mouse.dx || mouse.dy) && (pan || (mouse.pressedButtons & 1))) {
+            if (pan) {
+                if (!me.canvasSize) return;
+
+                let {css, height, width} = me.picture;
+
+                camera.target = me.constructor.panTarget({aspect: width / height, camera, dx: mouse.dx, dy: mouse.dy,
+                    fov: me.fov, height: css.height, width: css.width})
+            } else {
+                camera.yaw   += mouse.dx * orbitSpeed;
+                camera.pitch  = Math.min(1.45, Math.max(-1.45, camera.pitch + mouse.dy * orbitSpeed))
+            }
             me.flightPlan  = null;
-            camera.yaw    += mouse.dx * orbitSpeed;
-            camera.pitch   = Math.min(1.45, Math.max(-1.45, camera.pitch + mouse.dy * orbitSpeed));
             camera.touched = true;
             me.requestFrame()
         }

@@ -47,6 +47,21 @@ const createContext = (width = 300, height = 150) => {
 };
 
 test.describe('Neo.canvas.GraphScene — the math', () => {
+    test('a pan carries a point on the target plane by the pointer movement', () => {
+        const width = 800, height = 400, aspect = width / height, dx = 120, dy = -75;
+
+        for (const dist of [2, 6, 20]) {
+            for (const [yaw, pitch] of [[0, 0], [1.1, 0.4], [-0.8, -0.7]]) {
+                const camera = {dist, pitch, target: [1, -2, 3], yaw}, point = camera.target,
+                    before   = GraphScene.project(GraphScene.orbitMatrix(camera, aspect, FOV), ...point, width, height),
+                    target   = GraphScene.panTarget({aspect, camera, dx, dy, fov: FOV, height, width}),
+                    after    = GraphScene.project(GraphScene.orbitMatrix({...camera, target}, aspect, FOV), ...point, width, height);
+
+                expect(after[0] - before[0]).toBeCloseTo(dx, 2);
+                expect(after[1] - before[1]).toBeCloseTo(dy, 2)
+            }
+        }
+    });
     test('a part projects 100 seeded points at their full positions minus its offset', () => {
         const
             full   = {height: 731, width: 1097},
@@ -644,6 +659,30 @@ test.describe('Neo.canvas.GraphScene — the renderer without a GL context', () 
 
         expect(renderer.camera.yaw).toBe(lockedYaw);
         expect(renderer.camera.pitch).toBe(lockedPitch)
+    });
+
+    test('pan gestures require a canvas press and take the camera from a flight', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0, 0, 0, 2, 1, 0]});
+
+        for (const [button, buttons, shiftKey] of [[0, 1, true], [1, 4, false], [2, 2, false]]) {
+            renderer.updateMouseState({leave: true});
+            renderer.flyTo({index: 0, duration: 1000});
+            let target = [...renderer.camera.target], yaw = renderer.camera.yaw;
+
+            renderer.updateMouseState({x: 10, y: 10, buttons, shiftKey});
+            renderer.updateMouseState({x: 30, y: 10, buttons, shiftKey});
+            expect(renderer.camera.target).toEqual(target);
+            expect(renderer.flightPlan).not.toBeNull();
+
+            renderer.updateMouseState({x: 30, y: 10, buttons, button, shiftKey, down: true});
+            renderer.updateMouseState({x: 50, y: 10, buttons, shiftKey});
+            expect(renderer.camera.target).not.toEqual(target);
+            expect(renderer.camera.yaw).toBe(yaw);
+            expect(renderer.flightPlan).toBeNull();
+            expect(renderer.camera.touched).toBe(true)
+        }
     });
 });
 

@@ -128,6 +128,13 @@ class DomEvents extends Base {
      * @protected
      */
     lastFragment = ''
+
+    /**
+     * @summary Secondary press on a surface that opts into drag-aware context menus.
+     * @member {Object|null} secondaryDrag=null
+     * @protected
+     */
+    secondaryDrag = null
     /**
      * @member {Object|null} lastMouseMoveData=null
      */
@@ -636,15 +643,18 @@ class DomEvents extends Base {
      * @param {MouseEvent} event
      */
     onContextMenu(event) {
-        let me = this;
+        let me = this, drag = me.secondaryDrag;
 
         me.flushPendingMouseMove();
         me.sendMessageToApp(me.getMouseEventData(event));
 
         if (!event.target?.closest?.('.neo-form-field, input, textarea, [contenteditable="true"]') &&
-            (event.ctrlKey || me.testPathInclusion(event, preventContextmenuTargets))) {
+            (event.ctrlKey || me.testPathInclusion(event, preventContextmenuTargets) ||
+                (event.button === 2 && drag?.moved && drag.node === event.target?.closest?.('[data-neo-secondary-drag]')))) {
             event.preventDefault()
         }
+
+        me.secondaryDrag = null
     }
 
     /**
@@ -784,6 +794,9 @@ class DomEvents extends Base {
      * @param {MouseEvent} event
      */
     onMouseDown(event) {
+        let node = event.button === 2 && event.target?.closest?.('[data-neo-secondary-drag]');
+
+        this.secondaryDrag = node ? {node, x: event.clientX, y: event.clientY, moved: false} : null;
         this.flushPendingMouseMove();
         this.sendMessageToApp(this.getMouseEventData(event))
     }
@@ -817,6 +830,11 @@ class DomEvents extends Base {
      */
     onMouseMove(event) {
         let me = this;
+
+        if (me.secondaryDrag && (event.buttons & 2) &&
+            (event.clientX !== me.secondaryDrag.x || event.clientY !== me.secondaryDrag.y)) {
+            me.secondaryDrag.moved = true
+        }
 
         me.lastMouseMoveData = me.getMouseEventData(event);
 
