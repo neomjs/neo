@@ -1068,5 +1068,117 @@ test.describe('Neo.data.Outbox', () => {
             pendingCount: 0,
             syncState   : 'idle'
         })
+    });
+
+    test('RA-1: stale completion or stale error after lease takeover never overwrites a newer receipt or emits spurious events', async () => {
+        const connection = createMemoryConnection();
+        const store      = createStore({history: null});
+        const journalA   = Neo.create(OfflineJournal, {connection, history: null, store});
+        const journalB   = Neo.create(OfflineJournal, {connection});
+        const pipeStub   = {connection: {url: 'http://127.0.0.1:0'}, isDestroyed: false, async update() { return {} }};
+
+        const outboxA = Neo.create(Outbox, {journal: journalA, leaseTimeoutMs: 20, pipeline: pipeStub});
+        const outboxB = Neo.create(Outbox, {journal: journalB, leaseTimeoutMs: 20, pipeline: pipeStub});
+
+        owned.push(journalA, journalB, outboxA, outboxB);
+        outboxA.pause();
+        outboxB.pause();
+
+        store.updateRows([
+            {key: 'Cedar', values: {score: 41}},
+            {key: 'North', values: {score: 52}}
+        ]);
+        await journalA.flush();
+
+        const [entry] = await journalA.getPendingEntries();
+
+        // Outbox A claims Cedar and stalls in-flight
+        let releaseStaleA;
+        let staleAClaimedResolve;
+        const staleAClaimed = new Promise(resolve => { staleAClaimedResolve = resolve });
+        let   capturedOpId  = null;
+
+        outboxA.dispatchRecord = async ({requestOpId}) => {
+            capturedOpId = requestOpId;
+            staleAClaimedResolve();
+            return new Promise(resolve => { releaseStaleA = resolve })
+        };
+
+        const aEvents = {acked: [], errors: [], synced: []};
+        outboxA.on('recordAcked', e => aEvents.acked.push(e));
+        outboxA.on('entrySynced', e => aEvents.synced.push(e));
+        outboxA.on('syncError',   e => aEvents.errors.push(e));
+
+        const flushAPromise = outboxA.resume();
+        await staleAClaimed;
+
+        // Wait for A's 20ms lease to expire
+        await new Promise(resolve => setTimeout(resolve, 35));
+
+        // Outbox B steals the expired lease, dispatches with identical opId, commits fresh receipt, then pauses before North
+        let bDispatchedOpId = null;
+
+        outboxB.dispatchRecord = async ({record, requestOpId}) => {
+            bDispatchedOpId = requestOpId;
+            return {data: {key: record.key, opId: requestOpId, revision: 1, tag: 'fresh-owner'}}
+        };
+        outboxB.on('recordAcked', ({record}) => {
+            if (record.key === 'Cedar') outboxB.pause()
+        });
+
+        const resB = await outboxB.resume();
+        expect(resB.ackedRecords).toBe(1);
+        expect(bDispatchedOpId).toBe(capturedOpId);
+
+        // Now resolve stale A with a conflicting stale receipt -> MUST be rejected by CAS without overwriting B's receipt!
+        releaseStaleA({data: {key: 'Cedar', opId: capturedOpId, revision: 999, tag: 'stale-overwrite'}});
+
+        const resA = await flushAPromise;
+        expect(resA.syncState).toBe('idle');
+        expect(aEvents.acked).toHaveLength(0);
+        expect(aEvents.synced).toHaveLength(0);
+        expect(aEvents.errors).toHaveLength(0);
+
+        const planAfterStaleAck = await outboxB.loadDispatchPlan(entry.opId);
+        expect(planAfterStaleAck.records[0].state).toBe('acked');
+        expect(planAfterStaleAck.records[0].receipt.tag).toBe('fresh-owner');
+        expect(planAfterStaleAck.records[0].receipt.revision).toBe(1);
+
+        // Second check: stale rejection (409 conflict) on North after takeover must NOT clobber newer 'acked' state or emit syncError
+        let rejectStaleNorth;
+        let staleNorthClaimedResolve;
+        const staleNorthClaimed = new Promise(resolve => { staleNorthClaimedResolve = resolve });
+
+        outboxA.dispatchRecord = async ({record}) => {
+            expect(record.key).toBe('North');
+            staleNorthClaimedResolve();
+            return new Promise((resolve, reject) => { rejectStaleNorth = reject })
+        };
+
+        const flushANorthPromise = outboxA.flush();
+        await staleNorthClaimed;
+        await new Promise(resolve => setTimeout(resolve, 35));
+
+        outboxB.dispatchRecord = async ({record, requestOpId}) => ({
+            data: {key: record.key, opId: requestOpId, revision: 2, tag: 'fresh-north'}
+        });
+
+        const resBNorth = await outboxB.resume();
+        expect(resBNorth).toEqual({
+            ackedEntries: 1,
+            ackedRecords: 1,
+            pendingCount: 0,
+            syncState   : 'idle'
+        });
+
+        const conflictErr = new Error('Stale 409');
+        conflictErr.status = 409;
+        rejectStaleNorth(conflictErr);
+
+        const resANorth = await flushANorthPromise;
+        expect(resANorth.syncState).toBe('idle');
+        expect(aEvents.errors).toHaveLength(0);
+        expect(await journalB.getPendingEntries()).toHaveLength(0);
+        expect(await outboxB.loadDispatchPlan(entry.opId)).toBeNull()
     })
 });

@@ -9,15 +9,16 @@ import {generateUUID}            from '../util/UUID.mjs';
  *
  * Drains persisted `'pending'` entries from an attached {@link Neo.data.OfflineJournal} in ascending `seq` order
  * through a {@link Neo.data.Pipeline} (`Neo.data.connection.Fetch` by default). For each multi-record journal entry,
- * persists a per-record dispatch plan in IndexedDB BEFORE dispatching each record over the network so an
- * applied-but-lost acknowledgement recovers idempotently across retries and cold restarts using the exact persisted
- * `requestOpId` (`Idempotency-Key`), while every new logical entry (`edit`, `undo`, `redo`) receives fresh
- * per-record `requestOpId`s.
+ * atomically persists a versioned per-record dispatch plan and exclusive member claim in IndexedDB BEFORE dispatching
+ * each record over the network so concurrent readers share one `requestOpId` (`Idempotency-Key`), stale completions
+ * never overwrite newer receipts, and applied-but-lost acknowledgements recover idempotently across retries and cold
+ * restarts.
  *
  * Exposes directly bindable reactive state (`pendingCount_`, `inFlightCount_`, `syncState_`) for UI or
  * `Neo.state.Provider` binding, validates every ACK payload against both `requestOpId` and `record.key`,
- * respects active in-flight leases up to {@link #leaseTimeoutMs}, backs off exponentially on transient transport
- * failures without dropping queued entries, and halts head-of-line on terminal 4xx or ACK-mismatch errors.
+ * isolates event payloads from pending dispatch state, respects active in-flight leases up to {@link #leaseTimeoutMs},
+ * backs off exponentially on transient transport failures, halts head-of-line on terminal 4xx, ACK-mismatch, or
+ * cleanup errors, and sweeps leftover fully-acked plans on subsequent flushes.
  *
  * @class Neo.data.Outbox
  * @extends Neo.core.Base
@@ -41,17 +42,24 @@ class Outbox extends Base {
      * @param {String} data.requestOpId
      */
     /**
-     * Fires when a record dispatch fails with a terminal 4xx response, ACK mismatch, or plan storage failure.
+     * Fires when a record dispatch fails with a terminal 4xx response, ACK mismatch, or plan storage/cleanup failure.
      * @event syncError
      * @param {Object}      data
      * @param {String}      data.code
-     * @param {Object}      data.entry
+     * @param {Object|null} data.entry
      * @param {*}           data.error
      * @param {Object|null} data.record
      * @param {String|null} data.requestOpId
      * @param {Number|null} data.status
      */
 
+    /**
+     * Per-connection serialization queues for mock connections lacking `openDatabase`.
+     * @member {WeakMap<Object, Map<String, Promise<*>>>} #mockPlanLocks
+     * @private
+     * @static
+     */
+    static #mockPlanLocks = new WeakMap()
     /**
      * True automatically applies the `core.Observable` mixin.
      * @member {Boolean} observable=true
@@ -238,6 +246,46 @@ class Outbox extends Base {
     }
 
     /**
+     * @summary Marks `entry.opId` acknowledged on `binding.journal` and verifies persistence on `binding.connection`.
+     * @param {Object} entry   Journal entry containing `opId` and optional `seq`
+     * @param {Object} binding Immutable delivery binding snapshot
+     * @returns {Promise<'acked'|'destroyed'|'error'|'rebound'>}
+     * @protected
+     */
+    async ackEntryOnBinding(entry, binding) {
+        let me = this;
+
+        if (me.isDestroyed || !me.isJournalBindingCurrent(binding)) {
+            return me.isDestroyed ? 'destroyed' : 'rebound'
+        }
+
+        let ackResult;
+
+        try {
+            ackResult = await binding.journal.markAcked({opIds: [entry.opId]})
+        } catch (error) {
+            me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry, error});
+            return 'error'
+        }
+
+        let confirmed = Boolean(ackResult?.ackedCount > 0 && ackResult.opIds?.includes(entry.opId))
+            || await me.isEntryAckedOnBinding(entry, binding);
+
+        if (!confirmed) {
+            if (me.isJournalBindingCurrent(binding)) {
+                let error = new Error(`${me.className}: failed to confirm journal acknowledgement for "${entry.opId}"`);
+
+                me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry, error});
+                return 'error'
+            }
+
+            return 'rebound'
+        }
+
+        return me.isDestroyed ? 'destroyed' : me.isJournalBindingCurrent(binding) ? 'acked' : 'rebound'
+    }
+
+    /**
      * @summary Rebinds journal listeners and refreshes pending state when `journal` changes.
      * @param {Neo.data.OfflineJournal|null} value    New journal instance
      * @param {Neo.data.OfflineJournal|null} oldValue Previous journal instance
@@ -293,8 +341,6 @@ class Outbox extends Base {
 
     /**
      * @summary Resolves `pipeline` from a live instance, a config merged with `pipelineDefaults`, or `null`.
-     *
-     * Destroys a replaced owned pipeline while preserving borrowed caller-managed pipelines.
      * @param {Object|Neo.data.Pipeline|null} value    Proposed pipeline instance or config
      * @param {Object|Neo.data.Pipeline|null} oldValue Previous pipeline instance
      * @returns {Object|Neo.data.Pipeline|null}
@@ -303,37 +349,26 @@ class Outbox extends Base {
     beforeSetPipeline(value, oldValue) {
         let me = this;
 
-        if (value && value === oldValue) {
-            return value
-        }
+        if (value && value === oldValue) return value;
 
         if (oldValue && me.#ownsPipeline && !oldValue.isDestroyed) {
             oldValue.destroy()
         }
 
         me.#ownsPipeline = false;
-
-        if (!value) {
-            return null
-        }
+        if (!value) return null;
 
         let isLiveInstance = Neo.typeOf(value) === 'NeoInstance'
             || (Neo.isObject(value) && typeof value.update === 'function');
 
-        if (isLiveInstance) {
-            return value
-        }
+        if (isLiveInstance) return value;
 
         let defaults = [Neo.clone(me.pipelineDefaults, true)];
 
         me.parseItemConfigs(defaults);
+        delete defaults[0][mergeFrom];
 
-        let base = defaults[0];
-
-        delete base[mergeFrom];
-
-        let merged   = Neo.mergeConfig(base, value, 'deep'),
-            instance = ClassSystemUtil.beforeSetInstance(merged, Pipeline);
+        let instance = ClassSystemUtil.beforeSetInstance(Neo.mergeConfig(defaults[0], value, 'deep'), Pipeline);
 
         me.#ownsPipeline = Boolean(instance);
 
@@ -342,29 +377,103 @@ class Outbox extends Base {
 
     /**
      * @summary Builds the `Pipeline#update` parameter payload for one record delta without leaking query params.
-     * @param {Object} data             Record dispatch context
-     * @param {Object} data.entry       Parent journal entry
-     * @param {Object} data.record      Single `{key, before, after}` record delta
-     * @param {String} data.requestOpId Stable per-record idempotency key
+     * @param {Object}      data             Record dispatch context
+     * @param {Object|null} [data.binding]   Immutable delivery binding snapshot
+     * @param {Object}      data.entry       Parent journal entry
+     * @param {Object}      data.record      Single `{key, before, after}` record delta
+     * @param {String}      data.requestOpId Stable per-record idempotency key
      * @returns {{data: Object, headers: Object, url: String}}
      * @protected
      */
-    buildRecordRequest({entry, record, requestOpId}) {
-        let rawUrl  = this.pipeline?.connection?.url,
-            baseUrl = typeof rawUrl === 'string' ? rawUrl.trim().replace(/\/+$/, '').replace(/\/records$/, '') : '',
-            url     = `${baseUrl}/records/${encodeURIComponent(String(record.key))}`;
+    buildRecordRequest({binding=null, entry, record, requestOpId}) {
+        let pipeline = binding ? binding.pipeline : this.pipeline,
+            rawUrl   = (binding ? binding.pipelineConnection : pipeline?.connection)?.url,
+            baseUrl  = typeof rawUrl === 'string' ? rawUrl.trim().replace(/\/+$/, '').replace(/\/records$/, '') : '',
+            url      = `${baseUrl}/records/${encodeURIComponent(String(record.key))}`;
 
         return {
-            data: {
-                changes       : record.after  ?? {},
-                expectedBefore: record.before ?? {},
-                opId          : requestOpId
-            },
-            headers: {
-                'Idempotency-Key': requestOpId
-            },
+            data   : {changes: record.after ?? {}, expectedBefore: record.before ?? {}, opId: requestOpId},
+            headers: {'Idempotency-Key': requestOpId},
             url
         }
+    }
+
+    /**
+     * @summary Captures an immutable delivery binding snapshot for the active journal, connection, stores, and pipeline.
+     * @returns {Object}
+     * @protected
+     */
+    captureBinding() {
+        let me       = this,
+            journal  = me.journal,
+            pipeline = me.pipeline;
+
+        return Object.freeze({
+            connection        : journal?.connection       || null,
+            journal           : journal                   || null,
+            journalStoreName  : journal?.journalStoreName || 'journal',
+            pipeline          : pipeline                  || null,
+            pipelineConnection: pipeline?.connection      || null,
+            planStoreName     : me.getPlanStoreName()
+        })
+    }
+
+    /**
+     * @summary Sweeps leftover fully-acked dispatch plans from durable storage without dispatching network requests.
+     * @param {Object}   binding          Immutable delivery binding snapshot
+     * @param {Object[]} [pendingEntries] Current pending journal entries for `binding`
+     * @returns {Promise<{ackedCount: Number, cleanedCount: Number, status: String}>}
+     * @protected
+     */
+    async cleanupAckedPlans(binding, pendingEntries=[]) {
+        let me           = this,
+            ackedCount   = 0,
+            cleanedCount = 0;
+
+        if (!binding?.connection) return {ackedCount, cleanedCount, status: 'ok'};
+
+        let rows;
+
+        try {
+            rows = (await binding.connection.read({storeName: binding.planStoreName}))?.data || []
+        } catch (error) {
+            me.reportBindingError({binding, code: 'NEO_OUTBOX_CLEANUP_ERROR', error});
+            return {ackedCount, cleanedCount, status: 'error'}
+        }
+
+        let settledPlans = rows.filter(item =>
+            typeof item?.id === 'string' && item.id.startsWith('outbox:')
+            && Array.isArray(item.records) && item.records.length > 0
+            && item.records.every(rec => rec?.state === 'acked')
+        );
+
+        for (let plan of settledPlans) {
+            if (!me.isBindingActive(binding)) {
+                return {ackedCount, cleanedCount, status: me.getInactiveStatus()}
+            }
+
+            let entryOpId    = plan.entryOpId || plan.id.slice('outbox:'.length),
+                pendingEntry = pendingEntries.find(item => item?.opId === entryOpId) || null;
+
+            if (pendingEntry) {
+                let ackStatus = await me.ackEntryOnBinding(pendingEntry, binding);
+
+                if (ackStatus !== 'acked') return {ackedCount, cleanedCount, status: ackStatus};
+                ackedCount++
+            }
+
+            try {
+                await me.deleteDispatchPlan(entryOpId, binding);
+                cleanedCount++
+            } catch (error) {
+                let entry = pendingEntry || {opId: entryOpId, seq: plan.entrySeq ?? null};
+
+                me.reportBindingError({binding, code: 'NEO_OUTBOX_CLEANUP_ERROR', entry, error});
+                return {ackedCount, cleanedCount, status: 'error'}
+            }
+        }
+
+        return {ackedCount, cleanedCount, status: 'ok'}
     }
 
     /**
@@ -388,10 +497,9 @@ class Outbox extends Base {
      */
     computeBackoffDelay(attempt) {
         let me   = this,
-            base = me.baseDelayMs,
-            max  = Math.max(base, me.maxDelayMs);
+            base = me.baseDelayMs;
 
-        return Math.min(max, base * Math.pow(2, Math.max(0, attempt - 1)))
+        return Math.min(Math.max(base, me.maxDelayMs), base * Math.pow(2, Math.max(0, attempt - 1)))
     }
 
     /**
@@ -411,6 +519,7 @@ class Outbox extends Base {
             records  : records.map((record, index) => ({
                 ackedAt     : null,
                 attemptCount: 0,
+                claimToken  : null,
                 index,
                 key         : record.key,
                 lastError   : null,
@@ -419,6 +528,7 @@ class Outbox extends Base {
                 requestOpId : me.createRequestOpId({entry, index, record}),
                 state       : 'pending'
             })),
+            revision : 1,
             updatedAt: Date.now()
         }
     }
@@ -438,22 +548,19 @@ class Outbox extends Base {
 
     /**
      * @summary Removes a settled dispatch plan record from durable storage.
-     * @param {String} entryOpId Journal entry `opId`
+     * @param {String}      entryOpId      Journal entry `opId`
+     * @param {Object|null} [binding=null] Immutable delivery binding snapshot
      * @returns {Promise<void>}
      * @protected
      */
-    async deleteDispatchPlan(entryOpId) {
+    async deleteDispatchPlan(entryOpId, binding=null) {
         let me         = this,
-            connection = me.journal?.connection;
+            connection = binding ? binding.connection    : me.journal?.connection,
+            storeName  = binding ? binding.planStoreName : me.getPlanStoreName();
 
-        if (!connection) {
-            return
-        }
+        if (!connection) return;
 
-        await connection.delete({
-            key      : me.getPlanId(entryOpId),
-            storeName: me.getPlanStoreName()
-        })
+        await connection.delete({key: me.getPlanId(entryOpId), storeName})
     }
 
     /**
@@ -471,7 +578,6 @@ class Outbox extends Base {
         }
 
         me.#ownsPipeline = false;
-
         super.destroy(silent)
     }
 
@@ -483,17 +589,8 @@ class Outbox extends Base {
         let me = this;
 
         if (me.#boundJournal && !me.#boundJournal.isDestroyed) {
-            if (me.#boundJournalPersistId) {
-                me.#boundJournal.un('entryPersisted', me.#boundJournalPersistId)
-            } else {
-                me.#boundJournal.un('entryPersisted', me.onJournalEntryPersisted, me)
-            }
-
-            if (me.#boundJournalAckId) {
-                me.#boundJournal.un('entriesAcked', me.#boundJournalAckId)
-            } else {
-                me.#boundJournal.un('entriesAcked', me.onJournalEntriesAcked, me)
-            }
+            me.#boundJournal.un('entryPersisted', me.#boundJournalPersistId || me.onJournalEntryPersisted, me.#boundJournalPersistId ? undefined : me);
+            me.#boundJournal.un('entriesAcked',   me.#boundJournalAckId     || me.onJournalEntriesAcked,   me.#boundJournalAckId     ? undefined : me)
         }
 
         me.#boundJournal          = null;
@@ -502,16 +599,19 @@ class Outbox extends Base {
     }
 
     /**
-     * @summary Dispatches one record delta through the attached {@link #pipeline}.
-     * @param {Object} data             Record dispatch context
-     * @param {Object} data.entry       Parent journal entry
-     * @param {Object} data.record      Record delta `{key, before, after}`
-     * @param {String} data.requestOpId Stable per-record idempotency key
+     * @summary Dispatches one record delta through the bound {@link #pipeline}.
+     * @param {Object}      data             Record dispatch context
+     * @param {Object|null} [data.binding]   Immutable delivery binding snapshot
+     * @param {Object}      data.entry       Parent journal entry
+     * @param {Object}      data.record      Record delta `{key, before, after}`
+     * @param {String}      data.requestOpId Stable per-record idempotency key
      * @returns {Promise<*>}
      * @protected
      */
-    dispatchRecord({entry, record, requestOpId}) {
-        return this.pipeline.update(this.buildRecordRequest({entry, record, requestOpId}))
+    dispatchRecord({binding=null, entry, record, requestOpId}) {
+        let pipeline = binding ? binding.pipeline : this.pipeline;
+
+        return pipeline.update(this.buildRecordRequest({binding, entry, record, requestOpId}))
     }
 
     /**
@@ -529,26 +629,35 @@ class Outbox extends Base {
         do {
             me.#flushRequested = false;
 
-            if (me.isDestroyed || me.#isPaused || !me.journal || !me.pipeline) {
+            if (me.isDestroyed || me.#isPaused || !me.journal || !me.pipeline) break;
+
+            let binding = me.captureBinding();
+
+            if (!binding.connection) break;
+
+            let pending = await binding.journal.getPendingEntries();
+
+            if (!me.isBindingActive(binding)) break;
+
+            let isStopStatus = s => s === 'paused' || s === 'rebound',
+                cleanup      = await me.cleanupAckedPlans(binding, pending);
+
+            if (cleanup.status !== 'ok') {
+                if (isStopStatus(cleanup.status) && !me.isDestroyed) me.syncState = 'idle';
                 break
             }
 
-            let journal = me.journal,
-                pending = await journal.getPendingEntries();
-
-            if (me.isDestroyed || me.journal !== journal) {
-                break
+            if (cleanup.ackedCount > 0) {
+                ackedEntries += cleanup.ackedCount;
+                pending       = await binding.journal.getPendingEntries();
+                if (!me.isBindingActive(binding)) break
             }
 
             me.updatePendingCount(pending.length);
 
             if (pending.length === 0) {
                 me.#backoffAttempt = 0;
-
-                if (me.syncState !== 'idle') {
-                    me.syncState = 'idle'
-                }
-
+                if (me.syncState !== 'idle') me.syncState = 'idle';
                 break
             }
 
@@ -556,44 +665,36 @@ class Outbox extends Base {
 
             let stopped = false;
 
-            for (const entry of pending) {
-                if (me.isDestroyed || me.#isPaused || me.journal !== journal) {
+            for (let entry of pending) {
+                if (!me.isBindingActive(binding)) {
                     stopped = true;
+                    if (!me.isDestroyed && me.syncState === 'syncing') me.syncState = 'idle';
                     break
                 }
 
-                let outcome = await me.processEntry(entry);
+                let outcome = await me.processEntry(entry, binding);
 
                 ackedRecords += outcome.ackedRecords;
 
                 if (outcome.status === 'synced') {
                     ackedEntries++;
-                    me.updatePendingCount(journal.pendingCount)
+                    me.isJournalBindingCurrent(binding) && me.updatePendingCount(binding.journal.pendingCount)
                 } else {
                     stopped = true;
-
-                    if ((outcome.status === 'leased' || outcome.status === 'paused') && !me.isDestroyed) {
-                        me.syncState = 'idle'
-                    }
-
-                    if ((outcome.status === 'offline' || outcome.status === 'leased')
-                        && !me.isDestroyed
-                        && !me.#isPaused
-                        && outcome.retryDelayMs > 0) {
+                    if (['leased', 'paused', 'rebound', 'stale'].includes(outcome.status) && !me.isDestroyed) me.syncState = 'idle';
+                    if ((outcome.status === 'offline' || outcome.status === 'leased') && me.isBindingActive(binding) && outcome.retryDelayMs > 0) {
                         me.scheduleRetry(outcome.retryDelayMs)
                     }
-
                     break
                 }
             }
 
-            if (stopped || me.isDestroyed || me.journal !== journal) {
-                break
-            }
+            if (stopped || !me.isBindingActive(binding)) break;
 
-            let remaining = await journal.getPendingEntries();
+            let remaining = await binding.journal.getPendingEntries();
 
-            if (me.isDestroyed || me.journal !== journal) {
+            if (!me.isBindingActive(binding)) {
+                if (!me.isDestroyed && me.syncState === 'syncing') me.syncState = 'idle';
                 break
             }
 
@@ -602,24 +703,26 @@ class Outbox extends Base {
             if (remaining.length > 0) {
                 me.#flushRequested = true
             } else {
+                let finalCleanup = await me.cleanupAckedPlans(binding, remaining);
+
+                if (finalCleanup.status !== 'ok') {
+                    if (isStopStatus(finalCleanup.status) && !me.isDestroyed) me.syncState = 'idle';
+                    break
+                }
+
                 me.#backoffAttempt = 0;
                 me.syncState       = 'idle'
             }
         } while (me.#flushRequested && !me.isDestroyed && !me.#isPaused);
 
-        return {
-            ackedEntries,
-            ackedRecords,
-            pendingCount: me.pendingCount,
-            syncState   : me.syncState
-        }
+        return {ackedEntries, ackedRecords, pendingCount: me.pendingCount, syncState: me.syncState}
     }
 
     /**
-     * @summary Fires `syncError` isolated from listener exceptions.
+     * @summary Fires `syncError` with detached payloads isolated from listener exceptions.
      * @param {Object}      data             Error payload
      * @param {String}      data.code        Typed outbox error code
-     * @param {Object}      data.entry       Journal entry being drained
+     * @param {Object|null} data.entry       Journal entry being drained
      * @param {*}           data.error       Underlying error or rejected response
      * @param {Object|null} data.record      Record delta that failed, or `null`
      * @param {String|null} data.requestOpId Per-record idempotency key, or `null`
@@ -631,7 +734,14 @@ class Outbox extends Base {
 
         if (!me.isDestroyed) {
             try {
-                me.fire('syncError', {code, entry, error, record, requestOpId, status})
+                me.fire('syncError', {
+                    code,
+                    entry : entry  ? Neo.clone(entry,  true) : entry,
+                    error,
+                    record: record ? Neo.clone(record, true) : record,
+                    requestOpId,
+                    status
+                })
             } catch (observerError) {
                 Neo.logError(observerError)
             }
@@ -639,24 +749,26 @@ class Outbox extends Base {
     }
 
     /**
-     * @summary Loads an existing durable dispatch plan for `entry.opId` or persists a freshly minted plan.
-     * @param {Object} entry Pending journal entry
+     * @summary Loads an existing durable dispatch plan for `entry.opId` or atomically persists a freshly minted plan.
+     * @param {Object}      entry          Pending journal entry
+     * @param {Object|null} [binding=null] Immutable delivery binding snapshot
      * @returns {Promise<Object>}
      * @protected
      */
-    async ensureDispatchPlan(entry) {
+    async ensureDispatchPlan(entry, binding=null) {
         let me       = this,
             expected = Array.isArray(entry.records) ? entry.records.length : 0,
-            plan     = await me.loadDispatchPlan(entry.opId);
+            plan     = await me.loadDispatchPlan(entry.opId, binding);
 
         if (plan && Array.isArray(plan.records) && plan.records.length === expected) {
             return plan
         }
 
-        plan = me.createDispatchPlan(entry);
-        await me.saveDispatchPlan(plan);
+        let candidate = me.createDispatchPlan(entry),
+            saved     = await me.saveDispatchPlan(candidate, {binding, createOnly: true, expectedRevision: 0}),
+            nextPlan  = saved && Object.hasOwn(saved, 'plan') ? saved.plan : saved;
 
-        return plan
+        return nextPlan || candidate
     }
 
     /**
@@ -667,12 +779,7 @@ class Outbox extends Base {
         let me = this;
 
         if (me.isDestroyed || me.#isPaused || !me.journal || !me.pipeline) {
-            return {
-                ackedEntries: 0,
-                ackedRecords: 0,
-                pendingCount: me.pendingCount,
-                syncState   : me.syncState
-            }
+            return {ackedEntries: 0, ackedRecords: 0, pendingCount: me.pendingCount, syncState: me.syncState}
         }
 
         if (me.#activeFlush) {
@@ -687,10 +794,17 @@ class Outbox extends Base {
         try {
             return await promise
         } finally {
-            if (me.#activeFlush === promise) {
-                me.#activeFlush = null
-            }
+            if (me.#activeFlush === promise) me.#activeFlush = null
         }
+    }
+
+    /**
+     * @summary Returns the stop status corresponding to the current inactive outbox state.
+     * @returns {'destroyed'|'paused'|'rebound'}
+     * @protected
+     */
+    getInactiveStatus() {
+        return this.isDestroyed ? 'destroyed' : this.#isPaused ? 'paused' : 'rebound'
     }
 
     /**
@@ -713,77 +827,128 @@ class Outbox extends Base {
     }
 
     /**
-     * @summary Classifies a dispatch failure into terminal 4xx error vs transient offline retry and persists plan state.
-     * @param {Object} data              Failure context
-     * @param {Number} data.ackedRecords Count of records already acked in this entry pass
-     * @param {Object} data.entry        Parent journal entry
-     * @param {*}      data.error        Rejection reason from `dispatchRecord`
-     * @param {Object} data.member       Dispatch plan record member
-     * @param {Object} data.plan         Parent dispatch plan
-     * @param {Object} data.record       Record delta `{key, before, after}`
+     * @summary Classifies a dispatch failure into terminal 4xx error vs transient offline retry and conditionally persists plan state.
+     * @param {Object}      data                  Failure context
+     * @param {Number}      data.ackedRecords     Count of records already acked in this entry pass
+     * @param {Object|null} [data.binding]        Immutable delivery binding snapshot
+     * @param {String|null} [data.claimToken]     Claim token owned by this dispatch attempt
+     * @param {Object}      data.entry            Parent journal entry
+     * @param {*}           data.error            Rejection reason from `dispatchRecord`
+     * @param {Number}      data.expectedRevision Expected plan revision for CAS update
+     * @param {Number}      data.memberIndex      Index of the failed member in `plan.records`
+     * @param {Object}      data.plan             Parent dispatch plan
+     * @param {Object}      data.record           Record delta `{key, before, after}`
      * @returns {Promise<{ackedRecords: Number, retryDelayMs?: Number, status: String}>}
      * @protected
      */
-    async handleDispatchError({ackedRecords, entry, error, member, plan, record}) {
-        let me     = this,
-            status = Number.isInteger(error?.status) ? error.status : null;
-
-        if (me.isTerminalStatus(status)) {
-            let isConflict = status === 409,
-                code       = isConflict ? 'NEO_OUTBOX_CONFLICT' : 'NEO_OUTBOX_TERMINAL_ERROR';
-
-            member.state     = isConflict ? 'conflict' : 'failed';
-            member.leaseAt   = null;
-            member.lastError = {
-                message: error?.message || error?.statusText || String(error),
-                status
+    async handleDispatchError({ackedRecords, binding=null, claimToken=null, entry, error, expectedRevision, memberIndex, plan, record}) {
+        let me         = this,
+            status     = Number.isInteger(error?.status) ? error.status : null,
+            isTerminal = me.isTerminalStatus(status),
+            isConflict = status === 409,
+            member     = plan.records[memberIndex],
+            committed  = true,
+            patch      = {
+                claimToken: null,
+                lastError : {message: error?.message || error?.statusText || String(error), status},
+                leaseAt   : isTerminal ? null : 0,
+                state     : isTerminal ? (isConflict ? 'conflict' : 'failed') : 'inFlight'
             };
 
-            try {
-                await me.saveDispatchPlan(plan)
-            } catch (storageError) {
-                Neo.logError(storageError)
-            }
-
-            if (!me.isDestroyed) {
-                me.syncState = 'error';
-                me.emitSyncError({
-                    code,
-                    entry,
-                    error,
-                    record,
-                    requestOpId: member.requestOpId,
-                    status
-                })
-            }
-
-            return {ackedRecords, status: 'error'}
-        }
-
-        // Preserve exact requestOpId and state 'inFlight' with leaseAt = 0 so cold restart or next retry re-dispatches immediately.
-        member.state     = 'inFlight';
-        member.leaseAt   = 0;
-        member.lastError = {
-            message: error?.message || error?.statusText || String(error),
-            status
-        };
-
         try {
-            await me.saveDispatchPlan(plan)
+            committed = (await me.updateMemberState({binding, claimToken, expectedRevision, memberIndex, patch, plan})).committed
         } catch (storageError) {
             Neo.logError(storageError)
         }
 
-        if (!me.isDestroyed) {
-            me.#backoffAttempt++;
-            me.syncState = 'offline'
+        if (!committed) return {ackedRecords, status: 'stale'};
+        if (me.isDestroyed) return {ackedRecords, status: 'destroyed'};
+        if (binding && !me.isDeliveryTargetCurrent(binding)) return {ackedRecords, status: 'rebound'};
+
+        if (isTerminal) {
+            let code = isConflict ? 'NEO_OUTBOX_CONFLICT' : 'NEO_OUTBOX_TERMINAL_ERROR';
+
+            me.reportBindingError({binding, code, entry, error, record, requestOpId: member.requestOpId, status});
+            return {ackedRecords, status: 'error'}
         }
+
+        me.#backoffAttempt++;
+        me.syncState = 'offline';
 
         return {
             ackedRecords,
-            retryDelayMs: me.computeBackoffDelay(me.#backoffAttempt),
+            retryDelayMs: (!binding || me.isBindingActive(binding)) ? me.computeBackoffDelay(me.#backoffAttempt) : 0,
             status      : 'offline'
         }
+    }
+
+    /**
+     * @summary Returns true when the outbox is active, unpaused, and still bound to the exact captured delivery target.
+     * @param {Object|null} binding Immutable delivery binding snapshot
+     * @returns {Boolean}
+     * @protected
+     */
+    isBindingActive(binding) {
+        let me = this;
+
+        return !me.isDestroyed && !me.#isPaused && me.isDeliveryTargetCurrent(binding)
+    }
+
+    /**
+     * @summary Returns true when journal, connection, stores, pipeline, and pipeline connection still match `binding`.
+     * @param {Object|null} binding Immutable delivery binding snapshot
+     * @returns {Boolean}
+     * @protected
+     */
+    isDeliveryTargetCurrent(binding) {
+        let me = this;
+
+        return Boolean(
+            me.isJournalBindingCurrent(binding)
+            && binding.pipeline
+            && me.pipeline === binding.pipeline
+            && binding.pipeline.connection === binding.pipelineConnection
+        )
+    }
+
+    /**
+     * @summary Verifies directly against `binding.connection` whether `entry.opId` is already persisted as `'acked'`.
+     * @param {Object} entry   Journal entry containing `opId` and optional `seq`
+     * @param {Object} binding Immutable delivery binding snapshot
+     * @returns {Promise<Boolean>}
+     * @protected
+     */
+    async isEntryAckedOnBinding(entry, binding) {
+        if (!binding?.connection || !entry?.opId) return false;
+
+        if (entry.seq != null) {
+            let {data=[]} = await binding.connection.read({key: entry.seq, storeName: binding.journalStoreName});
+
+            if (data[0]?.opId === entry.opId) return data[0].state === 'acked'
+        }
+
+        let {data=[]} = await binding.connection.read({storeName: binding.journalStoreName});
+
+        return Boolean(data.find(item => item?.opId === entry.opId && item.state === 'acked'))
+    }
+
+    /**
+     * @summary Returns true when the active journal still targets the exact connection and stores captured in `binding`.
+     * @param {Object|null} binding Immutable delivery binding snapshot
+     * @returns {Boolean}
+     * @protected
+     */
+    isJournalBindingCurrent(binding) {
+        let me = this;
+
+        return Boolean(
+            binding?.journal
+            && binding.connection
+            && me.journal === binding.journal
+            && binding.journal.connection === binding.connection
+            && binding.journal.journalStoreName === binding.journalStoreName
+            && me.getPlanStoreName() === binding.planStoreName
+        )
     }
 
     /**
@@ -798,30 +963,27 @@ class Outbox extends Base {
 
     /**
      * @summary Reads a persisted dispatch plan for `entryOpId` from durable storage, or returns `null` if absent.
-     * @param {String} entryOpId Journal entry `opId`
+     * @param {String}      entryOpId      Journal entry `opId`
+     * @param {Object|null} [binding=null] Immutable delivery binding snapshot
      * @returns {Promise<Object|null>}
      * @protected
      */
-    async loadDispatchPlan(entryOpId) {
+    async loadDispatchPlan(entryOpId, binding=null) {
         let me         = this,
-            connection = me.journal?.connection;
+            connection = binding ? binding.connection    : me.journal?.connection,
+            storeName  = binding ? binding.planStoreName : me.getPlanStoreName();
 
-        if (!connection) {
-            return null
-        }
+        if (!connection) return null;
 
-        let {data=[]} = await connection.read({
-            key      : me.getPlanId(entryOpId),
-            storeName: me.getPlanStoreName()
-        });
+        let {data=[]} = await connection.read({key: me.getPlanId(entryOpId), storeName});
 
         return data[0] || null
     }
 
     /**
      * @summary Synchronizes {@link #pendingCount} when the attached journal acknowledges entries.
-     * @param {Object} [data={}]              Event payload from `OfflineJournal`
-     * @param {Number} [data.pendingCount=0]  Updated pending count
+     * @param {Object} [data={}]             Event payload from `OfflineJournal`
+     * @param {Number} [data.pendingCount=0] Updated pending count
      * @protected
      */
     onJournalEntriesAcked({pendingCount=0}={}) {
@@ -830,16 +992,14 @@ class Outbox extends Base {
 
     /**
      * @summary Updates {@link #pendingCount} and triggers automatic draining when the journal persists a new entry.
-     * @param {Object} [data={}]              Event payload from `OfflineJournal`
-     * @param {Number} [data.pendingCount=0]  Updated pending count
+     * @param {Object} [data={}]             Event payload from `OfflineJournal`
+     * @param {Number} [data.pendingCount=0] Updated pending count
      * @protected
      */
     onJournalEntryPersisted({pendingCount=0}={}) {
         let me = this;
 
-        if (me.isDestroyed) {
-            return
-        }
+        if (me.isDestroyed) return;
 
         me.updatePendingCount(pendingCount);
 
@@ -856,65 +1016,46 @@ class Outbox extends Base {
         let me = this;
 
         me.#retryTimer = null;
-
-        if (!me.isDestroyed && !me.#isPaused) {
-            me.flush().catch(error => Neo.logError(error))
-        }
+        if (!me.isDestroyed && !me.#isPaused) me.flush().catch(error => Neo.logError(error))
     }
 
     /**
      * @summary Suspends automatic draining and cancels any scheduled retry timer.
      */
     pause() {
-        let me = this;
-
-        me.#isPaused = true;
-        me.clearRetryTimer()
+        this.#isPaused = true;
+        this.clearRetryTimer()
     }
 
     /**
-     * @summary Executes the durable per-record dispatch plan for one pending journal entry.
-     * @param {Object} entry Pending journal entry
+     * @summary Executes the durable per-record dispatch plan for one pending journal entry with atomic CAS claims.
+     * @param {Object}      entry                           Pending journal entry
+     * @param {Object|null} [binding=this.captureBinding()] Immutable delivery binding snapshot
      * @returns {Promise<{ackedRecords: Number, retryDelayMs?: Number, status: String}>}
      * @protected
      */
-    async processEntry(entry) {
+    async processEntry(entry, binding=this.captureBinding()) {
         let me           = this,
-            journal      = me.journal,
+            workEntry    = Neo.clone(entry, true),
             ackedRecords = 0,
+            casRetries   = 0,
             plan;
 
         try {
-            plan = await me.ensureDispatchPlan(entry)
+            plan = await me.ensureDispatchPlan(workEntry, binding)
         } catch (error) {
-            if (!me.isDestroyed) {
-                me.syncState = 'error';
-                me.emitSyncError({
-                    code       : 'NEO_OUTBOX_STORAGE_ERROR',
-                    entry,
-                    error,
-                    record     : null,
-                    requestOpId: null,
-                    status     : null
-                })
-            }
-
+            me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry: workEntry, error});
             return {ackedRecords, status: 'error'}
         }
 
         for (let i = 0; i < plan.records.length; i++) {
-            if (me.isDestroyed) {
-                return {ackedRecords, status: 'destroyed'}
-            }
-
-            if (me.#isPaused || me.journal !== journal) {
-                return {ackedRecords, status: 'paused'}
-            }
+            if (!me.isBindingActive(binding)) return {ackedRecords, status: me.getInactiveStatus()};
 
             let member = plan.records[i],
-                record = entry.records[i];
+                record = workEntry.records[i];
 
             if (member.state === 'acked') {
+                casRetries = 0;
                 continue
             }
 
@@ -927,38 +1068,50 @@ class Outbox extends Base {
                 let elapsed = Date.now() - member.leaseAt;
 
                 if (elapsed < me.leaseTimeoutMs) {
-                    return {
-                        ackedRecords,
-                        retryDelayMs: Math.max(1, me.leaseTimeoutMs - elapsed),
-                        status      : 'leased'
-                    }
+                    return {ackedRecords, retryDelayMs: Math.max(1, me.leaseTimeoutMs - elapsed), status: 'leased'}
                 }
             }
 
-            member.state        = 'inFlight';
-            member.leaseAt      = Date.now();
-            member.attemptCount = (member.attemptCount || 0) + 1;
+            let expectedRev = Number.isInteger(plan.revision) ? plan.revision : 0,
+                claimToken  = generateUUID(),
+                claimPlan   = Neo.clone(plan, true),
+                claimRes;
+
+            Object.assign(claimPlan.records[i], {attemptCount: (member.attemptCount || 0) + 1, claimToken, leaseAt: Date.now(), state: 'inFlight'});
 
             try {
-                await me.saveDispatchPlan(plan)
+                claimRes = await me.saveDispatchPlan(claimPlan, {acquireLease: true, binding, expectedRevision: expectedRev, memberIndex: i})
             } catch (error) {
-                if (!me.isDestroyed) {
-                    me.syncState = 'error';
-                    me.emitSyncError({
-                        code       : 'NEO_OUTBOX_STORAGE_ERROR',
-                        entry,
-                        error,
-                        record,
-                        requestOpId: member.requestOpId,
-                        status     : null
-                    })
-                }
-
+                me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry: workEntry, error, record, requestOpId: member.requestOpId});
                 return {ackedRecords, status: 'error'}
             }
 
-            if (me.isDestroyed) {
-                return {ackedRecords, status: 'destroyed'}
+            let claimCommitted = Boolean(claimRes && (Object.hasOwn(claimRes, 'committed') ? claimRes.committed : claimRes)),
+                claimedPlan    = claimRes && Object.hasOwn(claimRes, 'plan') ? claimRes.plan : claimRes;
+
+            if (!claimCommitted) {
+                if (!claimedPlan || ++casRetries > 8) return {ackedRecords, status: 'stale'};
+                plan = claimedPlan;
+                i--;
+                continue
+            }
+
+            casRetries = 0;
+            plan       = claimedPlan || claimPlan;
+            member     = plan.records[i];
+
+            let claimedRev = Number.isInteger(plan.revision) ? plan.revision : expectedRev + 1;
+
+            if (!me.isBindingActive(binding)) {
+                let patch = {attemptCount: Math.max(0, (member.attemptCount || 1) - 1), claimToken: null, leaseAt: null, state: 'pending'};
+
+                try {
+                    await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch, plan, releaseLease: true})
+                } catch (releaseError) {
+                    Neo.logError(releaseError)
+                }
+
+                return {ackedRecords, status: me.getInactiveStatus()}
             }
 
             me.inFlightCount = me.inFlightCount + 1;
@@ -966,146 +1119,112 @@ class Outbox extends Base {
             let response;
 
             try {
-                response = await me.dispatchRecord({
-                    entry,
-                    record,
-                    requestOpId: member.requestOpId
-                })
+                response = await me.dispatchRecord({binding, entry: workEntry, record, requestOpId: member.requestOpId})
             } catch (error) {
-                if (!me.isDestroyed) {
-                    me.inFlightCount = Math.max(0, me.inFlightCount - 1)
-                }
+                if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
 
-                if (me.isDestroyed || me.journal !== journal) {
-                    return {ackedRecords, status: 'destroyed'}
-                }
-
-                return await me.handleDispatchError({ackedRecords, entry, error, member, plan, record})
+                return await me.handleDispatchError({
+                    ackedRecords, binding, claimToken, entry: workEntry, error, expectedRevision: claimedRev, memberIndex: i, plan, record
+                })
             }
 
-            if (!me.isDestroyed) {
-                me.inFlightCount = Math.max(0, me.inFlightCount - 1)
-            }
-
-            if (me.isDestroyed || me.journal !== journal) {
-                return {ackedRecords, status: 'destroyed'}
-            }
+            if (!me.isDestroyed) me.inFlightCount = Math.max(0, me.inFlightCount - 1);
 
             let payload = Neo.isObject(response) && Object.hasOwn(response, 'data') ? response.data : response;
 
-            if (!me.validateAck({entry, payload, record, requestOpId: member.requestOpId})) {
-                let mismatchError = new Error(
-                    `${me.className}: ACK mismatch for key "${record.key}" and opId "${member.requestOpId}"`
-                );
+            if (!me.validateAck({entry: workEntry, payload, record, requestOpId: member.requestOpId})) {
+                let mismatchError = new Error(`${me.className}: ACK mismatch for key "${record.key}" and opId "${member.requestOpId}"`),
+                    failCommitted = true,
+                    failPatch     = {claimToken: null, lastError: {code: 'NEO_OUTBOX_ACK_MISMATCH', message: mismatchError.message}, leaseAt: null, state: 'failed'};
 
                 mismatchError.code = 'NEO_OUTBOX_ACK_MISMATCH';
 
-                member.state     = 'failed';
-                member.leaseAt   = null;
-                member.lastError = {
-                    code   : 'NEO_OUTBOX_ACK_MISMATCH',
-                    message: mismatchError.message
-                };
-
                 try {
-                    await me.saveDispatchPlan(plan)
+                    failCommitted = (await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch: failPatch, plan})).committed
                 } catch (storageError) {
                     Neo.logError(storageError)
                 }
 
-                me.syncState = 'error';
-                me.emitSyncError({
-                    code       : 'NEO_OUTBOX_ACK_MISMATCH',
-                    entry,
-                    error      : mismatchError,
-                    record,
-                    requestOpId: member.requestOpId,
-                    status     : response?.status ?? 200
+                if (!failCommitted) return {ackedRecords, status: 'stale'};
+
+                me.reportBindingError({
+                    binding, code: 'NEO_OUTBOX_ACK_MISMATCH', entry: workEntry, error: mismatchError, record, requestOpId: member.requestOpId, status: response?.status ?? 200
                 });
 
-                return {ackedRecords, status: 'error'}
+                return {ackedRecords, status: me.isDestroyed ? 'destroyed' : 'error'}
             }
 
-            member.state     = 'acked';
-            member.leaseAt   = null;
-            member.ackedAt   = Date.now();
-            member.lastError = null;
-            member.receipt   = Neo.clone(payload, true);
+            let ackPatch = {ackedAt: Date.now(), claimToken: null, lastError: null, leaseAt: null, receipt: Neo.clone(payload, true), state: 'acked'},
+                ackSave;
 
             try {
-                await me.saveDispatchPlan(plan)
-            } catch (storageError) {
-                if (!me.isDestroyed) {
-                    me.syncState = 'error';
-                    me.emitSyncError({
-                        code       : 'NEO_OUTBOX_STORAGE_ERROR',
-                        entry,
-                        error      : storageError,
-                        record,
-                        requestOpId: member.requestOpId,
-                        status     : null
-                    })
-                }
-
+                ackSave = await me.updateMemberState({binding, claimToken, expectedRevision: claimedRev, memberIndex: i, patch: ackPatch, plan})
+            } catch (error) {
+                me.reportBindingError({binding, code: 'NEO_OUTBOX_STORAGE_ERROR', entry: workEntry, error, record, requestOpId: member.requestOpId});
                 return {ackedRecords, status: 'error'}
             }
 
+            if (!ackSave.committed) return {ackedRecords, status: 'stale'};
+
+            plan = ackSave.plan;
             ackedRecords++;
+
+            if (me.isDestroyed || !me.isDeliveryTargetCurrent(binding)) {
+                return {ackedRecords, status: me.isDestroyed ? 'destroyed' : 'rebound'}
+            }
+
             me.#backoffAttempt = 0;
 
-            if (!me.isDestroyed) {
-                try {
-                    me.fire('recordAcked', {
-                        entry,
-                        receipt    : payload,
-                        record,
-                        requestOpId: member.requestOpId
-                    })
-                } catch (observerError) {
-                    Neo.logError(observerError)
-                }
+            try {
+                me.fire('recordAcked', {
+                    entry: Neo.clone(workEntry, true), receipt: Neo.clone(payload, true), record: Neo.clone(record, true), requestOpId: member.requestOpId
+                })
+            } catch (observerError) {
+                Neo.logError(observerError)
             }
         }
 
-        if (me.isDestroyed || me.journal !== journal) {
-            return {ackedRecords, status: 'destroyed'}
-        }
+        let ackStatus = await me.ackEntryOnBinding(workEntry, binding);
+
+        if (ackStatus !== 'acked') return {ackedRecords, status: ackStatus};
 
         try {
-            await journal.markAcked({opIds: [entry.opId]})
-        } catch (storageError) {
-            if (!me.isDestroyed) {
-                me.syncState = 'error';
-                me.emitSyncError({
-                    code       : 'NEO_OUTBOX_STORAGE_ERROR',
-                    entry,
-                    error      : storageError,
-                    record     : null,
-                    requestOpId: null,
-                    status     : null
-                })
-            }
-
+            await me.deleteDispatchPlan(workEntry.opId, binding)
+        } catch (error) {
+            me.reportBindingError({binding, code: 'NEO_OUTBOX_CLEANUP_ERROR', entry: workEntry, error});
             return {ackedRecords, status: 'error'}
         }
 
-        try {
-            await me.deleteDispatchPlan(entry.opId)
-        } catch (cleanupError) {
-            Neo.logError(cleanupError)
-        }
-
-        let receipts = plan.records.map(item => item.receipt);
-
-        if (!me.isDestroyed) {
+        if (!me.isDestroyed && me.isJournalBindingCurrent(binding)) {
             try {
-                me.fire('entrySynced', {entry, receipts})
+                me.fire('entrySynced', {entry: Neo.clone(workEntry, true), receipts: Neo.clone(plan.records.map(item => item.receipt), true)})
             } catch (observerError) {
                 Neo.logError(observerError)
             }
         }
 
         return {ackedRecords, status: 'synced'}
+    }
+
+    /**
+     * @summary Transitions {@link #syncState} to `'error'` and emits `syncError` when `binding` still owns this outbox.
+     * @param {Object}      data             Error report payload
+     * @param {Object|null} [data.binding]   Immutable delivery binding snapshot
+     * @param {String}      data.code        Typed outbox error code
+     * @param {Object|null} [data.entry]     Journal entry context, or `null`
+     * @param {*}           data.error       Underlying error or rejected response
+     * @param {Object|null} [data.record]    Record delta context, or `null`
+     * @param {String|null} [data.requestOpId] Per-record idempotency key, or `null`
+     * @param {Number|null} [data.status]    HTTP status code, or `null`
+     * @protected
+     */
+    reportBindingError({binding=null, code, entry=null, error, record=null, requestOpId=null, status=null}) {
+        let me = this;
+
+        if (!me.isDestroyed && (!binding || me.isJournalBindingCurrent(binding))) {
+            me.syncState = 'error';
+            me.emitSyncError({code, entry, error, record, requestOpId, status})
+        }
     }
 
     /**
@@ -1119,33 +1238,70 @@ class Outbox extends Base {
         me.#backoffAttempt = 0;
         me.clearRetryTimer();
 
-        if (!me.isDestroyed && me.syncState === 'offline') {
-            me.syncState = 'idle'
-        }
+        if (!me.isDestroyed && me.syncState === 'offline') me.syncState = 'idle';
 
         return me.flush()
     }
 
     /**
-     * @summary Persists a dispatch plan record into durable storage.
-     * @param {Object} plan Dispatch plan record
+     * @summary Persists a dispatch plan record into durable storage unconditionally or via atomic CAS preconditions.
+     * @param {Object}      plan           Dispatch plan record
+     * @param {Object|null} [options=null] Optional CAS options (`{acquireLease, binding, createOnly, expectedClaimToken, expectedRevision, memberIndex, releaseLease}`)
      * @returns {Promise<Object|null>}
      * @protected
      */
-    async saveDispatchPlan(plan) {
-        let me         = this,
-            connection = me.journal?.connection;
+    async saveDispatchPlan(plan, options=null) {
+        let me      = this,
+            binding = options?.binding || {connection: me.journal?.connection || null, planStoreName: me.getPlanStoreName()},
+            isCas   = Boolean(options && (options.createOnly || options.expectedRevision !== undefined));
 
-        if (!connection) {
-            return null
-        }
+        if (!binding.connection) return isCas ? {committed: false, plan: null} : null;
 
-        plan.updatedAt = Date.now();
+        let outcome = await me.transactDispatchPlan({
+            binding,
+            planId : plan.id,
+            mutator: existing => {
+                let now         = Date.now(),
+                    existingRev = Number.isInteger(existing?.revision) ? existing.revision : 0,
+                    reject      = () => ({committed: false, plan: existing ? Neo.clone(existing, true) : null, write: false});
 
-        await connection.update({
-            record   : Neo.clone(plan, true),
-            storeName: me.getPlanStoreName()
+                if (options?.createOnly) {
+                    if (existing && Array.isArray(existing.records) && existing.records.length === plan.records.length) {
+                        return reject()
+                    }
+                } else if (isCas) {
+                    if (!existing || existingRev !== options.expectedRevision) return reject();
+
+                    if (Number.isInteger(options.memberIndex)) {
+                        let cur = existing.records?.[options.memberIndex];
+
+                        if (!cur || cur.state === 'acked') return reject();
+                        if (options.expectedClaimToken !== undefined && cur.claimToken !== options.expectedClaimToken) return reject();
+
+                        if (options.acquireLease && (
+                            cur.state === 'conflict' || cur.state === 'failed'
+                            || (cur.state === 'inFlight' && Number.isFinite(cur.leaseAt) && cur.leaseAt > 0 && (now - cur.leaseAt) < me.leaseTimeoutMs)
+                        )) {
+                            return reject()
+                        }
+                    }
+                }
+
+                let next = Neo.clone(plan, true);
+
+                next.revision  = existing ? existingRev + 1 : (isCas ? 1 : Math.max(1, Number.isInteger(plan.revision) ? plan.revision : 1));
+                next.updatedAt = now;
+
+                return {committed: true, plan: Neo.clone(next, true), record: next, write: true}
+            }
         });
+
+        if (isCas) return {committed: Boolean(outcome?.committed), plan: outcome?.plan ?? null};
+
+        if (outcome?.plan) {
+            plan.revision  = outcome.plan.revision;
+            plan.updatedAt = outcome.plan.updatedAt
+        }
 
         return plan
     }
@@ -1159,10 +1315,7 @@ class Outbox extends Base {
         let me = this;
 
         me.clearRetryTimer();
-
-        if (me.isDestroyed || me.#isPaused) {
-            return
-        }
+        if (me.isDestroyed || me.#isPaused) return;
 
         me.#retryTimer = setTimeout(() => me.onRetryTimer(), Math.max(1, delayMs))
     }
@@ -1180,9 +1333,7 @@ class Outbox extends Base {
             return
         }
 
-        if (me.#boundJournal === targetJournal) {
-            return
-        }
+        if (me.#boundJournal === targetJournal) return;
 
         me.detachJournalBinding();
 
@@ -1191,6 +1342,119 @@ class Outbox extends Base {
             me.#boundJournalPersistId = targetJournal.on('entryPersisted', me.onJournalEntryPersisted, me);
             me.#boundJournalAckId     = targetJournal.on('entriesAcked',   me.onJournalEntriesAcked,   me);
             me.updatePendingCount(targetJournal.pendingCount)
+        }
+    }
+
+    /**
+     * @summary Executes an atomic read-modify-write dispatch plan transaction on IndexedDB or a serialized mock lock queue.
+     * @param {Object}   [data={}]    Transaction options
+     * @param {Object}   data.binding Immutable delivery binding snapshot
+     * @param {Function} data.mutator Synchronous callback `(existing) => {committed, plan, record?, write}`
+     * @param {String}   data.planId  Persisted dispatch plan key
+     * @returns {Promise<{committed: Boolean, plan: Object|null, record?: Object, write: Boolean}>}
+     * @protected
+     */
+    async transactDispatchPlan({binding, mutator, planId}={}) {
+        let connection = binding?.connection,
+            storeName  = binding?.planStoreName || this.getPlanStoreName();
+
+        if (!connection) return {committed: false, plan: null, write: false};
+
+        if (typeof connection.openDatabase === 'function') {
+            let db = await connection.openDatabase();
+
+            if (!db.objectStoreNames.contains(storeName)) {
+                let err = new Error(`IndexedDB object store "${storeName}" not found`);
+
+                err.code = 'NEO_INDEXEDDB_STORE_NOT_FOUND';
+                throw err
+            }
+
+            return new Promise((resolve, reject) => {
+                let tx      = db.transaction(storeName, 'readwrite'),
+                    store   = tx.objectStore(storeName),
+                    settled = false,
+                    outcome = {committed: false, plan: null, write: false},
+                    fail    = err => {
+                        if (!settled) {
+                            settled = true;
+                            reject(typeof connection.normalizeError === 'function' ? connection.normalizeError(err) : err)
+                        }
+                    };
+
+                tx.oncomplete = () => { if (!settled) { settled = true; resolve(outcome) } };
+                tx.onabort    = () => fail(tx.error || {code: 'NEO_INDEXEDDB_ABORTED', message: 'IndexedDB transaction aborted'});
+                tx.onerror    = () => fail(tx.error);
+
+                let getReq = store.get(planId);
+
+                getReq.onerror   = () => fail(getReq.error);
+                getReq.onsuccess = () => {
+                    try {
+                        let existing = getReq.result ?? null;
+
+                        outcome = mutator(existing) || {committed: false, plan: existing, write: false};
+                        if (outcome.write) store.put(outcome.record).onerror = e => fail(e.target.error)
+                    } catch (err) {
+                        try { tx.abort() } catch {}
+                        fail(err)
+                    }
+                }
+            })
+        }
+
+        let locks = Outbox.#mockPlanLocks.get(connection) || new Map();
+
+        Outbox.#mockPlanLocks.set(connection, locks);
+
+        let lockKey = `${storeName}:${planId}`,
+            prev    = locks.get(lockKey) || Promise.resolve(),
+            run     = async () => {
+                let existing = (await connection.read({key: planId, storeName}))?.data?.[0] ?? null,
+                    outcome  = mutator(existing) || {committed: false, plan: existing, write: false};
+
+                if (outcome.write) await connection.update({record: Neo.clone(outcome.record, true), storeName});
+
+                return outcome
+            },
+            next    = prev.then(run, run),
+            tail    = next.catch(() => {});
+
+        locks.set(lockKey, tail);
+        tail.finally(() => { if (locks.get(lockKey) === tail) locks.delete(lockKey) });
+
+        return next
+    }
+
+    /**
+     * @summary Applies a member state patch and persists it conditionally through {@link #saveDispatchPlan}.
+     * @param {Object}      data                    Member update options
+     * @param {Object|null} [data.binding]          Immutable delivery binding snapshot
+     * @param {String|null} data.claimToken         Expected claim token owning the member
+     * @param {Number}      data.expectedRevision   Expected plan revision for CAS write
+     * @param {Number}      data.memberIndex        Zero-based member index in `plan.records`
+     * @param {Object}      data.patch              Fields merged into the cloned target member
+     * @param {Object}      data.plan               Current dispatch plan snapshot
+     * @param {Boolean}     [data.releaseLease=false] True when releasing an un-dispatched claim
+     * @returns {Promise<{committed: Boolean, plan: Object}>}
+     * @protected
+     */
+    async updateMemberState({binding=null, claimToken, expectedRevision, memberIndex, patch, plan, releaseLease=false}) {
+        let nextPlan = Neo.clone(plan, true);
+
+        Object.assign(nextPlan.records[memberIndex], patch);
+
+        let saved = await this.saveDispatchPlan(nextPlan, {
+            binding,
+            expectedClaimToken: claimToken,
+            expectedRevision,
+            memberIndex,
+            ...(releaseLease ? {releaseLease: true} : {})
+        });
+
+        return {
+            committed: Boolean(saved && (Object.hasOwn(saved, 'committed') ? saved.committed : saved)),
+            plan     : (saved && Object.hasOwn(saved, 'plan') ? saved.plan : saved) || nextPlan
         }
     }
 
@@ -1204,9 +1468,7 @@ class Outbox extends Base {
         let me   = this,
             next = Math.max(0, Number.isFinite(count) ? count : 0);
 
-        if (!me.isDestroyed) {
-            me.pendingCount = next
-        }
+        if (!me.isDestroyed) me.pendingCount = next;
 
         return next
     }

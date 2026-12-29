@@ -8,11 +8,13 @@ import Store          from '../../../../../src/data/Store.mjs';
 import StoreHistory   from '../../../../../src/data/StoreHistory.mjs';
 
 /** @summary Drives real Chromium IndexedDB and Fetch scenarios for Neo.data.Outbox in the App worker realm. */
-const query   = new URL(import.meta.url).searchParams,
-      action  = query.get('action'),
-      baseUrl = query.get('baseUrl'),
-      dbName  = query.get('dbName'),
-      view    = Neo.getComponent('outbox-viewport');
+const query    = new URL(import.meta.url).searchParams,
+      action   = query.get('action'),
+      baseUrl  = query.get('baseUrl'),
+      baseUrlB = query.get('baseUrlB'),
+      dbName   = query.get('dbName'),
+      dbNameB  = query.get('dbNameB'),
+      view     = Neo.getComponent('outbox-viewport');
 
 const multiStoreSchema = [
     {keyPath: 'id', name: 'records'},
@@ -259,4 +261,422 @@ if (action === 'destroy') {
     cleanupActive();
 
     view.receipt = {transitions}
+} else if (action === 'ra1-two-reader-lost-reply') {
+    cleanupActive();
+
+    const createDbConn = name => Neo.create(IndexedDB, {
+        dbName      : name,
+        objectStores: multiStoreSchema,
+        storeName   : 'records',
+        version     : 1
+    });
+
+    // Seed one pending 2-record batch (Cedar 41, North 52)
+    const seedConn  = createDbConn(dbName);
+    const seedStore = Neo.create(Store, {
+        data: [
+            {id: 'Cedar', name: 'Cedar', score: 10, status: 'open'},
+            {id: 'North', name: 'North', score: 20, status: 'open'}
+        ],
+        history: null,
+        model  : createModel()
+    });
+    const seedJournal = Neo.create(OfflineJournal, {connection: seedConn, history: null, store: seedStore});
+
+    seedStore.updateRows([
+        {key: 'Cedar', values: {score: 41, status: 'updated'}},
+        {key: 'North', values: {score: 52, status: 'updated'}}
+    ]);
+    await seedJournal.flush();
+
+    const [entry] = await seedJournal.getPendingEntries();
+
+    seedJournal.destroy();
+    seedStore.destroy();
+    seedConn.destroy();
+
+    // Open TWO separate connections, journals, pipelines, and Outboxes on the SAME DB and server
+    const connA     = createDbConn(dbName);
+    const connB     = createDbConn(dbName);
+    const journalA  = Neo.create(OfflineJournal, {connection: connA});
+    const journalB  = Neo.create(OfflineJournal, {connection: connB});
+    const pipelineA = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const pipelineB = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const outboxA   = Neo.create(Outbox, {baseDelayMs: 60000, journal: journalA, leaseTimeoutMs: 15000, pipeline: pipelineA});
+    const outboxB   = Neo.create(Outbox, {baseDelayMs: 60000, journal: journalB, leaseTimeoutMs: 15000, pipeline: pipelineB});
+
+    // Prime both journals concurrently
+    await Promise.all([journalA.getPendingEntries(), journalB.getPendingEntries()]);
+
+    const [resA, resB] = await Promise.all([outboxA.flush(), outboxB.flush()]);
+
+    outboxA.destroy();
+    outboxB.destroy();
+    pipelineA.destroy();
+    pipelineB.destroy();
+    journalA.destroy();
+    journalB.destroy();
+    connA.destroy();
+    connB.destroy();
+
+    // Cold reopen with fresh Outbox C
+    const connC     = createDbConn(dbName);
+    const journalC  = Neo.create(OfflineJournal, {connection: connC});
+    const pipelineC = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const outboxC   = Neo.create(Outbox, {journal: journalC, pipeline: pipelineC});
+
+    const resC         = await outboxC.flush();
+    const pendingAfter = await journalC.getPendingEntries();
+    const planAfter    = await outboxC.loadDispatchPlan(entry.opId);
+
+    outboxC.destroy();
+    pipelineC.destroy();
+    journalC.destroy();
+    connC.destroy();
+
+    view.receipt = {
+        entryOpId        : entry.opId,
+        pendingAfterCount: pendingAfter.length,
+        planAfter,
+        resA,
+        resB,
+        resC
+    }
+} else if (action === 'ra2-swap-pipeline-in-ack') {
+    cleanupActive();
+
+    const conn  = Neo.create(IndexedDB, {dbName, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+    const store = Neo.create(Store, {
+        data   : [{id: 'Cedar', name: 'Cedar', score: 10, status: 'open'}, {id: 'North', name: 'North', score: 20, status: 'open'}],
+        history: null,
+        model  : createModel()
+    });
+    const journal   = Neo.create(OfflineJournal, {connection: conn, history: null, store});
+    const pipelineA = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const pipelineB = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrlB}});
+    const outbox    = Neo.create(Outbox, {baseDelayMs: 60000, journal, pipeline: pipelineA});
+
+    outbox.pause();
+    store.updateRows([{key: 'Cedar', values: {score: 41}}, {key: 'North', values: {score: 52}}]);
+    await journal.flush();
+
+    let syncedCount = 0;
+
+    outbox.on('recordAcked', ({record}) => {
+        if (record.key === 'Cedar') outbox.pipeline = pipelineB
+    });
+    outbox.on('entrySynced', () => { syncedCount++ });
+
+    const result       = await outbox.resume();
+    const pendingAfter = await journal.getPendingEntries();
+
+    outbox.destroy();
+    pipelineA.destroy();
+    pipelineB.destroy();
+    journal.destroy();
+    store.destroy();
+    conn.destroy();
+
+    view.receipt = {pendingAfterCount: pendingAfter.length, result, syncedCount}
+} else if (action === 'ra2-swap-connection-in-ack') {
+    cleanupActive();
+
+    const runSwapConn = async (suffix, targetUrl, rows) => {
+        const connA = Neo.create(IndexedDB, {dbName: `${dbName}-${suffix}-a`, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+        const connB = Neo.create(IndexedDB, {dbName: `${dbNameB}-${suffix}-b`, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+        const store = Neo.create(Store, {
+            data   : [{id: 'Cedar', name: 'Cedar', score: 10, status: 'open'}, {id: 'North', name: 'North', score: 20, status: 'open'}],
+            history: null,
+            model  : createModel()
+        });
+        const journal  = Neo.create(OfflineJournal, {connection: connA, history: null, store});
+        const pipeline = Neo.create(Pipeline, {connection: {module: Fetch, url: targetUrl}});
+        const outbox   = Neo.create(Outbox, {baseDelayMs: 60000, journal, pipeline});
+
+        outbox.pause();
+        store.updateRows(rows);
+        await journal.flush();
+
+        let syncedCount = 0;
+
+        outbox.on('recordAcked', ({record}) => {
+            if (record.key === 'Cedar') journal.connection = connB
+        });
+        outbox.on('entrySynced', () => { syncedCount++ });
+
+        const result       = await outbox.resume();
+        const probeJournal = Neo.create(OfflineJournal, {connection: connA});
+        const pendingInDbA = await probeJournal.getPendingEntries();
+
+        probeJournal.destroy();
+        outbox.destroy();
+        pipeline.destroy();
+        journal.destroy();
+        store.destroy();
+        connA.destroy();
+        connB.destroy();
+
+        return {pendingInDbACount: pendingInDbA.length, result, syncedCount}
+    };
+
+    const twoRecord = await runSwapConn('two', baseUrl,  [{key: 'Cedar', values: {score: 41}}, {key: 'North', values: {score: 52}}]);
+    const oneRecord = await runSwapConn('one', baseUrlB, [{key: 'Cedar', values: {score: 41}}]);
+
+    view.receipt = {oneRecord, twoRecord}
+} else if (action === 'ra2-rebind-after-lease') {
+    cleanupActive();
+
+    const connA = Neo.create(IndexedDB, {dbName, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+    const connB = Neo.create(IndexedDB, {dbName: dbNameB, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+    const store = Neo.create(Store, {
+        data   : [{id: 'Cedar', name: 'Cedar', score: 10, status: 'open'}, {id: 'North', name: 'North', score: 20, status: 'open'}],
+        history: null,
+        model  : createModel()
+    });
+    const journal   = Neo.create(OfflineJournal, {connection: connA, history: null, store});
+    const pipelineA = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const pipelineB = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrlB}});
+
+    let reboundOnce = false;
+
+    class RebindAfterLeaseOutbox extends Outbox {
+        static config = {className: `Test.Outbox.RebindAfterLease.${Date.now()}`}
+
+        async saveDispatchPlan(plan, options) {
+            let res = await super.saveDispatchPlan(plan, options);
+
+            if (!reboundOnce && plan?.records?.[0]?.state === 'inFlight') {
+                reboundOnce        = true;
+                this.pipeline      = pipelineB;
+                journal.connection = connB
+            }
+
+            return res
+        }
+    }
+
+    Neo.setupClass(RebindAfterLeaseOutbox);
+
+    const outbox = Neo.create(RebindAfterLeaseOutbox, {baseDelayMs: 60000, journal, pipeline: pipelineA});
+
+    outbox.pause();
+    store.updateRows([{key: 'Cedar', values: {score: 41}}, {key: 'North', values: {score: 52}}]);
+    await journal.flush();
+
+    const [entry] = await journal.getPendingEntries();
+
+    let syncedCount = 0;
+
+    outbox.on('entrySynced', () => { syncedCount++ });
+
+    const result       = await outbox.resume();
+    const probeJournal = Neo.create(OfflineJournal, {connection: connA});
+    const probeOutbox  = Neo.create(Outbox, {journal: probeJournal});
+    const planInDbA    = await probeOutbox.loadDispatchPlan(entry.opId);
+    const pendingInDbA = await probeJournal.getPendingEntries();
+
+    probeOutbox.destroy();
+    probeJournal.destroy();
+    outbox.destroy();
+    pipelineA.destroy();
+    pipelineB.destroy();
+    journal.destroy();
+    store.destroy();
+    connA.destroy();
+    connB.destroy();
+
+    view.receipt = {
+        cedarPlanState   : planInDbA?.records?.[0]?.state || null,
+        pendingInDbACount: pendingInDbA.length,
+        reboundOnce,
+        result,
+        syncedCount
+    }
+} else if (action === 'ra2-pause-after-lease-then-resume') {
+    cleanupActive();
+
+    const conn  = Neo.create(IndexedDB, {dbName, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+    const store = Neo.create(Store, {
+        data   : [{id: 'Cedar', name: 'Cedar', score: 10, status: 'open'}, {id: 'North', name: 'North', score: 20, status: 'open'}],
+        history: null,
+        model  : createModel()
+    });
+    const journal  = Neo.create(OfflineJournal, {connection: conn, history: null, store});
+    const pipeline = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+
+    let pausedOnce = false;
+
+    class PauseAfterLeaseOutbox extends Outbox {
+        static config = {className: `Test.Outbox.PauseAfterLease.${Date.now()}`}
+
+        async saveDispatchPlan(plan, options) {
+            let res = await super.saveDispatchPlan(plan, options);
+
+            if (!pausedOnce && plan?.records?.[0]?.state === 'inFlight') {
+                pausedOnce = true;
+                this.pause()
+            }
+
+            return res
+        }
+    }
+
+    Neo.setupClass(PauseAfterLeaseOutbox);
+
+    const outbox = Neo.create(PauseAfterLeaseOutbox, {baseDelayMs: 60000, journal, leaseTimeoutMs: 60000, pipeline});
+
+    outbox.pause();
+    store.updateRows([{key: 'Cedar', values: {score: 41}}, {key: 'North', values: {score: 52}}]);
+    await journal.flush();
+
+    const [entry] = await journal.getPendingEntries();
+
+    const pausedResult      = await outbox.resume();
+    const planWhilePaused   = await outbox.loadDispatchPlan(entry.opId);
+    const serverWhilePaused = await (await fetch(`${baseUrl}/records`)).json();
+
+    // Now resume — must complete immediately without waiting for 60s leaseTimeoutMs!
+    const resumedResult = await outbox.resume();
+    const planAfter     = await outbox.loadDispatchPlan(entry.opId);
+    const pendingAfter  = await journal.getPendingEntries();
+
+    outbox.destroy();
+    pipeline.destroy();
+    journal.destroy();
+    store.destroy();
+    conn.destroy();
+
+    view.receipt = {
+        appliedWhilePaused: serverWhilePaused.appliedOpCount,
+        cedarStatePaused  : planWhilePaused?.records?.[0]?.state || null,
+        pausedOnce,
+        pausedResult,
+        pendingAfterCount : pendingAfter.length,
+        planAfter,
+        resumedResult
+    }
+} else if (action === 'ra3-listener-mutations') {
+    cleanupActive();
+
+    const runMutationCase = async (suffix, mode) => {
+        const conn  = Neo.create(IndexedDB, {dbName: `${dbName}-${suffix}`, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+        const store = Neo.create(Store, {
+            data   : [{id: 'Cedar', name: 'Cedar', score: 10, status: 'open'}, {id: 'North', name: 'North', score: 20, status: 'open'}],
+            history: null,
+            model  : createModel()
+        });
+        const journal   = Neo.create(OfflineJournal, {connection: conn, history: null, store});
+        const targetUrl = mode === 'mutate' ? baseUrl : baseUrlB;
+        const pipeline  = Neo.create(Pipeline, {connection: {module: Fetch, url: targetUrl}});
+        const outbox    = Neo.create(Outbox, {journal, pipeline});
+
+        outbox.pause();
+        store.updateRows([{key: 'Cedar', values: {score: 41}}, {key: 'North', values: {score: 52}}]);
+        await journal.flush();
+
+        const [entry]   = await journal.getPendingEntries();
+        const ackedKeys = [];
+
+        outbox.on('recordAcked', event => {
+            ackedKeys.push(event.record.key);
+
+            if (event.record.key === 'Cedar') {
+                if (mode === 'mutate') {
+                    event.entry.records[1].after.score = 94
+                } else {
+                    event.entry.records.reverse()
+                }
+            }
+        });
+
+        const result = await outbox.resume();
+        const {data: journalRows=[]} = await conn.read({storeName: 'journal'});
+        const ackedEntry = journalRows.find(r => r.opId === entry.opId) || null;
+
+        outbox.destroy();
+        pipeline.destroy();
+        journal.destroy();
+        store.destroy();
+        conn.destroy();
+
+        return {
+            ackedEntryNorthScore: ackedEntry?.records?.[1]?.after?.score ?? null,
+            ackedEntryState     : ackedEntry?.state ?? null,
+            ackedKeys,
+            result
+        }
+    };
+
+    const mutateCase  = await runMutationCase('mutate',  'mutate');
+    const reverseCase = await runMutationCase('reverse', 'reverse');
+
+    view.receipt = {mutateCase, reverseCase}
+} else if (action === 'ra4-cleanup-failure-and-recovery') {
+    cleanupActive();
+
+    const conn1 = Neo.create(IndexedDB, {dbName, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+    const store = Neo.create(Store, {
+        data   : [{id: 'Cedar', name: 'Cedar', score: 10, status: 'open'}, {id: 'North', name: 'North', score: 20, status: 'open'}],
+        history: null,
+        model  : createModel()
+    });
+    const journal1  = Neo.create(OfflineJournal, {connection: conn1, history: null, store});
+    const pipeline1 = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const outbox1   = Neo.create(Outbox, {journal: journal1, pipeline: pipeline1});
+
+    outbox1.deleteDispatchPlan = async () => {
+        throw new Error('Injected cleanup delete failure')
+    };
+
+    const syncErrors  = [];
+    let   syncedCount = 0;
+
+    outbox1.on('syncError',   e => syncErrors.push({code: e.code, entryOpId: e.entry?.opId ?? null, message: e.error?.message ?? null, record: e.record, requestOpId: e.requestOpId, status: e.status}));
+    outbox1.on('entrySynced', () => { syncedCount++ });
+
+    outbox1.pause();
+    store.updateRows([{key: 'Cedar', values: {score: 41}}, {key: 'North', values: {score: 52}}]);
+    await journal1.flush();
+
+    const [entry]          = await journal1.getPendingEntries();
+    const failResult       = await outbox1.resume();
+    const failSyncState    = outbox1.syncState;
+    const planAfterFail    = await outbox1.loadDispatchPlan(entry.opId);
+    const pendingAfterFail = await journal1.getPendingEntries();
+
+    outbox1.destroy();
+    pipeline1.destroy();
+    journal1.destroy();
+    store.destroy();
+    conn1.destroy();
+
+    const serverBeforeRecovery = await (await fetch(`${baseUrl}/records`)).json();
+
+    // Cold reopen with fresh working Outbox and flush
+    const conn2     = Neo.create(IndexedDB, {dbName, objectStores: multiStoreSchema, storeName: 'records', version: 1});
+    const journal2  = Neo.create(OfflineJournal, {connection: conn2});
+    const pipeline2 = Neo.create(Pipeline, {connection: {module: Fetch, url: baseUrl}});
+    const outbox2   = Neo.create(Outbox, {journal: journal2, pipeline: pipeline2});
+
+    const recoveryResult       = await outbox2.flush();
+    const planAfterRecovery    = await outbox2.loadDispatchPlan(entry.opId);
+    const pendingAfterRecovery = await journal2.getPendingEntries();
+
+    outbox2.destroy();
+    pipeline2.destroy();
+    journal2.destroy();
+    conn2.destroy();
+
+    view.receipt = {
+        appliedBeforeRecovery    : serverBeforeRecovery.appliedOpCount,
+        failResult,
+        failSyncState,
+        pendingAfterFailCount    : pendingAfterFail.length,
+        pendingAfterRecoveryCount: pendingAfterRecovery.length,
+        planAfterFailStates      : planAfterFail?.records?.map(r => r.state) || [],
+        planAfterRecovery,
+        recoveryResult,
+        syncErrors,
+        syncedCount
+    }
 }
