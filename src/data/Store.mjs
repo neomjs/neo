@@ -357,6 +357,8 @@ class Store extends Collection {
 
         let me = this;
 
+        me.initOfflineJournal();
+
         me.on({
             mutate: me.onCollectionMutate,
             sort  : me.onCollectionSort,
@@ -534,7 +536,8 @@ class Store extends Collection {
      * @protected
      */
     afterSetHistory(value, oldValue) {
-        oldValue?.destroy()
+        oldValue?.destroy();
+        this.syncOfflineJournalHistory(value, oldValue)
     }
 
     /**
@@ -838,6 +841,7 @@ class Store extends Collection {
             model    = me.#ownsModel ? me.model : null,
             pipeline = me.pipeline;
 
+        me.destroyOfflineJournal();
         me.history?.destroy();
 
         if (pipeline && !pipeline.isDestroyed) {
@@ -906,14 +910,16 @@ class Store extends Collection {
 
         // Keep allItems a pure in-memory mirror: no duplicate population, history, transport, or model.storeId clobber.
         Object.assign(config, {
-            api       : null,
-            autoLoad  : false,
-            data      : null,
-            history   : null,
-            isAllItems: true,
-            model     : me.model,
-            pipeline  : null,
-            url       : null
+            api                 : null,
+            autoLoad            : false,
+            data                : null,
+            history             : null,
+            isAllItems          : true,
+            model               : me.model,
+            offlineJournal      : null,
+            offlineJournalConfig: null,
+            pipeline            : null,
+            url                 : null
         });
 
         let allItems = super.createAllItems(config);
@@ -1522,6 +1528,8 @@ class Store extends Collection {
 
             if (me.isDestroyed) throw Neo.isDestroyed;
 
+            let wasLoaded = me.isLoaded;
+
             me.isLoading = true;
 
             let receivedData = false;
@@ -1591,33 +1599,46 @@ class Store extends Collection {
                 if (me.isDestroyed) throw Neo.isDestroyed;
 
                 if (response != null) {
-                    let {items, totalCount} = me.readResponse(response);
+                    let {items, totalCount} = me.readResponse(response),
+                        // Parser data events have already committed progressive rows. Empty data events do not
+                        // suppress the final bulk response, which can still carry the fetched rows.
+                        commitRows          = () => Array.isArray(items) && items.length > 0 && !receivedData && me.addLoadedItems(items, append),
+                        localHydrate        = me.offlineJournal
+                            ? await me.trap(me.hydrateFromOfflineJournal({append, commitRows, receivedData, response, totalCount, wasLoaded}))
+                            : null;
 
-                    // Parser data events have already committed progressive rows. Empty data events do not
-                    // suppress the final bulk response, which can still carry the fetched rows.
-                    if (Array.isArray(items) && items.length > 0 && !receivedData) {
-                        me.addLoadedItems(items, append);
-                    }
+                    if (me.isDestroyed) throw Neo.isDestroyed;
+                    !localHydrate && commitRows();
 
                     me.set({
                         isLoaded  : true,
                         isLoading : false, // Ensure it's false at the end
-                        totalCount: totalCount || me.count
+                        totalCount: totalCount || (localHydrate ? (me.allItems || me).count : me.count)
                     });
                     me.fire('load', {
                         isLoading    : false,
                         items        : me.items,
                         postChunkLoad: append || receivedData,
-                        total        : me.totalCount
+                        total        : me.totalCount,
+                        ...(localHydrate ? {localHydrate} : {})
                     });
                     return me.items;
+                } else if (me.offlineJournal) {
+                    return await me.trap(me.finalizeFailedOfflineLoad({
+                        append, loadError: new Error(`${me.className}: pipeline read returned null`), receivedData, wasLoaded
+                    }))
                 } else {
                     me.isLoading = false;
                     return null;
                 }
             } catch (e) {
-                if (!me.isDestroyed) me.isLoading = false;
-                throw me.isDestroyed ? Neo.isDestroyed : e
+                if (me.isDestroyed || e === Neo.isDestroyed) throw Neo.isDestroyed;
+                if (me.offlineJournal) {
+                    release();
+                    return await me.trap(me.finalizeFailedOfflineLoad({append, loadError: e, receivedData, wasLoaded}))
+                }
+                me.isLoading = false;
+                throw e
             } finally {
                 release();
             }
@@ -2130,45 +2151,6 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Runs synchronous mutations under an explicit write origin on the owning Store and restores the prior
-     * origin afterwards.
-     *
-     * Marks `recordChange`, `rowsChange`, and record-observer publications emitted during `fn` with `origin`.
-     * Non-local origins (`'history'`, `'hydrate'`, `'sync'`) suppress recording new {@link #history} undo steps
-     * while preserving reactive view and observer notifications. Must be called on the owning Store rather than an
-     * internal `allItems` projection mirror. Throws if `this.isAllItems` is true, `origin` is invalid, or `fn` returns
-     * a Promise/thenable so an async boundary can never leak a store-wide write origin or start deferred work.
-     * @param {String}   origin One of `'local'`, `'history'`, `'hydrate'`, or `'sync'`
-     * @param {Function} fn     Synchronous callback whose writes run under `origin`
-     * @returns {*} The synchronous return value of `fn`
-     */
-    runWithWriteOrigin(origin, fn) {
-        let me = this, previous = me.writeOrigin, result;
-
-        if (me.isAllItems) throw new TypeError(`${me.className}: runWithWriteOrigin must be called on the owning Store, not its allItems projection`);
-        if (!me.constructor.validWriteOrigins.has(origin)) throw new TypeError(`${me.className}: invalid writeOrigin "${origin}"`);
-        if (typeof fn !== 'function') throw new TypeError(`${me.className}: runWithWriteOrigin expects a synchronous function`);
-
-        me.writeOrigin = origin;
-
-        try {
-            result = fn();
-            if (result && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function') {
-                // Only native Promises need unhandled-rejection suppression; Promise.resolve() invokes a custom thenable's .then().
-                if (result instanceof Promise) {
-                    try {
-                        Promise.prototype.then.call(result, undefined, () => {})
-                    } catch {}
-                }
-                throw new TypeError(`${me.className}: runWithWriteOrigin callback must be synchronous`)
-            }
-            return result
-        } finally {
-            me.writeOrigin = previous
-        }
-    }
-
-    /**
      * @summary Checks current opt-in and exact population identity, excluding stale retained records.
      * Given the changed fields, only a filter that reads one reapplies: its `fields`, else its `property`, while a
      * `filterBy` without `fields` may read any. A batch passes no record: its rows are ones the store holds.
@@ -2202,16 +2184,6 @@ class Store extends Collection {
         // a filtered flat store sorts only the rows its filters keep; any other store every row it holds
         let key = me.getKey(record);
         return (me.allItems ? me.map.get(key) : me.getRow(key)) === record
-    }
-
-    /**
-     * @summary Returns true when the given write origin should record undo/redo steps in {@link #history}.
-     * @param {String} [origin=this.writeOrigin] Active write origin
-     * @returns {Boolean}
-     * @protected
-     */
-    shouldRecordHistory(origin=this.writeOrigin) {
-        return origin === 'local'
     }
 
     /**
@@ -2880,6 +2852,7 @@ class Store extends Collection {
  * @param {Boolean}     [data.isLoading]     True while more chunks of a stream follow
  * @param {Boolean}     [data.isMutation]    True when `data`, `add()`, `insert()` or `remove()` changed the items
  * @param {Boolean}     [data.isSort]        True when only the order changed
+ * @param {Object}      [data.localHydrate]  Offline journal hydration summary when `offlineJournal` is configured
  * @param {Boolean}     [data.postChunkLoad] True when this continues an earlier `load`; a grid keeps its scroll place
  * @param {Number|null} [data.total]         All items to expect, when known
  */
