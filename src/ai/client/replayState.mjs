@@ -1,4 +1,6 @@
 import Action              from '../../manager/Action.mjs';
+import CoreBlueprint       from '../../core/Blueprint.mjs';
+import EffectManager       from '../../core/EffectManager.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
 
 /**
@@ -27,14 +29,12 @@ export function getInstanceToken(targets, instance) {
 }
 
 /**
- * @summary Reads the live endpoint value at capture and replay, normalizing Filter and Sorter instances to config descriptors.
- * @param {Neo.core.Base} instance Target of the write
- * @param {String}        key      Property being checked
+ * @summary Normalizes Filter or Sorter instance arrays to plain config descriptors for replay comparison.
+ * @param {String} key   Property name
+ * @param {*}      value Raw property value
  * @returns {*}
  */
-export function getReplayValue(instance, key) {
-    let value = instance[key];
-
+function normalizeCollectionReplayValue(key, value) {
     if (!Array.isArray(value) || key !== 'filters' && key !== 'sorters') {
         return value
     }
@@ -63,12 +63,66 @@ export function getReplayValue(instance, key) {
 }
 
 /**
+ * @summary Reads the live endpoint value at capture and replay, normalizing Filter and Sorter instances to config descriptors.
+ * @param {Neo.core.Base} instance Target of the write
+ * @param {String}        key      Property being checked
+ * @returns {*}
+ */
+export function getReplayValue(instance, key) {
+    let value = typeof instance.getReplayValue === 'function' ? instance.getReplayValue(key) : instance[key];
+
+    return normalizeCollectionReplayValue(key, value)
+}
+
+/**
+ * @summary Captures container parent and sibling slot tokens for a live child component.
+ * @param {WeakMap}       targets  Instance-to-token WeakMap
+ * @param {Neo.core.Base} instance Candidate component
+ * @returns {Object|null}
+ */
+function captureComponentSlot(targets, instance) {
+    let parent = instance?.isComponent && instance.parent?.isContainer ? instance.parent : null,
+        index  = parent ? parent.items.indexOf(instance) : -1;
+
+    if (index < 0) {
+        return null
+    }
+
+    return {
+        afterTarget : index + 1 < parent.items.length ? getInstanceToken(targets, parent.items[index + 1]) : null,
+        beforeTarget: index > 0 ? getInstanceToken(targets, parent.items[index - 1]) : null,
+        index,
+        parentId    : parent.id,
+        parentTarget: getInstanceToken(targets, parent)
+    }
+}
+
+/**
+ * @summary Builds a property endpoint from explicit adopted values plus live slot continuity when applicable.
+ * @param {WeakMap}       targets  Instance-to-token WeakMap
+ * @param {Neo.core.Base} instance Target of the write
+ * @param {Object}        values   Adopted property values
+ * @param {Object|null}   [grant]  Optional app-grant metadata for Action-originated writes
+ * @returns {Object}
+ */
+function buildPropertyEndpoint(targets, instance, values, grant=null) {
+    let slot = captureComponentSlot(targets, instance);
+
+    return {
+        target: getInstanceToken(targets, instance),
+        values,
+        ...grant && {grant},
+        ...slot
+    }
+}
+
+/**
  * @summary Captures only the properties touched by a set, after the target normalized the request.
  * @param {WeakMap}       targets    Instance-to-token WeakMap
  * @param {Neo.core.Base} instance   Target of the write
  * @param {Object}        properties Requested properties
  * @param {Object|null}   [grant]    Optional app-grant metadata for Action-originated writes
- * @returns {Object} Local target identity, adopted values, and optional grant metadata
+ * @returns {Object} Local target identity, adopted values, slot continuity, and optional grant metadata
  */
 export function getPropertyEndpoint(targets, instance, properties, grant=null) {
     let values = {};
@@ -77,34 +131,82 @@ export function getPropertyEndpoint(targets, instance, properties, grant=null) {
         values[key] = getReplayValue(instance, key)
     }
 
-    return {
-        target: getInstanceToken(targets, instance),
-        values,
-        ...grant && {grant}
-    }
+    return buildPropertyEndpoint(targets, instance, values, grant)
 }
 
 /**
- * @summary Captures a component's JSON-round-trippable blueprint, failing closed when any value is unrepresentable.
+ * @summary Captures a component's JSON-round-trippable blueprint and slot-independent effective blueprint, failing closed on unrepresentable values.
  * @param {Neo.component.Base} instance Component to serialize
- * @returns {{blueprint: (Object|null), missing: String[]}}
+ * @returns {{blueprint: (Object|null), effectiveBlueprint: (Object|null), missing: String[]}}
  */
 function captureBlueprint(instance) {
     let missing = [],
         raw     = instance.toConfig({missing});
 
     if (missing.length > 0) {
-        return {blueprint: null, missing}
+        return {blueprint: null, effectiveBlueprint: null, missing}
     }
 
     let json      = JSON.stringify(raw),
         blueprint = json ? JSON.parse(json) : null;
 
     if (!blueprint || !Neo.isEqual(raw, blueprint)) {
-        return {blueprint: null, missing: ['<non-json>']}
+        return {blueprint: null, effectiveBlueprint: null, missing: ['<non-json>']}
     }
 
-    return {blueprint, missing}
+    let slot = instance.parent?.getSlotDefaults?.(instance);
+
+    if (!slot) {
+        return {blueprint, effectiveBlueprint: blueprint, missing}
+    }
+
+    let resetSlot = {className: null},
+        slotKeys  = new Set(Object.keys(slot));
+
+    if (slot.module || slot.ntype || slot.className) {
+        slotKeys.add('className')
+    }
+
+    for (let key of slotKeys) {
+        if (key === 'module' || key === 'ntype' || key === 'className') continue;
+        resetSlot[key] = key === 'style' || key === 'wrapperStyle' ? null : instance.constructor.config[key]
+    }
+
+    let classBaseline = instance.getBlueprintBaseline(resetSlot),
+        effective     = {...raw};
+
+    for (let key of slotKeys) {
+        if (key === 'module' || key === 'ntype') continue;
+
+        let val = key === 'theme'
+            ? (instance.ownsTheme === false ? null : instance._theme)
+            : instance.getBlueprintValue(key);
+
+        if (val === undefined || CoreBlueprint.matches(val, classBaseline[key])) {
+            delete effective[key]
+        } else {
+            let data = CoreBlueprint.toData(val, {missing, owners: [instance], path: key});
+
+            if (missing.length > 0) {
+                return {blueprint: null, effectiveBlueprint: null, missing}
+            }
+
+            if (data === undefined) {
+                delete effective[key]
+            } else {
+                effective[key] = data
+            }
+        }
+    }
+
+    let effJson = JSON.stringify(effective),
+        effCopy = effJson ? JSON.parse(effJson) : null;
+
+    if (!effCopy || !Neo.isEqual(effective, effCopy)) {
+        return {blueprint: null, effectiveBlueprint: null, missing: ['<non-json>']}
+    }
+
+    return {blueprint, effectiveBlueprint: effCopy, missing}
 }
 
 /**
@@ -129,17 +231,84 @@ function resolveLiveApp({appName, rootId, rootTarget, targets}) {
 }
 
 /**
- * @summary Checks whether a structural operation can replay cleanly in the requested direction.
+ * @summary Lazily snapshots a container's child list into the virtual replay projection map.
+ * @param {Map}                virtualParents Parent id to virtual child entry array map
+ * @param {Neo.container.Base} parent         Live container
+ * @param {WeakMap}            targets        Instance-to-token WeakMap
+ * @returns {Array<{id: String, item: (Neo.component.Base|null), token: (String|null)}>}
+ */
+function getVirtualItems(virtualParents, parent, targets) {
+    if (!virtualParents.has(parent.id)) {
+        virtualParents.set(parent.id, parent.items.map(item => ({
+            id   : item.id,
+            item,
+            token: targets.get(item) ?? null
+        })))
+    }
+
+    return virtualParents.get(parent.id)
+}
+
+/**
+ * @summary Distinguishes an absent head/tail boundary (`undefined`) from an untracked occupant (`entry` with `token: null`).
+ * @param {Object|undefined} entry         Virtual slot entry at the neighbor index, or `undefined` when out of bounds
+ * @param {String|null}      expectedToken Expected neighbor token, or `null` when no neighbor should exist
+ * @returns {Boolean}
+ */
+function matchesVirtualNeighbor(entry, expectedToken) {
+    if (expectedToken === null) {
+        return entry === undefined
+    }
+
+    return Boolean(entry) && entry.token === expectedToken
+}
+
+/**
+ * @summary Applies projected batch property overrides onto a captured blueprint, omitting keys that return to baseline defaults.
+ * @param {Object}                  blueprint Base blueprint copy to adjust
+ * @param {Map|undefined}           overrides Projected property values for this component
+ * @param {Neo.component.Base|null} item      Live component instance when available
+ * @param {Object}                  expected  Target blueprint being compared against
+ * @returns {Object}
+ */
+function applyProjectedOverrides(blueprint, overrides, item, expected) {
+    if (!overrides || overrides.size === 0) {
+        return blueprint
+    }
+
+    let next     = {...blueprint},
+        baseline = item?.getBlueprintBaseline?.();
+
+    for (let [key, value] of overrides) {
+        let omitsKey = !Object.hasOwn(expected, key) && (
+            (baseline && CoreBlueprint.matches(value, baseline[key])) ||
+            (value === null && typeof item?.getReplayValue === 'function')
+        );
+
+        if (omitsKey) {
+            delete next[key]
+        } else {
+            next[key] = value
+        }
+    }
+
+    return next
+}
+
+/**
+ * @summary Checks whether a structural operation can replay cleanly against the advancing virtual batch state.
  * @param {Object}  data
- * @param {String}  data.action          'undo' or 'redo'
- * @param {Boolean} data.checkGrant      Whether to enforce live app grants for this direction
- * @param {Object}  data.endpoint        Structural endpoint metadata
- * @param {Map}     data.projected       Projected property values from earlier ops in the same batch
- * @param {Map}     data.restoredInBatch Components projected to be restored by earlier ops in the same batch
- * @param {WeakMap} data.targets         Instance-to-token WeakMap
+ * @param {String}  data.action            'undo' or 'redo'
+ * @param {Boolean} data.checkGrant        Whether to enforce live app grants for this direction
+ * @param {Object}  data.endpoint          Structural endpoint metadata
+ * @param {Map}     data.projected         Projected property values from earlier ops in the same batch
+ * @param {WeakMap} data.targets           Instance-to-token WeakMap
+ * @param {Map}     data.virtualComponents Components projected to be restored in this batch
+ * @param {Map}     data.virtualParents    Projected parent item lists for this batch
+ * @param {Set}     data.virtualRemoved    Component ids projected to be removed in this batch
  * @returns {String|null} Conflict reason, or `null` when valid
  */
-function checkStructuralConflict({action, checkGrant, endpoint, projected, restoredInBatch, targets}) {
+function checkStructuralConflict({action, checkGrant, endpoint, projected, targets, virtualComponents, virtualParents, virtualRemoved}) {
     let isRestore = (action === 'undo' && endpoint.action === 'remove') || (action === 'redo' && endpoint.action === 'create'),
         app       = resolveLiveApp({
             appName   : endpoint.appName,
@@ -172,10 +341,13 @@ function checkStructuralConflict({action, checkGrant, endpoint, projected, resto
         }
     }
 
-    let items = parent.items;
+    let items = getVirtualItems(virtualParents, parent, targets);
 
     if (isRestore) {
-        if (Neo.get(endpoint.componentId) || Neo.getComponent(endpoint.componentId)) {
+        let idOccupied = virtualComponents.has(endpoint.componentId) ||
+            (!virtualRemoved.has(endpoint.componentId) && Boolean(Neo.get(endpoint.componentId) || Neo.getComponent(endpoint.componentId)));
+
+        if (idOccupied) {
             return `id-occupied: ${endpoint.componentId}`
         }
 
@@ -183,14 +355,22 @@ function checkStructuralConflict({action, checkGrant, endpoint, projected, resto
             return `stale-slot: ${endpoint.parentId}[${endpoint.index}]`
         }
 
-        let beforeToken = endpoint.index > 0 ? targets.get(items[endpoint.index - 1]) ?? null : null,
-            afterToken  = endpoint.index < items.length ? targets.get(items[endpoint.index]) ?? null : null;
+        let beforeEntry = endpoint.index > 0 ? items[endpoint.index - 1] : undefined,
+            afterEntry  = endpoint.index < items.length ? items[endpoint.index] : undefined;
 
-        if (beforeToken !== endpoint.beforeTarget || afterToken !== endpoint.afterTarget) {
+        if (!matchesVirtualNeighbor(beforeEntry, endpoint.beforeTarget) ||
+            !matchesVirtualNeighbor(afterEntry, endpoint.afterTarget)) {
             return `stale-slot: ${endpoint.parentId}[${endpoint.index}]`
         }
 
-        restoredInBatch.set(endpoint.componentId, endpoint);
+        items.splice(endpoint.index, 0, {
+            id   : endpoint.componentId,
+            item : null,
+            token: endpoint.target
+        });
+        virtualRemoved.delete(endpoint.componentId);
+        virtualComponents.set(endpoint.componentId, endpoint);
+        projected.delete(endpoint.componentId);
         return null
     }
 
@@ -198,18 +378,44 @@ function checkStructuralConflict({action, checkGrant, endpoint, projected, resto
         return `stale-slot: ${endpoint.parentId}[${endpoint.index}]`
     }
 
-    let item = items[endpoint.index];
+    let slotEntry = items[endpoint.index],
+        restored  = virtualComponents.get(endpoint.componentId);
+
+    if (restored && slotEntry.id === endpoint.componentId && slotEntry.token === endpoint.target && slotEntry.item === null) {
+        let beforeEntry = endpoint.index > 0 ? items[endpoint.index - 1] : undefined,
+            afterEntry  = endpoint.index + 1 < items.length ? items[endpoint.index + 1] : undefined;
+
+        if (!matchesVirtualNeighbor(beforeEntry, endpoint.beforeTarget) ||
+            !matchesVirtualNeighbor(afterEntry, endpoint.afterTarget)) {
+            return `stale-slot: ${endpoint.parentId}[${endpoint.index}]`
+        }
+
+        let blueprint = applyProjectedOverrides(restored.blueprint, projected.get(endpoint.componentId), null, endpoint.blueprint);
+
+        if (!Neo.isEqual(blueprint, endpoint.blueprint)) {
+            return `stale-component-state: ${endpoint.componentId}`
+        }
+
+        items.splice(endpoint.index, 1);
+        virtualComponents.delete(endpoint.componentId);
+        virtualRemoved.add(endpoint.componentId);
+        projected.delete(endpoint.componentId);
+        return null
+    }
+
+    let item = slotEntry.item;
 
     if (!item || item.isDestroyed || item.isDestroying || item.id !== endpoint.componentId ||
         Neo.get(endpoint.componentId) !== item || Neo.getComponent(endpoint.componentId) !== item ||
-        item.parent !== parent || targets.get(item) !== endpoint.target) {
+        item.parent !== parent || slotEntry.token !== endpoint.target) {
         return `stale-component: ${endpoint.componentId}`
     }
 
-    let beforeToken = endpoint.index > 0 ? targets.get(items[endpoint.index - 1]) ?? null : null,
-        afterToken  = endpoint.index + 1 < items.length ? targets.get(items[endpoint.index + 1]) ?? null : null;
+    let beforeEntry = endpoint.index > 0 ? items[endpoint.index - 1] : undefined,
+        afterEntry  = endpoint.index + 1 < items.length ? items[endpoint.index + 1] : undefined;
 
-    if (beforeToken !== endpoint.beforeTarget || afterToken !== endpoint.afterTarget) {
+    if (!matchesVirtualNeighbor(beforeEntry, endpoint.beforeTarget) ||
+        !matchesVirtualNeighbor(afterEntry, endpoint.afterTarget)) {
         return `stale-slot: ${endpoint.parentId}[${endpoint.index}]`
     }
 
@@ -219,17 +425,61 @@ function checkStructuralConflict({action, checkGrant, endpoint, projected, resto
         return `stale-component-state: ${endpoint.componentId}`
     }
 
-    let overrides = projected.get(endpoint.componentId);
-
-    if (overrides) {
-        blueprint = {...blueprint};
-        for (let [key, value] of overrides) {
-            blueprint[key] = value
-        }
-    }
+    blueprint = applyProjectedOverrides(blueprint, projected.get(endpoint.componentId), item, endpoint.blueprint);
 
     if (!Neo.isEqual(blueprint, endpoint.blueprint)) {
         return `stale-component-state: ${endpoint.componentId}`
+    }
+
+    items.splice(endpoint.index, 1);
+    virtualComponents.delete(endpoint.componentId);
+    virtualRemoved.add(endpoint.componentId);
+    projected.delete(endpoint.componentId);
+    return null
+}
+
+/**
+ * @summary Verifies parent and sibling slot continuity for a component property op against virtual batch state.
+ * @param {Object}  data
+ * @param {Object}  data.endpoint       Property endpoint metadata carrying parent and slot fields
+ * @param {String}  data.id             Target component id
+ * @param {Object|null} data.instance   Live instance, or `null` when virtually restored
+ * @param {Object|undefined} data.restored Virtual restored endpoint when component was restored earlier in the batch
+ * @param {WeakMap} data.targets        Instance-to-token WeakMap
+ * @param {Map}     data.virtualParents Projected parent item lists for this batch
+ * @returns {String|null} Conflict reason, or `null` when valid
+ */
+function checkPropertySlotConflict({endpoint, id, instance, restored, targets, virtualParents}) {
+    if (!endpoint.parentId) {
+        return null
+    }
+
+    let parent = Neo.getComponent(endpoint.parentId);
+
+    if (!parent?.isContainer || parent.isDestroyed || parent.isDestroying ||
+        Neo.get(parent.id) !== parent || targets.get(parent) !== endpoint.parentTarget) {
+        return `stale-parent: ${endpoint.parentId}`
+    }
+
+    let items = getVirtualItems(virtualParents, parent, targets);
+
+    if (endpoint.index < 0 || endpoint.index >= items.length) {
+        return `stale-slot: ${endpoint.parentId}[${endpoint.index}]`
+    }
+
+    let slotEntry = items[endpoint.index];
+
+    if (slotEntry.id !== id || slotEntry.token !== endpoint.target ||
+        (!restored && (!instance || slotEntry.item !== instance || instance.parent !== parent))) {
+        return `stale-slot: ${endpoint.parentId}[${endpoint.index}]`
+    }
+
+    let beforeEntry = endpoint.index > 0 ? items[endpoint.index - 1] : undefined,
+        afterEntry  = endpoint.index + 1 < items.length ? items[endpoint.index + 1] : undefined;
+
+    if (!matchesVirtualNeighbor(beforeEntry, endpoint.beforeTarget) ||
+        !matchesVirtualNeighbor(afterEntry, endpoint.afterTarget)) {
+        return `stale-slot: ${endpoint.parentId}[${endpoint.index}]`
     }
 
     return null
@@ -245,15 +495,26 @@ function checkStructuralConflict({action, checkGrant, endpoint, projected, resto
  * @returns {String|null} The conflicting target or reason, without disclosing private values
  */
 export function getReplayConflict({action, checkGrant=true, ops, targets}) {
-    let projected       = new Map(),
-        restoredInBatch = new Map(),
-        undo            = action === 'undo';
+    let projected         = new Map(),
+        virtualComponents = new Map(),
+        virtualParents    = new Map(),
+        virtualRemoved    = new Set(),
+        undo              = action === 'undo';
 
     for (let {endpoint, forward, reverse} of ops) {
         if (!endpoint) continue;
 
         if (endpoint.kind === 'structural') {
-            let reason = checkStructuralConflict({action, checkGrant, endpoint, projected, restoredInBatch, targets});
+            let reason = checkStructuralConflict({
+                action,
+                checkGrant,
+                endpoint,
+                projected,
+                targets,
+                virtualComponents,
+                virtualParents,
+                virtualRemoved
+            });
 
             if (reason) {
                 return reason
@@ -263,11 +524,11 @@ export function getReplayConflict({action, checkGrant=true, ops, targets}) {
         }
 
         let {id, properties} = forward.args,
-            instance         = Neo.get(id),
+            restored         = virtualComponents.get(id),
+            instance         = restored ? null : (virtualRemoved.has(id) ? null : Neo.get(id)),
             after            = endpoint.values,
             before           = reverse.args.properties,
-            values           = projected.get(id) ?? new Map(),
-            restored         = restoredInBatch.get(id);
+            values           = projected.get(id) ?? new Map();
 
         projected.set(id, values);
 
@@ -294,12 +555,22 @@ export function getReplayConflict({action, checkGrant=true, ops, targets}) {
             }
         }
 
+        let slotReason = checkPropertySlotConflict({endpoint, id, instance, restored, targets, virtualParents});
+
+        if (slotReason) {
+            return slotReason
+        }
+
         for (let key of Object.keys(properties)) {
             let original = Object.hasOwn(before, key) ? before[key] : after[key],
                 expected = undo ? after[key] : original;
 
             if (restored && restored.target === endpoint.target) {
-                let current = values.has(key) ? values.get(key) : restored.blueprint[key];
+                let current = values.has(key)
+                    ? values.get(key)
+                    : Object.hasOwn(restored.blueprint, key)
+                        ? restored.blueprint[key]
+                        : (original === null && typeof Neo.ns(restored.blueprint.className, false)?.prototype?.getReplayValue === 'function' ? null : undefined);
 
                 if (!Object.hasOwn(after, key) || !Neo.isEqual(current, expected)) {
                     return `stale-property: ${id}.${key}`
@@ -418,22 +689,23 @@ export function rebindOpListTargets(ops, fromTarget, toTarget) {
 /**
  * @summary Builds a data-only structural transaction op plus its private heap-local endpoint.
  * @param {Object} data
- * @param {String}                     data.action      'create' or 'remove'
- * @param {Neo.component.Base|null}    data.afterItem   Right sibling neighbor
- * @param {Neo.controller.Application} data.app         Owning application
- * @param {Neo.component.Base|null}    data.beforeItem  Left sibling neighbor
- * @param {Object}                     data.blueprint   Adopted JSON blueprint
- * @param {String}                     data.componentId Component id
- * @param {Object}                     data.context     Writer `{agentId, sessionId}`
- * @param {Number}                     data.index       Parent items index
- * @param {Neo.container.Base}         data.parent      Parent container
- * @param {String}                     data.sequenceId  Unique sequence id
- * @param {String}                     data.targetToken Heap-local token of the target component
- * @param {WeakMap}                    data.targets     Instance-to-token WeakMap
- * @param {String}                     data.writer      Action writer kind
+ * @param {String}                     data.action             'create' or 'remove'
+ * @param {Neo.component.Base|null}    data.afterItem          Right sibling neighbor
+ * @param {Neo.controller.Application} data.app                Owning application
+ * @param {Neo.component.Base|null}    data.beforeItem         Left sibling neighbor
+ * @param {Object}                     data.blueprint          Adopted JSON blueprint
+ * @param {String}                     data.componentId        Component id
+ * @param {Object}                     data.context            Writer `{agentId, sessionId}`
+ * @param {Object}                     [data.effectiveBlueprint] Slot-independent effective blueprint for pre-insert verification
+ * @param {Number}                     data.index              Parent items index
+ * @param {Neo.container.Base}         data.parent             Parent container
+ * @param {String}                     data.sequenceId         Unique sequence id
+ * @param {String}                     data.targetToken        Heap-local token of the target component
+ * @param {WeakMap}                    data.targets            Instance-to-token WeakMap
+ * @param {String}                     data.writer             Action writer kind
  * @returns {Object}
  */
-function buildStructuralOp({action, afterItem, app, beforeItem, blueprint, componentId, context, index, parent, sequenceId, targetToken, targets, writer}) {
+function buildStructuralOp({action, afterItem, app, beforeItem, blueprint, componentId, context, effectiveBlueprint, index, parent, sequenceId, targetToken, targets, writer}) {
     let targetSubtreePath = deriveSubtreePath(parent.id, cid => Neo.getComponent(cid)?.parentId);
 
     if (!targetSubtreePath) {
@@ -455,32 +727,33 @@ function buildStructuralOp({action, afterItem, app, beforeItem, blueprint, compo
             : `remove ${componentId} from ${parent.id}`,
         endpoint: {
             action,
-            afterTarget : afterItem ? getInstanceToken(targets, afterItem) : null,
-            appName     : app.name,
-            beforeTarget: beforeItem ? getInstanceToken(targets, beforeItem) : null,
+            afterTarget       : afterItem ? getInstanceToken(targets, afterItem) : null,
+            appName           : app.name,
+            beforeTarget      : beforeItem ? getInstanceToken(targets, beforeItem) : null,
             blueprint,
             componentId,
+            effectiveBlueprint: effectiveBlueprint ?? blueprint,
             index,
-            kind        : 'structural',
-            parentId    : parent.id,
-            parentTarget: getInstanceToken(targets, parent),
-            rootId      : app.mainView.id,
-            rootTarget  : getInstanceToken(targets, app.mainView),
-            target      : targetToken,
+            kind              : 'structural',
+            parentId          : parent.id,
+            parentTarget      : getInstanceToken(targets, parent),
+            rootId            : app.mainView.id,
+            rootTarget        : getInstanceToken(targets, app.mainView),
+            target            : targetToken,
             writer
         }
     }
 }
 
 /**
- * @summary Replays one structural undo or redo step atomically, rebinding only the active writer's history on restoration.
- * @param {Object}                     data
- * @param {String}                     data.action  'undo' or 'redo'
- * @param {Object}                     data.context Current writer `{agentId, sessionId}`
- * @param {Object}                     data.op      Structural operation with private `endpoint`
- * @param {Object[]}                   data.ops     Full in-flight replay operation list
+ * @summary Replays one structural undo or redo step atomically, validating detached reconstruction and inherited state before insertion.
+ * @param {Object}                        data
+ * @param {String}                        data.action  'undo' or 'redo'
+ * @param {Object}                        data.context Current writer `{agentId, sessionId}`
+ * @param {Object}                        data.op      Structural operation with private `endpoint`
+ * @param {Object[]}                      data.ops     Full in-flight replay operation list
  * @param {Neo.ai.client.InstanceService} data.service Owning service
- * @param {WeakMap}                    data.targets Instance-to-token WeakMap
+ * @param {WeakMap}                       data.targets Instance-to-token WeakMap
  */
 export function replayStructuralOp({action, context, op, ops, service, targets}) {
     let {endpoint}  = op,
@@ -493,7 +766,8 @@ export function replayStructuralOp({action, context, op, ops, service, targets})
 
     try {
         if (isRestore) {
-            let restoreConfig = {...Neo.clone(endpoint.blueprint, true), id: endpoint.componentId};
+            let restoreConfig     = {...Neo.clone(endpoint.blueprint, true), id: endpoint.componentId},
+                expectedEffective = endpoint.effectiveBlueprint ?? endpoint.blueprint;
 
             candidate = parent.createItem(restoreConfig, endpoint.index);
 
@@ -507,6 +781,10 @@ export function replayStructuralOp({action, context, op, ops, service, targets})
                 throw new Error('Restored component blueprint is incomplete')
             }
 
+            if (!Neo.isEqual(staged.effectiveBlueprint, expectedEffective)) {
+                throw new Error('Restored component diverged from recorded blueprint')
+            }
+
             Action.assertCanInstall({config: staged.blueprint, host: parent, writer: endpoint.writer});
 
             mutated = true;
@@ -514,7 +792,9 @@ export function replayStructuralOp({action, context, op, ops, service, targets})
 
             let adopted = captureBlueprint(candidate);
 
-            if (!adopted.blueprint || !Neo.isEqual(adopted.blueprint, endpoint.blueprint)) {
+            if (!adopted.blueprint ||
+                !Neo.isEqual(adopted.blueprint, endpoint.blueprint) ||
+                !Neo.isEqual(adopted.effectiveBlueprint, expectedEffective)) {
                 throw new Error('Restored component diverged from recorded blueprint')
             }
 
@@ -546,6 +826,141 @@ export function replayStructuralOp({action, context, op, ops, service, targets})
 
         service.failWritable(acquisition, error, mutated ? 'unknown' : 'pre-mutation');
         throw error
+    }
+}
+
+/**
+ * @summary Stages reactive `beforeSet*` normalization without notifying observers or firing `afterSet*`, returning entries ready for atomic commit.
+ * @param {Neo.component.Base} item       Target component
+ * @param {Object}             properties Requested property updates
+ * @returns {{nonReactiveEntries: Array, reactiveEntries: Array, stagedValues: Object}}
+ */
+function stageComponentSet(item, properties) {
+    let nonReactiveEntries = [],
+        reactiveEntries    = [],
+        stagedValues       = {};
+
+    EffectManager.pauseTracking();
+
+    try {
+        for (let [key, rawValue] of Object.entries(properties)) {
+            if (!item.isConfig(key)) {
+                nonReactiveEntries.push([key, rawValue]);
+                stagedValues[key] = normalizeCollectionReplayValue(key, rawValue);
+                continue
+            }
+
+            let config = item.getConfig(key),
+                uKey   = key[0].toUpperCase() + key.slice(1),
+                cloned = rawValue;
+
+            if (rawValue !== undefined) {
+                if (config.clone === 'deep') {
+                    cloned = Neo.clone(rawValue, true, true)
+                } else if (config.clone === 'shallow') {
+                    cloned = Neo.clone(rawValue, false, true)
+                }
+            }
+
+            reactiveEntries.push({
+                afterSet : 'afterSet' + uKey,
+                apply    : false,
+                beforeGet: 'beforeGet' + uKey,
+                beforeSet: 'beforeSet' + uKey,
+                cloned,
+                config,
+                key,
+                oldValue : config.get(),
+                value    : config.get()
+            })
+        }
+
+        try {
+            for (let entry of reactiveEntries) {
+                if (entry.cloned !== undefined) {
+                    item['_' + entry.key] = entry.cloned
+                }
+            }
+
+            for (let entry of reactiveEntries) {
+                if (entry.cloned === undefined) {
+                    continue
+                }
+
+                let next = entry.cloned;
+
+                if (typeof item[entry.beforeSet] === 'function') {
+                    next = item[entry.beforeSet](next, entry.oldValue)
+                }
+
+                if (next === undefined) {
+                    item['_' + entry.key] = entry.oldValue;
+                    continue
+                }
+
+                entry.value           = next;
+                entry.apply           = !entry.config.isEqual(next, entry.oldValue);
+                item['_' + entry.key] = next
+            }
+
+            for (let entry of reactiveEntries) {
+                let value = entry.value;
+
+                if (typeof item[entry.beforeGet] === 'function') {
+                    value = item[entry.beforeGet](value)
+                }
+
+                stagedValues[entry.key] = normalizeCollectionReplayValue(entry.key, value)
+            }
+        } finally {
+            for (let entry of reactiveEntries) {
+                item['_' + entry.key] = entry.oldValue
+            }
+        }
+    } finally {
+        EffectManager.resumeTracking()
+    }
+
+    return {nonReactiveEntries, reactiveEntries, stagedValues}
+}
+
+/**
+ * @summary Publishes staged non-reactive and reactive entries atomically without re-running `beforeSet*`.
+ * @param {Neo.component.Base} item               Target component
+ * @param {Array}              nonReactiveEntries `[key, value]` pairs for non-reactive properties
+ * @param {Array}              reactiveEntries    Staged reactive config descriptors
+ */
+function commitStagedComponentSet(item, nonReactiveEntries, reactiveEntries) {
+    let wasHidden = item.hidden;
+
+    EffectManager.pause();
+    item.silentVdomUpdate = true;
+
+    try {
+        for (let [key, value] of nonReactiveEntries) {
+            if (item.isDestroyed) break;
+            item[key] = value
+        }
+
+        for (let {afterSet, apply, config, key, oldValue, value} of reactiveEntries) {
+            if (item.isDestroyed) break;
+
+            if (apply && config.set(value)) {
+                item[afterSet]?.(value, oldValue);
+                item.afterSetConfig?.(key, value, oldValue)
+            }
+        }
+    } finally {
+        !item.isDestroyed && (item.silentVdomUpdate = false);
+        EffectManager.resume()
+    }
+
+    if (!item.isDestroyed && item.needsVdomUpdate) {
+        if (wasHidden && !item.hidden) {
+            item.show?.()
+        } else {
+            item.promiseUpdate()
+        }
     }
 }
 
@@ -604,17 +1019,18 @@ export function executeReversibleAction({action, app, context, host, index, serv
 
             let candidateToken = getInstanceToken(targets, candidate),
                 preflightOp    = buildStructuralOp({
-                    action     : 'create',
+                    action            : 'create',
                     afterItem,
                     app,
                     beforeItem,
-                    blueprint  : staged.blueprint,
-                    componentId: candidate.id,
+                    blueprint         : staged.blueprint,
+                    componentId       : candidate.id,
                     context,
-                    index      : targetIndex,
+                    effectiveBlueprint: staged.effectiveBlueprint,
+                    index             : targetIndex,
                     parent,
-                    sequenceId : `${candidate.id}:${service.undoSequence + 1}`,
-                    targetToken: candidateToken,
+                    sequenceId        : `${candidate.id}:${service.undoSequence + 1}`,
+                    targetToken       : candidateToken,
                     targets,
                     writer
                 }),
@@ -629,18 +1045,20 @@ export function executeReversibleAction({action, app, context, host, index, serv
 
             let adopted        = captureBlueprint(candidate),
                 finalBlueprint = adopted.blueprint ?? staged.blueprint,
+                finalEffective = adopted.effectiveBlueprint ?? staged.effectiveBlueprint,
                 finalOp        = buildStructuralOp({
-                    action     : 'create',
+                    action            : 'create',
                     afterItem,
                     app,
                     beforeItem,
-                    blueprint  : finalBlueprint,
-                    componentId: candidate.id,
+                    blueprint         : finalBlueprint,
+                    componentId       : candidate.id,
                     context,
-                    index      : targetIndex,
+                    effectiveBlueprint: finalEffective,
+                    index             : targetIndex,
                     parent,
-                    sequenceId : `${candidate.id}:${++service.undoSequence}`,
-                    targetToken: candidateToken,
+                    sequenceId        : `${candidate.id}:${++service.undoSequence}`,
+                    targetToken       : candidateToken,
                     targets,
                     writer
                 });
@@ -693,17 +1111,18 @@ export function executeReversibleAction({action, app, context, host, index, serv
                 afterItem  = itemIndex + 1 < parent.items.length ? parent.items[itemIndex + 1] : null,
                 itemToken  = getInstanceToken(targets, item),
                 op         = buildStructuralOp({
-                    action     : 'remove',
+                    action            : 'remove',
                     afterItem,
                     app,
                     beforeItem,
-                    blueprint  : captured.blueprint,
-                    componentId: item.id,
+                    blueprint         : captured.blueprint,
+                    componentId       : item.id,
                     context,
-                    index      : itemIndex,
+                    effectiveBlueprint: captured.effectiveBlueprint,
+                    index             : itemIndex,
                     parent,
-                    sequenceId : `${item.id}:${service.undoSequence + 1}`,
-                    targetToken: itemToken,
+                    sequenceId        : `${item.id}:${service.undoSequence + 1}`,
+                    targetToken       : itemToken,
                     targets,
                     writer
                 }),
@@ -736,9 +1155,14 @@ export function executeReversibleAction({action, app, context, host, index, serv
     }
 
     if (verb === 'set') {
-        let item            = target.target,
-            properties      = Neo.clone(action.set, true),
-            acquisition     = service.assertWritable(context, item.id),
+        let item       = target.target,
+            properties = Neo.clone(action.set, true);
+
+        if (Object.hasOwn(properties, 'id')) {
+            throw new Error('Reversible set cannot change component id')
+        }
+
+        let acquisition     = service.assertWritable(context, item.id),
             mutationStarted = false,
             rolledBack      = false;
 
@@ -757,10 +1181,19 @@ export function executeReversibleAction({action, app, context, host, index, serv
                     rootId    : app.mainView.id,
                     rootTarget: getInstanceToken(targets, app.mainView),
                     writer
-                };
+                },
+                staged       = stageComponentSet(item, properties);
+
+            undoOp.endpoint = buildPropertyEndpoint(targets, item, staged.stagedValues, grant);
+
+            let preAdmit = transactionService.canRecord({id: stackId, op: undoOp});
+
+            if (!preAdmit.ok) {
+                throw new Error('Cannot record undo history: ' + preAdmit.reason)
+            }
 
             mutationStarted = true;
-            item.set({...properties});
+            commitStagedComponentSet(item, staged.nonReactiveEntries, staged.reactiveEntries);
 
             undoOp.endpoint = getPropertyEndpoint(targets, item, properties, grant);
 

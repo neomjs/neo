@@ -39,6 +39,34 @@ class UpperButton extends Button {
 UpperButton = Neo.setupClass(UpperButton);
 
 /**
+ * @summary Button subclass whose `beforeSetText` appends `'!'` on every non-empty string assignment.
+ * @class Test.Unit.Manager.ActionReversible.DecoratingButton
+ * @extends Neo.button.Base
+ */
+class DecoratingButton extends Button {
+    static config = {
+        className: 'Test.Unit.Manager.ActionReversible.DecoratingButton',
+        ntype    : 'action-reversible-decorating-button'
+    }
+
+    /**
+     * @member {Number} beforeSetTextCalls=0
+     */
+    beforeSetTextCalls = 0
+
+    /**
+     * @param {String|null} value
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetText(value) {
+        this.beforeSetTextCalls++;
+        return typeof value === 'string' ? value + '!' : value
+    }
+}
+DecoratingButton = Neo.setupClass(DecoratingButton);
+
+/**
  * @summary Button subclass whose `beforeSetText` expands a short string past the history payload budget.
  * @class Test.Unit.Manager.ActionReversible.ExpandingButton
  * @extends Neo.button.Base
@@ -815,5 +843,427 @@ test.describe('Reversible structural and property component actions (#25364)', (
         expect(transactionService.sweep({id: writerA})).toEqual({swept: true});
         expect(writeGuard.heldLocks()).toEqual([]);
         expect(transactionService.stackOf({id: writerA})).toEqual({open: null, committed: [], redo: []})
+    });
+
+    test('RA-1: distinguishes an absent tail neighbor from an untracked person-added occupant on Undo and Redo', async () => {
+        // Install a button whose person-click appends a new untracked button to the tail of bar
+        const personAdder = bar.insert(0, {
+            module   : Button,
+            reference: 'person-adder',
+            text     : 'Add note',
+            handler  : {create: {ntype: 'button', text: 'Person note'}, in: 'bar'}
+        });
+
+        // Create Approve at the tail (afterTarget === null), click it, then remove it
+        const created = await runRev({
+            create: {
+                ntype    : 'button',
+                reference: 'approve',
+                text     : 'Approve',
+                handler  : {set: {status: 'approved'}, on: 'state'}
+            },
+            in: 'bar'
+        });
+
+        expect(created.status).toBe('committed');
+        const id = created.results[0].value.id;
+        expect(bar.items.at(-1).id).toBe(id);
+
+        await bar.items.at(-1).callHandler({});
+        expect(provider.getData('status')).toBe('approved');
+        provider.setData('status', 'pending');
+
+        expect((await runRev({remove: 'approve'})).status).toBe('committed');
+        expect(bar.items.map(i => i.id)).toEqual([personAdder.id, clearBtn.id, statusLabel.id]);
+
+        // Person clicks personAdder, appending an untracked button into the tail slot
+        await personAdder.callHandler({});
+        expect(bar.items).toHaveLength(4);
+        const personBtn = bar.items[3];
+        expect(personBtn.text).toBe('Person note');
+
+        // Undo of remove MUST refuse because the tail slot is now occupied by an untracked sibling
+        const beforeUndo = transactionService.stackOf({id: writerA});
+        expect(await service.undo({}, writerA)).toMatchObject({undone: false, reason: expect.stringMatching(/^stale-slot:/)});
+        expect(bar.items).toEqual([personAdder, clearBtn, statusLabel, personBtn]);
+        expect(transactionService.stackOf({id: writerA})).toEqual(beforeUndo);
+
+        // Removing the person obstruction lets the exact same Undo cursor succeed cleanly
+        bar.remove(personBtn);
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+        expect(bar.items.map(i => i.id)).toEqual([personAdder.id, clearBtn.id, statusLabel.id, id]);
+
+        // Undo create (Approve removed again; stacks 0/2), then occupy tail before Redo of create
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+        expect(bar.items).toEqual([personAdder, clearBtn, statusLabel]);
+
+        await personAdder.callHandler({});
+        const personBtn2 = bar.items[3];
+        const beforeRedo = transactionService.stackOf({id: writerA});
+        expect(await service.redo({}, writerA)).toMatchObject({redone: false, reason: expect.stringMatching(/^stale-slot:/)});
+        expect(bar.items).toEqual([personAdder, clearBtn, statusLabel, personBtn2]);
+        expect(transactionService.stackOf({id: writerA})).toEqual(beforeRedo);
+
+        // Clearing the obstruction lets Redo of create succeed at the tail
+        bar.remove(personBtn2);
+        expect(await service.redo({}, writerA)).toMatchObject({redone: true});
+        expect(bar.items.map(i => i.id)).toEqual([personAdder.id, clearBtn.id, statusLabel.id, id])
+    });
+
+    test('RA-1: preserves checked parent and slot for a retained rename across reconstruction (moveTo and reparent)', async () => {
+        const created = await runRev({
+            create: {ntype: 'button', reference: 'approve', text: 'Approve', handler: 'up.onApprove'},
+            in    : 'bar'
+        }, {index: 1});
+        expect(created.status).toBe('committed');
+        const id = created.results[0].value.id;
+
+        expect((await runRev({on: 'approve', set: {text: 'Ship it'}})).status).toBe('committed');
+        expect((await runRev({remove: 'approve'})).status).toBe('committed');
+
+        // Undo remove -> reconstructs approve at bar[1] (stacks 2/1)
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+        const restored = bar.items[1];
+        expect(restored.id).toBe(id);
+        expect(restored.text).toBe('Ship it');
+
+        // 1. Moving within parent via bar.moveTo(1, 0) blocks the preceding rename Undo
+        bar.moveTo(1, 0);
+        expect(bar.items[0]).toBe(restored);
+        const beforeMove = transactionService.stackOf({id: writerA});
+        expect(await service.undo({}, writerA)).toMatchObject({undone: false, reason: expect.stringMatching(/^stale-slot:/)});
+        expect(restored.text).toBe('Ship it');
+        expect(transactionService.stackOf({id: writerA})).toEqual(beforeMove);
+
+        // Moving back lets the same cursor Undo cleanly
+        bar.moveTo(0, 1);
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+        expect(restored.text).toBe('Approve');
+
+        // Redo rename back to 'Ship it' (stacks 2/1)
+        expect(await service.redo({}, writerA)).toMatchObject({redone: true});
+        expect(restored.text).toBe('Ship it');
+
+        // 2. Reparenting via otherBox.add(item) blocks the preceding rename Undo
+        extraHost.add(restored);
+        expect(extraHost.items).toEqual([restored]);
+        const beforeReparent = transactionService.stackOf({id: writerA});
+        expect(await service.undo({}, writerA)).toMatchObject({undone: false, reason: expect.stringMatching(/^stale-slot:/)});
+        expect(restored.text).toBe('Ship it');
+        expect(transactionService.stackOf({id: writerA})).toEqual(beforeReparent);
+
+        // Restoring to bar[1] lets the same cursor Undo cleanly
+        bar.insert(1, restored);
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+        expect(restored.text).toBe('Approve')
+    });
+
+    test('RA-2: verifies detached reconstruction before insertion for decorating setters and mutated itemDefaults', async () => {
+        const events = [];
+        bar.on('insert', data => events.push({type: 'insert', data}));
+
+        // (a) Decorating Button subclass whose beforeSetText appends '!'
+        const createdDec = await runRev({
+            create: {ntype: 'action-reversible-decorating-button', reference: 'dec-btn', text: 'Approve'},
+            in    : 'bar'
+        }, {index: 1});
+
+        expect(createdDec.status).toBe('committed');
+        const decId = createdDec.results[0].value.id;
+        expect(bar.items[1].text).toBe('Approve!');
+
+        expect((await runRev({remove: 'dec-btn'})).status).toBe('committed');
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+        await bar.promiseUpdate();
+        await Promise.resolve();
+        events.length = 0;
+
+        const beforeDecCount = Neo.manager.Instance.count,
+              beforeDecStack = transactionService.stackOf({id: writerA});
+
+        const refusedDec = await service.undo({}, writerA);
+        await bar.promiseUpdate();
+        await Promise.resolve();
+
+        expect(refusedDec.undone).toBe(false);
+        expect(events).toEqual([]);
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+        expect(Neo.get(decId)).toBeNull();
+        expect(Neo.getComponent(decId)).toBeNull();
+        expect(Neo.manager.Instance.count).toBe(beforeDecCount);
+        expect(transactionService.stackOf({id: writerA})).toEqual(beforeDecStack);
+        expect(beforeDecStack.committed).toHaveLength(2);
+        expect(beforeDecStack.redo).toHaveLength(0);
+
+        // Reset stack for (b)
+        transactionService.sweep({id: writerA});
+
+        // (b) Mutating bar.itemDefaults = {disabled: true} while button is absent refuses before insert
+        const createdBtn = await runRev({
+            create: {ntype: 'button', reference: 'plain-btn', text: 'Approve'},
+            in    : 'bar'
+        }, {index: 1});
+
+        expect(createdBtn.status).toBe('committed');
+        const plainId = createdBtn.results[0].value.id;
+        expect(bar.items[1].disabled).toBe(false);
+
+        expect((await runRev({remove: 'plain-btn'})).status).toBe('committed');
+        await bar.promiseUpdate();
+        await Promise.resolve();
+        events.length = 0;
+
+        bar.itemDefaults = {disabled: true};
+
+        const beforeDefCount = Neo.manager.Instance.count,
+              beforeDefStack = transactionService.stackOf({id: writerA});
+
+        const refusedDef = await service.undo({}, writerA);
+        await bar.promiseUpdate();
+        await Promise.resolve();
+
+        expect(refusedDef.undone).toBe(false);
+        expect(events).toEqual([]);
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+        expect(Neo.get(plainId)).toBeNull();
+        expect(Neo.getComponent(plainId)).toBeNull();
+        expect(Neo.manager.Instance.count).toBe(beforeDefCount);
+        expect(transactionService.stackOf({id: writerA})).toEqual(beforeDefStack);
+
+        // Restoring bar.itemDefaults lets the exact same Undo succeed cleanly
+        bar.itemDefaults = null;
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+        expect(bar.items[1].id).toBe(plainId);
+        expect(bar.items[1].disabled).toBe(false)
+    });
+
+    test('RA-3: refused reversible sets publish zero transient observer notifications and reject id changes before mutation', async () => {
+        // (a) ExpandingButton with live observeConfig sees ZERO notifications on refused set
+        const createdExp = await runRev({
+            create: {ntype: 'action-reversible-expanding-button', reference: 'exp-btn', text: 'Approve'},
+            in    : 'bar'
+        }, {index: 1});
+        expect(createdExp.status).toBe('committed');
+
+        const expBtn = bar.items[1],
+              seen   = [],
+              off    = service.observeConfig(expBtn, 'text', value => seen.push(value.length));
+
+        try {
+            const refusedExp = await runRev({on: 'exp-btn', set: {text: 'expand'}});
+            expect(refusedExp.status).toBe('refused');
+            expect(refusedExp.results).toEqual([]);
+            expect(seen).toEqual([]);
+            expect(expBtn.text).toBe('Approve');
+
+            // Ordinary edits still work and notify once
+            const okExp = await runRev({on: 'exp-btn', set: {text: 'Ship it'}});
+            expect(okExp.status).toBe('committed');
+            expect(expBtn.text).toBe('Ship it');
+            expect(seen).toEqual([7])
+        } finally {
+            off()
+        }
+
+        // Decorating beforeSetText runs exactly once on accepted reversible set (never double-decorates)
+        const createdDec = await runRev({
+            create: {ntype: 'action-reversible-decorating-button', reference: 'dec-once', text: 'Start'},
+            in    : 'bar'
+        }, {index: 2});
+        expect(createdDec.status).toBe('committed');
+        const decBtn = bar.items[2];
+        decBtn.beforeSetTextCalls = 0;
+
+        const okDec = await runRev({on: 'dec-once', set: {text: 'Ship'}});
+        expect(okDec.status).toBe('committed');
+        expect(decBtn.text).toBe('Ship!');
+        expect(decBtn.beforeSetTextCalls).toBe(1);
+
+        // (b) Reversible set({id}) rejects BEFORE mutating instance.id or registries
+        const originalId  = expBtn.id,
+              beforeStack = transactionService.stackOf({id: writerA}),
+              refusedId   = await runRev({on: 'exp-btn', set: {id: 'mutated-id'}});
+
+        expect(refusedId.status).toBe('refused');
+        expect(refusedId.results).toEqual([]);
+        expect(expBtn.id).toBe(originalId);
+        expect(Neo.get(originalId)).toBe(expBtn);
+        expect(Neo.getComponent(originalId)).toBe(expBtn);
+        expect(Neo.get('mutated-id')).toBeNull();
+        expect(transactionService.stackOf({id: writerA})).toEqual(beforeStack)
+    });
+
+    test('RA-4: preserves omitted vs explicit AddColumnButton label through rename Undo, locale rebind, and creation Undo', async () => {
+        const
+            columns = () => [
+                {type: 'tree', dataField: 'title', text: 'Task',  width: 200, locked: 'start'},
+                {dataField: 'owner',               text: 'Owner', width: 120, locked: 'start'}
+            ],
+            makeGantt = (id, labels) => Neo.create(GanttContainer, {
+                appName,
+                id,
+                labels,
+                store      : Neo.create(TaskStore, {data: [{
+                    id: 'survey', title: 'Survey', startDate: '2027-05-17T00:00:00Z', endDate: '2027-05-20T00:00:00Z'
+                }]}),
+                taskColumns: columns(),
+                timeAxis   : {start: '2027-05-17', end: '2027-05-24', timeZone: 'UTC', tickUnit: 'day'}
+            }),
+            ganttEn = makeGantt('ra4-gantt-en', {addColumn: 'Add column'}),
+            ganttDe = makeGantt('ra4-gantt-de', {addColumn: 'Spalte hinzufügen'});
+
+        try {
+            // 1. Omitted-label AddColumnButton
+            expect((await runRev({
+                create: {ntype: 'gantt-add-column-button', gantt: ganttEn.id, reference: 'omitted-col-btn'},
+                in    : 'bar'
+            }, {index: 1})).status).toBe('committed');
+
+            const omittedBtn = bar.items[1];
+            expect(omittedBtn.text).toBe('Add column');
+            expect(Object.hasOwn(omittedBtn.toConfig(), 'text')).toBe(false);
+
+            expect((await runRev({on: 'omitted-col-btn', set: {text: 'New'}})).status).toBe('committed');
+            expect(omittedBtn.text).toBe('New');
+            expect(omittedBtn.toConfig().text).toBe('New');
+
+            // Undo rename -> restores omitted behavior (toConfig omits text, follows German on rebind)
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+            expect(omittedBtn.text).toBe('Add column');
+            expect(Object.hasOwn(omittedBtn.toConfig(), 'text')).toBe(false);
+
+            omittedBtn.gantt = ganttDe.id;
+            expect(omittedBtn.text).toBe('Spalte hinzufügen');
+            omittedBtn.gantt = ganttEn.id;
+            expect(omittedBtn.text).toBe('Add column');
+
+            // Preceding creation Undo succeeds cleanly
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+            expect(bar.items).toEqual([clearBtn, statusLabel]);
+
+            // Redo both and Undo rename again
+            expect(await service.redo({}, writerA)).toMatchObject({redone: true});
+            expect(bar.items[1].text).toBe('Add column');
+            expect(Object.hasOwn(bar.items[1].toConfig(), 'text')).toBe(false);
+            expect(await service.redo({}, writerA)).toMatchObject({redone: true});
+            expect(bar.items[1].text).toBe('New');
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+            expect(Object.hasOwn(bar.items[1].toConfig(), 'text')).toBe(false);
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+
+            // 2. Explicit-label AddColumnButton ('Add column')
+            expect((await runRev({
+                create: {ntype: 'gantt-add-column-button', gantt: ganttEn.id, reference: 'explicit-col-btn', text: 'Add column'},
+                in    : 'bar'
+            }, {index: 1})).status).toBe('committed');
+
+            const explicitBtn = bar.items[1];
+            expect(explicitBtn.toConfig().text).toBe('Add column');
+
+            expect((await runRev({on: 'explicit-col-btn', set: {text: 'New'}})).status).toBe('committed');
+            expect(explicitBtn.text).toBe('New');
+
+            // Undo rename -> preserves explicit text (toConfig keeps text, German rebind keeps 'Add column')
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+            expect(explicitBtn.text).toBe('Add column');
+            expect(explicitBtn.toConfig().text).toBe('Add column');
+
+            explicitBtn.gantt = ganttDe.id;
+            expect(explicitBtn.text).toBe('Add column');
+            explicitBtn.gantt = ganttEn.id;
+
+            // Preceding creation Undo succeeds cleanly
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+            expect(bar.items).toEqual([clearBtn, statusLabel])
+        } finally {
+            ganttEn.destroy();
+            ganttDe.destroy()
+        }
+    });
+
+    test('RA-5: multi-step structural named batches replay atomically and refuse stale interference before mutating', async () => {
+        // 1. Two buttons inserted at index 1 in one named batch
+        expect(await service.beginTransaction({name: 'two-at-index-1'}, writerA)).toMatchObject({opened: true});
+        const first  = await runRev({create: {ntype: 'button', reference: 'batch-a', text: 'First'},  in: 'bar'}, {index: 1});
+        const second = await runRev({create: {ntype: 'button', reference: 'batch-b', text: 'Second'}, in: 'bar'}, {index: 1});
+        expect(await service.commitTransaction({}, writerA)).toMatchObject({committed: true, ops: 2});
+
+        const firstId  = first.results[0].value.id,
+              secondId = second.results[0].value.id;
+
+        expect(bar.items.map(i => i.id)).toEqual([clearBtn.id, secondId, firstId, statusLabel.id]);
+
+        // Stale external interference on step 2 (first) refuses the ENTIRE batch before removing second
+        bar.items[2].text = 'Mutated';
+        const beforeStale = transactionService.stackOf({id: writerA});
+        expect((await service.undo({}, writerA)).undone).toBe(false);
+        expect(bar.items.map(i => i.id)).toEqual([clearBtn.id, secondId, firstId, statusLabel.id]);
+        expect(transactionService.stackOf({id: writerA})).toEqual(beforeStale);
+        bar.items[2].text = 'First';
+
+        // Two full Undo/Redo cycles preserve exact ids and order
+        for (let cycle = 1; cycle <= 2; cycle++) {
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true, reverted: 2});
+            expect(bar.items).toEqual([clearBtn, statusLabel]);
+            expect(Neo.get(firstId)).toBeNull();
+            expect(Neo.get(secondId)).toBeNull();
+
+            expect(await service.redo({}, writerA)).toMatchObject({redone: true, reapplied: 2});
+            expect(bar.items.map(i => i.id)).toEqual([clearBtn.id, secondId, firstId, statusLabel.id]);
+            expect(bar.items[1].text).toBe('Second');
+            expect(bar.items[2].text).toBe('First')
+        }
+
+        // Undo back to clean bar
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true});
+
+        // 2. Create then remove in one named batch
+        expect(await service.beginTransaction({name: 'create-then-remove'}, writerA)).toMatchObject({opened: true});
+        const ephem = await runRev({create: {ntype: 'button', reference: 'ephemeral', text: 'Temp'}, in: 'bar'}, {index: 1});
+        expect(ephem.status).toBe('committed');
+        expect((await runRev({remove: 'ephemeral'})).status).toBe('committed');
+        expect(await service.commitTransaction({}, writerA)).toMatchObject({committed: true, ops: 2});
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+
+        // Occupied slot blocks the batch before any live mutation
+        const occ = bar.insert(1, {module: Button, text: 'Blocker'});
+        expect((await service.undo({}, writerA)).undone).toBe(false);
+        expect(bar.items).toEqual([clearBtn, occ, statusLabel]);
+        bar.remove(occ);
+
+        for (let cycle = 1; cycle <= 2; cycle++) {
+            expect(await service.undo({}, writerA)).toMatchObject({undone: true, reverted: 2});
+            expect(bar.items).toEqual([clearBtn, statusLabel]);
+            expect(Neo.get(ephem.results[0].value.id)).toBeNull();
+
+            expect(await service.redo({}, writerA)).toMatchObject({redone: true, reapplied: 2});
+            expect(bar.items).toEqual([clearBtn, statusLabel]);
+            expect(Neo.get(ephem.results[0].value.id)).toBeNull()
+        }
+
+        // 3. Working controls: create + rename in one batch, and rename + remove in one batch
+        expect(await service.beginTransaction({name: 'create-and-rename'}, writerA)).toMatchObject({opened: true});
+        const cr = await runRev({create: {ntype: 'button', reference: 'ctrl-btn', text: 'Init'}, in: 'bar'}, {index: 1});
+        expect((await runRev({on: 'ctrl-btn', set: {text: 'Renamed'}})).status).toBe('committed');
+        expect(await service.commitTransaction({}, writerA)).toMatchObject({committed: true, ops: 2});
+        expect(bar.items[1].text).toBe('Renamed');
+
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true, reverted: 2});
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+        expect(await service.redo({}, writerA)).toMatchObject({redone: true, reapplied: 2});
+        expect(bar.items[1].id).toBe(cr.results[0].value.id);
+        expect(bar.items[1].text).toBe('Renamed');
+
+        expect(await service.beginTransaction({name: 'rename-and-remove'}, writerA)).toMatchObject({opened: true});
+        expect((await runRev({on: 'ctrl-btn', set: {text: 'Final'}})).status).toBe('committed');
+        expect((await runRev({remove: 'ctrl-btn'})).status).toBe('committed');
+        expect(await service.commitTransaction({}, writerA)).toMatchObject({committed: true, ops: 2});
+        expect(bar.items).toEqual([clearBtn, statusLabel]);
+
+        expect(await service.undo({}, writerA)).toMatchObject({undone: true, reverted: 2});
+        expect(bar.items[1].id).toBe(cr.results[0].value.id);
+        expect(bar.items[1].text).toBe('Renamed');
+        expect(await service.redo({}, writerA)).toMatchObject({redone: true, reapplied: 2});
+        expect(bar.items).toEqual([clearBtn, statusLabel])
     })
 });

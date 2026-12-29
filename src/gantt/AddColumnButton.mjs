@@ -146,7 +146,15 @@ class AddColumnButton extends Button {
         let me = this;
 
         if (oldValue !== undefined && !me.#syncingLabel) {
-            me.usesDefaultLabel = !value
+            me.usesDefaultLabel = !value;
+
+            if (value === null) {
+                me.syncLabel();
+
+                if (me.text) {
+                    return
+                }
+            }
         }
 
         super.afterSetText(value, oldValue)
@@ -186,6 +194,20 @@ class AddColumnButton extends Button {
         }
 
         return baseline
+    }
+
+    /**
+     * @summary Returns `null` for `text` while following the chart's default label so replay restores default tracking instead of an explicit override.
+     * @param {String} key Property being captured or checked for replay
+     * @returns {*}
+     * @protected
+     */
+    getReplayValue(key) {
+        if (key === 'text' && this.usesDefaultLabel) {
+            return null
+        }
+
+        return this[key]
     }
 
     /**
@@ -290,7 +312,7 @@ class AddColumnButton extends Button {
      */
     syncLabel() {
         let me    = this,
-            label = me.resolveGantt()?.labels?.addColumn;
+            label = me.resolveGantt()?.labels?.addColumn || me.constructor.config.text;
 
         if (label && me.usesDefaultLabel) {
             me.#syncingLabel = true;

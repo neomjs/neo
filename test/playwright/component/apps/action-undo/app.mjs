@@ -177,6 +177,21 @@ class ActionUndoView extends Viewport {
                 me.occupant = null
             }
             result = {ok: true}
+        } else if (value.op === 'installPersonAdder') {
+            let btn = bar.insert(0, {
+                module   : Button,
+                handler  : {create: {ntype: 'button', text: 'Person tail'}, in: 'bar'},
+                id       : 'action-undo-person-adder',
+                reference: 'person-adder',
+                text     : 'Add tail'
+            });
+            result = {id: btn.id}
+        } else if (value.op === 'removeTail') {
+            let last = bar.items.at(-1);
+            if (last) {
+                bar.remove(last)
+            }
+            result = {removedId: last?.id ?? null}
         } else if (value.op === 'resetEvents') {
             me.barEvents = [];
             result = {ok: true}

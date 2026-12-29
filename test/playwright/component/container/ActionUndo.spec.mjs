@@ -194,5 +194,105 @@ test.describe('Mounted Chromium reversible component actions (#25364)', () => {
         expect(state.barItemIds).toEqual(['action-undo-clear', 'action-undo-status']);
         expect(state.committedCount).toBe(0);
         expect(await domBarIds(page)).toEqual(['action-undo-clear', 'action-undo-status'])
+    });
+
+    test('occupied tail slot from a real person click refuses Undo and Redo until cleared, then replays cleanly', async ({page}) => {
+        await runCmd(page, ++seq, {op: 'installPersonAdder'});
+        await expect.poll(() => domBarIds(page)).toEqual([
+            'action-undo-person-adder',
+            'action-undo-clear',
+            'action-undo-status'
+        ]);
+
+        // Create Approve at the tail (no index -> appended at end)
+        const created = await runCmd(page, ++seq, {
+            op    : 'run',
+            action: {
+                create: {
+                    ntype    : 'button',
+                    reference: 'approve',
+                    text     : 'Approve',
+                    handler  : {on: 'state', set: {status: 'approved'}}
+                },
+                in: 'bar'
+            }
+        });
+
+        expect(created.status).toBe('committed');
+        const id = created.results[0].value.id;
+        await expect.poll(() => domBarIds(page)).toEqual([
+            'action-undo-person-adder',
+            'action-undo-clear',
+            'action-undo-status',
+            id
+        ]);
+
+        // Click Approve, then remove it
+        await page.locator(`#${id}`).click();
+        await expect(page.locator('#action-undo-status')).toHaveText('approved');
+        await page.locator('#action-undo-clear').click();
+        await expect(page.locator('#action-undo-status')).toHaveText('pending');
+
+        expect((await runCmd(page, ++seq, {op: 'run', action: {remove: 'approve'}})).status).toBe('committed');
+        await expect.poll(() => domBarIds(page)).toEqual([
+            'action-undo-person-adder',
+            'action-undo-clear',
+            'action-undo-status'
+        ]);
+
+        // Real person click appends an untracked button into the tail slot
+        await page.locator('#action-undo-person-adder').click();
+        await expect.poll(async () => (await domBarIds(page)).length).toBe(4);
+        const idsWithPerson = await domBarIds(page);
+        const personId      = idsWithPerson[3];
+
+        // Undo of remove MUST refuse because the tail slot is occupied
+        expect((await runCmd(page, ++seq, {op: 'undo'})).undone).toBe(false);
+        expect(await domBarIds(page)).toEqual(idsWithPerson);
+        expect((await readState(page)).committedCount).toBe(2);
+        expect((await readState(page)).redoCount).toBe(0);
+
+        // Removing the person button lets the exact same Undo succeed cleanly
+        await runCmd(page, ++seq, {op: 'removeTail'});
+        await expect.poll(() => domBarIds(page)).toEqual([
+            'action-undo-person-adder',
+            'action-undo-clear',
+            'action-undo-status'
+        ]);
+        expect(await runCmd(page, ++seq, {op: 'undo'})).toMatchObject({undone: true});
+        await expect.poll(() => domBarIds(page)).toEqual([
+            'action-undo-person-adder',
+            'action-undo-clear',
+            'action-undo-status',
+            id
+        ]);
+        expect(personId).not.toBe(id);
+
+        // Undo create -> Approve absent; person click occupies tail again -> Redo of create MUST refuse
+        expect(await runCmd(page, ++seq, {op: 'undo'})).toMatchObject({undone: true});
+        await expect.poll(() => domBarIds(page)).toEqual([
+            'action-undo-person-adder',
+            'action-undo-clear',
+            'action-undo-status'
+        ]);
+
+        await page.locator('#action-undo-person-adder').click();
+        await expect.poll(async () => (await domBarIds(page)).length).toBe(4);
+        const idsWithPerson2 = await domBarIds(page);
+
+        expect((await runCmd(page, ++seq, {op: 'redo'})).redone).toBe(false);
+        expect(await domBarIds(page)).toEqual(idsWithPerson2);
+        expect((await readState(page)).committedCount).toBe(0);
+        expect((await readState(page)).redoCount).toBe(2);
+
+        // Removing obstruction lets Redo of create succeed cleanly
+        await runCmd(page, ++seq, {op: 'removeTail'});
+        expect(await runCmd(page, ++seq, {op: 'redo'})).toMatchObject({redone: true});
+        await expect.poll(() => domBarIds(page)).toEqual([
+            'action-undo-person-adder',
+            'action-undo-clear',
+            'action-undo-status',
+            id
+        ])
     })
 });

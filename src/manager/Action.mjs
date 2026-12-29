@@ -380,7 +380,10 @@ class Action extends Base {
                     if (target.type === 'component') {
                         reversibleService ??= me.resolveReversibleService({client, context});
                         if (verb === 'create') me.assertGrant({app, verb: 'remove', writer});
-                        if (verb === 'remove') me.assertGrant({app, verb: 'create', writer})
+                        if (verb === 'remove') me.assertGrant({app, verb: 'create', writer});
+                        if (verb === 'set' && Object.hasOwn(step.set, 'id')) {
+                            throw new Error('Reversible set cannot change component id')
+                        }
                     }
                 }
                 for (let owner of target.owners ?? [target.owner]) owners.add(owner);
