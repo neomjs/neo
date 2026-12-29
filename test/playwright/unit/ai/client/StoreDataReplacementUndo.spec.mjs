@@ -240,4 +240,79 @@ test.describe('agent undo of a Store data replacement', () => {
             expect(issueStore.getRow('102').get('comments'), 'the batch edit stands').toBe(36)
         })
     })
+
+    test.describe('a replacement that mints keys', () => {
+        test('redoes with the adopted keys', async () => {
+            write({data: [
+                {id: 'harbor-museum', status: 'open', qty: 3},
+                {status: 'closed', qty: 4}
+            ]});
+
+            expect((await service.undo({}, ID)).undone).toBe(true);
+
+            const result = await service.redo({}, ID);
+
+            expect(result.redone, 'the forward now carries the adopted keys, so the redo replays').toBe(true);
+            expect(store.getRow('harbor-museum').get('status')).toBe('open');
+            expect(transactionService.stackOf({id: ID}).redo, 'the redo entry is consumed').toHaveLength(0)
+        });
+
+        test('round-trips inside a named transaction with raw Turbo rows', async () => {
+            const rawStore = Neo.create(Store, {
+                appName,
+                id             : 'raw-store',
+                keyProperty    : 'id',
+                autoInitRecords: false,
+                data           : []
+            });
+
+            try {
+                await service.beginTransaction({name: 'reseed'}, ID);
+                service.setInstanceProperties({id: 'raw-store', properties: {data: [
+                    {id: 'first', status: 'open', qty: 3},
+                    {status: 'closed', qty: 4}
+                ]}}, ID);
+                await service.commitTransaction({}, ID);
+
+                expect((await service.undo({}, ID)).undone).toBe(true);
+
+                const result = await service.redo({}, ID);
+
+                expect(result.redone, 'the adopted rows replay as they stand').toBe(true);
+                expect(rawStore.getCount()).toBe(2)
+            } finally {
+                rawStore.destroy()
+            }
+        })
+    });
+
+    test.describe('a projection-only sort', () => {
+        test('does not block the undo of a clean replacement', async () => {
+            write({data: [
+                {id: 'harbor-museum', qty: 3},
+                {id: 'city-gallery', qty: 4}
+            ]});
+
+            store.sorters = [{property: 'qty', direction: 'DESC'}];
+
+            expect((await service.undo({}, ID)).undone, 'no row changed: only the display order did').toBe(true);
+            expect(store.sorters, 'the sorter survives the replay').toHaveLength(1)
+        });
+
+        test('still refuses when a hidden row was really edited', async () => {
+            write({data: [
+                {id: 'harbor-museum', status: 'open', qty: 3},
+                {id: 'city-gallery', status: 'open', qty: 4}
+            ]});
+
+            store.sorters = [{property: 'qty', direction: 'DESC'}];
+            store.getRow('city-gallery').set({status: 'closed'});
+
+            const result = await service.undo({}, ID);
+
+            expect(result.undone, 'the edited row is hidden by the sorter, but it did change').toBe(false);
+            expect(result.reason).toContain('stale-property');
+            expect(store.getRow('city-gallery').get('status'), 'the real edit stands').toBe('closed')
+        })
+    })
 });

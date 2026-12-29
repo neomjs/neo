@@ -182,6 +182,27 @@ export function getReplayValue(instance, key) {
             rows.push(item?.isRecord ? {...item[Symbol.for('data')]} : item)
         }
 
+        // A sorter is a projection: it reorders what the population readers walk, but no row changed.
+        // Both capture and conflict detection must therefore see the rows in one key-ordered
+        // sequence, or a projection-only sort would refuse an otherwise clean replacement undo.
+        let keyProperty = instance.getKeyProperty?.();
+
+        if (keyProperty) {
+            let indexed = rows.map((row, index) => [row, index]);
+
+            indexed.sort((pairA, pairB) => {
+                let keyA = pairA[0]?.[keyProperty],
+                    keyB = pairB[0]?.[keyProperty];
+
+                if (Neo.isEqual(keyA, keyB)) return pairA[1] - pairB[1];
+                if (keyA === undefined || keyA === null) return 1;
+                if (keyB === undefined || keyB === null) return -1;
+                return keyA < keyB ? -1 : 1
+            });
+
+            rows = indexed.map(pair => pair[0])
+        }
+
         return rows
     }
 

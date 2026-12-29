@@ -3189,6 +3189,28 @@ class InstanceService extends Service {
                     // A getter that fails after adoption must not turn a successful write into a failed one.
                     undoOp.endpoint = null
                 }
+                // The Store mints keys for rows a `data` write left without one, so the sent array can no
+                // longer reproduce the adopted population: a redo would mint different keys and a later
+                // check would refuse after the rows already moved. Re-point the forward at the adopted
+                // rows, whose minted keys become explicit on re-adoption. An adopted population that
+                // cannot replay faithfully declines the whole inverse before any replay can run.
+                if (undoOp.endpoint && Object.hasOwn(properties, 'data')) {
+                    try {
+                        let adopted  = undoOp.endpoint.values.data,
+                            detached = JSON.parse(JSON.stringify(adopted));
+
+                        if (!Neo.isEqual(adopted, detached)) {
+                            throw new Error('unrepresentable')
+                        }
+
+                        undoOp.forward = {
+                            ...undoOp.forward,
+                            args: {...undoOp.forward.args, properties: {...properties, data: detached}}
+                        }
+                    } catch {
+                        undoOp = null
+                    }
+                }
             }
 
             me.recordUndo(context, undoOp);
