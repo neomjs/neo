@@ -140,6 +140,7 @@ function assertValidAgUiRunInput(input, {allowState=false}={}) {
             }
         } else if (msg.role === 'assistant') {
             expect(typeof msg.content).toBe('string');
+            expect(msg.content.length > 0 || (Array.isArray(msg.toolCalls) && msg.toolCalls.length > 0)).toBe(true);
 
             if ('toolCalls' in msg) {
                 expect(Array.isArray(msg.toolCalls)).toBe(true);
@@ -424,8 +425,8 @@ test.describe('Neo.chat.Session', () => {
             expect(failedMsg.role).toBe('assistant');
             expect(failedMsg.status).toBe('failed');
             expect(failedMsg.parentId).toBe(userMsg.id);
-            expect(failedMsg.metadata.error.message).toBe('Upstream 503');
-            expect(failedMsg.parts.some(p => p.type === 'text' && p.text.includes('Upstream 503'))).toBe(true);
+            expect(failedMsg.metadata.error).toEqual({code: null, message: 'Upstream 503'});
+            expect(failedMsg.parts).toEqual([]);
 
             // Attempt 2: retry failed assistant message -> hits RUN_ERROR after partial text
             expect(await session.retry(failedMsg.id)).toEqual({success: true});
@@ -1614,6 +1615,198 @@ test.describe('Neo.chat.Session', () => {
             expect(session.status).toBe('idle');
         } finally {
             agent.destroy();
+        }
+    });
+
+    test('AC-9 & RA-3: empty stopped/failed answers are omitted and error text never goes out as assistant content', async () => {
+        const cases = [
+            {
+                name : 'stop before first word',
+                setup: async (session, gate) => {
+                    const run = session.send('First');
+                    session.stop();
+                    await run;
+                    gate.resolve();
+                },
+                onRun1: async (input, {onEvents}, gate) => {
+                    onEvents([
+                        {runId: input.runId, type: 'RUN_STARTED'},
+                        {messageId: 'a-empty-text', role: 'assistant', type: 'TEXT_MESSAGE_START'}
+                    ]);
+                    await gate.promise;
+                }
+            },
+            {
+                name : 'stop inside first thought',
+                setup: async (session, gate) => {
+                    const run = session.send('First');
+                    session.stop();
+                    await run;
+                    gate.resolve();
+                },
+                onRun1: async (input, {onEvents}, gate) => {
+                    onEvents([
+                        {runId: input.runId, type: 'RUN_STARTED'},
+                        {type: 'REASONING_MESSAGE_START'},
+                        {delta: 'Thinking silently...', type: 'REASONING_MESSAGE_CONTENT'}
+                    ]);
+                    await gate.promise;
+                }
+            },
+            {
+                name : 'stop inside first tool call',
+                setup: async (session, gate) => {
+                    const run = session.send('First');
+                    session.stop();
+                    await run;
+                    gate.resolve();
+                },
+                onRun1: async (input, {onEvents}, gate) => {
+                    onEvents([
+                        {runId: input.runId, type: 'RUN_STARTED'},
+                        {parentMessageId: 'a-empty-tc', toolCallId: 'tc-only', toolCallName: 'search', type: 'TOOL_CALL_START'},
+                        {delta: '{"q":"neo', toolCallId: 'tc-only', type: 'TOOL_CALL_ARGS'}
+                    ]);
+                    await gate.promise;
+                }
+            },
+            {
+                name : 'agent throw before first word',
+                setup: async session => {
+                    await session.send('First');
+                    expect(session.status).toBe('failed');
+                    expect(session.store.getAt(1).metadata.error).toEqual({code: null, message: 'offline'});
+                    expect(session.store.getAt(1).parts).toEqual([]);
+                },
+                onRun1: async () => {
+                    throw new Error('offline');
+                }
+            },
+            {
+                name : 'RUN_ERROR before first word',
+                setup: async session => {
+                    await session.send('First');
+                    expect(session.status).toBe('failed');
+                    expect(session.store.getAt(1).metadata.error).toEqual({code: 'OFFLINE', message: 'offline'});
+                    expect(session.store.getAt(1).parts).toEqual([]);
+                },
+                onRun1: async (input, {onEvents}) => {
+                    onEvents([
+                        {runId: input.runId, type: 'RUN_STARTED'},
+                        {code: 'OFFLINE', message: 'offline', type: 'RUN_ERROR'}
+                    ]);
+                }
+            },
+            {
+                name : 'RUN_ERROR inside first tool call with incomplete args',
+                setup: async session => {
+                    await session.send('First');
+                    expect(session.status).toBe('failed');
+                    expect(session.store.getAt(1).metadata.error).toEqual({code: 'OFFLINE', message: 'offline'});
+                },
+                onRun1: async (input, {onEvents}) => {
+                    onEvents([
+                        {runId: input.runId, type: 'RUN_STARTED'},
+                        {parentMessageId: 'a-fail-tc', toolCallId: 'tc-fail-only', toolCallName: 'search', type: 'TOOL_CALL_START'},
+                        {delta: '{"q":"neo', toolCallId: 'tc-fail-only', type: 'TOOL_CALL_ARGS'},
+                        {code: 'OFFLINE', message: 'offline', type: 'RUN_ERROR'}
+                    ]);
+                }
+            }
+        ];
+
+        for (const scenario of cases) {
+            let runCount = 0;
+
+            const gate  = createDeferred(),
+                  agent = Neo.create(MockAgent, {
+                      handler: async (input, options) => {
+                          runCount++;
+
+                          if (runCount === 1) {
+                              return scenario.onRun1(input, options, gate);
+                          }
+
+                          options.onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {messageId: 'a-ok', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                              {delta: 'Recovered', messageId: 'a-ok', type: 'TEXT_MESSAGE_CONTENT'},
+                              {messageId: 'a-ok', type: 'TEXT_MESSAGE_END'},
+                              {runId: input.runId, type: 'RUN_FINISHED'}
+                          ]);
+                      }
+                  }),
+                  session = track(Neo.create(Session, {agent}));
+
+            try {
+                await scenario.setup(session, gate);
+                expect(await session.send('Second')).toEqual({success: true});
+
+                const u1 = session.store.getAt(0),
+                      u2 = session.store.items.find(rec => rec.role === 'user' && rec.id !== u1.id);
+
+                assertValidAgUiRunInput(agent.inputs[1]);
+                expect(agent.inputs[1].messages, scenario.name).toEqual([
+                    {content: 'First', id: u1.id, role: 'user'},
+                    {content: 'Second', id: u2.id, role: 'user'}
+                ]);
+            } finally {
+                gate.resolve();
+                session.destroy();
+                agent.destroy();
+            }
+        }
+
+        // Failure after partial assistant text forwards ONLY the real assistant text, never the error text
+        let partialRun = 0;
+
+        const partialAgent = Neo.create(MockAgent, {
+                  handler: async (input, {onEvents}) => {
+                      partialRun++;
+
+                      if (partialRun === 1) {
+                          onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {messageId: 'a-partial', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                              {delta: 'Real partial words', messageId: 'a-partial', type: 'TEXT_MESSAGE_CONTENT'},
+                              {code: 'RESET', message: 'connection dropped', type: 'RUN_ERROR'}
+                          ]);
+                          return;
+                      }
+
+                      onEvents([
+                          {runId: input.runId, type: 'RUN_STARTED'},
+                          {messageId: 'a-next', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                          {delta: 'Continued', messageId: 'a-next', type: 'TEXT_MESSAGE_CONTENT'},
+                          {messageId: 'a-next', type: 'TEXT_MESSAGE_END'},
+                          {runId: input.runId, type: 'RUN_FINISHED'}
+                      ]);
+                  }
+              }),
+              partialSession = track(Neo.create(Session, {agent: partialAgent}));
+
+        try {
+            await partialSession.send('Start');
+            expect(partialSession.status).toBe('failed');
+            expect(partialSession.store.get('a-partial').metadata.error).toEqual({
+                code   : 'RESET',
+                message: 'connection dropped'
+            });
+
+            expect(await partialSession.send('Continue')).toEqual({success: true});
+
+            const u1 = partialSession.store.getAt(0),
+                  u2 = partialSession.store.getAt(2);
+
+            assertValidAgUiRunInput(partialAgent.inputs[1]);
+            expect(partialAgent.inputs[1].messages).toEqual([
+                {content: 'Start', id: u1.id, role: 'user'},
+                {content: 'Real partial words', id: 'a-partial', role: 'assistant'},
+                {content: 'Continue', id: u2.id, role: 'user'}
+            ]);
+        } finally {
+            partialSession.destroy();
+            partialAgent.destroy();
         }
     });
 });

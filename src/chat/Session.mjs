@@ -212,7 +212,7 @@ class Session extends Base {
             beforeIds   = null,
             hasSnapshot = false,
             prevCount   = me.store.count,
-            errorEvent, i, len, rec;
+            i, len, rec;
 
         if (!Array.isArray(events) || events.length === 0) return;
 
@@ -220,7 +220,7 @@ class Session extends Base {
             if (!event || typeof event !== 'object') continue;
             if (event.type === 'MESSAGES_SNAPSHOT') hasSnapshot = true;
             if (event.type === 'RUN_FINISHED') run.sawRunFinished = true;
-            if (event.type === 'RUN_ERROR') {run.hadRunError = true; errorEvent = event}
+            if (event.type === 'RUN_ERROR') run.hadRunError = true
         }
 
         if (hasSnapshot) {
@@ -233,8 +233,7 @@ class Session extends Base {
         }
 
         me.#reducer.apply(events);
-        me.linkBatchMessages({beforeIds, events, prevCount, run});
-        if (errorEvent) me.ensureFailedErrorText(errorEvent.message ?? 'Run failed', run)
+        me.linkBatchMessages({beforeIds, events, prevCount, run})
     }
 
     /**
@@ -370,7 +369,7 @@ class Session extends Base {
     }
 
     /**
-     * @summary Converts one {@link Neo.chat.model.Message} record into one or more AG-UI protocol messages.
+     * @summary Converts one {@link Neo.chat.model.Message} record into AG-UI protocol messages, omitting empty assistant answers and error metadata.
      * @param {Neo.chat.model.Message} record Message record from the active chain
      * @returns {Object[]} Ordered AG-UI message objects (including trailing `role: 'tool'` results)
      * @protected
@@ -379,7 +378,7 @@ class Session extends Base {
         let me         = this,
             parts      = Array.isArray(record.parts) ? record.parts : [],
             joinedText = parts.filter(part => part?.type === 'text').map(part => part.text ?? '').join(''),
-            toolParts  = parts.filter(part => part?.type === 'toolCall' && !me.isIncompleteStoppedToolCall(part)),
+            toolParts  = parts.filter(part => part?.type === 'toolCall' && !me.isIncompleteToolCall(part)),
             result     = [],
             content, entry, lower, mimeType, modality, msg, source, text;
 
@@ -415,6 +414,8 @@ class Session extends Base {
         }
 
         if (record.role === 'assistant') {
+            if (!joinedText && toolParts.length === 0) return [];
+
             msg = {content: joinedText, id: record.id, role: 'assistant'};
 
             if (toolParts.length > 0) {
@@ -431,7 +432,9 @@ class Session extends Base {
                 if (tc.status === 'done' || tc.status === 'failed' || tc.status === 'stopped') {
                     text = tc.status === 'stopped' && tc.result == null
                         ? 'Tool call stopped'
-                        : (typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result ?? null));
+                        : (tc.status === 'failed' && tc.result == null
+                            ? 'Tool call failed'
+                            : (typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result ?? null)));
 
                     entry = {
                         content   : text,
@@ -481,28 +484,6 @@ class Session extends Base {
         me.#ownedAgent = null;
 
         super.destroy()
-    }
-
-    /**
-     * @summary Ensures a failed assistant message carries visible error text when no text part arrived before failure.
-     * @param {String} message Error text to attach
-     * @param {Object} run     Active run descriptor
-     * @returns {void}
-     * @protected
-     */
-    ensureFailedErrorText(message, run) {
-        let tip    = run.tipRecord,
-            record = tip?.status === 'failed'
-                ? tip
-                : this.store.items.findLast(item => item.role === 'assistant' && item.status === 'failed'),
-            parts;
-
-        if (!record) return;
-
-        parts = Array.isArray(record.parts) ? record.parts : [];
-        if (!parts.some(part => part?.type === 'text' && part.text)) {
-            record.set({parts: [...parts, {id: `${record.id}-error`, text: message, type: 'text'}]})
-        }
     }
 
     /**
@@ -669,7 +650,7 @@ class Session extends Base {
     }
 
     /**
-     * @summary Records an unexpected agent error onto an assistant message and transitions status to `'failed'`.
+     * @summary Records an unexpected agent error in `metadata.error` on an assistant message and transitions status to `'failed'`.
      * @param {*}      error Thrown or rejected error from `agent.run()`
      * @param {Object} run   Active run descriptor
      * @returns {void}
@@ -696,18 +677,25 @@ class Session extends Base {
     }
 
     /**
-     * @summary Returns true when a stopped `toolCall` part was aborted before its arguments finished streaming.
+     * @summary Returns true when a stopped or failed `toolCall` part never finished streaming valid arguments.
      * @param {Object} part Tool call part object
-     * @returns {Boolean} True when the stopped call should be omitted from subsequent AG-UI inputs
+     * @returns {Boolean} True when the call should be omitted from subsequent AG-UI inputs
      * @protected
      */
-    isIncompleteStoppedToolCall(part) {
-        if (part.status !== 'stopped') return false;
-        if (part.metadata?.incompleteArgs !== undefined) return Boolean(part.metadata.incompleteArgs);
-        if (part.parsedArgs !== null && part.parsedArgs !== undefined) return false;
+    isIncompleteToolCall(part) {
+        if (part.status === 'stopped') {
+            if (part.metadata?.incompleteArgs !== undefined) return Boolean(part.metadata.incompleteArgs);
+            if (part.parsedArgs !== null && part.parsedArgs !== undefined) return false;
 
-        if (typeof part.args === 'string' && part.args.trim() !== '') {
-            try {JSON.parse(part.args)} catch {return true}
+            if (typeof part.args === 'string' && part.args.trim() !== '') {
+                try {JSON.parse(part.args)} catch {return true}
+            }
+
+            return false
+        }
+
+        if (part.status === 'failed' && part.result == null && part.parsedArgs == null) {
+            return typeof part.args === 'string' && part.args.trim() !== ''
         }
 
         return false
