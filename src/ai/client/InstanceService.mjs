@@ -1,4 +1,5 @@
 import Action              from '../../manager/Action.mjs';
+import Sorter              from '../../collection/Sorter.mjs';
 import Service             from './Service.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
 import {
@@ -8,6 +9,9 @@ import {
     getReplayValue,
     replayLegacyCursor
 }                          from './replayState.mjs';
+
+/** Flags-basis map key holding a walked node's capture-time prototype identity. @type {Symbol} */
+const capturedPrototype = Symbol('capturedPrototype');
 
 /**
  * @summary JSON-RPC service creating JSON-addressable Neo instances and replaying undo/redo records across dock and non-dock sessions.
@@ -80,10 +84,27 @@ class InstanceService extends Service {
     }
 
     /**
+     * @member {WeakMap} #projectionMemberships Local identity proofs for collections without Store membership tokens.
+     * @private
+     */
+    #projectionMemberships = new WeakMap()
+    /**
      * @member {WeakMap} #propertyTargets Per-instance identities for local replay, including when a public id is reused.
      * @private
      */
     #propertyTargets = new WeakMap()
+    /**
+     * @member {Object[]} #orphanedReservations Reservations whose cleanup release threw, kept recoverable.
+     * @private
+     */
+    #orphanedReservations = []
+
+    /**
+     * Maximum orphaned reservation handles retained across failed writes. A persistent release failure
+     * cannot grow the list without bound across batches or sessions; the oldest entries drop off.
+     * @member {Number} orphanLimit=100
+     */
+    orphanLimit = 100
 
     /**
      * Aborts the requester's open named transaction — the `abort_transaction` Neural Link tool. Discards the batch
@@ -402,10 +423,12 @@ class InstanceService extends Service {
      * @param {String} params.id
      * @param {Neo.core.Base} params.instance
      * @param {Object} params.properties
+     * @param {Object} [params.capture] Per-write capture-integrity tracker; a contained preflight throw
+     * sets `tainted` because the read may have mutated live state before throwing.
      * @returns {Object|null} A reverse-record op, or `null` when the write is not capturable.
      * @protected
      */
-    buildSetReverse({context, id, instance, properties}) {
+    buildSetReverse({context, id, instance, properties, capture}) {
         if (!context?.agentId || !context?.sessionId) {
             return null
         }
@@ -422,13 +445,17 @@ class InstanceService extends Service {
             let {values} = me.getPropertyEndpoint(instance, properties);
 
             // Only names reported as unknown are outside the inverse. A declared undefined
-            // property cannot round-trip through JSON, so it must invalidate the capture.
+            // property cannot survive a JSON capture, so it must invalidate the capture.
             for (const key of Object.keys(values)) {
                 if (!(key in instance)) delete values[key]
             }
             oldValues = JSON.parse(JSON.stringify(values));
             if (!Neo.isEqual(values, oldValues)) oldValues = null
         } catch {
+            // The preflight read the live graph through user-invocable code (getters, Proxy traps); a read
+            // that threw may have mutated live state before throwing, so this write can no longer certify
+            // a clean pre-mutation state. The taint travels with the capture into the refusal disposition.
+            if (capture) capture.tainted = true;
             oldValues = null
         }
 
@@ -492,6 +519,133 @@ class InstanceService extends Service {
         } catch (error) {
             me.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
             throw error
+        }
+    }
+
+    /**
+     * @summary Records the own-key enumerability flags of a captured value, mirroring the clone's traversal.
+     * @description The clone re-enumerates every key it copies (assignment creates enumerable properties),
+     * so its own flags cannot serve as the basis for an enumerability comparison — a key that was
+     * nonenumerable at capture reads enumerable on the clone. This walk records the flags the live value
+     * actually carried at capture time, through `Reflect.ownKeys` + `Object.getOwnPropertyDescriptor`
+     * only — never property reads — so the detection itself invokes no getter. Array nodes record the
+     * length and the present indices only (expandos stay invisible, exactly as the clone drops them);
+     * accessor-involved keys record their flag with no child node, mirroring the comparison's accessor
+     * skip. The result mirrors the clone's shape node for node, so {@link #compareOwnDescriptorState}
+     * can walk both in lockstep. Each node also records its own prototype identity under a symbol key,
+     * read before any walk read on the node, so the window can re-verify chain membership against the
+     * capture-time basis. A cyclic value fails open at the revisit, mirroring the comparison's
+     * cycle guard.
+     * @param {*} value The captured live value
+     * @param {WeakSet} [seen] Cycle guard
+     * @returns {Map|null} key -> {e: Boolean enumerable, c: Map|null child node} plus the node's prototype
+     * identity under a symbol key, or null for non-objects
+     * @protected
+     */
+    captureDescriptorFlags(value, seen=new WeakSet()) {
+        if (value === null || typeof value !== 'object' || seen.has(value)) {
+            return null
+        }
+
+        seen.add(value);
+
+        let node = new Map();
+
+        node.set(capturedPrototype, Object.getPrototypeOf(value));
+
+        // Mirror the clone's traversal depth: only plain objects and arrays are deep-walked key-by-key.
+        // Neo instances are kept by reference and Maps, Sets, Dates and the other copied types are
+        // shallow-copied, so their internals stand outside the captured basis on both sides of every
+        // comparison — the node records its prototype identity and nothing deeper. This also bounds the
+        // walk for reference-restored values, whose instance members would otherwise pull their whole
+        // object graph (listener scopes included) into the basis.
+        if (Neo.typeOf(value) !== 'Object' && !Array.isArray(value)) {
+            return node
+        }
+
+        if (Array.isArray(value)) {
+            let lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
+
+            if (lengthDescriptor) {
+                node.set('length', {e: lengthDescriptor.enumerable, c: null})
+            }
+
+            let length = lengthDescriptor?.value ?? 0;
+
+            for (let index = 0; index < length; index++) {
+                let descriptor = Object.getOwnPropertyDescriptor(value, index);
+
+                if (descriptor) {
+                    node.set(index, {e: descriptor.enumerable,
+                        c: descriptor.get || descriptor.set ? null : this.captureDescriptorFlags(descriptor.value, seen)})
+                }
+            }
+
+            return node
+        }
+
+        for (const key of Reflect.ownKeys(value)) {
+            let descriptor = Object.getOwnPropertyDescriptor(value, key);
+
+            if (descriptor) {
+                node.set(key, {e: descriptor.enumerable,
+                    c: descriptor.get || descriptor.set ? null : this.captureDescriptorFlags(descriptor.value, seen)})
+            }
+        }
+
+        return node
+    }
+
+    /**
+     * @summary Captures heap-local evidence for an exact flat projection replay.
+     * Only keys, membership proofs and filter/sorter input values are retained; row payloads and live objects never
+     * enter the archived operation. Unchanged evidence can be shared with a previous snapshot after comparison.
+     * @param {Object} params
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {String[]} params.inputNames Fields read by the current and requested rules
+     * @param {Object|null} [params.previousSnapshot=null] Snapshot whose unchanged evidence may be reused
+     * @returns {Object|null} The projection snapshot, or null when evidence is incomplete
+     * @protected
+     */
+    captureProjectionSnapshot({instance, inputNames, previousSnapshot=null}) {
+        let me           = this,
+            visible      = me.getProjectionKeys(instance),
+            mirror       = instance.allItems,
+            population   = mirror ? me.getProjectionKeys(mirror) : visible,
+            items        = mirror?._items || instance._items,
+            previousRows = previousSnapshot ? new Map(previousSnapshot.rows.map(row => [row.key, row])) : null,
+            sharedRows   = !!previousSnapshot && Neo.isEqual(population, previousSnapshot.population) && previousSnapshot.rows.length === items.length,
+            rows         = [];
+
+        if (!visible || !population || new Set(visible).size !== visible.length || new Set(population).size !== population.length) {
+            return null
+        }
+
+        for (const item of items) {
+            let key      = instance.getKey(item),
+                row      = instance.getRow?.(key) ?? item,
+                previous = previousRows?.get(key),
+                token    = me.getProjectionMembership({instance, key, row}),
+                values   = me.getProjectionValues({instance, row, inputNames, previousValues: previous?.values});
+
+            if (token === null || !values) {
+                return null
+            }
+
+            if (previous && previous.token === token && values === previous.values) {
+                rows.push(previous)
+            } else {
+                sharedRows = false;
+                rows.push({key, token, values})
+            }
+        }
+
+        return {
+            inputNames: previousSnapshot && Neo.isEqual(inputNames, previousSnapshot.inputNames) ? previousSnapshot.inputNames : [...inputNames],
+            mirrored  : !!mirror,
+            population: previousSnapshot && Neo.isEqual(population, previousSnapshot.population) ? previousSnapshot.population : [...population],
+            rows      : sharedRows ? previousSnapshot.rows : rows,
+            visible   : previousSnapshot && Neo.isEqual(visible, previousSnapshot.visible) ? previousSnapshot.visible : [...visible]
         }
     }
 
@@ -636,7 +790,7 @@ class InstanceService extends Service {
      */
     async commitTransaction(params, context) {
         if (params?.groupId !== undefined) return this.groupBatchCommand('commit', params, context);
-        let transactionService = this.client?.transactionService;
+        let me = this, transactionService = me.client?.transactionService;
 
         if (!context?.agentId || !context?.sessionId) {
             return {committed: false, reason: 'no-writer-identity'}
@@ -654,6 +808,10 @@ class InstanceService extends Service {
             return {committed: false, reason: 'no-open-transaction'}
         }
 
+        // A failed write may have left a reservation whose release threw; retry it before committing so a
+        // recovered release never blocks the batch (the orphan list keeps the handle discoverable).
+        me.releaseOrphanedReservations();
+
         // op count from the pre-commit snapshot (commit returns only {ok, reason}) — reported so the agent knows how
         // many mutations the batch folded into one undoable unit.
         let
@@ -661,6 +819,231 @@ class InstanceService extends Service {
             {ok, reason} = transactionService.commit({id: stackId, txId: open.txId});
 
         return ok ? {committed: true, txId: open.txId, ops: opCount} : {committed: false, reason}
+    }
+
+    /**
+     * @summary Whether two values carry the same own-property descriptor state, compared without invoking user code.
+     * @description The value-only comparisons ({@link Neo.isEqual} -> Compare.compareObjects) walk
+     * `Object.keys` and read through getters, so they certify the enumerable read surface only. This
+     * comparison closes that blind spot inside the capture window: it walks both values through
+     * `Reflect.ownKeys` + `Object.getOwnPropertyDescriptor` — never through property reads — so a
+     * nonenumerable or Symbol own key whose value changed inside the window is seen, while the
+     * detection itself invokes no getter. The traversal mirrors what {@link Neo.clone} copied, so the
+     * comparison never false-taints a representation the clone itself produced: arrays compare their
+     * length and present indices only (expandos stay invisible, exactly as the clone drops them), an
+     * own key present on one side only diverges, and accessor-involved keys are skipped (the clone
+     * flattens them and the value-only comparisons read through them). Array length, index presence
+     * and index values all come from descriptors: a get-based read (`.length`) or a has-based read
+     * (`i in value`) would run payload-controlled get/has code inside the pre-reservation window,
+     * which claims descriptor reads only; an own-absent index is classified as a hole or an inherited
+     * index by walking the prototype chain through descriptors. Enumerability is reader-visible state
+     * (it shapes the `Object.keys` view), so it is compared too — against the flag the capture
+     * recorded for the key ({@link #captureDescriptorFlags}), never against the clone's flag, which
+     * re-enumerates whatever it copies; writability and configurability stay uncompared. Values the
+     * clone kept by reference compare by identity; plain data values recurse. A cyclic pair fails
+     * open at the revisit, mirroring Compare's cycle guard. `reverse` walks every level in reverse
+     * key order, so a mutation fired by one key's read is re-checked within the same pass whenever
+     * the mutated key is compared after the firing read in the opposite order. Every visited node also
+     * re-verifies its prototype identity against the capture-time recording, so a window read that
+     * swapped a member's prototype diverges; nodes the clone kept by reference (left === right) and
+     * cycle revisits keep their fail-open semantics.
+     * @param {Object} params
+     * @param {*} params.left The live value
+     * @param {*} params.right The captured basis value
+     * @param {Map|null} [params.flags] Captured basis mirroring `right`: key -> {e, c} plus each node's
+     * prototype identity under a symbol key
+     * @param {Boolean} [params.reverse=false] True to compare keys in reverse order at every level
+     * @param {WeakMap} [params.seen] Cycle guard mapping each left value to its compared right partner
+     * @returns {Boolean} True when both sides carry the same own-descriptor state
+     * @protected
+     */
+    compareOwnDescriptorState({left, right, flags=null, reverse=false, seen=new WeakMap()}) {
+        let me = this;
+
+        if (left === right) {
+            return true
+        }
+
+        if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') {
+            return Neo.isEqual(left, right)
+        }
+
+        if (seen.has(left)) {
+            return true
+        }
+
+        seen.set(left, right);
+
+        // Chain-membership re-verification: a window read that swapped a walked member's prototype would
+        // leave unshadowed inherited data the captured basis never carried, invisible to the own-key
+        // comparison below. Re-verify the capture-time identity on every visit, in every sub-comparison.
+        let recordedProto = flags?.get(capturedPrototype);
+
+        if (recordedProto !== undefined && Object.getPrototypeOf(left) !== recordedProto) {
+            return false
+        }
+
+        if (Array.isArray(left) || Array.isArray(right)) {
+            if (!Array.isArray(left) || !Array.isArray(right)) {
+                return false
+            }
+
+            let leftLengthDescriptor  = Object.getOwnPropertyDescriptor(left, 'length'),
+                rightLengthDescriptor = Object.getOwnPropertyDescriptor(right, 'length'),
+                leftLength            = leftLengthDescriptor?.value,
+                rightLength           = rightLengthDescriptor?.value,
+                lengthEntry           = flags?.get('length');
+
+            if (leftLength === undefined || rightLength === undefined || leftLength !== rightLength) {
+                return false
+            }
+
+            if (lengthEntry && leftLengthDescriptor.enumerable !== lengthEntry.e) {
+                return false
+            }
+
+            for (let position = 0; position < leftLength; position++) {
+                let index           = reverse ? leftLength - 1 - position : position,
+                    leftDescriptor  = Object.getOwnPropertyDescriptor(left, index),
+                    rightDescriptor = Object.getOwnPropertyDescriptor(right, index);
+
+                if (leftDescriptor && rightDescriptor) {
+                    // An accessor index stays invisible here: the clone flattened it and the value-only
+                    // comparisons read through it, so no descriptor-only basis exists for its behavior.
+                    if (leftDescriptor.get || leftDescriptor.set || rightDescriptor.get || rightDescriptor.set) {
+                        continue
+                    }
+
+                    let entry = flags?.get(index);
+
+                    if (entry && leftDescriptor.enumerable !== entry.e) {
+                        return false
+                    }
+
+                    if (!me.compareOwnDescriptorState({left: leftDescriptor.value, right: rightDescriptor.value,
+                        flags: entry?.c ?? null, reverse, seen})) {
+                        return false
+                    }
+
+                    continue
+                }
+
+                // Own-absent on at least one side: distinguish a hole from an inherited index through
+                // descriptor reads up the prototype chain — no has-based read. Presence anywhere that
+                // differs diverges; a hole on both sides, or an inherited index involved on either
+                // side, stays invisible, exactly as the clone's index-only copy treats it.
+                let leftPresent  = leftDescriptor !== undefined || me.hasChainDescriptor(left, index),
+                    rightPresent = rightDescriptor !== undefined || me.hasChainDescriptor(right, index);
+
+                if (leftPresent !== rightPresent) {
+                    return false
+                }
+            }
+
+            return true
+        }
+
+        let leftKeys = Reflect.ownKeys(left);
+
+        if (reverse) {
+            leftKeys.reverse()
+        }
+
+        let rightKeys = new Set(Reflect.ownKeys(right));
+
+        if (leftKeys.length !== rightKeys.size) {
+            return false
+        }
+
+        for (const key of leftKeys) {
+            if (!rightKeys.has(key)) {
+                return false
+            }
+
+            let leftDescriptor  = Object.getOwnPropertyDescriptor(left, key),
+                rightDescriptor = Object.getOwnPropertyDescriptor(right, key);
+
+            if (!leftDescriptor || !rightDescriptor) {
+                return false
+            }
+
+            // Accessor-involved keys are skipped: the clone flattened them into data properties and the
+            // value-only comparisons read through them, so no descriptor-only basis exists for their behavior.
+            if (leftDescriptor.get || leftDescriptor.set || rightDescriptor.get || rightDescriptor.set) {
+                continue
+            }
+
+            let entry = flags?.get(key);
+
+            if (entry && leftDescriptor.enumerable !== entry.e) {
+                return false
+            }
+
+            if (!this.compareOwnDescriptorState({left: leftDescriptor.value, right: rightDescriptor.value,
+                flags: entry?.c ?? null, reverse, seen})) {
+                return false
+            }
+        }
+
+        return true
+    }
+
+    /**
+     * @summary Compares two heap-local projection snapshots without reading or changing live rows.
+     * @param {Object} options Comparison options
+     * @param {Object|null} options.actual Candidate snapshot
+     * @param {Object|null} options.expected Required snapshot
+     * @param {Boolean} [options.ignoreVisible=false] True to compare membership and inputs without visible order;
+     * population is compared only when the expected snapshot has a separate unfiltered mirror
+     * @param {Boolean} [options.ignorePopulationOrder=false] True to also skip the mirror sequence comparison.
+     * Membership still compares through the rows; the order evidence belongs to the current-endpoint live check
+     * and the virtual historical joins, never to a single live mirror (a replayed sort legitimately reorders
+     * the mirror between chain steps)
+     * @param {Boolean} [options.join=false] True for a virtual join between historical snapshots; only shared inputs
+     * are compared there, while every live-to-snapshot check still requires all expected inputs
+     * @param {Boolean} [options.ignoreMembershipTokens=false] True to skip the per-row-object membership token
+     * comparison. A write that replaces rows (data/items) re-creates them from the dispatched values on every
+     * replay, so object identity cannot survive it and the token proves nothing across it — keys, order, row
+     * counts and input values remain compared. Filter/sort-only replays keep the token proof.
+     * @returns {String|null} The first order, membership or input mismatch
+     * @protected
+     */
+    compareProjectionSnapshots({actual, expected, ignoreVisible=false, ignorePopulationOrder=false, join=false, ignoreMembershipTokens=false}) {
+        if (!actual || !expected || !Array.isArray(actual.inputNames) || !Array.isArray(expected.inputNames) ||
+            !Array.isArray(actual.rows) || !Array.isArray(expected.rows)) {
+            return 'stale-projection'
+        }
+
+        let populationMatches = ignorePopulationOrder || (ignoreVisible && expected.mirrored === false)
+            ? true
+            : Neo.isEqual(actual.population, expected.population);
+
+        if ((!ignoreVisible && !Neo.isEqual(actual.visible, expected.visible)) || !populationMatches) {
+            return 'stale-projection-order'
+        }
+
+        if (actual.rows.length !== expected.rows.length) {
+            return 'stale-projection-membership'
+        }
+
+        let inputNames = join ? expected.inputNames.filter(name => actual.inputNames.includes(name)) : expected.inputNames,
+            rows       = new Map(actual.rows.map(row => [row.key, row]));
+
+        for (const expectedRow of expected.rows) {
+            let row = rows.get(expectedRow.key);
+
+            if (!row || (!ignoreMembershipTokens && row.token !== expectedRow.token)) {
+                return 'stale-projection-membership'
+            }
+
+            for (const name of inputNames) {
+                if (!Neo.isEqual(row.values[name], expectedRow.values[name])) {
+                    return `stale-projection-input: ${name}`
+                }
+            }
+        }
+
+        return null
     }
 
     /**
@@ -862,6 +1245,109 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Whether the live requested-key surface diverged from the captured evidence bases.
+     * @description Every evidence phase before the reservation reads the live graph through
+     * user-invocable code — getters and Proxy traps — and a read can mutate the payload WITHOUT
+     * throwing, including a key the same pass already checked. The refusal therefore re-verifies the
+     * live surface before choosing a disposition, and the admission re-verifies it once more after
+     * its stability passes, so the reservation never admits evidence the window already invalidated.
+     * Two independent bases are compared when present: the JSON preflight capture (through the same
+     * value-only comparison the inverse is judged by) and the independent clone snapshot (through
+     * {@link #compareOwnDescriptorState}, which sees the nonenumerable and Symbol own keys the
+     * value-only walk cannot, and checks enumerability against the flags the capture recorded).
+     * Each present basis is compared in repeated bounded passes, because a comparison read can itself
+     * mutate a key the same pass already checked — invisible to that pass and visible only to a later
+     * one. The descriptor basis additionally compares every pass in both key orders, so a mutation
+     * fired by one key's read is re-checked within the same pass whenever the mutated key is compared
+     * after the firing read in the opposite order. Any divergence, or any read that throws, marks the
+     * window diverged; the bound caps the re-checks, since a mutation firing only at the window's
+     * final read on a key the final sub-comparison already checked is undetectable by any finite
+     * bound — the bound is the honest stop.
+     * @param {Object} params
+     * @param {Neo.core.Base} params.instance Target instance
+     * @param {Object} params.properties Requested properties
+     * @param {String[]} params.unknown Keys the write added (no pre-write value)
+     * @param {Object|null} [params.inverse=null] The JSON preflight basis, or null when absent
+     * @param {Object|null} [params.snapshot=null] The independent clone basis, or null when absent
+     * @param {Object|null} [params.snapshotFlags=null] Captured descriptor basis (enumerability flags and
+     * prototype identities) parallel to `snapshot`
+     * @returns {Boolean} True when the live surface diverged from a present basis or could not be read
+     * @protected
+     */
+    getCaptureWindowDivergence({instance, properties, unknown, inverse=null, snapshot=null, snapshotFlags=null}) {
+        let me = this;
+
+        if (inverse) {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                let diverged = false;
+
+                for (const key of Object.keys(properties)) {
+                    if (unknown.includes(key)) {
+                        continue
+                    }
+
+                    try {
+                        if (!Neo.isEqual(me.getReplayValue(instance, key), inverse[key])) {
+                            diverged = true;
+                            break
+                        }
+                    } catch {
+                        diverged = true;
+                        break
+                    }
+                }
+
+                if (diverged) {
+                    return true
+                }
+            }
+        }
+
+        if (snapshot) {
+            for (let pass = 0; pass < 2; pass++) {
+                for (const reverse of [false, true]) {
+                    let keys = Object.keys(properties);
+
+                    if (reverse) {
+                        keys.reverse()
+                    }
+
+                    for (const key of keys) {
+                        if (unknown.includes(key)) {
+                            continue
+                        }
+
+                        let live;
+
+                        try {
+                            live = me.getReplayValue(instance, key)
+                        } catch {
+                            return true
+                        }
+
+                        let matches;
+
+                        try {
+                            matches = me.compareOwnDescriptorState({left: live, right: snapshot[key],
+                                flags: snapshotFlags?.[key] ?? null, reverse})
+                        } catch {
+                            // A descriptor read runs payload-controlled trap code; a throw means the
+                            // read may have mutated live state before throwing, so the window diverged.
+                            return true
+                        }
+
+                        if (!matches) {
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+
+        return false
+    }
+
+    /**
      * @summary Reads the value a created instance holds for a sent config, without invoking a lazy getter.
      * @param {Object} params
      * @param {Neo.core.Base} params.instance The created instance.
@@ -1030,6 +1516,329 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Verifies the admitted reverse operation can reproduce the pre-write snapshot before any mutation.
+     * @description The reverse op carries its restore values through JSON serialization
+     * ({@link #buildSetReverse}), which drops what JSON cannot represent — a nonenumerable string key on a
+     * plain object survives the independent clone snapshot (re-enumerated) but not the inverse, so an undo
+     * would restore the JSON-shaped inverse and silently lose the key while reporting success. Comparing the
+     * admitted inverse against the pre-captured snapshot before the reservation is admitted refuses exactly
+     * that write pre-mutation: no scope starts, no setter runs, and the state keeps its identity and its
+     * descriptors. Keys the write added restore by deletion and carry no pre-write value to reproduce, so
+     * they are skipped.
+     * @param {Object} params
+     * @param {String} params.id Target id
+     * @param {Object} params.properties Requested properties
+     * @param {String[]} params.unknown Keys the write added (no pre-write value)
+     * @param {Object} params.inverse The admitted reverse operation's restore values
+     * @param {Object} params.snapshot The independent pre-write snapshot
+     * @returns {String|null} The refusal reason, or null when the inverse reproduces the snapshot
+     * @protected
+     */
+    getInverseFidelityRefusal({id, properties, unknown, inverse, snapshot}) {
+        for (const key of Object.keys(properties)) {
+            if (unknown.includes(key)) {
+                continue
+            }
+
+            if (!Neo.isEqual(inverse?.[key], snapshot[key])) {
+                return `inverse-unavailable: ${id}`
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Names why a promised reversible projection write cannot be captured before mutation.
+     * @param {Object} params
+     * @param {String} params.id Target id
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object|null} params.undoOp The reverse-op built by {@link #buildSetReverse}
+     * @param {Array|null} params.projectionOrder The captured visible key sequence
+     * @returns {String|null} The refusal reason, or null when the write may proceed
+     * @protected
+     */
+    getProjectionCaptureRefusal({id, instance, undoOp, projectionOrder}) {
+        if (!undoOp?.reverse?.args?.properties) {
+            return `inverse-unavailable: ${id}`
+        }
+
+        if (!projectionOrder || typeof instance.startProjectionTransaction !== 'function' ||
+            typeof instance.restoreProjectionOrder !== 'function' || instance.hasNtype?.('tree-store') ||
+            (instance.count > 0 || instance.allItems?.count > 0) && instance.isPopulationIncomplete?.() ||
+            instance.isPipelinePushProjectionUncertain?.()) {
+            return `inverse-order-unavailable: ${id}`
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Checks the adopted property endpoint after publication.
+     * @param {Object} params
+     * @param {String} params.id Target id
+     * @param {Neo.core.Base} params.instance Target instance
+     * @param {Object} params.properties Properties touched by the write
+     * @param {Object} params.endpoint Required target identity and values
+     * @returns {String|null} The first stale property, or null
+     * @protected
+     */
+    getProjectionEndpointConflict({id, instance, properties, endpoint}) {
+        if (!endpoint) {
+            return `stale-property: ${id}`
+        }
+
+        let current = this.getPropertyEndpoint(instance, properties);
+
+        if (current.target !== endpoint.target) {
+            return `stale-property: ${id}`
+        }
+
+        // Every captured key compares, including rule configurations the write left untouched; a key the
+        // endpoint does not carry at all is stale by construction.
+        for (const key of new Set([...Object.keys(properties), ...Object.keys(endpoint.values)])) {
+            if (!Object.hasOwn(endpoint.values, key) || !Neo.isEqual(this.getReplayValue(instance, key), endpoint.values[key])) {
+                return `stale-property: ${id}.${key}`
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Collects the row fields read by current and requested filters and sorters.
+     * Function-bearing rules and non-string properties cannot provide a data-only exact replay.
+     * @param {Neo.collection.Base} instance Target collection
+     * @param {Object} properties Requested properties
+     * @returns {String[]|null} The input field names, or null when the rules are not reversible
+     * @protected
+     */
+    getProjectionInputNames(instance, properties) {
+        let names = new Set();
+
+        for (const key of ['filters', 'sorters']) {
+            let requested = properties?.[key],
+                rules     = [...(Array.isArray(instance[key]) ? instance[key] : [])];
+
+            if (requested) {
+                rules.push(...(Array.isArray(requested) ? requested : [requested]))
+            }
+
+            let ruleNames = this.getProjectionRuleInputNames(rules, key);
+
+            if (!ruleNames) {
+                return null
+            }
+
+            ruleNames.forEach(name => names.add(name))
+        }
+
+        return [...names]
+    }
+
+    /**
+     * @summary Reads and validates a flat key sequence from a collection hook.
+     * @param {Neo.collection.Base} instance Target collection
+     * @returns {Array|null} JSON-safe keys in projection order
+     * @protected
+     */
+    getProjectionKeys(instance) {
+        if (typeof instance.captureProjectionOrder !== 'function') {
+            return null
+        }
+
+        let keys = instance.captureProjectionOrder();
+
+        return Array.isArray(keys) && keys.every(key => typeof key === 'string' || Number.isFinite(key)) ? keys : null
+    }
+
+    /**
+     * @summary Captures a membership proof without retaining the row itself.
+     * @param {Object} params
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {String|Number} params.key Row key
+     * @param {Object} params.row Current row
+     * @returns {Symbol|null} The membership token
+     * @protected
+     */
+    getProjectionMembership({instance, key, row}) {
+        if (!row || typeof row !== 'object') {
+            return null
+        }
+
+        if (typeof instance.captureMembership === 'function') {
+            return instance.captureMembership(key) ?? null
+        }
+
+        let token = this.#projectionMemberships.get(row);
+
+        if (!token) {
+            token = Symbol();
+            this.#projectionMemberships.set(row, token)
+        }
+
+        return token
+    }
+
+    /**
+     * @summary Validates the live projection membership against a restored snapshot, without order or input evidence.
+     * A preserved (untouched) filter that references a field outside the historical inputs owns membership only.
+     * The replay already restored the captured key sequences, so identical sequences prove identical membership:
+     * a different field selecting the same rows must not invalidate the replay, while a membership divergence
+     * still refuses.
+     * @param {Object} params
+     * @param {String} params.id Target id
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object} params.snapshot The restored snapshot
+     * @returns {String|null} The first membership mismatch, or null
+     * @protected
+     */
+    getProjectionMembershipConflict({id, instance, snapshot}) {
+        let visible    = this.getProjectionKeys(instance),
+            mirror     = instance.allItems,
+            population = mirror ? this.getProjectionKeys(mirror) : visible;
+
+        if (!visible || !population || !Array.isArray(snapshot?.visible) || !Array.isArray(snapshot?.population)) {
+            return `stale-projection: ${id}`
+        }
+
+        return Neo.isEqual(visible, snapshot.visible) && Neo.isEqual(population, snapshot.population)
+            ? null
+            : `stale-projection-membership: ${id}`
+    }
+
+    /**
+     * @summary Captures the visible order for a filters/sorters write when the target supports flat projection.
+     * @param {Neo.collection.Base} instance Target collection
+     * @param {Object} properties Requested properties
+     * @returns {Array|null} The visible key sequence
+     * @protected
+     */
+    getProjectionOrder(instance, properties) {
+        if (!Object.hasOwn(properties, 'filters') && !Object.hasOwn(properties, 'sorters')) {
+            return null
+        }
+
+        return this.getProjectionKeys(instance)
+    }
+
+    /**
+     * @summary Maps a transaction reservation rejection to the projection writer's public refusal reason.
+     * @param {Object} params
+     * @param {String} params.id Target id
+     * @param {String} params.reason Transaction rejection reason
+     * @returns {String} The public refusal reason
+     * @protected
+     */
+    getProjectionReservationRefusal({id, reason}) {
+        return ['max-op-payload-bytes', 'max-ops-per-transaction'].includes(reason)
+            ? `inverse-over-budget: ${id}` : `inverse-unavailable: ${id}`
+    }
+
+    /**
+     * @summary Collects the row fields read by one rule list.
+     * Function-bearing rules and non-string properties cannot provide a data-only exact replay.
+     * @param {Array} rules Filter or Sorter configs/instances
+     * @param {String} key 'filters' or 'sorters'
+     * @returns {Set|null} The input field names, or null when the rules are not reversible
+     * @protected
+     */
+    getProjectionRuleInputNames(rules, key) {
+        let names = new Set();
+
+        for (const rule of rules) {
+            if (!rule || typeof rule !== 'object' || rule.filterBy || rule.sortBy) {
+                return null
+            }
+
+            let fields = rule.fields;
+
+            if (fields === undefined || fields === null) {
+                let property = rule.property === undefined ? 'id' : rule.property;
+
+                if (property === null && key === 'filters') {
+                    fields = []
+                } else {
+                    fields = [property]
+                }
+            }
+
+            if (!Array.isArray(fields)) {
+                return null
+            }
+
+            for (const name of fields) {
+                if (typeof name !== 'string' || !name) {
+                    return null
+                }
+
+                names.add(name)
+            }
+        }
+
+        return names
+    }
+
+    /**
+     * @summary Compares the live projection with a required snapshot.
+     * @param {Object} params
+     * @param {String} params.id Target id
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object} params.snapshot Required snapshot
+     * @param {Boolean} [params.ignoreMembershipTokens=false] True when the compared replay replaces row objects
+     * (see {@link #replacesProjectionRows})
+     * @returns {String|null} The first mismatch, or null
+     * @protected
+     */
+    getProjectionSnapshotConflict({id, instance, snapshot, ignoreMembershipTokens=false}) {
+        let actual = this.captureProjectionSnapshot({instance, inputNames: snapshot?.inputNames || [], previousSnapshot: snapshot}),
+            reason = this.compareProjectionSnapshots({actual, expected: snapshot, ignoreMembershipTokens});
+
+        return reason ? `${reason}: ${id}` : null
+    }
+
+    /**
+     * @summary Reads only the declared projection inputs, using a resolved copy for raw Store rows.
+     * @param {Object} params
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object} params.row Current row
+     * @param {String[]} params.inputNames Fields to read
+     * @param {Object} [params.previousValues] Previously captured values to reuse when equal
+     * @returns {Object|null} Cloned values by field name
+     * @protected
+     */
+    getProjectionValues({instance, row, inputNames, previousValues}) {
+        if (!row || typeof row !== 'object') {
+            return null
+        }
+
+        let resolved = typeof instance.resolveRow === 'function' ? instance.resolveRow(row, inputNames) : row,
+            shared   = !!previousValues && Object.keys(previousValues).length === inputNames.length,
+            values   = {};
+
+        try {
+            for (const name of inputNames) {
+                let value = Sorter.getValue(resolved, name);
+
+                if (typeof value === 'function' || typeof value === 'symbol' || Neo.typeOf(value) === 'NeoInstance') {
+                    return null
+                }
+
+                if (previousValues && Object.hasOwn(previousValues, name) && Neo.isEqual(value, previousValues[name])) {
+                    values[name] = previousValues[name]
+                } else {
+                    shared = false;
+                    values[name] = Neo.clone(value, true, true)
+                }
+            }
+        } catch {
+            return null
+        }
+
+        return shared ? previousValues : values
+    }
+
+    /**
      * @summary Captures only the properties touched by a set, after the target normalized the request.
      * @param {Neo.core.Base} instance   Target of the write
      * @param {Object}        properties Requested properties
@@ -1041,14 +1850,170 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Checks a replay before its first dispatch across property and structural endpoints.
-     * @param {Object[]} ops    Operations in replay order
+     * @summary Checks a replay before its first dispatch across property, projection and structural endpoints.
+     * Repeated edits must join at each intermediate value, while only the first encounter of a property in replay
+     * order reads the live target. Every captured endpoint key is compared — including the active sorter
+     * configurations a projection write left untouched — so a live sorter that would re-derive a different order
+     * invalidates the adopted one, and structural endpoints are checked against their staged or live components.
+     * @param {Object[]} ops Operations in replay order
      * @param {String}   action Undo or redo
      * @returns {String|null} The conflicting target or reason, without disclosing private values
      * @protected
      */
     getReplayConflict(ops, action) {
-        return getReplayConflict({action, ops, targets: this.#propertyTargets})
+        let me = this;
+
+        // Chain-wide projection preflight: validates every captured row input before any dispatch. Only ops
+        // carrying projection evidence participate; every other op is skipped inside the call.
+        let reason = me.getReplayProjectionInputConflict(ops, action);
+
+        if (reason) {
+            return reason
+        }
+
+        // Ops carrying projection evidence are checked below against the captured bases (the superset value
+        // walk plus the projection snapshot join). Every other op — structural endpoints and plain property
+        // endpoints alike — goes through the replayState module engine in ONE pass, so its staged/virtual
+        // component state and its grant/slot checks stay intact across the whole op sequence.
+        let carriesProjection = op => {
+                let projection = op.projection ?? op.endpoint?.projection;
+                return !!projection && !!op.endpoint && op.endpoint?.kind !== 'structural'
+            },
+            projectionOps = ops.filter(carriesProjection),
+            engineOps     = ops.filter(op => !carriesProjection(op));
+
+        if (engineOps.length > 0) {
+            reason = getReplayConflict({action, ops: engineOps, targets: me.#propertyTargets});
+
+            if (reason) {
+                return reason
+            }
+        }
+
+        let projected   = new Map(),
+            projections = new Map(),
+            targets     = me.#propertyTargets,
+            undo        = action === 'undo';
+
+        for (const {endpoint, forward, projection: capturedProjection, reverse} of projectionOps) {
+            let {id}       = forward.args,
+                instance   = Neo.get(id),
+                after      = endpoint.values,
+                before     = reverse.args.properties,
+                projection = capturedProjection ?? endpoint.projection,
+                values     = projected.get(id) ?? new Map();
+
+            projected.set(id, values);
+
+            for (const key of Object.keys(after)) {
+                // Unknown names were reported to the writer. Undo leaves their values alone. Rule configurations
+                // the write left untouched ride along in `after`, so a live configuration that contradicts the
+                // captured one refuses the replay instead of acknowledging an order the active rules re-derive.
+                let original = Object.hasOwn(before, key) ? before[key] : after[key],
+                    expected = undo ? after[key] : original;
+
+                if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
+                    !Neo.isEqual(values.has(key) ? values.get(key) : me.getReplayValue(instance, key), expected)) {
+                    return `stale-property: ${id}.${key}`
+                }
+
+                values.set(key, undo ? original : after[key])
+            }
+
+            // A row-replacing op re-creates rows on every replay direction, so per-object membership
+            // tokens cannot prove membership across it — keys, order and input values remain compared.
+            let ignoreTokens = me.replacesProjectionRows(forward.args.properties) ||
+                me.replacesProjectionRows(reverse?.args?.properties);
+            let source = projection[undo ? 'after' : 'before'],
+                target = projection[undo ? 'before' : 'after'],
+                prior  = projections.get(id),
+                join   = prior ? me.compareProjectionSnapshots({actual: prior, expected: source, join: true, ignoreMembershipTokens: ignoreTokens}) :
+                    me.getProjectionSnapshotConflict({id, instance, snapshot: source, ignoreMembershipTokens: ignoreTokens});
+
+            if (join) {
+                return prior ? `${join}: ${id}` : join
+            }
+
+            projections.set(id, target)
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Validates all captured row inputs before any replay dispatch, including inputs first used by a later op.
+     * One live snapshot per target supplies membership and the union of input fields. Order evidence is deliberately
+     * NOT compared here: the visible sequence stays virtual because consecutive projection ops intentionally publish
+     * different visible sequences, and the mirror sequence changes legitimately between chain steps (a filter write
+     * creates the mirror from the then-current items, a replayed sort reorders it). The current endpoint's full order
+     * is compared live in {@link #getReplayConflict}, and historical orders through its virtual joins.
+     * @description A write that replaces rows ({@link #replacesProjectionRows}) voids per-object membership tokens
+     * across its own replay — the mutation re-creates rows from the dispatched values — and its to-snapshot cannot
+     * exist yet before the dispatch, so such an op is validated against its FROM snapshot only (the state the replay
+     * leaves), with the token comparison skipped; the to-snapshot is validated after the mutation inside the
+     * dispatch. Filter/sort-only ops keep the both-snapshots check unchanged.
+     * @param {Object[]} ops Operations in replay order
+     * @param {String} action 'undo' or 'redo' — selects each op's from-snapshot
+     * @returns {String|null} The first stale target and input, without disclosing either value
+     * @protected
+     */
+    getReplayProjectionInputConflict(ops, action) {
+        let me    = this,
+            live  = new Map(),
+            names = new Map();
+
+        for (const {endpoint, forward, projection: capturedProjection} of ops) {
+            if (!endpoint) continue;
+
+            let projection = capturedProjection ?? endpoint.projection;
+
+            if (!projection) continue;
+
+            let {id}       = forward.args,
+                inputNames = names.get(id) ?? new Set();
+
+            for (const snapshot of [projection.before, projection.after]) {
+                snapshot?.inputNames?.forEach(name => inputNames.add(name))
+            }
+
+            names.set(id, inputNames)
+        }
+
+        for (const [id, inputNames] of names) {
+            let instance = Neo.get(id);
+            live.set(id, instance && !instance.isDestroyed
+                ? me.captureProjectionSnapshot({instance, inputNames: [...inputNames]})
+                : null)
+        }
+
+        for (const {endpoint, forward, projection: capturedProjection, reverse} of ops) {
+            if (!endpoint) continue;
+
+            let projection = capturedProjection ?? endpoint.projection;
+
+            if (!projection) continue;
+
+            let {id}   = forward.args,
+                actual = live.get(id),
+                // A row-replacing op is validated against its from-snapshot only: the to-snapshot cannot exist
+                // yet before the dispatch, and its per-object tokens cannot survive the mutation.
+                replacesRows = me.replacesProjectionRows(forward.args.properties) ||
+                    me.replacesProjectionRows(reverse?.args?.properties),
+                snapshots = replacesRows
+                    ? [projection[action === 'undo' ? 'after' : 'before']]
+                    : [projection.before, projection.after];
+
+            for (const snapshot of snapshots) {
+                let reason = me.compareProjectionSnapshots({actual, expected: snapshot, ignoreVisible: true,
+                    ignorePopulationOrder: true, ignoreMembershipTokens: replacesRows});
+
+                if (reason) {
+                    return `${reason}: ${id}`
+                }
+            }
+        }
+
+        return null
     }
 
     /**
@@ -1127,6 +2092,273 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Whether a key resolves anywhere on the prototype chain above an own-absent position.
+     * @description Read through descriptors only — never through a has-based read, which would run
+     * payload-controlled code inside the pre-reservation window.
+     * @param {Object} object The object whose chain is walked (its own descriptors were already read)
+     * @param {String|Number} key
+     * @returns {Boolean}
+     * @protected
+     */
+    hasChainDescriptor(object, key) {
+        for (let current = Object.getPrototypeOf(object); current; current = Object.getPrototypeOf(current)) {
+            if (Object.getOwnPropertyDescriptor(current, key)) {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    /**
+     * @summary Whether a prototype between the value and its standard prototype carries state the inverse would lose.
+     * @description The deep clone copies own keys into a fresh plain object or array, so every prototype between the
+     * value and the standard prototype the copy carries (Object.prototype for plain objects, Array.prototype for
+     * arrays) is replaced on undo: anything living there — an accessor whose behavior resolves on the live value, or
+     * plain data the restored copy cannot see — is gone from the restored one while every value-only check certifies
+     * fidelity. Any chain-carried key marks the graph unverifiable unless an own property of the value shadows it
+     * (property-read resolution order; the restored copy keeps the own keys, so a shadowed chain entry resolves
+     * identically on both sides). A keyless non-standard segment marks the graph unverifiable as well: it
+     * carries no keys for the key-shadowing analysis to certify, and its only observable state — its
+     * identity — is exactly what the JSON inverse cannot carry, so the restored copy would silently stand
+     * on a different prototype. The mark is waived only for the pinned admissible shape: every keyed segment
+     * in the chain carries exclusively accessor keys, which stay governed by the shadowing rule alone, and
+     * every non-standard segment is frozen. The chain is
+     * inspected through getOwnPropertyDescriptor on the prototype objects
+     * only — never through property reads on the value — so the detection itself invokes no getter; the descriptor
+     * read still runs before the mark because a Proxy prototype fires its trap there, and that trap is
+     * payload-controlled code the capture accounting must see. The standard prototypes themselves are excluded
+     * because the restored copy carries the same ones, so their entries resolve identically on both sides. A cyclic
+     * or pathologically deep chain — which only a Proxy can fake — fails closed as unverifiable rather than walked
+     * without bound.
+     * @param {Object} params
+     * @param {Object} params.value The walked plain object or array
+     * @param {Array} params.ownKeys The value's own keys, which shadow chain entries
+     * @param {Object[]} params.stopProtos The standard prototypes to stop before
+     * @returns {Boolean} True when chain state the inverse would lose exists
+     * @protected
+     */
+    hasInheritedUnevidencedState({value, ownKeys, stopProtos}) {
+        let shadowed  = new Set(ownKeys),
+            visited   = new Set(),
+            proto     = Object.getPrototypeOf(value),
+            depth     = 0,
+            keyless   = false,
+            keyed     = false,
+            dataKey   = false,
+            allFrozen = true;
+
+        while (proto && !stopProtos.includes(proto)) {
+            if (visited.has(proto) || ++depth > 32) {
+                return true
+            }
+
+            visited.add(proto);
+
+            let keys = Reflect.ownKeys(proto);
+
+            if (keys.length === 0) {
+                keyless = true
+            } else {
+                keyed = true
+            }
+
+            for (const key of keys) {
+                // The descriptor read runs before any mark: on a Proxy prototype it fires the trap, and a trap
+                // that mutates the live payload must land inside the capture accounting whether or not it
+                // throws. The same read classifies the key for the keyless-segment rule below.
+                let descriptor = Object.getOwnPropertyDescriptor(proto, key);
+
+                if (descriptor && !descriptor.get && !descriptor.set) {
+                    dataKey = true
+                }
+
+                if (shadowed.has(key)) {
+                    continue
+                }
+
+                return true
+            }
+
+            if (!Object.isFrozen(proto)) {
+                allFrozen = false
+            }
+
+            proto = Object.getPrototypeOf(proto)
+        }
+
+        // A keyless non-standard segment carries no keys for the shadowing analysis to certify, so its only
+        // observable state is its identity — which the JSON inverse cannot carry, so the restored copy would
+        // silently stand on a different prototype. Such a segment marks the graph unverifiable unless the
+        // chain matches the pinned admissible shape exactly: every keyed segment carries exclusively
+        // accessor keys (governed by the shadowing rule alone — a shadowed chain accessor resolves
+        // identically on the live value and the restored copy and is never invoked by the walk) and every
+        // non-standard segment is frozen, so no segment can gain keys or re-point its prototype link after
+        // the capture. An unfrozen keyless mix marks unverifiable; a chain whose every segment is keyless
+        // marks unverifiable as before; chains without a keyless segment stay governed by the shadowing
+        // rule alone.
+        return visited.size > 0 && keyless && (!keyed || dataKey || !allFrozen)
+    }
+
+    /**
+     * @summary Detects graph state the rollback evidence cannot faithfully represent for a requested value.
+     * @description The rollback evidence must be verifiable by the read-back comparison, and that comparison
+     * ({@link Neo.isEqual} -> Compare.compareObjects) walks `Object.keys` — blind to Symbol keys — while
+     * the admitted JSON inverse cannot carry a Symbol at all. The walk mirrors {@link Neo.clone} exactly, so
+     * any data the clone would lose is marked: an own Symbol key on a plain object (copied through
+     * `Reflect.ownKeys` but invisible to the comparator and the inverse), and on an array an own Symbol or an
+     * own non-index string key — an expando — which the clone's index-only copy drops outright, together with
+     * anything nested under it. Indexed state the clone flattens is marked the same way: an inherited index
+     * element (materialized as an own property) and a nonenumerable own index (re-enumerated) each change
+     * what the array exposes, while descriptor differences that preserve ownership, enumeration and values —
+     * frozen indices — stay admissible. An own accessor — a descriptor carrying `get` or `set` — is marked on
+     * both branches: the clone reads the current value once and re-assigns it as a plain data property, the
+     * JSON inverse captures the same flattened value and the value-only read-back comparison accepts both,
+     * so the accessor's behavior is silently lost on undo while every check certifies fidelity. The walk
+     * classifies the descriptor without invoking the getter or setter. {@link #snapshotRollbackValues} marks
+     * such a key unverifiable and the write is
+     * refused before mutation. The walk also inspects the prototype chain between the value and the standard
+     * prototype its clone copy carries ({@link #hasInheritedUnevidencedState}): any chain-carried key — an
+     * accessor whose behavior resolves on the live value, or plain data — is lost on undo, so it marks the
+     * graph unverifiable unless an own property shadows it — inspected through descriptors on the prototype
+     * objects, never through property reads, so the detection invokes no getter. Only the shapes Neo.clone deep-copies key-by-key are walked — plain objects
+     * (`Reflect.ownKeys`) and arrays (indices and length only, expandos discarded). Neo instances, records,
+     * functions, Maps, Sets and Dates are kept by reference or shallow-copied, so their internals stand
+     * outside the captured evidence on both sides of the comparison and introduce no new blind spot.
+     * @param {Object} value The pre-write value of a requested key
+     * @param {WeakSet} [seen] Cycle guard
+     * @returns {Boolean} True when any walked object or array carries state the evidence cannot represent
+     * @protected
+     */
+    hasUnevidencedKey(value, seen=new WeakSet()) {
+        if (value === null || typeof value !== 'object') {
+            return false
+        }
+
+        let me   = this,
+            type = Neo.typeOf(value);
+
+        if (type !== 'Object' && type !== 'Array' || seen.has(value)) {
+            return false
+        }
+
+        seen.add(value);
+
+        if (type === 'Array') {
+            // Mirror the clone's array traversal: indices and length only — an expando is discarded whole,
+            // so nothing nested under it enters the captured evidence either. Indexed state the traversal
+            // flattens is marked too: an inherited index element is materialized as an own property, a
+            // nonenumerable own index is re-enumerated and an own accessor index is read once and
+            // re-assigned as a plain data property, each changing what the array exposes in a way
+            // neither the clone, the JSON inverse nor the value-only read-back comparison can represent.
+            // Descriptor differences that preserve ownership, enumeration, values and behavior — a frozen
+            // array's nonwritable, nonconfigurable data indices — stay admissible.
+            for (let i = 0; i < value.length; i++) {
+                if (i in value) {
+                    if (!Object.hasOwn(value, i)) {
+                        return true
+                    }
+
+                    let descriptor = Object.getOwnPropertyDescriptor(value, i);
+
+                    if (descriptor && !descriptor.enumerable) {
+                        return true
+                    }
+
+                    if (descriptor && (descriptor.get || descriptor.set)) {
+                        return true
+                    }
+
+                    if (me.hasUnevidencedKey(value[i], seen)) {
+                        return true
+                    }
+                }
+            }
+
+            let ownNames = Object.getOwnPropertyNames(value);
+
+            for (const key of ownNames) {
+                if (key !== 'length' && !this.isArrayIndex(key)) {
+                    return true
+                }
+            }
+
+            if (Object.getOwnPropertySymbols(value).length > 0) {
+                return true
+            }
+
+            return me.hasInheritedUnevidencedState({value, ownKeys: ownNames, stopProtos: [Array.prototype, Object.prototype]})
+        }
+
+        let ownKeys = Reflect.ownKeys(value);
+
+        for (const key of ownKeys) {
+            if (typeof key === 'symbol') {
+                return true
+            }
+
+            let descriptor = Object.getOwnPropertyDescriptor(value, key);
+
+            if (descriptor && (descriptor.get || descriptor.set)) {
+                return true
+            }
+
+            if (me.hasUnevidencedKey(value[key], seen)) {
+                return true
+            }
+        }
+
+        return me.hasInheritedUnevidencedState({value, ownKeys, stopProtos: [Object.prototype]})
+    }
+
+    /**
+     * @summary Whether a string key is a canonical array index — the only string keys {@link Neo.clone} copies on an array.
+     * @param {String} key
+     * @returns {Boolean}
+     * @protected
+     */
+    isArrayIndex(key) {
+        let index = Number(key);
+        return Number.isInteger(index) && index >= 0 && index < 4294967295 && String(index) === key
+    }
+
+    /**
+     * @summary Whether a property resolves to a plain data property, so reading it cannot side-effect.
+     * @description The first descriptor found walking from the target up the prototype chain decides: a data
+     * descriptor shadows everything below it and reads and writes stay local, while an accessor descriptor
+     * runs arbitrary code on every read or write. A property with no descriptor anywhere reads as undefined
+     * and cannot certify a state either. Suspension certification relies on this boundary — a side-effecting
+     * read can invalidate a state another target verified moments earlier.
+     * @param {Object} target The object to inspect
+     * @param {String} key The property key
+     * @returns {Boolean} True when the resolved descriptor is a plain data descriptor
+     * @protected
+     */
+    isPlainDataProperty(target, key) {
+        for (let object = target; object; object = Object.getPrototypeOf(object)) {
+            let descriptor = Object.getOwnPropertyDescriptor(object, key);
+
+            if (descriptor) {
+                return descriptor.get === undefined && descriptor.set === undefined
+            }
+        }
+
+        return false
+    }
+
+    /**
+     * @summary Whether a property write targets a collection projection rather than a scalar endpoint.
+     * @param {Neo.core.Base} instance Target instance
+     * @param {Object} properties Requested properties
+     * @returns {Boolean} True for flat collection targets and explicit tree opt-out handling
+     * @protected
+     */
+    isProjectionTarget(instance, properties) {
+        return (Object.hasOwn(properties, 'filters') || Object.hasOwn(properties, 'sorters')) &&
+            (typeof instance.captureProjectionOrder === 'function' || instance.hasNtype?.('tree-store') === true)
+    }
+
+    /**
      * Lists the requester's transaction history — the `list_transactions` Neural Link tool (read-only audit view).
      *
      * A non-consuming projection of the writer's undo state ({@link Neo.ai.TransactionService#stackOf}): the
@@ -1182,14 +2414,94 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Refuses stale property or structural endpoints before dispatch and replays under the current caller.
-     * A refusal names the conflicting target and leaves both cursor branches available.
+     * @summary Refuses stale property, projection or structural endpoints before dispatch and replays under the current caller.
+     * A refusal names the conflicting target and leaves both cursor branches available. A captured projection
+     * order rides along heap-locally, so a replayed filters/sorters set restores the exact visible sequence
+     * after it re-derives membership (undo → the before-image, redo → the adopted one).
      * @param {String} action undo or redo.
      * @param {Object|null} context Current caller identity
      * @returns {Promise<Object>} The cursor outcome or a refusal with its reason
      */
     async moveLegacyCursor(action, context) {
         return replayLegacyCursor({action, context, service: this, targets: this.#propertyTargets})
+    }
+
+    /**
+     * @summary Normalizes any thrown value into a writable Error for publication failure handling.
+     * A publication listener can throw null, a primitive, a plain object or a frozen Error. Failure handling must
+     * be able to read .message and assign .applied, so every thrown value becomes a FRESH writable Error: fields
+     * are copied through reads wrapped in try/catch (a hostile getter can throw on read) and the original is never
+     * assigned to (a hostile setter must never run). Probing the original's writability is not an option — the probe
+     * and the later applied-assignment can diverge. An object with a string .message keeps that message (never
+     * "[object Object]"), a null/undefined/primitive throw carries its string form, and a value that cannot be
+     * stringified at all (a null-prototype object without one) falls back to a constant: normalizing must never
+     * throw, or a secondary error would replace the original publication failure.
+     * @param {*} error The thrown value
+     * @returns {Error} A writable Error
+     * @protected
+     */
+    normalizePublicationError(error) {
+        let read = key => {
+            try {
+                return error?.[key]
+            } catch {
+                return undefined
+            }
+        };
+
+        let message = read('message'),
+            applied = read('applied') === true,
+            stack   = read('stack');
+
+        if (typeof message !== 'string') {
+            try {
+                message = String(error)
+            } catch {
+                message = 'unprintable publication error'
+            }
+        }
+
+        let copy = new Error(message);
+
+        if (applied) {
+            copy.applied = true
+        }
+
+        if (typeof stack === 'string') {
+            try {
+                copy.stack = stack
+            } catch {
+                // A fresh Error accepts the assignment; the freshly captured stack stays otherwise.
+            }
+        }
+
+        return copy
+    }
+
+    /**
+     * @summary Orders a combined projection write so membership is selected before sorting.
+     * @param {Object} properties Requested properties
+     * @returns {Object} A fresh property object with filters first and sorters last
+     * @protected
+     */
+    orderProjectionProperties(properties) {
+        let ordered = {};
+
+        if (Object.hasOwn(properties, 'filters')) {
+            ordered.filters = properties.filters
+        }
+
+        Object.keys(properties).forEach(key => {
+            if (key !== 'filters' && key !== 'sorters') {
+                ordered[key] = properties[key]
+            }
+        });
+
+        if (Object.hasOwn(properties, 'sorters')) {
+            ordered.sorters = properties.sorters
+        }
+
+        return ordered
     }
 
     /**
@@ -1231,6 +2543,33 @@ class InstanceService extends Service {
         }
 
         return pairs
+    }
+
+    /**
+     * @summary Publishes only the final projection after a scoped write has settled.
+     * @param {Object} params
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object} params.properties Properties touched by the write
+     * @param {Object[]} params.oldItems Visible items before the write
+     * @returns {String} The published event name
+     * @protected
+     */
+    publishProjection({instance, properties, oldItems}) {
+        let event   = Object.hasOwn(properties, 'filters') ? 'filter' : 'sort',
+            payload = event === 'filter' ? {
+                isFiltered: typeof instance.isFiltered === 'function' ? instance.isFiltered() : instance.filters.some(filter => filter.effective),
+                items     : instance.items,
+                oldItems,
+                scope     : instance
+            } : {
+                items        : instance.items,
+                previousItems: oldItems,
+                scope        : instance
+            };
+
+        instance.fire(event, payload);
+
+        return event
     }
 
     /**
@@ -1341,11 +2680,72 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Retries releasing reservations whose cleanup release threw, so a broken release can never
+     * strand a named batch permanently. The list only ever holds reservations
+     * of FAILED writes whose own cleanup release threw twice — an in-flight write's active reservation
+     * never enters it (the sweep runs before the current write reserves, and pushes happen only in a
+     * failing write's own finalization). Recovery is tied to INVALIDATION: a write abort, transaction
+     * timeout or session sweep deactivates the reservation and frees its capacity slot, so the sweep drops
+     * such entries WITHOUT another release call. A clean, explicit release result — released, or already
+     * inactive — also drops the entry without a retry; only a throwing release keeps it, and the list is
+     * bounded to the last {@link #orphanLimit} entries.
+     * @protected
+     */
+    releaseOrphanedReservations() {
+        let me = this;
+
+        if (me.#orphanedReservations.length === 0) {
+            return
+        }
+
+        let remaining = [];
+
+        for (const entry of me.#orphanedReservations) {
+            // Invalidation (abort / timeout / session sweep) already deactivated the reservation and freed
+            // its capacity slot: the entry is dead weight — drop it without another release call.
+            if (entry.reservation?.active === false) {
+                continue
+            }
+
+            try {
+                let result = entry.transactionService?.releaseReservation({reservation: entry.reservation});
+
+                // A clean, explicit result — released, or already inactive — drops the entry without a retry.
+                if (result && typeof result.released === 'boolean') {
+                    continue
+                }
+
+                remaining.push(entry)
+            } catch {
+                remaining.push(entry)
+            }
+        }
+
+        me.#orphanedReservations = remaining.slice(-me.orphanLimit)
+    }
+
+    /**
+     * @summary Whether a property set replaces the collection's row objects rather than only projecting them.
+     * @description `data` (Store/TreeStore) and `items` (plain collections) rebuild the row objects from the
+     * dispatched values, so per-row-object membership tokens minted before the write cannot survive it — on the
+     * forward write, on its undo and on its redo. Projection evidence comparisons for such writes must prove
+     * membership through keys, order and input values instead of object identity
+     * ({@link #compareProjectionSnapshots} `ignoreMembershipTokens`).
+     * @param {Object} properties Dispatched property set (forward or reverse args)
+     * @returns {Boolean} True when the set replaces row objects
+     * @protected
+     */
+    replacesProjectionRows(properties) {
+        return Boolean(properties) && (Object.hasOwn(properties, 'data') || Object.hasOwn(properties, 'items'))
+    }
+
+    /**
      * Replays archived forward ops into the live heap as a fresh, undoable named transaction. Replay deliberately
      * does NOT set `undoReplay`: each forward op re-enters normal write enforcement as the current requester and is
-     * captured into a new transaction, so the replay result can be undone normally. On a partial failure the replay
-     * transaction record is aborted to avoid publishing an incoherent undo unit; any already-applied UI mutation stays
-     * applied, matching the existing abort semantics.
+     * captured into a new transaction, so the replay result can be undone normally. On a partial failure — a throw
+     * or a structured refusal result — the replay transaction record is aborted to avoid publishing an incoherent
+     * undo unit; any already-applied UI mutation stays applied, matching the existing abort semantics, and a
+     * structured refusal reports the count of operations that already applied instead of acknowledging them.
      * @param {Object} params
      * @param {String} params.archiveId
      * @param {String} params.sourceTxId
@@ -1353,7 +2753,7 @@ class InstanceService extends Service {
      * @param {Object} [params.sourceOriginWriter]
      * @param {Object[]} params.ops
      * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair.
-     * @returns {Promise<Object>} `{replayed:Boolean, txId?:String, ops?:Number, sourceArchiveId?:String, reason?:String}`
+     * @returns {Promise<Object>} `{replayed:Boolean, txId?:String, ops?:Number, applied?:Number, sourceArchiveId?:String, reason?:String}`
      */
     async replayTransaction({groupId, archiveId, sourceTxId, sourceCommittedAt, sourceOriginWriter, ops}={}, context) {
         let me                 = this,
@@ -1458,13 +2858,33 @@ class InstanceService extends Service {
             return {replayed: false, reason: opened.reason}
         }
 
+        let applied = 0;
+
         try {
             for (const op of ops) {
-                await me.client.handleRequest(op.forward.tool, op.forward.args, context)
+                let result = await me.client.handleRequest(op.forward.tool, op.forward.args, context);
+
+                // A structured refusal is a result, not an exception: acknowledge only the ops that actually
+                // applied, and abort the partial replay transaction instead of reporting refused ops as replayed.
+                // A refusing op may still have published its change before refusing (applied:true); count it.
+                if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
+                    if (result.applied === true) applied++;
+
+                    transactionService.abort({id: stackId, txId});
+                    return {replayed: false, applied,
+                        reason         : `replay-denied: ${result.reason ?? result.errors?.join('; ') ?? 'operation refused'}`,
+                        sourceArchiveId: archiveId}
+                }
+
+                applied++
             }
         } catch (error) {
+            // The throwing op may have published before throwing (error.applied === true); count it too, and
+            // preserve the count of the ops that applied before it.
+            if (error?.applied === true) applied++;
+
             transactionService.abort({id: stackId, txId});
-            return {replayed: false, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
+            return {replayed: false, applied, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
         }
 
         let {ok, reason} = transactionService.commit({id: stackId, txId});
@@ -1472,6 +2892,193 @@ class InstanceService extends Service {
         return ok
             ? {replayed: true, txId, ops: ops.length, sourceArchiveId: archiveId}
             : {replayed: false, reason, sourceArchiveId: archiveId}
+    }
+
+    /**
+     * @summary Restores the unfiltered population order without publishing an intermediate projection.
+     * @param {Object} params
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object} params.snapshot Required population evidence
+     * @returns {Boolean} True when the required mirror structure is available
+     * @protected
+     */
+    restoreProjectionPopulation({instance, snapshot}) {
+        if (!instance.allItems) {
+            return !snapshot.mirrored
+        }
+
+        if (!Array.isArray(snapshot.population) || typeof instance.allItems.restoreProjectionOrder !== 'function') {
+            return false
+        }
+
+        instance.allItems.restoreProjectionOrder(snapshot.population, true);
+        return true
+    }
+
+    /**
+     * @summary Restores both sides of a captured projection before its single publication.
+     * @param {Object} params
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object} params.snapshot Required visible and population evidence
+     * @returns {Boolean} True when the required projection structure is available
+     * @protected
+     */
+    restoreProjectionSnapshot({instance, snapshot}) {
+        if (!snapshot || typeof instance.restoreProjectionOrder !== 'function' ||
+            !this.restoreProjectionPopulation({instance, snapshot})) {
+            return false
+        }
+
+        instance.restoreProjectionOrder(snapshot.visible, true);
+        return true
+    }
+
+    /**
+     * @summary Abandons a silent projection write and restores its pre-write property values and rules.
+     * @param {Object} params
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object} params.properties Pre-write property values
+     * @param {Object} params.transaction Collection transaction state
+     * @returns {{complete: Boolean, projectionRestored: Boolean, silenced: Boolean}} `complete` — no step threw;
+     * `projectionRestored` — {@link Neo.collection.Base#endProjectionTransaction} verified the projection
+     * rollback; `silenced` — every reachable target's suspension verified by read-back before the
+     * event-capable setter ran (false when a suspension was rejected or threw, in which case the setter
+     * was skipped and the caller must not certify a silent rollback). The two are separate on purpose: the guarded set can throw after adopting values while the
+     * transaction restore still re-adopts the captured items, rules, count and mirror state, and that
+     * restore — not the set — is the writer's verified rollback signal for the write disposition.
+     * The rollback stays silent: the resume may already have run (a commit hook can throw after it), so
+     * the guarded set and the projection restore run under a suspension of every reachable target, handed
+     * back its prior state afterwards. Each step is contained, and the caller's verified event-state
+     * restore runs after this helper and remains authoritative for the final state.
+     * The suspension is VERIFIED by read-back before the event-capable setter runs: a target that
+     * silently rejects the suspension (or throws on it) is a silencing failure — the setter is skipped
+     * so a rejected suspension can never lead to an emitting setter, and `silenced` reports false so the
+     * caller folds it into the disposition instead of certifying a silent rollback. Because one target's
+     * suspension setter can clear another target's suspension as a side effect after that target already
+     * verified, the COMPLETE target state is re-verified immediately before the setter runs — any
+     * mismatch or unreadable read skips the setter the same way. The setter input is
+     * a per-key deep clone of `properties`, independent of the verification snapshot the caller compares
+     * against: a hostile setter mutates its input before throwing, and a shallow spread would let that
+     * mutation rewrite the evidence.
+     * @protected
+     */
+    rollbackProjectionWrite({instance, properties, transaction}) {
+        let complete           = true,
+            projectionRestored = false,
+            silenced           = [],
+            silencingVerified  = true,
+            targets            = [instance];
+
+        try {
+            let mirror = instance.allItems;
+
+            if (mirror && !targets.includes(mirror)) {
+                targets.push(mirror)
+            }
+        } catch {
+            // Contained: an unreadable mirror must not skip the rollback itself.
+        }
+
+        for (const target of targets) {
+            try {
+                let prior = target.suspendEvents;
+                target.suspendEvents = true;
+
+                if (target.suspendEvents === true) {
+                    silenced.push({prior, target})
+                } else {
+                    // Rejected suspension: the read-back mismatch means events stay live — a silencing
+                    // failure. The event-capable setter below must not run for it.
+                    silencingVerified = false
+                }
+            } catch {
+                // Contained: a hostile accessor must not skip the rollback itself — but the silence is
+                // unverified, so the setter below stays skipped and the disposition stays honest.
+                silencingVerified = false
+            }
+        }
+
+        if (silencingVerified) {
+            try {
+                // Clone per key so the setter cannot reach the verification snapshot through its input.
+                // A key that cannot be cloned is omitted: the read-back then honestly fails for it
+                // instead of comparing an aliased reference.
+                let input = {};
+
+                for (const key of Object.keys(properties)) {
+                    let value = properties[key];
+
+                    if (value === null || typeof value !== 'object') {
+                        input[key] = value;
+                        continue
+                    }
+
+                    try {
+                        input[key] = Neo.clone(value, true)
+                    } catch {
+                        // Omitted: an uncloneable value cannot be handed to the setter.
+                    }
+                }
+
+                // A target's suspension setter can clear ANOTHER target's suspension as a side effect — a
+                // mirror hook clearing the Store's — after that target already verified, and an accessor
+                // read can do the same to a target verified earlier in this same pass: no sequence of reads
+                // through side-effecting accessors certifies a simultaneous state. Re-verify the COMPLETE
+                // target state immediately before the event-capable setter runs, and certify only targets
+                // whose suspension is a plain data property — a read that cannot side-effect. Any accessor,
+                // mismatch or unreadable read is a silencing failure and skips the setter, so a
+                // post-verification clear can never lead to an emitting setter; the caller folds the skipped
+                // setter into the disposition (applied stays true, the hold is retained).
+                for (const target of targets) {
+                    if (!this.isPlainDataProperty(target, 'suspendEvents')) {
+                        // An accessor on either side makes the simultaneous state uncertifiable.
+                        silencingVerified = false;
+                        break
+                    }
+
+                    let suspended;
+
+                    try {
+                        suspended = target.suspendEvents
+                    } catch {
+                        // An unreadable target is unverified.
+                        silencingVerified = false;
+                        break
+                    }
+
+                    if (suspended !== true) {
+                        silencingVerified = false;
+                        break
+                    }
+                }
+
+                if (silencingVerified) {
+                    instance.set(input)
+                }
+            } catch {
+                complete = false
+            }
+        }
+
+        try {
+            if (transaction) {
+                projectionRestored = instance.endProjectionTransaction(transaction, false) === true
+            } else {
+                projectionRestored = true
+            }
+        } catch {
+            complete = false
+        }
+
+        for (const {prior, target} of silenced) {
+            try {
+                target.suspendEvents = prior
+            } catch {
+                // Contained: the caller's verified restore reports an unverified state instead.
+            }
+        }
+
+        return {complete, projectionRestored, silenced: silencingVerified}
     }
 
     /**
@@ -1524,11 +3131,19 @@ class InstanceService extends Service {
 
     /**
      * @summary Sets properties and retains the adopted values separately from the request used for Redo.
+     *
+     * A filters/sorters write on a collection additionally captures the visible order evidence
+     * ({@link #getProjectionOrder}) into the heap-local endpoint, so a replay can restore the exact sequence
+     * the reader saw. An attributed writer is promised that reversibility: when the inverse, the order
+     * evidence or the retention capacity is unavailable, the write is refused BEFORE any mutation
+     * ({@link #getProjectionCaptureRefusal}) — the caller learns it from `{success: false, reason}` instead of
+     * from a silent success without history. Scalar writes and unattributed (legacy) writes keep the
+     * best-effort capture.
      * @param {Object} params
      * @param {String} params.id
      * @param {Object} params.properties
      * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object} `{success: true}`, plus what {@link #getSetDeviations} found.
+     * @returns {Object} `{success: true}`, plus what {@link #getSetDeviations} found, or `{success: false, reason}` on a refused projection write.
      */
     setInstanceProperties({id, properties}, context) {
         let me       = this,
@@ -1539,16 +3154,27 @@ class InstanceService extends Service {
         }
 
         Action.assertCanInstall({config: properties, host: instance, writer: context?.actionWriter || 'agent'});
-        let acquisition = me.assertWritable(context, id);
+
+        // Dispatch classification runs BEFORE the write-hold acquisition: a throwing captureProjectionOrder
+        // getter must propagate its original error without ever holding the lock.
+        let projectionWrite = me.isProjectionTarget(instance, properties) && (context?.undoReplay || me.transactionOwner(context)),
+            acquisition     = me.assertWritable(context, id);
+
+        if (projectionWrite) {
+            try {
+                return me.setProjectionProperties({acquisition, context, id, instance, properties})
+            } catch (error) {
+                // Safety net: setProjectionProperties finalizes its own hold on every path; this only covers
+                // a failure that escaped its cleanup. endWrite no-ops on an already-ended receipt, so a hold
+                // finalized inside can never be double-released or double-retained here.
+                me.failWritable(acquisition, error, 'unknown');
+                throw error
+            }
+        }
 
         let mutationStarted = false;
 
         try {
-            // Capture the reverse (the pre-set values) BEFORE mutating, so an agent can undo this write. Best-effort +
-            // fail-closed: only an enforcement-granted *agent* write (a writer identity in `context`) is captured, and a
-            // malformed / unserializable reverse is dropped, never thrown into the write path. A replay
-            // (`context.undoReplay`, set by {@link #undo} / {@link #redo}) is NOT captured — re-applying a captured op
-            // must never enqueue a new transaction.
             let undoOp  = context?.undoReplay ? null : me.buildSetReverse({context, id, instance, properties}),
                 unknown = Object.keys(properties).filter(key => !(key in instance));
 
@@ -1564,6 +3190,7 @@ class InstanceService extends Service {
                     undoOp.endpoint = null
                 }
             }
+
             me.recordUndo(context, undoOp);
             me.finishWritable(acquisition);
 
@@ -1572,6 +3199,714 @@ class InstanceService extends Service {
             me.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
             throw error
         }
+    }
+
+    /**
+     * @summary Applies a reversible projection write with reserved history and one final publication.
+     *
+     * Failure semantics: the dispatch classification runs before the write-hold
+     * acquisition, and every fallible step after it — the state capture, the preflight capture and the
+     * reservation — sits inside the cleanup try, so a throw releases the hold through the catch and the
+     * tail instead of stranding it. The mutation boundary flips BEFORE the projection-start hook runs: a
+     * hook that mutates and throws before returning its handle is reported as a live mutation, never as
+     * pre-mutation. The write disposition is tracked separately from rollback completion: a verified
+     * preflight failure (nothing was touched) is 'pre-mutation'; a mutated state whose projection
+     * transaction restore completed, whose event-state restoration verified AND whose every requested
+     * property read back as restored (pre-write value for existing keys, removed presence for keys the
+     * write added) is 'rollback-complete'; anything past the first mutation with an incomplete or
+     * unverified rollback is 'unknown', never 'pre-mutation'; a published write is 'unknown'. A pre-mutation
+     * refusal is 'unknown' with applied: true and the hold retained whenever the live requested-key surface
+     * cannot be proven unchanged since the capture — an evidence-phase read that threw, a refusal whose
+     * re-verification against the independent preflight capture found a delta, or a post-evidence live
+     * re-verification that found the requested values changed — never a clean pre-mutation claim over a
+     * payload the capture itself may have changed. The resume
+     * is verified by read-back before the rollback path is retired: a setter that accepted the suspension
+     * but silently rejects the resume routes the write into the rollback path instead of reporting success
+     * with a suppressed publication. Event-state restoration is scoped to failure paths that never
+     * published — once publication begins the writer does not restore writer-owned event state over a
+     * listener's deliberate suspension. A reservation release that throws is retried once and then kept in
+     * the bounded orphan list ({@link #releaseOrphanedReservations}), never silently discarded. The applied
+     * status a failure carries is stamped from the writer's own publication state, never from a
+     * subscriber's thrown claim.
+     * @param {Object} params
+     * @param {Object|null} params.acquisition Write-guard acquisition
+     * @param {Object} params.context Current writer or replay context
+     * @param {String} params.id Target id
+     * @param {Neo.collection.Base} params.instance Target collection
+     * @param {Object} params.properties Requested properties
+     * @returns {Object} The write outcome
+     * @protected
+     */
+    setProjectionProperties({acquisition, context, id, instance, properties}) {
+        let me                 = this,
+            replay             = context?.undoReplay === true,
+            action             = context?.replayAction,
+            transactionService = me.client?.transactionService,
+            undoOp, reservation, transaction, beforeSnapshot, afterSnapshot, afterEndpoint,
+            inputNames, rollbackProperties, outcome, failure, reason, unverifiableKeys = [],
+            projection, sourceSnapshot, targetSnapshot, unknown = [], descriptorFlags = {},
+            oldItems, oldAllItems, oldSuspend, oldAllSuspend,
+            mutationStarted    = false, // true once the write began touching the instance
+            eventStateTouched  = false, // true once a suspendEvents assignment was attempted
+            eventStateVerified = true,  // false when a restore could not be verified
+            projectionRestored = false, // true when the projection transaction restore verified the rollback
+            propertiesVerified = true,  // false when a requested property did not read back as restored
+            published          = false,
+            ignoreTokens       = false, // true when a replayed write replaces rows (tokens cannot survive it)
+            capture            = {tainted: false}; // set once the live surface cannot be proven unchanged since the capture
+
+        // Verified event-state restoration: assign, read back inside the guard, retry once, read back again.
+        // A hostile setter or getter is contained; the boolean feeds the disposition, so a Store left
+        // suspended surfaces as an unverified rollback instead of a silent 'rollback-complete'.
+        let restoreEventState = (target, value) => {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    target.suspendEvents = value;
+                    if (target.suspendEvents === value) return true
+                } catch {
+                    // Contained: a hostile setter must not skip the remaining restoration or escape.
+                }
+            }
+
+            return false
+        };
+
+        // Guarded read with one retry: a one-shot hostile getter restores itself on the first throw, so the
+        // retry sees the real value; a persistent failure is contained and reported as unverified.
+        let readGuarded = read => {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    return {ok: true, value: read()}
+                } catch {
+                    // Contained: a hostile getter must never replace the primary failure.
+                }
+            }
+
+            return {ok: false, value: undefined}
+        };
+
+        // Capture-mutation accounting: the evidence phase (JSON preflight, clone, flag capture, evidence
+        // walk and prototype-chain introspection) reads the live graph through user-invocable code —
+        // getters and Proxy traps. A read that threw may have mutated live state before throwing, and a
+        // read can also mutate WITHOUT throwing, so the write can no longer certify a clean pre-mutation
+        // state whenever the live surface cannot be proven unchanged. The refusal therefore re-verifies
+        // the live requested-key surface against the captured bases before choosing the disposition
+        // ({@link #getCaptureWindowDivergence}): a divergence or an unreadable read taints the capture,
+        // keeps the hold and carries applied: true instead of a false pre-mutation release. Two bases
+        // are compared when present — the JSON preflight capture, which matches the live enumerable
+        // surface exactly, and the independent clone snapshot through the descriptor comparison, which
+        // sees the nonenumerable and Symbol own keys the value-only walk cannot and checks enumerability
+        // against the flags the capture recorded. The clone is never the value-only basis: it
+        // re-enumerates nonenumerable keys, so a representation loss (a refusal's own reason) would read
+        // as a mutation there. The re-verification repeats in bounded passes because a comparison read
+        // can itself mutate a key the same pass already checked. Without a basis (a replay, or a
+        // preflight that already failed) there is nothing to compare against, and the tainted flag
+        // alone decides.
+        let refuseCapture = reason => {
+            if (!capture.tainted && me.getCaptureWindowDivergence({instance, properties, unknown,
+                inverse      : undoOp?.reverse?.args?.properties ?? null,
+                snapshot     : rollbackProperties ?? null,
+                snapshotFlags: descriptorFlags})) {
+                capture.tainted = true
+            }
+
+            if (capture.tainted) {
+                me.failWritable(acquisition, reason, 'unknown');
+                return {success: false, reason, applied: true}
+            }
+
+            me.failWritable(acquisition, reason, 'pre-mutation');
+            return {success: false, reason}
+        };
+
+        // Pre-mutation rollback-evidence capture: runs BEFORE the reservation is admitted, so a write
+        // whose requested keys cannot produce independent, faithful rollback evidence — a throwing
+        // clone, a throwing flag capture or an own Symbol key the read-back comparison cannot see — is
+        // refused in the same class as the JSON preflight's inverse-unavailable: no scope starts, no
+        // setter runs, state is unchanged, no reservation is admitted. When the capture itself stayed
+        // clean the hold releases; once evidence-phase user code threw or the live re-verification
+        // below found a delta, the refusal keeps the hold with applied: true, never a false release.
+        // The endpoint read itself sits inside the accounting window: it reads every requested key
+        // through user-invocable code (getters on the instance or its values), so a throw can follow a
+        // mutation and must taint the capture instead of escaping into the pre-mutation catch path.
+        // Returns the refusal reason, or null when the evidence captured cleanly.
+        let captureRollbackEvidence = withFlags => {
+            let endpointValues;
+
+            try {
+                endpointValues = me.getPropertyEndpoint(instance, properties).values
+            } catch {
+                capture.tainted = true;
+                return `inverse-unavailable: ${id}`
+            }
+
+            rollbackProperties = me.snapshotRollbackValues({values: endpointValues, capture,
+                flags: withFlags ? descriptorFlags : null}, unverifiableKeys);
+
+            return unverifiableKeys.length > 0 ? `inverse-unavailable: ${id}` : null
+        };
+
+        try {
+            // Every fallible step after the write-hold acquisition sits inside this try: the state capture,
+            // the preflight capture and the reservation included, so a throw releases the hold through the
+            // catch and the tail below instead of stranding it.
+            me.releaseOrphanedReservations();
+
+            projection     = replay ? context.replayProjection : null;
+            sourceSnapshot = replay ? projection?.[action === 'undo' ? 'after' : 'before'] : null;
+            targetSnapshot = replay ? projection?.[action === 'undo' ? 'before' : 'after'] : null;
+            // A replayed write that replaces rows re-creates them from the dispatched values, so per-object
+            // membership tokens cannot prove membership across the mutation — keys, order and input values
+            // remain compared (see {@link #replacesProjectionRows}).
+            ignoreTokens = replay && me.replacesProjectionRows(properties);
+            unknown        = Object.keys(properties).filter(key => !(key in instance));
+            oldItems       = instance._items.slice();
+            oldAllItems    = instance.allItems;
+            oldSuspend     = instance.suspendEvents;
+            oldAllSuspend  = oldAllItems?.suspendEvents;
+
+            if (replay && (!projection || !sourceSnapshot || !targetSnapshot || !context.replaySourceEndpoint || !context.replayTargetEndpoint ||
+                typeof instance.startProjectionTransaction !== 'function' || typeof instance.restoreProjectionOrder !== 'function')) {
+                reason = `inverse-order-unavailable: ${id}`;
+                me.failWritable(acquisition, reason, 'pre-mutation');
+                return {success: false, reason}
+            }
+
+            if (replay) {
+                inputNames = [...new Set([...sourceSnapshot.inputNames, ...targetSnapshot.inputNames])];
+                reason = me.getProjectionSnapshotConflict({id, instance, snapshot: sourceSnapshot, ignoreMembershipTokens: ignoreTokens}) ||
+                    me.getProjectionEndpointConflict({id, instance, properties, endpoint: context.replaySourceEndpoint})
+            } else {
+                undoOp     = me.buildSetReverse({context, id, instance, properties, capture});
+                inputNames = me.getProjectionInputNames(instance, properties);
+
+                // Hook-independent refusal conditions are checked before the rollback-evidence capture:
+                // a write that cannot be captured anyway never runs the capture's user-code reads, and a
+                // preflight that already failed keeps its zero-capture shape. The projection-order
+                // conditions depend on the hook result and are checked after it.
+                reason = !undoOp || !inputNames || !transactionService || !undoOp?.reverse?.args?.properties
+                    ? `inverse-unavailable: ${id}`
+                    : null;
+
+                if (reason) {
+                    return refuseCapture(reason)
+                }
+
+                // The rollback evidence is captured BEFORE the projection-order hook runs, so the
+                // independent clone basis and the recorded enumerability flags predate the hook: a hook
+                // that changes state the JSON basis cannot see (a nonenumerable key) and then throws is
+                // still caught by the guard below.
+                reason = captureRollbackEvidence(true);
+
+                if (reason) {
+                    return refuseCapture(reason)
+                }
+
+                try {
+                    beforeSnapshot = inputNames ? me.captureProjectionSnapshot({instance, inputNames}) : null
+                } catch (error) {
+                    // The projection-order hook is instance code inside the evidence window, so a hook
+                    // failure is re-verified against both captured bases before the disposition is
+                    // chosen: a hook whose execution changed the live requested-key surface — including
+                    // nonenumerable state the JSON basis cannot see — routes to the tainted refusal
+                    // (unknown, hold retained, applied: true) instead of claiming a clean pre-mutation
+                    // release, while an unchanged surface re-throws the hook's own error into the clean
+                    // path.
+                    if (me.getCaptureWindowDivergence({instance, properties, unknown,
+                        inverse      : undoOp?.reverse?.args?.properties ?? null,
+                        snapshot     : rollbackProperties ?? null,
+                        snapshotFlags: descriptorFlags})) {
+                        capture.tainted = true;
+                        return refuseCapture(`inverse-unavailable: ${id}`)
+                    }
+
+                    throw error
+                }
+
+                reason = me.getProjectionCaptureRefusal({id, instance, undoOp, projectionOrder: beforeSnapshot?.visible});
+
+                if (!reason && !beforeSnapshot) {
+                    reason = `inverse-order-unavailable: ${id}`
+                }
+            }
+
+            if (reason) {
+                return refuseCapture(reason)
+            }
+
+            if (replay) {
+                reason = captureRollbackEvidence(false);
+
+                if (reason) {
+                    return refuseCapture(reason)
+                }
+            }
+
+            if (!replay) {
+                // The admitted inverse is verified against the independent snapshot BEFORE any mutation: a
+                // restore value the JSON inverse cannot carry — a nonenumerable string key the clone
+                // re-enumerated — would undo into a silent data loss, so the write refuses here, before a
+                // reservation is admitted, a scope starts or a setter runs, instead of entering a reversible
+                // write whose inverse is already known to be lossy.
+                reason = me.getInverseFidelityRefusal({
+                    id, properties, unknown,
+                    inverse : undoOp.reverse.args.properties,
+                    snapshot: rollbackProperties
+                });
+
+                if (reason) {
+                    return refuseCapture(reason)
+                }
+
+                // Post-evidence live re-verification: the preflight, the clone and the walk all read the
+                // live graph through user-invocable code, and a read can mutate the payload WITHOUT
+                // throwing — both captures predate the walk, so every comparison so far can certify
+                // fidelity over a basis the capture itself already changed. Re-read each requested key
+                // and compare it against the independent snapshot before the reservation is admitted: a
+                // mismatch or an unreadable read taints the capture, and the refusal keeps the hold with
+                // applied: true instead of claiming a clean pre-mutation state over a payload the
+                // capture may have changed. The pass repeats until the readings stabilize, because a
+                // read can also mutate a key the SAME pass already checked — invisible to that pass and
+                // visible only to a later one. Consecutive passes that all match the snapshot agree with
+                // each other through it, so a stable run of passes certifies the surface; the bound caps
+                // the re-checks (a mutation firing only inside the final admitting pass on an
+                // already-checked key is undetectable by any finite bound — the bound is the honest stop).
+                let stable = false;
+
+                for (let attempt = 0; attempt < 3 && !stable; attempt++) {
+                    let diverged = false;
+
+                    for (const key of Object.keys(properties)) {
+                        if (unknown.includes(key)) {
+                            continue
+                        }
+
+                        try {
+                            if (!Neo.isEqual(me.getReplayValue(instance, key), rollbackProperties[key])) {
+                                diverged = true;
+                                break
+                            }
+                        } catch {
+                            diverged = true;
+                            break
+                        }
+                    }
+
+                    if (diverged) {
+                        capture.tainted = true;
+                        reason = `inverse-unavailable: ${id}`;
+                        return refuseCapture(reason)
+                    }
+
+                    stable = attempt === 2
+                }
+
+                // Descriptor-basis re-verification closing the evidence window: the stability passes
+                // above read through getters and Proxy traps, and a read can mutate a key the same pass
+                // already checked — invisible to every pass. The reservation is part of the evidence
+                // window, not a fresh unverified read, so the live surface is compared once more
+                // against the independent clone basis through descriptors alone — no get-based or
+                // has-based property reads, so no payload-controlled get code runs between the last
+                // verified pass and the reservation. Each pass compares in both key orders, so a
+                // mutation fired by one key's descriptor read is re-checked within the same pass
+                // whenever the mutated key is compared after the firing read in the opposite order.
+                // Any divergence routes to the tainted refusal before the reservation is admitted.
+                // Residual window: a mutation firing at the window's final read on a key the final
+                // sub-comparison already checked is bounded by the pass cap exactly as the pass cap
+                // bounds the get-based passes.
+                if (me.getCaptureWindowDivergence({instance, properties, unknown, snapshot: rollbackProperties,
+                    snapshotFlags: descriptorFlags})) {
+                    capture.tainted = true;
+                    reason = `inverse-unavailable: ${id}`;
+                    return refuseCapture(reason)
+                }
+
+                let reserved = transactionService.reserve({id: context, txId: `tx:${undoOp.sequenceId}`, op: undoOp});
+
+                if (!reserved.ok) {
+                    reason = me.getProjectionReservationRefusal({id, reason: reserved.reason});
+                    return refuseCapture(reason)
+                }
+
+                reservation = reserved.reservation
+            }
+
+            // The mutation boundary flips BEFORE the start hook runs: the hook is instance code and may
+            // mutate (open a scope, suspend events) before it returns — or throw before returning its
+            // handle. From this point the disposition must never claim 'pre-mutation'.
+            mutationStarted = true;
+
+            // Scope creation is exception-safe end-to-end: a start hook can open the scope (the real
+            // start) and throw before returning its handle, so the writer never receives it. Snapshot the
+            // open-scope stack first, so the catch recovers every scope the hook opened instead of
+            // leaking it to a caller that holds no handle. Hook-owned state (its own suspension) stays
+            // visible; the writer assigns no event state before the start returned, so nothing of the
+            // writer's leaks on this path.
+            let scopeStack = readGuarded(() => instance.projectionTransactionStack),
+                scopeDepth = scopeStack.ok && Array.isArray(scopeStack.value) ? scopeStack.value.length : 0;
+
+            try {
+                transaction = instance.startProjectionTransaction()
+            } catch (error) {
+                if (scopeStack.ok && Array.isArray(scopeStack.value)) {
+                    // Per-scope containment: an error closing one scope must not stop the recovery of the
+                    // rest. The next candidate is re-read from the LIVE stack before every selection,
+                    // newest unattempted first: a scope a cleanup opened during recovery nests INSIDE its
+                    // outer scope and must unwind before it — a queue drained in one pass would end the
+                    // minted scope after its outer scope and overwrite the outer restore. The accessor
+                    // returns a defensive copy, so each read is safe to walk, and ending a scope that
+                    // already left the stack no-ops (false). Each candidate is attempted once. Two
+                    // allowances are accounted separately: the scopes the start hook opened are finite and
+                    // each is visited when reached — LIFO, one attempt each — without drawing on the
+                    // runaway bound, so a late finite mint can never strand an initial scope below it.
+                    // Cleanup-minted scopes draw only on their own cap, kept one attempt below the dynamic
+                    // max(100, depth) bound so the runaway totals stay at 100 attempts behind a single
+                    // initial scope and at the bound behind a deep stack; a hook that keeps minting scopes
+                    // during cleanup still terminates with the outcome honestly unknown.
+                    let attempted     = new Set(),
+                        initialScopes = null,
+                        mintedCap     = 100,
+                        measured      = false,
+                        mintedVisits  = 0;
+
+                    for (;;) {
+                        let fresh = readGuarded(() => instance.projectionTransactionStack);
+
+                        if (!fresh.ok || !Array.isArray(fresh.value)) break;
+
+                        if (!measured) {
+                            measured      = true;
+                            mintedCap     = Math.max(100, fresh.value.length - scopeDepth) - 1;
+                            initialScopes = new Set(fresh.value.slice(scopeDepth))
+                        }
+
+                        let state = fresh.value.slice(scopeDepth).filter(candidate => !attempted.has(candidate)).pop();
+
+                        if (!state) break;
+
+                        if (!initialScopes.has(state)) {
+                            if (mintedVisits >= mintedCap) break;
+                            mintedVisits++
+                        }
+
+                        attempted.add(state);
+
+                        try {
+                            instance.endProjectionTransaction(state, false)
+                        } catch {
+                            // Contained per scope: a hostile end hook must not replace the primary failure
+                            // or strand the remaining scopes.
+                        }
+                    }
+                }
+
+                throw error
+            }
+
+            eventStateTouched = true;
+            instance.suspendEvents = true;
+            if (oldAllItems) oldAllItems.suspendEvents = true;
+
+            instance.set(me.orderProjectionProperties(properties));
+
+            if (replay) {
+                if (!me.restoreProjectionSnapshot({instance, snapshot: targetSnapshot})) {
+                    reason = `inverse-order-unavailable: ${id}`
+                }
+            } else if (!me.restoreProjectionPopulation({instance, snapshot: beforeSnapshot})) {
+                reason = `inverse-order-unavailable: ${id}`
+            }
+
+            if (!reason) {
+                let afterNames = me.getProjectionInputNames(instance, properties);
+
+                if (!afterNames) {
+                    reason = `inverse-unavailable: ${id}`
+                } else {
+                    // A preserved (untouched) filter owns membership, not order: it may reference a field the
+                    // historical snapshots never read. Validate its membership against the restored set instead
+                    // of requiring the field in the historical inputs, so an identical-membership filter with a
+                    // different field does not invalidate the replay. Any other introduced name fails closed.
+                    let introduced = afterNames.filter(name => !inputNames.includes(name));
+
+                    if (introduced.length > 0) {
+                        let preservedNames = replay && !Object.hasOwn(properties, 'filters')
+                            ? me.getProjectionRuleInputNames(Array.isArray(instance.filters) ? instance.filters : [], 'filters')
+                            : null;
+
+                        if (!preservedNames || introduced.some(name => !preservedNames.has(name)) ||
+                            me.getProjectionMembershipConflict({id, instance, snapshot: targetSnapshot})) {
+                            reason = `inverse-order-unavailable: ${id}`
+                        }
+                    }
+
+                    if (!reason) {
+                        afterSnapshot = me.captureProjectionSnapshot({instance, inputNames, previousSnapshot: replay ? sourceSnapshot : beforeSnapshot});
+                        if (!afterSnapshot) reason = `inverse-order-unavailable: ${id}`
+                    }
+                }
+            }
+
+            if (!reason && replay) {
+                reason = me.getProjectionSnapshotConflict({id, instance, snapshot: targetSnapshot, ignoreMembershipTokens: ignoreTokens}) ||
+                    me.getProjectionEndpointConflict({id, instance, properties, endpoint: context.replayTargetEndpoint})
+            }
+
+            if (!reason && !replay) {
+                // Replay validation compares the active sorter configurations, including sorters this write left
+                // untouched: a live sorter that contradicts the captured one would re-derive a different order
+                // than the restored sequence, so it must refuse the replay instead of acknowledging that order.
+                // A sorter JSON cannot represent (a Symbol property, a function value) cannot be
+                // captured into the inverse at all, so the write refuses before any mutation (fail-closed).
+                // Filter configurations stay scoped to the writes that touched them — they own membership, not
+                // order, and an unrelated filter edit must not block a replay (the stale-replay contract).
+                let endpointProperties = properties;
+
+                if (!Object.hasOwn(properties, 'sorters')) {
+                    endpointProperties = {...properties, sorters: undefined}
+                }
+
+                afterEndpoint = me.getPropertyEndpoint(instance, endpointProperties);
+                undoOp.endpoint = afterEndpoint;
+                undoOp.projection = {before: beforeSnapshot, after: afterSnapshot};
+
+                let validation = transactionService.revalidateReservation({reservation, op: undoOp});
+
+                if (!validation.ok) {
+                    reason = me.getProjectionReservationRefusal({id, reason: validation.reason})
+                } else {
+                    reason = me.getProjectionSnapshotConflict({id, instance, snapshot: afterSnapshot}) ||
+                        me.getProjectionEndpointConflict({id, instance, properties, endpoint: afterEndpoint})
+                }
+            }
+
+            if (reason) {
+                outcome = {success: false, reason}
+            } else {
+                // Resume events and verify the read-back BEFORE retiring the rollback path: a setter that
+                // accepted the suspension but silently rejects the resume must route the write into the
+                // rollback path instead of reporting success while the publication stays suppressed.
+                instance.suspendEvents = oldSuspend;
+                if (oldAllItems) oldAllItems.suspendEvents = oldAllSuspend;
+                if (instance.allItems && instance.allItems !== oldAllItems) {
+                    instance.allItems.suspendEvents = oldAllItems ? oldAllSuspend : oldSuspend
+                }
+
+                let resume = readGuarded(() => instance.suspendEvents);
+
+                if (!resume.ok || resume.value !== oldSuspend) {
+                    reason = `event-resume-unverified: ${id}`;
+                    outcome = {success: false, reason}
+                } else {
+                    // Publish the deferred config notifications now that the write validated and the event
+                    // state resumed: reactive readers see the validated final state only, never the
+                    // speculative intermediates the set passed through. The projection transaction is still
+                    // open here, so a subscriber throwing fails the write BEFORE the commit — the rollback
+                    // path still runs, the window is discarded and the hold releases cleanly — while a
+                    // subscriber mutating here is caught by the post-publication checks below.
+                    instance.resumeConfigNotifications({publish: true});
+
+                    instance.endProjectionTransaction(transaction, true);
+                    transaction = null;
+                    published = true;
+
+                    // Re-verify the event state AFTER the commit hook chain: a retired rule's destroy hook
+                    // runs inside the commit and can suspend events after the resume read-back. Success
+                    // then would report a silent publication, so a mismatch takes the event-resume-unverified
+                    // failure. The commit already adopted the projection (the state left the transaction
+                    // stack), so this path cannot roll back: the mutation is live (applied: true), the hold
+                    // is retained and the hook's event state stays visible.
+                    let postCommit = readGuarded(() => instance.suspendEvents);
+
+                    if (!postCommit.ok || postCommit.value !== oldSuspend) {
+                        reason = `event-resume-unverified: ${id}`;
+                        outcome = {success: false, reason, applied: true}
+                    } else {
+                        me.publishProjection({instance, properties, oldItems});
+
+                        reason = me.getProjectionSnapshotConflict({id, instance, snapshot: replay ? targetSnapshot : afterSnapshot, ignoreMembershipTokens: ignoreTokens}) ||
+                            me.getProjectionEndpointConflict({
+                                id, instance, properties,
+                                endpoint: replay ? context.replayTargetEndpoint : afterEndpoint
+                            });
+
+                        if (reason) {
+                            outcome = {success: false, reason, applied: true}
+                        } else if (reservation) {
+                            let committed = transactionService.commitReservation({reservation});
+
+                            if (committed.ok) {
+                                reservation = null;
+                                outcome = {success: true, ...me.getSetDeviations({instance, properties, unknown})}
+                            } else {
+                                reason = me.getProjectionReservationRefusal({id, reason: committed.reason});
+                                outcome = {success: false, reason, applied: true}
+                            }
+                        } else {
+                            outcome = {success: true, ...me.getSetDeviations({instance, properties, unknown})}
+                        }
+                    }
+                }
+            }
+        } catch (error) {
+            // A listener can throw null, a primitive, a plain object or a frozen/hostile Error; normalize into a
+            // fresh writable Error so reading .message here and assigning .applied during failure handling cannot
+            // throw a secondary error.
+            failure = me.normalizePublicationError(error);
+            outcome = {success: false, reason: failure.message}
+        } finally {
+            // Every cleanup step is contained on its own: a secondary failure — a non-configurable delete, a
+            // listener throwing inside the guarded set, a hostile getter on any read — must never replace the
+            // original normalized error, skip the event-state restoration, skip the reservation release or
+            // skip failWritable. Each step carries its own guard; the reservation release sits in a nested
+            // finally no read failure can skip.
+            try {
+                if (transaction) {
+                    try {
+                        let rollback = me.rollbackProjectionWrite({instance, properties: rollbackProperties, transaction});
+                        projectionRestored = rollback?.projectionRestored === true;
+                        // A rejected rollback suspension is a silencing failure: the event-capable setter
+                        // was skipped, so silent restoration cannot be confirmed. Fold it into the
+                        // event-state verification — the disposition stays honest ('unknown', applied
+                        // retained) instead of certifying a rollback that ran unconfirmed.
+                        eventStateVerified = rollback?.silenced === true && eventStateVerified
+                    } catch {
+                        // The helper itself failed after the projection may have changed: the rollback is
+                        // unverified, which the disposition below reports as 'unknown', never 'pre-mutation'.
+                        projectionRestored = false
+                    }
+
+                    transaction = null;
+
+                    unknown.forEach(key => {
+                        // The isDestroyed read retries once (readGuarded discipline): a transient getter
+                        // throw must not skip the delete of a requested key the write added.
+                        let destroyed = readGuarded(() => instance.isDestroyed);
+
+                        if (destroyed.ok && !destroyed.value) {
+                            try {
+                                delete instance[key]
+                            } catch {
+                                // Contained: a non-configurable delete must not replace the primary failure.
+                                // The requested-key verification below sees the stray and downgrades the
+                                // disposition instead of passing silently.
+                            }
+                        }
+                    })
+                }
+
+                // Event-state restoration is scoped to failure paths that never published: once publication
+                // begins the writer must not restore writer-owned event state over a listener's deliberate
+                // suspension.
+                if (eventStateTouched && !published && !outcome?.success) {
+                    eventStateVerified = restoreEventState(instance, oldSuspend) && eventStateVerified;
+
+                    if (oldAllItems) {
+                        eventStateVerified = restoreEventState(oldAllItems, oldAllSuspend) && eventStateVerified
+                    }
+
+                    let mirror = readGuarded(() => instance.allItems);
+
+                    if (!mirror.ok) {
+                        // The mirror state cannot be read: the restoration is unverified.
+                        eventStateVerified = false
+                    } else if (mirror.value && mirror.value !== oldAllItems) {
+                        eventStateVerified = restoreEventState(mirror.value, oldAllItems ? oldAllSuspend : oldSuspend) && eventStateVerified
+                    }
+                }
+
+                // Verified rollback: every requested property must read back as restored — present with the
+                // pre-write value for keys that existed (presence is verified explicitly: an undefined-valued
+                // key a rollback deleted passes a value-only comparison), removed presence for keys the write
+                // added. The comparison runs against the independent pre-write snapshot, so an in-place
+                // mutation of the live object cannot fake a pass. Runs after the event-state restore so
+                // writer-owned suspension is already back. Any mismatch or unreadable read downgrades the
+                // disposition to 'unknown' and keeps applied true: a surviving requested key is a live
+                // property change, never a complete rollback.
+                if (mutationStarted && !published && !outcome?.success) {
+                    for (const key of Object.keys(properties)) {
+                        // A key whose pre-write value could not be deep-cloned is UNVERIFIABLE: its snapshot
+                        // aliases the live object, so the comparison below could not fail — it would read the
+                        // same object on both sides. The honest disposition is an unverified rollback for
+                        // this key (applied stays true, the hold is retained), never a certified pass.
+                        if (unverifiableKeys.includes(key)) {
+                            propertiesVerified = false;
+                            break
+                        }
+
+                        let restored = unknown.includes(key)
+                            ? readGuarded(() => !(key in instance))
+                            : readGuarded(() => key in instance && Neo.isEqual(me.getReplayValue(instance, key), rollbackProperties[key]));
+
+                        if (!restored.ok || !restored.value) {
+                            propertiesVerified = false;
+                            break
+                        }
+                    }
+                }
+            } finally {
+                // The reservation release runs independently of every read above: a nested finally that no
+                // read failure can skip. On a persistent release failure the handle is kept in the orphan
+                // list so the next batch interaction can release it — never silently discarded.
+                try {
+                    if (!outcome?.success && reservation) {
+                        let released = false;
+
+                        for (let attempt = 0; attempt < 2 && !released; attempt++) {
+                            try {
+                                transactionService?.releaseReservation({reservation});
+                                released = true
+                            } catch {
+                                // Retry once inside the guard.
+                            }
+                        }
+
+                        if (!released) {
+                            // Bounded: a persistent release failure cannot grow the orphan list without
+                            // bound across batches or sessions.
+                            me.#orphanedReservations = [...me.#orphanedReservations, {reservation, transactionService}].slice(-me.orphanLimit)
+                        }
+
+                        reservation = null
+                    }
+                } catch {
+                    // Defense in depth: the release must never replace the primary failure.
+                }
+            }
+        }
+
+        // Disposition truth: mutation tracking is separate from rollback completion. A verified preflight
+        // failure (nothing was touched) is 'pre-mutation'; a mutated state whose projection rollback
+        // completed, whose event state verified and whose every requested property read back as restored
+        // is 'rollback-complete'; anything past the first mutation with an incomplete or unverified
+        // rollback is 'unknown', never 'pre-mutation'; a published write is 'unknown' by design.
+        let rollbackVerified = projectionRestored && eventStateVerified && propertiesVerified,
+            disposition      = published ? 'unknown'
+                : !mutationStarted ? (capture.tainted ? 'unknown' : 'pre-mutation')
+                : rollbackVerified ? 'rollback-complete'
+                : 'unknown';
+
+        if (failure) {
+            // The projection writer owns the applied status it reports: the normalized copy may carry a
+            // subscriber's claimed applied flag, so the writer stamps its own publication state instead —
+            // published, or a mutation that may still be live because the rollback is unverified.
+            failure.applied = published === true || (mutationStarted && !rollbackVerified) || (!mutationStarted && capture.tainted);
+
+            me.failWritable(acquisition, failure, disposition);
+            throw failure
+        }
+
+        if (!outcome?.success) {
+            if (published === true || (mutationStarted && !rollbackVerified) || (!mutationStarted && capture.tainted)) {
+                outcome.applied = true
+            }
+
+            me.failWritable(acquisition, outcome.reason, disposition);
+            return outcome
+        }
+
+        me.finishWritable(acquisition);
+        return outcome
     }
 
     /**
@@ -1593,6 +3928,91 @@ class InstanceService extends Service {
         }
 
         return this.constructor.createNestedConfigKeys.has(key)
+    }
+
+    /**
+     * @summary Snapshots pre-write property values so a rollback never aliases the live object.
+     * @param {Object} params
+     * @param {Object} params.values Pre-write values from {@link #getPropertyEndpoint}
+     * @param {Object} [params.capture] Per-write capture-integrity tracker; a contained clone or walk throw
+     * sets `tainted` because the read may have mutated live state before throwing
+     * @param {Object} [params.flags] Collects the per-key enumerability basis ({@link #captureDescriptorFlags}),
+     * parallel to the returned snapshot
+     * @param {String[]} [unverifiable] Collects the keys whose deep clone failed or whose graph hides state
+     * from the verification representation
+     * @returns {Object} A fresh object: primitives pass through untouched, object-valued entries are deep
+     * clones. {@link Neo.clone} keeps Neo instances and functions by reference, so a value that cannot be
+     * cloned degrades to its reference for that key instead of throwing. The read-back verification
+     * compares the restored value against this independent snapshot, so an in-place mutation of the live
+     * object can no longer fake a pass.
+     * A value whose deep clone THROWS (a throwing getter — including a nonenumerable one JSON capture
+     * cannot see — or another uncloneable exotic) fails closed: the reference stays as the best-effort
+     * restore value, but the key is pushed to `unverifiable`. The reference must not silently stand in
+     * for a snapshot, because the read-back would then compare the live object against itself and an
+     * in-place mutation would be invisible; the disposition can never certify a rollback for that key.
+     * A value whose clone succeeds but whose graph carries state the evidence cannot represent
+     * ({@link #hasUnevidencedKey}) is marked the same way: an own Symbol key is copied through
+     * `Reflect.ownKeys` but the read-back comparator walks `Object.keys` and the admitted JSON inverse
+     * cannot carry a Symbol, an array expando is dropped by the clone's index-only copy outright,
+     * and an own accessor is flattened into a plain data property by both captures,
+     * so no faithful evidence exists for that key. Either mark turns into a pre-mutation refusal
+     * at the capture site; the mark itself remains the defensive failure-path signal for any capture that
+     * runs after mutation may have occurred. The enumerability basis is captured between the clone and
+     * the evidence walk, so it predates every walk read and records the flags the value carried before
+     * any walk trap could flip them.
+     * @protected
+     */
+    snapshotRollbackValues({values, capture, flags}, unverifiable) {
+        let me       = this,
+            snapshot = {};
+
+        for (const key of Object.keys(values)) {
+            let value = values[key];
+
+            if (value === null || typeof value !== 'object') {
+                snapshot[key] = value;
+                continue
+            }
+
+            try {
+                snapshot[key] = Neo.clone(value, true)
+            } catch {
+                // Fail closed: no independent evidence exists for this key — mark it unverifiable. The clone
+                // read the live graph through user-invocable code and threw, so the capture may already have
+                // mutated live state: the write can no longer certify a clean pre-mutation state.
+                if (capture) capture.tainted = true;
+                snapshot[key] = value;
+                unverifiable?.push(key);
+                continue
+            }
+
+            if (flags) {
+                try {
+                    flags[key] = me.captureDescriptorFlags(value)
+                } catch {
+                    // A hostile trap inside the flag capture: the read may have mutated live state before
+                    // throwing, so the capture is tainted and no trustworthy basis exists for this key.
+                    if (capture) capture.tainted = true;
+                    unverifiable?.push(key);
+                    continue
+                }
+            }
+
+            try {
+                if (me.hasUnevidencedKey(value)) {
+                    // Fail closed: the clone captured state the read-back comparison cannot see.
+                    unverifiable?.push(key)
+                }
+            } catch {
+                // A hostile getter or Proxy trap inside the evidence walk (own-descriptor reads, value reads
+                // or the prototype-chain introspection): the capture cannot be trusted either, and the read
+                // may have mutated live state before throwing.
+                if (capture) capture.tainted = true;
+                unverifiable?.push(key)
+            }
+        }
+
+        return snapshot
     }
 
     /**

@@ -205,6 +205,14 @@ class Base {
      */
     #configs = {}
     /**
+     * How many config-notification deferral windows are open on this instance. While above zero, config
+     * changes update values without notifying subscribers; the outermost close publishes one coalesced
+     * notification per changed config or discards the window silently.
+     * @member {Number} #configNotifyDepth=0
+     * @private
+     */
+    #configNotifyDepth = 0
+    /**
      * Internal cache for all active config subscription cleanup functions.
      * Each returned disposer deletes itself on invocation so early cleanups release retained closures immediately.
      * @member {Set.<Function>} #configSubscriptionCleanups
@@ -663,7 +671,13 @@ class Base {
         let me = this;
 
         if (!me.#configs[key] && !me.isDestroyed && me.isConfig(key)) {
-            me.#configs[key] = new Config(me.constructor.configDescriptors?.[key])
+            me.#configs[key] = new Config(me.constructor.configDescriptors?.[key]);
+
+            // A controller created inside an open deferral window inherits the window depth, so a config
+            // first read mid-window cannot notify subscribers of speculative intermediate values either.
+            if (me.#configNotifyDepth > 0) {
+                me.#configs[key].pauseNotify(me.#configNotifyDepth)
+            }
         }
 
         return me.#configs[key]
@@ -1142,6 +1156,45 @@ class Base {
     }
 
     /**
+     * Closes one config-notification deferral window. The outermost close either publishes one coalesced
+     * notification per changed config (the validated final value against the value the window opened
+     * with) or discards the window silently, so a refused write never notifies readers of its
+     * speculative intermediate states. Subscriber callbacks run with the window already closed, so
+     * mutations they make notify normally; one throwing subscriber is contained per config and rethrown
+     * after every config was resumed, so no config is left stranded inside a window.
+     * @param {Object} [options]
+     * @param {Boolean} [options.publish=true] True to notify subscribers of the net changes, false to discard
+     * @protected
+     */
+    resumeConfigNotifications({publish=true}={}) {
+        let me = this;
+
+        if (me.#configNotifyDepth === 0) {
+            return
+        }
+
+        me.#configNotifyDepth--;
+
+        if (me.#configNotifyDepth > 0) {
+            return
+        }
+
+        let firstError;
+
+        for (let key of Object.keys(me.#configs)) {
+            try {
+                me.#configs[key].resumeNotify({publish})
+            } catch (error) {
+                firstError ??= error
+            }
+        }
+
+        if (firstError) {
+            throw firstError
+        }
+    }
+
+    /**
      * Serializes a config object/array to be JSON-compatible.
      * Use this method when a config might contain references to Neo classes (constructors)
      * which need to be converted to their className strings for serialization.
@@ -1366,6 +1419,23 @@ Give the config its default with a plain '${key}' entry in static config, or ren
         }
 
         return false
+    }
+
+    /**
+     * Opens a config-notification deferral window on this instance. While open, config changes update
+     * values without notifying subscribers; the outermost {@link #resumeConfigNotifications} close either
+     * publishes one coalesced notification per changed config or discards the window silently. Nested
+     * windows nest by depth; only the outermost close acts.
+     * @protected
+     */
+    suspendConfigNotifications() {
+        let me = this;
+
+        me.#configNotifyDepth++;
+
+        for (let key of Object.keys(me.#configs)) {
+            me.#configs[key].pauseNotify()
+        }
     }
 
     /**

@@ -29,6 +29,86 @@ export function getInstanceToken(targets, instance) {
 }
 
 /**
+ * @summary Declared runtime configs never archived into a replay descriptor: identity, lifecycle and listener
+ * state re-attaches on install, so only data fields travel.
+ * @type {String[]}
+ */
+const collectionReplayRuntimeConfigs = ['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'];
+
+/**
+ * @summary Walks a declared data field for live behavior a JSON archive cannot hold — a function or a live
+ * Neo instance anywhere in the value.
+ * @param {*}       value Field value
+ * @param {WeakSet} [seen] Cycle guard
+ * @returns {Boolean} True when the value carries live behavior
+ */
+function containsLiveBehavior(value, seen=new WeakSet()) {
+    if (typeof value === 'function' || value instanceof Neo.core.Base) {
+        return true
+    }
+
+    if (!value || typeof value !== 'object' || seen.has(value)) {
+        return false
+    }
+
+    seen.add(value);
+
+    for (let key of Reflect.ownKeys(value)) {
+        if (containsLiveBehavior(value[key], seen)) {
+            return true
+        }
+    }
+
+    return false
+}
+
+/**
+ * @summary Builds the archive-safe reconstruction descriptor for a retired rule instance: the registered class
+ * name plus its declared data fields, when the instance is exactly the built-in registered SearchFilter carrying
+ * no live behavior. A replaced filter outlives its transaction only as data — the collection destroys retired
+ * rule instances at commit, so a captured live reference would be dead by the time a later undo runs; the
+ * archive therefore never holds one, and the undo re-creates a fresh live instance from the descriptor.
+ * Returns `null` for anything with real behavior (text hooks, custom predicates, subclasses) or fields JSON
+ * misrepresents, keeping the raw bail-out so those writes refuse as before.
+ * @param {*} item Candidate rule instance
+ * @returns {Object|null} A plain config descriptor, or `null` when the instance is not reconstructable
+ */
+function reconstructSearchFilterConfig(item) {
+    let cls = Neo.collection?.SearchFilter;
+
+    if (!cls || item?.constructor !== cls || Neo.ns(item.className, false) !== cls) {
+        return null
+    }
+
+    let config = {className: item.className};
+
+    for (let name of Object.keys(cls.config)) {
+        if (name === 'className' || Object.hasOwn(Neo.core.Base.config, name) || collectionReplayRuntimeConfigs.includes(name)) {
+            continue
+        }
+
+        let value = item[name];
+
+        if (containsLiveBehavior(value)) {
+            return null
+        }
+
+        config[name] = value
+    }
+
+    // Symbols, undefined, Dates and cycles misrepresent under JSON — the descriptor must survive the capture exactly.
+    try {
+        if (!Neo.isEqual(config, JSON.parse(JSON.stringify(config)))) {
+            return null
+        }
+    } catch {
+        return null
+    }
+
+    return config
+}
+
+/**
  * @summary Normalizes Filter or Sorter instance arrays to plain config descriptors for replay comparison.
  * @param {String} key   Property name
  * @param {*}      value Raw property value
@@ -43,15 +123,29 @@ function normalizeCollectionReplayValue(key, value) {
         result = [];
 
     for (let item of value) {
-        if (!cls || item?.constructor !== cls) {
+        if (!cls) {
             return value
+        }
+
+        if (item?.constructor !== cls) {
+            // A replaced rule instance outlives its transaction only as data: the exact built-in registered
+            // SearchFilter with no live behavior reconstructs from its registered class name plus declared
+            // data fields, so the archive never holds a live reference. Anything carrying real behavior
+            // keeps the raw bail-out and refuses as before.
+            let reconstructed = key === 'filters' ? reconstructSearchFilterConfig(item) : null;
+
+            if (!reconstructed) {
+                return value
+            }
+
+            result.push(reconstructed);
+            continue
         }
 
         let config = {};
 
         for (let name of Object.keys(cls.config)) {
-            if (!Object.hasOwn(Neo.core.Base.config, name) &&
-                !['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'].includes(name)) {
+            if (!Object.hasOwn(Neo.core.Base.config, name) && !collectionReplayRuntimeConfigs.includes(name)) {
                 config[name] = item[name]
             }
         }
@@ -856,16 +950,34 @@ export async function replayLegacyCursor({action, context, service, targets}) {
                 continue
             }
 
-            let replayContext = {
+            // Projection evidence and both endpoint images travel heap-locally with the replay dispatch.
+            let projection     = op.projection ?? op.endpoint?.projection,
+                sourceEndpoint = action === 'undo' ? op.endpoint : {
+                    target: op.endpoint?.target,
+                    values: op.reverse.args.properties
+                },
+                targetEndpoint = action === 'undo' ? {
+                    target: op.endpoint?.target,
+                    values: op.reverse.args.properties
+                } : op.endpoint,
+                replayContext  = {
                     ...context,
                     ...op.endpoint?.grant?.writer && {actionWriter: op.endpoint.grant.writer},
-                    undoReplay: true
+                    undoReplay: true,
+                    ...(projection ? {
+                        replayAction        : action,
+                        replayProjection    : projection,
+                        replaySourceEndpoint: sourceEndpoint,
+                        replayTargetEndpoint: targetEndpoint
+                    } : {})
                 },
-                result        = await service.client.handleRequest(op[direction].tool, op[direction].args, replayContext);
+                result         = await service.client.handleRequest(op[direction].tool, op[direction].args, replayContext);
 
             if (!txSvc.isReplayCurrent({action, id, tx})) return {[flag]: false, reason: 'stale-transaction'};
             if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
-                throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
+                let error = new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused');
+                error.applied = result.applied === true;
+                throw error
             }
         }
 
@@ -878,7 +990,11 @@ export async function replayLegacyCursor({action, context, service, targets}) {
         });
         if (reason) return {[flag]: false, reason}
     } catch (error) {
-        return {[flag]: false, reason: `${action}-denied: ${error.message}`}
+        return {
+            [flag]: false,
+            reason: `${action}-denied: ${error.message}`,
+            ...(error.applied ? {applied: true} : {})
+        }
     } finally {
         destroyStagedInstances(stagedInstances)
     }

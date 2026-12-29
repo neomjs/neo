@@ -205,6 +205,17 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Opts tree projections out of flat reversible order capture.
+     * TreeStore sorts structural sibling arrays and derives `_items` from them, so replaying a flat key sequence
+     * could diverge from the next tree projection. The reversible writer refuses this target before mutation.
+     * @returns {null} No flat projection order is capturable
+     * @protected
+     */
+    captureProjectionOrder() {
+        return null
+    }
+
+    /**
      * @summary Overrides `clear` to prevent memory leaks and split-brain states.
      *
      * The base `Store.clear()` only truncates the flat `_items` array (the Projection Layer).
