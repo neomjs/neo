@@ -10,12 +10,12 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
  * Local only: `export()` returns null. Writers check `Store#getSearchRefusal()` first.
  *
  * @example
- *     store.filters = [...store.filters, {
+ *     store.setFilter({
  *         module   : SearchFilter,
  *         ownerRole: 'grid-search',
  *         fields   : ['firstname', 'lastname'],
  *         value    : 'ann smith'
- *     }]
+ *     })
  *
  * @class Neo.collection.SearchFilter
  * @extends Neo.collection.Filter
