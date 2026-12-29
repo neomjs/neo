@@ -182,7 +182,9 @@ class Action extends Base {
             // A copy, since a method may write into its arguments, and the next click reads the same action
             value = current.method.apply(item, Neo.clone(action.args ?? [], true))
         } else if (verb === 'create') {
-            value = item.add(Neo.clone(action.create, true));
+            value = type === 'component' && target.index != null
+                ? item.insert(target.index, Neo.clone(action.create, true))
+                : item.add(Neo.clone(action.create, true));
             if (type === 'store') value = item.getRow(current.key)
         } else if (verb === 'remove') {
             owner.remove(item);
@@ -254,6 +256,29 @@ class Action extends Base {
     }
 
     /**
+     * @summary Resolves the owning InstanceService and validates runtime writer identity for reversible component actions.
+     * @param {Object} data
+     * @param {Object|null} data.client  Runtime-supplied AI client owning the transaction stack and write guard
+     * @param {Object|null} data.context Runtime-supplied `{agentId, sessionId}` writer pair
+     * @returns {Neo.ai.client.InstanceService}
+     * @protected
+     */
+    resolveReversibleService({client, context}) {
+        let instanceService = client?.services?.instance ?? client?.instanceService;
+
+        if (!instanceService || !client?.transactionService || !client?.writeGuard) {
+            throw new Error('Reversible component action requires an owning client')
+        }
+
+        if (typeof context?.agentId !== 'string' || !context.agentId ||
+            typeof context?.sessionId !== 'string' || !context.sessionId) {
+            throw new Error('Reversible component action requires a writer context')
+        }
+
+        return instanceService
+    }
+
+    /**
      * @summary Resolve a local reference, provider, named Store or displayed record within the live app.
      * @param {Object} data        Invocation scope
      * @param {Object} data.app    Owning application
@@ -303,13 +328,16 @@ class Action extends Base {
     /**
      * @summary Check an entire list before running it and report each completed operation, including irreversible calls.
      * @param {Object} data
-     * @param {Object|Object[]} data.action Declarative action or ordered steps
-     * @param {Neo.component.Base} data.host Invoking component
-     * @param {String} data.writer Runtime kind (person, agent or remote)
-     * @param {Boolean} [data.reversible=false] Require a single undo owner
+     * @param {Object|Object[]}    data.action            Declarative action or ordered steps
+     * @param {Object|null}        [data.client=null]     Owning AI client required when `reversible` targets a component
+     * @param {Object|null}        [data.context=null]    Runtime-supplied `{agentId, sessionId}` writer pair for reversible component actions
+     * @param {Neo.component.Base} data.host              Invoking component
+     * @param {Number|null}        [data.index=null]      Optional container insertion index for `create`
+     * @param {Boolean}            [data.reversible=false] Require a single undo owner and reversible capture
+     * @param {String}             data.writer            Runtime kind (person, agent or remote)
      * @returns {Promise<Object>} Status and results of completed steps
      */
-    async run({action, host, writer, reversible=false}) {
+    async run({action, client=null, context=null, host, index=null, reversible=false, writer}) {
         let me      = this,
             steps   = Array.isArray(action) ? action : [action],
             plan    = [],
@@ -317,7 +345,8 @@ class Action extends Base {
             results = [];
 
         try {
-            let app = me.resolveApp(host);
+            let app = me.resolveApp(host),
+                reversibleService;
 
             if (!steps.length) throw new Error('Expected at least one action');
 
@@ -331,8 +360,32 @@ class Action extends Base {
                 let target = me.resolveTarget({app, host, name, verb}),
                     entry  = {action: step, app, host, target, verb};
 
+                if (index != null && verb === 'create' && target.type === 'component') {
+                    if (!Number.isInteger(index) || index < 0 || index > target.target.items.length) {
+                        throw new Error('Invalid insertion index')
+                    }
+                    target.index = index
+                }
+
                 me.validateStep({...entry, plan});
                 if (target.type === 'component') me.assertCanInstall({config: step[verb], host, writer});
+                if (reversible) {
+                    if (verb === 'call') throw new Error('Method calls cannot be reversed');
+                    if (target.type === 'state' || target.type === 'store') {
+                        throw new Error('Reversible actions are not supported for ' + target.type)
+                    }
+                    if (target.type === 'record' && (verb !== 'set' || !target.owner.history)) {
+                        throw new Error('Reversible record action requires set with StoreHistory')
+                    }
+                    if (target.type === 'component') {
+                        reversibleService ??= me.resolveReversibleService({client, context});
+                        if (verb === 'create') me.assertGrant({app, verb: 'remove', writer});
+                        if (verb === 'remove') me.assertGrant({app, verb: 'create', writer});
+                        if (verb === 'set' && Object.hasOwn(step.set, 'id')) {
+                            throw new Error('Reversible set cannot change component id')
+                        }
+                    }
+                }
                 for (let owner of target.owners ?? [target.owner]) owners.add(owner);
                 plan.push(entry)
             }
@@ -344,9 +397,18 @@ class Action extends Base {
 
                 if (me.resolveApp(host) !== app) throw new Error('The action host moved');
                 me.assertGrant({app, verb, writer});
-                if (target.type === 'component') me.assertCanInstall({config: step[verb], host, writer});
+                if (target.type === 'component') {
+                    me.assertCanInstall({config: step[verb], host, writer});
+                    if (reversible) {
+                        if (verb === 'create') me.assertGrant({app, verb: 'remove', writer});
+                        if (verb === 'remove') me.assertGrant({app, verb: 'create', writer})
+                    }
+                }
 
-                let result = me.dispatchStep(entry);
+                let result = reversible && target.type === 'component'
+                    ? reversibleService.executeReversibleAction({action: step, app, context, host, index, target, verb, writer})
+                    : me.dispatchStep(entry);
+
                 if (result.value?.then) result.value = await result.value;
                 results.push(result)
             }
