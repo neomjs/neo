@@ -1,4 +1,5 @@
-import Base from './Base.mjs';
+import Base         from './Base.mjs';
+import PosterExport from './graphScene/PosterExport.mjs';
 
 const hasRaf = typeof requestAnimationFrame === 'function';
 
@@ -229,6 +230,7 @@ class GraphScene extends Base {
                 'setScene',
                 'setTheme',
                 'setView',
+                'toBlob',
                 'updateMouseState',
                 'updateSize',
                 'whenDrawn'
@@ -1866,6 +1868,23 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Remote entry: renders the scene at the requested pixel dimensions as an image Blob without
+     * altering the visible canvas, camera, or live WebGL state.
+     * @param {Object} [options={}]
+     * @param {String|null} [options.background=null] CSS background colour, or `null` for transparent ground
+     * @param {Number} options.height Output height in pixels
+     * @param {Number} [options.quality] Encoder quality for lossy formats
+     * @param {Object|null} [options.tileOrigin=null] Optional `{x, y}` tile grid offset in pixels
+     * @param {Number|null} [options.tileSize=null] Optional tile edge length cap in pixels
+     * @param {String} [options.type='image/png'] Output MIME type
+     * @param {Number} options.width Output width in pixels
+     * @returns {Promise<Blob>}
+     */
+    toBlob(options = {}) {
+        return PosterExport.toBlob(this, options)
+    }
+
+    /**
      * @summary Pointer reports orbit the camera while a primary press from this canvas is held; the base keeps the state.
      * @param {Object} data
      */
@@ -1909,8 +1928,7 @@ class GraphScene extends Base {
         me.canvasSize = size;
 
         if (gl && !me.contextLost) {
-            let
-                ratio  = size.devicePixelRatio || 1,
+            let ratio  = size.devicePixelRatio || 1,
                 width  = Math.max(1, Math.floor(size.width  * ratio)),
                 height = Math.max(1, Math.floor(size.height * ratio));
 
@@ -1972,8 +1990,7 @@ class GraphScene extends Base {
      * @protected
      */
     compile(shaders = SHADERS, uniforms = ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uMvp', 'uRound', 'uScale']) {
-        let
-            me     = this,
+        let me     = this,
             {gl}   = me,
             shader = (type, source) => {
                 let id = gl.createShader(type);
@@ -2310,8 +2327,7 @@ class GraphScene extends Base {
      * @protected
      */
     matrix(crop = true) {
-        let
-            me     = this,
+        let me     = this,
             full   = me.picture,
             aspect = me.gl || me.view ? full.width / full.height : 1,
             M      = me.constructor.orbitMatrix(me.camera, aspect, me.fov);
@@ -2411,8 +2427,7 @@ class GraphScene extends Base {
             return
         }
 
-        let
-            {beadsPerLeg, beadSize}    = sceneStyle,
+        let {beadsPerLeg, beadSize}    = sceneStyle,
             {colors, paths, positions} = scene,
             beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
             beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
@@ -2541,8 +2556,7 @@ class GraphScene extends Base {
      * @protected
      */
     uploadNames() {
-        let
-            me      = this,
+        let me      = this,
             {gl}    = me,
             cell    = me.nameCell(),
             limit   = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)),

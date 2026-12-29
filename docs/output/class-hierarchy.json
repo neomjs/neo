@@ -175,6 +175,7 @@
  "Neo.canvas.Header": "Neo.canvas.Base",
  "Neo.canvas.RoundTable": "Neo.canvas.Base",
  "Neo.canvas.Sparkline": "Neo.core.Base",
+ "Neo.canvas.graphScene.PosterExport": "Neo.core.Base",
  "Neo.code.LivePreview": "Neo.container.Base",
  "Neo.code.executor.Neo": "Neo.core.Base",
  "Neo.collection.Base": "Neo.core.Base",
