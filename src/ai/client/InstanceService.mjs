@@ -511,13 +511,8 @@ class InstanceService extends Service {
                 : sent.map((config, index) => ({config, path: `${keyPath}[${index}]`}));
 
         if (key === 'items') {
-            let bodyContainer = me.getCreateBodyContainer({instance: actual});
-
-            actualItems = bodyContainer
-                ? bodyContainer.items
-                : actual?.getCardContainer
-                    ? actual.getCardContainer()?.items || actualItems
-                    : actualItems
+            actualItems = me.getCreateBodyContainer({instance: actual})?.items ||
+                actual?.getCardContainer?.()?.items || actualItems
         }
 
         let pairs = me.pairCreateArrayItems({entries, actualItems, key}) || null;
@@ -869,9 +864,7 @@ class InstanceService extends Service {
      * @protected
      */
     getCreateBodyContainer({instance}) {
-        return Array.isArray(instance?.items)
-            ? instance.items.find(item => item?.reference === 'bodyContainer') ?? null
-            : null
+        return instance?.items?.find?.(item => item?.reference === 'bodyContainer') ?? null
     }
 
     /**
