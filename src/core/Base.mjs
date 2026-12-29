@@ -848,11 +848,12 @@ class Base {
      * @summary Tells whether a config builds this instance as it is now. {@link #toConfig} asks it for an instance that
      * came from a default. Override it where a class may be written in a short form.
      * @param {Neo.core.Base|Object|String|null} config
+     * @param {Object}                           [options]
      * @returns {Boolean}
      * @protected
      */
-    matchesConfig(config) {
-        return Blueprint.matchesConfig(this, config)
+    matchesConfig(config, options) {
+        return Blueprint.matchesConfig(this, config, options)
     }
 
     /**

@@ -11,8 +11,11 @@ import Button           from '../../../../../src/button/Base.mjs';
 import ComponentService from '../../../../../src/ai/client/ComponentService.mjs';
 import Container        from '../../../../../src/container/Base.mjs';
 import Effect           from '../../../../../src/core/Effect.mjs';
+import GridContainer    from '../../../../../src/grid/Container.mjs';
 import InstanceService  from '../../../../../src/ai/client/InstanceService.mjs';
+import Model            from '../../../../../src/data/Model.mjs';
 import Segmented        from '../../../../../src/button/Segmented.mjs';
+import Store            from '../../../../../src/data/Store.mjs';
 import TabContainer     from '../../../../../src/tab/Container.mjs';
 import '../../../../../src/manager/Instance.mjs';
 
@@ -23,6 +26,50 @@ const DefaultTabs = Neo.setupClass(class extends TabContainer {
             {header: {text: 'Alpha'}, html: 'first'},
             {header: {text: 'Beta'},  html: 'second'}
         ]
+    }
+});
+
+const GridRowModel = Neo.setupClass(class extends Model {
+    static config = {
+        className  : 'Test.Unit.Ai.Client.ComponentServiceConfigTree.GridRowModel',
+        keyProperty: 'id',
+        fields     : [
+            {name: 'id',     type: 'Integer'},
+            {name: 'name',   type: 'String'},
+            {name: 'status', type: 'String'}
+        ]
+    }
+});
+
+const SeededStore = Neo.setupClass(class extends Store {
+    static config = {
+        className      : 'Test.Unit.Ai.Client.ComponentServiceConfigTree.SeededStore',
+        autoInitRecords: false,
+        keyProperty    : 'id',
+        model          : GridRowModel
+    }
+
+    onConstructed() {
+        super.onConstructed();
+
+        if (!this.isAllItems && !this.data && !this.holdsRecords()) {
+            this.add(Array.from({length: 50}, (_, index) => ({
+                id    : index + 1,
+                name  : `Seed ${index + 1}`,
+                status: 'active'
+            })), false)
+        }
+    }
+});
+
+const DefaultStoreGrid = Neo.setupClass(class extends GridContainer {
+    static config = {
+        className: 'Test.Unit.Ai.Client.ComponentServiceConfigTree.DefaultStoreGrid',
+        columns  : [
+            {dataField: 'id',   text: '#'},
+            {dataField: 'name', text: 'Name'}
+        ],
+        store    : SeededStore
     }
 });
 
@@ -326,5 +373,72 @@ test.describe('Neo.ai.client.ComponentService.getComponentTree (detail: "config"
         expect(tree.className).toBe('Neo.button.Segmented');
         expect(tree.value).toBe('week');
         expect(tree.items).toBeUndefined()
+    });
+
+    test('omits store rows before reading them on a 2,000-row grid and reports storeRowCounts beside missing', () => {
+        const rows = Array.from({length: 2000}, (_, index) => ({
+            id    : index + 1,
+            name  : `Row ${String(index + 1).padStart(4, '0')}`,
+            status: index % 2 === 0 ? 'ready' : 'queued'
+        }));
+
+        const grid = own(Neo.create(GridContainer, {
+            appName,
+            columns: [
+                {dataField: 'id',     text: '#',      width: 70},
+                {dataField: 'name',   text: 'Name',   width: 180},
+                {dataField: 'status', text: 'Status', width: 120}
+            ],
+            store: {
+                autoInitRecords: false,
+                data           : rows,
+                model          : GridRowModel
+            }
+        }));
+
+        let   authoredDataReads       = 0;
+        const originalGetAuthoredData = grid.store.getAuthoredData.bind(grid.store);
+
+        grid.store.getAuthoredData = (...args) => {
+            authoredDataReads++;
+            return originalGetAuthoredData(...args)
+        };
+
+        const configResult = componentService.getComponentTree({rootId: grid.id, detail: 'config'}),
+              fullResult   = componentService.getComponentTree({rootId: grid.id, lean: false}),
+              configBytes  = Buffer.byteLength(JSON.stringify(configResult), 'utf8'),
+              fullBytes    = Buffer.byteLength(JSON.stringify(fullResult), 'utf8');
+
+        expect(authoredDataReads).toBe(0);
+        expect(configResult.tree.store.data).toBeUndefined();
+        expect(configResult.storeRowCounts).toMatchObject({store: 2000});
+        expect(configBytes).toBeLessThan(fullBytes);
+        expect(JSON.stringify(configResult)).not.toContain('Row 0001');
+
+        // Direct store.toConfig() still preserves all authored rows for saved views.
+        const directConfig = grid.store.toConfig();
+
+        expect(authoredDataReads).toBe(1);
+        expect(directConfig.data).toHaveLength(2000);
+        expect(directConfig.data[0]).toEqual(rows[0])
+    });
+
+    test('omits rows before reading and reports storeRowCounts for a subclass default store', () => {
+        const grid = own(Neo.create(DefaultStoreGrid, {appName}));
+
+        let   authoredDataReads       = 0;
+        const originalGetAuthoredData = grid.store.getAuthoredData.bind(grid.store);
+
+        grid.store.getAuthoredData = (...args) => {
+            authoredDataReads++;
+            return originalGetAuthoredData(...args)
+        };
+
+        const result = componentService.getComponentTree({rootId: grid.id, detail: 'config'});
+
+        expect(authoredDataReads).toBe(0);
+        expect(result.tree.store.data).toBeUndefined();
+        expect(result.storeRowCounts).toMatchObject({store: 50});
+        expect(JSON.stringify(result)).not.toContain('Seed 1')
     });
 });

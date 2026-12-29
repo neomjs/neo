@@ -113,8 +113,10 @@ When an agent wants what was chosen rather than the whole live state,
 [ADR 0050](./decisions/0050-an-app-is-data.md)). Instead of walking drawn internal
 children or returning `toJSON()`, that level reads each component with
 `Neo.core.Base#toConfig()`, keeps its live `id`, follows authored `items` up to
-the requested `depth`, and lists paths that data cannot express in `missing`.
-Without `detail`, `lean: true` and `lean: false` behave as before.
+the requested `depth`, omits store `data` rows before reading them, and reports
+unserializable paths in `missing` and live store row counts in `storeRowCounts`
+beside `tree` when non-empty. Direct `store.toConfig()` calls keep authored rows
+unchanged, and without `detail`, `lean: true` and `lean: false` behave as before.
 
 ## What It Changes
 

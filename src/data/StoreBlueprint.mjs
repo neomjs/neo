@@ -137,21 +137,34 @@ class StoreBlueprint extends Base {
 
     /**
      * @summary The defaults of the class with `data` normalized the same way {@link #getAuthoredData} does,
-     * so an untouched store emits no `data`.
+     * so an untouched store emits no `data`. Skips normalizing `data` when rows are omitted (`options.storeRowCounts`).
      * @param {Object} [config]
+     * @param {Object} [options]
      * @returns {Object}
      * @protected
      */
-    getBlueprintBaseline(config) {
+    getBlueprintBaseline(config, options) {
         let me       = this,
             baseline = super.getBlueprintBaseline(config),
             {data}   = baseline;
 
-        if (Array.isArray(data) && me.model?.fields?.length) {
+        if (!options?.storeRowCounts && Array.isArray(data) && me.model?.fields?.length) {
             baseline.data = data.map(row => me.normalizeBlueprintRow(row, row))
         }
 
         return baseline
+    }
+
+    /**
+     * @summary Omits `data` before reading or cloning rows when `options.storeRowCounts` is supplied.
+     * @param {Object} [options]
+     * @returns {String[]}
+     * @protected
+     */
+    getBlueprintKeys(options) {
+        let keys = super.getBlueprintKeys();
+
+        return options?.storeRowCounts ? keys.filter(key => key !== 'data') : keys
     }
 
     /**
@@ -177,6 +190,21 @@ class StoreBlueprint extends Base {
         }
 
         return item
+    }
+
+    /**
+     * @summary Keeps default stores holding live rows visible to {@link #toConfig} when collecting `storeRowCounts`.
+     * @param {Neo.core.Base|Object|String|null} config
+     * @param {Object}                           [options]
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesConfig(config, options) {
+        if (options?.storeRowCounts && (this._count || 0) > 0) {
+            return false
+        }
+
+        return super.matchesConfig(config, options)
     }
 
     /**
@@ -240,6 +268,19 @@ class StoreBlueprint extends Base {
      */
     shouldRestoreGivenOrder() {
         return true
+    }
+
+    /**
+     * @summary Records this store's live row count when `options.storeRowCounts` is supplied and delegates serialization.
+     * @param {Object} [options={}] See {@link Neo.core.Base#toConfig}
+     * @returns {Object}
+     */
+    toConfig(options={}) {
+        if (options.storeRowCounts) {
+            options.storeRowCounts[options.path || ''] = this._count || 0
+        }
+
+        return super.toConfig(options)
     }
 }
 

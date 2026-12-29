@@ -982,18 +982,19 @@ class Container extends BaseContainer {
 
     /**
      * @summary Reads the live header of each card instead of the header config that created it.
-     * @param {Object} [options] See {@link Neo.core.Base#toConfig}
+     * @param {Object} [options={}] See {@link Neo.core.Base#toConfig}
      * @returns {Object}
      */
-    toConfig({missing=[], owners=[], path='', readItems}={}) {
-        let me          = this,
-            cardMissing = [],
-            itemPath    = path ? `${path}.items` : 'items';
+    toConfig(options={}) {
+        let me = this,
+            {missing=[], owners=[], path=''} = options,
+            cardMissing                      = [],
+            itemPath                         = path ? `${path}.items` : 'items';
 
         EffectManager.pauseTracking();
 
         try {
-            let data  = super.toConfig({missing: cardMissing, owners, path, readItems}),
+            let data  = super.toConfig({...options, missing: cardMissing, owners, path}),
                 cards = data.items ? me.getCardContainer()?.items || [] : null;
 
             data.items?.forEach((card, index) => {
@@ -1006,7 +1007,7 @@ class Container extends BaseContainer {
                 if (tab) {
                     // The initial header has been superseded; any missing values must describe the live one instead.
                     cardMissing = cardMissing.filter(key => key !== headerPath && !key.startsWith(`${headerPath}.`) && !key.startsWith(`${headerPath}[`));
-                    let header = tab.toConfig({missing: cardMissing, owners: [...owners, me], path: headerPath});
+                    let header = tab.toConfig({...options, missing: cardMissing, owners: [...owners, me], path: headerPath, readItems: undefined});
 
                     if (Object.keys(header).length) {
                         card.header = header
