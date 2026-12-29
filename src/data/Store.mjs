@@ -432,7 +432,7 @@ class Store extends Collection {
             let batch = {items};
 
             for (let row of items) {
-                if (me.getKey(row) == null) row[me.keyProperty] = me.generateKey(batch)
+                if (me.getKey(row) == null) me.markGeneratedKey(row, row[me.keyProperty] = me.getNextKey(batch))
             }
 
             me.chunkingTotal = me.count + items.length;
@@ -947,10 +947,10 @@ class Store extends Collection {
                 i           = 0,
                 len         = config.length,
                 simpleKey   = !hasMapping && !keyProperty.includes('.') && me.getKey === Store.prototype.getKey && me.modelOf === Store.prototype.modelOf,
-                batch, item, keys;
+                batch, generatedKey, item, keys;
 
             for (; i < len; i++) {
-                item = config[i];
+                item = config[i]; generatedKey = undefined;
 
                 if (!RecordFactory.isRecord(item)) {
                     if (item && !hasAutoKey && (keys ? keys[i] : me.getKey(item)) == null && (!hasMapping || Neo.nsWithArrays(keyField.mapping, false, item) == null)) {
@@ -959,11 +959,11 @@ class Store extends Collection {
                             batch = me.map.size || me.allItems || me.holdsRecords() || keys.some(key => key != null)
                                 ? {keys: new Set(keys)} : null
                         }
-                        item = {...item, [keyProperty]: me.generateKey(batch)}
+                        item = {...item, [keyProperty]: generatedKey = me.getNextKey(batch)}
                     }
 
                     infer && me.inferFields(item);
-                    config[i] = RecordFactory.createRecord(me.modelOf(item), item)
+                    config[i] = me.markGeneratedKey(RecordFactory.createRecord(me.modelOf(item), item), generatedKey)
                 }
             }
         }

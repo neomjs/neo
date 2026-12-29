@@ -442,5 +442,47 @@ test.describe('StoreBlueprint', () => {
         const copy = build(firstSave);
 
         expect(copy.get(1).seq).toBe('sequence-1')
+    });
+
+    test('RA-1: mixed keyed and unkeyed default rows stay implicit when sorted and keep original order on edit', () => {
+        class MixedPeople extends Store {
+            static config = {
+                className: 'Test.Unit.Data.StoreBlueprint.MixedPeople',
+                data     : [{name: 'Z'}, {id: 54, name: 'A'}],
+                model    : {fields: [{name: 'id', type: 'Integer'}, {name: 'name', type: 'String'}]}
+            }
+        }
+
+        MixedPeople = Neo.setupClass(MixedPeople);
+
+        const store = build({className: MixedPeople.config.className});
+
+        store.sorters = [{property: 'name', direction: 'ASC'}];
+        expect(store.toConfig().data).toBeUndefined();
+
+        store.get(54).name = 'A2';
+        expect(store.toConfig().data).toEqual([{name: 'Z'}, {id: 54, name: 'A2'}])
+    });
+
+    test('RA-2: explicit negative key matching a previously generated key after clear() is preserved', () => {
+        const store = build({
+            className: 'Neo.data.Store',
+            model    : {fields: [{name: 'id', type: 'Integer'}, {name: 'name', type: 'String'}]}
+        });
+
+        for (let i = 0; i < 42; i++) {
+            store.add({name: `gen-${i}`})
+        }
+
+        store.clear();
+        store.add({id: -42, name: 'userKey'});
+
+        const saved = store.toConfig();
+
+        expect(saved.data).toEqual([{id: -42, name: 'userKey'}]);
+
+        const copy = build(saved);
+
+        expect(copy.get(-42)?.name).toBe('userKey')
     })
 });

@@ -66,24 +66,6 @@ class StoreBlueprint extends Base {
     }
 
     /**
-     * @summary Generates the next key via {@link #getNextKey} and records it as store-generated so
-     * {@link #normalizeBlueprintRow} omits it without touching explicitly supplied negative keys.
-     * @param {Object|null} batch
-     * @returns {Number|String}
-     * @protected
-     */
-    generateKey(batch) {
-        let me  = this,
-            key = me.getNextKey(batch);
-
-        if (!batch?.preview && !me.shouldKeepGeneratedIds()) {
-            (me[generatedKeysSymbol] ??= new Set()).add(key)
-        }
-
-        return key
-    }
-
-    /**
      * @summary The rows this store currently holds, normalized so saved views keep user changes and omit derived fields.
      * @param {Object[]|null} value
      * @returns {Object[]|null|undefined}
@@ -133,17 +115,10 @@ class StoreBlueprint extends Base {
 
         if (me.sorters?.length > 0 && me.shouldRestoreGivenOrder()) {
             result.sort((a, b) => {
-                let orderA = givenOrder.get(a.key),
-                    orderB = givenOrder.get(b.key);
+                let posA = givenOrder.get(a.key) ?? a.item[initialIndexSymbol] ?? Infinity,
+                    posB = givenOrder.get(b.key) ?? b.item[initialIndexSymbol] ?? Infinity;
 
-                if (orderA !== undefined && orderB !== undefined) {
-                    return orderA - orderB
-                }
-
-                if (orderA !== undefined) return -1;
-                if (orderB !== undefined) return 1;
-
-                return (a.item[initialIndexSymbol] ?? Infinity) - (b.item[initialIndexSymbol] ?? Infinity)
+                return posA - posB
             })
         }
 
@@ -189,6 +164,22 @@ class StoreBlueprint extends Base {
     }
 
     /**
+     * @summary Associates a generated key with its exact row/record instance via a WeakMap so reusing the
+     * numeric key after `clear()` or `remove()` never misclassifies a later explicitly keyed row.
+     * @param {Object}        item
+     * @param {Number|String} [key]
+     * @returns {Object} The same item
+     * @protected
+     */
+    markGeneratedKey(item, key) {
+        if (key !== undefined && item && !this.shouldKeepGeneratedIds()) {
+            (this[generatedKeysSymbol] ??= new WeakMap()).set(item, key)
+        }
+
+        return item
+    }
+
+    /**
      * @summary Overlays a row's current data onto the given row of the same key and removes derived or default values.
      * Excludes `calculate` and `blueprint: false` fields (including nested dot-paths) before cloning so excluded
      * non-cloneable values such as functions never throw. Plain `defaultValue` values are omitted; factory functions
@@ -223,7 +214,7 @@ class StoreBlueprint extends Base {
             }
         });
 
-        if (!base && !me.shouldKeepGeneratedIds() && me[generatedKeysSymbol]?.has(data[keyProperty])) {
+        if (!base && !me.shouldKeepGeneratedIds() && me[generatedKeysSymbol]?.get(item) === data[keyProperty]) {
             delete data[keyProperty]
         }
 
@@ -231,7 +222,7 @@ class StoreBlueprint extends Base {
     }
 
     /**
-     * @summary Whether generated keys tracked by {@link #generateKey} stay in saved data.
+     * @summary Whether generated keys tracked by {@link #markGeneratedKey} stay in saved data.
      * Flat stores drop them; {@link Neo.data.TreeStore} keeps them because children reference them in `parentId`.
      * @returns {Boolean}
      * @protected
