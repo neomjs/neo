@@ -227,10 +227,12 @@ test.describe('Neo.data.StoreProposal (#25220)', () => {
 
             const secondView = proposal.inspect();
 
-            expect(secondView.status).toBe('ready');
+            expect(secondView.status).toBe('conflict');
             expect(secondView.entries).toHaveLength(2);
             expect(secondView.entries[0].base).toBe('Avery');
             expect(secondView.entries[0].proposed).toBe('Morgan');
+            expect(secondView.entries[0].reason).toBeNull();
+            expect(secondView.entries[1].reason).toBe('input-changed');
             expect(secondView.entries[1].dependencies[0]).toEqual({field: 'amount', base: 9000, current: 7000});
 
             // Discard idempotently and verify live rename + live Store state survive untouched
