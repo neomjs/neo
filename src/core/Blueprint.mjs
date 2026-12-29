@@ -82,9 +82,10 @@ class Blueprint {
      * @param {String[]}        [options.missing=[]] Collects the paths of the values which data cannot say
      * @param {Neo.core.Base[]} [options.owners=[]]  The instances being read around this one
      * @param {String}          [options.path='']    Where this instance stands inside the result
+     * @param {Function}        [options.readItems]  Overrides how authored `items` are serialized (e.g. depth-bounded trees)
      * @returns {Object}
      */
-    static read(instance, {missing=[], owners=[], path=''}={}) {
+    static read(instance, {missing=[], owners=[], path='', readItems}={}) {
         let {configDescriptors} = instance.constructor,
             data                = {};
 
@@ -92,6 +93,8 @@ class Blueprint {
 
         try {
             Blueprint.getChanges(instance).forEach(([key, value]) => {
+                if (readItems && key === 'items') return;
+
                 let itemPath = path ? `${path}.${key}` : key;
 
                 if (configDescriptors[key]?.blueprint === 'reference') {
@@ -103,7 +106,15 @@ class Blueprint {
                         data[key] = value
                     }
                 }
-            })
+            });
+
+            if (readItems && instance.getBlueprintKeys().includes('items')) {
+                let items = readItems(instance, {missing, owners: [...owners, instance], path});
+
+                if (items !== undefined) {
+                    data.items = items
+                }
+            }
         } finally {
             EffectManager.resumeTracking()
         }

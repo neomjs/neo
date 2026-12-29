@@ -985,7 +985,7 @@ class Container extends BaseContainer {
      * @param {Object} [options] See {@link Neo.core.Base#toConfig}
      * @returns {Object}
      */
-    toConfig({missing=[], owners=[], path=''}={}) {
+    toConfig({missing=[], owners=[], path='', readItems}={}) {
         let me          = this,
             cardMissing = [],
             itemPath    = path ? `${path}.items` : 'items';
@@ -993,10 +993,14 @@ class Container extends BaseContainer {
         EffectManager.pauseTracking();
 
         try {
-            let data = super.toConfig({missing: cardMissing, owners, path});
+            let data  = super.toConfig({missing: cardMissing, owners, path, readItems}),
+                cards = data.items ? me.getCardContainer()?.items || [] : null;
 
             data.items?.forEach((card, index) => {
-                let tab        = me.getTabAtIndex(index),
+                let cardIndex = card.id && cards[index]?.id !== card.id
+                        ? cards.findIndex(item => item?.id === card.id)
+                        : index,
+                    tab        = cardIndex > -1 ? me.getTabAtIndex(cardIndex) : null,
                     headerPath = `${itemPath}[${index}].header`;
 
                 if (tab) {

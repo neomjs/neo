@@ -267,7 +267,9 @@ class VesselWorkspace extends DockWorkspace {
 
         // The shared gesture controller composes the overlays it just created — the same
         // app-neutral owner Demo-A rides; the flagship adds zero orchestration of its own.
-        me.set({
+        // Assign plain runtime collaborator fields via Object.assign rather than me.set(...)
+        // so runtime-owned instances stay out of Base#passedFields / serialized blueprints.
+        Object.assign(me, {
             dragAffordances: Neo.create(DockDragAffordances, {
                 host      : me.getReference('dock-host'),
                 indicators: me.getReference('drop-indicators'),
