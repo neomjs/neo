@@ -1508,12 +1508,62 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Removes and destroys one filter, and leaves the others alone.
+     * @example store.removeFilter({ownerRole: 'search', property: 'lastname'})
+     * @param {Neo.collection.Filter|Object} filter An instance, or the `property` and `ownerRole` which identify it
+     * @returns {Boolean} false when there is no such filter
+     */
+    removeFilter(filter) {
+        let me        = this,
+            {filters} = me,
+            match     = filter instanceof Filter ? filter : me.getFilter(filter.property, filter.ownerRole ?? null),
+            found     = filters.includes(match);
+
+        if (found) me.filters = filters.filter(item => item !== match);
+        return found
+    }
+
+    /**
      * Reverses the items array in place.
      * Intended for collections without sorters.
      * @returns {Array} items
      */
     reverse() {
         return this._items.reverse()
+    }
+
+    /**
+     * @summary Creates or changes the one filter which `property` and `ownerRole` identify, and leaves the others alone.
+     *
+     * An existing instance takes the other configs. The collection filters once, or not at all when nothing changes.
+     * A new filter has to pass {@link #beforeSetFilters}. `className` and `module` only select the class of a new one.
+     * @example store.setFilter({operator: 'like', ownerRole: 'search', property: 'lastname', value: 'smi'})
+     * @param {Object} config The configs of the filter; without a `property`, the default of its class identifies it
+     * @returns {Neo.collection.Filter}
+     */
+    setFilter(config) {
+        let me = this,
+            {className, module=className ? Neo.ns(className) : Filter, ...changes} = config,
+            {ownerRole=null, property=module?.config?.property}                    = config,
+            filter = me.getFilter(property, ownerRole);
+
+        if (!filter) {
+            me.filters = [...me.filters, config];
+            return me.getFilter(property, ownerRole)
+        }
+
+        if (Object.keys(changes).some(key => changes[key] !== undefined && !Neo.isEqual(changes[key], filter[key]))) {
+            let {isUpdating} = filter;
+
+            filter.isUpdating = true;
+            try {
+                filter.set(changes)
+            } finally {
+                filter.isUpdating = isUpdating
+            }
+        }
+
+        return filter
     }
 
     /**
