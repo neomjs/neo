@@ -1,5 +1,6 @@
 import History       from './History.mjs';
 import RecordFactory from './RecordFactory.mjs';
+import StoreOffline  from './StoreOffline.mjs';
 
 /**
  * @summary The undo and redo history of one Store's field edits, and the participant that replays them.
@@ -154,14 +155,9 @@ class StoreHistory extends History {
      * @returns {Object} The values by field name
      */
     readValues(item, names) {
-        let isRecord = RecordFactory.isRecord(item),
-            values   = {};
-
-        for (const name of names) {
-            values[name] = isRecord ? item.get(name) : Neo.ns(name, false, item)
-        }
-
-        return values
+        return this.store?.readRowValues
+            ? this.store.readRowValues(item, names)
+            : StoreOffline.readRowValues(item, names)
     }
 
     /**

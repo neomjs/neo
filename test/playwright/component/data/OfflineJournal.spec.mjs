@@ -104,8 +104,14 @@ test.describe('Neo.data.OfflineJournal in real browser IndexedDB', () => {
             sequence: 2
         });
 
-        // Cold-restart redo continued monotonically at seq 4
+        // Cold-restart redo continued monotonically at seq 4 AND preserved original recoveryId lineage
         expect(r.afterRedoSeqs).toEqual([1, 2, 3, 4]);
+        expect(r.afterRedoMeta).toMatchObject({
+            journalHeadSeq : 4,
+            recoveryId     : 'browser-recovery-1',
+            snapshotHeadSeq: 4,
+            snapshotStale  : false
+        });
         expect(r.ackResult.ackedCount).toBe(2);
         expect(r.compactResult).toEqual({removedCount: 2, upToSeq: 2});
         expect(r.remainingSeqs).toEqual([3, 4])
@@ -146,5 +152,76 @@ test.describe('Neo.data.OfflineJournal in real browser IndexedDB', () => {
             seq  : 2,
             state: 'pending'
         })
+    });
+
+    test('isolates pending writes, snapshots, and listener bindings across rebind orders in real IndexedDB', async ({page}) => {
+        const dbName     = nextDbName('rebind-a');
+        const dbNameB    = nextDbName('rebind-b');
+        const pageErrors = [];
+
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.goto(FIXTURE);
+        await page.waitForSelector('#offline-journal-viewport', {state: 'attached'});
+
+        await drive(page, {action: 'rebind-isolation', dbName, dbNameB});
+        const r = await readReceipt(page);
+        r.extraDbs?.forEach(name => createdDbs.push(name));
+
+        expect(pageErrors).toEqual([]);
+        expect(r.pendingAfterSwitch).toBe(1);
+        expect(r.rowsA).toEqual(['A-Pending']);
+        expect(r.rowsB).toEqual(['B-Single']);
+        expect(r.snapAName).toBe('A-Pending');
+        expect(r.snapBName).toBe('B-Single');
+        expect(r.rowsC).toEqual(['C-Before-Switch']);
+        expect(r.rowsD).toEqual(['D-From-Callback']);
+        expect(r.rowsRawA).toEqual(['Raw-A-Pending']);
+        expect(r.rowsRawB).toEqual(['Raw-B-Pending']);
+        expect(r.snapCName).toBe('C-Before-Switch');
+        expect(r.snapDName).toBe('D-From-Callback')
+    });
+
+    test('preserves commit order, compact floor, stale snapshot truth, listener isolation, and incomplete flush in real IndexedDB', async ({page}) => {
+        const dbName     = nextDbName('failures');
+        const pageErrors = [];
+
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.goto(FIXTURE);
+        await page.waitForSelector('#offline-journal-viewport', {state: 'attached'});
+
+        await drive(page, {action: 'commit-order-and-failures', dbName});
+        const r = await readReceipt(page);
+        r.extraDbs?.forEach(name => createdDbs.push(name));
+
+        expect(pageErrors).toEqual([]);
+
+        for (const key of ['direct->direct', 'direct->batch', 'batch->direct', 'batch->batch']) {
+            expect(r.orderResults[key], key).toEqual([
+                {after: 'first',  before: 'Blake', seq: 1},
+                {after: 'second', before: 'first', seq: 2}
+            ])
+        }
+
+        expect(r.compactFailed).toBe(true);
+        expect(r.nextFloorSeq).toEqual([3]);
+
+        expect(r.staleFlushCode).toBe('NEO_OFFLINE_JOURNAL_FLUSH_INCOMPLETE');
+        expect(r.staleSnap).toBeNull();
+        expect(r.staleMeta).toMatchObject({
+            historyCursor  : null,
+            historySequence: null,
+            journalHeadSeq : 2,
+            recoveryId     : 'browser-stale-lineage',
+            snapshotHeadSeq: 1,
+            snapshotStale  : true
+        });
+
+        expect(r.listenerJournalErrors).toEqual([]);
+        expect(r.listenerSnapCursor).toBe(0);
+        expect(r.middleFlushCode).toBe('NEO_OFFLINE_JOURNAL_FLUSH_INCOMPLETE');
+        expect(r.scoresAfterFail).toEqual([101, 103]);
+        expect(r.scoresAfterRecovery).toEqual([101, 103, 104])
     })
 });

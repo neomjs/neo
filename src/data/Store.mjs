@@ -2030,13 +2030,15 @@ class Store extends Collection {
             Neo.logError(error)
         }
 
+        !isBatch && data.prepared !== true && me.notifyRecordDelta({defer: true, fields: data.fields, origin, record: data.record});
+
         try {
             me.#reapply(refilter, resort);
             let event = Object.defineProperty(isBatch ? {...data, isBatch, origin} : {...data, origin}, 'index', {enumerable: true, get: () => me.indexOf(data.record)});
             me.fire('recordChange', event)
         } finally {
             opens && history.deliver();
-            !isBatch && data.prepared !== true && me.notifyRecordDelta({fields: data.fields, origin, record: data.record})
+            !isBatch && data.prepared !== true && me.flushPendingDeltas(true)
         }
     }
 
@@ -2409,6 +2411,7 @@ class Store extends Collection {
 
             rows = [...rows.values()];
             opens && history.admit();
+            me.beginDeltaScope();
 
             try {
                 me.#rowBatchDepth++;
@@ -2433,7 +2436,7 @@ class Store extends Collection {
                 me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin})
             } finally {
                 opens && (written ? history.deliver() : history.revert());
-                written && me.flushPendingDeltas()
+                me.flushPendingDeltas(true)
             }
         }
 
@@ -2476,7 +2479,7 @@ class Store extends Collection {
      */
     writeRows(rows) {
         let me    = this, {model} = me, history = me.shouldRecordHistory() ? me.history : null,
-            owner = me.#historySeal, previous = me.#batchRecords, records = [], raw = [], before, errors, pendingDelta;
+            owner = me.#historySeal, previous = me.#batchRecords, records = [], raw = [], before;
 
         me.#historySeal = null;
         rows.forEach(row => (RecordFactory.isRecord(row.item) ? records : raw).push(row));
@@ -2484,19 +2487,17 @@ class Store extends Collection {
         me.#batchRecords = new Set(records.map(({item}) => item));
 
         try {
-            errors = RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
+            return RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
                 let snapshots = [];
 
                 try {
                     raw.forEach(row => me.prepareRawRow(row, snapshots));
-                    pendingDelta = me.admitRowBatch({before, history, owner, rows})
+                    me.admitRowBatch({before, history, owner, rows})
                 } catch (error) {
                     me.restoreRawRows(snapshots);
                     throw error
                 }
-            });
-            pendingDelta && me.queuePendingDelta(pendingDelta);
-            return errors
+            })
         } finally {
             me.#batchRecords = previous
         }

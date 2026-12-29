@@ -662,7 +662,10 @@ test.describe('Neo.data.OfflineJournal, StoreOffline & History cursor/sequence',
         store.get(1).score = 102;
         store.get(1).score = 103;
 
-        await journal.flush();
+        // flush() must signal incomplete durability rather than silently resolving after a rejected write
+        await expect(journal.flush()).rejects.toMatchObject({
+            code: 'NEO_OFFLINE_JOURNAL_FLUSH_INCOMPLETE'
+        });
 
         // Store holds all 3 in-memory edits intact
         expect(store.get(1).score).toBe(103);
@@ -676,7 +679,14 @@ test.describe('Neo.data.OfflineJournal, StoreOffline & History cursor/sequence',
         const pending = await journal.getPendingEntries();
         expect(pending).toHaveLength(2);
         expect(pending.map(e => e.records[0].after.score)).toEqual([101, 103]);
-        expect(journal.pendingCount).toBe(2)
+        expect(journal.pendingCount).toBe(2);
+
+        // Subsequent writes and flush() remain healthy and resolve cleanly
+        store.get(1).score = 104;
+        await journal.flush();
+        const afterNext = await journal.getPendingEntries();
+        expect(afterNext.map(e => e.records[0].after.score)).toEqual([101, 103, 104]);
+        expect(journal.pendingCount).toBe(3)
     });
 
     test('reactive config reassignment, destroy teardown, and subclass [mergeFrom] connectionConfig merging', async () => {
@@ -760,5 +770,484 @@ test.describe('Neo.data.OfflineJournal, StoreOffline & History cursor/sequence',
         const subDisabled = Neo.create(CustomOfflineJournal, {connection: null});
         owned.push(subDisabled);
         expect(subDisabled.connection).toBeNull()
+    });
+
+    test('binds listeners once regardless of set() config order and detaches cleanly', async () => {
+        for (const order of ['store-first', 'history-first']) {
+            const storeA = createStore({history: {module: StoreHistory}});
+            const storeB = createStore({history: {module: StoreHistory}});
+            const connA  = createMemoryConnection();
+            const connB  = createMemoryConnection();
+
+            const journal = Neo.create(OfflineJournal, {
+                connection: connA,
+                history   : storeA.history,
+                store     : storeA
+            });
+
+            owned.push(journal);
+
+            storeA.get(1).name = 'Edit-A';
+            await journal.flush();
+
+            // Rebind to B in both config key orders
+            if (order === 'store-first') {
+                journal.set({connection: connB, store: storeB, history: storeB.history})
+            } else {
+                journal.set({connection: connB, history: storeB.history, store: storeB})
+            }
+
+            storeB.get(1).name = 'Edit-B';
+            await journal.flush();
+
+            const entriesA = [...connA.stores.get('journal').values()];
+            const entriesB = [...connB.stores.get('journal').values()];
+
+            expect(entriesA, `${order}: A entries`).toHaveLength(1);
+            expect(entriesB, `${order}: B entries`).toHaveLength(1);
+            expect(entriesB[0].records[0].after.name).toBe('Edit-B');
+            expect(journal.pendingCount).toBe(1);
+
+            // Detach B completely: subsequent edits on B must produce zero entries
+            journal.set({history: null, store: null});
+            storeB.get(1).name = 'After-Detach-B';
+            await journal.flush();
+
+            expect([...connB.stores.get('journal').values()], `${order}: B after detach`).toHaveLength(1);
+            journal.destroy()
+        }
+    });
+
+    test('isolates pending writes and snapshots to their original owner across same-task and entryPersisted rebinds', async () => {
+        // 1. Same-task rebind WITHOUT flushing first (History mode)
+        const storeA = createStore({history: {module: StoreHistory}});
+        const storeB = createStore({history: {module: StoreHistory}});
+        const connA  = createMemoryConnection();
+        const connB  = createMemoryConnection();
+
+        const journal = Neo.create(OfflineJournal, {
+            connection: connA,
+            history   : storeA.history,
+            store     : storeA
+        });
+
+        owned.push(journal);
+
+        storeA.get(1).name = 'Only-In-A';
+        journal.set({connection: connB, store: storeB, history: storeB.history});
+        storeB.get(1).name = 'Only-In-B';
+
+        await journal.flush();
+
+        const rowsA = [...connA.stores.get('journal').values()];
+        const rowsB = [...connB.stores.get('journal').values()];
+        const snapA = connA.stores.get('meta').get('historySnapshot');
+        const snapB = connB.stores.get('meta').get('historySnapshot');
+
+        expect(rowsA).toHaveLength(1);
+        expect(rowsA[0].records[0].after.name).toBe('Only-In-A');
+        expect(snapA.snapshot.rows[0].records[0].after.name).toBe('Only-In-A');
+
+        expect(rowsB).toHaveLength(1);
+        expect(rowsB[0].records[0].after.name).toBe('Only-In-B');
+        expect(snapB.snapshot.rows[0].records[0].after.name).toBe('Only-In-B');
+        expect(journal.pendingCount).toBe(1);
+        journal.destroy();
+
+        // 2. Same-task rebind WITHOUT flushing first (no-History mode)
+        const rawA   = createStore({history: null});
+        const rawB   = createStore({history: null});
+        const rConnA = createMemoryConnection();
+        const rConnB = createMemoryConnection();
+
+        const rawJournal = Neo.create(OfflineJournal, {
+            connection: rConnA,
+            history   : null,
+            store     : rawA
+        });
+
+        owned.push(rawJournal);
+
+        rawA.get(1).name = 'Raw-A';
+        rawJournal.set({connection: rConnB, store: rawB});
+        rawB.get(1).name = 'Raw-B';
+
+        await rawJournal.flush();
+
+        expect([...rConnA.stores.get('journal').values()].map(e => e.records[0].after.name)).toEqual(['Raw-A']);
+        expect([...rConnB.stores.get('journal').values()].map(e => e.records[0].after.name)).toEqual(['Raw-B']);
+        expect(rawJournal.pendingCount).toBe(1);
+        rawJournal.destroy();
+
+        // 3. Rebinding inside an entryPersisted listener keeps A's row AND snapshot in A, never B
+        const cbStoreA = createStore({history: {module: StoreHistory}});
+        const cbStoreB = createStore({history: {module: StoreHistory}});
+        const cbConnA  = createMemoryConnection();
+        const cbConnB  = createMemoryConnection();
+
+        const cbJournal = Neo.create(OfflineJournal, {
+            connection: cbConnA,
+            history   : cbStoreA.history,
+            store     : cbStoreA
+        });
+
+        owned.push(cbJournal);
+
+        let switched = false;
+        cbJournal.on('entryPersisted', () => {
+            if (!switched) {
+                switched = true;
+                cbJournal.set({connection: cbConnB, store: cbStoreB, history: cbStoreB.history});
+                cbStoreB.get(1).name = 'From-Callback-B'
+            }
+        });
+
+        cbStoreA.get(1).name = 'From-A-Before-Switch';
+        await cbJournal.flush();
+
+        expect([...cbConnA.stores.get('journal').values()].map(e => e.records[0].after.name)).toEqual(['From-A-Before-Switch']);
+        expect(cbConnA.stores.get('meta').get('historySnapshot').snapshot.rows[0].records[0].after.name).toBe('From-A-Before-Switch');
+        expect([...cbConnB.stores.get('journal').values()].map(e => e.records[0].after.name)).toEqual(['From-Callback-B']);
+        expect(cbConnB.stores.get('meta').get('historySnapshot').snapshot.rows[0].records[0].after.name).toBe('From-Callback-B');
+        expect(cbJournal.pendingCount).toBe(1)
+    });
+
+    test('preserves commit order across all 4 direct/batch listener edit combinations without History and keeps rollback clean', async () => {
+        const combos = [
+            {inner: 'direct', outer: 'direct'},
+            {inner: 'batch',  outer: 'direct'},
+            {inner: 'direct', outer: 'batch'},
+            {inner: 'batch',  outer: 'batch'}
+        ];
+
+        for (const {inner, outer} of combos) {
+            const store      = createStore({autoInitRecords: true, history: null});
+            const connection = createMemoryConnection();
+            const journal    = Neo.create(OfflineJournal, {connection, history: null, store});
+
+            owned.push(journal);
+
+            let fired = false;
+            store.on('recordChange', () => {
+                if (fired) return;
+                fired = true;
+
+                if (inner === 'direct') {
+                    store.get(1).set({name: 'second'})
+                } else {
+                    store.updateRows([{key: 1, values: {name: 'second'}}])
+                }
+            });
+
+            if (outer === 'direct') {
+                store.get(1).set({name: 'first'})
+            } else {
+                store.updateRows([{key: 1, values: {name: 'first'}}])
+            }
+
+            // Rolling back a batch must still produce zero entries
+            expect(() => store.updateRows([
+                {key: 1, values: {score: 999}},
+                {key: 2, values: {undeclared: 'fail'}}
+            ])).toThrow(TypeError);
+
+            await journal.flush();
+
+            const entries = await journal.getPendingEntries();
+            expect(entries, `${outer}->${inner}`).toHaveLength(2);
+            expect(entries[0], `${outer}->${inner} seq 1`).toMatchObject({
+                records: [{after: {name: 'first'}, before: {name: 'Blake'}, key: 1}],
+                seq    : 1
+            });
+            expect(entries[1], `${outer}->${inner} seq 2`).toMatchObject({
+                records: [{after: {name: 'second'}, before: {name: 'first'}, key: 1}],
+                seq    : 2
+            });
+
+            // Replaying from Blake in seq order must match every preimage and end at 'second'
+            let replayed = 'Blake';
+            for (const entry of entries) {
+                expect(replayed).toBe(entry.records[0].before.name);
+                replayed = entry.records[0].after.name
+            }
+            expect(replayed).toBe('second');
+
+            journal.destroy();
+            store.destroy()
+        }
+    });
+
+    test('preserves compact sequence floor, truthful stale snapshot provenance, and recoveryId lineage across reopen', async () => {
+        // 1. Failed journalHead write during compact() must NOT delete acked rows or reset seq to 1
+        let   failHead  = false;
+        const floorConn = createMemoryConnection({
+            failUpdate({list, storeName}) {
+                if (failHead && storeName === 'meta' && list.some(item => item.id === 'journalHead')) {
+                    return new Error('journalHead metadata write failed')
+                }
+            }
+        });
+        const floorStore   = createStore({history: null});
+        const floorJournal = Neo.create(OfflineJournal, {connection: floorConn, history: null, store: floorStore});
+        owned.push(floorJournal);
+
+        floorStore.get(1).name = 'First';
+        floorStore.get(1).name = 'Second';
+        await floorJournal.flush();
+
+        const pendingBeforeCompact = await floorJournal.getPendingEntries();
+        await floorJournal.markAcked({opIds: pendingBeforeCompact.map(e => e.opId)});
+
+        failHead = true;
+        await expect(floorJournal.compact()).rejects.toThrow(/journalHead/);
+        failHead = false;
+
+        // Both acked rows stay intact as sequence-floor proof
+        expect([...floorConn.stores.get('journal').keys()].sort((a, b) => a - b)).toEqual([1, 2]);
+        floorJournal.destroy();
+
+        const reopenedFloorStore   = createStore({history: null});
+        const reopenedFloorJournal = Neo.create(OfflineJournal, {connection: floorConn, history: null, store: reopenedFloorStore});
+        owned.push(reopenedFloorJournal);
+
+        reopenedFloorStore.get(1).name = 'Third';
+        await reopenedFloorJournal.flush();
+        expect((await reopenedFloorJournal.getPendingEntries()).map(e => e.seq)).toEqual([3]);
+        reopenedFloorJournal.destroy();
+
+        // 2. Failed Undo snapshot write -> ack + compact + reopen exposes stale snapshot truthfully
+        let   snapshotWrites = 0;
+        const snapConn       = createMemoryConnection({
+            failUpdate({list, storeName}) {
+                if (storeName === 'meta' && list.some(item => item.id === 'historySnapshot')) {
+                    if (++snapshotWrites === 2) {
+                        return new Error('Undo snapshot write failed')
+                    }
+                }
+            }
+        });
+        const snapStore   = createStore({history: {module: StoreHistory}});
+        const snapJournal = Neo.create(OfflineJournal, {
+            connection: snapConn,
+            history   : snapStore.history,
+            recoveryId: 'lineage-stale-check',
+            store     : snapStore
+        });
+        owned.push(snapJournal);
+
+        snapStore.get(1).name = 'Edited';
+        expect(snapStore.history.undo()).toEqual({status: 'committed'});
+
+        await expect(snapJournal.flush()).rejects.toMatchObject({
+            code: 'NEO_OFFLINE_JOURNAL_FLUSH_INCOMPLETE'
+        });
+
+        const snapEntries = await snapJournal.getPendingEntries();
+        expect(snapEntries.map(e => e.seq)).toEqual([1, 2]);
+        await snapJournal.markAcked({opIds: snapEntries.map(e => e.opId)});
+        await snapJournal.compact();
+        snapJournal.destroy();
+
+        const reopenedSnapJournal = Neo.create(OfflineJournal, {connection: snapConn});
+        owned.push(reopenedSnapJournal);
+
+        expect(await reopenedSnapJournal.loadHistorySnapshot()).toBeNull();
+        expect(await reopenedSnapJournal.loadRecoveryMeta()).toMatchObject({
+            historyCursor  : null,
+            historySequence: null,
+            journalHeadSeq : 2,
+            recoveryId     : 'lineage-stale-check',
+            snapshotHeadSeq: 1,
+            snapshotStale  : true
+        });
+        reopenedSnapJournal.destroy();
+
+        // 3. Normal reopen without explicit recoveryId preserves persisted lineage across hydrate + undo
+        const lineageConn   = createMemoryConnection();
+        const lineageStore1 = createStore({history: {module: StoreHistory}});
+        const lineageJ1     = Neo.create(OfflineJournal, {
+            connection: lineageConn,
+            history   : lineageStore1.history,
+            store     : lineageStore1
+        });
+        owned.push(lineageJ1);
+
+        lineageStore1.get(1).name = 'V1';
+        await lineageJ1.flush();
+        const initialRecoveryId = (await lineageJ1.loadRecoveryMeta()).recoveryId;
+        expect(typeof initialRecoveryId).toBe('string');
+        expect(initialRecoveryId.length).toBeGreaterThan(0);
+        lineageJ1.destroy();
+
+        const lineageStore2 = createStore({
+            data: [
+                {id: 1, meta: {tag: 'a'}, name: 'V1',    score: 10, updatedAt: '2026-01-01T00:00:00.000Z'},
+                {id: 2, meta: {tag: 'b'}, name: 'Devon', score: 20, updatedAt: '2026-01-02T00:00:00.000Z'},
+                {id: 3, meta: {tag: 'c'}, name: 'Quinn', score: 30, updatedAt: '2026-01-03T00:00:00.000Z'}
+            ],
+            history: {module: StoreHistory}
+        });
+        const lineageJ2 = Neo.create(OfflineJournal, {
+            connection: lineageConn,
+            history   : lineageStore2.history,
+            store     : lineageStore2
+        });
+        owned.push(lineageJ2);
+
+        const persistedSnap = await lineageJ2.loadHistorySnapshot();
+        lineageStore2.history.hydrateState(persistedSnap);
+        expect(lineageStore2.history.undo()).toEqual({status: 'committed'});
+        await lineageJ2.flush();
+
+        const afterUndoMeta = await lineageJ2.loadRecoveryMeta();
+        expect(lineageJ2.recoveryId).toBe(initialRecoveryId);
+        expect(afterUndoMeta).toMatchObject({
+            historyCursor  : -1,
+            historySequence: 1,
+            journalHeadSeq : 2,
+            recoveryId     : initialRecoveryId,
+            snapshotHeadSeq: 2,
+            snapshotStale  : false
+        })
+    });
+
+    test('isolates throwing entryPersisted listeners from entry and snapshot durability', async () => {
+        const store      = createStore({history: {module: StoreHistory}});
+        const connection = createMemoryConnection();
+        const journal    = Neo.create(OfflineJournal, {connection, history: store.history, store});
+        const errors     = [];
+        const logSpy     = Neo.logError;
+        const logged     = [];
+
+        owned.push(journal);
+        journal.on('journalError', data => errors.push(data));
+        journal.on('entryPersisted', () => {
+            throw new Error('subscriber boom')
+        });
+
+        Neo.logError = err => logged.push(err);
+
+        try {
+            store.get(1).name = 'Committed-Despite-Listener';
+            await journal.flush()
+        } finally {
+            Neo.logError = logSpy
+        }
+
+        // Entry AND history snapshot must both be committed with zero misleading persistEntry journalErrors
+        expect(errors).toEqual([]);
+        expect(logged).toHaveLength(1);
+        expect(logged[0].message).toBe('subscriber boom');
+        expect((await journal.getPendingEntries()).map(e => e.records[0].after.name)).toEqual(['Committed-Despite-Listener']);
+        expect(journal.pendingCount).toBe(1);
+
+        const snapshot = await journal.loadHistorySnapshot();
+        expect(snapshot).toMatchObject({cursor: 0, sequence: 1, version: 1});
+        expect(snapshot.rows[0].records[0].after.name).toBe('Committed-Despite-Listener')
+    });
+
+    test('preserves StoreHistory#readValues override during batch capture and replay, and routes pendingCount through updatePendingCount', async () => {
+        // 1. StoreHistory subclass overriding readValues (trimming names) with AND without OfflineJournal
+        const readCalls = [];
+
+        class TrimmingStoreHistory extends StoreHistory {
+            static config = {
+                className: 'Test.OfflineJournal.TrimmingStoreHistory'
+            }
+
+            readValues(item, names) {
+                const raw = super.readValues(item, names);
+
+                readCalls.push({names: [...names], raw: {...raw}});
+
+                if (typeof raw.name === 'string') {
+                    raw.name = raw.name.trim()
+                }
+
+                return raw
+            }
+        }
+
+        Neo.setupClass(TrimmingStoreHistory);
+
+        for (const attachJournal of [false, true]) {
+            readCalls.length = 0;
+
+            const store = createStore({
+                data: [
+                    {id: 1, meta: {tag: 'a'}, name: '  Blake  ', score: 10, updatedAt: '2026-01-01T00:00:00.000Z'},
+                    {id: 2, meta: {tag: 'b'}, name: '  Devon  ', score: 20, updatedAt: '2026-01-02T00:00:00.000Z'}
+                ],
+                history: {module: TrimmingStoreHistory}
+            });
+
+            const connection = createMemoryConnection();
+            let   journal    = null;
+
+            if (attachJournal) {
+                journal = Neo.create(OfflineJournal, {
+                    connection,
+                    history: store.history,
+                    store
+                });
+                owned.push(journal)
+            }
+
+            store.updateRows([
+                {key: 1, values: {name: 'Morgan'}},
+                {key: 2, values: {name: 'Rowan'}}
+            ]);
+
+            // Two rows captured -> readValues override invoked twice during capture
+            expect(readCalls, `attachJournal=${attachJournal} capture calls`).toHaveLength(2);
+
+            // Undo checks current values via readValues and restores the trimmed before values
+            expect(store.history.undo()).toEqual({status: 'committed'});
+            expect(store.get(1).name).toBe('Blake');
+            expect(store.get(2).name).toBe('Devon');
+            expect(readCalls.length).toBeGreaterThanOrEqual(4);
+
+            if (journal) {
+                await journal.flush();
+                const entries = await journal.getPendingEntries();
+                expect(entries).toHaveLength(2);
+                expect(entries[0].records[0].before.name).toBe('Blake');
+                expect(entries[1].records[0].after.name).toBe('Blake')
+            }
+        }
+
+        // 2. OfflineJournal subclass overriding @protected updatePendingCount
+        const observedCounts = [];
+
+        class ObservingOfflineJournal extends OfflineJournal {
+            static config = {
+                className: 'Test.OfflineJournal.ObservingPendingCount'
+            }
+
+            updatePendingCount(count) {
+                observedCounts.push(count);
+                return super.updatePendingCount(count)
+            }
+        }
+
+        Neo.setupClass(ObservingOfflineJournal);
+
+        const store      = createStore({history: null});
+        const connection = createMemoryConnection();
+        const journal    = Neo.create(ObservingOfflineJournal, {connection, history: null, store});
+        owned.push(journal);
+
+        store.get(1).name = 'Count-1';
+        store.get(1).name = 'Count-2';
+        await journal.flush();
+
+        const entries = await journal.getPendingEntries();
+        await journal.markAcked({opIds: [entries[0].opId]});
+
+        const conn2 = createMemoryConnection();
+        journal.connection = conn2;
+
+        expect(observedCounts).toEqual([0, 1, 2, 1, 0]);
+        expect(journal.pendingCount).toBe(0)
     })
 });

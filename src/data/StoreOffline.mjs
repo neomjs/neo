@@ -2,18 +2,21 @@ import Base          from '../core/Base.mjs';
 import RecordFactory from './RecordFactory.mjs';
 
 const
-    deltaObserversSymbol = Symbol.for('deltaObservers'),
-    deliveringSymbol     = Symbol.for('deliveringDeltas'),
-    pendingDeltasSymbol  = Symbol.for('pendingDeltas');
+    deltaObserversSymbol  = Symbol.for('deltaObservers'),
+    deltaScopeDepthSymbol = Symbol.for('deltaScopeDepth'),
+    deliveringSymbol      = Symbol.for('deliveringDeltas'),
+    pendingDeltasSymbol   = Symbol.for('pendingDeltas');
 
 /**
  * @summary Opt-in field-level delta observation mixin for `Neo.data.Store`.
  *
  * Keeps ordinary stores at zero overhead until an observer (such as `Neo.data.OfflineJournal`
  * operating without `StoreHistory`) registers via {@link #registerDeltaObserver}. Captures
- * pre-write field values before raw Turbo Mode and hydrated record batch writes, filters out
- * calculated fields, key changes, unserializable values, and true no-ops, and delivers
- * committed plain-JSON deltas only after writes succeed without rollback.
+ * pre-write field values before raw Turbo Mode and hydrated record batch writes (preserving
+ * `StoreHistory#readValues` dispatch whenever history is active), filters out calculated fields,
+ * key changes, unserializable values, and true no-ops, and queues committed plain-JSON deltas
+ * before event publication so observers always receive edits in strict commit order and never on
+ * rollback.
  *
  * @class Neo.data.StoreOffline
  * @extends Neo.core.Base
@@ -28,16 +31,34 @@ class StoreOffline extends Base {
     }
 
     /**
+     * @summary Reads model field values from a hydrated record or raw Turbo Mode row without hydrating it.
+     * @param {Object|Neo.data.Record} item  Target row
+     * @param {String[]}               names Field names (dotted for nested fields)
+     * @returns {Object}
+     * @static
+     */
+    static readRowValues(item, names) {
+        let isRecord = RecordFactory.isRecord(item),
+            values   = {};
+
+        for (const name of names) {
+            values[name] = isRecord ? item.get(name) : Neo.ns(name, false, item)
+        }
+
+        return values
+    }
+
+    /**
      * @summary Admits an `updateRows` batch inside its adoption seal for history and registered delta observers.
      *
      * Runs inside `RecordFactory.applyPreparedFields` seal so a throwing history admission or raw write rolls
-     * back before any observer sees a delta. Returns the pending delta descriptor to queue once the batch
-     * commits, or `null` when replaying history or when no serializable fields changed.
-     * @param {Object}                    data
-     * @param {Object[]|null}             data.before  Pre-write field value maps in `rows` order
+     * back before any delta is queued. Once history admission succeeds, enqueues the committed batch delta
+     * immediately before any `recordChange` listener can trigger a successor mutation, preserving commit order.
+     * @param {Object}                     data
+     * @param {Object[]|null}              data.before  Pre-write field value maps in `rows` order
      * @param {Neo.data.StoreHistory|null} data.history Active history when recording local edits
-     * @param {Function|null}             data.owner   Active history replay seal, if replaying
-     * @param {Object[]}                  data.rows    `{item, key, values}` entries for the batch
+     * @param {Function|null}              data.owner   Active history replay seal, if replaying
+     * @param {Object[]}                   data.rows    `{item, key, values}` entries for the batch
      * @returns {Object|null}
      * @protected
      */
@@ -64,11 +85,23 @@ class StoreOffline extends Base {
             })));
 
             if (records.length > 0) {
-                return {origin, records}
+                let delta = {origin, records};
+
+                me.queuePendingDelta(delta);
+
+                return delta
             }
         }
 
         return null
+    }
+
+    /**
+     * @summary Opens a nested delta-delivery scope so queued deltas deliver after the outermost publication settles.
+     * @protected
+     */
+    beginDeltaScope() {
+        this[deltaScopeDepthSymbol] = (this[deltaScopeDepthSymbol] || 0) + 1
     }
 
     /**
@@ -120,6 +153,8 @@ class StoreOffline extends Base {
     /**
      * @summary Captures pre-write field values for an `updateRows` batch when history or a delta observer is active.
      *
+     * Delegates to `history.readValues` whenever history is active so subclass overrides apply identically to
+     * capture and replay; falls back to {@link #readRowValues} when only delta observers are attached.
      * Returns `null` immediately when replaying history or when neither history nor any delta observer is attached,
      * keeping the default Store write path allocation-free.
      * @param {Object}                     data
@@ -136,16 +171,30 @@ class StoreOffline extends Base {
             return null
         }
 
-        return rows.map(({item, values}) => me.readRowValues(item, Object.keys(values)))
+        return rows.map(({item, values}) => {
+            let names = Object.keys(values);
+
+            return history ? history.readValues(item, names) : me.readRowValues(item, names)
+        })
     }
 
     /**
-     * @summary Delivers queued batch deltas in FIFO commit order, guarding against re-entrant batch notifications.
+     * @summary Delivers queued deltas in FIFO commit order once the outermost delta scope closes.
+     * @param {Boolean} [endScope=false] True when closing a scope opened by {@link #beginDeltaScope}
      * @protected
      */
-    flushPendingDeltas() {
-        let me    = this,
-            queue = me[pendingDeltasSymbol];
+    flushPendingDeltas(endScope=false) {
+        let me = this;
+
+        if (endScope && me[deltaScopeDepthSymbol] > 0) {
+            me[deltaScopeDepthSymbol]--
+        }
+
+        if (me[deltaScopeDepthSymbol] > 0) {
+            return
+        }
+
+        let queue = me[pendingDeltasSymbol];
 
         if (!queue?.length || me[deliveringSymbol]) {
             return
@@ -176,8 +225,8 @@ class StoreOffline extends Base {
      *
      * Observer exceptions are isolated via `Neo.logError` so a failing observer never corrupts store state
      * or blocks sibling observers.
-     * @param {Object} delta
-     * @param {String} delta.origin
+     * @param {Object}   delta
+     * @param {String}   delta.origin
      * @param {Object[]} delta.records
      * @protected
      */
@@ -198,15 +247,21 @@ class StoreOffline extends Base {
     }
 
     /**
-     * @summary Normalizes and delivers an ordinary single-record field edit to registered delta observers.
+     * @summary Normalizes and queues or delivers an ordinary single-record field edit to registered delta observers.
+     *
+     * When `defer` is true (during `Store#onRecordChange`), opens a delta scope and queues the committed delta
+     * before `recordChange` listeners run so any nested listener edit queues strictly after this outer edit.
      * @param {Object}          data
-     * @param {Object[]}        data.fields `{name, oldValue, value}` entries from `recordChange`
-     * @param {String}          data.origin Active write origin
-     * @param {Neo.data.Record} data.record Changed record instance
+     * @param {Boolean}         [data.defer=false] True to open a delivery scope and defer until {@link #flushPendingDeltas}
+     * @param {Object[]}        data.fields        `{name, oldValue, value}` entries from `recordChange`
+     * @param {String}          data.origin        Active write origin
+     * @param {Neo.data.Record} data.record        Changed record instance
      * @protected
      */
-    notifyRecordDelta({fields, origin, record}) {
+    notifyRecordDelta({defer=false, fields, origin, record}) {
         let me = this;
+
+        defer && me.beginDeltaScope();
 
         if (!me.hasDeltaObservers() || !me.shouldRecordHistory(origin) || !fields?.length) {
             return
@@ -214,11 +269,14 @@ class StoreOffline extends Base {
 
         let records = me.buildDeltaRecords([{changes: fields, key: me.getKey(record)}]);
 
-        records.length > 0 && me.notifyDeltaObservers({origin, records})
+        if (records.length > 0) {
+            me.queuePendingDelta({origin, records});
+            !defer && !(me[deltaScopeDepthSymbol] > 0) && me.flushPendingDeltas()
+        }
     }
 
     /**
-     * @summary Queues a committed batch delta for delivery after batch publication completes.
+     * @summary Queues a committed delta for FIFO delivery once publication completes.
      * @param {Object|null} delta Committed `{origin, records}` payload
      * @protected
      */
@@ -236,14 +294,7 @@ class StoreOffline extends Base {
      * @protected
      */
     readRowValues(item, names) {
-        let isRecord = RecordFactory.isRecord(item),
-            values   = {};
-
-        for (const name of names) {
-            values[name] = isRecord ? item.get(name) : Neo.ns(name, false, item)
-        }
-
-        return values
+        return StoreOffline.readRowValues(item, names)
     }
 
     /**

@@ -13,10 +13,12 @@ import {generateUUID}            from '../util/UUID.mjs';
  * transition applied to the store) and persists the versioned history snapshot alongside the journal. When
  * operating without `StoreHistory`, observes committed local edits directly through `Neo.data.StoreOffline`.
  *
- * Non-local writes (`'hydrate'`, `'sync'`, and `StoreHistory#hydrateState`) never enqueue duplicate journal entries.
- * All persistence, acknowledgement, and compaction operations serialize through an internal promise queue so
- * callers can await durability via {@link #flush} while storage errors emit `journalError` without corrupting
- * in-memory store state or poisoning subsequent writes.
+ * Each enqueued write captures its owning storage session (`connection`, store names, sequence floor, and
+ * recovery lineage) so rebinding mid-flight or inside an `entryPersisted` listener never bleeds rows,
+ * snapshots, or counters across databases. Non-local writes (`'hydrate'`, `'sync'`, and
+ * `StoreHistory#hydrateState`) never enqueue duplicate journal entries. Storage writes finish independently
+ * of observer callbacks, `journalError` fires on storage failures without poisoning subsequent writes, and
+ * {@link #flush} rejects when any queued durability write since the previous flush failed.
  *
  * @class Neo.data.OfflineJournal
  * @extends Neo.core.Base
@@ -38,7 +40,7 @@ class OfflineJournal extends Base {
      * @param {Number}   data.pendingCount
      */
     /**
-     * Fires after a journal entry is durably persisted to storage.
+     * Fires after a journal entry (and any accompanying history snapshot attempt) settles in storage.
      * @event entryPersisted
      * @param {Object} data
      * @param {Object} data.entry
@@ -123,7 +125,7 @@ class OfflineJournal extends Base {
          */
         metaStoreName_: 'meta',
         /**
-         * Reactive count of currently persisted `'pending'` journal entries.
+         * Reactive count of currently persisted `'pending'` journal entries for the active storage owner.
          * @member {Number} pendingCount_=0
          * @readonly
          * @reactive
@@ -131,7 +133,7 @@ class OfflineJournal extends Base {
         pendingCount_: 0,
         /**
          * Recovery lineage identifier persisted alongside history snapshots for restart verification.
-         * Generated lazily via UUID when omitted.
+         * Adopts an existing persisted lineage on reopen when omitted, or generates a UUID lazily on first write.
          * @member {String|null} recoveryId_=null
          * @reactive
          */
@@ -145,6 +147,12 @@ class OfflineJournal extends Base {
     }
 
     /**
+     * In-flight flush promise shared by concurrent callers awaiting the same queue tail.
+     * @member {Object|null} #activeFlush=null
+     * @private
+     */
+    #activeFlush = null
+    /**
      * Bound callback registered on `#boundStore`.
      * @member {Function|null} #boundDeltaObserver=null
      * @private
@@ -157,23 +165,23 @@ class OfflineJournal extends Base {
      */
     #boundHistory = null
     /**
+     * Event listener id returned by `#boundHistory.on('stateChange', ...)`.
+     * @member {String|null} #boundHistoryEventId=null
+     * @private
+     */
+    #boundHistoryEventId = null
+    /**
      * Currently attached store instance (only when `#boundHistory` is null).
      * @member {Neo.data.Store|null} #boundStore=null
      * @private
      */
     #boundStore = null
     /**
-     * Whether persisted head sequence and pending count have been loaded from the active connection.
-     * @member {Boolean} #initialized=false
+     * Unreported background storage failures accumulated since the last completed {@link #flush}.
+     * @member {Object[]} #flushFailures=[]
      * @private
      */
-    #initialized = false
-    /**
-     * Last assigned monotonic journal sequence number.
-     * @member {Number} #nextSeq=0
-     * @private
-     */
-    #nextSeq = 0
+    #flushFailures = []
     /**
      * Per-instance UUID prefix ensuring unique `opId` values across cold restarts.
      * @member {String|null} #opPrefix=null
@@ -186,6 +194,30 @@ class OfflineJournal extends Base {
      * @private
      */
     #ownsConnection = false
+    /**
+     * Number of queued write tasks not yet settled.
+     * @member {Number} #pendingWriteCount=0
+     * @private
+     */
+    #pendingWriteCount = 0
+    /**
+     * True when the caller explicitly configured `recoveryId` rather than adopting/minting one internally.
+     * @member {Boolean} #recoveryIdExplicit=false
+     * @private
+     */
+    #recoveryIdExplicit = false
+    /**
+     * Active storage session snapshot owning connection, store names, sequence floor, pending count, and lineage.
+     * @member {Object|null} #session=null
+     * @private
+     */
+    #session = null
+    /**
+     * Guard flag distinguishing internal `recoveryId` adoption from explicit caller assignment.
+     * @member {Boolean} #settingInternalRecoveryId=false
+     * @private
+     */
+    #settingInternalRecoveryId = false
     /**
      * Serialized FIFO promise chain for all storage mutations.
      * @member {Promise<void>} #writeQueue
@@ -210,11 +242,12 @@ class OfflineJournal extends Base {
             me.connection = {}
         }
 
+        me.#session ??= me.createSession();
         me.syncBindings()
     }
 
     /**
-     * @summary Resets initialization state when the backing connection changes.
+     * @summary Rotates the active storage session and resets the reactive pending counter when `connection` changes.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
@@ -223,9 +256,15 @@ class OfflineJournal extends Base {
         let me = this;
 
         if (oldValue !== undefined) {
-            me.#initialized = false;
-            me.#nextSeq     = 0;
-            me.pendingCount = 0
+            // Read recoveryId so any batched set({connection, recoveryId}) updates #recoveryIdExplicit first.
+            let currentRecoveryId = me.recoveryId;
+
+            if (!me.#recoveryIdExplicit && currentRecoveryId !== null) {
+                me.setInternalRecoveryId(null)
+            }
+
+            me.#session = me.createSession();
+            me.updatePendingCount(0)
         }
     }
 
@@ -240,6 +279,61 @@ class OfflineJournal extends Base {
     }
 
     /**
+     * @summary Rotates the active storage session when `journalStoreName` changes.
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetJournalStoreName(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined) {
+            me.#session = me.createSession();
+            me.updatePendingCount(0)
+        }
+    }
+
+    /**
+     * @summary Rotates the active storage session when `metaStoreName` changes.
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetMetaStoreName(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined) {
+            me.#session = me.createSession();
+            me.updatePendingCount(0)
+        }
+    }
+
+    /**
+     * @summary Tracks explicit recovery lineage handovers and isolates queued writes on the prior session.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetRecoveryId(value, oldValue) {
+        let me = this;
+
+        if (me.#settingInternalRecoveryId) {
+            return
+        }
+
+        me.#recoveryIdExplicit = Boolean(value);
+
+        if (oldValue !== undefined && me.#session) {
+            // Settle any batched connection change before rotating the active session for the new lineage.
+            void me.connection;
+
+            if (me.#session.recoveryId !== value || me.#session.explicitRecovery !== me.#recoveryIdExplicit) {
+                me.#session = me.createSession()
+            }
+        }
+    }
+
+    /**
      * @summary Rebinds history/store observers when `store` changes.
      * @param {Neo.data.Store|null} value
      * @param {Neo.data.Store|null} oldValue
@@ -251,6 +345,8 @@ class OfflineJournal extends Base {
 
     /**
      * @summary Resolves `connection` from a live instance, a config merged with `connectionDefaults`, or `null`.
+     *
+     * Defers destruction of a superseded owned connection until already-queued writes for that connection settle.
      * @param {Object|Neo.data.connection.IndexedDB|null} value
      * @param {Object|Neo.data.connection.IndexedDB|null} oldValue
      * @returns {Object|Neo.data.connection.IndexedDB|null}
@@ -264,7 +360,15 @@ class OfflineJournal extends Base {
         }
 
         if (oldValue && me.#ownsConnection && !oldValue.isDestroyed) {
-            oldValue.destroy()
+            if (me.#pendingWriteCount > 0) {
+                let connToDestroy = oldValue;
+
+                me.#writeQueue = me.#writeQueue.then(() => {
+                    !connToDestroy.isDestroyed && connToDestroy.destroy()
+                })
+            } else {
+                oldValue.destroy()
+            }
         }
 
         me.#ownsConnection = false;
@@ -352,50 +456,79 @@ class OfflineJournal extends Base {
     }
 
     /**
-     * @summary Removes acknowledged journal entries up to `upToSeq` (or all acked entries) while retaining all pending entries.
+     * @summary Removes acknowledged journal entries up to `upToSeq` (or all acked entries) while preserving the sequence floor.
+     *
+     * Persists the `journalHead` sequence floor BEFORE deleting acknowledged rows so a metadata write failure
+     * leaves the floor proof intact and prevents cold restarts from reusing sequence numbers.
      * @param {Object} [params={}]
      * @param {Number} [params.upToSeq] Optional inclusive maximum sequence number to delete
      * @returns {Promise<{removedCount: Number, upToSeq: Number|null}>}
      */
     async compact({upToSeq}={}) {
-        let me = this;
+        let me      = this,
+            session = me.#session;
 
-        if (!me.connection) {
+        if (!session?.connection) {
             return {removedCount: 0, upToSeq: upToSeq ?? null}
         }
 
         return me.enqueueWrite(async () => {
             try {
-                await me.ensureInitialized();
+                await me.ensureInitialized(session);
 
-                let {data=[]} = await me.connection.read({storeName: me.journalStoreName}),
+                let {data=[]} = await session.connection.read({storeName: session.journalStoreName}),
                     toDelete  = data.filter(entry => entry?.state === 'acked'
                         && (upToSeq === undefined || entry.seq <= upToSeq)),
                     keys      = toDelete.map(entry => entry.seq);
 
                 if (keys.length > 0) {
-                    await me.connection.delete({keys, storeName: me.journalStoreName});
-                    await me.connection.update({
+                    await session.connection.update({
                         record: {
                             id            : 'journalHead',
-                            journalHeadSeq: me.#nextSeq,
-                            recoveryId    : me.getRecoveryId(),
+                            journalHeadSeq: session.nextSeq,
+                            recoveryId    : me.getSessionRecoveryId(session),
                             updatedAt     : Date.now()
                         },
-                        storeName: me.metaStoreName
-                    })
+                        storeName: session.metaStoreName
+                    });
+                    await session.connection.delete({keys, storeName: session.journalStoreName})
                 }
 
                 let result = {removedCount: keys.length, upToSeq: upToSeq ?? null};
 
-                !me.isDestroyed && me.fire('compact', {...result});
+                if (!me.isDestroyed) {
+                    try {
+                        me.fire('compact', {...result})
+                    } catch (observerError) {
+                        Neo.logError(observerError)
+                    }
+                }
 
                 return result
             } catch (error) {
-                !me.isDestroyed && me.fire('journalError', {entry: null, error, operation: 'compact'});
+                me.emitJournalError({entry: null, error, operation: 'compact'});
                 throw error
             }
         })
+    }
+
+    /**
+     * @summary Builds an error summarizing failed durability writes observed during {@link #flush}.
+     * @param {Object[]} failures Failed `{entry, error, operation}` records
+     * @returns {Error}
+     * @protected
+     */
+    createFlushError(failures) {
+        let operations = [...new Set(failures.map(item => item.operation))].join(', '),
+            error      = new Error(
+                `${this.className}: flush completed with ${failures.length} storage failure(s) (${operations})`,
+                {cause: failures[0]?.error}
+            );
+
+        error.code     = 'NEO_OFFLINE_JOURNAL_FLUSH_INCOMPLETE';
+        error.failures = failures;
+
+        return error
     }
 
     /**
@@ -411,6 +544,26 @@ class OfflineJournal extends Base {
         me.#opPrefix ??= generateUUID();
 
         return `${me.#opPrefix}:${seq}`
+    }
+
+    /**
+     * @summary Creates a fresh owner-scoped storage session snapshot for the current connection and config state.
+     * @returns {Object}
+     * @protected
+     */
+    createSession() {
+        let me = this;
+
+        return {
+            connection      : me.connection,
+            explicitRecovery: me.#recoveryIdExplicit,
+            initialized     : false,
+            journalStoreName: me.journalStoreName,
+            metaStoreName   : me.metaStoreName,
+            nextSeq         : 0,
+            pendingCount    : 0,
+            recoveryId      : me.#recoveryIdExplicit ? me.recoveryId : null
+        }
     }
 
     /**
@@ -439,15 +592,55 @@ class OfflineJournal extends Base {
         let me = this;
 
         if (me.#boundHistory && !me.#boundHistory.isDestroyed) {
-            me.#boundHistory.un('stateChange', me.onHistoryStateChange, me)
+            if (me.#boundHistoryEventId) {
+                me.#boundHistory.un('stateChange', me.#boundHistoryEventId)
+            } else {
+                me.#boundHistory.un('stateChange', me.onHistoryStateChange, me)
+            }
         }
 
         if (me.#boundStore && !me.#boundStore.isDestroyed && me.#boundDeltaObserver) {
             me.#boundStore.unregisterDeltaObserver(me.#boundDeltaObserver)
         }
 
-        me.#boundHistory = null;
-        me.#boundStore   = null
+        me.#boundHistory        = null;
+        me.#boundHistoryEventId = null;
+        me.#boundStore          = null
+    }
+
+    /**
+     * @summary Awaits completion of all currently queued storage operations without consuming flush failures.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async drainQueue() {
+        let me = this,
+            tail;
+
+        while (tail !== me.#writeQueue) {
+            tail = me.#writeQueue;
+            await tail
+        }
+    }
+
+    /**
+     * @summary Emits `journalError` isolated from observer exceptions.
+     * @param {Object}      data
+     * @param {Object|null} data.entry
+     * @param {Error}       data.error
+     * @param {String}      data.operation
+     * @protected
+     */
+    emitJournalError({entry, error, operation}) {
+        let me = this;
+
+        if (!me.isDestroyed) {
+            try {
+                me.fire('journalError', {entry, error, operation})
+            } catch (observerError) {
+                Neo.logError(observerError)
+            }
+        }
     }
 
     /**
@@ -457,8 +650,18 @@ class OfflineJournal extends Base {
      * @protected
      */
     enqueueWrite(task) {
-        let me   = this,
-            next = me.#writeQueue.then(task, task);
+        let me = this;
+
+        me.#pendingWriteCount++;
+
+        let run = async () => {
+                try {
+                    return await task()
+                } finally {
+                    me.#pendingWriteCount--
+                }
+            },
+            next = me.#writeQueue.then(run, run);
 
         me.#writeQueue = next.catch(() => {});
 
@@ -466,23 +669,24 @@ class OfflineJournal extends Base {
     }
 
     /**
-     * @summary Loads existing head sequence and pending count from storage once per connection lifecycle.
+     * @summary Loads existing head sequence, pending count, and persisted recovery lineage once per storage session.
+     * @param {Object} [session=this.#session] Target storage session snapshot
      * @returns {Promise<Boolean>}
      * @protected
      */
-    async ensureInitialized() {
+    async ensureInitialized(session=this.#session) {
         let me = this;
 
-        if (!me.connection) {
+        if (!session?.connection) {
             return false
         }
 
-        if (me.#initialized) {
+        if (session.initialized) {
             return true
         }
 
-        let {data=[]}    = await me.connection.read({storeName: me.journalStoreName}),
-            metaRead     = await me.connection.read({keys: ['historySnapshot', 'journalHead'], storeName: me.metaStoreName}),
+        let {data=[]}    = await session.connection.read({storeName: session.journalStoreName}),
+            metaRead     = await session.connection.read({keys: ['historySnapshot', 'journalHead'], storeName: session.metaStoreName}),
             metaRecords  = metaRead?.data || [],
             maxSeq       = 0,
             pendingCount = 0;
@@ -497,28 +701,75 @@ class OfflineJournal extends Base {
             }
         }
 
+        let snap = metaRecords.find(item => item?.id === 'historySnapshot') || null,
+            head = metaRecords.find(item => item?.id === 'journalHead')     || null;
+
         for (const meta of metaRecords) {
             if (Number.isFinite(meta?.journalHeadSeq) && meta.journalHeadSeq > maxSeq) {
                 maxSeq = meta.journalHeadSeq
             }
+
+            if (Number.isFinite(meta?.snapshotHeadSeq) && meta.snapshotHeadSeq > maxSeq) {
+                maxSeq = meta.snapshotHeadSeq
+            }
         }
 
-        me.#nextSeq     = maxSeq;
-        me.#initialized = true;
+        let persistedRecoveryId = me.selectRecoveryId(head, snap);
 
-        if (!me.isDestroyed) {
-            me.pendingCount = pendingCount
+        if (!session.explicitRecovery && !session.recoveryId && persistedRecoveryId) {
+            session.recoveryId = persistedRecoveryId;
+
+            if (me.#session === session && !me.isDestroyed) {
+                me.setInternalRecoveryId(persistedRecoveryId)
+            }
+        }
+
+        session.nextSeq      = maxSeq;
+        session.pendingCount = pendingCount;
+        session.initialized  = true;
+
+        if (me.#session === session && !me.isDestroyed) {
+            me.updatePendingCount(pendingCount)
         }
 
         return true
     }
 
     /**
-     * @summary Resolves once all currently queued journal writes, acknowledgements, and compactions have settled.
+     * @summary Resolves once all queued journal writes, acknowledgements, and compactions commit durably,
+     * or rejects with `NEO_OFFLINE_JOURNAL_FLUSH_INCOMPLETE` if any queued background write failed.
+     *
+     * Always drains the entire queue and clears reported failures so subsequent writes and flushes remain usable.
      * @returns {Promise<void>}
      */
     async flush() {
-        await this.#writeQueue
+        let me = this;
+
+        if (me.#activeFlush && me.#activeFlush.tail === me.#writeQueue) {
+            return me.#activeFlush.promise
+        }
+
+        let promise = (async () => {
+            await me.drainQueue();
+
+            let failures = me.#flushFailures.splice(0);
+
+            if (failures.length > 0) {
+                throw me.createFlushError(failures)
+            }
+        })();
+
+        let entry = {promise, tail: me.#writeQueue};
+
+        me.#activeFlush = entry;
+
+        try {
+            return await promise
+        } finally {
+            if (me.#activeFlush === entry) {
+                me.#activeFlush = null
+            }
+        }
     }
 
     /**
@@ -526,83 +777,119 @@ class OfflineJournal extends Base {
      * @returns {Promise<Object[]>}
      */
     async getPendingEntries() {
-        let me = this;
+        let me      = this,
+            session = me.#session;
 
-        if (!me.connection) {
+        if (!session?.connection) {
             return []
         }
 
-        await me.flush();
-        await me.ensureInitialized();
+        await me.drainQueue();
+        await me.ensureInitialized(session);
 
-        let {data=[]} = await me.connection.read({storeName: me.journalStoreName}),
+        let {data=[]} = await session.connection.read({storeName: session.journalStoreName}),
             pending   = data.filter(entry => entry?.state === 'pending').sort((a, b) => a.seq - b.seq);
 
         return Neo.clone(pending, true)
     }
 
     /**
-     * @summary Returns the stable recovery lineage identifier, generating one lazily if unset.
+     * @summary Returns the stable recovery lineage identifier for the active session, generating one lazily if unset.
      * @returns {String}
      * @protected
      */
     getRecoveryId() {
-        let me = this;
-
-        if (!me.recoveryId) {
-            me.recoveryId = generateUUID()
-        }
-
-        return me.recoveryId
+        return this.getSessionRecoveryId(this.#session)
     }
 
     /**
-     * @summary Loads the last persisted `StoreHistory` snapshot suitable for direct `history.hydrateState(snapshot)`.
+     * @summary Returns the stable recovery lineage identifier for `session`, generating one lazily if unset.
+     * @param {Object|null} session Storage session snapshot
+     * @returns {String}
+     * @protected
+     */
+    getSessionRecoveryId(session) {
+        let me = this;
+
+        if (!session) {
+            if (!me.recoveryId) {
+                me.setInternalRecoveryId(generateUUID())
+            }
+
+            return me.recoveryId
+        }
+
+        if (!session.recoveryId) {
+            session.recoveryId = generateUUID();
+
+            if (me.#session === session && !me.isDestroyed) {
+                me.setInternalRecoveryId(session.recoveryId)
+            }
+        }
+
+        return session.recoveryId
+    }
+
+    /**
+     * @summary Loads the last persisted `StoreHistory` snapshot when it is current with the persisted journal head.
+     *
+     * Returns `null` when no snapshot exists or when the persisted snapshot lags behind the persisted journal head
+     * (e.g. after a failed snapshot write), preventing recovery from hydrating stale history state.
      * @returns {Promise<Object|null>}
      */
     async loadHistorySnapshot() {
-        let me = this;
+        let me      = this,
+            session = me.#session;
 
-        if (!me.connection) {
+        if (!session?.connection) {
             return null
         }
 
-        await me.flush();
+        await me.drainQueue();
+        await me.ensureInitialized(session);
 
-        let {data=[]} = await me.connection.read({key: 'historySnapshot', storeName: me.metaStoreName}),
-            snapshot  = data[0]?.snapshot;
+        let {snap, snapshotStale} = await me.readRecoveryState(session);
 
-        return snapshot ? Neo.clone(snapshot, true) : null
+        if (!snap?.snapshot || snapshotStale) {
+            return null
+        }
+
+        return Neo.clone(snap.snapshot, true)
     }
 
     /**
-     * @summary Loads recovery lineage metadata persisted alongside the history snapshot and journal head.
+     * @summary Loads truthful recovery lineage metadata persisted alongside the history snapshot and journal head.
+     *
+     * Keeps `journalHeadSeq` (latest journal sequence / floor) strictly separate from `snapshotHeadSeq` (the
+     * exact sequence the persisted snapshot covers). When `snapshotHeadSeq < journalHeadSeq`, reports
+     * `snapshotStale: true` and `null` for `historyCursor` / `historySequence` rather than projecting stale
+     * snapshot state onto the newer journal head.
      * @returns {Promise<Object|null>}
      */
     async loadRecoveryMeta() {
-        let me = this;
+        let me      = this,
+            session = me.#session;
 
-        if (!me.connection) {
+        if (!session?.connection) {
             return null
         }
 
-        await me.flush();
+        await me.drainQueue();
+        await me.ensureInitialized(session);
 
-        let {data=[]} = await me.connection.read({keys: ['historySnapshot', 'journalHead'], storeName: me.metaStoreName}),
-            snap      = data.find(item => item?.id === 'historySnapshot'),
-            head      = data.find(item => item?.id === 'journalHead');
+        let {head, journalHeadSeq, snap, snapshotHeadSeq, snapshotStale} = await me.readRecoveryState(session);
 
-        if (!snap && !head) {
+        if (!snap && !head && journalHeadSeq === 0) {
             return null
         }
-
-        let journalHeadSeq = Math.max(snap?.journalHeadSeq ?? 0, head?.journalHeadSeq ?? 0);
 
         return {
-            historyCursor  : snap?.historyCursor ?? null,
-            historySequence: snap?.historySequence ?? null,
+            historyCursor  : snapshotStale ? null : (snap?.historyCursor ?? null),
+            historySequence: snapshotStale ? null : (snap?.historySequence ?? null),
             journalHeadSeq,
-            recoveryId     : snap?.recoveryId ?? head?.recoveryId ?? null,
+            recoveryId     : me.selectRecoveryId(head, snap),
+            snapshotHeadSeq,
+            snapshotStale,
             updatedAt      : Math.max(snap?.updatedAt ?? 0, head?.updatedAt ?? 0) || null
         }
     }
@@ -614,18 +901,19 @@ class OfflineJournal extends Base {
      * @returns {Promise<{ackedCount: Number, opIds: String[]}>}
      */
     async markAcked({opIds=[]}={}) {
-        let me = this;
+        let me      = this,
+            session = me.#session;
 
-        if (!me.connection || !Array.isArray(opIds) || opIds.length === 0) {
+        if (!session?.connection || !Array.isArray(opIds) || opIds.length === 0) {
             return {ackedCount: 0, opIds: []}
         }
 
         return me.enqueueWrite(async () => {
             try {
-                await me.ensureInitialized();
+                await me.ensureInitialized(session);
 
                 let idSet = new Set(opIds),
-                    {data=[]} = await me.connection.read({storeName: me.journalStoreName}),
+                    {data=[]} = await session.connection.read({storeName: session.journalStoreName}),
                     now       = Date.now(),
                     updated   = [],
                     pending   = 0;
@@ -641,21 +929,33 @@ class OfflineJournal extends Base {
                 }
 
                 if (updated.length > 0) {
-                    await me.connection.update({records: updated, storeName: me.journalStoreName})
+                    await session.connection.update({records: updated, storeName: session.journalStoreName})
                 }
 
-                if (!me.isDestroyed) {
-                    me.pendingCount = pending
+                session.pendingCount = pending;
+
+                if (me.#session === session && !me.isDestroyed) {
+                    try {
+                        me.updatePendingCount(pending)
+                    } catch (observerError) {
+                        Neo.logError(observerError)
+                    }
                 }
 
                 let ackedIds = updated.map(entry => entry.opId),
                     result   = {ackedCount: updated.length, opIds: ackedIds};
 
-                !me.isDestroyed && me.fire('entriesAcked', {...result, pendingCount: pending});
+                if (!me.isDestroyed) {
+                    try {
+                        me.fire('entriesAcked', {...result, pendingCount: pending})
+                    } catch (observerError) {
+                        Neo.logError(observerError)
+                    }
+                }
 
                 return result
             } catch (error) {
-                !me.isDestroyed && me.fire('journalError', {entry: null, error, operation: 'markAcked'});
+                me.emitJournalError({entry: null, error, operation: 'markAcked'});
                 throw error
             }
         })
@@ -665,15 +965,18 @@ class OfflineJournal extends Base {
      * @summary Captures committed `append`, `undo`, and `redo` steps from the bound `StoreHistory`.
      *
      * Ignores `'hydrate'` events. For `'undo'`, swaps `before` and `after` so the persisted delta always
-     * records the actual forward mutation applied to the store.
+     * records the actual forward mutation applied to the store. Snapshots the owning storage session at
+     * event time so a subsequent rebind never redirects the write or its history snapshot.
      * @param {Object} event `stateChange` payload from `Neo.data.History`
      * @protected
      */
     onHistoryStateChange(event) {
-        let me     = this,
-            action = event?.action;
+        let me      = this,
+            action  = event?.action,
+            session = me.#session,
+            history = me.#boundHistory;
 
-        if (me.isDestroyed || !me.connection || action === 'hydrate' || !event?.row?.records?.length) {
+        if (me.isDestroyed || !session?.connection || !history || action === 'hydrate' || !event?.row?.records?.length) {
             return
         }
 
@@ -688,9 +991,9 @@ class OfflineJournal extends Base {
                 key   : rec.key
             })),
             origin          = action === 'append' ? 'local' : 'history',
-            historyCursor   = event.cursor   ?? me.history?.cursor   ?? null,
-            historySequence = event.sequence ?? me.history?.sequence ?? null,
-            historySnapshot = me.history ? me.history.exportState() : null;
+            historyCursor   = event.cursor   ?? history.cursor   ?? null,
+            historySequence = event.sequence ?? history.sequence ?? null,
+            historySnapshot = history.exportState();
 
         me.enqueueWrite(() => me.persistEntry({
             action,
@@ -698,7 +1001,8 @@ class OfflineJournal extends Base {
             historySequence,
             historySnapshot,
             origin,
-            records
+            records,
+            session
         }))
     }
 
@@ -710,9 +1014,10 @@ class OfflineJournal extends Base {
      * @protected
      */
     onStoreDelta({origin, records}) {
-        let me = this;
+        let me      = this,
+            session = me.#session;
 
-        if (me.isDestroyed || !me.connection || me.history || origin === 'hydrate' || origin === 'sync' || !records?.length) {
+        if (me.isDestroyed || !session?.connection || me.#boundHistory || origin === 'hydrate' || origin === 'sync' || !records?.length) {
             return
         }
 
@@ -724,14 +1029,17 @@ class OfflineJournal extends Base {
             historySequence: null,
             historySnapshot: null,
             origin         : origin || 'local',
-            records        : cloned
+            records        : cloned,
+            session
         }))
     }
 
     /**
      * @summary Persists one journal entry (and optional history snapshot) inside the serialized write queue.
      *
-     * Storage errors emit `journalError` without rejecting unhandled or corrupting subsequent queued writes.
+     * Completes all durable storage writes against the captured `session` before invoking {@link #updatePendingCount}
+     * and firing `entryPersisted`, isolating observer exceptions from storage. Storage errors emit `journalError`
+     * and record an incomplete-flush failure without poisoning subsequent queued writes.
      * @param {Object}      data
      * @param {String}      data.action
      * @param {Number|null} data.historyCursor
@@ -739,78 +1047,219 @@ class OfflineJournal extends Base {
      * @param {Object|null} data.historySnapshot
      * @param {String}      data.origin
      * @param {Object[]}    data.records
+     * @param {Object}      [data.session] Captured owning storage session snapshot
      * @returns {Promise<Object|null>}
      * @protected
      */
-    async persistEntry({action, historyCursor, historySequence, historySnapshot, origin, records}) {
+    async persistEntry({action, historyCursor, historySequence, historySnapshot, origin, records, session=this.#session}) {
         let me    = this,
-            entry = null;
+            entry = null,
+            seq   = null;
 
-        if (!me.connection) {
+        if (!session?.connection) {
             return null
         }
 
         try {
-            await me.ensureInitialized();
+            await me.ensureInitialized(session);
 
-            let seq  = ++me.#nextSeq,
-                opId = me.createOpId({seq});
+            seq = ++session.nextSeq;
+
+            let opId = me.createOpId({seq});
 
             entry = me.buildEntry({action, historyCursor, historySequence, opId, origin, records, seq});
 
-            await me.connection.update({record: entry, storeName: me.journalStoreName});
-
-            if (!me.isDestroyed) {
-                me.pendingCount = me.pendingCount + 1;
-                me.fire('entryPersisted', {entry, pendingCount: me.pendingCount})
-            }
-
-            if (historySnapshot) {
-                try {
-                    await me.connection.update({
-                        record: {
-                            historyCursor  : historyCursor ?? null,
-                            historySequence: historySequence ?? null,
-                            id             : 'historySnapshot',
-                            journalHeadSeq : seq,
-                            recoveryId     : me.getRecoveryId(),
-                            snapshot       : historySnapshot,
-                            updatedAt      : entry.ts
-                        },
-                        storeName: me.metaStoreName
-                    })
-                } catch (snapshotError) {
-                    !me.isDestroyed && me.fire('journalError', {entry, error: snapshotError, operation: 'persistHistorySnapshot'})
-                }
-            }
-
-            return entry
+            await session.connection.update({record: entry, storeName: session.journalStoreName});
+            session.pendingCount++
         } catch (error) {
-            !me.isDestroyed && me.fire('journalError', {entry, error, operation: 'persistEntry'});
+            me.#flushFailures.push({entry, error, operation: 'persistEntry'});
+            me.emitJournalError({entry, error, operation: 'persistEntry'});
             return null
+        }
+
+        if (historySnapshot) {
+            try {
+                await session.connection.update({
+                    record: {
+                        historyCursor  : historyCursor ?? null,
+                        historySequence: historySequence ?? null,
+                        id             : 'historySnapshot',
+                        journalHeadSeq : seq,
+                        recoveryId     : me.getSessionRecoveryId(session),
+                        snapshot       : historySnapshot,
+                        snapshotHeadSeq: seq,
+                        updatedAt      : entry.ts
+                    },
+                    storeName: session.metaStoreName
+                })
+            } catch (snapshotError) {
+                me.#flushFailures.push({entry, error: snapshotError, operation: 'persistHistorySnapshot'});
+                me.emitJournalError({entry, error: snapshotError, operation: 'persistHistorySnapshot'})
+            }
+        }
+
+        let count = session.pendingCount;
+
+        if (me.#session === session && !me.isDestroyed) {
+            try {
+                me.updatePendingCount(count)
+            } catch (observerError) {
+                Neo.logError(observerError)
+            }
+        }
+
+        if (!me.isDestroyed) {
+            try {
+                me.fire('entryPersisted', {entry, pendingCount: count})
+            } catch (observerError) {
+                Neo.logError(observerError)
+            }
+        }
+
+        return entry
+    }
+
+    /**
+     * @summary Reads persisted journal entries and recovery metadata to compute truthful head and snapshot freshness.
+     * @param {Object} session Target storage session snapshot
+     * @returns {Promise<{head: Object|null, journalHeadSeq: Number, snap: Object|null, snapshotHeadSeq: Number|null, snapshotStale: Boolean}>}
+     * @protected
+     */
+    async readRecoveryState(session) {
+        let {data: entries=[]} = await session.connection.read({storeName: session.journalStoreName}),
+            {data: meta=[]}    = await session.connection.read({keys: ['historySnapshot', 'journalHead'], storeName: session.metaStoreName}),
+            snap               = meta.find(item => item?.id === 'historySnapshot') || null,
+            head               = meta.find(item => item?.id === 'journalHead')     || null,
+            maxEntrySeq        = 0;
+
+        for (const entry of entries) {
+            if (Number.isFinite(entry?.seq) && entry.seq > maxEntrySeq) {
+                maxEntrySeq = entry.seq
+            }
+        }
+
+        let snapshotHeadSeq = Number.isFinite(snap?.snapshotHeadSeq)
+                ? snap.snapshotHeadSeq
+                : Number.isFinite(snap?.journalHeadSeq) ? snap.journalHeadSeq : null,
+            journalHeadSeq  = Math.max(
+                maxEntrySeq,
+                Number.isFinite(head?.journalHeadSeq) ? head.journalHeadSeq : 0,
+                snapshotHeadSeq ?? 0
+            ),
+            snapshotStale   = Boolean(snap && (snapshotHeadSeq === null || snapshotHeadSeq < journalHeadSeq));
+
+        return {head, journalHeadSeq, snap, snapshotHeadSeq, snapshotStale}
+    }
+
+    /**
+     * @summary Selects the authoritative persisted `recoveryId` from stored metadata records.
+     * @param {Object|null} head `journalHead` metadata record
+     * @param {Object|null} snap `historySnapshot` metadata record
+     * @returns {String|null}
+     * @protected
+     */
+    selectRecoveryId(head, snap) {
+        let headId = head?.recoveryId || null,
+            snapId = snap?.recoveryId || null;
+
+        if (headId && snapId) {
+            let headSeq = Number.isFinite(head.journalHeadSeq) ? head.journalHeadSeq : 0,
+                snapSeq = Number.isFinite(snap.snapshotHeadSeq)
+                    ? snap.snapshotHeadSeq
+                    : Number.isFinite(snap.journalHeadSeq) ? snap.journalHeadSeq : 0;
+
+            if (headSeq > snapSeq) {
+                return headId
+            }
+
+            if (snapSeq > headSeq) {
+                return snapId
+            }
+
+            return (head.updatedAt ?? 0) >= (snap.updatedAt ?? 0) ? headId : snapId
+        }
+
+        return headId || snapId || null
+    }
+
+    /**
+     * @summary Updates {@link #recoveryId} internally without marking it as an explicit caller override.
+     * @param {String|null} value
+     * @protected
+     */
+    setInternalRecoveryId(value) {
+        let me = this;
+
+        me.#settingInternalRecoveryId = true;
+
+        try {
+            me.recoveryId = value
+        } finally {
+            me.#settingInternalRecoveryId = false
         }
     }
 
     /**
      * @summary Synchronizes active listener/observer attachment according to {@link #history} and {@link #store}.
+     *
+     * Settles batched reactive configs before comparing bindings so any config order attaches each listener
+     * at most once and detaches superseded targets cleanly.
      * @protected
      */
     syncBindings() {
         let me = this;
 
-        me.detachBindings();
-
         if (me.isDestroyed) {
+            me.detachBindings();
             return
         }
 
-        if (me.history) {
-            me.#boundHistory = me.history;
-            me.history.on('stateChange', me.onHistoryStateChange, me)
-        } else if (me.store && me.#boundDeltaObserver) {
-            me.#boundStore = me.store;
-            me.store.registerDeltaObserver(me.#boundDeltaObserver)
+        // Read reactive configs first so any pending batched set() entries settle before comparing bindings.
+        let targetHistory = me.history,
+            targetStore   = targetHistory ? null : me.store;
+
+        if (me.isDestroyed) {
+            me.detachBindings();
+            return
         }
+
+        if (me.history !== targetHistory || (!me.history && me.store !== targetStore)) {
+            targetHistory = me.history;
+            targetStore   = targetHistory ? null : me.store
+        }
+
+        if (me.#boundHistory === targetHistory && me.#boundStore === targetStore) {
+            return
+        }
+
+        me.detachBindings();
+
+        if (targetHistory) {
+            me.#boundHistory        = targetHistory;
+            me.#boundHistoryEventId = targetHistory.on('stateChange', me.onHistoryStateChange, me)
+        } else if (targetStore && me.#boundDeltaObserver) {
+            me.#boundStore = targetStore;
+            targetStore.registerDeltaObserver(me.#boundDeltaObserver)
+        }
+    }
+
+    /**
+     * @summary Updates the reactive {@link #pendingCount} counter when the journal is active.
+     *
+     * Subclasses may override this hook to observe, clamp, or mirror pending-entry count transitions.
+     * @param {Number} [count=this.pendingCount] Non-negative pending entry count
+     * @returns {Number}
+     * @protected
+     */
+    updatePendingCount(count=this.pendingCount) {
+        let me   = this,
+            next = Math.max(0, Number.isFinite(count) ? count : 0);
+
+        if (!me.isDestroyed) {
+            me.pendingCount = next
+        }
+
+        return next
     }
 }
 
