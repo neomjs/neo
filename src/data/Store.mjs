@@ -7,6 +7,7 @@ import Observable                 from '../core/Observable.mjs';
 import Pipeline                   from './Pipeline.mjs';
 import RecordFactory              from './RecordFactory.mjs';
 import SearchFilter               from '../collection/SearchFilter.mjs';
+import StoreBlueprint             from './StoreBlueprint.mjs';
 import StoreManager               from '../manager/Store.mjs';
 
 const
@@ -269,6 +270,10 @@ class Store extends Collection {
          * @member {Number} keyPropertyIndex=-1
          */
         keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
+        /**
+         * @member {Neo.core.Base[]} mixins=[StoreBlueprint]
+         */
+        mixins: [StoreBlueprint],
         /**
          * The schema of this store's records. For small, inline data a store may omit it: the fields are then
          * inferred from the keys of its rows, untyped, so values pass through as they are. Declare a model to get
@@ -1070,16 +1075,6 @@ class Store extends Collection {
      */
     getAt(index) {
         return this.hydrateRecord(super.getAt(index), index);
-    }
-
-    /**
-     * @summary The pipeline somebody chose. The one that `url` brings along is `null`, so a default of the class stays away.
-     * @param {Neo.data.Pipeline|null} value
-     * @returns {Neo.data.Pipeline|null}
-     * @protected
-     */
-    getAuthoredPipeline(value) {
-        return this.url && value?.matchesConfig({connection: {ntype: 'connection-xhr', url: this.url}}) ? null : value
     }
 
     /**

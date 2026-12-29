@@ -769,6 +769,22 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Returns all structural nodes, parents before children, including descendants inside closed folders.
+     * @returns {Array}
+     * @protected
+     */
+    getBlueprintRows() {
+        let me    = this,
+            nodes = [];
+
+        for (const root of me.getRawChildren('root')) {
+            me.collectAllDescendants(root, nodes)
+        }
+
+        return nodes
+    }
+
+    /**
      * @summary Returns the direct children of a node, regardless of expansion state.
      *
      * **Why this is not a scan of `items`:** `items` is the Projection Layer — it holds only the
@@ -1110,6 +1126,15 @@ class TreeStore extends Store {
         }
 
         me.count = len
+    }
+
+    /**
+     * @summary Keeps generated ids in saved rows because children reference them in `parentId`.
+     * @returns {Boolean}
+     * @protected
+     */
+    shouldKeepGeneratedIds() {
+        return true
     }
 
     /**
