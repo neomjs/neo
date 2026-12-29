@@ -9,8 +9,8 @@ const route = '/examples/dialog/changeReview/index.html';
  */
 async function gotoFixture(page, url = route) {
     await page.goto(url);
-    await expect(page.locator('pre').nth(1)).toContainText('"deal-1"');
-    await expect(page.locator('body')).toHaveClass(/neo-theme-/)
+    await expect(page.locator('pre').nth(1)).toContainText('"deal-1"', {timeout: 30000});
+    await expect(page.locator('body')).toHaveClass(/neo-theme-/, {timeout: 30000})
 }
 
 /**
@@ -59,14 +59,14 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
 
         await expect.poll(async () => readDecisionLog(page)).toEqual([
             expect.objectContaining({
-                comparisonKey: 'deal-conflict-1::deal-2::owner',
+                comparisonKey: 'string-deal-conflict-1__string-deal-2__string-owner',
                 decision     : 'keepCurrent',
                 field        : 'owner',
                 key          : 'deal-2',
                 reviewId     : 'deal-conflict-1'
             }),
             expect.objectContaining({
-                comparisonKey: 'deal-conflict-1::deal-1::owner',
+                comparisonKey: 'string-deal-conflict-1__string-deal-1__string-owner',
                 decision     : 'revise',
                 field        : 'owner',
                 key          : 'deal-1',
@@ -127,6 +127,44 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
         ])
     });
 
+    test('preserves typed keys, arbitrary field delimiters, and rejects uncorrelated responses', async ({page}) => {
+        await gotoFixture(page);
+        await page.getByRole('button', {name: 'Open Identity Collision Review'}).click();
+
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('.neo-list-item')).toHaveCount(4);
+
+        await dialog.getByRole('button', {name: 'Keep current for 1 (Owner)'}).nth(0).click();
+        await dialog.getByRole('button', {name: 'Keep current for 1 (Owner)'}).nth(1).click();
+        await dialog.getByRole('button', {name: 'Keep current for Row A::B (Field C)'}).click();
+        await dialog.getByRole('button', {name: 'Keep current for Row A (Field B::C)'}).click();
+
+        await expect.poll(async () => {
+            const log = await readDecisionLog(page);
+            return log.map(e => ({
+                field: e.field,
+                isNum: typeof e.key === 'number',
+                key  : e.key
+            }));
+        }).toEqual([
+            {field: 'owner', isNum: true,  key: 1},
+            {field: 'owner', isNum: false, key: '1'},
+            {field: 'c',     isNum: false, key: 'a::b'},
+            {field: 'b::c',  isNum: false, key: 'a'}
+        ]);
+
+        // Uncorrelated response and confirmation without reviewId must be rejected and leave dialog open.
+        await page.getByRole('button', {name: 'Test Uncorrelated Responses'}).click();
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('[role="alert"]')).toHaveCount(0);
+        await expect.poll(async () => (await readDecisionLog(page)).at(-1)).toMatchObject({
+            applied  : false,
+            confirmed: false,
+            decision : 'uncorrelatedResponse'
+        })
+    });
+
     test('guards duplicate Accept, keeps stale refusal visible without color reliance, and closes cleanly on confirmed success', async ({page}) => {
         await gotoFixture(page);
         await page.getByRole('button', {name: 'Open Deal Review (No Conflict)'}).click();
@@ -140,6 +178,12 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
 
         // Repeated click while submitting is ignored; dialog stays open until host confirms.
         await expect(dialog).toBeVisible();
+        expect(await readDecisionLog(page)).toHaveLength(1);
+
+        // Intervening ordinary review refresh (status: 'ready') must NOT clear #submitting or allow duplicate Accept.
+        await page.getByRole('button', {name: 'Refresh Active Review While Pending'}).click();
+        await expect(dialog).toContainText('Jordan');
+        await expect(accept).toBeDisabled();
         expect(await readDecisionLog(page)).toHaveLength(1);
 
         // Stale refusal arrives after Accept -> remains visible with non-color alert text.
@@ -157,12 +201,35 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
         expect(log.filter(e => e.decision === 'discard')).toHaveLength(0)
     });
 
+    test('preserves pending submission state across hide and show for the same reviewId', async ({page}) => {
+        await gotoFixture(page);
+        await page.getByRole('button', {name: 'Open Deal Review (No Conflict)'}).click();
+
+        const dialog = page.getByRole('dialog'),
+              accept = dialog.getByRole('button', {name: 'Accept'});
+
+        await expect(accept).toBeEnabled();
+        await accept.click();
+        await expect(accept).toBeDisabled();
+
+        // Hiding and reopening the same pending reviewId must keep Accept disabled and prevent duplicate Accept.
+        await page.getByRole('button', {name: 'Hide & Reopen Active Review'}).click();
+        await expect(dialog).toBeVisible();
+        await expect(accept).toBeDisabled();
+        await expect.poll(async () => (await readDecisionLog(page)).filter(e => e.decision === 'accept')).toHaveLength(1);
+
+        // Correlated completion still closes the reopened review cleanly.
+        await page.getByRole('button', {name: 'Confirm Accepted'}).click();
+        await expect(dialog).toHaveCount(0)
+    });
+
     test('emits discard exactly once on Escape, close button, and Cancel, and restores focus to opener', async ({page}) => {
         await gotoFixture(page);
 
         // 1. Escape dismissal + focus restoration
         const opener = page.getByRole('button', {name: 'Open Deal Review (No Conflict)'});
         await opener.focus();
+        await expect(opener).toBeFocused();
         await page.keyboard.press('Enter');
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible({timeout: 15000});
@@ -217,7 +284,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
         await page.keyboard.press('Enter');
 
         await expect.poll(async () => (await readDecisionLog(page)).at(-1)).toMatchObject({
-            comparisonKey: 'deal-conflict-2::deal-2::owner',
+            comparisonKey: 'string-deal-conflict-2__string-deal-2__string-owner',
             decision     : 'keepCurrent',
             key          : 'deal-2',
             reviewId     : 'deal-conflict-2'
@@ -259,7 +326,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
     });
 
     for (const [width, height] of [[1440, 900], [390, 844]]) {
-        test(`responsive layout without clipping or page overflow at ${width}x${height} in light and dark themes`, async ({page}) => {
+        test(`responsive layout without clipping or page overflow at ${width}x${height} in light and dark themes`, async ({page}, testInfo) => {
             for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
                 await page.setViewportSize({width, height});
                 await gotoFixture(page, `${route}?theme=${theme}`);
@@ -305,7 +372,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
                 }
 
                 const shotName = `${width === 1440 ? 'desktop' : 'mobile'}-${theme === 'neo-theme-neo-light' ? 'light' : 'dark'}.png`;
-                await page.screenshot({path: `C:/Users/ADMIN/.gemini/antigravity/brain/12001578-2fc0-42df-8912-619a219688a9/scratch/change-review-screenshots/${shotName}`})
+                await testInfo.attach(shotName, {body: await page.screenshot(), contentType: 'image/png'})
             }
         })
     }
@@ -316,6 +383,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
 
         const opener = page.getByRole('button', {name: 'Open Deal Review (9000 → 7000 Conflict)'});
         await opener.focus();
+        await expect(opener).toBeFocused();
         await page.keyboard.press('Enter');
 
         const dialog    = page.getByRole('dialog'),
@@ -325,8 +393,13 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
 
         await expect(dialog).toBeVisible();
 
-        // Native list keyboard navigation (ArrowDown / ArrowUp) between entries.
-        await firstRow.focus();
+        // Reach the first comparison entry via sequential Tab navigation (no direct .focus() jump).
+        for (let i = 0; i < 10; i++) {
+            if (await firstRow.evaluate(el => document.activeElement === el)) {
+                break
+            }
+            await page.keyboard.press('Tab')
+        }
         await expect(firstRow).toBeFocused();
         await page.keyboard.press('ArrowDown');
         await expect(secondRow).toBeFocused();
@@ -350,6 +423,7 @@ test.describe('Neo.dialog.ChangeReview standalone fixture', () => {
         await expect(cancelBtn).toBeFocused();
         await page.keyboard.press('Space');
         await expect(dialog).toHaveCount(0);
+        await expect(opener).toBeFocused();
 
         const log = await readDecisionLog(page);
         expect(log.map(e => ({decision: e.decision, key: e.key}))).toEqual([

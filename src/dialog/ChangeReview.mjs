@@ -260,6 +260,9 @@ class ChangeReview extends BaseDialog {
 
     /**
      * Refreshes the comparison list, summary, refusal state, and focus when `review` updates.
+     * Ordinary host `review` refreshes preserve any active `#submitting` latch; only explicit
+     * submission completion (`applyReviewResponse`, `confirmAccepted`) or review replacement
+     * (`afterSetReviewId`) clears `#submitting`.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
@@ -268,10 +271,6 @@ class ChangeReview extends BaseDialog {
         let me = this;
 
         if (oldValue !== undefined && me.isConstructed) {
-            if (me.#submitting && value?.status && value.status !== 'submitting') {
-                me.#submitting = false
-            }
-
             me.syncPresentation(true)
         }
     }
@@ -298,14 +297,16 @@ class ChangeReview extends BaseDialog {
     }
 
     /**
-     * Applies an asynchronous host response only if it matches the active, non-dismissed `reviewId`.
+     * Applies an asynchronous host response only when `reviewId` is explicitly provided and
+     * matches the active, non-dismissed `reviewId`. Uncorrelated (`undefined`) or stale
+     * responses are rejected without modifying or closing the dialog.
      * @param {Object}             data
      * @param {Boolean}            [data.closeOnSuccess=false] True to close as accepted when status is `'accepted'` or `'ready'`
      * @param {Object}             [data.labels]               Optional updated labels
      * @param {String}             [data.message]              Optional refusal or status message
      * @param {Object}             [data.review]               Updated review payload
-     * @param {String|Number|null} [data.reviewId]             Review identifier the response belongs to
-     * @returns {Boolean} True when accepted for the active review; false when rejected as stale or dismissed
+     * @param {String|Number|null} data.reviewId               Required review identifier the response belongs to
+     * @returns {Boolean} True when applied to the active review; false when uncorrelated, stale, or dismissed
      */
     applyReviewResponse({closeOnSuccess=false, labels, message, review, reviewId}={}) {
         let me = this;
@@ -314,12 +315,12 @@ class ChangeReview extends BaseDialog {
             return false
         }
 
-        if (reviewId !== undefined && reviewId !== me.reviewId) {
+        if (reviewId === undefined || reviewId !== me.reviewId) {
             return false
         }
 
         if (closeOnSuccess && (review?.status === 'accepted' || review?.status === 'ready')) {
-            return me.confirmAccepted(me.reviewId)
+            return me.confirmAccepted(reviewId)
         }
 
         me.#submitting = false;
@@ -360,14 +361,15 @@ class ChangeReview extends BaseDialog {
 
     /**
      * Closes the dialog after owner-confirmed acceptance without emitting `discard`.
-     * Ignores stale confirmations whose `reviewId` no longer matches the active review.
-     * @param {String|Number|null} [reviewId=this.reviewId]
+     * Requires an explicit `reviewId` matching the active review; uncorrelated (`undefined`)
+     * or stale confirmations are ignored.
+     * @param {String|Number|null} reviewId Required review identifier
      * @returns {Boolean} True when the active review was confirmed and closed
      */
-    confirmAccepted(reviewId=this.reviewId) {
+    confirmAccepted(reviewId) {
         let me = this;
 
-        if (me.isDestroyed || me.isDestroying || me.#dismissed || reviewId !== me.reviewId) {
+        if (me.isDestroyed || me.isDestroying || me.#dismissed || reviewId === undefined || reviewId !== me.reviewId) {
             return false
         }
 
@@ -616,29 +618,73 @@ class ChangeReview extends BaseDialog {
     }
 
     /**
-     * Computes a deterministic DOM id for a row decision button keyed by dialog, row key, field, and decision.
-     * @param {Object}        opts
-     * @param {String}        opts.decision
-     * @param {String}        opts.field
-     * @param {String|Number} opts.key
+     * Builds a collision-free composite identity for a comparison entry across `reviewId`,
+     * caller-typed `key`, and `field` so typed keys (`1` vs `'1'`) and delimiter characters
+     * (`::`, `_`) never collapse.
+     * @param {Object}             opts
+     * @param {*}                  opts.field
+     * @param {*}                  opts.key
+     * @param {String|Number|null} opts.reviewId
+     * @returns {String}
+     * @protected
+     */
+    getComparisonKey({field, key, reviewId}) {
+        let me = this;
+
+        return [
+            me.getIdentityToken(reviewId, {typed: true}),
+            me.getIdentityToken(key,      {typed: true}),
+            me.getIdentityToken(field,    {typed: true})
+        ].join('__')
+    }
+
+    /**
+     * Encodes a value into a collision-free token, optionally prefixed with its JS type tag
+     * so distinct types (`1` vs `'1'`, `null` vs `''`) remain distinct.
+     * @param {*}       value
+     * @param {Object}  [opts={}]
+     * @param {Boolean} [opts.typed=false]
+     * @returns {String}
+     * @protected
+     */
+    getIdentityToken(value, {typed=false}={}) {
+        let encoded = this.getSafeToken(value);
+
+        if (!typed) {
+            return encoded
+        }
+
+        let tag = value === null ? 'z' : typeof value;
+
+        return `${tag}-${encoded}`
+    }
+
+    /**
+     * Computes a deterministic DOM id for a row decision button keyed by dialog, typed row key, field, and decision.
+     * @param {Object} opts
+     * @param {String} opts.decision
+     * @param {*}      opts.field
+     * @param {*}      opts.key
      * @returns {String}
      * @protected
      */
     getRowActionId({decision, field, key}) {
         let me = this;
 
-        return `${me.id}__row__${me.getSafeToken(key)}__${me.getSafeToken(field)}__${decision}`
+        return `${me.id}__row__${me.getIdentityToken(key, {typed: true})}__${me.getIdentityToken(field, {typed: true})}__${decision}`
     }
 
     /**
-     * Encodes an arbitrary key or field string into a collision-free DOM-id-safe token.
-     * @param {String|Number} value
+     * Encodes an arbitrary value into a collision-free DOM-id-safe token.
+     * Escapes `_` as well as non-alphanumeric characters so `_${hex}_` never collides with literal `_`
+     * and `__` never appears inside a single encoded token.
+     * @param {*} value
      * @returns {String}
      * @protected
      */
     getSafeToken(value) {
         return Array.from(String(value ?? ''), char => {
-            if (/^[a-zA-Z0-9_-]$/.test(char)) {
+            if (/^[a-zA-Z0-9-]$/.test(char)) {
                 return char
             }
 
@@ -834,7 +880,8 @@ class ChangeReview extends BaseDialog {
     }
 
     /**
-     * Resets session dismissal/submission latches when a hidden dialog is shown again.
+     * Resets visibility/dismissal latches when a hidden dialog is shown again while preserving
+     * any in-flight `#submitting` state for the same `reviewId`.
      * @returns {Promise<void>}
      */
     show() {
@@ -843,13 +890,15 @@ class ChangeReview extends BaseDialog {
         me.#closedSuccessfully = false;
         me.#discardEmitted     = false;
         me.#dismissed          = false;
-        me.#submitting         = false;
+        me.syncActions();
 
         return super.show()
     }
 
     /**
      * Updates footer button labels and disables `Accept` whenever status is not `'ready'` or submission is in flight.
+     * Keeps `Accept` disabled across intervening `review` refreshes and `hide()`/`show()` cycles for the same `reviewId`
+     * until `applyReviewResponse`, `confirmAccepted`, or `reviewId` replacement clears `#submitting`.
      * @protected
      */
     syncActions() {
@@ -886,9 +935,8 @@ class ChangeReview extends BaseDialog {
 
         entries.vdom['aria-label'] = me.labels?.entriesLabel || me.t('neo.dialog.changeReview.entriesLabel');
         entries.store.data = rawEntries.map(entry => {
-            let key           = entry.key,
-                field         = String(entry.field ?? ''),
-                comparisonKey = `${me.reviewId ?? ''}::${String(key ?? '')}::${field}`,
+            let {field, key}  = entry,
+                comparisonKey = me.getComparisonKey({field, key, reviewId: me.reviewId}),
                 dependencies  = Array.isArray(entry.dependencies) ? entry.dependencies.map(dep => ({
                     ...dep,
                     summaryText: me.formatDependencySummary(dep, entry)
@@ -901,7 +949,7 @@ class ChangeReview extends BaseDialog {
                 field,
                 reviewId    : me.reviewId,
                 rowLabel    : me.formatRowLabel(key, entry),
-                fieldLabel  : me.formatFieldLabel(field, entry),
+                fieldLabel  : me.formatFieldLabel(String(field ?? ''), entry),
                 baseText    : me.formatValue(entry.base, {entry, role: 'base'}),
                 currentText : me.formatValue(entry.current, {entry, role: 'current'}),
                 proposedText: me.formatValue(entry.proposed, {entry, role: 'proposed'}),

@@ -70,6 +70,22 @@ class MainContainer extends Viewport {
                 text   : 'Test Stale Reply After Dismissal'
             }, {
                 module : Button,
+                handler: 'up.openIdentityCollisionReview',
+                text   : 'Open Identity Collision Review'
+            }, {
+                module : Button,
+                handler: 'up.refreshActiveReviewWhilePending',
+                text   : 'Refresh Active Review While Pending'
+            }, {
+                module : Button,
+                handler: 'up.hideAndReopenActiveReview',
+                text   : 'Hide & Reopen Active Review'
+            }, {
+                module : Button,
+                handler: 'up.testUncorrelatedResponses',
+                text   : 'Test Uncorrelated Responses'
+            }, {
+                module : Button,
                 handler: 'up.toggleTestLocale',
                 text   : 'Switch Locale (de-DE)'
             }, {
@@ -179,6 +195,21 @@ class MainContainer extends Viewport {
         me.secondDialog?.destroy();
         me.domainStore?.destroy();
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Hides and reopens the active review while keeping any pending `#submitting` state intact, then attempts `onAcceptClick`.
+     */
+    async hideAndReopenActiveReview() {
+        let me = this;
+
+        if (!me.dialog || me.dialog.isDestroyed) {
+            return
+        }
+
+        await me.dialog.hide(false);
+        await me.dialog.show();
+        me.dialog.onAcceptClick()
     }
 
     /**
@@ -301,6 +332,58 @@ class MainContainer extends Viewport {
                 }]
             },
             reviewId: 'edge-values-1'
+        })
+    }
+
+    /**
+     * @summary Opens a review with typed keys (`1` vs `'1'`) and delimiter characters (`::`, `_`) to verify collision-free identity.
+     * @param {Object} data
+     */
+    openIdentityCollisionReview(data) {
+        this.openPrimaryReview({
+            animateTargetId: data?.component?.id || null,
+            labels         : {
+                fields: {c: 'Field C', 'b::c': 'Field B::C', owner: 'Owner'},
+                rows  : {a: 'Row A', 'a::b': 'Row A::B'},
+                title : 'Identity & Correlation Review'
+            },
+            review: {
+                status : 'ready',
+                entries: [{
+                    key         : 1,
+                    field       : 'owner',
+                    base        : 'Avery',
+                    current     : 'Avery',
+                    proposed    : 'Morgan',
+                    dependencies: [],
+                    reason      : ''
+                }, {
+                    key         : '1',
+                    field       : 'owner',
+                    base        : 'Blake',
+                    current     : 'Blake',
+                    proposed    : 'Casey',
+                    dependencies: [],
+                    reason      : ''
+                }, {
+                    key         : 'a::b',
+                    field       : 'c',
+                    base        : 'Alpha',
+                    current     : 'Alpha',
+                    proposed    : 'Beta',
+                    dependencies: [],
+                    reason      : ''
+                }, {
+                    key         : 'a',
+                    field       : 'b::c',
+                    base        : 'Gamma',
+                    current     : 'Gamma',
+                    proposed    : 'Delta',
+                    dependencies: [],
+                    reason      : ''
+                }]
+            },
+            reviewId: 'identity-1'
         })
     }
 
@@ -435,6 +518,35 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @summary Pushes an ordinary `review` refresh (`status: 'ready'`) without clearing `#submitting` and attempts a duplicate `Accept`.
+     */
+    refreshActiveReviewWhilePending() {
+        let me = this;
+
+        if (!me.dialog || me.dialog.isDestroyed) {
+            return
+        }
+
+        me.dialog.set({
+            review: {
+                status : 'ready',
+                entries: [{
+                    key         : 'deal-1',
+                    field       : 'owner',
+                    base        : 'Avery',
+                    current     : 'Avery',
+                    proposed    : 'Jordan',
+                    dependencies: [],
+                    reason      : ''
+                }]
+            }
+        });
+
+        // Repeated Accept attempt while still pending must be ignored.
+        me.dialog.onAcceptClick()
+    }
+
+    /**
      * @summary Replaces the active review with a new `reviewId` and attempts a stale reply for the old `reviewId`.
      */
     replaceReviewAndSendStaleReply() {
@@ -516,6 +628,24 @@ class MainContainer extends Viewport {
             applied,
             decision: 'staleReplyAfterDismissal',
             reviewId: me.lastDismissedDialog?.reviewId ?? null
+        })
+    }
+
+    /**
+     * @summary Exercises `applyReviewResponse` and `confirmAccepted` without `reviewId` and logs their rejection.
+     */
+    testUncorrelatedResponses() {
+        let me      = this,
+            applied = me.dialog?.applyReviewResponse({
+                message: 'Uncorrelated response',
+                review : {status: 'refused', entries: []}
+            }) ?? false,
+            confirmed = me.dialog?.confirmAccepted() ?? false;
+
+        me.recordEvent({
+            applied,
+            confirmed,
+            decision: 'uncorrelatedResponse'
         })
     }
 
