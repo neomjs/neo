@@ -184,6 +184,7 @@
  "Neo.chat.agent.OpenAiCompatible": "Neo.chat.agent.Base",
  "Neo.chat.agent.Replay": "Neo.chat.agent.Base",
  "Neo.chat.model.Message": "Neo.data.Model",
+ "Neo.chat.part.File": "Neo.container.Base",
  "Neo.chat.part.Text": "Neo.component.markdown.Component",
  "Neo.chat.part.Unknown": "Neo.component.Base",
  "Neo.chat.store.Messages": "Neo.data.Store",
