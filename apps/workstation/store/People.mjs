@@ -37,14 +37,13 @@ class People extends Store {
      *
      * The unfiltered projection (`allItems`) is created empty and receives the records of its owner, so it must
      * not seed its own.
-     * @param {Object} config
      */
-    construct(config) {
-        super.construct(config);
+    onConstructed() {
+        super.onConstructed();
 
         let me = this;
 
-        if (!me.isAllItems && !me.getCount()) {
+        if (!me.isAllItems && !me.data && !me.holdsRecords()) {
             me.add(people.map(person => ({...person})))
         }
     }

@@ -41,25 +41,6 @@ class WorkItems extends EventStore {
     }
 
     /**
-     * @summary Seeds the plan once, unless records were passed in.
-     *
-     * The unfiltered projection (`allItems`) is created empty and receives the records of its owner, so it must
-     * not seed its own.
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-
-        let me = this;
-
-        me.baseDate ??= planDay();
-
-        if (!me.isAllItems && !me.getCount()) {
-            me.add(me.generateData(me.baseDate))
-        }
-    }
-
-    /**
      * @summary Builds the work items from the plan's rows: dates from day offsets, and an `order` that numbers
      * each status column in steps of 1000, the gaps a board's move ranks into.
      * @param {Date} baseDate Midnight UTC of the plan day
@@ -82,6 +63,24 @@ class WorkItems extends EventStore {
                 startDate : new Date(base + start * msPerDay)
             }
         })
+    }
+
+    /**
+     * @summary Seeds the plan once, unless records were passed in.
+     *
+     * The unfiltered projection (`allItems`) is created empty and receives the records of its owner, so it must
+     * not seed its own.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        me.baseDate ??= planDay();
+
+        if (!me.isAllItems && !me.data && !me.holdsRecords()) {
+            me.add(me.generateData(me.baseDate))
+        }
     }
 }
 
