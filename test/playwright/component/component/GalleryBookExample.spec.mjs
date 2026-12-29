@@ -924,13 +924,15 @@ test.describe('Standalone GalleryBook example', () => {
         await expect.poll(() => new URL(page.url()).searchParams.get('theme')).toBe('neo-theme-neo-dark');
 
         await selector.click();
-        const menu = page.getByRole('menu');
-        await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+        const menu  = page.getByRole('menu'),
+              items = menu.getByRole('menuitemcheckbox');
+        await expect(items).toHaveText([
             'Neo.mjs 14.3',
             'Neo.mjs 14.2',
             'Working Light',
             'Preview 01✓'
         ]);
+        await expect(items.first()).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(menu).toBeHidden();
         await expect(selector).toBeFocused()
@@ -963,15 +965,19 @@ test.describe('Standalone GalleryBook example', () => {
             const menu = page.getByRole('menu');
             await expect(menu).toBeVisible();
             await expect(selector).toHaveAttribute('aria-expanded', 'true');
-            await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+            const items = menu.getByRole('menuitemcheckbox');
+            await expect(items).toHaveText([
                 'Neo.mjs 14.3',
                 'Neo.mjs 14.2',
                 'Working Light',
                 'Preview 01✓'
             ]);
+            await expect(items.nth(0)).toBeFocused();
 
             await page.keyboard.press('ArrowDown');
+            await expect(items.nth(1)).toBeFocused();
             await page.keyboard.press('ArrowUp');
+            await expect(items.nth(0)).toBeFocused();
             await page.keyboard.press('Enter');
 
             await expect(menu).toBeHidden();
@@ -1023,17 +1029,21 @@ test.describe('Standalone GalleryBook example', () => {
             await selector.focus();
             await page.keyboard.press('Space');
 
-            const menu = page.getByRole('menu');
-            await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+            const menu  = page.getByRole('menu');
+            const items = menu.getByRole('menuitemcheckbox');
+            await expect(items).toHaveText([
                 'Test Edition 5',
                 'Neo.mjs 14.3',
                 'Neo.mjs 14.2',
                 'Working Light',
                 'Preview 01✓'
             ]);
+            await expect(items.nth(0)).toBeFocused();
 
             await page.keyboard.press('ArrowDown');
+            await expect(items.nth(1)).toBeFocused();
             await page.keyboard.press('ArrowUp');
+            await expect(items.nth(0)).toBeFocused();
             await page.keyboard.press('Enter');
             await expect(menu).toBeHidden();
 
