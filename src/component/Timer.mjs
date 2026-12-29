@@ -144,6 +144,7 @@ class Timer extends Component {
     }
 
     /**
+     * @summary Parses and validates duration values before updating the input VDOM and CSS custom property.
      * Triggered before the duration config got changed
      * @param {Number|String} value
      * @param {Number|String} oldValue
@@ -151,24 +152,42 @@ class Timer extends Component {
      * @protected
      */
     beforeSetDuration(value, oldValue) {
-        let me = this,
-            durationType;
-
-        me.updateInputField(value)
+        let me     = this,
+            parsed = NaN,
+            amount, durationType, trimmed;
 
         if (Neo.isString(value)) {
-            durationType = value.at(-1);
+            trimmed = value.trim();
+
+            if (!trimmed) {
+                return oldValue
+            }
+
+            durationType = trimmed.at(-1);
 
             if (durationType === 'm') {
-                value = value.split('m')[0] * 60 * 1000
+                amount = trimmed.slice(0, -1).trim();
+                parsed = amount ? Number(amount) * 60 * 1000 : NaN
             } else if (durationType === 's') {
-                value = value.split('s')[0] * 1000
+                amount = trimmed.slice(0, -1).trim();
+                parsed = amount ? Number(amount) * 1000 : NaN
+            } else {
+                parsed = Number(trimmed)
             }
+        } else if (typeof value === 'number') {
+            parsed = value
+        } else {
+            return oldValue
         }
 
-        me.updateProperties({full: value});
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+            return oldValue
+        }
 
-        return value
+        me.updateInputField(value);
+        me.updateProperties({full: parsed});
+
+        return parsed
     }
 
     /**
@@ -192,6 +211,7 @@ class Timer extends Component {
     }
 
     /**
+     * @summary Commits a pending user entry when Enter is pressed and toggles the timer.
      * Check if Enter was pressed
      * @param {Object} data
      */
@@ -199,12 +219,16 @@ class Timer extends Component {
         let me = this;
 
         if (data.key === 'Enter') {
-            me.duration = me.timer.entry;
+            if (me.timer.entry !== undefined) {
+                me.duration = me.timer.entry
+            }
+
             me.onTimerClick()
         }
     }
 
     /**
+     * @summary Starts or stops the countdown interval after verifying a positive finite duration.
      * Click on Play or Timer
      */
     onTimerClick() {
@@ -215,6 +239,10 @@ class Timer extends Component {
             me.toggleTimer(false);
             me.resetTimer()
         } else {
+            if (!Number.isFinite(me.duration) || me.duration <= 0) {
+                return
+            }
+
             // prepare
             me.timer.startTime = new Date().getTime();
 
@@ -256,6 +284,7 @@ class Timer extends Component {
     }
 
     /**
+     * @summary Buffers live input text and commits it on blur when an entry exists.
      * On change event of the textfield
      * @param {Object} data
      */
@@ -264,12 +293,13 @@ class Timer extends Component {
 
         if (data.value) {
             me.timer.entry = data.value
-        } else {
+        } else if (me.timer.entry !== undefined) {
             me.duration = me.timer.entry
         }
     }
 
     /**
+     * @summary Resets timer properties, cached second, display readout, and interval state.
      * Reset the properties, timer and remove Interval
      */
     resetTimer() {
@@ -280,6 +310,7 @@ class Timer extends Component {
 
         clearInterval(me.timer.intervalId);
         delete me.timer.intervalId;
+        me.timer.currentSecond = null;
         me.toggleTimer(false);
         me.timer.running = false
     }

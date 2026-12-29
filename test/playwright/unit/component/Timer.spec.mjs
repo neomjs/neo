@@ -38,7 +38,7 @@ function findNode(node, predicate) {
 }
 
 test.describe('Neo.component.Timer', () => {
-    test('parses minute, second and numeric durations', () => {
+    test('parses minute, second, numeric and numeric-string durations', () => {
         const timer = Neo.create(Timer, {appName});
 
         try {
@@ -49,7 +49,81 @@ test.describe('Neo.component.Timer', () => {
             expect(timer.duration).toBe(30000);
 
             timer.duration = 45000;
-            expect(timer.duration).toBe(45000)
+            expect(timer.duration).toBe(45000);
+
+            timer.duration = '5000';
+            expect(timer.duration).toBe(5000);
+            expect(typeof timer.duration).toBe('number')
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('preserves previous duration, input value and full CSS property on invalid inputs', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            const input = findNode(timer.vdom, node => node.tag === 'input');
+
+            timer.duration = '30s';
+            expect(timer.duration).toBe(30000);
+            expect(input.value).toBe('30s');
+            expect(timer.style['--neo-timer-full']).toBe('30000!important');
+
+            for (const invalid of [undefined, null, '', '   ', 'abc', 'xm', 'xs', 'm', 's', NaN, Infinity, -5, '-10s', 0, '0s']) {
+                timer.duration = invalid;
+                expect(timer.duration).toBe(30000);
+                expect(input.value).toBe('30s');
+                expect(timer.style['--neo-timer-full']).toBe('30000!important')
+            }
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('Enter and focusout before any user input keep duration and input unchanged', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            const input = findNode(timer.vdom, node => node.tag === 'input');
+
+            timer.duration = '2m';
+            timer.onTimerInput({});
+            expect(timer.duration).toBe(120000);
+            expect(input.value).toBe('2m');
+
+            timer.onFieldKeyDown({key: 'Enter'});
+            expect(timer.duration).toBe(120000);
+            expect(input.value).toBe('2m');
+            expect(timer.timer.intervalId).toBeTruthy()
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('resetTimer clears currentSecond so restart updates immediately on the first tick', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            timer.timer.currentSecond = 15;
+            timer.resetTimer();
+            expect(timer.timer.currentSecond).toBeNull()
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('onTimerClick refuses to start with non-finite or non-positive duration', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            timer._duration = NaN;
+            timer.onTimerClick();
+            expect(timer.timer.intervalId).toBeNull();
+
+            timer._duration = 0;
+            timer.onTimerClick();
+            expect(timer.timer.intervalId).toBeNull()
         } finally {
             timer.destroy()
         }
