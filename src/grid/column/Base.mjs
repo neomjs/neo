@@ -125,6 +125,8 @@ class Column extends Base {
          */
         parent: null,
         /**
+         * @summary Cell renderer or method name. Names unresolved during construction are retried when drawn;
+         * a missing method logs once and displays the plain value.
          * @member {Function|String|null} renderer_='cellRenderer'
          * @reactive
          */

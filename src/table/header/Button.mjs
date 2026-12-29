@@ -86,6 +86,8 @@ class Button extends BaseButton {
          */
         isSorted_: null,
         /**
+         * @summary Cell renderer or method name. Names unresolved during construction are retried when drawn;
+         * a missing method logs once and displays the plain value.
          * @member {Function|String|null} renderer_='cellRenderer'
          * @reactive
          */
@@ -293,7 +295,7 @@ class Button extends BaseButton {
             me.rendererScope = scope
         }
 
-        return fn
+        return fn || value
     }
 
     /**
