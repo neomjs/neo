@@ -1,6 +1,7 @@
 import Card            from './Card.mjs';
 import CardEditor      from './CardEditor.mjs';
 import CardItems       from './CardItems.mjs';
+import CardRefusals    from './CardRefusals.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Column          from './Column.mjs';
 import ColumnSortZone  from './ColumnSortZone.mjs';
@@ -31,14 +32,6 @@ import {isDescriptor}  from '../core/ConfigSymbols.mjs';
  * @extends Neo.container.Base
  */
 class Board extends Container {
-    /**
-     * Valid values for wipPolicy
-     * @member {String[]} wipPolicies=['mark','block']
-     * @protected
-     * @static
-     */
-    static wipPolicies = ['mark', 'block']
-
     static config = {
         /**
          * @member {String} className='Neo.board.Container'
@@ -83,14 +76,6 @@ class Board extends Container {
          */
         cardModule: Card,
         /**
-         * Decides whether a card may move: a function, or the name of a method on the board's controller or the board.
-         * It gets `{action, from, record, records, to}` and answers only: `true` or `undefined` allows, `false`
-         * refuses, and a String refuses and is the message. `records` holds every card of the same drop. The drag
-         * preview asks it as well, so it can run more than once per move and must not write.
-         * @member {Function|String|null} cardValidator=null
-         */
-        cardValidator: null,
-        /**
          * The class of a column
          * @member {Function} columnModule=Column
          */
@@ -132,13 +117,6 @@ class Board extends Container {
          */
         dragResortable: true,
         /**
-         * False makes the cards read-only for users: no drag, no move keys, no rename and no Save in the card editor.
-         * {@link #moveCard} called from code still runs.
-         * @member {Boolean} editable_=true
-         * @reactive
-         */
-        editable_: true,
-        /**
          * Enables `Neo.util.KeyNavigation` on the board so {@link Neo.board.SelectionModel} can register bindings
          * @member {Object} keys={}
          */
@@ -174,6 +152,10 @@ class Board extends Container {
          */
         layout: {ntype: 'hbox', align: 'stretch'},
         /**
+         * @member {Neo.core.Base[]} mixins=[CardRefusals]
+         */
+        mixins: [CardRefusals],
+        /**
          * The record field that ranks a card inside its column
          * @member {String} orderField='order'
          */
@@ -203,14 +185,7 @@ class Board extends Container {
          * @member {Neo.data.Store|Object|null} store_=null
          * @reactive
          */
-        store_: null,
-        /**
-         * What a column's `wipLimit` does: `'mark'` marks a status above its limit, `'block'` also refuses a move that
-         * would raise the status total above it. The total counts every lane and the records a filter hides.
-         * @member {String} wipPolicy_='mark'
-         * @reactive
-         */
-        wipPolicy_: 'mark'
+        store_: null
     }
 
     /**
@@ -302,29 +277,6 @@ class Board extends Container {
      */
     afterSetColumnSummary() {
         this.isProjectable && this.getColumns().forEach(column => column.syncSummary())
-    }
-
-    /**
-     * @summary Arms or disarms every card for the drag, ends an open rename and updates an open card editor.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetEditable(value, oldValue) {
-        let me         = this,
-            {sortZone} = me;
-
-        if (oldValue === undefined) {
-            return
-        }
-
-        me.cardMap.forEach(card => {
-            !value && card.cancelTitleEdit();
-            sortZone?.armCard(card, sortZone.isResortable())
-        });
-
-        me.toggleCls('neo-board-readonly', !value);
-        me.cardEditor?.syncEditable()
     }
 
     /**
@@ -525,17 +477,6 @@ class Board extends Container {
         let store = ClassSystemUtil.beforeSetInstance(value, Store);
         if (store !== value) this.#ownedStores.add(store);
         return store
-    }
-
-    /**
-     * @summary Accepts the values of {@link #wipPolicies} only
-     * @param {String} value
-     * @param {String} oldValue
-     * @returns {String}
-     * @protected
-     */
-    beforeSetWipPolicy(value, oldValue) {
-        return this.beforeSetEnumValue(value, oldValue, 'wipPolicy', 'wipPolicies')
     }
 
     /**
@@ -1055,46 +996,6 @@ class Board extends Container {
     }
 
     /**
-     * @summary Asks whether a move may happen, without writing, announcing or firing. The writer and the drag preview
-     * both ask here. A drop of several cards is judged as a whole: the first refused card refuses all of them.
-     * @param {Object} move The {@link #moveCard} arguments of the one card that names the place
-     * @param {Object[]} [records] Every record of the drop in board order; defaults to the moved one
-     * @returns {{action: String, from: Object, message: String, record: Object, to: Object}|null}
-     * @protected
-     */
-    getMoveRefusal(move, records) {
-        let me   = this,
-            plan = me.planMove(move),
-            from, members, refusal, start, to;
-
-        if (!plan) {
-            return null
-        }
-
-        records = records?.length > 1 ? records : [plan.record];
-        members = new Set(records);
-        start   = plan.before.filter(record => !members.has(record)).length;
-
-        for (const [index, record] of records.entries()) {
-            from = me.getCardPosition(record);
-            to   = {index: start + index, lane: plan.lane, status: plan.status};
-
-            // A card of the block that already sits at its place does not move
-            if (records.length > 1 && from.index === to.index && from.lane === to.lane && from.status === to.status) {
-                continue
-            }
-
-            refusal = me.refuseCardEdit({action: 'move', from, record, records, to});
-
-            if (refusal) {
-                return {action: 'move', from, message: refusal.message, record, to}
-            }
-        }
-
-        return null
-    }
-
-    /**
      * @summary Returns the current canonical Record, including one hidden by a Store filter or not yet hydrated.
      * @param {String|Number} key
      * @returns {Object|null}
@@ -1114,17 +1015,6 @@ class Board extends Container {
         let {statusField, store} = this;
 
         return this.#adopt(store?.allItems || store).filter(record => record[statusField] === status).length
-    }
-
-    /**
-     * @summary True when `result` of {@link #moveCard} is a refusal. A record can have the status `'refused'` itself,
-     * so the moved record is never one.
-     * @param {Object|null} result
-     * @param {Object} record The record the move was for
-     * @returns {Boolean}
-     */
-    isRefusal(result, record) {
-        return result !== record && result?.status === 'refused'
     }
 
     /**
@@ -1760,71 +1650,6 @@ class Board extends Container {
         me.selectionModel?.syncAnnotations(true, recordsFor);
         me.trimRetainedCards(column, column.retentionLimit);
         column.updateSpacers()
-    }
-
-    /**
-     * @summary Decides whether the board refuses a card edit. The one place for the rules: a column's `acceptsFrom`, its
-     * `wipLimit` under `wipPolicy: 'block'`, then {@link #cardValidator}. Override it to add a rule of your own.
-     * @description It only answers, and the drag preview asks it as well. A limit counts all records of the status,
-     * and only a move that raises that total can break it, so a reorder, a lane change and a move out always pass it.
-     * @param {Object}   edit
-     * @param {String}   edit.action `'move'`
-     * @param {Object}   edit.from `{index, lane, status}`
-     * @param {Object}   edit.record
-     * @param {Object[]} [edit.records=[edit.record]] Every record of the same drop
-     * @param {Object}   edit.to `{index, lane, status}`
-     * @returns {{message: String, status: String}|null} A refusal, or null
-     * @protected
-     */
-    refuseCardEdit(edit) {
-        let me                 = this,
-            {from, record, to} = edit,
-            {records=[record]}            = edit,
-            {statusField, wipPolicy}      = me,
-            column                        = to ? me.getColumn(to.status, to.lane) : null,
-            title                         = column?.title ?? to?.status,
-            answer, incoming;
-
-        if (column && from?.status !== to.status) {
-            if (from && column.acceptsFrom && !column.acceptsFrom.includes(from.status)) {
-                let source = me.getColumn(from.status, from.lane)?.title ?? from.status;
-                return {message: `${title} does not take cards from ${source}`, status: 'refused'}
-            }
-
-            if (wipPolicy === 'block' && column.wipLimit != null) {
-                incoming = records.filter(item => item[statusField] !== to.status).length;
-
-                if (me.getStatusTotal(to.status) + incoming > column.wipLimit) {
-                    return {message: `${title} is limited to ${column.wipLimit} ${column.wipLimit === 1 ? 'card' : 'cards'}`, status: 'refused'}
-                }
-            }
-        }
-
-        if (me.cardValidator) {
-            me.bindCallback(me.cardValidator, 'cardValidator');
-            answer = me.cardValidator({...edit, records});
-
-            if (answer === false || Neo.isString(answer)) {
-                return {message: answer || `${record[CardItems.getTitleField(me.cardItems)] ?? me.getKey(record)} cannot move there`, status: 'refused'}
-            }
-        }
-
-        return null
-    }
-
-    /**
-     * @summary Announces a refusal and fires `cardRefused`
-     * @param {Object} refusal The result of {@link #getMoveRefusal}
-     * @returns {{message: String, status: String}}
-     * @protected
-     */
-    reportRefusal(refusal) {
-        let {action, from, message, record, to} = refusal;
-
-        this.announce(message);
-        this.fire('cardRefused', {action, from, message, record, to});
-
-        return {message, status: 'refused'}
     }
 
     /**
