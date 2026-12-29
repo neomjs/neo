@@ -78,6 +78,8 @@ class Session extends Base {
     #buildsAgent = false
     /** @member {Boolean} #buildsStore=false */
     #buildsStore = false
+    /** @member {Object|null} #failedResume=null */
+    #failedResume = null
     /** @member {String|null} #generatedThreadId=null */
     #generatedThreadId = null
     /** @member {Boolean} #hasAuthoredStore=false */
@@ -124,14 +126,15 @@ class Session extends Base {
     }
 
     /**
-     * @summary Re-binds the owned {@link Neo.chat.EventReducer} to the new store and destroys any previously owned store.
+     * @summary Re-binds the owned {@link Neo.chat.EventReducer} to the new store, destroys any previously owned store, and syncs wait status.
      * @param {Neo.chat.store.Messages|null} value    New message store
      * @param {Neo.chat.store.Messages|null} oldValue Previous message store
      * @returns {void}
      * @protected
      */
     afterSetStore(value, oldValue) {
-        let me = this;
+        let me = this,
+            pending;
 
         if (oldValue !== undefined && me.#activeRun) me.stop();
 
@@ -144,13 +147,23 @@ class Session extends Base {
         if (oldValue && oldValue === me.#ownedStore) oldValue.destroy();
 
         me.#ownedStore          = me.#buildsStore ? value : null;
+        me.#failedResume        = null;
         me.#pendingInterruptIds = [];
         me.#activeTipId         = value?.count > 0 ? value.getAt(value.count - 1).id : null;
 
         if (value) {
             me.#reducer = me.createReducer(value);
-            me.#reducer.on('stateChange', me.onReducerStateChange, me)
+            me.#reducer.on('stateChange', me.onReducerStateChange, me);
+            pending = me.collectPendingState();
+
+            if (pending.openInterrupts.length > 0 || pending.waitingToolCalls.length > 0) {
+                me.#pendingInterruptIds = pending.openInterrupts.map(item => item.part.id);
+                me.setStatus('waiting');
+                return
+            }
         }
+
+        if (me.status !== 'idle') me.setStatus('idle')
     }
 
     /**
@@ -188,32 +201,39 @@ class Session extends Base {
     }
 
     /**
-     * @summary Applies an incoming batch of AG-UI events for the active run and links newly created messages.
+     * @summary Applies an incoming batch of AG-UI events for the active run and links newly created messages in O(batch).
      * @param {Object[]} events AG-UI event batch delivered by the agent
      * @param {Object}   run    Active run descriptor
      * @returns {void}
      * @protected
      */
     applyRunEvents(events, run) {
-        let me        = this,
-            beforeIds = new Set(),
+        let me          = this,
+            beforeIds   = null,
+            hasSnapshot = false,
+            prevCount   = me.store.count,
             errorEvent, i, len, rec;
 
         if (!Array.isArray(events) || events.length === 0) return;
 
-        for (i = 0, len = me.store.count; i < len; i++) {
-            rec = me.store.getAt(i);
-            if (rec) beforeIds.add(rec.id)
-        }
-
         for (const event of events) {
             if (!event || typeof event !== 'object') continue;
+            if (event.type === 'MESSAGES_SNAPSHOT') hasSnapshot = true;
             if (event.type === 'RUN_FINISHED') run.sawRunFinished = true;
             if (event.type === 'RUN_ERROR') {run.hadRunError = true; errorEvent = event}
         }
 
+        if (hasSnapshot) {
+            beforeIds = new Set();
+
+            for (i = 0, len = me.store.count; i < len; i++) {
+                rec = me.store.getAt(i);
+                if (rec) beforeIds.add(rec.id)
+            }
+        }
+
         me.#reducer.apply(events);
-        me.linkBatchMessages({beforeIds, events, run});
+        me.linkBatchMessages({beforeIds, events, prevCount, run});
         if (errorEvent) me.ensureFailedErrorText(errorEvent.message ?? 'Run failed', run)
     }
 
@@ -242,7 +262,7 @@ class Session extends Base {
      * @protected
      */
     beforeSetStatus(value, oldValue) {
-        if (oldValue === undefined) return 'idle';
+        if (oldValue === undefined) return this.#allowStatusWrite && Session.statuses.includes(value) ? value : 'idle';
         return this.#allowStatusWrite && Session.statuses.includes(value) ? value : oldValue
     }
 
@@ -261,35 +281,34 @@ class Session extends Base {
     }
 
     /**
-     * @summary Builds the AG-UI `resume` payload carrying all resolved interrupts from the paused run.
-     * @param {String[]} interruptIds Ordered interrupt IDs resolved for the current pause
-     * @returns {Object} AG-UI resume payload with `resolutions` and single-interrupt convenience fields
+     * @summary Builds the AG-UI `resume` list carrying every settled interrupt from the paused run.
+     * @param {String[]} interruptIds Ordered interrupt IDs settled for the current pause
+     * @returns {Object[]} AG-UI `resume` array of `{interruptId, status, payload?}` entries
      * @protected
      */
     buildResumePayload(interruptIds) {
         let me          = this,
             resolutions = [],
-            first, res;
+            entry, res;
 
         for (const id of interruptIds) {
             res = me.findPart('interrupt', id)?.part?.resolution;
-            if (res) resolutions.push({interruptId: id, payload: res.payload, resolvedAt: res.resolvedAt, status: res.status})
+            if (!res) continue;
+
+            entry = {interruptId: id, status: res.status};
+            if (res.status !== 'cancelled' && res.payload !== undefined) entry.payload = res.payload;
+            resolutions.push(entry)
         }
 
-        if (resolutions.length === 1) {
-            first = resolutions[0];
-            return {interruptId: first.interruptId, payload: first.payload, resolutions, status: first.status}
-        }
-
-        return {resolutions}
+        return resolutions
     }
 
     /**
      * @summary Builds an AG-UI `RunAgentInput` from the active branch chain ending at `anchorMessageId`.
-     * @param {Object}      [options={}]                   Input construction options
-     * @param {String|null} [options.anchorMessageId]      Tip message ID of the active branch chain
-     * @param {Object|null} [options.resume=null]          Optional interrupt resume payload
-     * @param {String}      [options.runId=generateUUID()] Unique run identifier
+     * @param {Object}        [options={}]                   Input construction options
+     * @param {String|null}   [options.anchorMessageId]      Tip message ID of the active branch chain
+     * @param {Object[]|null} [options.resume=null]          Optional interrupt resume list
+     * @param {String}        [options.runId=generateUUID()] Unique run identifier
      * @returns {Object} AG-UI `RunAgentInput` object
      */
     buildRunInput({anchorMessageId=this.getActiveTipId(), resume=null, runId=generateUUID()}={}) {
@@ -307,10 +326,9 @@ class Session extends Base {
             forwardedProps: {},
             messages,
             runId,
-            state         : {},
             threadId      : me.threadId,
             tools         : [],
-            ...(resume ? {resume} : {})
+            ...(Array.isArray(resume) && resume.length > 0 ? {resume} : {})
         }
     }
 
@@ -358,25 +376,34 @@ class Session extends Base {
      * @protected
      */
     convertMessageToAgUi(record) {
-        let parts      = Array.isArray(record.parts) ? record.parts : [],
+        let me         = this,
+            parts      = Array.isArray(record.parts) ? record.parts : [],
             joinedText = parts.filter(part => part?.type === 'text').map(part => part.text ?? '').join(''),
-            toolParts  = parts.filter(part => part?.type === 'toolCall'),
+            toolParts  = parts.filter(part => part?.type === 'toolCall' && !me.isIncompleteStoppedToolCall(part)),
             result     = [],
-            content, entry, msg;
+            content, entry, lower, mimeType, modality, msg, source, text;
 
         if (record.role === 'user') {
-            if (parts.some(part => part?.type === 'file')) {
+            if (parts.some(part => part?.type === 'file' && typeof part.url === 'string' && part.url.length > 0)) {
                 content = [];
 
                 for (const part of parts) {
                     if (part?.type === 'text') {
                         content.push({text: part.text ?? '', type: 'text'})
-                    } else if (part?.type === 'file') {
-                        entry = {type: 'binary'};
-                        if (part.mimeType != null) entry.mimeType = part.mimeType;
-                        if (part.name     != null) {entry.filename = part.name; entry.name = part.name}
-                        if (part.size     != null) entry.size = part.size;
-                        if (part.url      != null) entry.url  = part.url;
+                    } else if (part?.type === 'file' && typeof part.url === 'string' && part.url.length > 0) {
+                        mimeType = typeof part.mimeType === 'string' && part.mimeType.length > 0 ? part.mimeType : null;
+                        lower    = mimeType ? mimeType.toLowerCase() : '';
+
+                        if (lower.startsWith('image/'))      modality = 'image';
+                        else if (lower.startsWith('audio/')) modality = 'audio';
+                        else if (lower.startsWith('video/')) modality = 'video';
+                        else                                 modality = 'document';
+
+                        source = {type: 'url', value: part.url};
+                        if (mimeType) source.mimeType = mimeType;
+
+                        entry = {source, type: modality};
+                        if (part.name != null && part.name !== '') entry.metadata = {name: part.name};
                         content.push(entry)
                     }
                 }
@@ -401,14 +428,18 @@ class Session extends Base {
             result.push(msg);
 
             for (const tc of toolParts) {
-                if (tc.status === 'done' || tc.status === 'failed') {
+                if (tc.status === 'done' || tc.status === 'failed' || tc.status === 'stopped') {
+                    text = tc.status === 'stopped' && tc.result == null
+                        ? 'Tool call stopped'
+                        : (typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result ?? null));
+
                     entry = {
-                        content   : typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result ?? null),
+                        content   : text,
                         id        : `${tc.id}-result`,
                         role      : 'tool',
                         toolCallId: tc.id
                     };
-                    if (tc.status === 'failed') entry.error = entry.content;
+                    if (tc.status === 'failed' || tc.status === 'stopped') entry.error = entry.content;
                     result.push(entry)
                 }
             }
@@ -530,7 +561,7 @@ class Session extends Base {
      */
     finishRun(run) {
         let me = this,
-            pending;
+            current, pending;
 
         if (!run.sawRunFinished && !run.hadRunError) {
             me.applyRunEvents([{runId: run.runId, type: 'RUN_FINISHED'}], run)
@@ -539,9 +570,14 @@ class Session extends Base {
         me.#activeRun = null;
         if (me.#reducer) me.#reducer.preservedMessageIds = null;
 
-        if (run.hadRunError) {me.setStatus('failed'); return}
+        if (run.hadRunError) {
+            me.recordFailedResume(run);
+            me.setStatus('failed');
+            return
+        }
 
-        pending = me.collectPendingState();
+        me.#failedResume = null;
+        pending          = me.collectPendingState();
 
         if (pending.openInterrupts.length > 0 || pending.waitingToolCalls.length > 0) {
             me.#pendingInterruptIds = pending.openInterrupts.map(item => item.part.id);
@@ -549,6 +585,10 @@ class Session extends Base {
 
             for (const item of pending.waitingToolCalls) {
                 if (me.isDestroyed) break;
+
+                current = item.record.parts?.[item.index];
+                if (current?.id !== item.part.id) current = me.findPart('toolCall', item.part.id)?.part;
+                if (current?.type !== 'toolCall' || current.status !== 'waiting') continue;
 
                 /**
                  * Fires for each waiting tool call left to the application when a run finishes.
@@ -560,10 +600,10 @@ class Session extends Base {
                  * @param {String} data.toolCallId Tool call identifier
                  */
                 me.fire('toolCall', {
-                    args      : item.part.args,
-                    name      : item.part.name,
-                    parsedArgs: item.part.parsedArgs,
-                    toolCallId: item.part.id
+                    args      : current.args,
+                    name      : current.name,
+                    parsedArgs: current.parsedArgs,
+                    toolCallId: current.id
                 })
             }
 
@@ -641,6 +681,7 @@ class Session extends Base {
         me.applyRunEvents([{code: error?.code ?? null, message: error?.message || String(error ?? 'Run failed'), type: 'RUN_ERROR'}], run);
         me.#activeRun = null;
         if (me.#reducer) me.#reducer.preservedMessageIds = null;
+        me.recordFailedResume(run);
         me.setStatus('failed')
     }
 
@@ -655,51 +696,93 @@ class Session extends Base {
     }
 
     /**
+     * @summary Returns true when a stopped `toolCall` part was aborted before its arguments finished streaming.
+     * @param {Object} part Tool call part object
+     * @returns {Boolean} True when the stopped call should be omitted from subsequent AG-UI inputs
+     * @protected
+     */
+    isIncompleteStoppedToolCall(part) {
+        if (part.status !== 'stopped') return false;
+        if (part.metadata?.incompleteArgs !== undefined) return Boolean(part.metadata.incompleteArgs);
+        if (part.parsedArgs !== null && part.parsedArgs !== undefined) return false;
+
+        if (typeof part.args === 'string' && part.args.trim() !== '') {
+            try {JSON.parse(part.args)} catch {return true}
+        }
+
+        return false
+    }
+
+    /**
      * @summary Links newly added messages from a reducer batch onto the active branch via `parentId` and advances the tip.
-     * @param {Object}      data           Batch linking payload
-     * @param {Set<String>} data.beforeIds Message IDs present in {@link #store} before the batch ran
-     * @param {Object[]}    data.events    AG-UI events applied in the batch
-     * @param {Object}      data.run       Active run descriptor
+     * @param {Object}           data               Batch linking payload
+     * @param {Set<String>|null} [data.beforeIds]   Message IDs present before a `MESSAGES_SNAPSHOT` batch, or `null`
+     * @param {Object[]}         data.events        AG-UI events applied in the batch
+     * @param {Number}           [data.prevCount=0] Store record count prior to applying an append-only batch
+     * @param {Object}           data.run           Active run descriptor
      * @returns {void}
      * @protected
      */
-    linkBatchMessages({beforeIds, events, run}) {
+    linkBatchMessages({beforeIds=null, events, prevCount=0, run}) {
         let me      = this,
             {store} = me,
-            visited = new Set(),
-            i, len, prevId, rec, snapshotEvent;
+            i, id, len, prevId, rec, snapshotEvent, visited;
 
-        for (const event of events) {
-            if (event?.type === 'MESSAGES_SNAPSHOT' && Array.isArray(event.messages)) snapshotEvent = event
-        }
+        if (beforeIds) {
+            visited = new Set();
 
-        if (snapshotEvent) {
-            prevId = null;
+            for (const event of events) {
+                if (event?.type === 'MESSAGES_SNAPSHOT' && Array.isArray(event.messages)) snapshotEvent = event
+            }
 
-            for (const entry of snapshotEvent.messages) {
-                if (!entry || entry.role === 'tool' || entry.role === 'reasoning' || !entry.id) continue;
-                rec = store.get(entry.id);
-                if (!rec) continue;
-                if (!beforeIds.has(rec.id) && rec.parentId === null) {
-                    let parentId = prevId ?? (rec.role !== 'user' ? run.tipRecord?.id ?? null : null);
-                    if (parentId !== null && parentId !== rec.id) rec.set({parentId})
+            if (snapshotEvent) {
+                prevId = null;
+
+                for (const entry of snapshotEvent.messages) {
+                    if (!entry || entry.role === 'tool' || entry.role === 'reasoning' || !entry.id) continue;
+                    rec = store.get(entry.id);
+                    if (!rec) continue;
+                    if (!beforeIds.has(rec.id) && rec.parentId === null) {
+                        let parentId = prevId ?? (rec.role !== 'user' ? run.tipRecord?.id ?? null : null);
+                        if (parentId !== null && parentId !== rec.id) rec.set({parentId})
+                    }
+                    prevId          = rec.id;
+                    run.tipRecord   = rec;
+                    me.#activeTipId = rec.id;
+                    visited.add(rec.id);
+                    run.touchedRecords.add(rec)
                 }
-                prevId          = rec.id;
+            }
+
+            for (i = 0, len = store.count; i < len; i++) {
+                rec = store.getAt(i);
+                if (!rec || beforeIds.has(rec.id) || visited.has(rec.id)) continue;
+                if (rec.parentId === null && run.tipRecord && run.tipRecord.id !== rec.id) rec.set({parentId: run.tipRecord.id});
                 run.tipRecord   = rec;
                 me.#activeTipId = rec.id;
-                visited.add(rec.id);
                 run.touchedRecords.add(rec)
             }
+
+            return
         }
 
-        for (i = 0, len = store.count; i < len; i++) {
+        for (i = prevCount, len = store.count; i < len; i++) {
             rec = store.getAt(i);
-            if (!rec || beforeIds.has(rec.id) || visited.has(rec.id)) continue;
+            if (!rec) continue;
             if (rec.parentId === null && run.tipRecord && run.tipRecord.id !== rec.id) rec.set({parentId: run.tipRecord.id});
             run.tipRecord   = rec;
             me.#activeTipId = rec.id;
             run.touchedRecords.add(rec)
         }
+
+        for (const event of events) {
+            if (!event || typeof event !== 'object') continue;
+            id  = event.messageId ?? event.parentMessageId;
+            rec = id ? store.get(id) : null;
+            if (rec) run.touchedRecords.add(rec)
+        }
+
+        if (run.tipRecord) me.#activeTipId = run.tipRecord.id
     }
 
     /**
@@ -719,14 +802,35 @@ class Session extends Base {
     }
 
     /**
+     * @summary Retains the anchor message and AG-UI `resume` list of a failed resumed run so {@link #retry} can replay it safely.
+     * @param {Object} run Failed run descriptor
+     * @returns {void}
+     * @protected
+     */
+    recordFailedResume(run) {
+        let me = this,
+            ids;
+
+        if (run.resume?.length > 0) {
+            ids = new Set(me.#failedResume?.anchorMessageId === run.anchorMessageId ? me.#failedResume.failedMessageIds : []);
+            if (run.anchorMessageId) ids.add(run.anchorMessageId);
+            for (const rec of run.touchedRecords) ids.add(rec.id);
+            if (run.tipRecord) ids.add(run.tipRecord.id);
+            me.#failedResume = {anchorMessageId: run.anchorMessageId, failedMessageIds: ids, resume: run.resume}
+        } else {
+            me.#failedResume = null
+        }
+    }
+
+    /**
      * @summary Resolves or cancels an open interrupt and resumes the agent once every interrupt in the pause settles.
      * @param {String} interruptId                 Interrupt part identifier
      * @param {Object} [options={}]                Resolution details
-     * @param {*}      [options.payload=null]      Optional resolution payload forwarded in `input.resume`
+     * @param {*}      [options.payload]           Optional resolution payload forwarded in `input.resume` (omitted when cancelled)
      * @param {String} [options.status='resolved'] Resolution status (`'resolved'` or `'cancelled'`; only `'cancelled'` is accepted after expiry)
      * @returns {Promise<{reason?: String, success: Boolean}>} Acceptance outcome or refusal reason
      */
-    async resolveInterrupt(interruptId, {payload=null, status='resolved'}={}) {
+    async resolveInterrupt(interruptId, {payload, status='resolved'}={}) {
         let me = this,
             expiresMs, found, parts, pending, resume;
 
@@ -745,7 +849,14 @@ class Session extends Base {
         }
 
         parts              = found.record.parts.slice();
-        parts[found.index] = {...found.part, resolution: {payload, resolvedAt: new Date().toISOString(), status}};
+        parts[found.index] = {
+            ...found.part,
+            resolution: {
+                ...(status !== 'cancelled' && payload !== undefined ? {payload} : {}),
+                resolvedAt: new Date().toISOString(),
+                status
+            }
+        };
         found.record.set({parts});
 
         if (!me.#pendingInterruptIds.includes(interruptId)) me.#pendingInterruptIds.push(interruptId);
@@ -763,16 +874,25 @@ class Session extends Base {
     }
 
     /**
-     * @summary Reruns from a user message (or the user message preceding an assistant message), keeping earlier tries as siblings.
+     * @summary Reruns from a user message (or replays a failed resumed run from its same anchor with the same `resume`), keeping earlier tries as siblings.
      * @param {String} messageId Identifier of a user or assistant message in {@link #store}
      * @returns {Promise<{reason?: String, success: Boolean}>} Acceptance outcome or refusal reason
      */
     async retry(messageId) {
         let me = this,
-            anchor, target;
+            anchor, failedResume, target;
 
         if (me.#activeRun) return {reason: 'running', success: false};
         if (me.hasPendingWait()) return {reason: 'interrupted', success: false};
+
+        failedResume = me.#failedResume;
+
+        if (failedResume?.failedMessageIds.has(messageId)) {
+            if (failedResume.anchorMessageId && me.store?.get(failedResume.anchorMessageId)) {
+                me.#activeTipId = failedResume.anchorMessageId;
+                return me.startRun({anchorMessageId: failedResume.anchorMessageId, resume: failedResume.resume})
+            }
+        }
 
         target = me.store?.get(messageId);
         anchor = target ? me.findUserAnchor(target) : null;
@@ -828,7 +948,8 @@ class Session extends Base {
             status   : 'complete'
         });
 
-        me.#activeTipId = id;
+        me.#failedResume = null;
+        me.#activeTipId  = id;
         return me.startRun({anchorMessageId: id})
     }
 
@@ -848,9 +969,9 @@ class Session extends Base {
 
     /**
      * @summary Starts an AG-UI agent run from `anchorMessageId`, guarding concurrency, snapshots, cancellation, and errors.
-     * @param {Object}      options                 Run start parameters
-     * @param {String|null} options.anchorMessageId Branch tip message ID to run from
-     * @param {Object|null} [options.resume=null]   Optional interrupt resume payload
+     * @param {Object}        options                 Run start parameters
+     * @param {String|null}   options.anchorMessageId Branch tip message ID to run from
+     * @param {Object[]|null} [options.resume=null]   Optional interrupt resume list
      * @returns {Promise<{success: Boolean}>} Resolves once the run settles or is stopped
      * @protected
      */
@@ -861,11 +982,14 @@ class Session extends Base {
             token           = ++me.#runToken,
             activeIds       = new Set(me.getMessageChain(anchorMessageId).map(rec => rec.id)),
             offBranchIds    = new Set(),
+            resumeList      = Array.isArray(resume) && resume.length > 0 ? resume : null,
             i, input, len, onEvents, rec, resolveStop, run, runPromise, stopPromise;
 
-        for (i = 0, len = me.store.count; i < len; i++) {
-            rec = me.store.getAt(i);
-            if (rec && !activeIds.has(rec.id)) offBranchIds.add(rec.id)
+        if (activeIds.size < me.store.count) {
+            for (i = 0, len = me.store.count; i < len; i++) {
+                rec = me.store.getAt(i);
+                if (rec && !activeIds.has(rec.id)) offBranchIds.add(rec.id)
+            }
         }
 
         if (me.#reducer) me.#reducer.preservedMessageIds = offBranchIds.size > 0 ? offBranchIds : null;
@@ -876,6 +1000,7 @@ class Session extends Base {
             anchorMessageId,
             hadRunError   : false,
             resolveStop,
+            resume        : resumeList,
             runId,
             sawRunFinished: false,
             tipRecord     : anchorMessageId ? me.store.get(anchorMessageId) : null,
@@ -896,7 +1021,7 @@ class Session extends Base {
                 throw new Error('Neo.chat.Session: agent with a run() method is required')
             }
 
-            input      = me.buildRunInput({anchorMessageId, resume, runId});
+            input      = me.buildRunInput({anchorMessageId, resume: resumeList, runId});
             runPromise = Promise.resolve(me.agent.run(input, {onEvents, signal: abortController.signal}));
             runPromise.catch(() => {});
 
@@ -921,7 +1046,7 @@ class Session extends Base {
             run     = me.#activeRun,
             endedAt = new Date().toISOString(),
             {store} = me,
-            candidates, i, len, part, parts, partsChanged, patch, rec;
+            candidates, i, len, metadata, part, parts, partsChanged, patch, rec;
 
         if (!run) return;
 
@@ -951,7 +1076,16 @@ class Session extends Base {
                         (part.status === 'streaming' || part.status === 'running' || part.status === 'waiting')
                     ) {
                         if (!partsChanged) {parts = parts.slice(); partsChanged = true}
-                        parts[i] = {...part, endedAt: part.endedAt ?? endedAt, status: 'stopped'}
+
+                        if (part.status === 'streaming') {
+                            metadata = {...part.metadata, incompleteArgs: true}
+                        } else if (part.parsedArgs === null && typeof part.args === 'string' && part.args.trim() !== '') {
+                            metadata = {...part.metadata, incompleteArgs: false}
+                        } else {
+                            metadata = part.metadata
+                        }
+
+                        parts[i] = {...part, endedAt: part.endedAt ?? endedAt, metadata, status: 'stopped'}
                     } else if (part?.type === 'reasoning' && part.endedAt === null) {
                         if (!partsChanged) {parts = parts.slice(); partsChanged = true}
                         parts[i] = {...part, endedAt}

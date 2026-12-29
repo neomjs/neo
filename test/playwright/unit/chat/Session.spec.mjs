@@ -50,6 +50,125 @@ function createDeferred() {
 }
 
 /**
+ * @summary Zero-dependency AG-UI 1.0 RunAgentInput wire-contract validator.
+ * @param {Object}  input                    AG-UI RunAgentInput payload produced by Session
+ * @param {Object}  [options={}]             Validation options
+ * @param {Boolean} [options.allowState=false] Permit an explicit `state` key (e.g. subclass override)
+ * @returns {void}
+ */
+function assertValidAgUiRunInput(input, {allowState=false}={}) {
+    const allowedInputKeys  = new Set(['context', 'forwardedProps', 'messages', 'resume', 'runId', 'state', 'threadId', 'tools']),
+          allowedResumeKeys = new Set(['interruptId', 'metadata', 'payload', 'status']),
+          mediaTypes        = new Set(['audio', 'document', 'image', 'video']),
+          openToolCallIds   = new Set();
+
+    expect(typeof input).toBe('object');
+    expect(input).not.toBeNull();
+
+    for (const key of Object.keys(input)) {
+        expect(allowedInputKeys.has(key)).toBe(true);
+    }
+
+    if (!allowState) {
+        expect('state' in input).toBe(false);
+    }
+
+    expect(typeof input.threadId).toBe('string');
+    expect(input.threadId.length).toBeGreaterThan(0);
+    expect(typeof input.runId).toBe('string');
+    expect(input.runId.length).toBeGreaterThan(0);
+    expect(Array.isArray(input.messages)).toBe(true);
+    expect(Array.isArray(input.tools)).toBe(true);
+    expect(Array.isArray(input.context)).toBe(true);
+    expect(typeof input.forwardedProps).toBe('object');
+
+    if ('resume' in input) {
+        expect(Array.isArray(input.resume)).toBe(true);
+        expect(input.resume.length).toBeGreaterThan(0);
+
+        for (const entry of input.resume) {
+            expect(typeof entry).toBe('object');
+            expect(entry).not.toBeNull();
+
+            for (const key of Object.keys(entry)) {
+                expect(allowedResumeKeys.has(key)).toBe(true);
+            }
+
+            expect(typeof entry.interruptId).toBe('string');
+            expect(entry.interruptId.length).toBeGreaterThan(0);
+            expect(['cancelled', 'resolved']).toContain(entry.status);
+
+            if (entry.status === 'cancelled') {
+                expect('payload' in entry).toBe(false);
+            }
+        }
+    }
+
+    for (const msg of input.messages) {
+        expect(typeof msg.id).toBe('string');
+        expect(msg.id.length).toBeGreaterThan(0);
+
+        if (msg.role === 'user') {
+            expect(openToolCallIds.size).toBe(0);
+
+            if (Array.isArray(msg.content)) {
+                expect(msg.content.length).toBeGreaterThan(0);
+
+                for (const part of msg.content) {
+                    if (part.type === 'text') {
+                        expect(typeof part.text).toBe('string');
+                    } else {
+                        expect(mediaTypes.has(part.type)).toBe(true);
+                        expect(typeof part.source).toBe('object');
+                        expect(part.source.type).toBe('url');
+                        expect(typeof part.source.value).toBe('string');
+                        expect(part.source.value.length).toBeGreaterThan(0);
+
+                        if ('mimeType' in part.source) {
+                            expect(typeof part.source.mimeType).toBe('string');
+                            expect(part.source.mimeType.length).toBeGreaterThan(0);
+                        }
+
+                        if ('metadata' in part) {
+                            expect(typeof part.metadata).toBe('object');
+                            expect(part.metadata).not.toBeNull();
+                        }
+                    }
+                }
+            } else {
+                expect(typeof msg.content).toBe('string');
+            }
+        } else if (msg.role === 'assistant') {
+            expect(typeof msg.content).toBe('string');
+
+            if ('toolCalls' in msg) {
+                expect(Array.isArray(msg.toolCalls)).toBe(true);
+                expect(msg.toolCalls.length).toBeGreaterThan(0);
+
+                for (const tc of msg.toolCalls) {
+                    expect(typeof tc.id).toBe('string');
+                    expect(tc.type).toBe('function');
+                    expect(typeof tc.function?.name).toBe('string');
+                    expect(typeof tc.function?.arguments).toBe('string');
+                    openToolCallIds.add(tc.id);
+                }
+            }
+        } else if (msg.role === 'tool') {
+            expect(typeof msg.toolCallId).toBe('string');
+            expect(typeof msg.content).toBe('string');
+            expect(openToolCallIds.has(msg.toolCallId)).toBe(true);
+
+            if ('error' in msg) {
+                expect(typeof msg.error).toBe('string');
+                expect(msg.error.length).toBeGreaterThan(0);
+            }
+
+            openToolCallIds.delete(msg.toolCallId);
+        }
+    }
+}
+
+/**
  * @summary Unit tests for Neo.chat.Session covering conversation orchestration, interrupts, tool calls, and blueprint hygiene.
  */
 test.describe('Neo.chat.Session', () => {
@@ -138,19 +257,50 @@ test.describe('Neo.chat.Session', () => {
             expect(stoppedAfter.parts[0].text).toBe('Partial answer');
             expect(stoppedAfter.parts[1].status).toBe('stopped');
 
-            // Verify user message carried file attachment and built multimodal input
+            // Verify user message carried file attachment and built AG-UI 1.0 multimodal input without state
             const userMsg1 = session.store.getAt(0);
             expect(userMsg1.role).toBe('user');
             expect(userMsg1.parts.map(p => p.type)).toEqual(['text', 'file']);
-            expect(agent.inputs[0].messages[0].content).toEqual([
-                {text: 'First question', type: 'text'},
-                {filename: 'notes.txt', mimeType: 'text/plain', name: 'notes.txt', size: 12, type: 'binary', url: 'https://example.test/notes.txt'}
-            ]);
+            assertValidAgUiRunInput(agent.inputs[0]);
+            expect(agent.inputs[0]).toEqual({
+                context       : [],
+                forwardedProps: {},
+                messages      : [{
+                    content: [
+                        {text: 'First question', type: 'text'},
+                        {
+                            metadata: {name: 'notes.txt'},
+                            source  : {mimeType: 'text/plain', type: 'url', value: 'https://example.test/notes.txt'},
+                            type    : 'document'
+                        }
+                    ],
+                    id  : userMsg1.id,
+                    role: 'user'
+                }],
+                runId   : agent.inputs[0].runId,
+                threadId: session.threadId,
+                tools   : []
+            });
 
-            // Sending again after stop succeeds cleanly
+            // Sending again after stop succeeds cleanly and omits incomplete stopped tool call tc-open
             const secondRes = await session.send('Second question');
             expect(secondRes).toEqual({success: true});
             expect(session.status).toBe('idle');
+
+            const userMsg2 = session.store.getAt(2);
+            assertValidAgUiRunInput(agent.inputs[1]);
+            expect(agent.inputs[1]).toEqual({
+                context       : [],
+                forwardedProps: {},
+                messages      : [
+                    agent.inputs[0].messages[0],
+                    {content: 'Partial answer', id: 'a-1', role: 'assistant'},
+                    {content: 'Second question', id: userMsg2.id, role: 'user'}
+                ],
+                runId   : agent.inputs[1].runId,
+                threadId: session.threadId,
+                tools   : []
+            });
 
             const answer2 = session.store.get('a-2');
             expect(answer2.status).toBe('complete');
@@ -478,17 +628,11 @@ test.describe('Neo.chat.Session', () => {
 
             expect(runCount).toBe(2);
             expect(session.status).toBe('idle');
-            expect(agent.inputs[1].resume.resolutions).toHaveLength(2);
-            expect(agent.inputs[1].resume.resolutions[0]).toMatchObject({
-                interruptId: 'int-1',
-                payload    : {approver: 'alice'},
-                status     : 'resolved'
-            });
-            expect(agent.inputs[1].resume.resolutions[1]).toMatchObject({
-                interruptId: 'int-2',
-                payload    : {plan: 'v2'},
-                status     : 'resolved'
-            });
+            assertValidAgUiRunInput(agent.inputs[1]);
+            expect(agent.inputs[1].resume).toEqual([
+                {interruptId: 'int-1', payload: {approver: 'alice'}, status: 'resolved'},
+                {interruptId: 'int-2', payload: {plan: 'v2'}, status: 'resolved'}
+            ]);
             expect(session.store.get('a-done').parts[0].text).toBe('Deployed!');
         } finally {
             agent.destroy();
@@ -547,16 +691,25 @@ test.describe('Neo.chat.Session', () => {
             expect(runCount).toBe(1);
             expect(session.store.get('a-exp').parts[1].resolution).toBeNull();
 
-            // Cancelling an expired interrupt succeeds and resumes with single-interrupt resume shape
+            // Cancelling an expired interrupt succeeds and resumes with AG-UI list shape omitting payload
             expect(await session.resolveInterrupt('int-expired', {payload: {reason: 'timeout'}, status: 'cancelled'}))
                 .toEqual({success: true});
             expect(runCount).toBe(2);
             expect(session.status).toBe('idle');
-            expect(agent.inputs[1].resume).toMatchObject({
-                interruptId: 'int-expired',
-                payload    : {reason: 'timeout'},
-                status     : 'cancelled'
+            assertValidAgUiRunInput(agent.inputs[1]);
+            expect(agent.inputs[1]).toEqual({
+                context       : [],
+                forwardedProps: {},
+                messages      : [
+                    {content: 'Run timed task', id: session.store.getAt(0).id, role: 'user'},
+                    {content: 'Confirm quickly', id: 'a-exp', role: 'assistant'}
+                ],
+                resume  : [{interruptId: 'int-expired', status: 'cancelled'}],
+                runId   : agent.inputs[1].runId,
+                threadId: session.threadId,
+                tools   : []
             });
+            expect('payload' in agent.inputs[1].resume[0]).toBe(false);
             expect(session.store.get('a-cancelled').parts[0].text).toBe('Cancelled safely');
         } finally {
             agent.destroy();
@@ -903,11 +1056,562 @@ test.describe('Neo.chat.Session', () => {
             expect(await custom.answerToolCall('tc-x', 'ok')).toEqual({reason: 'running', success: false});
             expect(custom.store.getAt(0).parts).toHaveLength(1);
             expect(custom.store.getAt(0).parts[0].type).toBe('file');
+            assertValidAgUiRunInput(agent.inputs[0]);
             expect(agent.inputs[0].context).toEqual([{description: 'env', value: 'test'}]);
+            expect(agent.inputs[0].messages[0].content).toEqual([{
+                metadata: {name: 'shot.png'},
+                source  : {mimeType: 'image/png', type: 'url', value: 'https://example.test/shot.png'},
+                type    : 'image'
+            }]);
 
             custom.stop();
             await p;
             gate.resolve();
+        } finally {
+            agent.destroy();
+        }
+    });
+
+    test('AC-10: AG-UI 1.0 wire shapes for single/multi/cancelled resume, all file MIME classes, url-less files, and omitted state', async () => {
+        let runCount = 0;
+
+        const agent = Neo.create(MockAgent, {
+                  handler: async (input, {onEvents}) => {
+                      runCount++;
+
+                      if (runCount === 1) {
+                          onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {messageId: 'a-1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                              {delta: 'Confirm single action', messageId: 'a-1', type: 'TEXT_MESSAGE_CONTENT'},
+                              {messageId: 'a-1', type: 'TEXT_MESSAGE_END'},
+                              {
+                                  outcome: {
+                                      interrupts: [{id: 'int-single', message: 'Proceed?', reason: 'approval'}],
+                                      type      : 'interrupt'
+                                  },
+                                  runId: input.runId,
+                                  type : 'RUN_FINISHED'
+                              }
+                          ]);
+                          return;
+                      }
+
+                      onEvents([
+                          {runId: input.runId, type: 'RUN_STARTED'},
+                          {messageId: `a-${runCount}`, role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                          {delta: 'Done', messageId: `a-${runCount}`, type: 'TEXT_MESSAGE_CONTENT'},
+                          {messageId: `a-${runCount}`, type: 'TEXT_MESSAGE_END'},
+                          {runId: input.runId, type: 'RUN_FINISHED'}
+                      ]);
+                  }
+              }),
+              session = track(Neo.create(Session, {agent}));
+
+        try {
+            await session.send('Inspect these files', {
+                files: [
+                    {mimeType: 'image/png', name: 'ui.png', size: 100, url: 'https://example.test/ui.png'},
+                    {mimeType: 'audio/mpeg', name: 'clip.mp3', size: 200, url: 'https://example.test/clip.mp3'},
+                    {mimeType: 'video/mp4', name: 'demo.mp4', size: 300, url: 'https://example.test/demo.mp4'},
+                    {mimeType: 'application/pdf', name: 'spec.pdf', size: 400, url: 'https://example.test/spec.pdf'},
+                    {mimeType: 'image/jpeg', name: 'no-url.jpg', size: 50}
+                ]
+            });
+
+            const u1 = session.store.getAt(0);
+            assertValidAgUiRunInput(agent.inputs[0]);
+            expect(agent.inputs[0]).toEqual({
+                context       : [],
+                forwardedProps: {},
+                messages      : [{
+                    content: [
+                        {text: 'Inspect these files', type: 'text'},
+                        {metadata: {name: 'ui.png'}, source: {mimeType: 'image/png', type: 'url', value: 'https://example.test/ui.png'}, type: 'image'},
+                        {metadata: {name: 'clip.mp3'}, source: {mimeType: 'audio/mpeg', type: 'url', value: 'https://example.test/clip.mp3'}, type: 'audio'},
+                        {metadata: {name: 'demo.mp4'}, source: {mimeType: 'video/mp4', type: 'url', value: 'https://example.test/demo.mp4'}, type: 'video'},
+                        {metadata: {name: 'spec.pdf'}, source: {mimeType: 'application/pdf', type: 'url', value: 'https://example.test/spec.pdf'}, type: 'document'}
+                    ],
+                    id  : u1.id,
+                    role: 'user'
+                }],
+                runId   : agent.inputs[0].runId,
+                threadId: session.threadId,
+                tools   : []
+            });
+
+            // Single interrupt resumes with AG-UI list shape [{interruptId, payload, status}] and no extra keys
+            expect(await session.resolveInterrupt('int-single', {payload: {approved: true}, status: 'resolved'}))
+                .toEqual({success: true});
+
+            assertValidAgUiRunInput(agent.inputs[1]);
+            expect(agent.inputs[1]).toEqual({
+                context       : [],
+                forwardedProps: {},
+                messages      : [
+                    agent.inputs[0].messages[0],
+                    {content: 'Confirm single action', id: 'a-1', role: 'assistant'}
+                ],
+                resume  : [{interruptId: 'int-single', payload: {approved: true}, status: 'resolved'}],
+                runId   : agent.inputs[1].runId,
+                threadId: session.threadId,
+                tools   : []
+            });
+
+            // Message whose only attachment lacks a url collapses cleanly to plain text
+            await session.send('Only unuploaded file', {
+                files: [{mimeType: 'text/plain', name: 'local.txt', url: null}]
+            });
+
+            assertValidAgUiRunInput(agent.inputs[2]);
+            expect(agent.inputs[2].messages.at(-1)).toEqual({
+                content: 'Only unuploaded file',
+                id     : session.store.getAt(session.store.count - 2).id,
+                role   : 'user'
+            });
+        } finally {
+            agent.destroy();
+        }
+    });
+
+    test('AC-11: stopped tool calls never stay open — incomplete args omitted, post-end stopped calls emit error ToolMessage', async () => {
+        let runIndex = 0;
+
+        const gate1 = createDeferred(),
+              gate2 = createDeferred(),
+              agent = Neo.create(MockAgent, {
+                  handler: async (input, {onEvents}) => {
+                      runIndex++;
+
+                      if (runIndex === 1) {
+                          onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {messageId: 'a-stop-1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                              {delta: 'Working...', messageId: 'a-stop-1', type: 'TEXT_MESSAGE_CONTENT'},
+                              {parentMessageId: 'a-stop-1', toolCallId: 'tc-partial', toolCallName: 'search', type: 'TOOL_CALL_START'},
+                              {delta: '{"q":"open', toolCallId: 'tc-partial', type: 'TOOL_CALL_ARGS'},
+                              {parentMessageId: 'a-stop-1', toolCallId: 'tc-valid-unended', toolCallName: 'peek', type: 'TOOL_CALL_START'},
+                              {delta: '{"ok":true}', toolCallId: 'tc-valid-unended', type: 'TOOL_CALL_ARGS'}
+                          ]);
+                          await gate1.promise;
+                          return;
+                      }
+
+                      if (runIndex === 2) {
+                          onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {messageId: 'a-stop-2', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                              {delta: 'Running tool...', messageId: 'a-stop-2', type: 'TEXT_MESSAGE_CONTENT'},
+                              {parentMessageId: 'a-stop-2', toolCallId: 'tc-ended', toolCallName: 'fetch', type: 'TOOL_CALL_START'},
+                              {delta: '{"url":"https://example.test"}', toolCallId: 'tc-ended', type: 'TOOL_CALL_ARGS'},
+                              {toolCallId: 'tc-ended', type: 'TOOL_CALL_END'}
+                          ]);
+                          await gate2.promise;
+                          return;
+                      }
+
+                      onEvents([
+                          {runId: input.runId, type: 'RUN_STARTED'},
+                          {messageId: 'a-final', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                          {delta: 'Recovered', messageId: 'a-final', type: 'TEXT_MESSAGE_CONTENT'},
+                          {messageId: 'a-final', type: 'TEXT_MESSAGE_END'},
+                          {runId: input.runId, type: 'RUN_FINISHED'}
+                      ]);
+                  }
+              }),
+              session = track(Neo.create(Session, {agent}));
+
+        try {
+            // Run 1: stop before TOOL_CALL_END (both partial JSON and valid-looking unended JSON)
+            const p1 = session.send('Turn 1');
+            session.stop();
+            await p1;
+
+            // Run 2: receives a-stop-1 WITHOUT tc-partial or tc-valid-unended; then stops AFTER TOOL_CALL_END
+            const p2 = session.send('Turn 2');
+
+            const u1 = session.store.getAt(0),
+                  u2 = session.store.getAt(2);
+
+            assertValidAgUiRunInput(agent.inputs[1]);
+            expect(agent.inputs[1]).toEqual({
+                context       : [],
+                forwardedProps: {},
+                messages      : [
+                    {content: 'Turn 1', id: u1.id, role: 'user'},
+                    {content: 'Working...', id: 'a-stop-1', role: 'assistant'},
+                    {content: 'Turn 2', id: u2.id, role: 'user'}
+                ],
+                runId   : agent.inputs[1].runId,
+                threadId: session.threadId,
+                tools   : []
+            });
+
+            session.stop();
+            await p2;
+
+            // Run 3: receives a-stop-2 WITH tc-ended AND a matching error ToolMessage before Turn 3
+            expect(await session.send('Turn 3')).toEqual({success: true});
+
+            const u3 = session.store.getAt(4);
+            assertValidAgUiRunInput(agent.inputs[2]);
+            expect(agent.inputs[2]).toEqual({
+                context       : [],
+                forwardedProps: {},
+                messages      : [
+                    {content: 'Turn 1', id: u1.id, role: 'user'},
+                    {content: 'Working...', id: 'a-stop-1', role: 'assistant'},
+                    {content: 'Turn 2', id: u2.id, role: 'user'},
+                    {
+                        content  : 'Running tool...',
+                        id       : 'a-stop-2',
+                        role     : 'assistant',
+                        toolCalls: [{
+                            function: {arguments: '{"url":"https://example.test"}', name: 'fetch'},
+                            id      : 'tc-ended',
+                            type    : 'function'
+                        }]
+                    },
+                    {
+                        content   : 'Tool call stopped',
+                        error     : 'Tool call stopped',
+                        id        : 'tc-ended-result',
+                        role      : 'tool',
+                        toolCallId: 'tc-ended'
+                    },
+                    {content: 'Turn 3', id: u3.id, role: 'user'}
+                ],
+                runId   : agent.inputs[2].runId,
+                threadId: session.threadId,
+                tools   : []
+            });
+        } finally {
+            gate1.resolve();
+            gate2.resolve();
+            agent.destroy();
+        }
+    });
+
+    test('AC-12: retry() replays a failed resumed run from the same message with the same resume list', async () => {
+        let runCount = 0;
+
+        const agent = Neo.create(MockAgent, {
+                  handler: async (input, {onEvents}) => {
+                      runCount++;
+
+                      if (runCount === 1) {
+                          onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {messageId: 'a-int', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                              {delta: 'Approve deletion?', messageId: 'a-int', type: 'TEXT_MESSAGE_CONTENT'},
+                              {messageId: 'a-int', type: 'TEXT_MESSAGE_END'},
+                              {
+                                  outcome: {
+                                      interrupts: [{id: 'int-del', message: 'Delete record?', reason: 'approval'}],
+                                      type      : 'interrupt'
+                                  },
+                                  runId: input.runId,
+                                  type : 'RUN_FINISHED'
+                              }
+                          ]);
+                          return;
+                      }
+
+                      if (runCount === 2) {
+                          throw new Error('502 Bad Gateway');
+                      }
+
+                      if (runCount === 3) {
+                          onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {messageId: 'a-err-2', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                              {delta: 'Partial before error', messageId: 'a-err-2', type: 'TEXT_MESSAGE_CONTENT'},
+                              {code: 'TIMEOUT', message: 'Upstream timeout', type: 'RUN_ERROR'}
+                          ]);
+                          return;
+                      }
+
+                      onEvents([
+                          {runId: input.runId, type: 'RUN_STARTED'},
+                          {messageId: `a-ok-${runCount}`, role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                          {delta: 'Deleted safely', messageId: `a-ok-${runCount}`, type: 'TEXT_MESSAGE_CONTENT'},
+                          {messageId: `a-ok-${runCount}`, type: 'TEXT_MESSAGE_END'},
+                          {runId: input.runId, type: 'RUN_FINISHED'}
+                      ]);
+                  }
+              }),
+              session = track(Neo.create(Session, {agent}));
+
+        try {
+            await session.send('Delete old logs');
+            expect(session.status).toBe('waiting');
+
+            const u1 = session.store.getAt(0);
+
+            // Attempt 1 of resume: agent throws -> status failed
+            expect(await session.resolveInterrupt('int-del', {payload: {approved: true}, status: 'resolved'}))
+                .toEqual({success: true});
+            expect(session.status).toBe('failed');
+
+            const failed1 = session.store.getAt(2);
+            expect(failed1.status).toBe('failed');
+            expect(failed1.parentId).toBe('a-int');
+
+            // Retry failed1 -> runs again from a-int with the exact same resume list (fails via RUN_ERROR)
+            expect(await session.retry(failed1.id)).toEqual({success: true});
+            expect(session.status).toBe('failed');
+
+            assertValidAgUiRunInput(agent.inputs[2]);
+            expect(agent.inputs[2]).toEqual({
+                context       : [],
+                forwardedProps: {},
+                messages      : [
+                    {content: 'Delete old logs', id: u1.id, role: 'user'},
+                    {content: 'Approve deletion?', id: 'a-int', role: 'assistant'}
+                ],
+                resume  : [{interruptId: 'int-del', payload: {approved: true}, status: 'resolved'}],
+                runId   : agent.inputs[2].runId,
+                threadId: session.threadId,
+                tools   : []
+            });
+
+            // Retry second failed message -> replays again and succeeds
+            expect(await session.retry('a-err-2')).toEqual({success: true});
+            expect(session.status).toBe('idle');
+
+            assertValidAgUiRunInput(agent.inputs[3]);
+            expect(agent.inputs[3].resume).toEqual([
+                {interruptId: 'int-del', payload: {approved: true}, status: 'resolved'}
+            ]);
+            expect(session.store.get('a-ok-4').parentId).toBe('a-int');
+
+            // Subsequent fresh turn must NOT replay stale resume
+            expect(await session.send('All clear?')).toEqual({success: true});
+            assertValidAgUiRunInput(agent.inputs[4]);
+            expect('resume' in agent.inputs[4]).toBe(false);
+        } finally {
+            agent.destroy();
+        }
+    });
+
+    test('RA-5: applyRunEvents and linkBatchMessages stay O(batch) on 10,000-message stores and preserve reasoning adoption', async () => {
+        const measureBatches = async existingCount => {
+            const store   = Neo.create(MessagesStore),
+                  records = [];
+
+            for (let i = 0; i < existingCount; i++) {
+                records.push({
+                    id      : `hist-${i}`,
+                    parentId: i > 0 ? `hist-${i - 1}` : null,
+                    parts   : [{id: `hist-${i}-t`, text: `msg ${i}`, type: 'text'}],
+                    role    : i % 2 === 0 ? 'user' : 'assistant',
+                    status  : 'complete'
+                });
+            }
+
+            store.add(records);
+
+            let batchMs = 0;
+
+            const agent = Neo.create(MockAgent, {
+                      handler: async (input, {onEvents}) => {
+                          onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {messageId: 'a-stream', role: 'assistant', type: 'TEXT_MESSAGE_START'}
+                          ]);
+
+                          const start = performance.now();
+
+                          for (let i = 0; i < 600; i++) {
+                              onEvents([{delta: 'x', messageId: 'a-stream', type: 'TEXT_MESSAGE_CONTENT'}]);
+                          }
+
+                          batchMs = performance.now() - start;
+
+                          onEvents([
+                              {messageId: 'a-stream', type: 'TEXT_MESSAGE_END'},
+                              {runId: input.runId, type: 'RUN_FINISHED'}
+                          ]);
+                      }
+                  }),
+                  session = track(Neo.create(Session, {agent, store}));
+
+            try {
+                await session.send('Benchmark turn');
+                const streamed = session.store.get('a-stream'),
+                      userMsg  = session.store.getAt(existingCount);
+
+                expect(streamed.parts[0].text).toHaveLength(600);
+                expect(streamed.parentId).toBe(userMsg.id);
+                return batchMs;
+            } finally {
+                session.destroy();
+                agent.destroy();
+                store.destroy();
+            }
+        };
+
+        const smallMs     = await measureBatches(10),
+              largeMs     = await measureBatches(10000),
+              perBatch10k = largeMs / 600;
+
+        expect(perBatch10k).toBeLessThan(0.5);
+        expect(largeMs).toBeLessThan(Math.max(smallMs * 10, 50));
+
+        // Reasoning carrier adoption across separate batches updates activeTipId and parentId without full scan
+        const adoptAgent = Neo.create(MockAgent, {
+                  handler: async (input, {onEvents}) => {
+                      onEvents([
+                          {runId: input.runId, type: 'RUN_STARTED'},
+                          {type: 'REASONING_MESSAGE_START'},
+                          {delta: 'Thinking...', type: 'REASONING_MESSAGE_CONTENT'},
+                          {type: 'REASONING_MESSAGE_END'}
+                      ]);
+                      onEvents([
+                          {messageId: 'a-adopted', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                          {delta: 'Answer', messageId: 'a-adopted', type: 'TEXT_MESSAGE_CONTENT'},
+                          {messageId: 'a-adopted', type: 'TEXT_MESSAGE_END'},
+                          {runId: input.runId, type: 'RUN_FINISHED'}
+                      ]);
+                  }
+              }),
+              adoptSession = track(Neo.create(Session, {agent: adoptAgent}));
+
+        try {
+            await adoptSession.send('Think first');
+            const u1 = adoptSession.store.getAt(0),
+                  a1 = adoptSession.store.get('a-adopted');
+
+            expect(a1).toBeTruthy();
+            expect(a1.parentId).toBe(u1.id);
+            expect(adoptSession.getMessageChain().map(m => m.id)).toEqual([u1.id, 'a-adopted']);
+        } finally {
+            adoptAgent.destroy();
+        }
+    });
+
+    test('RA-6: attaching a pre-populated store with an open interrupt or waiting tool call sets status to waiting', async () => {
+        const interruptStore = Neo.create(MessagesStore),
+              toolStore      = Neo.create(MessagesStore),
+              idleStore      = Neo.create(MessagesStore),
+              agent          = Neo.create(MockAgent, {
+                  handler: async (input, {onEvents}) => {
+                      onEvents([
+                          {runId: input.runId, type: 'RUN_STARTED'},
+                          {messageId: 'a-resumed', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                          {delta: 'Resumed!', messageId: 'a-resumed', type: 'TEXT_MESSAGE_CONTENT'},
+                          {messageId: 'a-resumed', type: 'TEXT_MESSAGE_END'},
+                          {runId: input.runId, type: 'RUN_FINISHED'}
+                      ]);
+                  }
+              });
+
+        interruptStore.add([
+            {id: 'u-pre', parentId: null, parts: [{id: 'u-pre-t', text: 'Run job', type: 'text'}], role: 'user', status: 'complete'},
+            {
+                id      : 'a-pre',
+                parentId: 'u-pre',
+                parts   : [
+                    {id: 'a-pre-t', text: 'Approve?', type: 'text'},
+                    {expiresAt: null, id: 'int-pre', message: 'Approve job?', metadata: null, reason: 'approval', resolution: null, responseSchema: null, toolCallId: null, type: 'interrupt'}
+                ],
+                role  : 'assistant',
+                status: 'complete'
+            }
+        ]);
+
+        toolStore.add([
+            {id: 'u-tool', parentId: null, parts: [{id: 'u-tool-t', text: 'Get weather', type: 'text'}], role: 'user', status: 'complete'},
+            {
+                id      : 'a-tool',
+                parentId: 'u-tool',
+                parts   : [
+                    {args: '{"city":"Paris"}', endedAt: null, id: 'tc-pre', metadata: null, name: 'weather', parsedArgs: {city: 'Paris'}, result: null, startedAt: null, status: 'waiting', type: 'toolCall'}
+                ],
+                role  : 'assistant',
+                status: 'complete'
+            }
+        ]);
+
+        try {
+            const intSession = track(Neo.create(Session, {agent, store: interruptStore}));
+            expect(intSession.status).toBe('waiting');
+            expect(await intSession.send('Blocked')).toEqual({reason: 'interrupted', success: false});
+
+            expect(await intSession.resolveInterrupt('int-pre', {payload: {ok: true}, status: 'resolved'}))
+                .toEqual({success: true});
+            assertValidAgUiRunInput(agent.inputs[0]);
+            expect(agent.inputs[0].resume).toEqual([{interruptId: 'int-pre', payload: {ok: true}, status: 'resolved'}]);
+            expect(intSession.status).toBe('idle');
+
+            const toolSession = track(Neo.create(Session, {agent, store: toolStore}));
+            expect(toolSession.status).toBe('waiting');
+            expect(await toolSession.send('Blocked')).toEqual({reason: 'interrupted', success: false});
+
+            // Swapping to an idle store resets status back to idle; swapping back sets waiting again
+            toolSession.store = idleStore;
+            expect(toolSession.status).toBe('idle');
+            toolSession.store = toolStore;
+            expect(toolSession.status).toBe('waiting');
+        } finally {
+            agent.destroy();
+            interruptStore.destroy();
+            toolStore.destroy();
+            idleStore.destroy();
+        }
+    });
+
+    test('finishRun skips firing toolCall for a sibling call already answered by an earlier listener', async () => {
+        let runCount = 0;
+
+        const firedIds = [],
+              agent    = Neo.create(MockAgent, {
+                  handler: async (input, {onEvents}) => {
+                      runCount++;
+
+                      if (runCount === 1) {
+                          onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {parentMessageId: 'a-pair', toolCallId: 'tc-first', toolCallName: 'first', type: 'TOOL_CALL_START'},
+                              {delta: '{}', toolCallId: 'tc-first', type: 'TOOL_CALL_ARGS'},
+                              {toolCallId: 'tc-first', type: 'TOOL_CALL_END'},
+                              {parentMessageId: 'a-pair', toolCallId: 'tc-second', toolCallName: 'second', type: 'TOOL_CALL_START'},
+                              {delta: '{}', toolCallId: 'tc-second', type: 'TOOL_CALL_ARGS'},
+                              {toolCallId: 'tc-second', type: 'TOOL_CALL_END'},
+                              {runId: input.runId, type: 'RUN_FINISHED'}
+                          ]);
+                          return;
+                      }
+
+                      onEvents([
+                          {runId: input.runId, type: 'RUN_STARTED'},
+                          {messageId: 'a-done', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                          {delta: 'Both answered', messageId: 'a-done', type: 'TEXT_MESSAGE_CONTENT'},
+                          {messageId: 'a-done', type: 'TEXT_MESSAGE_END'},
+                          {runId: input.runId, type: 'RUN_FINISHED'}
+                      ]);
+                  }
+              }),
+              session  = track(Neo.create(Session, {agent}));
+
+        let secondAnswerPromise;
+        session.on('toolCall', ({toolCallId}) => {
+            firedIds.push(toolCallId);
+
+            if (toolCallId === 'tc-first') {
+                secondAnswerPromise = session.answerToolCall('tc-second', 'answered-early');
+            }
+        });
+
+        try {
+            await session.send('Run two tools');
+            await secondAnswerPromise;
+
+            expect(firedIds).toEqual(['tc-first']);
+            expect(session.status).toBe('waiting');
+            expect(await session.answerToolCall('tc-first', 'answered-first')).toEqual({success: true});
+            expect(runCount).toBe(2);
+            expect(session.status).toBe('idle');
         } finally {
             agent.destroy();
         }
