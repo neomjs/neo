@@ -495,13 +495,13 @@ class Card extends Component {
 
     /**
      * @summary Replaces the card's title node with an inline `Neo.form.field.Text` (`neo-board-card-inline-editor`)
-     * initialized to the record's current title.
+     * initialized to the record's current title. A board with `editable: false` starts none.
      * @returns {Neo.form.field.Text|null}
      */
     startTitleEdit() {
         let me = this;
 
-        if (!me.record) {
+        if (!me.record || me.board?.editable === false) {
             return null
         }
 

@@ -31,6 +31,14 @@ import {isDescriptor}  from '../core/ConfigSymbols.mjs';
  * @extends Neo.container.Base
  */
 class Board extends Container {
+    /**
+     * Valid values for wipPolicy
+     * @member {String[]} wipPolicies=['mark','block']
+     * @protected
+     * @static
+     */
+    static wipPolicies = ['mark', 'block']
+
     static config = {
         /**
          * @member {String} className='Neo.board.Container'
@@ -75,6 +83,14 @@ class Board extends Container {
          */
         cardModule: Card,
         /**
+         * Decides whether a card may move: a function, or the name of a method on the board's controller or the board.
+         * It gets `{action, from, record, records, to}` and answers only: `true` or `undefined` allows, `false`
+         * refuses, and a String refuses and is the message. `records` holds every card of the same drop. The drag
+         * preview asks it as well, so it can run more than once per move and must not write.
+         * @member {Function|String|null} cardValidator=null
+         */
+        cardValidator: null,
+        /**
          * The class of a column
          * @member {Function} columnModule=Column
          */
@@ -115,6 +131,13 @@ class Board extends Container {
          * @member {Boolean} dragResortable=true
          */
         dragResortable: true,
+        /**
+         * False makes the cards read-only for users: no drag, no move keys, no rename and no Save in the card editor.
+         * {@link #moveCard} called from code still runs.
+         * @member {Boolean} editable_=true
+         * @reactive
+         */
+        editable_: true,
         /**
          * Enables `Neo.util.KeyNavigation` on the board so {@link Neo.board.SelectionModel} can register bindings
          * @member {Object} keys={}
@@ -180,9 +203,23 @@ class Board extends Container {
          * @member {Neo.data.Store|Object|null} store_=null
          * @reactive
          */
-        store_: null
+        store_: null,
+        /**
+         * What a column's `wipLimit` does: `'mark'` marks a status above its limit, `'block'` also refuses a move that
+         * would raise the status total above it. The total counts every lane and the records a filter hides.
+         * @member {String} wipPolicy_='mark'
+         * @reactive
+         */
+        wipPolicy_: 'mark'
     }
 
+    /**
+     * The records of a drop {@link #getMoveRefusal} already admitted as a whole. {@link #moveCard} does not ask again
+     * for them, so a rule that reads the board cannot stop a drop halfway.
+     * @member {Set<Object>|null} admittedRecords=null
+     * @protected
+     */
+    admittedRecords = null
     /**
      * The board's one shared {@link Neo.board.CardEditor}, created on first open and reused across cards
      * @member {Neo.board.CardEditor|null} cardEditor=null
@@ -265,6 +302,29 @@ class Board extends Container {
      */
     afterSetColumnSummary() {
         this.isProjectable && this.getColumns().forEach(column => column.syncSummary())
+    }
+
+    /**
+     * @summary Arms or disarms every card for the drag, ends an open rename and updates an open card editor.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetEditable(value, oldValue) {
+        let me         = this,
+            {sortZone} = me;
+
+        if (oldValue === undefined) {
+            return
+        }
+
+        me.cardMap.forEach(card => {
+            !value && card.cancelTitleEdit();
+            sortZone?.armCard(card, sortZone.isResortable())
+        });
+
+        me.toggleCls('neo-board-readonly', !value);
+        me.cardEditor?.syncEditable()
     }
 
     /**
@@ -411,6 +471,7 @@ class Board extends Container {
                 if (!value) {
                     column.selectWindow([]);
                     column.count = 0;
+                    column.statusTotal = 0;
                     column.syncSummary();
                     column.updateSpacers()
                 }
@@ -467,6 +528,17 @@ class Board extends Container {
     }
 
     /**
+     * @summary Accepts the values of {@link #wipPolicies} only
+     * @param {String} value
+     * @param {String} oldValue
+     * @returns {String}
+     * @protected
+     */
+    beforeSetWipPolicy(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'wipPolicy', 'wipPolicies')
+    }
+
+    /**
      * @summary Creates the card of a record and registers it
      * @param {Object} record
      * @returns {Neo.board.Card}
@@ -489,7 +561,7 @@ class Board extends Container {
         me.cardMap.set(me.getKey(record), card);
 
         // A card created before the zone exists is armed by the zone's own first pass
-        me.sortZone?.armCard(card);
+        me.sortZone?.armCard(card, me.sortZone.isResortable());
 
         return card
     }
@@ -983,6 +1055,46 @@ class Board extends Container {
     }
 
     /**
+     * @summary Asks whether a move may happen, without writing, announcing or firing. The writer and the drag preview
+     * both ask here. A drop of several cards is judged as a whole: the first refused card refuses all of them.
+     * @param {Object} move The {@link #moveCard} arguments of the one card that names the place
+     * @param {Object[]} [records] Every record of the drop in board order; defaults to the moved one
+     * @returns {{action: String, from: Object, message: String, record: Object, to: Object}|null}
+     * @protected
+     */
+    getMoveRefusal(move, records) {
+        let me   = this,
+            plan = me.planMove(move),
+            from, members, refusal, start, to;
+
+        if (!plan) {
+            return null
+        }
+
+        records = records?.length > 1 ? records : [plan.record];
+        members = new Set(records);
+        start   = plan.before.filter(record => !members.has(record)).length;
+
+        for (const [index, record] of records.entries()) {
+            from = me.getCardPosition(record);
+            to   = {index: start + index, lane: plan.lane, status: plan.status};
+
+            // A card of the block that already sits at its place does not move
+            if (records.length > 1 && from.index === to.index && from.lane === to.lane && from.status === to.status) {
+                continue
+            }
+
+            refusal = me.refuseCardEdit({action: 'move', from, record, records, to});
+
+            if (refusal) {
+                return {action: 'move', from, message: refusal.message, record, to}
+            }
+        }
+
+        return null
+    }
+
+    /**
      * @summary Returns the current canonical Record, including one hidden by a Store filter or not yet hydrated.
      * @param {String|Number} key
      * @returns {Object|null}
@@ -991,6 +1103,28 @@ class Board extends Container {
     getSourceRecord(key) {
         let store = this.store;
         return store?.hydrateRecord((store.allItems || store).get(key)) ?? null
+    }
+
+    /**
+     * @summary The number of records with `status`, in every lane and including those a filter hides
+     * @param {String} status
+     * @returns {Number}
+     */
+    getStatusTotal(status) {
+        let {statusField, store} = this;
+
+        return this.#adopt(store?.allItems || store).filter(record => record[statusField] === status).length
+    }
+
+    /**
+     * @summary True when `result` of {@link #moveCard} is a refusal. A record can have the status `'refused'` itself,
+     * so the moved record is never one.
+     * @param {Object|null} result
+     * @param {Object} record The record the move was for
+     * @returns {Boolean}
+     */
+    isRefusal(result, record) {
+        return result !== record && result?.status === 'refused'
     }
 
     /**
@@ -1012,6 +1146,9 @@ class Board extends Container {
      * reports `order` alone. A rebalance settles the projection even when the final set changes nothing, unless an
      * outer batch owns that settlement. `cardMove` fires after the set, with both ends; hidden destinations carry no
      * visible-position announcement.
+     *
+     * A move that would change the record asks {@link #getMoveRefusal} first. A refused one writes nothing, announces
+     * the message, fires `cardRefused` and returns the refusal ({@link #isRefusal}).
      * @param {Object} data
      * @param {Object|null} [data.record=null] The record to move, or
      * @param {String|Number|null} [data.key=null] its key, rendered or not, or
@@ -1022,50 +1159,41 @@ class Board extends Container {
      * @param {String|Number|null} [data.beforeId=null] The key of the card to land in front of
      * @param {String|Number|null} [data.afterId=null] The key of the card to land behind
      * @param {Object} [data.fields={}] More fields for the same set; the move's own status, lane and order win
-     * @returns {Object|null} The moved record, or null when the record or the target column does not resolve
+     * @returns {Object|null} The moved record, `{status: 'refused', message}` for a refused move, or null when the
+     * record or the target column does not resolve
      */
-    moveCard({record=null, key=null, cardId=null, status, lane=undefined, index=null, beforeId=null, afterId=null, fields={}}) {
+    moveCard({fields={}, ...move}) {
         let me                                   = this,
             {laneField, orderField, statusField} = me,
+            plan                                 = me.planMove(move),
             rebalanced                           = false,
-            changes, from, order, position, slice, visible;
+            changes, from, lane, order, position, prevOrder, record, refusal, slice, status;
 
-        record ??= key    != null ? me.getSourceRecord(key)
-                 : cardId != null ? Neo.getComponent(cardId)?.record ?? null
-                 : null;
-        status ??= record?.[statusField];
-        lane     = laneField ? (lane !== undefined ? (lane ?? null) : (record?.[laneField] ?? null)) : null;
-
-        if (!record || !me.store || me.getSourceRecord(me.getKey(record)) !== record || !me.getColumn(status, lane)) {
+        if (!plan) {
             return null
         }
 
-        from    = me.getCardPosition(record);
-        visible = me.getColumnRecords(status, lane).filter(item => item !== record);
-        slice   = me.#recordsForColumn(me.store.allItems || me.store, status, lane).filter(item => item !== record);
+        ({from, lane, position, record, slice, status} = plan);
 
-        if (beforeId != null) {
-            position = slice.findIndex(item => me.getKey(item) === beforeId)
-        } else if (afterId != null) {
-            position = slice.findIndex(item => me.getKey(item) === afterId);
-            position > -1 && position++
-        } else if (index != null && index >= 0 && visible.length) {
-            let boundary = Math.min(index, visible.length);
-            position = boundary < visible.length ? slice.indexOf(visible[boundary]) : slice.indexOf(visible.at(-1)) + 1
-        }
-
-        position = position == null || position < 0 ? slice.length : Math.min(position, slice.length);
-        let prevOrder = record[orderField];
+        prevOrder = record[orderField];
         order     = me.getMoveOrder(slice, position);
+        changes   = {...fields, [statusField]: status, [orderField]: order};
+        laneField && (changes[laneField] = lane);
+
+        // A null order renumbers the column, so that move always writes
+        if (!me.admittedRecords?.has(record) && Object.keys(changes).some(name => !Neo.isEqual(changes[name], record[name]))) {
+            refusal = me.getMoveRefusal({...move, record});
+
+            if (refusal) {
+                return me.reportRefusal(refusal)
+            }
+        }
 
         if (order === null) {
             me.rebalanceColumn(status, lane);
-            rebalanced = true;
-            order = me.getMoveOrder(slice, position)
+            rebalanced          = true;
+            changes[orderField] = me.getMoveOrder(slice, position)
         }
-
-        changes = {...fields, [statusField]: status, [orderField]: order};
-        laneField && (changes[laneField] = lane);
 
         let previous = {};
         for (const fieldKey of Object.keys(changes)) {
@@ -1216,6 +1344,7 @@ class Board extends Container {
 
         me.applyLaneLayout();
         me.isProjectable = true;
+        me.editable || me.toggleCls('neo-board-readonly', true);
         me.ensureLiveRegion();
         me.project();
         me.selectionModel?.register(me)
@@ -1286,7 +1415,9 @@ class Board extends Container {
 
             isVisible && target && me.reconcileColumn(target, projection);
             from   && from   !== target && me.reconcileColumn(from, projection);
-            holder && holder !== target && holder !== from && me.reconcileColumn(holder, projection)
+            holder && holder !== target && holder !== from && me.reconcileColumn(holder, projection);
+
+            (changed(statusField) || (laneField && changed(laneField))) && me.syncStatusTotals()
         } else if (isVisible && me.columnSummary && changed(me.columnSummary.field)) {
             me.getColumn(record[statusField], laneField ? record[laneField] ?? null : null)?.syncSummary()
         }
@@ -1295,6 +1426,47 @@ class Board extends Container {
         card = me.cardMap.get(me.getKey(record));
         card?.onRecordChange(fields);
         card?.parent?.parent instanceof Column && card.parent.parent.scheduleWindowMeasurement()
+    }
+
+    /**
+     * @summary Resolves the arguments of {@link #moveCard} to a record, both ends and the slot, without writing.
+     * @param {Object} move
+     * @returns {Object|null} Null when the record or the target column does not resolve
+     * @protected
+     */
+    planMove({record=null, key=null, cardId=null, status, lane=undefined, index=null, beforeId=null, afterId=null}) {
+        let me                       = this,
+            {laneField, statusField} = me,
+            before, position, slice, visible, visibleSet;
+
+        record ??= key    != null ? me.getSourceRecord(key)
+                 : cardId != null ? Neo.getComponent(cardId)?.record ?? null
+                 : null;
+        status ??= record?.[statusField];
+        lane     = laneField ? (lane !== undefined ? (lane ?? null) : (record?.[laneField] ?? null)) : null;
+
+        if (!record || !me.store || me.getSourceRecord(me.getKey(record)) !== record || !me.getColumn(status, lane)) {
+            return null
+        }
+
+        visible = me.getColumnRecords(status, lane).filter(item => item !== record);
+        slice   = me.#recordsForColumn(me.store.allItems || me.store, status, lane).filter(item => item !== record);
+
+        if (beforeId != null) {
+            position = slice.findIndex(item => me.getKey(item) === beforeId)
+        } else if (afterId != null) {
+            position = slice.findIndex(item => me.getKey(item) === afterId);
+            position > -1 && position++
+        } else if (index != null && index >= 0 && visible.length) {
+            let boundary = Math.min(index, visible.length);
+            position = boundary < visible.length ? slice.indexOf(visible[boundary]) : slice.indexOf(visible.at(-1)) + 1
+        }
+
+        position   = position == null || position < 0 ? slice.length : Math.min(position, slice.length);
+        visibleSet = new Set(visible);
+        before     = slice.slice(0, position).filter(item => visibleSet.has(item));
+
+        return {before, from: me.getCardPosition(record), lane, position, record, slice, status}
     }
 
     /**
@@ -1397,6 +1569,7 @@ class Board extends Container {
         }
 
         me.getColumns().forEach(column => me.reconcileColumn(column));
+        me.syncStatusTotals();
         me.columnSortZone?.adjustItemCls(Boolean(me.columnsResortable));
 
         // Filtering hides a record; only canonical removal or replacement retires its Card.
@@ -1590,6 +1763,71 @@ class Board extends Container {
     }
 
     /**
+     * @summary Decides whether the board refuses a card edit. The one place for the rules: a column's `acceptsFrom`, its
+     * `wipLimit` under `wipPolicy: 'block'`, then {@link #cardValidator}. Override it to add a rule of your own.
+     * @description It only answers, and the drag preview asks it as well. A limit counts all records of the status,
+     * and only a move that raises that total can break it, so a reorder, a lane change and a move out always pass it.
+     * @param {Object}   edit
+     * @param {String}   edit.action `'move'`
+     * @param {Object}   edit.from `{index, lane, status}`
+     * @param {Object}   edit.record
+     * @param {Object[]} [edit.records=[edit.record]] Every record of the same drop
+     * @param {Object}   edit.to `{index, lane, status}`
+     * @returns {{message: String, status: String}|null} A refusal, or null
+     * @protected
+     */
+    refuseCardEdit(edit) {
+        let me                 = this,
+            {from, record, to} = edit,
+            {records=[record]}            = edit,
+            {statusField, wipPolicy}      = me,
+            column                        = to ? me.getColumn(to.status, to.lane) : null,
+            title                         = column?.title ?? to?.status,
+            answer, incoming;
+
+        if (column && from?.status !== to.status) {
+            if (from && column.acceptsFrom && !column.acceptsFrom.includes(from.status)) {
+                let source = me.getColumn(from.status, from.lane)?.title ?? from.status;
+                return {message: `${title} does not take cards from ${source}`, status: 'refused'}
+            }
+
+            if (wipPolicy === 'block' && column.wipLimit != null) {
+                incoming = records.filter(item => item[statusField] !== to.status).length;
+
+                if (me.getStatusTotal(to.status) + incoming > column.wipLimit) {
+                    return {message: `${title} is limited to ${column.wipLimit} ${column.wipLimit === 1 ? 'card' : 'cards'}`, status: 'refused'}
+                }
+            }
+        }
+
+        if (me.cardValidator) {
+            me.bindCallback(me.cardValidator, 'cardValidator');
+            answer = me.cardValidator({...edit, records});
+
+            if (answer === false || Neo.isString(answer)) {
+                return {message: answer || `${record[CardItems.getTitleField(me.cardItems)] ?? me.getKey(record)} cannot move there`, status: 'refused'}
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Announces a refusal and fires `cardRefused`
+     * @param {Object} refusal The result of {@link #getMoveRefusal}
+     * @returns {{message: String, status: String}}
+     * @protected
+     */
+    reportRefusal(refusal) {
+        let {action, from, message, record, to} = refusal;
+
+        this.announce(message);
+        this.fire('cardRefused', {action, from, message, record, to});
+
+        return {message, status: 'refused'}
+    }
+
+    /**
      * @summary Destroys a batch of cards and retires every owned body snapshot before IDs can be reused.
      * @description Keys belong to the existing card map, so a null or replacement Store need not resolve them.
      * Attached cards use their parent's destruction contract. A moved or retained card can still occur in an
@@ -1622,6 +1860,25 @@ class Board extends Container {
             if (body && VNodeUtil.unlinkRetiredReferences(body.vnode, retired)) parents.add(body)
         });
         parents.forEach(parent => !parent.isDestroyed && parent.update())
+    }
+
+    /**
+     * @summary Gives every column the number of records its status holds, in all lanes and under any filter; the WIP
+     * mark follows it. One pass over the store serves all columns.
+     */
+    syncStatusTotals() {
+        let me                   = this,
+            {statusField, store} = me,
+            totals               = new Map();
+
+        me.#adopt(store?.allItems || store).forEach(record => {
+            let status = record[statusField];
+            totals.set(status, (totals.get(status) || 0) + 1)
+        });
+
+        me.getColumns().forEach(column => {
+            column.statusTotal = totals.get(column.status) || 0
+        })
     }
 
     /**
@@ -1704,6 +1961,18 @@ class Board extends Container {
  * @param {Object}          data.previous The old values of the fields in `changes`
  * @param {Neo.data.Record} data.record
  * @param {Object}          data.to       The new place as `{index, lane, status}`; `index` is -1 for a hidden card
+ */
+
+/**
+ * Fires after the board refused a move, from a drag, a key, the card editor or code. Nothing was written. A refused
+ * drop of several cards fires it once, for the first card a rule refused.
+ * @event cardRefused
+ * @param {Object}          data
+ * @param {String}          data.action  Always `'move'`
+ * @param {Object}          data.from    The card's place as `{index, lane, status}`
+ * @param {String}          data.message Why, as announced
+ * @param {Neo.data.Record} data.record
+ * @param {Object}          data.to      The refused place as `{index, lane, status}`
  */
 
 /**
