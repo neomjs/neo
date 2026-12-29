@@ -11,6 +11,7 @@ import SelectionModel  from './SelectionModel.mjs';
 import SortZone        from './SortZone.mjs';
 import Store           from '../data/Store.mjs';
 import VNodeUtil       from '../util/VNode.mjs';
+import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary A Kanban board: one store of cards projected into columns, the records as the truth.
@@ -80,9 +81,9 @@ class Board extends Container {
         columnModule: Column,
         /**
          * The board's horizontal column sort zone instance
-         * @member {Neo.board.ColumnSortZone|null} columnSortZone=null
+         * @member {Neo.board.ColumnSortZone|null} columnSortZone={[isDescriptor]: true, blueprint: false, value: null}
          */
-        columnSortZone: null,
+        columnSortZone: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * The board's horizontal column drag zone ({@link Neo.board.ColumnSortZone})
          * @member {Object} columnSortZoneConfig={module: ColumnSortZone}
