@@ -1,0 +1,122 @@
+.neo-chat-message-view {
+    background-color: var(--neo-chat-message-background-color);
+    border          : var(--neo-chat-message-border);
+    border-radius   : var(--neo-chat-message-border-radius);
+    box-sizing      : border-box;
+    color           : var(--neo-chat-message-color);
+    display         : flex;
+    flex            : none;
+    flex-direction  : column;
+    gap             : var(--neo-chat-message-gap);
+    max-width       : 100%;
+    padding         : var(--neo-chat-message-padding);
+
+    /* Non-color structural distinction: assistant messages anchor inline-start with a leading accent rail,
+       while user messages align inline-end in a compact bubble with a distinct corner cut and mirrored header. */
+    &.neo-chat-role-assistant {
+        align-self              : flex-start;
+        background-color        : var(--neo-chat-message-assistant-background-color);
+        border-color            : var(--neo-chat-message-assistant-border-color);
+        border-inline-start     : var(--neo-chat-message-assistant-rail-width) solid var(--neo-chat-message-assistant-rail-color);
+        border-start-start-radius: var(--neo-chat-message-corner-anchor-radius);
+        width                   : 100%;
+    }
+
+    &.neo-chat-role-user {
+        align-self            : flex-end;
+        background-color      : var(--neo-chat-message-user-background-color);
+        border-color          : var(--neo-chat-message-user-border-color);
+        border-end-end-radius : var(--neo-chat-message-corner-anchor-radius);
+        max-width             : var(--neo-chat-message-user-max-width);
+
+        .neo-chat-message-header {
+            flex-direction: row-reverse;
+        }
+
+        .neo-chat-message-footer {
+            justify-content: flex-end;
+        }
+    }
+
+    &.neo-chat-role-system,
+    &.neo-chat-role-tool {
+        background-color: var(--neo-chat-message-system-background-color);
+        border-style    : dashed;
+    }
+
+    &.neo-chat-status-failed {
+        border-color: var(--neo-chat-message-status-failed-border-color);
+    }
+
+    .neo-chat-message-header {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : var(--neo-chat-message-header-gap);
+    }
+
+    .neo-chat-message-role {
+        background-color: var(--neo-chat-message-role-background-color);
+        border          : var(--neo-chat-message-role-border);
+        border-radius   : var(--neo-chat-message-role-border-radius);
+        color           : var(--neo-chat-message-role-color);
+        font-size       : var(--neo-chat-message-role-font-size);
+        font-weight     : var(--neo-chat-message-role-font-weight);
+        letter-spacing  : 0.02em;
+        line-height     : 1.2;
+        padding         : var(--neo-chat-message-role-padding);
+    }
+
+    &.neo-chat-role-user .neo-chat-message-role {
+        background-color: var(--neo-chat-message-user-role-background-color);
+        border-color    : var(--neo-chat-message-user-role-border-color);
+        color           : var(--neo-chat-message-user-role-color);
+    }
+
+    .neo-chat-message-status {
+        background-color: var(--neo-chat-message-status-background-color);
+        border          : var(--neo-chat-message-status-border);
+        border-radius   : var(--neo-chat-message-role-border-radius);
+        color           : var(--neo-chat-message-status-color);
+        font-size       : var(--neo-chat-message-meta-font-size);
+        font-weight     : var(--neo-chat-message-role-font-weight);
+        line-height     : 1.2;
+        padding         : var(--neo-chat-message-role-padding);
+    }
+
+    &.neo-chat-status-streaming .neo-chat-message-status {
+        border-style: dashed;
+    }
+
+    &.neo-chat-status-failed .neo-chat-message-status {
+        background-color: var(--neo-chat-message-status-failed-background-color);
+        border-color    : var(--neo-chat-message-status-failed-border-color);
+        color           : var(--neo-chat-message-status-failed-color);
+    }
+
+    .neo-chat-message-timestamp {
+        color      : var(--neo-chat-message-timestamp-color);
+        font-size  : var(--neo-chat-message-meta-font-size);
+        line-height: 1.2;
+    }
+
+    .neo-chat-message-parts {
+        background-color: transparent;
+        display         : flex;
+        flex-direction  : column;
+        gap             : var(--neo-chat-message-parts-gap);
+        min-width       : 0;
+    }
+
+    .neo-chat-message-footer {
+        background-color: transparent;
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : var(--neo-chat-message-footer-gap);
+    }
+
+    .neo-chat-message-action {
+        margin: 0;
+    }
+}

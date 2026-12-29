@@ -1,0 +1,859 @@
+import Button                    from '../button/Base.mjs';
+import Catalog                   from '../localization/Catalog.mjs';
+import Component                 from '../component/Base.mjs';
+import Container                 from '../container/Base.mjs';
+import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
+import TextPart                  from './part/Text.mjs';
+import UnknownPart               from './part/Unknown.mjs';
+
+/**
+ * @summary Renders a single chat message record and its ordered parts with extensible part modules.
+ *
+ * Composes a keyed `header`, `parts`, and `footer` layout using `[mergeFrom]` slots so applications can
+ * customize chrome or register new part types declaratively through {@link #partModules} without subclassing.
+ * Reconciles part children slot-by-slot so streaming appends update only the modified part, pooled row
+ * recycling reuses matching part components in place, and {@link #expandedParts} preserves collapsible
+ * part state across swaps.
+ *
+ * @class Neo.chat.MessageView
+ * @extends Neo.container.Base
+ */
+class MessageView extends Container {
+    /**
+     * @member {Object} i18n English defaults and translator context for chat message chrome and actions.
+     */
+    static i18n = {
+        'neo.chat.messageView.action.copy': {
+            context: 'Label and accessible name of the button that copies a chat message text to the clipboard',
+            default: 'Copy'
+        },
+        'neo.chat.messageView.action.retry': {
+            context: 'Label and accessible name of the button that retries generating a chat message',
+            default: 'Try again'
+        },
+        'neo.chat.messageView.role.assistant': {
+            context: 'Visible sender label on a chat message authored by the AI assistant',
+            default: 'Assistant'
+        },
+        'neo.chat.messageView.role.system': {
+            context: 'Visible sender label on a system chat message',
+            default: 'System'
+        },
+        'neo.chat.messageView.role.tool': {
+            context: 'Visible sender label on a tool output chat message',
+            default: 'Tool'
+        },
+        'neo.chat.messageView.role.user': {
+            context: 'Visible sender label on a chat message authored by the current human user',
+            default: 'You'
+        },
+        'neo.chat.messageView.status.complete': {
+            context: 'Status text when a chat message has finished generating',
+            default: 'Complete'
+        },
+        'neo.chat.messageView.status.failed': {
+            context: 'Status badge shown on a chat message whose generation failed',
+            default: 'Failed'
+        },
+        'neo.chat.messageView.status.stopped': {
+            context: 'Status badge shown on a chat message whose generation was stopped before completion',
+            default: 'Stopped'
+        },
+        'neo.chat.messageView.status.streaming': {
+            context: 'Status badge shown on a chat message while content is still streaming in',
+            default: 'Streaming'
+        }
+    }
+
+    static config = {
+        /**
+         * @member {String} className='Neo.chat.MessageView'
+         * @protected
+         */
+        className: 'Neo.chat.MessageView',
+        /**
+         * @member {String} ntype='chat-message-view'
+         * @protected
+         */
+        ntype: 'chat-message-view',
+        /**
+         * @member {String[]} baseCls=['neo-chat-message-view','neo-container']
+         */
+        baseCls: ['neo-chat-message-view', 'neo-container'],
+        /**
+         * Shared set of expanded part keys (`${record.id}:${part.id ?? part.toolCallId ?? index}`),
+         * allowing pooled rows to preserve collapsible part state across swaps. Initialized per instance
+         * inside {@link #construct} when omitted.
+         * @member {Set<String>|null} expandedParts={[isDescriptor]: true, blueprint: false, value: null}
+         */
+        expandedParts: {
+            [isDescriptor]: true,
+            blueprint     : false,
+            value         : null
+        },
+        /**
+         * Deep-merged configuration overrides applied to the `footer` container slot via `[mergeFrom]`.
+         * @member {Object|null} footerConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         */
+        footerConfig: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
+        /**
+         * Deep-merged configuration overrides applied to the `header` container slot via `[mergeFrom]`.
+         * @member {Object|null} headerConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         */
+        headerConfig: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
+        /**
+         * Keyed composite layout (`header`, `parts`, `footer`) merged via `[mergeFrom]`.
+         * @member {Object} items
+         */
+        items: {
+            [isDescriptor]: true,
+            clone         : 'deep',
+            merge         : 'deep',
+            value         : {
+                header: {
+                    module     : Container,
+                    [mergeFrom]: 'headerConfig',
+                    baseCls    : ['neo-chat-message-header', 'neo-container'],
+                    layout     : {ntype: 'hbox', align: 'center'},
+                    tag        : 'header',
+                    weight     : 10,
+
+                    items: {
+                        role: {
+                            module : Component,
+                            baseCls: ['neo-chat-message-role'],
+                            tag    : 'span'
+                        },
+                        status: {
+                            module : Component,
+                            baseCls: ['neo-chat-message-status'],
+                            hidden : true,
+                            tag    : 'span'
+                        },
+                        timestamp: {
+                            module : Component,
+                            baseCls: ['neo-chat-message-timestamp'],
+                            hidden : true,
+                            tag    : 'time'
+                        }
+                    }
+                },
+                parts: {
+                    module     : Container,
+                    [mergeFrom]: 'partsConfig',
+                    baseCls    : ['neo-chat-message-parts', 'neo-container'],
+                    layout     : 'base',
+                    weight     : 20
+                },
+                footer: {
+                    module     : Container,
+                    [mergeFrom]: 'footerConfig',
+                    baseCls    : ['neo-chat-message-footer', 'neo-container'],
+                    layout     : {ntype: 'hbox', align: 'center'},
+                    tag        : 'footer',
+                    weight     : 30,
+
+                    items: {
+                        'copy-button': {
+                            module : Button,
+                            cls    : ['neo-chat-message-action', 'neo-chat-message-copy'],
+                            handler: 'up.onCopyButtonClick',
+                            iconCls: 'fa fa-copy',
+                            ui     : 'ghost'
+                        },
+                        'retry-button': {
+                            module : Button,
+                            cls    : ['neo-chat-message-action', 'neo-chat-message-retry'],
+                            handler: 'up.onRetryButtonClick',
+                            iconCls: 'fa fa-rotate-right',
+                            ui     : 'ghost'
+                        }
+                    }
+                }
+            }
+        },
+        /**
+         * Uses base layout so `header`, `parts`, and `footer` size intrinsically via CSS flexbox without
+         * forcing `flex: 1 1 0%` onto variable-height message sections.
+         * @member {Object|String} layout='base'
+         * @reactive
+         */
+        layout: 'base',
+        /**
+         * Maps message part `type` strings to part component configs (`{module, ...}`). Deep-merged so
+         * apps can register custom part types alongside the built-in `text` renderer; unregistered types
+         * fall back to {@link Neo.chat.part.Unknown}.
+         * @member {Object} partModules_={[isDescriptor]: true, merge: 'deep', value: {text: {module: TextPart}}}
+         * @reactive
+         */
+        partModules_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                text: {module: TextPart}
+            }
+        },
+        /**
+         * Deep-merged configuration overrides applied to the `parts` sub-container via `[mergeFrom]`.
+         * @member {Object|null} partsConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         */
+        partsConfig: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
+        /**
+         * Chat message record rendered by this view. Uses `isEqual: () => false` so re-assigning an
+         * updated record instance still reconciles chrome and parts.
+         * @member {Object|null} record_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: () => false, value: null}
+         * @reactive
+         */
+        record_: {
+            [isDescriptor]: true,
+            blueprint     : false,
+            clone         : 'none',
+            isEqual       : () => false,
+            value         : null
+        },
+        /**
+         * True shows the built-in Copy action button in the message footer.
+         * @member {Boolean} showCopyAction_=true
+         * @reactive
+         */
+        showCopyAction_: true,
+        /**
+         * True shows the built-in Try again action button in the message footer.
+         * @member {Boolean} showRetryAction_=true
+         * @reactive
+         */
+        showRetryAction_: true,
+        /**
+         * @member {Object} _vdom={tag:'article',cn:[]}
+         */
+        _vdom:
+        {tag: 'article', cn: []}
+    }
+
+    /**
+     * Last localized labels applied to the built-in footer buttons, preserving explicit app overrides.
+     * @member {Object} #actionLabels={}
+     * @private
+     */
+    #actionLabels = {}
+    /**
+     * Currently applied role modifier suffix (`'user'`, `'assistant'`, `'system'`, `'tool'`).
+     * @member {String|null} #currentRole=null
+     * @private
+     */
+    #currentRole = null
+    /**
+     * Currently applied status modifier suffix (`'streaming'`, `'complete'`, `'stopped'`, `'failed'`).
+     * @member {String|null} #currentStatus=null
+     * @private
+     */
+    #currentStatus = null
+    /**
+     * Tracks the last applied `{index, part, partKey, record}` per child component so untouched parts
+     * incur zero setter calls or redraws during streaming updates.
+     * @member {WeakMap<Neo.component.Base, Object>} #slotState=new WeakMap()
+     * @private
+     */
+    #slotState = new WeakMap()
+    /**
+     * Guards against feeding programmatic `expanded` syncs back into {@link #expandedParts}.
+     * @member {Boolean} #syncingExpanded=false
+     * @private
+     */
+    #syncingExpanded = false
+
+    /**
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        this.expandedParts ??= new Set()
+    }
+
+    /**
+     * @summary Re-reconciles rendered parts when {@link #partModules} changes at runtime.
+     * @param {Object} value    New part-module map
+     * @param {Object} oldValue Previous part-module map
+     * @protected
+     */
+    afterSetPartModules(value, oldValue) {
+        if (oldValue !== undefined && this.isConstructed) {
+            this.reconcileParts(true)
+        }
+    }
+
+    /**
+     * @summary Reconciles message chrome and parts whenever {@link #record} is assigned.
+     * @param {Object|null} value    Incoming message record
+     * @param {Object|null} oldValue Previous message record
+     * @protected
+     */
+    afterSetRecord(value, oldValue) {
+        let me = this;
+
+        if (me.isConstructed) {
+            me.syncChrome();
+            me.syncActionButtons();
+            me.reconcileParts()
+        }
+    }
+
+    /**
+     * @summary Updates Copy action visibility when {@link #showCopyAction} changes.
+     * @param {Boolean} value    New visibility flag
+     * @param {Boolean} oldValue Previous visibility flag
+     * @protected
+     */
+    afterSetShowCopyAction(value, oldValue) {
+        if (oldValue !== undefined && this.isConstructed) {
+            this.syncActionButtons()
+        }
+    }
+
+    /**
+     * @summary Updates Retry action visibility when {@link #showRetryAction} changes.
+     * @param {Boolean} value    New visibility flag
+     * @param {Boolean} oldValue Previous visibility flag
+     * @protected
+     */
+    afterSetShowRetryAction(value, oldValue) {
+        if (oldValue !== undefined && this.isConstructed) {
+            this.syncActionButtons()
+        }
+    }
+
+    /**
+     * @summary Attaches disclosure tracking listeners to a newly mounted part component.
+     * @param {Neo.component.Base} child Part component instance
+     * @protected
+     */
+    bindPartChild(child) {
+        child?.on?.('expandedChange', this.onPartExpandedChange, this)
+    }
+
+    /**
+     * @summary Unbinds part disclosure listeners before destroying the message view.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        let me             = this,
+            partsContainer = me.getPartsContainer();
+
+        if (partsContainer && !partsContainer.isDestroyed) {
+            partsContainer.items?.forEach(child => {
+                me.unbindPartChild(child)
+            })
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Formats a message timestamp string for display using the active locale.
+     * @param {String|Number|Date|null|undefined} value Raw `record.createdAt` timestamp
+     * @returns {String}
+     * @protected
+     */
+    formatTimestamp(value) {
+        if (value === null || value === undefined || value === '') {
+            return ''
+        }
+
+        let date = value instanceof Date ? value : new Date(value);
+
+        if (Number.isNaN(date.getTime())) {
+            return String(value)
+        }
+
+        let locale = this.getLocaleProvider?.()?.getLocale?.() || undefined;
+
+        try {
+            return new Intl.DateTimeFormat(locale, {
+                hour  : '2-digit',
+                minute: '2-digit'
+            }).format(date)
+        } catch {
+            return date.toISOString()
+        }
+    }
+
+    /**
+     * @summary Omits internally built chrome and runtime part children from authored blueprints.
+     * @returns {undefined}
+     * @protected
+     */
+    getAuthoredItems() {
+        return undefined
+    }
+
+    /**
+     * @summary Extracts the combined Markdown source from all text parts on the current record.
+     * @returns {String}
+     * @protected
+     */
+    getCopyText() {
+        let parts = this.record?.parts;
+
+        if (!Array.isArray(parts)) {
+            return ''
+        }
+
+        return parts
+            .filter(part => part?.type === 'text' && typeof part.text === 'string' && part.text.length > 0)
+            .map(part => part.text)
+            .join('\n\n')
+    }
+
+    /**
+     * @summary Resolves the component config for a message part from {@link #partModules}, falling back to
+     * {@link Neo.chat.part.Unknown} and stripping any message-derived `id` or `reference`.
+     * @param {Object|null} part Message part object
+     * @returns {Object}
+     * @protected
+     */
+    getPartConfig(part) {
+        let type  = part?.type,
+            entry = type ? this.partModules?.[type] : null,
+            config;
+
+        if (Neo.typeOf(entry) === 'NeoClass') {
+            config = {module: entry}
+        } else if (Neo.isObject(entry)) {
+            config = {...entry}
+        } else {
+            config = {module: UnknownPart}
+        }
+
+        if (!config.module && !config.className && !config.ntype) {
+            config.module = UnknownPart
+        }
+
+        delete config.id;
+        delete config.reference;
+
+        return config
+    }
+
+    /**
+     * @summary Computes the stable key used inside {@link #expandedParts} for a part slot.
+     * @param {Object}      data        Part identity payload
+     * @param {Number}      data.index  Slot index inside `record.parts`
+     * @param {Object|null} data.part   Message part object
+     * @param {Object|null} data.record Owning message record
+     * @returns {String|null}
+     * @protected
+     */
+    getPartKey({index, part, record}) {
+        let recordId = record?.id;
+
+        if (recordId === null || recordId === undefined) {
+            return null
+        }
+
+        return `${recordId}:${part?.id ?? part?.toolCallId ?? index}`
+    }
+
+    /**
+     * @summary Returns the sub-container holding rendered part components.
+     * @returns {Neo.container.Base|null}
+     * @protected
+     */
+    getPartsContainer() {
+        return this.getReference('parts')
+    }
+
+    /**
+     * @summary Resolves the localized sender label for a message role.
+     * @param {String} role Message role (`'user'`, `'assistant'`, `'system'`, `'tool'`, or custom)
+     * @returns {String}
+     * @protected
+     */
+    getRoleLabel(role) {
+        let key = `neo.chat.messageView.role.${role}`;
+
+        if (Object.hasOwn(MessageView.i18n, key)) {
+            return this.t(key)
+        }
+
+        return role ? Neo.capitalize(String(role)) : ''
+    }
+
+    /**
+     * @summary Resolves the localized status label for a message lifecycle state.
+     * @param {String} status Message status (`'streaming'`, `'complete'`, `'stopped'`, `'failed'`)
+     * @returns {String}
+     * @protected
+     */
+    getStatusLabel(status) {
+        let key = `neo.chat.messageView.status.${status}`;
+
+        if (Object.hasOwn(MessageView.i18n, key)) {
+            return this.t(key)
+        }
+
+        return status ? Neo.capitalize(String(status)) : ''
+    }
+
+    /**
+     * @summary Synchronizes action labels, header chrome, and initial parts after construction.
+     * @protected
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        me.syncActionButtons();
+        me.syncChrome();
+        me.reconcileParts()
+    }
+
+    /**
+     * @summary Copies the message's Markdown text to the active window's clipboard and fires `copy`.
+     * @returns {Promise<Boolean>} True when the clipboard accepted the text write
+     */
+    async onCopyButtonClick() {
+        let me     = this,
+            text   = me.getCopyText(),
+            copied = false;
+
+        if (!text) {
+            return false
+        }
+
+        if (typeof Neo.main?.DomAccess?.writeClipboardText === 'function') {
+            try {
+                copied = await Neo.main.DomAccess.writeClipboardText({
+                    text,
+                    windowId: me.windowId
+                }) === true
+            } catch {
+                copied = false
+            }
+        }
+
+        me.fire('copy', {
+            component: me,
+            copied,
+            record   : me.record,
+            text
+        });
+
+        return copied
+    }
+
+    /**
+     * @summary Re-resolves localized role, status, timestamp, and action labels when locale changes.
+     * @param {Object} payload Locale change payload
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        let me = this;
+
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+            me.syncActionButtons();
+            me.syncChrome()
+        }
+    }
+
+    /**
+     * @summary Mirrors part disclosure toggles into {@link #expandedParts}.
+     * @param {Object} data Event payload emitted by a collapsible part child
+     * @protected
+     */
+    onPartExpandedChange(data) {
+        let me = this;
+
+        if (me.#syncingExpanded || !me.expandedParts) {
+            return
+        }
+
+        let slot    = me.#slotState.get(data.component),
+            partKey = slot?.partKey ?? me.getPartKey({
+                index : me.getPartsContainer()?.indexOf(data.component) ?? 0,
+                part  : data.part,
+                record: data.record ?? me.record
+            });
+
+        if (partKey) {
+            if (data.expanded) {
+                me.expandedParts.add(partKey)
+            } else {
+                me.expandedParts.delete(partKey)
+            }
+        }
+    }
+
+    /**
+     * @summary Fires the `retry` event for the currently displayed message record.
+     */
+    onRetryButtonClick() {
+        let me = this;
+
+        if (!me.record) {
+            return
+        }
+
+        me.fire('retry', {
+            component: me,
+            record   : me.record
+        })
+    }
+
+    /**
+     * @summary Reconciles child components in the `parts` container slot-by-slot against `record.parts`.
+     *
+     * Same-class children at slot `i` are reused in place; untouched `(record, part)` pairs incur zero
+     * writes or updates; mismatched classes are replaced and trailing surplus children are destroyed.
+     * @param {Boolean} [forceReplace=false] True replaces existing part children so updated `partModules` configs apply cleanly
+     * @protected
+     */
+    reconcileParts(forceReplace=false) {
+        let me             = this,
+            partsContainer = me.getPartsContainer(),
+            {record}       = me,
+            nextParts      = Array.isArray(record?.parts) ? record.parts : [],
+            nextLen        = nextParts.length,
+            structureDirty = false,
+            child, config, i, isExpanded, part, partKey, prevEntry, targetClassName;
+
+        if (!partsContainer || partsContainer.isDestroying || partsContainer.isDestroyed) {
+            return
+        }
+
+        while (partsContainer.items.length > nextLen) {
+            child = partsContainer.items[partsContainer.items.length - 1];
+            me.unbindPartChild(child);
+            partsContainer.removeAt(partsContainer.items.length - 1, true, true);
+            structureDirty = true
+        }
+
+        for (i = 0; i < nextLen; i++) {
+            part            = nextParts[i];
+            config          = me.getPartConfig(part);
+            targetClassName = partsContainer.resolveItemClassName(config);
+            child           = partsContainer.items[i];
+            partKey         = me.getPartKey({index: i, part, record});
+            isExpanded      = Boolean(partKey && me.expandedParts?.has(partKey));
+
+            if (!forceReplace && child && !child.isDestroyed && !child.isDestroying && child.className === targetClassName) {
+                prevEntry = me.#slotState.get(child);
+
+                let recordSwitched = prevEntry?.record !== record
+                    && (prevEntry?.record?.id ?? prevEntry?.record) !== (record?.id ?? record);
+
+                if (prevEntry?.record !== record) {
+                    child.record = record
+                }
+
+                if (prevEntry?.part !== part || recordSwitched) {
+                    child.part = part
+                }
+
+                if (child.isConfig?.('expanded') && child.expanded !== isExpanded) {
+                    me.#syncingExpanded = true;
+
+                    try {
+                        child.expanded = isExpanded
+                    } finally {
+                        me.#syncingExpanded = false
+                    }
+                }
+
+                me.#slotState.set(child, {index: i, part, partKey, record})
+            } else {
+                if (child) {
+                    me.unbindPartChild(child);
+                    partsContainer.removeAt(i, true, true)
+                }
+
+                config.part   = part;
+                config.record = record;
+
+                if (isExpanded) {
+                    config.expanded = true
+                }
+
+                child = partsContainer.insert(i, config, true);
+                me.bindPartChild(child);
+                me.#slotState.set(child, {index: i, part, partKey, record});
+                structureDirty = true
+            }
+        }
+
+        if (structureDirty) {
+            partsContainer.updateDepth = -1;
+            partsContainer.update()
+        }
+    }
+
+    /**
+     * @summary Synchronizes built-in footer button labels, visibility, and footer collapse state.
+     * @protected
+     */
+    syncActionButtons() {
+        let me          = this,
+            copyButton  = me.getReference('copy-button'),
+            retryButton = me.getReference('retry-button'),
+            footer      = me.getReference('footer'),
+            copyLabel   = me.t('neo.chat.messageView.action.copy'),
+            retryLabel  = me.t('neo.chat.messageView.action.retry');
+
+        if (copyButton) {
+            if (!copyButton.text || copyButton.text === me.#actionLabels.copy) {
+                copyButton.text      = copyLabel;
+                copyButton.ariaLabel = copyLabel;
+                me.#actionLabels.copy = copyLabel
+            }
+
+            copyButton.hidden = !me.showCopyAction
+        }
+
+        if (retryButton) {
+            if (!retryButton.text || retryButton.text === me.#actionLabels.retry) {
+                retryButton.text      = retryLabel;
+                retryButton.ariaLabel = retryLabel;
+                me.#actionLabels.retry = retryLabel
+            }
+
+            retryButton.hidden = !me.showRetryAction
+        }
+
+        if (footer && me.footerConfig?.hidden === undefined) {
+            footer.hidden = !me.record || (footer.items.length > 0 && footer.items.every(item => item.hidden))
+        }
+    }
+
+    /**
+     * @summary Synchronizes root role/status modifiers and header role, status, and timestamp indicators.
+     * @protected
+     */
+    syncChrome() {
+        let me           = this,
+            {record}     = me,
+            hasRecord    = Boolean(record),
+            role         = hasRecord ? (record.role || 'assistant') : null,
+            status       = hasRecord ? (record.status || 'complete') : null,
+            createdAt    = hasRecord ? (record.createdAt ?? null) : null,
+            header       = me.getReference('header'),
+            roleCmp      = me.getReference('role'),
+            statusCmp    = me.getReference('status'),
+            timestampCmp = me.getReference('timestamp'),
+            rootDirty    = false,
+            formattedTime;
+
+        if (me.#currentRole !== role) {
+            if (me.#currentRole) {
+                me.removeCls(`neo-chat-role-${me.#currentRole}`)
+            }
+
+            if (role) {
+                me.addCls(`neo-chat-role-${role}`);
+                me.vdom['data-role'] = role
+            } else {
+                delete me.vdom['data-role']
+            }
+
+            me.#currentRole = role;
+            rootDirty       = true
+        }
+
+        if (me.#currentStatus !== status) {
+            if (me.#currentStatus) {
+                me.removeCls(`neo-chat-status-${me.#currentStatus}`)
+            }
+
+            if (status) {
+                me.addCls(`neo-chat-status-${status}`);
+                me.vdom['data-status'] = status
+            } else {
+                delete me.vdom['data-status']
+            }
+
+            me.#currentStatus = status;
+            rootDirty         = true
+        }
+
+        me.toggleCls('neo-chat-empty', !hasRecord);
+
+        if (rootDirty) {
+            me.update()
+        }
+
+        if (header && me.headerConfig?.hidden === undefined) {
+            header.hidden = !hasRecord
+        }
+
+        if (roleCmp) {
+            roleCmp.text = role ? me.getRoleLabel(role) : ''
+        }
+
+        if (statusCmp) {
+            let showStatus = hasRecord && status !== 'complete';
+
+            statusCmp.set({
+                hidden: !showStatus,
+                text  : showStatus ? me.getStatusLabel(status) : ''
+            })
+        }
+
+        if (timestampCmp) {
+            formattedTime = me.formatTimestamp(createdAt);
+
+            if (formattedTime) {
+                timestampCmp.vdom.datetime = String(createdAt)
+            } else {
+                delete timestampCmp.vdom.datetime
+            }
+
+            timestampCmp.set({
+                hidden: !formattedTime,
+                text  : formattedTime
+            })
+        }
+    }
+
+    /**
+     * @summary Detaches disclosure listeners from a part child prior to removal or destruction.
+     * @param {Neo.component.Base} child Part component instance
+     * @protected
+     */
+    unbindPartChild(child) {
+        child?.un?.('expandedChange', this.onPartExpandedChange, this)
+    }
+}
+
+/**
+ * Fires after the Copy action finishes attempting to copy the message's Markdown source.
+ * @event copy
+ * @param {Object}               data
+ * @param {Neo.chat.MessageView} data.component
+ * @param {Boolean}              data.copied
+ * @param {Object|null}          data.record
+ * @param {String}               data.text
+ */
+
+/**
+ * Fires when the Try again action is activated for the current message.
+ * @event retry
+ * @param {Object}               data
+ * @param {Neo.chat.MessageView} data.component
+ * @param {Object|null}          data.record
+ */
+
+Catalog.registerDefaults(MessageView.i18n, 'Neo.chat.MessageView');
+export default Neo.setupClass(MessageView);
