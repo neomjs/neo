@@ -819,6 +819,12 @@ class Collection extends Base {
         if (commit) {
             state.retiredFilters.forEach(filter => !me._filters.includes(filter) && !filter.isDestroyed && filter.destroy());
             state.retiredSorters.forEach(sorter => !me._sorters.includes(sorter) && !sorter.isDestroyed && sorter.destroy());
+
+            // The projection is validated and committed: publish the deferred config notifications as one
+            // coalesced change per config, so reactive readers see the final state only, never the
+            // speculative intermediate states the write passed through. Subscriber callbacks run with the
+            // window closed; a mutation they make is caught by the writer's post-publication checks.
+            me.resumeConfigNotifications({publish: true});
             return true
         }
 
@@ -858,6 +864,10 @@ class Collection extends Base {
 
         retiredFilters.forEach(filter => !state.filters.includes(filter) && !filter.isDestroyed && filter.destroy());
         retiredSorters.forEach(sorter => !state.sorters.includes(sorter) && !sorter.isDestroyed && sorter.destroy());
+
+        // The projection was rolled back: discard the deferred config notifications silently, so readers
+        // never saw the speculative states of a write that was refused.
+        me.resumeConfigNotifications({publish: false});
 
         return true
     }
@@ -2078,6 +2088,10 @@ class Collection extends Base {
      * @summary Starts a scoped projection write and retains the state needed to abandon it without publication.
      * Replaced Filter and Sorter instances stay alive until {@link #endProjectionTransaction} commits.
      * A Store's `currentPage` rides along (rule changes reset it silently), so a rollback restores the page too.
+     * Opens a config-notification deferral window on the collection: while the projection write runs,
+     * reactive readers are not notified of its speculative intermediate states. The matching
+     * {@link #endProjectionTransaction} close publishes one coalesced notification per changed config on
+     * commit, or discards the window silently on rollback.
      * @returns {Object} The transaction state
      * @protected
      */
@@ -2101,6 +2115,7 @@ class Collection extends Base {
             };
 
         me[projectionTx].push(state);
+        me.suspendConfigNotifications();
 
         return state
     }

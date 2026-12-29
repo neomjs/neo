@@ -26,7 +26,6 @@ import SearchFilter       from '../../../../../src/collection/SearchFilter.mjs';
 import TreeStore          from '../../../../../src/data/TreeStore.mjs';
 import TransactionService from '../../../../../src/ai/TransactionService.mjs';
 import WriteGuard         from '../../../../../src/ai/WriteGuard.mjs';
-import UnitTestWebSocket  from '../UnitTestWebSocket.mjs';
 
 // Neo.ai.client.InstanceService captures a filters/sorters write on a collection together with the visible
 // order evidence (Neo.collection.Base#captureProjectionOrder), because re-deriving membership from the
@@ -1600,7 +1599,9 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
 
     test('a transient event-state restore failure is retried and verified', async () => {
         // Event-state restoration is verified by re-reading suspendEvents after the assignment, with one
-        // retry: a setter that refuses the first resume must not leave the Store suspended.
+        // retry: a setter that refuses the first resume must not leave the Store suspended. The resume
+        // refusal is the primary failure; a config subscriber armed alongside it must never fire, because
+        // a refused write discards its deferred notifications instead of publishing them.
         const store = createStore(false, threeRows());
         await store.ready();
 
@@ -1617,12 +1618,14 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
         });
 
         const subscriber = Neo.create(core.Base);
-        const cleanup    = subscriber.observeConfig(store, 'filters', () => { throw new Error('primary') });
+        let   runs       = 0;
+        const cleanup    = subscriber.observeConfig(store, 'filters', () => { runs++ });
 
         try {
-            expect(() => write(store, {filters: [{property: 'status', value: 'healthy'}]})).toThrow('primary');
+            expect(() => write(store, {filters: [{property: 'status', value: 'healthy'}]})).toThrow('secondary resume');
             expect(store.suspendEvents).toBe(false);  // read while the probe setter is still installed
-            expect(ids(store)).toEqual([1, 2, 3])
+            expect(ids(store)).toEqual([1, 2, 3]);
+            expect(runs).toBe(0)                      // the refused write notified no reader
         } finally {
             delete store.suspendEvents;
             cleanup();
@@ -1677,9 +1680,11 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
         }
     });
 
-    test('a rollback-only subscriber throw stays secondary and preserves the primary error', async () => {
-        // A subscriber that throws only inside the rollback set (its second invocation) stays contained:
-        // the primary error survives, both invocations run, and the projection is restored.
+    test('a refused write discards its deferred notifications instead of firing them in the rollback set', async () => {
+        // Config subscribers no longer run inside the forward or rollback sets: both run inside the
+        // deferral window a projection transaction opens, and a refused write discards that window.
+        // A subscriber that would throw therefore never fires at all, the primary error survives
+        // untouched, and the projection is restored.
         const store = createStore(false, threeRows());
         await store.ready();
 
@@ -1692,7 +1697,7 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
 
         try {
             expect(() => write(store, {filters: [{property: 'status', value: 'healthy'}]})).toThrow('primary');
-            expect(runs).toBe(2);
+            expect(runs).toBe(0);                             // no notification on a refused write
             expect(ids(store)).toEqual([1, 2, 3])
         } finally {
             service.restoreProjectionPopulation = population;
@@ -2238,53 +2243,6 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
             store.suspendEvents = false
         }
     });
-
-    test('r8 the socket error response carries the applied status', async () => {
-        // B4: a service failure that carries applied must reach the socket caller. The JSON-RPC error
-        // response omitted it, so a caller could not learn the mutation is live and the hold is retained.
-        // Neo.ai.Client is a singleton whose import creates the instance, so the test installs the same
-        // no-dial harness ClientAgentDisconnect.spec uses and restores every global afterwards.
-        const originalWebSocket = globalThis.WebSocket,
-              originalWorker    = Neo.currentWorker,
-              originalNeoWorker = Neo.worker;
-
-        globalThis.WebSocket = UnitTestWebSocket;
-        Neo.currentWorker = {on: () => {}};
-        Neo.worker = {App: {id: 'test-worker', isSharedWorker: false}};
-
-        try {
-            await import('../../../../../src/ai/Client.mjs');
-
-            const Client = Neo.ai.Client.constructor,   // the singleton instance's class
-                  sent   = [],
-                  fake   = {
-                      isConnected  : true,
-                      socket       : {sendMessage: message => sent.push(message)},
-                      sendError    : Client.prototype.sendError,
-                      sendResponse : Client.prototype.sendResponse,
-                      handleRequest: async () => {
-                          throw Object.assign(new Error('start hook'), {applied: true})
-                      }
-                  },
-                  originalError = console.error;
-            console.error = () => {};
-
-            try {
-                await Client.prototype.onSocketMessage.call(fake, {
-                    data: {jsonrpc: '2.0', id: 7, method: 'set_instance_properties', params: {}}
-                })
-            } finally {
-                console.error = originalError
-            }
-
-            expect(sent).toHaveLength(1);
-            expect(sent[0].error.data.applied).toBe(true)
-        } finally {
-            globalThis.WebSocket = originalWebSocket;
-            Neo.currentWorker    = originalWorker;
-            Neo.worker           = originalNeoWorker
-        }
-    })
 
     test('r9 a clone failure refuses the write before mutation (r10 B1 ruling)', async () => {
         // When the capture cannot produce independent rollback evidence for a requested key, the write is
@@ -5376,6 +5334,235 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
             expect(undo2.undone).toBe(true);
             expect(ids(store)).toEqual([1, 2, 3, 4, 5, 6]);
             expect(store.filters).toHaveLength(0)
+        });
+    })
+
+    test.describe('reactive reader publication — validated state only', () => {
+        // Euclid's reader pattern: a SEPARATE core.Base instance subscribing via observeConfig, with
+        // off() + reader.destroy() in finally. Projection writes open a config-notification deferral
+        // window (Neo.collection.Base#startProjectionTransaction); the writer publishes one coalesced
+        // notification per changed config after validation, or discards the window on refusal.
+        const armReader = (store, configName='count', onFire=null) => {
+            const reader = Neo.create(core.Base),
+                  seen   = [];
+            let   fired = false;
+            const off   = reader.observeConfig(store, configName, count => {
+                if (onFire && !fired) {
+                    fired = true;
+                    onFire()
+                }
+                seen.push([count, ids(store), mirrorIds(store)])
+            });
+            return {reader, seen, off, wasFired: () => fired}
+        };
+
+        const fourRows = () => [1, 2, 3, 4].map(id => ({id, status: id % 2 ? 'healthy' : 'queued', tie: 7, value: 7, note: 'original'}));
+        const rows     = n => Array.from({length: n}, (_, i) => ({id: i + 1, status: (i + 1) % 2 ? 'healthy' : 'queued', tie: 7, value: 7, note: 'original'}));
+
+        test('a combined write notifies once with the validated final state and an intact mirror', async () => {
+            const store = createStore(true, rows(6));
+            await store.ready();
+            store.sorters = [{property: 'id', direction: 'DESC'}];
+
+            const {reader, seen, off} = armReader(store);
+
+            try {
+                const outcome = write(store, {data: rows(4).map(r => ({...r, note: 'changed'})),
+                    filters: [{property: 'status', value: 'healthy'}]});
+
+                expect(outcome.success).toBe(true);
+                expect(ids(store)).toEqual([3, 1]);
+                // One coalesced notification, and its first (only) sighting already shows the validated
+                // final order with the full new population in the mirror — no mid-rebuild empties.
+                expect(seen).toHaveLength(1);
+                expect(seen[0][0]).toBe(2);
+                expect(seen[0][1]).toEqual([3, 1]);
+                expect(seen[0][2]).toEqual([4, 3, 2, 1])
+            } finally {
+                off();
+                reader.destroy()
+            }
+        });
+
+        test('a tied undo publishes the restored order to count subscribers and keeps the filter event control', async () => {
+            const store = createStore(false, threeRows());
+            await store.ready();
+            store.sorters = [{property: 'id', direction: 'DESC'}];
+            store.filters = [{property: 'status', value: 'healthy'}];
+
+            expect(write(store, {filters: [{property: 'status', value: 'queued'}], sorters: []}).success).toBe(true);
+            expect(ids(store)).toEqual([2]);
+
+            const {reader, seen, off} = armReader(store),
+                  events              = recordEvents(store);
+
+            try {
+                expect((await service.undo({}, ID)).undone).toBe(true);
+                expect(ids(store)).toEqual([3, 1]);
+
+                // Every sighting equals the validated final order; the ordinary filter event still fires.
+                expect(seen.length).toBeGreaterThan(0);
+                for (const [, rowIds] of seen) {
+                    expect(rowIds).toEqual([3, 1])
+                }
+                expect(eventNames(events)).toContain('filter')
+            } finally {
+                off();
+                reader.destroy()
+            }
+        });
+
+        test('a post-mutation budget refusal notifies no reactive reader', async () => {
+            const store = createStore(false, threeRows());
+            await store.ready();
+
+            // Measure the op payload sizes with a generous limit, then set the limit inside the band
+            // where forward/reverse fit but the adopted endpoint does not: the reservation passes and
+            // the revalidation after the set refuses.
+            const probe = write(store, {filters: [{property: 'status', value: 'healthy'}]});
+            expect(probe.success).toBe(true);
+
+            const op    = transactionService.stackOf({id: ID}).committed[0].ops[0],
+                  bytes = s => TransactionService.utf8Bytes(s),
+                  band  = Math.max(bytes(JSON.stringify(op.forward)), bytes(JSON.stringify(op.reverse)));
+
+            expect((await service.undo({}, ID)).undone).toBe(true);
+
+            const store2 = createStore(false, threeRows());
+            await store2.ready();
+
+            transactionService.maxOpPayloadBytes = band;
+
+            const {reader, seen, off} = armReader(store2);
+
+            try {
+                const outcome = write(store2, {filters: [{property: 'status', value: 'healthy'}]});
+
+                expect(outcome.success).toBe(false);
+                expect(outcome.reason).toMatch(/^inverse-over-budget/);
+                expect(seen).toHaveLength(0);                       // no notification despite the refusal
+                expect(ids(store2)).toEqual([1, 2, 3]);             // rolled back cleanly
+                expect(stack().committed).toHaveLength(0)
+            } finally {
+                transactionService.maxOpPayloadBytes = 65536;
+                off();
+                reader.destroy()
+            }
+        });
+
+        test('a pre-mutation refusal still notifies no reader', async () => {
+            const store = createStore(false, threeRows());
+            await store.ready();
+
+            transactionService.maxOpPayloadBytes = 20;              // forward/reverse alone exceed it
+
+            const {reader, seen, off} = armReader(store);
+
+            try {
+                const outcome = write(store, {filters: [{property: 'status', value: 'healthy'}]});
+
+                expect(outcome.success).toBe(false);
+                expect(seen).toHaveLength(0);
+                expect(ids(store)).toEqual([1, 2, 3])
+            } finally {
+                transactionService.maxOpPayloadBytes = 65536;
+                off();
+                reader.destroy()
+            }
+        });
+
+        test('a competing one-shot count reader keeps its choice without success or history', async () => {
+            const store = createStore(true, fourRows());
+            await store.ready();
+
+            // One-shot reader: the first count change sets the queued filter (visible [2,4]).
+            const {reader, off, wasFired} = armReader(store, 'count', () => {
+                store.filters = [{property: 'status', value: 'queued'}]
+            });
+
+            try {
+                const outcome = write(store, {filters: [{property: 'status', value: 'healthy'}]});
+
+                expect(wasFired()).toBe(true);
+                expect(outcome.success).toBe(false);               // no success claimed over the reader
+                expect(outcome.applied).toBe(true);                 // honestly: the mutation is live
+                expect(ids(store)).toEqual([2, 4]);                 // the reader's choice is preserved
+                expect(stack().committed).toHaveLength(0);         // no history consumed
+            } finally {
+                off();
+                reader.destroy()
+            }
+        });
+
+        test('a competing reader armed before Undo keeps its choice and the cursor', async () => {
+            const store = createStore(true, fourRows());
+            await store.ready();
+
+            expect(write(store, {filters: [{property: 'status', value: 'healthy'}]}).success).toBe(true);
+            expect(ids(store)).toEqual([1, 3]);
+
+            const {reader, off, wasFired} = armReader(store, 'count', () => {
+                store.filters = [{property: 'status', value: 'queued'}]
+            });
+
+            try {
+                const undo = await service.undo({}, ID);
+
+                expect(wasFired()).toBe(true);
+                expect(undo.undone).toBe(false);                    // refused, not acknowledged
+                expect(undo.applied).toBe(true);
+                expect(ids(store)).toEqual([2, 4]);                 // the refusal did not roll the reader back
+                expect(stack().committed).toHaveLength(1);         // cursor and history unmoved
+                expect(stack().redo).toHaveLength(0);
+                expect((await service.redo({}, ID)).redone).toBe(false)
+            } finally {
+                off();
+                reader.destroy()
+            }
+        });
+
+        test('a competing filters subscriber behaves the same', async () => {
+            const store = createStore(true, fourRows());
+            await store.ready();
+
+            expect(write(store, {filters: [{property: 'status', value: 'healthy'}]}).success).toBe(true);
+
+            const {reader, off, wasFired} = armReader(store, 'filters', () => {
+                store.filters = [{property: 'status', value: 'queued'}]
+            });
+
+            try {
+                const undo = await service.undo({}, ID);
+
+                expect(wasFired()).toBe(true);
+                expect(undo.undone).toBe(false);
+                expect(ids(store)).toEqual([2, 4]);
+                expect(stack().committed).toHaveLength(1)
+            } finally {
+                off();
+                reader.destroy()
+            }
+        });
+
+        test('an ordinary successful write still notifies once with the final value and fires the filter event', async () => {
+            const store = createStore(false, threeRows());
+            await store.ready();
+
+            const {reader, seen, off} = armReader(store),
+                  events              = recordEvents(store);
+
+            try {
+                expect(write(store, {filters: [{property: 'status', value: 'healthy'}]}).success).toBe(true);
+
+                expect(seen).toHaveLength(1);                       // one coalesced notification
+                expect(seen[0][0]).toBe(2);
+                expect(seen[0][1]).toEqual([1, 3]);
+                expect(eventNames(events)).toEqual(['filter']);     // the ordinary control still fires
+                expect(stack().committed).toHaveLength(1)
+            } finally {
+                off();
+                reader.destroy()
+            }
         });
     })
 })

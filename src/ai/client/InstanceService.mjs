@@ -3698,6 +3698,14 @@ class InstanceService extends Service {
                     reason = `event-resume-unverified: ${id}`;
                     outcome = {success: false, reason}
                 } else {
+                    // Publish the deferred config notifications now that the write validated and the event
+                    // state resumed: reactive readers see the validated final state only, never the
+                    // speculative intermediates the set passed through. The projection transaction is still
+                    // open here, so a subscriber throwing fails the write BEFORE the commit — the rollback
+                    // path still runs, the window is discarded and the hold releases cleanly — while a
+                    // subscriber mutating here is caught by the post-publication checks below.
+                    instance.resumeConfigNotifications({publish: true});
+
                     instance.endProjectionTransaction(transaction, true);
                     transaction = null;
                     published = true;
