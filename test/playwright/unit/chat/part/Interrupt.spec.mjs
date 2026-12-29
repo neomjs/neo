@@ -1,0 +1,706 @@
+import {setup} from '../../../setup.mjs';
+
+const appName = 'ChatInterruptPartTest';
+
+setup({
+    appConfig: {
+        name: appName
+    }
+});
+
+import fs              from 'node:fs';
+import path            from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {test, expect}  from '@playwright/test';
+import Neo             from '../../../../../src/Neo.mjs';
+import * as core       from '../../../../../src/core/_export.mjs';
+import Button          from '../../../../../src/button/Base.mjs';
+import Catalog         from '../../../../../src/localization/Catalog.mjs';
+import CheckBox        from '../../../../../src/form/field/CheckBox.mjs';
+import EventReducer    from '../../../../../src/chat/EventReducer.mjs';
+import FormContainer   from '../../../../../src/form/Container.mjs';
+import InterruptPart   from '../../../../../src/chat/part/Interrupt.mjs';
+import LocaleProvider  from '../../../../../src/localization/Provider.mjs';
+import MessagesStore   from '../../../../../src/chat/store/Messages.mjs';
+import MessageView     from '../../../../../src/chat/MessageView.mjs';
+import NumberField     from '../../../../../src/form/field/Number.mjs';
+import SelectField     from '../../../../../src/form/field/Select.mjs';
+import Session         from '../../../../../src/chat/Session.mjs';
+import SplitButton     from '../../../../../src/button/Split.mjs';
+import TextArea        from '../../../../../src/form/field/TextArea.mjs';
+import TextField       from '../../../../../src/form/field/Text.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url)),
+      REPO_ROOT = path.resolve(__dirname, '../../../../..');
+
+class CustomInterrupt extends InterruptPart {
+    static config = {
+        className: 'ChatInterruptPartTest.CustomInterrupt',
+        ntype    : 'test-chat-custom-interrupt'
+    }
+
+    getActions(part) {
+        if (part?.reason === 'custom_hook') {
+            return [{
+                module : Button,
+                handler: 'up.onConfirmYesClick',
+                text   : 'Custom approve'
+            }]
+        }
+
+        return super.getActions(part)
+    }
+
+    getDetailsConfig(part) {
+        if (part?.reason === 'custom_hook') {
+            return {
+                cls : ['custom-details-banner'],
+                text: 'Custom details content'
+            }
+        }
+
+        return super.getDetailsConfig(part)
+    }
+}
+
+Neo.setupClass(CustomInterrupt);
+
+/**
+ * Helper to collect all text strings inside a VDOM subtree.
+ * @param {Object|null} node
+ * @returns {String}
+ */
+function collectVdomText(node) {
+    if (!node) return '';
+    let out = typeof node.text === 'string' ? node.text : '';
+    if (Array.isArray(node.cn)) {
+        for (const child of node.cn) out += collectVdomText(child)
+    }
+    return out
+}
+
+/**
+ * @summary Unit tests for Neo.chat.part.Interrupt covering all ACs and Contract Ledger hooks.
+ */
+test.describe('Neo.chat.part.Interrupt', () => {
+    let addedDomEventsStub = false,
+        instance;
+
+    test.beforeAll(() => {
+        Neo.main ??= {};
+
+        if (!Neo.main.DomEvents) {
+            Neo.main.DomEvents = {
+                registerDisabledInputChars  : () => {},
+                unregisterDisabledInputChars: () => {}
+            };
+            addedDomEventsStub = true
+        }
+    });
+
+    test.afterAll(() => {
+        if (addedDomEventsStub) {
+            delete Neo.main.DomEvents;
+            addedDomEventsStub = false
+        }
+    });
+
+    test.afterEach(() => {
+        instance?.destroy();
+        instance = null
+    });
+
+    test('MessageView registers interrupt in default partModules and replays approval-flow-request.jsonl cleanly', async () => {
+        const rawLines = fs.readFileSync(
+            path.join(REPO_ROOT, 'resources/examples/chat/approval-flow-request.jsonl'),
+            'utf8'
+        ).trim().split('\n').map(line => JSON.parse(line));
+
+        const store   = Neo.create(MessagesStore, {appName}),
+              reducer = Neo.create(EventReducer, {store});
+
+        try {
+            reducer.apply(rawLines);
+
+            const record = store.get('msg-approval-1');
+            expect(record).toBeTruthy();
+
+            instance = Neo.create(MessageView, {appName, record});
+
+            const parts         = instance.getPartsContainer().items,
+                  interruptCard = parts.find(item => item instanceof InterruptPart);
+
+            expect(interruptCard).toBeInstanceOf(InterruptPart);
+            expect(interruptCard.part.id).toBe('int-approve-migration');
+            expect(interruptCard.part.reason).toBe('approval_required');
+            expect(interruptCard.vdom.role).toBe('alert');
+
+            // approval-flow-request.jsonl uses boolean responseSchema -> CheckBox inside FormContainer
+            const form = interruptCard.getReference('details').items[0];
+            expect(form).toBeInstanceOf(FormContainer);
+            expect(form.items).toHaveLength(1);
+            expect(form.items[0]).toBeInstanceOf(CheckBox);
+            expect(form.items[0].name).toBe('approved');
+
+            // Actions sit OUTSIDE the <form>, Cancel first and Submit second
+            const actions = interruptCard.getReference('actions');
+            expect(actions.parentId).toBe(interruptCard.id);
+            expect(actions.items.map(btn => btn.text)).toEqual(['Cancel', 'Submit']);
+
+            // Submitting with approved=true emits resolved payload matching Session#resolveInterrupt
+            const events = [];
+            interruptCard.on('resolve', data => events.push(data));
+
+            form.items[0].checked = true;
+            await interruptCard.onSubmitClick();
+
+            expect(events).toHaveLength(1);
+            expect(events[0]).toMatchObject({
+                component  : interruptCard,
+                interruptId: 'int-approve-migration',
+                payload    : {approved: true},
+                status     : 'resolved'
+            });
+
+            // Verify Session accepts the exact emitted payload
+            const resumeInputs = [],
+                  session      = Neo.create(Session, {
+                      agent: {
+                          async run(input) {
+                              resumeInputs.push(input)
+                          }
+                      },
+                      store
+                  });
+
+            try {
+                const outcome = await session.resolveInterrupt(events[0].interruptId, {
+                    payload: events[0].payload,
+                    status : events[0].status
+                });
+
+                expect(outcome).toEqual({success: true});
+                expect(resumeInputs).toHaveLength(1);
+                expect(resumeInputs[0].resume).toEqual([{
+                    interruptId: 'int-approve-migration',
+                    payload    : {approved: true},
+                    status     : 'resolved'
+                }])
+            } finally {
+                session.destroy()
+            }
+        } finally {
+            reducer.destroy();
+            store.destroy()
+        }
+    });
+
+    test('tool_call renders tool preview, Deny before Split Allow with type="button", and supports once/conversation/deny payloads', () => {
+        const record = {
+            id   : 'msg-tc',
+            parts: [
+                {
+                    args      : '{"path":"/tmp/a.txt","force":true}',
+                    id        : 'tc-delete',
+                    name      : 'delete_file',
+                    parsedArgs: {force: true, path: '/tmp/a.txt'},
+                    status    : 'waiting',
+                    type      : 'toolCall'
+                },
+                {
+                    id        : 'int-tc-1',
+                    message   : 'Allow removing /tmp/a.txt?',
+                    reason    : 'tool_call',
+                    resolution: null,
+                    toolCallId: 'tc-delete',
+                    type      : 'interrupt'
+                }
+            ]
+        };
+
+        instance = Neo.create(InterruptPart, {appName, part: record.parts[1], record});
+
+        const details = instance.getReference('details'),
+              actions = instance.getReference('actions');
+
+        expect(instance.vdom.role).toBe('alert');
+        expect(collectVdomText(details.items[0].vdom)).toContain('Tool: delete_file');
+        expect(collectVdomText(details.items[0].vdom)).toContain('"/tmp/a.txt"');
+
+        // Tab/DOM order: Deny first, Allow (SplitButton) second; both carry type="button"
+        expect(actions.items).toHaveLength(2);
+        expect(actions.items[0].text).toBe('Deny');
+        expect(actions.items[0].getVdomRoot().type).toBe('button');
+        expect(actions.items[1]).toBeInstanceOf(SplitButton);
+        expect(actions.items[1].text).toBe('Allow once');
+        expect(actions.items[1].getVdomRoot().type).toBe('button');
+        expect(actions.items[1].triggerButton.getVdomRoot().type).toBe('button');
+
+        const events = [];
+        instance.on('resolve', data => events.push(data));
+
+        // 1. Allow once
+        instance.onAllowOnceClick();
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-tc-1',
+            payload    : {approved: true, scope: 'once'},
+            status     : 'resolved'
+        });
+
+        // Rapid second click on the same interrupt is blocked (AC-6)
+        instance.onDenyClick();
+        instance.onAllowConversationClick();
+        expect(events).toHaveLength(1);
+        expect(actions.items[0].disabled).toBe(true);
+        expect(actions.items[1].disabled).toBe(true);
+
+        // 2. Recycle to a new interrupt ID -> lock resets cleanly -> Allow for this conversation
+        instance.part = {...record.parts[1], id: 'int-tc-2'};
+        expect(instance.getReference('actions').items[0].disabled).toBe(false);
+
+        instance.onAllowConversationClick();
+        expect(events[1]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-tc-2',
+            payload    : {approved: true, scope: 'conversation'},
+            status     : 'resolved'
+        });
+
+        // 3. Recycle to a third interrupt ID -> Deny emits {approved: false}
+        instance.part = {...record.parts[1], id: 'int-tc-3'};
+        instance.onDenyClick();
+        expect(events[2]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-tc-3',
+            payload    : {approved: false},
+            status     : 'resolved'
+        })
+    });
+
+    test('missing tool_call shows clear warning and ONLY Deny (no Allow button)', () => {
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part  : {
+                id        : 'int-missing-tc',
+                message   : 'Run dangerous command?',
+                reason    : 'tool_call',
+                resolution: null,
+                toolCallId: 'tc-does-not-exist',
+                type      : 'interrupt'
+            },
+            record: {id: 'msg-1', parts: []}
+        });
+
+        const details = instance.getReference('details'),
+              actions = instance.getReference('actions');
+
+        expect(details.hidden).toBe(false);
+        expect(details.items[0].text).toContain('tc-does-not-exist');
+        expect(details.items[0].text).toContain('Only Deny is available');
+
+        expect(actions.items).toHaveLength(1);
+        expect(actions.items[0].text).toBe('Deny')
+    });
+
+    test('confirmation renders No before Yes and emits approved boolean payloads', () => {
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                id        : 'int-confirm-1',
+                message   : 'Proceed with rollback?',
+                reason    : 'confirmation',
+                resolution: null,
+                type      : 'interrupt'
+            }
+        });
+
+        expect(instance.getReference('details').hidden).toBe(true);
+        expect(instance.getReference('actions').items.map(btn => btn.text)).toEqual(['No', 'Yes']);
+
+        const events = [];
+        instance.on('resolve', data => events.push(data));
+
+        instance.onConfirmYesClick();
+        expect(events[0]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-confirm-1',
+            payload    : {approved: true},
+            status     : 'resolved'
+        });
+
+        instance.part = {id: 'int-confirm-2', message: 'Delete draft?', reason: 'confirmation', resolution: null, type: 'interrupt'};
+        instance.onDenyClick();
+        expect(events[1]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-confirm-2',
+            payload    : {approved: false},
+            status     : 'resolved'
+        })
+    });
+
+    test('input_required supports plain text, simple typed responseSchema forms, and complex JSON fallback with validation', async () => {
+        const events = [];
+
+        // 1. Plain text input (no responseSchema)
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                id            : 'int-text-1',
+                message       : 'Which environment should we target?',
+                reason        : 'input_required',
+                resolution    : null,
+                responseSchema: null,
+                type          : 'interrupt'
+            }
+        });
+        instance.on('resolve', data => events.push(data));
+
+        let form = instance.getReference('details').items[0];
+        expect(form).toBeInstanceOf(FormContainer);
+        expect(form.items[0]).toBeInstanceOf(TextField);
+
+        form.items[0].value = 'eu-central-1';
+        await instance.onSubmitClick();
+        expect(events[0]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-text-1',
+            payload    : {text: 'eu-central-1'},
+            status     : 'resolved'
+        });
+
+        // 2. Simple object responseSchema: string, number, integer, boolean, enum
+        instance.part = {
+            id            : 'int-schema-1',
+            message       : 'Configure rollout parameters.',
+            reason        : 'input_required',
+            resolution    : null,
+            responseSchema: {
+                properties: {
+                    dryRun  : {default: false, description: 'Simulate without applying', type: 'boolean'},
+                    env     : {default: 'staging', enum: ['staging', 'prod'], type: 'string'},
+                    ratio   : {default: 0.25, maximum: 1, minimum: 0, type: 'number'},
+                    replicas: {default: 3, minimum: 1, type: 'integer'},
+                    tag     : {title: 'Release tag', type: 'string'}
+                },
+                required: ['tag', 'env'],
+                type    : 'object'
+            },
+            type          : 'interrupt'
+        };
+
+        form = instance.getReference('details').items[0];
+        expect(form.items[0]).toBeInstanceOf(CheckBox);
+        expect(form.items[1]).toBeInstanceOf(SelectField);
+        expect(form.items[2]).toBeInstanceOf(NumberField);
+        expect(form.items[3]).toBeInstanceOf(NumberField);
+        expect(form.items[4]).toBeInstanceOf(TextField);
+
+        // Missing required string field blocks submit
+        await instance.onSubmitClick();
+        expect(events).toHaveLength(1);
+        expect(form.items[4].isValid()).toBe(false);
+
+        // Fill required field and submit
+        form.items[0].checked = true;
+        form.items[4].value   = 'v14.3.0';
+        await instance.onSubmitClick();
+
+        expect(events).toHaveLength(2);
+        expect(events[1]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-schema-1',
+            payload    : {
+                dryRun  : true,
+                env     : 'staging',
+                ratio   : 0.25,
+                replicas: 3,
+                tag     : 'v14.3.0'
+            },
+            status     : 'resolved'
+        });
+
+        // 3. Complex responseSchema (nested object) -> JSON TextArea fallback with inline error
+        instance.part = {
+            id            : 'int-json-1',
+            message       : 'Provide structured filters.',
+            reason        : 'input_required',
+            resolution    : null,
+            responseSchema: {
+                properties: {
+                    nested: {properties: {a: {type: 'string'}}, type: 'object'}
+                },
+                type: 'object'
+            },
+            type          : 'interrupt'
+        };
+
+        form = instance.getReference('details').items[0];
+        expect(form.items[0]).toBeInstanceOf(TextArea);
+
+        // Invalid JSON shows inline error and does NOT fire resolve
+        form.items[0].value = '{not valid json';
+        await instance.onSubmitClick();
+        expect(events).toHaveLength(2);
+        expect(form.items[0].error).toBe('Enter valid JSON.');
+
+        // Non-object JSON for an object schema also shows inline error
+        form.items[0].value = '[1, 2, 3]';
+        await instance.onSubmitClick();
+        expect(events).toHaveLength(2);
+        expect(form.items[0].error).toBe('Enter valid JSON.');
+
+        // Valid JSON object clears error and emits parsed object
+        form.items[0].value = '{"nested": {"a": "ok"}}';
+        await instance.onSubmitClick();
+        expect(events).toHaveLength(3);
+        expect(form.items[0].error).toBeNull();
+        expect(events[2]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-json-1',
+            payload    : {nested: {a: 'ok'}},
+            status     : 'resolved'
+        });
+
+        // 4. Cancel emits status: 'cancelled' without payload
+        instance.part = {id: 'int-cancel-1', message: 'Optional note', reason: 'input_required', resolution: null, type: 'interrupt'};
+        instance.onCancelClick();
+        expect(events[3]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-cancel-1',
+            status     : 'cancelled'
+        });
+        expect(events[3].payload).toBeUndefined()
+    });
+
+    test('agent prompt text goes strictly into VDOM text (never html) inside the app-owned frame', () => {
+        const hostile = '<img src=x onerror="window.__pwn=1"><button onclick="alert(1)">Allow once</button>';
+
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                id        : 'int-xss',
+                message   : hostile,
+                reason    : 'confirmation',
+                resolution: null,
+                type      : 'interrupt'
+            }
+        });
+
+        const prompt = instance.getReference('prompt');
+        expect(prompt.hidden).toBe(false);
+        expect(prompt.vdom.cn[0].text).toBe('Agent request');
+        expect(prompt.vdom.cn[1].text).toBe(hostile);
+        expect(prompt.vdom.cn[1].html).toBeUndefined()
+    });
+
+    test('resolved interrupt displays decision + timestamp, removes actions, and stays immutable across pooled row swaps', () => {
+        const answeredPart = {
+                  id        : 'int-answered',
+                  message   : 'Deploy to staging?',
+                  reason    : 'tool_call',
+                  resolution: {
+                      payload   : {approved: true, scope: 'once'},
+                      resolvedAt: '2026-12-29T10:20:00.000Z',
+                      status    : 'resolved'
+                  },
+                  toolCallId: 'tc-1',
+                  type      : 'interrupt'
+              },
+              openPart = {
+                  id        : 'int-open',
+                  message   : 'Confirm restart?',
+                  reason    : 'confirmation',
+                  resolution: null,
+                  type      : 'interrupt'
+              };
+
+        instance = Neo.create(InterruptPart, {appName, part: answeredPart});
+
+        const events = [];
+        instance.on('resolve', data => events.push(data));
+
+        expect(instance.vdom['data-state']).toBe('resolved');
+        expect(instance.vdom.role).toBe('region');
+        expect(instance.getReference('actions').hidden).toBe(true);
+        expect(instance.getReference('actions').items).toHaveLength(0);
+        expect(collectVdomText(instance.getReference('details').items[0].vdom)).toContain('Allowed once');
+
+        // Attempting to invoke handlers directly on an answered part emits nothing
+        instance.onDenyClick();
+        instance.onAllowOnceClick();
+        expect(events).toHaveLength(0);
+
+        // Recycle pooled component to an open part -> becomes interactive
+        instance.part = openPart;
+        expect(instance.vdom['data-state']).toBe('active');
+        expect(instance.vdom.role).toBe('alert');
+        expect(instance.getReference('actions').hidden).toBe(false);
+        expect(instance.getReference('actions').items).toHaveLength(2);
+
+        // Recycle back to the answered part -> still resolved, zero actions, unanswerable
+        instance.part = answeredPart;
+        expect(instance.vdom['data-state']).toBe('resolved');
+        expect(instance.getReference('actions').hidden).toBe(true);
+        expect(instance.getReference('actions').items).toHaveLength(0);
+        instance.onConfirmYesClick();
+        expect(events).toHaveLength(0)
+    });
+
+    test('expiresAt switches live on wall-clock expiry to ONLY "Go on without it" emitting status: cancelled, and cleans up timer on destroy', async () => {
+        const events = [];
+
+        // 1. Already expired on mount
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                expiresAt : new Date(Date.now() - 5000).toISOString(),
+                id        : 'int-past',
+                message   : 'Too late',
+                reason    : 'confirmation',
+                resolution: null,
+                type      : 'interrupt'
+            }
+        });
+        instance.on('resolve', data => events.push(data));
+
+        expect(instance.vdom['data-state']).toBe('expired');
+        expect(instance.vdom.role).toBe('alert');
+        expect(instance.getReference('actions').items.map(btn => btn.text)).toEqual(['Go on without it']);
+
+        instance.onContinueWithoutClick();
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-past',
+            status     : 'cancelled'
+        });
+        expect(events[0].payload).toBeUndefined();
+
+        // 2. Live expiry while mounted (~70ms from now)
+        const livePart = {
+            expiresAt : new Date(Date.now() + 70).toISOString(),
+            id        : 'int-live-exp',
+            message   : 'Act quickly',
+            reason    : 'confirmation',
+            resolution: null,
+            type      : 'interrupt'
+        };
+
+        instance.part = livePart;
+        expect(instance.vdom['data-state']).toBe('active');
+        expect(instance.getReference('actions').items.map(btn => btn.text)).toEqual(['No', 'Yes']);
+
+        await expect.poll(() => instance.vdom['data-state'], {timeout: 1500}).toBe('expired');
+        expect(instance.getReference('actions').items.map(btn => btn.text)).toEqual(['Go on without it']);
+        expect(instance.getReference('details').items[0].text).toContain('expired');
+
+        // Clicking "Go on without it" emits cancelled
+        instance.onContinueWithoutClick();
+        expect(events[1]).toMatchObject({
+            component  : instance,
+            interruptId: 'int-live-exp',
+            status     : 'cancelled'
+        });
+        expect(events[1].payload).toBeUndefined();
+
+        // 3. Destroying with an armed future timer does not throw when deadline passes
+        const ephemeral = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                expiresAt : new Date(Date.now() + 40).toISOString(),
+                id        : 'int-destroy',
+                message   : 'Destroying before expiry',
+                reason    : 'confirmation',
+                resolution: null,
+                type      : 'interrupt'
+            }
+        });
+        ephemeral.destroy();
+        await new Promise(resolve => setTimeout(resolve, 80));
+        expect(ephemeral.isDestroyed).toBe(true)
+    });
+
+    test('sibling record updates do not wipe user input in an active form', () => {
+        const part = {id: 'int-form-keep', message: 'Enter reason', reason: 'input_required', resolution: null, type: 'interrupt'},
+              rec1 = {id: 'msg-1', parts: [{text: 'Chunk 1', type: 'text'}, part]},
+              rec2 = {id: 'msg-1', parts: [{text: 'Chunk 1 + Chunk 2', type: 'text'}, part]};
+
+        instance = Neo.create(InterruptPart, {appName, part, record: rec1});
+
+        const form  = instance.getReference('details').items[0],
+              field = form.items[0];
+
+        field.value = 'User draft in progress';
+        instance.record = rec2;
+
+        expect(instance.getReference('details').items[0]).toBe(form);
+        expect(field.value).toBe('User draft in progress')
+    });
+
+    test('Contract Ledger: [mergeFrom], protected hooks, toConfig() blueprint isolation (ADR 0050), and live i18n (ADR 0046)', () => {
+        // 1. Subclass hooks getDetailsConfig & getActions
+        const custom = Neo.create(CustomInterrupt, {
+            appName,
+            part: {id: 'int-hook', message: 'Hook check', reason: 'custom_hook', resolution: null, type: 'interrupt'}
+        });
+
+        try {
+            expect(custom.getReference('details').items[0].text).toBe('Custom details content');
+            expect(custom.getReference('actions').items.map(btn => btn.text)).toEqual(['Custom approve'])
+        } finally {
+            custom.destroy()
+        }
+
+        // 2. [mergeFrom] slots + toConfig() omits items, part, and record
+        instance = Neo.create(InterruptPart, {
+            actionsConfig: {cls: ['custom-actions']},
+            appName,
+            detailsConfig: {cls: ['custom-details']},
+            messageConfig: {cls: ['custom-message']},
+            part         : {id: 'int-bp', message: 'Confirm?', reason: 'confirmation', resolution: null, type: 'interrupt'},
+            record       : {id: 'msg-bp', parts: []}
+        });
+
+        expect(instance.getReference('message').cls).toContain('custom-message');
+        expect(instance.getReference('details').cls).toContain('custom-details');
+        expect(instance.getReference('actions').cls).toContain('custom-actions');
+        expect(instance.getAuthoredItems()).toBeUndefined();
+
+        const missing = [],
+              config  = instance.toConfig({missing});
+
+        expect(missing).toEqual([]);
+        expect(config.className).toBe('Neo.chat.part.Interrupt');
+        expect(config.items).toBeUndefined();
+        expect(config.part).toBeUndefined();
+        expect(config.record).toBeUndefined();
+        expect(config.actionsConfig).toEqual({cls: ['custom-actions']});
+
+        // 3. i18n catalog & live LocaleProvider switch
+        expect(Catalog.getDefinition('neo.chat.part.interrupt.action.deny')).toBeTruthy();
+
+        const provider = Neo.create(LocaleProvider, {
+            appName,
+            catalogs: {
+                de: {
+                    'neo.chat.part.interrupt.action.no'           : 'Nein',
+                    'neo.chat.part.interrupt.action.yes'          : 'Ja',
+                    'neo.chat.part.interrupt.agentPromptLabel'    : 'Agentenanfrage',
+                    'neo.chat.part.interrupt.heading.confirmation': 'Bestätigung erforderlich'
+                }
+            },
+            locale: 'de'
+        });
+
+        try {
+            instance.localeProvider = provider;
+            expect(instance.getReference('heading').text).toBe('Bestätigung erforderlich');
+            expect(instance.getReference('prompt').vdom.cn[0].text).toBe('Agentenanfrage');
+            expect(instance.getReference('actions').items.map(btn => btn.text)).toEqual(['Nein', 'Ja'])
+        } finally {
+            provider.destroy()
+        }
+    })
+});

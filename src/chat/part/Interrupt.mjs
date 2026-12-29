@@ -1,0 +1,906 @@
+import Button                    from '../../button/Base.mjs';
+import Catalog                   from '../../localization/Catalog.mjs';
+import CheckBox                  from '../../form/field/CheckBox.mjs';
+import Component                 from '../../component/Base.mjs';
+import Container                 from '../../container/Base.mjs';
+import FormContainer             from '../../form/Container.mjs';
+import NumberField               from '../../form/field/Number.mjs';
+import SelectField               from '../../form/field/Select.mjs';
+import SplitButton               from '../../button/Split.mjs';
+import TextArea                  from '../../form/field/TextArea.mjs';
+import TextField                 from '../../form/field/Text.mjs';
+import {isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
+
+const maxTimeoutMs = 2147483647;
+
+/**
+ * @summary Renders a chat interrupt card for tool approvals, confirmations, and structured or free-text user input.
+ *
+ * Composes keyed `message`, `details`, and `actions` slots via `[mergeFrom]` while keeping `actions` outside any
+ * `<form>` and ensuring every action button (including `Neo.button.Split`) carries `type="button"` so pressing Enter
+ * in a field never triggers Allow or Submit. Renders untrusted agent text strictly via VDOM `text` inside an
+ * app-owned frame, enforces single-answer locking across double-clicks and pooled row recycling, and switches live
+ * to the expired state when `expiresAt` arrives.
+ *
+ * @class Neo.chat.part.Interrupt
+ * @extends Neo.container.Base
+ */
+class Interrupt extends Container {
+    /**
+     * @member {Object} i18n English defaults and translator context for interrupt card copy and controls.
+     */
+    static i18n = {
+        'neo.chat.part.interrupt.action.allowConversation'      : {context: 'Menu item label granting approval for the current conversation', default: 'Allow for this conversation'},
+        'neo.chat.part.interrupt.action.allowMore'              : {context: 'Accessible name on the split-button dropdown trigger beside Allow once', default: 'More allow options'},
+        'neo.chat.part.interrupt.action.allowOnce'              : {context: 'Primary approval button label permitting a single tool call execution', default: 'Allow once'},
+        'neo.chat.part.interrupt.action.cancel'                 : {context: 'Secondary button label cancelling an input request without submitting', default: 'Cancel'},
+        'neo.chat.part.interrupt.action.continueWithout'        : {context: 'Only action button shown after an interrupt expires', default: 'Go on without it'},
+        'neo.chat.part.interrupt.action.deny'                   : {context: 'Refusal button label rejecting a requested tool call', default: 'Deny'},
+        'neo.chat.part.interrupt.action.no'                     : {context: 'Negative response button label on a confirmation interrupt', default: 'No'},
+        'neo.chat.part.interrupt.action.submit'                 : {context: 'Primary submission button label on an input-required interrupt', default: 'Submit'},
+        'neo.chat.part.interrupt.action.yes'                    : {context: 'Affirmative response button label on a confirmation interrupt', default: 'Yes'},
+        'neo.chat.part.interrupt.agentPromptLabel'              : {context: 'App-owned attribution label framing untrusted agent prompt text', default: 'Agent request'},
+        'neo.chat.part.interrupt.expiredNotice'                 : {context: 'Notice shown when an interrupt passes its expiresAt deadline', default: 'This request expired before a response was submitted.'},
+        'neo.chat.part.interrupt.heading.confirmation'          : {context: 'Card heading for a yes/no confirmation interrupt', default: 'Confirmation required'},
+        'neo.chat.part.interrupt.heading.expired'               : {context: 'Card heading once an interrupt has expired', default: 'Request expired'},
+        'neo.chat.part.interrupt.heading.input'                 : {context: 'Card heading for an input-required or custom interrupt', default: 'Input required'},
+        'neo.chat.part.interrupt.heading.resolved'              : {context: 'Card heading after an interrupt has been resolved or cancelled', default: 'Decision recorded'},
+        'neo.chat.part.interrupt.heading.toolCall'              : {context: 'Card heading for a tool-call approval interrupt', default: 'Tool approval required'},
+        'neo.chat.part.interrupt.input.label'                   : {context: 'Field label for a plain-text interrupt response', default: 'Response'},
+        'neo.chat.part.interrupt.input.placeholder'             : {context: 'Placeholder text inside a plain-text interrupt response input', default: 'Enter your response…'},
+        'neo.chat.part.interrupt.json.invalid'                  : {context: 'Inline validation error when a complex-schema JSON response fails to parse', default: 'Enter valid JSON.'},
+        'neo.chat.part.interrupt.json.label'                    : {context: 'Field label for the JSON fallback textarea used by complex response schemas', default: 'JSON response'},
+        'neo.chat.part.interrupt.json.placeholder'              : {context: 'Placeholder example inside the JSON fallback textarea', default: 'Enter valid JSON…'},
+        'neo.chat.part.interrupt.missingTool'                   : {context: 'Warning when a tool_call interrupt references a missing toolCallId; {id} is the ID', default: 'The referenced tool call ({id}) could not be found in this message. Only Deny is available.', params: ['id']},
+        'neo.chat.part.interrupt.missingToolUnnamed'            : {context: 'Warning when a tool_call interrupt has no resolvable tool call', default: 'The referenced tool call could not be found in this message. Only Deny is available.'},
+        'neo.chat.part.interrupt.resolution.allowedConversation': {context: 'Resolution label after approving a tool call for the conversation', default: 'Allowed for this conversation'},
+        'neo.chat.part.interrupt.resolution.allowedOnce'        : {context: 'Resolution label after approving a tool call once', default: 'Allowed once'},
+        'neo.chat.part.interrupt.resolution.approved'           : {context: 'Resolution label after an affirmative confirmation or approval', default: 'Approved'},
+        'neo.chat.part.interrupt.resolution.cancelled'          : {context: 'Resolution label after cancelling or continuing past an expired interrupt', default: 'Cancelled'},
+        'neo.chat.part.interrupt.resolution.denied'             : {context: 'Resolution label after denying a tool call or answering No', default: 'Denied'},
+        'neo.chat.part.interrupt.resolution.submitted'          : {context: 'Resolution label after submitting an input response', default: 'Submitted'},
+        'neo.chat.part.interrupt.toolLabel'                     : {context: 'Header showing the tool name inside a tool_call approval card; {name} is the tool name', default: 'Tool: {name}', params: ['name']}
+    }
+
+    static config = {
+        /**
+         * @member {String} className='Neo.chat.part.Interrupt'
+         * @protected
+         */
+        className: 'Neo.chat.part.Interrupt',
+        /**
+         * @member {String} ntype='chat-part-interrupt'
+         * @protected
+         */
+        ntype: 'chat-part-interrupt',
+        /**
+         * Deep-merged configuration overrides applied to the `actions` container slot via `[mergeFrom]`.
+         * @member {Object|null} actionsConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         */
+        actionsConfig: {[isDescriptor]: true, merge: 'deep', value: null},
+        /**
+         * @member {String[]} baseCls=['neo-chat-part-interrupt','neo-container']
+         */
+        baseCls: ['neo-chat-part-interrupt', 'neo-container'],
+        /**
+         * Deep-merged configuration overrides applied to the `details` container slot via `[mergeFrom]`.
+         * @member {Object|null} detailsConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         */
+        detailsConfig: {[isDescriptor]: true, merge: 'deep', value: null},
+        /**
+         * Keyed composite layout (`message`, `details`, `actions`) merged via `[mergeFrom]`.
+         * @member {Object} items
+         * @reactive
+         */
+        items: {
+            [isDescriptor]: true, clone: 'deep', merge: 'deep',
+            value         : {
+                message: {
+                    module: Container, [mergeFrom]: 'messageConfig', baseCls: ['neo-chat-part-interrupt-message', 'neo-container'], layout: 'base', weight: 10,
+                    items : {
+                        heading: {module: Component, baseCls: ['neo-chat-part-interrupt-heading']},
+                        prompt : {
+                            module: Component, baseCls: ['neo-chat-part-interrupt-prompt'], hidden: true,
+                            vdom  : {cls: ['neo-chat-part-interrupt-prompt'], cn: [
+                                {tag: 'span', cls: ['neo-chat-part-interrupt-prompt-label']},
+                                {tag: 'p',    cls: ['neo-chat-part-interrupt-prompt-text']}
+                            ]}
+                        }
+                    }
+                },
+                details: {module: Container, [mergeFrom]: 'detailsConfig', baseCls: ['neo-chat-part-interrupt-details', 'neo-container'], hidden: true, layout: 'base', weight: 20},
+                actions: {module: Container, [mergeFrom]: 'actionsConfig', baseCls: ['neo-chat-part-interrupt-actions', 'neo-container'], hidden: true, layout: 'base', weight: 30}
+            }
+        },
+        /**
+         * Uses base layout so `message`, `details`, and `actions` size intrinsically via CSS flexbox.
+         * @member {Object|String} layout='base'
+         * @reactive
+         */
+        layout: 'base',
+        /**
+         * Deep-merged configuration overrides applied to the `message` container slot via `[mergeFrom]`.
+         * @member {Object|null} messageConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         */
+        messageConfig: {[isDescriptor]: true, merge: 'deep', value: null},
+        /**
+         * Interrupt message part rendered by this component. Uses reference equality without cloning.
+         * @member {Object|null} part_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @reactive
+         */
+        part_: {[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null},
+        /**
+         * Owning message record reference used to locate referenced `toolCall` parts.
+         * @member {Object|null} record_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @reactive
+         */
+        record_: {[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null},
+        /**
+         * @member {Object} _vdom={tag:'section',cn:[]}
+         */
+        _vdom:
+        {tag: 'section', cn: []}
+    }
+
+    /** @member {String|null} #currentState=null */
+    #currentState = null
+    /** @member {Number|Object|null} #expiryTimerId=null */
+    #expiryTimerId = null
+    /** @member {String|null} #inputMode=null */
+    #inputMode = null
+    /** @member {Object|null|undefined} #lastPart=undefined */
+    #lastPart = undefined
+    /** @member {Object|null|undefined} #lastToolCall=undefined */
+    #lastToolCall = undefined
+    /** @member {String|null} #lockedInterruptId=null */
+    #lockedInterruptId = null
+
+    /**
+     * @summary Resets any stale single-resolve lock for a different interrupt and reconciles card state.
+     * @param {Object|null} value    Incoming interrupt part
+     * @param {Object|null} oldValue Previous interrupt part
+     * @protected
+     */
+    afterSetPart(value, oldValue) {
+        let me = this;
+
+        if (!value || value.id !== me.#lockedInterruptId) me.#lockedInterruptId = null;
+        if (me.isConstructed) me.syncState()
+    }
+
+    /**
+     * @summary Re-syncs a `tool_call` card only when the referenced tool call inside `record.parts` changed.
+     * @param {Object|null} value    Incoming message record
+     * @param {Object|null} oldValue Previous message record
+     * @protected
+     */
+    afterSetRecord(value, oldValue) {
+        let me = this;
+
+        if (me.isConstructed && me.part?.reason === 'tool_call' && me.resolveToolCall(me.part) !== me.#lastToolCall) {
+            me.syncState(true)
+        }
+    }
+
+    /**
+     * @summary Builds one Neo form field config from a simple JSON Schema property descriptor.
+     * @param {Object}  data          Field descriptor payload
+     * @param {String}  data.key      Property key used as the field `name`
+     * @param {Object}  data.prop     JSON Schema property definition
+     * @param {Boolean} data.required True when the schema lists `key` in `required`
+     * @returns {Object} Field config for `Neo.form.Container`
+     * @protected
+     */
+    buildFieldConfig({key, prop, required}) {
+        let me    = this,
+            label = typeof prop.title === 'string' && prop.title.length > 0 ? prop.title : me.formatFieldLabel(key),
+            config;
+
+        if (Array.isArray(prop.enum)) {
+            config = {
+                module : SelectField, labelPosition: 'top', labelText: label, name: key,
+                options: prop.enum.map(item => ({id: item, name: String(item)})), required
+            };
+            if (prop.default !== undefined) config.value = prop.default;
+            return config
+        }
+
+        if (prop.type === 'boolean') {
+            return {
+                module        : CheckBox, checked: prop.default === true, hideLabel: true, name: key,
+                uncheckedValue: false, value: true,
+                valueLabel    : typeof prop.description === 'string' && prop.description.length > 0 ? prop.description : label
+            }
+        }
+
+        if (prop.type === 'number' || prop.type === 'integer') {
+            config = {
+                module        : NumberField, clearable: false, labelPosition: 'top', labelText: label,
+                maxValue      : Neo.isNumber(prop.maximum) ? prop.maximum : null,
+                minValue      : Neo.isNumber(prop.minimum) ? prop.minimum : null,
+                name          : key, required,
+                stepSize      : Neo.isNumber(prop.multipleOf) && prop.multipleOf > 0 ? prop.multipleOf : (prop.type === 'integer' ? 1 : 0.01),
+                useSpinButtons: prop.type === 'integer' || Neo.isNumber(prop.multipleOf)
+            };
+            if (Neo.isNumber(prop.default)) config.value = prop.default;
+            return config
+        }
+
+        config = {
+            module: TextField, clearable: false, emptyValue: '', labelPosition: 'top', labelText: label,
+            name  : key, placeholderText: typeof prop.description === 'string' ? prop.description : '', required
+        };
+        if (Neo.isNumber(prop.minLength))  config.minLength = prop.minLength;
+        if (Neo.isNumber(prop.maxLength))  config.maxLength = prop.maxLength;
+        if (typeof prop.default === 'string') config.value  = prop.default;
+        return config
+    }
+
+    /**
+     * @summary Builds the `Neo.form.Container` config for plain text, simple `responseSchema`, or JSON fallback input.
+     * @param {Object|null|undefined} schema Optional JSON Schema attached to the interrupt
+     * @returns {Object} Form container config
+     * @protected
+     */
+    buildSchemaFormConfig(schema) {
+        let me = this,
+            items, requiredSet;
+
+        if (schema == null) {
+            me.#inputMode = 'text';
+            items         = [{
+                module         : TextField, clearable: false, emptyValue: '', labelPosition: 'top',
+                labelText      : me.t('neo.chat.part.interrupt.input.label'), name: 'text',
+                placeholderText: me.t('neo.chat.part.interrupt.input.placeholder')
+            }]
+        } else if (me.isSimpleObjectSchema(schema)) {
+            me.#inputMode = 'schema';
+            requiredSet   = new Set(Array.isArray(schema.required) ? schema.required : []);
+            items         = Object.entries(schema.properties).map(([key, prop]) => me.buildFieldConfig({key, prop, required: requiredSet.has(key)}))
+        } else {
+            me.#inputMode = 'json';
+            items         = [{
+                module         : TextArea, cls: ['neo-chat-part-interrupt-json-field'], labelPosition: 'top',
+                labelText      : me.t('neo.chat.part.interrupt.json.label'), name: 'json',
+                placeholderText: me.t('neo.chat.part.interrupt.json.placeholder'), required: true, rows: 4
+            }]
+        }
+
+        return {module: FormContainer, baseCls: ['neo-chat-part-interrupt-form', 'neo-form-container'], layout: 'base', items}
+    }
+
+    /**
+     * @summary Cancels any pending wall-clock expiry timer.
+     * @protected
+     */
+    clearExpiryTimer() {
+        let me = this;
+
+        if (me.#expiryTimerId !== null) {
+            clearTimeout(me.#expiryTimerId);
+            me.#expiryTimerId = null
+        }
+    }
+
+    /**
+     * @summary Clears the expiry timer before destroying the component.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        this.clearExpiryTimer();
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Enforces expiry and single-resolve locking, disables controls immediately, and fires `resolve`.
+     * @param {Object} data           Resolution emission payload
+     * @param {*}      [data.payload] Optional structured resolution payload
+     * @param {String} data.status    Resolution status (`'resolved'` or `'cancelled'`)
+     * @protected
+     */
+    emitResolve({payload, status}) {
+        let me     = this,
+            {part} = me,
+            eventData;
+
+        if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
+
+        if (status !== 'cancelled' && me.isPartExpired(part)) {
+            me.syncState(true);
+            return
+        }
+
+        me.#lockedInterruptId = part.id;
+        me.clearExpiryTimer();
+        me.lockControls();
+
+        eventData = {component: me, interruptId: part.id, status};
+        if (payload !== undefined) eventData.payload = payload;
+        me.fire('resolve', eventData)
+    }
+
+    /**
+     * @summary Converts a schema property identifier into a readable human label.
+     * @param {String} key Schema property name
+     * @returns {String}
+     * @protected
+     */
+    formatFieldLabel(key) {
+        let words = String(key || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim();
+        return words ? words.charAt(0).toUpperCase() + words.slice(1) : ''
+    }
+
+    /**
+     * @summary Safely formats a value as pretty-printed JSON without throwing on circular references.
+     * @param {*} value Arbitrary value to format
+     * @returns {String}
+     * @protected
+     */
+    formatJson(value) {
+        if (value === null || value === undefined) return '';
+
+        if (typeof value === 'string') {
+            try {return JSON.stringify(JSON.parse(value), null, 2)} catch {return value}
+        }
+
+        try {return JSON.stringify(value, null, 2)} catch {return String(value)}
+    }
+
+    /**
+     * @summary Produces a localized summary label and optional payload preview for an answered interrupt.
+     * @param {Object} resolution Resolution object `{status, payload?, resolvedAt?}`
+     * @returns {{detail: String, label: String}}
+     * @protected
+     */
+    formatResolutionSummary(resolution) {
+        let me      = this,
+            payload = resolution?.payload;
+
+        if (resolution?.status === 'cancelled') return {detail: '', label: me.t('neo.chat.part.interrupt.resolution.cancelled')};
+
+        if (payload?.approved === true) {
+            if (payload.scope === 'conversation') return {detail: '', label: me.t('neo.chat.part.interrupt.resolution.allowedConversation')};
+            if (payload.scope === 'once')         return {detail: '', label: me.t('neo.chat.part.interrupt.resolution.allowedOnce')};
+            return {detail: '', label: me.t('neo.chat.part.interrupt.resolution.approved')}
+        }
+
+        if (payload?.approved === false) return {detail: '', label: me.t('neo.chat.part.interrupt.resolution.denied')};
+
+        if (typeof payload?.text === 'string' && Object.keys(payload).length === 1) {
+            return {detail: payload.text, label: me.t('neo.chat.part.interrupt.resolution.submitted')}
+        }
+
+        return {detail: payload !== undefined ? me.formatJson(payload) : '', label: me.t('neo.chat.part.interrupt.resolution.submitted')}
+    }
+
+    /**
+     * @summary Formats a resolution timestamp for display using the active locale.
+     * @param {String|Number|Date|null|undefined} value Raw ISO or epoch timestamp
+     * @returns {String}
+     * @protected
+     */
+    formatTimestamp(value) {
+        if (value === null || value === undefined || value === '') return '';
+
+        let date   = value instanceof Date ? value : new Date(value),
+            locale = this.getLocaleProvider?.()?.getLocale?.() || undefined;
+
+        if (Number.isNaN(date.getTime())) return String(value);
+
+        try {
+            return new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short'}).format(date)
+        } catch {
+            return date.toISOString()
+        }
+    }
+
+    /**
+     * @summary Returns the action button configs for the current interrupt part and state. Subclasses may override.
+     * @param {Object|null} part Interrupt part object
+     * @returns {Object[]} Ordered action button configs (refusal/cancel first in DOM and Tab order)
+     * @protected
+     */
+    getActions(part) {
+        let me    = this,
+            state = me.getCardState(part);
+
+        if (state === 'empty' || state === 'resolved') return [];
+
+        if (state === 'expired') {
+            return [{
+                module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-continue'],
+                handler: 'up.onContinueWithoutClick', text: me.t('neo.chat.part.interrupt.action.continueWithout'), ui: 'secondary'
+            }]
+        }
+
+        if (part.reason === 'tool_call') {
+            let items = [{
+                module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-deny'],
+                handler: 'up.onDenyClick', text: me.t('neo.chat.part.interrupt.action.deny'), tone: 'danger', ui: 'secondary'
+            }];
+
+            if (me.resolveToolCall(part)) {
+                items.push({
+                    module             : SplitButton, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-allow'],
+                    handler            : 'up.onAllowOnceClick',
+                    menu               : [{handler: 'up.onAllowConversationClick', text: me.t('neo.chat.part.interrupt.action.allowConversation')}],
+                    text               : me.t('neo.chat.part.interrupt.action.allowOnce'),
+                    triggerButtonConfig: {ariaLabel: me.t('neo.chat.part.interrupt.action.allowMore')},
+                    ui                 : 'primary'
+                })
+            }
+
+            return items
+        }
+
+        if (part.reason === 'confirmation') {
+            return [{
+                module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-no'],
+                handler: 'up.onDenyClick', text: me.t('neo.chat.part.interrupt.action.no'), ui: 'secondary'
+            }, {
+                module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-yes'],
+                handler: 'up.onConfirmYesClick', text: me.t('neo.chat.part.interrupt.action.yes'), ui: 'primary'
+            }]
+        }
+
+        return [{
+            module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-cancel'],
+            handler: 'up.onCancelClick', text: me.t('neo.chat.part.interrupt.action.cancel'), ui: 'secondary'
+        }, {
+            module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-submit'],
+            handler: 'up.onSubmitClick', text: me.t('neo.chat.part.interrupt.action.submit'), ui: 'primary'
+        }]
+    }
+
+    /**
+     * @summary Omits internally composed slots and runtime children from serialized blueprints.
+     * @returns {undefined}
+     * @protected
+     */
+    getAuthoredItems() {
+        return undefined
+    }
+
+    /**
+     * @summary Computes the current lifecycle state of an interrupt part.
+     * @param {Object|null} part Interrupt part object
+     * @returns {'empty'|'resolved'|'expired'|'active'}
+     * @protected
+     */
+    getCardState(part) {
+        if (!part) return 'empty';
+        if (part.resolution != null) return 'resolved';
+        return this.isPartExpired(part) ? 'expired' : 'active'
+    }
+
+    /**
+     * @summary Returns the detail content config for the current interrupt part and state. Subclasses may override.
+     * @param {Object|null} part Interrupt part object
+     * @returns {Object|Object[]|null} Component config(s) for the `details` slot, or `null`
+     * @protected
+     */
+    getDetailsConfig(part) {
+        let me    = this,
+            state = me.getCardState(part),
+            argsText, cn, formatted, summary, toolCall;
+
+        me.#inputMode = null;
+
+        if (state === 'empty') return null;
+
+        if (state === 'resolved') {
+            summary   = me.formatResolutionSummary(part.resolution);
+            formatted = me.formatTimestamp(part.resolution?.resolvedAt);
+            cn        = [{tag: 'span', cls: ['neo-chat-part-interrupt-resolution-label'], text: summary.label}];
+
+            if (formatted) cn.push({tag: 'time', cls: ['neo-chat-part-interrupt-resolution-time'], datetime: String(part.resolution.resolvedAt), text: formatted});
+            if (summary.detail) cn.push({tag: 'pre', cls: ['neo-chat-part-interrupt-resolution-detail'], cn: [{tag: 'code', text: summary.detail}]});
+            return {module: Component, baseCls: ['neo-chat-part-interrupt-resolution'], vdom: {cls: ['neo-chat-part-interrupt-resolution'], cn}}
+        }
+
+        if (state === 'expired') {
+            return {
+                module: Component, baseCls: ['neo-chat-part-interrupt-notice', 'neo-chat-part-interrupt-expired-notice'],
+                tag   : 'p', text: me.t('neo.chat.part.interrupt.expiredNotice')
+            }
+        }
+
+        if (part.reason === 'tool_call') {
+            toolCall = me.resolveToolCall(part);
+
+            if (!toolCall) {
+                return {
+                    module: Component, baseCls: ['neo-chat-part-interrupt-notice', 'neo-chat-part-interrupt-missing-tool'],
+                    tag   : 'p',
+                    text  : part.toolCallId
+                        ? me.t('neo.chat.part.interrupt.missingTool', {id: String(part.toolCallId)})
+                        : me.t('neo.chat.part.interrupt.missingToolUnnamed')
+                }
+            }
+
+            argsText = me.formatJson(toolCall.parsedArgs ?? toolCall.args);
+            cn       = [{tag: 'div', cls: ['neo-chat-part-interrupt-tool-name'], text: me.t('neo.chat.part.interrupt.toolLabel', {name: toolCall.name || toolCall.id || ''})}];
+            if (argsText) cn.push({tag: 'pre', cls: ['neo-chat-part-interrupt-tool-args'], cn: [{tag: 'code', text: argsText}]});
+            return {module: Component, baseCls: ['neo-chat-part-interrupt-tool'], vdom: {cls: ['neo-chat-part-interrupt-tool'], cn}}
+        }
+
+        return part.reason === 'confirmation' ? null : me.buildSchemaFormConfig(part.responseSchema)
+    }
+
+    /**
+     * @summary Parses `part.expiresAt` into an epoch millisecond timestamp, or `null` when absent or invalid.
+     * @param {Object|null} part Interrupt part object
+     * @returns {Number|null}
+     * @protected
+     */
+    getExpiryMs(part) {
+        let raw = part?.expiresAt,
+            ms;
+
+        if (raw === null || raw === undefined || raw === '') return null;
+        if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+        ms = raw instanceof Date ? raw.getTime() : Date.parse(raw);
+        return Number.isNaN(ms) ? null : ms
+    }
+
+    /**
+     * @summary Returns the localized app-owned heading for the current state and interrupt reason.
+     * @param {Object}      data       Heading lookup payload
+     * @param {Object|null} data.part  Interrupt part object
+     * @param {String}      data.state Current card state
+     * @returns {String}
+     * @protected
+     */
+    getHeadingText({part, state}) {
+        let me = this;
+
+        if (state === 'resolved')           return me.t('neo.chat.part.interrupt.heading.resolved');
+        if (state === 'expired')            return me.t('neo.chat.part.interrupt.heading.expired');
+        if (part?.reason === 'tool_call')   return me.t('neo.chat.part.interrupt.heading.toolCall');
+        if (part?.reason === 'confirmation') return me.t('neo.chat.part.interrupt.heading.confirmation');
+        return me.t('neo.chat.part.interrupt.heading.input')
+    }
+
+    /**
+     * @summary Returns true when `part.expiresAt` is valid and has reached or passed the wall clock.
+     * @param {Object|null} part Interrupt part object
+     * @returns {Boolean}
+     * @protected
+     */
+    isPartExpired(part) {
+        let ms = this.getExpiryMs(part);
+        return ms !== null && Date.now() >= ms
+    }
+
+    /**
+     * @summary Returns true when `schema` is a flat object schema whose properties are simple scalar or enum fields.
+     * @param {*} schema Candidate JSON Schema object
+     * @returns {Boolean}
+     * @protected
+     */
+    isSimpleObjectSchema(schema) {
+        let entries;
+
+        if (
+            !Neo.isObject(schema) || schema.type !== 'object' || !Neo.isObject(schema.properties) ||
+            schema.oneOf || schema.anyOf || schema.allOf || schema.not || schema.$ref || schema.patternProperties
+        ) {
+            return false
+        }
+
+        entries = Object.values(schema.properties);
+        if (entries.length === 0) return false;
+
+        return entries.every(prop => {
+            if (!Neo.isObject(prop) || prop.$ref || prop.oneOf || prop.anyOf || prop.allOf || prop.not) return false;
+            if (Array.isArray(prop.enum)) return prop.enum.length > 0 && prop.enum.every(v => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean');
+            return prop.type === 'string' || prop.type === 'number' || prop.type === 'integer' || prop.type === 'boolean'
+        })
+    }
+
+    /**
+     * @summary Disables active action buttons and form fields immediately after the first resolution activation.
+     * @protected
+     */
+    lockControls() {
+        let me   = this,
+            form = me.getReference('details')?.items?.[0];
+
+        me.getReference('actions')?.items?.forEach(item => {item.disabled = true});
+        if (form instanceof FormContainer) form.items?.forEach(field => {field.disabled = true})
+    }
+
+    /**
+     * @summary Handles the `Allow for this conversation` split-button menu option.
+     * @protected
+     */
+    onAllowConversationClick() {
+        this.emitResolve({payload: {approved: true, scope: 'conversation'}, status: 'resolved'})
+    }
+
+    /**
+     * @summary Handles the primary `Allow once` split-button click.
+     * @protected
+     */
+    onAllowOnceClick() {
+        this.emitResolve({payload: {approved: true, scope: 'once'}, status: 'resolved'})
+    }
+
+    /**
+     * @summary Handles the `Cancel` button click on input interrupts.
+     * @protected
+     */
+    onCancelClick() {
+        this.emitResolve({status: 'cancelled'})
+    }
+
+    /**
+     * @summary Handles the `Yes` button click on confirmation interrupts.
+     * @protected
+     */
+    onConfirmYesClick() {
+        this.emitResolve({payload: {approved: true}, status: 'resolved'})
+    }
+
+    /**
+     * @summary Populates initial card slots and expiry timer once construction configs settle.
+     * @protected
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.syncState(true)
+    }
+
+    /**
+     * @summary Handles the `Go on without it` button click on expired interrupts.
+     * @protected
+     */
+    onContinueWithoutClick() {
+        this.emitResolve({status: 'cancelled'})
+    }
+
+    /**
+     * @summary Handles `Deny` (tool call) and `No` (confirmation) button clicks.
+     * @protected
+     */
+    onDenyClick() {
+        this.emitResolve({payload: {approved: false}, status: 'resolved'})
+    }
+
+    /**
+     * @summary Transitions the card live to expired state when `part.expiresAt` arrives.
+     * @protected
+     */
+    onExpiryTimer() {
+        let me = this;
+
+        me.#expiryTimerId = null;
+        if (me.isDestroying || me.isDestroyed || !me.part || me.part.resolution != null) return;
+        me.isPartExpired(me.part) ? me.syncState(true) : me.scheduleExpiryTimer(me.part)
+    }
+
+    /**
+     * @summary Re-resolves localized card headings, labels, notices, and buttons when locale changes.
+     * @param {Object} payload Locale change payload
+     * @protected
+     */
+    onLocaleChange(payload) {
+        let me = this;
+
+        super.onLocaleChange(payload);
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) me.syncState(true)
+    }
+
+    /**
+     * @summary Validates the form or JSON input and emits `resolve` with the submitted payload.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async onSubmitClick() {
+        let me     = this,
+            {part} = me,
+            field, form, parsed, raw, valid, values;
+
+        if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
+
+        if (me.isPartExpired(part)) {
+            me.syncState(true);
+            return
+        }
+
+        form = me.getReference('details')?.items?.[0];
+
+        if (!(form instanceof FormContainer)) {
+            me.emitResolve({payload: {}, status: 'resolved'});
+            return
+        }
+
+        if (me.#inputMode === 'json') {
+            field = form.items?.[0];
+            raw   = typeof field?.value === 'string' ? field.value.trim() : '';
+
+            try {parsed = raw ? JSON.parse(raw) : undefined} catch {parsed = undefined}
+
+            if (parsed === undefined || (part.responseSchema?.type === 'object' && !Neo.isObject(parsed))) {
+                if (field) field.error = me.t('neo.chat.part.interrupt.json.invalid');
+                return
+            }
+
+            if (field) field.error = null;
+            me.emitResolve({payload: parsed, status: 'resolved'});
+            return
+        }
+
+        valid = await form.validate();
+        if (!valid || me.isDestroying || me.isDestroyed || me.part !== part) return;
+
+        values = await form.getSubmitValues();
+        if (me.isDestroying || me.isDestroyed || me.part !== part) return;
+
+        me.emitResolve({payload: me.#inputMode === 'text' ? {text: values.text ?? ''} : values, status: 'resolved'})
+    }
+
+    /**
+     * @summary Locates the `toolCall` part referenced by a `tool_call` interrupt on the part or owning record.
+     * @param {Object|null} part Interrupt part object
+     * @returns {Object|null} Matching `toolCall` part or `null` when missing
+     * @protected
+     */
+    resolveToolCall(part) {
+        if (!part) return null;
+        if (Neo.isObject(part.toolCall)) return part.toolCall;
+
+        let id    = part.toolCallId,
+            parts = this.record?.parts;
+
+        return id && Array.isArray(parts) ? (parts.find(item => item?.type === 'toolCall' && item.id === id) ?? null) : null
+    }
+
+    /**
+     * @summary Arms a wall-clock timeout for `part.expiresAt` so active cards transition live on expiry.
+     * @param {Object|null} part Interrupt part object
+     * @protected
+     */
+    scheduleExpiryTimer(part) {
+        let me = this,
+            delay, ms;
+
+        me.clearExpiryTimer();
+        if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
+
+        ms = me.getExpiryMs(part);
+        if (ms === null) return;
+
+        delay             = Math.max(0, ms - Date.now() + 1);
+        me.#expiryTimerId = setTimeout(() => me.onExpiryTimer(), Math.min(delay, maxTimeoutMs))
+    }
+
+    /**
+     * @summary Rebuilds the `actions` container from {@link #getActions}, enforcing `type="button"` on split buttons.
+     * @param {Object}      data        Action sync payload
+     * @param {Boolean}     data.locked True when buttons should immediately render disabled
+     * @param {Object|null} data.part   Current interrupt part
+     * @protected
+     */
+    syncActions({locked, part}) {
+        let me      = this,
+            actions = me.getReference('actions'),
+            configs = me.getActions(part);
+
+        if (!actions || actions.isDestroying || actions.isDestroyed) return;
+
+        actions.removeAll(true, true);
+
+        if (Array.isArray(configs) && configs.length > 0) {
+            actions.add(configs, true);
+            actions.items.forEach(item => {
+                if (item instanceof SplitButton) item.getVdomRoot().type = 'button';
+                if (locked) item.disabled = true
+            })
+        }
+
+        actions.hidden      = actions.items.length === 0;
+        actions.updateDepth = -1;
+        actions.update()
+    }
+
+    /**
+     * @summary Rebuilds the `details` container from {@link #getDetailsConfig}.
+     * @param {Object}      data        Details sync payload
+     * @param {Boolean}     data.locked True when form controls should immediately render disabled
+     * @param {Object|null} data.part   Current interrupt part
+     * @protected
+     */
+    syncDetails({locked, part}) {
+        let me      = this,
+            details = me.getReference('details'),
+            config  = me.getDetailsConfig(part),
+            items   = Array.isArray(config) ? config : (config ? [config] : []);
+
+        if (!details || details.isDestroying || details.isDestroyed) return;
+
+        details.removeAll(true, true);
+
+        if (items.length > 0) {
+            details.add(items, true);
+            if (locked && details.items[0] instanceof FormContainer) {
+                details.items[0].items?.forEach(field => {field.disabled = true})
+            }
+        }
+
+        details.hidden      = details.items.length === 0;
+        details.updateDepth = -1;
+        details.update()
+    }
+
+    /**
+     * @summary Synchronizes ARIA alert role, state modifiers, framed agent prompt, details, actions, and expiry timer.
+     * @param {Boolean} [force=false] True forces a full slot resync even when part and state match
+     * @protected
+     */
+    syncState(force=false) {
+        let me       = this,
+            {part}   = me,
+            state    = me.getCardState(part),
+            toolCall = part?.reason === 'tool_call' ? me.resolveToolCall(part) : null,
+            locked   = Boolean(part && me.#lockedInterruptId === part.id),
+            heading  = me.getReference('heading'),
+            prompt   = me.getReference('prompt'),
+            hasPrompt, headingText, prevState;
+
+        if (!force && me.#currentState === state && me.#lastPart === part && me.#lastToolCall === toolCall) return;
+
+        prevState        = me.#currentState;
+        me.#currentState = state;
+        me.#lastPart     = part;
+        me.#lastToolCall = toolCall;
+
+        if (prevState && prevState !== state) me.removeCls(`neo-chat-part-interrupt-state-${prevState}`);
+        me.addCls(`neo-chat-part-interrupt-state-${state}`);
+        me.vdom['data-state'] = state;
+
+        if (part?.reason) me.vdom['data-reason'] = String(part.reason);
+        else delete me.vdom['data-reason'];
+
+        headingText = state === 'empty' ? '' : me.getHeadingText({part, state});
+
+        if (state === 'active' || state === 'expired') {
+            me.vdom.role = 'alert';
+            delete me.vdom['aria-label']
+        } else if (state === 'resolved') {
+            me.vdom.role          = 'region';
+            me.vdom['aria-label'] = headingText
+        } else {
+            delete me.vdom.role;
+            delete me.vdom['aria-label']
+        }
+
+        heading?.set({hidden: !headingText, text: headingText});
+
+        if (prompt) {
+            hasPrompt              = typeof part?.message === 'string' && part.message.length > 0;
+            prompt.vdom.cn[0].text = me.t('neo.chat.part.interrupt.agentPromptLabel');
+            prompt.vdom.cn[1].text = hasPrompt ? part.message : '';
+            prompt.hidden          = !hasPrompt;
+            prompt.update()
+        }
+
+        me.syncDetails({locked, part});
+        me.syncActions({locked, part});
+        state === 'active' && !locked ? me.scheduleExpiryTimer(part) : me.clearExpiryTimer();
+        me.update()
+    }
+}
+
+/**
+ * Fires when the user resolves or cancels an active or expired interrupt.
+ * @event resolve
+ * @param {Object}                  data
+ * @param {Neo.chat.part.Interrupt} data.component
+ * @param {String}                  data.interruptId
+ * @param {*}                       [data.payload]
+ * @param {'resolved'|'cancelled'}  data.status
+ */
+
+Catalog.registerDefaults(Interrupt.i18n, 'Neo.chat.part.Interrupt');
+export default Neo.setupClass(Interrupt);
