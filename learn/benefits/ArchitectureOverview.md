@@ -431,6 +431,7 @@ complete organism where the codebase and the agent co-evolve.
 | Package | Purpose | Key Classes | Decisions |
 |---|---|---|---|
 | `src/core/` | Class system, Observable, Logger | `Base`, `Observable` | — |
+| `src/chat/` | AG-UI chat runtime foundation: message schema, messages store, coalescing event reducer, and abstract agent transport contract | `model.Message`, `store.Messages`, `EventReducer`, `agent.Base` | — |
 | `src/component/` | UI primitives | `Base`, `Wrapper` | — |
 | `src/container/` | Layout containers | `Base`, `Viewport` | — |
 | `src/list/` | Store-bound semantic lists, including fixed-height buffered component pools | `Base`, `Component`, `Buffered` | — |
