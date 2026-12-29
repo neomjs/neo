@@ -4,10 +4,10 @@ import Observable from '../../core/Observable.mjs';
 /**
  * @summary The parent of the data connections, which deliver the raw data that a {@link Neo.data.Pipeline} processes.
  *
- * {@link Neo.data.connection.Fetch}, {@link Neo.data.connection.Xhr}, {@link Neo.data.connection.Rpc},
- * {@link Neo.data.connection.Stream} and {@link Neo.data.connection.WebSocket} extend it. `create()`, `read()`,
- * `update()` and `delete()` throw unless a subclass implements them. In a pipeline they run in the App worker, or in the
- * Data worker with `workerExecution: 'data'`.
+ * {@link Neo.data.connection.Fetch}, {@link Neo.data.connection.IndexedDB}, {@link Neo.data.connection.Xhr},
+ * {@link Neo.data.connection.Rpc}, {@link Neo.data.connection.Stream} and {@link Neo.data.connection.WebSocket} extend
+ * it. `create()`, `read()`, `update()` and `delete()` throw unless a subclass implements them. In a pipeline they run
+ * in the App worker, or in the Data worker with `workerExecution: 'data'`.
  * @class Neo.data.connection.Base
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
