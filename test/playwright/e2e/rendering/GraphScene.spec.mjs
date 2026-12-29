@@ -261,6 +261,38 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         expect(restored.camera.target).toEqual(initial.camera.target)
     });
 
+    test('a labelled node away from the target follows a Shift pan', async ({page}) => {
+        const before = await sizedSceneDrawn(page), box = await page.locator('canvas').boundingBox(),
+            label    = before.labels.drawn.find(item => item.index === 0);
+
+        expect(label).toBeTruthy();
+        await page.mouse.move(box.x + label.x, box.y + label.y);
+        await page.keyboard.down('Shift');
+        await page.mouse.down();
+        await page.mouse.move(box.x + label.x + 80, box.y + label.y, {steps: 8});
+        await page.mouse.up();
+        await page.keyboard.up('Shift');
+        const after = await statsWhen(page, stats => stats.frames > before.frames && !stats.owed &&
+            stats.labels.drawn.some(item => item.index === 0), 'the pan draws');
+
+        expect(after.labels.drawn.find(item => item.index === 0).x - label.x).toBeCloseTo(80, 0)
+    });
+
+    test('a double-click on a node does not restore the fitted view', async ({page}) => {
+        const initial = await sizedSceneDrawn(page), box = await page.locator('canvas').boundingBox();
+
+        await page.getByRole('button', {name: 'Fly to #120'}).click();
+        const landed = await statsWhen(page, stats => !stats.flying && stats.camera.touched &&
+            stats.labels.drawn.some(label => label.index === 120), 'the flight lands');
+        expect(landed.camera.dist).not.toBe(initial.camera.dist);
+        await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+
+        const after = await readStats(page);
+
+        expect(after.camera.dist).toBeCloseTo(landed.camera.dist, 4);
+        expect(after.flying).toBe(false)
+    });
+
     test('a press outside the canvas cannot pan it', async ({page}) => {
         const before = await sizedSceneDrawn(page), box = await page.locator('canvas').boundingBox();
 
@@ -330,10 +362,29 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
             send('mouseup', 140, 0);
             const dragAllowed = send('contextmenu', 140, 0);
 
-            return {clickAllowed, dragAllowed}
+            send('mousedown', 100, 2);
+            send('mousemove', 103, 2);
+            send('mouseup', 103, 0);
+            const jitterAllowed = send('contextmenu', 103, 0);
+
+            // the primary button joins the drag, which then ends outside the canvas
+            send('mousedown', 100, 2);
+            send('mousemove', 140, 2);
+            node.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0, buttons: 3, clientX: 140, clientY: 100}));
+            node.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, button: 0, buttons: 2, clientX: 140, clientY: 100}));
+            const outside = type => document.body.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, button: 2}));
+            outside('mouseup');
+            const outsideAllowed = outside('contextmenu');
+
+            // a later click elsewhere has its menu again
+            outside('mousedown');
+            outside('mouseup');
+            const laterAllowed = outside('contextmenu');
+
+            return {clickAllowed, dragAllowed, jitterAllowed, laterAllowed, outsideAllowed}
         });
 
-        expect(results).toEqual({clickAllowed: true, dragAllowed: false})
+        expect(results).toEqual({clickAllowed: true, dragAllowed: false, jitterAllowed: true, laterAllowed: true, outsideAllowed: false})
     });
 
     test('the wheel brings the near look: the nodes nearest the target are named once each, beside the labels, over the floor', async ({page}) => {

@@ -685,6 +685,267 @@ test.describe('Neo.canvas.GraphScene — the renderer without a GL context', () 
         }
     });
 
+    test('a grabbed node away from the target plane follows a pan', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0, 0, 2]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+        const point = [0, 0, 2], before = GraphScene.project(renderer.matrix(false), ...point, 400, 200);
+
+        renderer.updateMouseState({x: before[0], y: before[1], button: 0, buttons: 1, shiftKey: true, down: true});
+        renderer.updateMouseState({x: before[0] + 80, y: before[1] + 20, buttons: 1, shiftKey: true});
+
+        const after = GraphScene.project(renderer.matrix(false), ...point, 400, 200);
+        expect(after[0] - before[0]).toBeCloseTo(80, 2);
+        expect(after[1] - before[1]).toBeCloseTo(20, 2)
+    });
+
+    test('a flight that moves the grabbed node before takeover keeps it under the pointer', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [1, 0, 0, -1, 0, 0]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+        const point = [1, 0, 0], before = GraphScene.project(renderer.matrix(false), ...point, 400, 200);
+        renderer.flyTo({index: 1, duration: 1000});
+        renderer.updateMouseState({x: before[0], y: before[1], button: 0, buttons: 1, shiftKey: true, down: true});
+        renderer.flightPlan.start = performance.now() - 500;
+        renderer.stepFlight();
+        renderer.updateMouseState({x: before[0] + 80, y: before[1], buttons: 1, shiftKey: true});
+        const after = GraphScene.project(renderer.matrix(false), ...point, 400, 200);
+        expect(after[0] - before[0]).toBeCloseTo(80, 1)
+    });
+
+    test('a landed flight still reconciles the grabbed point on the first pan movement', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [1, 0, 0, -1, 0, 0]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+        const point = [1, 0, 0], before = GraphScene.project(renderer.matrix(false), ...point, 400, 200);
+        renderer.flyTo({index: 1, duration: 1000});
+        renderer.updateMouseState({x: before[0], y: before[1], button: 0, buttons: 1, shiftKey: true, down: true});
+        renderer.flightPlan.start = performance.now() - 1100;
+        renderer.stepFlight();
+        expect(renderer.flightPlan).toBeNull();
+        renderer.updateMouseState({x: before[0] + 80, y: before[1], buttons: 1, shiftKey: true});
+        const after = GraphScene.project(renderer.matrix(false), ...point, 400, 200);
+        expect(after[0] - before[0]).toBeCloseTo(80, 1)
+    });
+
+    test('a flight carrying an anchor behind the camera falls back to forward pan', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0, 0, 2, 0, 0, -5]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+        renderer.flyTo({index: 1, duration: 1000});
+        renderer.updateMouseState({x: 200, y: 100, button: 0, buttons: 1, shiftKey: true, down: true});
+        renderer.flightPlan.start = performance.now() - 900;
+        renderer.stepFlight();
+        expect(GraphScene.project(renderer.matrix(false), 0, 0, 2, 400, 200)).toBeNull();
+        const before = [...renderer.camera.target];
+        renderer.updateMouseState({x: 280, y: 100, buttons: 1, shiftKey: true});
+        expect(renderer.camera.target[0]).toBeLessThan(before[0])
+    });
+
+    test('a wheel step or a flight in the middle of a pan cannot let the grabbed node slip', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [1, 0, 1, -1, 0, 0]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+        const point = [1, 0, 1], before = GraphScene.project(renderer.matrix(false), ...point, 400, 200),
+            follows = moved => {
+                renderer.updateMouseState({x: before[0] + moved, y: before[1], buttons: 1, shiftKey: true});
+                const after = GraphScene.project(renderer.matrix(false), ...point, 400, 200);
+                expect(after[0] - before[0]).toBeCloseTo(moved, 1);
+                expect(after[1]).toBeCloseTo(before[1], 1)
+            };
+
+        renderer.updateMouseState({x: before[0], y: before[1], button: 0, buttons: 1, shiftKey: true, down: true});
+        follows(20);
+
+        renderer.updateMouseState({x: before[0] + 20, y: before[1], buttons: 1, shiftKey: true, wheel: {deltaY: -200}});
+        follows(40);
+
+        renderer.flyTo({index: 1, duration: 1000});
+        renderer.flightPlan.start = performance.now() - 500;
+        renderer.stepFlight();
+        follows(60)
+    });
+
+    test('after any pan the grabbed point is under the pointer: nodes on and off the target plane, their drawn edge, and empty ground', () => {
+        renderer.context = createContext(800, 400);
+        renderer.updateSize({width: 800, height: 400});
+
+        for (const view of [null, {height: 800, width: 1600, x: 300, y: 150}]) {
+            renderer.setView(view);
+
+            for (const dist of [4, 8, 20]) {
+                for (const [yaw, pitch] of [[0, 0], [1.1, 0.4], [-0.8, -0.7]]) {
+                    for (const [node, edge] of [[[0, 0, 0], 0], [[0.6, 0.3, 1], 0], [[-0.5, 0.2, -1], 0], [[0.3, -0.2, 0.8], 0.9], [null, 0]]) {
+                        const {css} = renderer.picture, target = [0, 0, 0];
+
+                        renderer.setScene({positions: node ?? [0, 500, 0], sizes: [60]});
+                        Object.assign(renderer.camera, {dist, pitch, target, yaw});
+
+                        const M    = renderer.matrix(false),
+                            depth  = node && GraphScene.clipDepth(M, node) / dist,
+                            radius = node && GraphScene.pointSize({depth, floor: 0, scale: renderer.pointScale(), size: 60}) / 2 * css.width / renderer.picture.width,
+                            point  = node ? GraphScene.project(M, ...node, css.width, css.height) : [css.width / 2 + 60, css.height / 2 - 40],
+                            x      = point[0] + edge * (radius ?? 0) - (css.x ?? 0),
+                            y      = point[1] - (css.y ?? 0);
+
+                        renderer.updateMouseState({leave: true});
+                        renderer.updateMouseState({x, y, button: 0, buttons: 1, shiftKey: true, down: true});
+
+                        const grabbed = renderer.panAnchor, at = GraphScene.project(M, ...grabbed, css.width, css.height);
+
+                        expect(at[0]).toBeCloseTo(x + (css.x ?? 0), 1);
+                        expect(at[1]).toBeCloseTo(y + (css.y ?? 0), 1);
+                        // the grabbed point lies as deep as the node drawn there, or as the target without one
+                        expect(GraphScene.clipDepth(M, grabbed) / dist).toBeCloseTo(depth ?? 1, 3);
+
+                        renderer.updateMouseState({x: x + 120, y: y - 70, buttons: 1, shiftKey: true});
+
+                        const after = GraphScene.project(renderer.matrix(false), ...(node ?? grabbed), css.width, css.height);
+
+                        expect(after[0] - point[0]).toBeCloseTo(120, 0);
+                        expect(after[1] - point[1]).toBeCloseTo(-70, 0)
+                    }
+                }
+            }
+        }
+
+        renderer.setView(null)
+    });
+
+    test('at the far level a grabbed cluster centroid follows the pointer', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({clusters: [0, 0, 1, 1], positions: [1, 0, 2, 1, 0.2, 2, -1, 0, -2, -1, 0.2, -2]});
+        expect(renderer.getLodLevel()).toBe('far');
+
+        const {centroids} = renderer.scene.lod;
+
+        for (const cluster of [0, 1]) {
+            const centroid = [...centroids.subarray(cluster * 3, cluster * 3 + 3)],
+                before     = GraphScene.project(renderer.matrix(false), ...centroid, 400, 200);
+
+            renderer.updateMouseState({leave: true});
+            renderer.updateMouseState({x: before[0], y: before[1], button: 1, buttons: 4, down: true});
+            renderer.updateMouseState({x: before[0] + 50, y: before[1] + 10, buttons: 4});
+
+            const after = GraphScene.project(renderer.matrix(false), ...centroid, 400, 200);
+
+            expect(after[0] - before[0]).toBeCloseTo(50, 1);
+            expect(after[1] - before[1]).toBeCloseTo(10, 1)
+        }
+    });
+
+    test('beyond the reach of a click, a pan grabs the disc drawn on top; within it, the node a click picks', () => {
+        renderer.context = createContext(400, 400);
+        renderer.updateSize({width: 400, height: 400});
+
+        for (const positions of [[0, 0, 2, 0, 0, -2], [0, 0, -2, 0, 0, 2]]) {
+            renderer.setScene({positions, sizes: [80, 80]});
+            Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+
+            const M = renderer.matrix(false), top = GraphScene.clipDepth(M, positions.slice(3));
+
+            expect(GraphScene.clipDepth(M, renderer.grabPoint({x: 222, y: 200}))).toBeCloseTo(top, 3)
+        }
+
+        // the second disc covers the first node's centre, and a click there still picks the first
+        renderer.setScene({positions: [0, 0, 1, 0.4, 0, -1], sizes: [80, 200]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+
+        const M = renderer.matrix(false), [x, y] = GraphScene.project(M, 0, 0, 1, 400, 400);
+
+        expect(renderer.pick({x, y})).toBe(0);
+        expect(GraphScene.clipDepth(M, renderer.grabPoint({x, y}))).toBeCloseTo(GraphScene.clipDepth(M, [0, 0, 1]), 3)
+    });
+
+    test('a grabbed node that a zoom leaves at the near plane no longer holds the pan', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0.4, 0, 2]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+
+        const [x, y] = GraphScene.project(renderer.matrix(false), 0.4, 0, 2, 400, 200);
+
+        renderer.updateMouseState({x, y, button: 1, buttons: 4, down: true});
+        renderer.camera.dist = 2.02;
+
+        const target = [...renderer.camera.target];
+
+        renderer.updateMouseState({x: x + 100, y, buttons: 4});
+        expect(GraphScene.project(renderer.matrix(false), ...target, 400, 200)[0] - 200).toBeCloseTo(100, 0)
+    });
+
+    test('a scene replaced or cleared in the middle of a pan leaves no point of the old one behind', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0, 0, 0, 1, 1, 0]});
+        // facing the scenes, the old point stays in front of the camera and would hold the pan
+        Object.assign(renderer.camera, {pitch: 0, yaw: 0});
+        renderer.updateMouseState({x: 200, y: 100, button: 1, buttons: 4, down: true});
+        expect(renderer.panAnchor).not.toBeNull();
+
+        renderer.setScene({positions: [100, 0, 0, 101, 1, 0]});
+
+        const before = [...renderer.camera.target];
+
+        renderer.updateMouseState({x: 201, y: 100, buttons: 4});
+        expect(Math.hypot(...renderer.camera.target.map((value, axis) => value - before[axis]))).toBeLessThan(0.1);
+
+        renderer.context.canvas.removeEventListener = () => {};
+        renderer.clearGraph();
+        expect(renderer.panAnchor).toBeNull()
+    });
+
+    test('a pan recomputes grabbed depth after a flight advances', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0, 0, 2]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+        renderer.updateMouseState({x: 200, y: 100, button: 0, buttons: 1, shiftKey: true, down: true});
+        renderer.camera.dist = 4;
+        const before = GraphScene.project(renderer.matrix(false), 0, 0, 2, 400, 200);
+        renderer.updateMouseState({x: 280, y: 100, buttons: 1, shiftKey: true});
+        const after = GraphScene.project(renderer.matrix(false), 0, 0, 2, 400, 200);
+        expect(after[0] - before[0]).toBeCloseTo(80, 2)
+    });
+
+    test('Shift engages pan after primary down and another button release keeps its anchor', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0, 0, 2]});
+        Object.assign(renderer.camera, {dist: 6, yaw: 0, pitch: 0, target: [0, 0, 0]});
+        renderer.updateMouseState({x: 200, y: 100, button: 0, buttons: 1, down: true});
+        renderer.updateMouseState({x: 240, y: 100, buttons: 1, shiftKey: true});
+        renderer.updateMouseState({x: 240, y: 100, button: 1, buttons: 1, shiftKey: true, up: true});
+        renderer.updateMouseState({x: 280, y: 100, buttons: 1, shiftKey: true});
+        const after = GraphScene.project(renderer.matrix(false), 0, 0, 2, 400, 200);
+        expect(after[0]).toBeCloseTo(280, 2)
+    });
+
+    test('custom pan buttons disable secondary pan and Shift-primary orbits when disabled', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({width: 400, height: 200});
+        renderer.setScene({positions: [0, 0, 0, 2, 1, 0]});
+        renderer.panButtons = {buttons: 4, shiftPrimary: false};
+        const target = [...renderer.camera.target], yaw = renderer.camera.yaw;
+
+        renderer.updateMouseState({x: 10, y: 10, button: 2, buttons: 2, down: true});
+        renderer.updateMouseState({x: 30, y: 10, buttons: 2});
+        expect(renderer.camera.target).toEqual(target);
+        expect(renderer.camera.yaw).toBe(yaw);
+
+        renderer.updateMouseState({x: 30, y: 10, button: 2, buttons: 0, up: true});
+        renderer.updateMouseState({x: 30, y: 10, button: 0, buttons: 1, shiftKey: true, down: true});
+        renderer.updateMouseState({x: 50, y: 10, buttons: 1, shiftKey: true});
+        expect(renderer.camera.target).toEqual(target);
+        expect(renderer.camera.yaw).not.toBe(yaw)
+    });
+
     test('a press at a new position does not move the camera or interrupt a flight', () => {
         renderer.context = createContext(400, 200);
         renderer.updateSize({width: 400, height: 200});

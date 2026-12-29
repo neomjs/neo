@@ -650,7 +650,7 @@ class DomEvents extends Base {
 
         if (!event.target?.closest?.('.neo-form-field, input, textarea, [contenteditable="true"]') &&
             (event.ctrlKey || me.testPathInclusion(event, preventContextmenuTargets) ||
-                (event.button === 2 && drag?.moved && drag.node === event.target?.closest?.('[data-neo-secondary-drag]')))) {
+                (event.button === 2 && drag?.moved))) {
             event.preventDefault()
         }
 
@@ -794,9 +794,12 @@ class DomEvents extends Base {
      * @param {MouseEvent} event
      */
     onMouseDown(event) {
-        let node = event.button === 2 && event.target?.closest?.('[data-neo-secondary-drag]');
+        // another button joining a held secondary one leaves its drag under way
+        if (event.button === 2 || !(event.buttons & 2)) {
+            this.secondaryDrag = event.button === 2 && event.target?.closest?.('[data-neo-secondary-drag]')
+                ? {moved: false, x: event.clientX, y: event.clientY} : null
+        }
 
-        this.secondaryDrag = node ? {node, x: event.clientX, y: event.clientY, moved: false} : null;
         this.flushPendingMouseMove();
         this.sendMessageToApp(this.getMouseEventData(event))
     }
@@ -831,8 +834,9 @@ class DomEvents extends Base {
     onMouseMove(event) {
         let me = this;
 
+        // up to 4 pixels are a click held by an unsteady hand
         if (me.secondaryDrag && (event.buttons & 2) &&
-            (event.clientX !== me.secondaryDrag.x || event.clientY !== me.secondaryDrag.y)) {
+            Math.hypot(event.clientX - me.secondaryDrag.x, event.clientY - me.secondaryDrag.y) > 4) {
             me.secondaryDrag.moved = true
         }
 
