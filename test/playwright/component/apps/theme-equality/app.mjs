@@ -9,6 +9,7 @@ import Calendar              from '../../../../../src/calendar/view/MainContaine
 import CardModel             from '../../../../../src/board/CardModel.mjs';
 import Carousel              from '../../../../../src/component/Carousel.mjs';
 import ChatMessageView       from '../../../../../src/chat/MessageView.mjs';
+import ChatToolCallPart      from '../../../../../src/chat/part/ToolCall.mjs';
 import CheckBox              from '../../../../../src/form/field/CheckBox.mjs';
 import Chip                  from '../../../../../src/component/Chip.mjs';
 import ChipField             from '../../../../../src/form/field/Chip.mjs';
@@ -193,9 +194,10 @@ export const onStart = () => {
 
                 // chat
                 cell('chat-message-view', {
-                    module: ChatMessageView,
-                    width : 380,
-                    record: {
+                    module     : ChatMessageView,
+                    partModules: {toolCall: {module: ChatToolCallPart}},
+                    width      : 380,
+                    record     : {
                         createdAt: '2024-07-21T12:00:00.000Z',
                         id       : 'eq-chat-msg-1',
                         parts    : [
