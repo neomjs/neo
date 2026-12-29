@@ -1362,7 +1362,7 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
 
     test('reuses compiled routes on non-bar recordChange, rowsChange, and empty-field commits while invalidating analysis and repainting highlights', () => {
         const {chart, dependencyStore, layer, service, taskStore} = createFixture();
-        let invalidations = 0,
+        let   invalidations                                       = 0,
             highlights    = {dependencyIds: [], taskIds: []};
 
         const releaseAnalysis = chart.registerScheduleAnalysis({
@@ -1417,7 +1417,7 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
 
     test('multi-chart publication reuses routes on default caching chart while recompiling sibling chart with predicate dependencyCreation', () => {
         const {chart: chartA, dependencyStore, layer: layerA, service, taskStore} = createFixture();
-        const chartB = Neo.create(GanttContainer, {
+        const chartB                                                              = Neo.create(GanttContainer, {
             appName,
             barDraggable         : false,
             bufferPx             : 0,
@@ -1579,7 +1579,7 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
             }
 
             // Base DependencyLayer (canReuseCompiledRoutes() === false) always recompiles
-            const baseFixture = createFixture({layerClass: null});
+            const baseFixture  = createFixture({layerClass: null});
             let   baseCompiles = 0;
             const origCompile  = baseFixture.layer.compileRoutes.bind(baseFixture.layer);
             baseFixture.layer.compileRoutes = () => { baseCompiles++; return origCompile() };
@@ -1726,7 +1726,7 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
         const lazyFixture  = createFixture({autoInitRecords: false, tasks: lazyTasks}),
               foreignModel = Neo.create(DelayedTaskModel, {storeId: lazyFixture.taskStore.id}),
               foreignRec   = RecordFactory.createRecord(foreignModel, {
-                  id: 'foreign', isLeaf: true, parentId: null, title: 'Foreign',
+                  id       : 'foreign', isLeaf: true, parentId: null, title: 'Foreign',
                   startDate: stamp(20), endDate: stamp(40)
               });
 
@@ -1736,8 +1736,8 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
             expect(RecordFactory.isRecord(lazyFixture.taskStore.getRow('raw-19'))).toBe(false);
 
             // Non-bar updateRows on a raw row reuses compiled routes and hydrates ZERO untouched raw rows
-            let getAtCalls = 0;
-            const origGetAt = lazyFixture.taskStore.getAt.bind(lazyFixture.taskStore);
+            let   getAtCalls = 0;
+            const origGetAt  = lazyFixture.taskStore.getAt.bind(lazyFixture.taskStore);
             lazyFixture.taskStore.getAt = (...args) => { getAtCalls++; return origGetAt(...args) };
 
             let before = lazyFixture.layer.compiledCount;
@@ -1805,7 +1805,7 @@ test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
 
     test('dirty flags never stick across commits and an analysis throw invalidates compiled routes immediately', () => {
         const {chart, dependencyStore, layer, service, taskStore} = createFixture();
-        let shouldThrow = false;
+        let   shouldThrow                                         = false;
 
         const releaseAnalysis = chart.registerScheduleAnalysis({
             getHighlights     : () => ({dependencyIds: [], taskIds: []}),

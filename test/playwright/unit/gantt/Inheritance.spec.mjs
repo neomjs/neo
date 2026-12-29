@@ -144,11 +144,11 @@ Neo.setupClass(CachedViewportDependencyLayer);
 
 test('Gantt Column milestone sizing survives missing grid dependency seams', () => {
     seamCalls = {milestoneHalfSize: 0};
-    const column = Neo.create(GanttColumn);
-    const record = {id: 'milestone', isLeaf: true, milestone: true};
+    const column     = Neo.create(GanttColumn);
+    const record     = {id: 'milestone', isLeaf: true, milestone: true};
     const descriptor = {
-        bar: record, barKey: 'milestone', endDate: new Date('2026-11-09T08:00Z'),
-        height: 100, lane: 0, laneCount: 1, left: 10, percentDone: 0, resourceId: 'r',
+        bar      : record, barKey: 'milestone', endDate: new Date('2026-11-09T08:00Z'),
+        height   : 100, lane: 0, laneCount: 1, left: 10, percentDone: 0, resourceId: 'r',
         startDate: new Date('2026-11-09T08:00Z'), title: 'Milestone', top: 0, width: 20
     };
 
@@ -157,10 +157,10 @@ test('Gantt Column milestone sizing survives missing grid dependency seams', () 
         expect(base.style.width).toBe('26px');
 
         const configured = column.buildBarVdom(descriptor, {row: {id: 'row'}, record, gridContainer: {
-            canLinkTasks: () => false,
-            dependencyLayer: null,
+            canLinkTasks         : () => false,
+            dependencyLayer      : null,
             dependencyLayerConfig: {module: CustomDependencyLayer},
-            rowHeight: 40
+            rowHeight            : 40
         }});
         expect(configured.style.width).toBe('26px')
     } finally { column.destroy() }
@@ -234,13 +234,13 @@ test('Gantt helper methods dispatch through subclass overrides', async () => {
 
     try {
         const chart = {
-            body            : {isDestroyed: false, onStoreRowsChange() {}},
-            dependencyLayer : {project() {}},
-            drawnSpans      : new Map(),
-            endDateField    : 'endDate',
-            id              : 'cascade-subclass-chart',
-            startDateField  : 'startDate',
-            store           : {getKey: record => record.id}
+            body           : {isDestroyed: false, onStoreRowsChange() {}},
+            dependencyLayer: {project() {}},
+            drawnSpans     : new Map(),
+            endDateField   : 'endDate',
+            id             : 'cascade-subclass-chart',
+            startDateField : 'startDate',
+            store          : {getKey: record => record.id}
         };
         motion = Neo.create(CustomCascadeMotion, {chart});
         motion.step({duration: 10000, ease: progress => progress, run: 0, startTime: performance.now()});
@@ -287,7 +287,7 @@ test('dependency layer and store static seams follow their configured subclasses
         milestone: true, startDate: '2026-11-09T08:00Z', endDate: '2026-11-09T08:00Z'}]});
     const chart = Neo.create(Gantt, {appName, store: tasks, dependencyStore: {data: []}, dependencyCreation: true,
         barDraggable: false, rowHeight: 40, dependencyLayerConfig: {module: CustomDependencyLayer},
-        timeAxis: {start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z'}});
+        timeAxis    : {start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z'}});
     let zone;
 
     try {
@@ -309,9 +309,9 @@ test('dependency layer and store static seams follow their configured subclasses
               source          = {id: 'source'},
               target          = {id: 'target'},
               fakeZone        = Neo.create(GanttEventDragZone, {owner: {
-                  canLinkTasks: () => true,
+                  canLinkTasks     : () => true,
                   dependencyStore,
-                  store: {getKey: record => record.id},
+                  store            : {getKey: record => record.id},
                   resolveTaskRecord: record => record
               }});
 
@@ -539,7 +539,7 @@ test('GanttContainer mounts a caching DependencyLayer subclass, recompiles on st
 
         // Full syncDependencyLayer() with changed highlights compiles exactly once (never 0, never 2),
         // both when highlights alone change and when geometry + highlights change together
-        let highlightIds = ['cross'];
+        let   highlightIds    = ['cross'];
         const releaseAnalysis = chart.registerScheduleAnalysis({
             getHighlights     : () => ({dependencyIds: highlightIds, taskIds: ['a']}),
             invalidateSchedule: () => {}
