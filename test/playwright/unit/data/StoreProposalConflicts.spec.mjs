@@ -590,6 +590,122 @@ test.describe('Neo.data.StoreProposal conflict explanation and resolution', () =
         expect(reentrantView.entries).toHaveLength(1);
         expect(reentrantView.entries[0].reason).toBe('rule-failed');
 
+        // Nested inspect() inside validate() must keep the guard active until the outermost callback exits
+        for (const autoInitRecords of [false, true]) {
+            for (const mode of ['keepCurrent', 'revise']) {
+                const nestedStore = await createDealStore({autoInitRecords}),
+                      writeEvents = spyWriteEvents(nestedStore),
+                      beforeRows  = snapshotRows(nestedStore, ['cedar-library', 'north-gardens']);
+                let entered        = false,
+                    nestedProposal = null,
+                    reentryBlocked = false;
+
+                nestedProposal = track(Neo.create(StoreProposal, {
+                    store   : nestedStore,
+                    validate() {
+                        if (!entered) {
+                            entered = true;
+                            nestedProposal.inspect();
+
+                            if (mode === 'keepCurrent') {
+                                nestedProposal.keepCurrent('cedar-library')
+                            } else {
+                                nestedProposal.revise({key: 'cedar-library', field: 'owner', proposed: 'X'})
+                            }
+                        }
+
+                        return true
+                    },
+                    changes: [
+                        {key: 'cedar-library', values: {owner: 'Morgan'}},
+                        {key: 'north-gardens', values: {owner: 'Nadia'}}
+                    ]
+                }));
+
+                const duringNested = nestedProposal.inspect();
+
+                expect(duringNested.status).toBe('conflict');
+                expect(duringNested.entries.map(e => ({key: e.key, proposed: e.proposed, reason: e.reason}))).toEqual([
+                    {key: 'cedar-library', proposed: 'Morgan', reason: 'rule-failed'},
+                    {key: 'north-gardens', proposed: 'Nadia',  reason: 'rule-failed'}
+                ]);
+
+                // Verify the pending selection and proposed values remained untouched after the outer inspect returned
+                const afterNested = nestedProposal.inspect();
+
+                expect(afterNested.status).toBe('ready');
+                expect(afterNested.entries.map(e => ({key: e.key, proposed: e.proposed}))).toEqual([
+                    {key: 'cedar-library', proposed: 'Morgan'},
+                    {key: 'north-gardens', proposed: 'Nadia'}
+                ]);
+
+                // Even if a callback catches the thrown TypeError after nested inspect, no mutation occurs
+                let caughtEntered  = false,
+                    caughtProposal = null;
+
+                caughtProposal = track(Neo.create(StoreProposal, {
+                    store   : nestedStore,
+                    validate() {
+                        if (!caughtEntered) {
+                            caughtEntered = true;
+                            caughtProposal.inspect();
+
+                            try {
+                                if (mode === 'keepCurrent') {
+                                    caughtProposal.keepCurrent('cedar-library')
+                                } else {
+                                    caughtProposal.revise({key: 'cedar-library', field: 'owner', proposed: 'X'})
+                                }
+                            } catch (err) {
+                                reentryBlocked = err instanceof TypeError
+                            }
+                        }
+
+                        return {ok: true}
+                    },
+                    changes: [
+                        {key: 'cedar-library', values: {owner: 'Morgan'}},
+                        {key: 'north-gardens', values: {owner: 'Nadia'}}
+                    ]
+                }));
+
+                const caughtView = caughtProposal.inspect();
+
+                expect(reentryBlocked).toBe(true);
+                expect(caughtView.status).toBe('ready');
+                expect(caughtView.entries.map(e => ({key: e.key, proposed: e.proposed}))).toEqual([
+                    {key: 'cedar-library', proposed: 'Morgan'},
+                    {key: 'north-gardens', proposed: 'Nadia'}
+                ]);
+
+                // Ordinary keepCurrent / revise still succeeds once the outer validation call has returned
+                if (mode === 'keepCurrent') {
+                    const resolved = nestedProposal.keepCurrent('cedar-library');
+
+                    expect(resolved.status).toBe('ready');
+                    expect(resolved.entries.map(e => ({key: e.key, proposed: e.proposed}))).toEqual([
+                        {key: 'north-gardens', proposed: 'Nadia'}
+                    ])
+                } else {
+                    const resolved = nestedProposal.revise({key: 'cedar-library', field: 'owner', proposed: 'X'});
+
+                    expect(resolved.status).toBe('ready');
+                    expect(resolved.entries.map(e => ({key: e.key, proposed: e.proposed}))).toEqual([
+                        {key: 'cedar-library', proposed: 'X'},
+                        {key: 'north-gardens', proposed: 'Nadia'}
+                    ])
+                }
+
+                expect(writeEvents).toEqual([]);
+                expect(snapshotRows(nestedStore, ['cedar-library', 'north-gardens'])).toEqual(beforeRows);
+
+                if (!autoInitRecords) {
+                    expect(RecordFactory.isRecord(nestedStore.getRow('cedar-library'))).toBe(false);
+                    expect(RecordFactory.isRecord(nestedStore.getRow('north-gardens'))).toBe(false)
+                }
+            }
+        }
+
         // Argument validation on revise() and keepCurrent()
         expect(() => scopedProposal.keepCurrent('unknown-key')).toThrow(TypeError);
         expect(() => scopedProposal.keepCurrent({key: 'cedar-library', field: 'amount'})).toThrow(TypeError);

@@ -111,12 +111,6 @@ class StoreProposal extends Base {
     }
 
     /**
-     * Guard preventing re-entrant `keepCurrent()` / `revise()` mutation while {@link #evaluateValidation} runs.
-     * @member {Boolean} #evaluatingValidation=false
-     * @private
-     */
-    #evaluatingValidation = false
-    /**
      * Current lifecycle state (`'ready'` while active, `'closed'` after disposal or owner teardown).
      * @member {String} #status='ready'
      * @private
@@ -153,6 +147,12 @@ class StoreProposal extends Base {
      * @private
      */
     #validateScope = null
+    /**
+     * Active validation nesting depth keeping `keepCurrent()` and `revise()` blocked until the outermost callback exits.
+     * @member {Number} #validationDepth=0
+     * @private
+     */
+    #validationDepth = 0
 
     /**
      * Captures isolated per-instance proposal authority and disposes cleanly if validation fails so no
@@ -181,7 +181,7 @@ class StoreProposal extends Base {
         let me    = this,
             store = me.#store;
 
-        if (me.#evaluatingValidation) {
+        if (me.#validationDepth > 0) {
             throw new TypeError('StoreProposal cannot modify selection during validation')
         }
 
@@ -748,7 +748,7 @@ class StoreProposal extends Base {
             detachedRows    = me.cloneDetachedValue(rows),
             outcome;
 
-        me.#evaluatingValidation = true;
+        me.#validationDepth++;
 
         try {
             let rawResult = validate.call(me.#validateScope || null, {
@@ -760,7 +760,7 @@ class StoreProposal extends Base {
         } catch {
             outcome = {failAll: true, ok: false, refusedKeys: new Set()}
         } finally {
-            me.#evaluatingValidation = false
+            me.#validationDepth = Math.max(0, me.#validationDepth - 1)
         }
 
         if (outcome.ok) {
