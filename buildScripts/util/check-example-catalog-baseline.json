@@ -92,6 +92,10 @@
         "why": "listed before the check"
     },
     {
+        "path": "examples/dialog/changeReview",
+        "why": "Standalone detached test fixture for Neo.dialog.ChangeReview (#25243) and its Playwright E2E suite, not a visitor-facing Portal example."
+    },
+    {
         "path": "examples/fields",
         "why": "listed before the check"
     },
