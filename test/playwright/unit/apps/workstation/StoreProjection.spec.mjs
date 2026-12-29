@@ -164,7 +164,31 @@ test.describe('Workstation stores: a filter reuses the rows of the store', () =>
     });
 
     for (const entry of seeding) {
-        // The constructor sees `items` and skips the seed. `data` arrives after it and replaces the seed.
+        for (const match of [true, false]) {
+            test(`${nameOf(entry)}: initial filter ${match ? 'matches one row' : 'matches no rows'} without losing the population`, () => {
+                const original = create(entry), keys = original.map(row => store.getKey(row));
+                store.destroy();
+                store = Neo.create(entry.module, {
+                    ...entry.config,
+                    filters: [{property: 'id', operator: 'included', value: [match ? keys[0] : 'missing-row']}]
+                });
+
+                const rows = store.allItems.getRange();
+                expect(rows).toHaveLength(entry.count);
+                expectVisible(...(match ? [rows[0]] : []));
+                expectProjectionOf(rows);
+                filterBy(store, keys[1]);
+                expectVisible(rows[1]);
+                expectProjectionOf(rows);
+                store.filters = [];
+                expectVisible(...rows);
+                expectProjectionOf(rows);
+                filterBy(store, keys[0]);
+                expectVisible(rows[0]);
+                expectProjectionOf(rows)
+            })
+        }
+
         for (const source of ['items', 'data']) {
             test(`${nameOf(entry)}: rows supplied as ${source} are the only rows, also in the projection`, () => {
                 const rows = create({...entry, config: {...entry.config, [source]: [{id: 'own-1'}, {id: 'own-2'}]}});
@@ -176,6 +200,77 @@ test.describe('Workstation stores: a filter reuses the rows of the store', () =>
                 expectVisible(rows[0]);
                 expectProjectionOf(rows)
             })
+
+            test(`${nameOf(entry)}: hidden supplied ${source} remains authoritative`, () => {
+                store = Neo.create(entry.module, {
+                    ...entry.config,
+                    [source]: [{id: 'own-1'}, {id: 'own-2'}],
+                    filters : [{property: 'id', operator: 'included', value: ['missing-row']}]
+                });
+                expect(store.count).toBe(0);
+                store.filters = [];
+                expect(store.getRange().map(row => row.id)).toEqual(['own-1', 'own-2']);
+                expectProjectionOf(store.getRange())
+            })
         }
+
+        test(`${nameOf(entry)}: explicitly empty data stays empty`, () => {
+            store = Neo.create(entry.module, {...entry.config, data: []});
+            expect(store.count).toBe(0)
+        })
     }
+
+    test('Scale: a saved filtered view reopens with its full population', () => {
+        const source = Neo.create(Scale, {amountRows: 64});
+        try {
+            source.filters = [{property: 'status', value: 'healthy'}];
+            store = Neo.create(JSON.parse(JSON.stringify(source.toConfig())));
+            expect([store.count, store.allItems.count]).toEqual([16, 64]);
+            store.filters = [{property: 'status', value: 'queued'}];
+            expect(store.count).toBe(16);
+            store.clearFilters();
+            expect(store.count).toBe(64)
+        } finally {
+            source.destroy()
+        }
+    });
+
+    test('Scale: hydrating an initially hidden row preserves both projections', () => {
+        store = Neo.create(Scale, {
+            amountRows: 64,
+            filters   : [{property: 'id', value: 1}]
+        });
+        filterBy(store, 2);
+        const record = store.get(2);
+        expect(RecordFactory.isRecord(record)).toBe(true);
+        expect(store.allItems.map.get(2)).toBe(record);
+        expectVisible(record);
+        filterBy(store, 1);
+        filterBy(store, 2);
+        expect(store.get(2)).toBe(record)
+    });
+
+    test('Scale: a saved sorted view retains all 100,000 rows', () => {
+        const source = Neo.create(Scale, {amountRows: 100000});
+        try {
+            source.filters = [{property: 'status', value: 'healthy'}];
+            source.sort({property: 'value', direction: 'DESC'});
+            store = Neo.create(JSON.parse(JSON.stringify(source.toConfig())));
+            const rows = store.allItems.getRange();
+            expect(rows.map(row => row.id)).toEqual(Array.from({length: 100000}, (_, i) => i + 1));
+            const check = status => {
+                const expected = rows.filter(row => row.status === status).sort((a, b) => b.value - a.value);
+                expect(expected).toHaveLength(25000);
+                expect(store.getRange().map(row => row.id)).toEqual(expected.map(row => row.id))
+            };
+            check('healthy');
+            store.filters = [{property: 'status', value: 'queued'}];
+            check('queued');
+            store.clearFilters();
+            expect(store.getRange().map(row => row.id)).toEqual(rows.slice().sort((a, b) => b.value - a.value).map(row => row.id));
+            expect(store.allItems.getRange().map(row => row.id)).toEqual(Array.from({length: 100000}, (_, i) => i + 1))
+        } finally {
+            source.destroy()
+        }
+    });
 });
