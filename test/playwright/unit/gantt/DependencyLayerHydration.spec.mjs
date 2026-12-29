@@ -6,6 +6,7 @@ import '../../../../src/manager/Instance.mjs';
 import RecordFactory   from '../../../../src/data/RecordFactory.mjs';
 import TimeAxis        from '../../../../src/timeline/TimeAxis.mjs';
 import DependencyLayer from '../../../../src/gantt/DependencyLayer.mjs';
+import DependencyModel from '../../../../src/gantt/DependencyModel.mjs';
 import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
 import TaskModel       from '../../../../src/gantt/TaskModel.mjs';
 import TaskStore       from '../../../../src/gantt/TaskStore.mjs';
@@ -23,9 +24,11 @@ const links  = [{id: 'a-b', fromId: 'a', toId: 'b', type: 'FS'}, {id: 'a-c', fro
 const warm   = store => store.items.filter(row => RecordFactory.isRecord(row)).map(row => row.key ?? row.id);
 const routes = layer => layer.project().map(({d, data}) => [data.dependencyId, data.fromId, data.toId, d]);
 function open(data, edges, options={}) {
-    const {model, Store=TaskStore, ...config} = options;
+    const {dependencyConfig={}, model, Store=TaskStore, ...config} = options;
     const store        = Neo.create(Store, {autoInitRecords: false, initialChunkSize: 0, ...config, ...(model && {model}), data});
-    const dependencies = Neo.create(DependencyStore, {autoInitRecords: false, data: edges});
+    const dependencies = Neo.create(dependencyConfig.Store || DependencyStore, {
+        autoInitRecords: false, ...dependencyConfig, data: edges
+    });
     const axis         = Neo.create(TimeAxis, {start: stamp(0), end: stamp(12), pxPerMinute: 1});
     const layer        = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: dependencies, timeAxis: axis});
     return {store, layer, dependencies, dispose() { layer.destroy(); axis.destroy(); dependencies.destroy(); store.destroy() }}
@@ -122,4 +125,105 @@ test('sparse routes honor per-row native id semantics, explicit store keys and m
             expect(cold.store.get('t').startDate).toEqual(stamp(3))
         } finally { cold.dispose(); eager.dispose() }
     }
+});
+
+class MixedDependencies extends DependencyStore {
+    static config = {className: 'Test.gantt.HydrationMixedDependencies'}
+    modelOf(row) { return row?.special ? this.specialModel : this.model }
+}
+const MixedDependencyStore = Neo.setupClass(MixedDependencies);
+
+test('hidden and collapsed lazy dependency rows stay raw while visible links match eager routes', () => {
+    const data = () => [
+        ...rows(),
+        {id: 'hidden-team', key: 'store-hidden-team', title: 'hidden-team', parentId: null, isLeaf: false, collapsed: true, startDate: stamp(6), endDate: stamp(9)},
+        {id: 'h1', key: 'store-h1', title: 'h1', parentId: 'hidden-team', isLeaf: true, startDate: stamp(6), endDate: stamp(7)},
+        {id: 'h2', key: 'store-h2', title: 'h2', parentId: 'hidden-team', isLeaf: true, startDate: stamp(7), endDate: stamp(8)}
+    ];
+    const allLinks = [
+        ...links,
+        {id: 'h1-h2',   fromId: 'h1',      toId: 'h2',      type: 'FS'},
+        {id: 'a-h2',    fromId: 'a',       toId: 'h2',      type: 'SS'},
+        {id: 'missing', fromId: 'unknown', toId: 'absent',  type: 'FF'}
+    ];
+    const cold      = open(data(), allLinks.map(e => ({...e})));
+    const reference = open(data(), allLinks.map(e => ({...e})), {
+        autoInitRecords : true,
+        dependencyConfig: {autoInitRecords: true}
+    });
+    try {
+        expect(routes(cold.layer)).toEqual(routes(reference.layer));
+        expect(warm(cold.dependencies)).toEqual(['a-b', 'a-c']);
+        expect(warm(cold.store)).toEqual(['a', 'b', 'c']);
+
+        cold.store.sorters      = [{property: 'title', direction: 'DESC'}];
+        reference.store.sorters = [{property: 'title', direction: 'DESC'}];
+        expect(routes(cold.layer)).toEqual(routes(reference.layer));
+        expect(warm(cold.dependencies)).toEqual(['a-b', 'a-c']);
+
+        cold.store.expand('hidden-team');
+        reference.store.expand('hidden-team');
+        expect(routes(cold.layer)).toEqual(routes(reference.layer));
+        expect(warm(cold.dependencies)).toEqual(['a-b', 'a-c', 'h1-h2', 'a-h2']);
+
+        cold.store.collapse('hidden-team');
+        reference.store.collapse('hidden-team');
+        expect(routes(cold.layer)).toEqual(routes(reference.layer));
+    } finally { cold.dispose(); reference.dispose() }
+});
+
+test('lazy dependency endpoints honor custom models, HTML tag stripping, and Soft Hydration own values', () => {
+    const fieldList = (fromField, toField) => DependencyModel.config.fields.map(field =>
+        field.name === 'fromId' ? fromField : field.name === 'toId' ? toField : field
+    ).concat([{name: 'special'}]);
+
+    for (const [label, fromField, toField, specialRow, expectedTarget] of [
+        ['mapped',    {name: 'fromId', type: 'String', mapping: 'wire.from'}, {name: 'toId', type: 'String', mapping: 'wire.to'}, {id: 'e-special', wire: {from: 'a', to: 'b'}, type: 'FS', special: true}, 'b'],
+        ['converted', {name: 'fromId', type: 'String', convert: (v, r) => r.isRecord ? v.replace(/^raw-/, '') : v}, {name: 'toId', type: 'String'}, {id: 'e-special', fromId: 'raw-a', toId: 'b', type: 'FS', special: true}, 'b'],
+        ['virtual',   {name: 'fromId', type: 'String'}, {name: 'toId', virtual: true, calculate: (d, r) => r?.get('id') === 'e-special' ? 'c' : ''}, {id: 'e-special', fromId: 'a', type: 'FS', special: true}, 'c'],
+        ['maxLength', {name: 'fromId', type: 'String', maxLength: 1}, {name: 'toId', type: 'String'}, {id: 'e-special', fromId: 'a', toId: 'b', type: 'FS', special: true}, 'b'],
+        ['html-tag',  {name: 'fromId', type: 'String'}, {name: 'toId', type: 'String'}, {id: 'e-special', fromId: '<b>a</b>', toId: '<i>b</i>', type: 'FS', special: true}, 'b']
+    ]) {
+        const make = eager => {
+            const model        = Neo.create(DependencyModel, {fields: fieldList({name: 'fromId', type: 'String'}, {name: 'toId', type: 'String'})});
+            const specialModel = Neo.create(DependencyModel, {fields: fieldList(fromField, toField)});
+            const edges        = [
+                {id: 'e-hidden', fromId: 'missing-1', toId: 'missing-2', type: 'FS'},
+                {...specialRow}
+            ];
+            const f = open(rows(), edges, {
+                autoInitRecords : eager,
+                dependencyConfig: {Store: MixedDependencyStore, autoInitRecords: eager, model, specialModel}
+            });
+            return {...f, dispose() { f.dispose(); model.destroy(); specialModel.destroy() }}
+        };
+        const cold = make(false), eager = make(true);
+        try {
+            expect(routes(cold.layer), label).toEqual(routes(eager.layer));
+            expect(routes(cold.layer)[0].slice(0, 3), label).toEqual(['e-special', 'a', expectedTarget]);
+            expect(warm(cold.dependencies), label).toEqual(['e-special']);
+        } finally { cold.dispose(); eager.dispose() }
+    }
+
+    // Soft Hydration own-value restoration on a raw dependency row
+    const model = Neo.create(DependencyModel, {
+        fields: DependencyModel.config.fields.map(field =>
+            field.name === 'fromId' ? {name: 'fromId', type: 'String', convert: v => 'converted-' + v} : field
+        )
+    });
+    const f = open(rows(), [], {dependencyConfig: {model}});
+    try {
+        f.dependencies.add([
+            {id: 'e-soft', fromId: 'a', toId: 'b', type: 'FS'},
+            {id: 'e-cold', fromId: 'x', toId: 'y', type: 'FS'}
+        ]);
+        const raw = f.dependencies.items.find(r => r.id === 'e-soft');
+        expect(RecordFactory.isRecord(raw)).toBe(false);
+        expect(f.dependencies.resolveField(raw, 'fromId')).toBe('converted-a');
+        model.fields = model.fields.map(field => field.name === 'fromId' ? {name: 'fromId', type: 'String'} : field);
+        expect(raw.fromId).toBe('converted-a');
+        expect(routes(f.layer).map(p => p[0])).toEqual(['e-soft']);
+        expect(f.dependencies.get('e-soft').fromId).toBe('a');
+        expect(warm(f.dependencies)).toEqual(['e-soft']);
+    } finally { f.dispose(); model.destroy() }
 });

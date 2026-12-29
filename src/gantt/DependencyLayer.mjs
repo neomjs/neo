@@ -18,6 +18,8 @@ const ARROW_STUB_PX = DependencyRouter.ARROW_STUB_PX,
       DEPART_INSET_PX    = 4,
       // Half the width of a link's hit band
       HIT_HALF_PX        = 4,
+      // RecordFactory's Soft Hydration own-values marker so plain cold rows skip cloning
+      OWN_VALUES_SYMBOL  = Symbol.for('ownValues'),
       // Width of the stretches of the axis the finish terminals are indexed by
       TERMINAL_BUCKET_PX = 64,
       // A bar's finish dot, hovered (scaled 1.3): 1.5 px before the finish to 11.5 px beyond, 6.5 px above and below
@@ -359,6 +361,75 @@ class DependencyLayer extends Component {
      */
     static pathPoints(d) {
         return DependencyRouter.pathPoints(d)
+    }
+
+    /**
+     * @summary Reads a dependency row's `fromId` and `toId` without materializing a raw row whose model declares
+     * plain string or untyped endpoints that require no `RecordFactory` parsing.
+     * @param {Object}                    data
+     * @param {Number}                    data.index      Visible dependency row index
+     * @param {Map}                       data.plainEdges Per-projection cache by dependency row model
+     * @param {Object}                    data.row        A record, or a raw row of the dependency store
+     * @param {Neo.gantt.DependencyStore} data.store      The dependency store that holds the row
+     * @returns {Object|null} Hydrated record or plain endpoint view `{fromId, toId}`
+     * @protected
+     */
+    static projectedEdgeEndpoints({index, plainEdges, row, store}) {
+        if (!row || RecordFactory.isRecord(row)) {
+            return row || null
+        }
+
+        if (typeof store.modelOf !== 'function') {
+            return store.getAt(index)
+        }
+
+        let model = store.modelOf(row);
+
+        if (!plainEdges.has(model)) {
+            let fields = ['fromId', 'toId'].map(name => model?.getField?.(name)),
+                plain  = Boolean(model) && fields.every(field => {
+                    if (!field) {
+                        return true
+                    }
+
+                    let type = field.type?.toLowerCase();
+
+                    return !field.calculate &&
+                        !field.convert &&
+                        !field.mapping &&
+                        !field.virtual &&
+                        field.maxLength === undefined &&
+                        field.minLength === undefined &&
+                        field.nullable !== false &&
+                        typeof field.defaultValue !== 'function' &&
+                        (!type || type === 'string')
+                });
+
+            plainEdges.set(model, plain ? fields : null)
+        }
+
+        let fields = plainEdges.get(model);
+
+        if (!fields) {
+            return store.getAt(index)
+        }
+
+        let own    = Object.hasOwn(row, OWN_VALUES_SYMBOL) ? RecordFactory.restoreOwnValues({...row}) : row,
+            fromId = own.fromId !== undefined ? own.fromId : fields[0]?.defaultValue,
+            toId   = own.toId   !== undefined ? own.toId   : fields[1]?.defaultValue,
+            isSafe = (field, value) => {
+                if (!field?.type || value == null || typeof value === 'number') {
+                    return true
+                }
+
+                return typeof value === 'string' && !value.includes('<')
+            };
+
+        if (!isSafe(fields[0], fromId) || !isSafe(fields[1], toId)) {
+            return store.getAt(index)
+        }
+
+        return {fromId, toId}
     }
 
     /**
@@ -858,18 +929,28 @@ class DependencyLayer extends Component {
 
         me.#terminals = me.dependencyCreation && depCount ? me.indexTerminals({half, idByIndex, rowHeight}) : null;
 
+        let depRows    = Array.isArray(depStore.items) ? depStore.items : null,
+            plainEdges = depRows ? new Map() : null;
+
         for (let i = 0; i < depCount; i++) {
-            let edge = depStore.getAt(i);
-            if (!edge) {
+            let endpoints = depRows
+                ? me.constructor.projectedEdgeEndpoints({index: i, plainEdges, row: depRows[i], store: depStore})
+                : depStore.getAt(i);
+            if (!endpoints) {
                 continue
             }
 
-            let fromId    = String(edge.fromId ?? ''),
-                toId      = String(edge.toId   ?? ''),
+            let fromId    = String(endpoints.fromId ?? ''),
+                toId      = String(endpoints.toId   ?? ''),
                 fromIndex = indexById.get(fromId),
                 toIndex   = indexById.get(toId);
 
             if (fromIndex === undefined || toIndex === undefined) {
+                continue
+            }
+
+            let edge = RecordFactory.isRecord(endpoints) ? endpoints : depStore.getAt(i);
+            if (!edge) {
                 continue
             }
 
