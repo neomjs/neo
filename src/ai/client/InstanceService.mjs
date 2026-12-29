@@ -511,8 +511,8 @@ class InstanceService extends Service {
                 : sent.map((config, index) => ({config, path: `${keyPath}[${index}]`}));
 
         if (key === 'items') {
-            actualItems = me.getCreateBodyContainer({instance: actual})?.items ||
-                actual?.getCardContainer?.()?.items || actualItems
+            actualItems = actual?.getCardContainer?.()?.items ||
+                me.getCreateBodyContainer({instance: actual})?.items || actualItems
         }
 
         let pairs = me.pairCreateArrayItems({entries, actualItems, key}) || null;
@@ -857,14 +857,14 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Finds the body container that is a direct child of a created panel-like instance.
+     * @summary Finds the body container that is a direct child of a created panel with headers.
      * @param {Object} params
      * @param {Neo.core.Base} params.instance The created instance.
      * @returns {Neo.core.Base|null} The direct `bodyContainer` child, or `null` when there is none.
      * @protected
      */
     getCreateBodyContainer({instance}) {
-        return instance?.items?.find?.(item => item?.reference === 'bodyContainer') ?? null
+        return instance?.hasHeaders?.() ? instance?.items?.find?.(item => item?.reference === 'bodyContainer') ?? null : null
     }
 
     /**

@@ -378,12 +378,37 @@ test.describe('Neo.ai.client.InstanceService - create_instance', () => {
                     ntype  : 'panel',
                     id     : 'outer-inner-panel',
                     headers: [{dock: 'top', text: 'Orders'}],
-                    items  : [{ntype: 'button', id: 'outer-inner-button', text: 'New'}]
+                    items  : [{ntype: 'button', id: 'outer-inner-button', tekst: 'New'}]
                 }]
             }
         }, ID);
 
-        expect(result).toEqual({id: 'outer-panel-container', className: 'Neo.container.Base'})
+        expect(result).toEqual({
+            id       : 'outer-panel-container',
+            className: 'Neo.container.Base',
+            unknown  : [{path: 'items[0].items[0].tekst', nearest: 'text'}]
+        })
+    });
+
+    test('a plain container with a user-authored bodyContainer child still pairs its own items', () => {
+        const result = service.createInstance({
+            ntype : 'container',
+            config: {
+                id   : 'user-body-container',
+                items: [{
+                    ntype    : 'container',
+                    id       : 'user-body-child',
+                    reference: 'bodyContainer',
+                    items    : [{ntype: 'button', id: 'user-body-button', tekst: 'Save'}]
+                }]
+            }
+        }, ID);
+
+        expect(result).toEqual({
+            id       : 'user-body-container',
+            className: 'Neo.container.Base',
+            unknown  : [{path: 'items[0].items[0].tekst', nearest: 'text'}]
+        })
     });
 
     test('short names get no nearest guess, while tekst, widht and hiden keep theirs', () => {
