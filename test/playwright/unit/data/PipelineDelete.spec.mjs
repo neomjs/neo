@@ -207,6 +207,21 @@ test.describe('Neo.data.Pipeline delete and the writes of its connections', () =
         })
     }
 
+    test('a delete rejects over a read-only connection outside connection.Base', async () => {
+        class ReadOnlyConnection extends Neo.core.Base {
+            static observable = true
+
+            static config = {className: 'Test.Unit.Data.PipelineDelete.ReadOnlyConnection'}
+
+            async read() {return {data: [{id: 1}]}}
+        }
+
+        const pipeline = await createPipeline(Neo.create(Neo.setupClass(ReadOnlyConnection)));
+
+        expect(await pipeline.read()).toEqual({data: [{id: 1}]});
+        await expect(pipeline.delete({id: 1})).rejects.toThrow('is not a function')
+    });
+
     test('a Fetch pipeline sends its CRUD to the url of the connection', async () => {
         const connection = Neo.create(FetchConnection, {url: '/users?tenant=5'}),
               pipeline   = await createPipeline(connection),
