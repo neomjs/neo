@@ -454,15 +454,20 @@ test('DependencyLayer protected seams allow cached 2D viewport selection with ze
         expect(seamCalls.onRoutesCompiled).toBe(2);
         expect(taskReads).toBeGreaterThan(0);
 
-        // 7. Highlight update triggers full compilation (preserving Container#syncDependencyLayer contract)
+        // 7. Highlight update repaints from compiled routes without recompiling
+        const compiledBeforeHighlight = seamCalls.onRoutesCompiled;
         layer.highlightedDependencyIds = ['cross'];
-        expect(seamCalls.compileRoutes).toBe(3);
+        expect(seamCalls.compileRoutes).toBe(2);
+        expect(seamCalls.onRoutesCompiled).toBe(compiledBeforeHighlight);
+        expect(layer.arrows[0].data.highlighted).toBe('true');
+        expect(layer.vdom.html).toContain('data-highlighted="true"');
 
         // 8. Explicit invalidation forces recompilation on the next vertical syncScrollPage
         layer.invalidateCompiledRoutes();
         expect(layer.hasCompiledRoutes).toBe(false);
         layer.syncScrollPage(scrollBody(60, 144));
-        expect(seamCalls.compileRoutes).toBe(4);
+        expect(seamCalls.compileRoutes).toBe(3);
+        expect(seamCalls.onRoutesCompiled).toBe(compiledBeforeHighlight + 1);
         expect(layer.hasCompiledRoutes).toBe(true);
 
         // 9. Missing required input clears cache and notifies onRoutesCompiled([])
@@ -530,11 +535,88 @@ test('GanttContainer mounts a caching DependencyLayer subclass, recompiles on st
         // Moving an unlinked obstacle bar triggers Container#syncDependencyLayer() -> full recompile & shifted trunk
         tasks.get('block').set({startDate: stamp(180), endDate: stamp(220)});
         expect(seamCalls.compileRoutes).toBeGreaterThan(beforeCompiles);
-        expect(layer.arrows[0].d).not.toBe(beforeD)
+        expect(layer.arrows[0].d).not.toBe(beforeD);
+
+        // Full syncDependencyLayer() with changed highlights compiles exactly once (never 0, never 2),
+        // both when highlights alone change and when geometry + highlights change together
+        let highlightIds = ['cross'];
+        const releaseAnalysis = chart.registerScheduleAnalysis({
+            getHighlights     : () => ({dependencyIds: highlightIds, taskIds: ['a']}),
+            invalidateSchedule: () => {}
+        });
+
+        try {
+            let compilesBefore = seamCalls.compileRoutes;
+            chart.syncDependencyLayer();
+            expect(seamCalls.compileRoutes).toBe(compilesBefore + 1);
+            expect(layer.arrows[0].data.highlighted).toBe('true');
+
+            highlightIds = [];
+            // Move layer scroll away from headerToolbar.scrollLeft (0) so syncDependencyLayerGeometry()
+            // and syncScheduleHighlights() BOTH mutate the layer during one full syncDependencyLayer()
+            layer.scrollLeft = 500;
+            expect(seamCalls.compileRoutes).toBe(compilesBefore + 1);
+            compilesBefore = seamCalls.compileRoutes;
+            chart.syncDependencyLayer();
+            expect(seamCalls.compileRoutes).toBe(compilesBefore + 1);
+            expect(layer.arrows[0].data.highlighted).toBeUndefined()
+        } finally {
+            releaseAnalysis()
+        }
     } finally {
         chart.destroy();
         deps.isDestroyed || deps.destroy();
         tasks.isDestroyed || tasks.destroy()
+    }
+});
+
+test('DependencyLayer#usesDefaultRouteGeometry checks static readers, instance geometry methods, and predicate dependencyCreation', () => {
+    seamCalls = {compileRoutes: 0, milestoneHalfSize: 0, onRoutesCompiled: 0, selectRoutes: 0};
+    const
+        stamp = min => new Date(Date.UTC(2026, 10, 9, 0, min)),
+        tasks = Neo.create(TaskStore, {data: [
+            {id: 'a', isLeaf: true, parentId: null, title: 'A', startDate: stamp(80),  endDate: stamp(100)},
+            {id: 'b', isLeaf: true, parentId: null, title: 'B', startDate: stamp(300), endDate: stamp(320)}
+        ]}),
+        deps  = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]}),
+        axis  = Neo.create(TimeAxis, {start: stamp(0), end: stamp(1000), pxPerMinute: 1}),
+        base  = Neo.create(DependencyLayer, {
+            appName, dependencyStore: deps, taskStore: tasks, timeAxis: axis
+        }),
+        customStatic = Neo.create(CustomDependencyLayer, {
+            appName, dependencyStore: deps, taskStore: tasks, timeAxis: axis
+        }),
+        customCompile = Neo.create(CachedViewportDependencyLayer, {
+            appName, dependencyStore: deps, taskStore: tasks, timeAxis: axis
+        });
+
+    try {
+        expect(base.usesDefaultRouteGeometry()).toBe(true);
+        expect(customStatic.usesDefaultRouteGeometry()).toBe(false);
+        expect(customCompile.usesDefaultRouteGeometry()).toBe(false);
+
+        base.dependencyCreation = true;
+        expect(base.usesDefaultRouteGeometry()).toBe(true);
+
+        base.dependencyCreation = () => true;
+        expect(base.usesDefaultRouteGeometry()).toBe(false);
+
+        base.dependencyCreation = false;
+        expect(base.usesDefaultRouteGeometry()).toBe(true);
+
+        for (const method of ['buildPathD', 'chooseDropX', 'collectObstacles', 'compileRoutes', 'getRowBox', 'indexTerminals', 'terminalBoxes']) {
+            base[method] = (...args) => DependencyLayer.prototype[method].apply(base, args);
+            expect(base.usesDefaultRouteGeometry()).toBe(false);
+            delete base[method];
+            expect(base.usesDefaultRouteGeometry()).toBe(true)
+        }
+    } finally {
+        customCompile.destroy();
+        customStatic.destroy();
+        base.destroy();
+        axis.destroy();
+        deps.destroy();
+        tasks.destroy()
     }
 });
 
