@@ -464,4 +464,70 @@ test.describe('Neo.scheduler.Container viewport configs (#25151)', () => {
         expect(axis.size).toBeNull();
         expect(axis.pxPerMinute).toBe(0.5)
     });
+
+    test('a zero-anchor zoomTo trailing sample cannot overwrite a viewStartDate commanded inside the throttle window', async () => {
+        create({});
+        await tick();
+
+        scheduler.mounted = true;
+
+        const axis = scheduler.timeAxis;
+
+        // the leading edge publishes the 1000px date and opens the 100ms throttle window
+        scheduler.headerToolbar.scrollLeft = 1000;
+        expect(+scheduler.viewStartDate).toBe(+axis.offsetToDate(1000));
+
+        // the timeline column sits at the axis start: the zoomTo below has a zero anchor
+        scheduler.timelineColumn.scrollLeft = 0;
+
+        // within the throttle window, a zero-anchor zoomTo republishes the viewport through
+        // syncViewStartDateFromScroll(scrollLeft). The call must capture the current #scrollGeneration,
+        // otherwise the trailing timer stores [scrollLeft] with generation === undefined and the
+        // stale-sample guard in syncViewStartDateFromScroll never runs
+        scheduler.zoomTo({pxPerMinute: 2, snapMinutes: 15, tickStep: 1, tickUnit: 'hour'});
+        expect(scrollCalls.length).toBe(0);
+
+        // inside the same window, an app command writes viewStartDate: afterSetViewStartDate bumps
+        // #scrollGeneration and commands a scroll on the new scale
+        const commanded = axis.offsetToDate(3500);
+        scheduler.viewStartDate = commanded;
+        await tick();
+        expect(scrollCalls.length).toBe(1);
+
+        // the trailing timer fires: the stale sample must be dropped, not overwrite the commanded date
+        await throttleWait();
+        expect(+scheduler.viewStartDate).toBe(+commanded);
+        expect(scrollCalls.length).toBe(1)
+    });
+
+    test('subclass static config zoomLevels and instance zoomLevels merge over the built-ins', () => {
+        class SprintScheduler extends SchedulerContainer {
+            static config = {
+                className : 'Neo.test.scheduler.SprintScheduler',
+                ntype     : 'sprint-scheduler-test',
+                zoomLevels: {sprint: {majorTickUnit: 'day', pxPerMinute: 0.8, snapMinutes: 15, tickStep: 4, tickUnit: 'hour'}}
+            }
+        }
+        const Custom = Neo.setupClass(SprintScheduler);
+        scheduler = Neo.create(Custom, {
+            appName,
+            timeAxis  : {...AXIS},
+            zoomLevels: {quarter: {majorTickUnit: 'month', pxPerMinute: 0.05, snapMinutes: 120, tickStep: 1, tickUnit: 'week'}}
+        });
+
+        // built-ins + subclass scale + instance scale all survive the merge
+        expect(Object.keys(scheduler.zoomLevels).sort()).toEqual(['day', 'hour', 'quarter', 'sprint', 'week']);
+
+        // the static presets stay untouched for the gantt examples
+        expect(Object.keys(SchedulerContainer.zoomPresets).sort()).toEqual(['day', 'hour', 'week']);
+        expect(SchedulerContainer.zoomPresets.sprint).toBeUndefined();
+        expect(SchedulerContainer.zoomPresets.quarter).toBeUndefined();
+
+        // both custom scales apply through the same zoomLevel config
+        scheduler.zoomLevel = 'sprint';
+        expect(scheduler.timeAxis.pxPerMinute).toBe(0.8);
+
+        scheduler.zoomLevel = 'quarter';
+        expect(scheduler.timeAxis.pxPerMinute).toBe(0.05)
+    });
 });

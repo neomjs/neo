@@ -8,6 +8,7 @@ import KeyboardNavigation     from '../timeline/KeyboardNavigation.mjs';
 import SchedulerEventDragZone from './EventDragZone.mjs';
 import TimeAxis               from '../timeline/TimeAxis.mjs';
 import TimelineColumn         from '../timeline/Column.mjs';
+import {isDescriptor}         from '../core/ConfigSymbols.mjs';
 
 const MS_PER_MINUTE = 60_000;
 
@@ -405,11 +406,16 @@ class Container extends GridContainer {
          * Named zoom scales, merged over the static {@link Neo.scheduler.Container.zoomPresets} instead of
          * replacing them: reading this config always yields the three built-ins plus every custom scale,
          * and live writes merge into the current map. The static field stays the defaults, so subclass
-         * presets and the gantt examples reading it keep working.
-         * @member {Object} zoomLevels_=null
+         * presets and the gantt examples reading it keep working. The deep-merge descriptor lets a
+         * subclass static config and an instance config each add scales without losing the other's.
+         * @member {Object} zoomLevels_={[isDescriptor]: true, merge: 'deep', value: null}
          * @reactive
          */
-        zoomLevels_: null
+        zoomLevels_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        }
     }
 
     /**
@@ -2286,8 +2292,10 @@ class Container extends GridContainer {
         } else if (position) {
             // The generation bump above dropped the queued reflection: a mounted zoom that keeps the
             // timeline start in view republishes the current viewport, so `viewStartDate` cannot
-            // stay at the date the invalidated sample still held
-            me.syncViewStartDateFromScroll(timelineColumn.scrollLeft)
+            // stay at the date the invalidated sample still held. The generation travels with the
+            // sample: the throttle stores the args for its trailing timer, and a command landing
+            // inside the window bumps the generation so the stale trailing call drops out
+            me.syncViewStartDateFromScroll(timelineColumn.scrollLeft, me.#scrollGeneration)
         }
 
         // Keep the reactive config in sync: a named scale sets its name, a custom object marks `null`.

@@ -114,8 +114,12 @@ class StudioViewport extends Viewport {
                 return vdom
             },
             timeAxis       : {
-                start   : '2026-11-09', end: '2026-11-11', timeZone: 'UTC',
-                tickUnit: 'hour', tickStep: 2, pxPerMinute: 0.5, snapMinutes: 30
+                start: '2026-11-09', end: '2026-11-11', timeZone: 'UTC'
+            },
+            // The opening scale lives in a custom day preset: the creation-time provider value
+            // applies it through zoomLevel, and the Hour button falls back to the built-in hour preset
+            zoomLevels     : {
+                day: {majorTickStep: 1, majorTickUnit: 'day', pxPerMinute: 0.5, snapMinutes: 30, tickStep: 2, tickUnit: 'hour'}
             },
             listeners: {eventChange: 'up.onBookingChange'}
         }],
@@ -130,9 +134,7 @@ class StudioViewport extends Viewport {
          */
         stateProvider: {
             module: Provider,
-            // No named scale at open: the example keeps its own tuned opening axis, and the zoom
-            // buttons are the ones applying the named presets through the config
-            data  : {scale: null}
+            data  : {scale: 'day'}
         }
     }
 
