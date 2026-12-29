@@ -3,9 +3,11 @@ import {setup}        from '../../setup.mjs';
 import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
+import DependencyLayer from '../../../../src/gantt/DependencyLayer.mjs';
 import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
 import GanttContainer  from '../../../../src/gantt/Container.mjs';
 import Container       from '../../../../src/container/Base.mjs';
+import RecordFactory   from '../../../../src/data/RecordFactory.mjs';
 import TaskModel       from '../../../../src/gantt/TaskModel.mjs';
 import TaskStore       from '../../../../src/gantt/TaskStore.mjs';
 import TimeAxis        from '../../../../src/timeline/TimeAxis.mjs';
@@ -28,6 +30,67 @@ class DelayedTaskModel extends TaskModel {
 }
 
 DelayedTaskModel = Neo.setupClass(DelayedTaskModel);
+
+class ReuseCachingLayer extends DependencyLayer {
+    static config = {
+        className: 'Test.Unit.Gantt.ReuseCachingLayer'
+    }
+
+    compiledCount = 0
+
+    canReuseCompiledRoutes() {
+        return this.hasCompiledRoutes
+    }
+
+    onRoutesCompiled(routes) {
+        this.compiledCount++
+    }
+}
+
+ReuseCachingLayer = Neo.setupClass(ReuseCachingLayer);
+
+class CustomTerminalFieldsLayer extends ReuseCachingLayer {
+    static config = {
+        className: 'Test.Unit.Gantt.CustomTerminalFieldsLayer'
+    }
+
+    static projectedTerminalFields(data) {
+        let base = super.projectedTerminalFields(data),
+            row  = data.store.items[data.index];
+
+        if (base && row?.title === 'Widen') {
+            return {...base, [data.endField]: new Date(new Date(base[data.endField]).getTime() + 180 * 60_000)}
+        }
+
+        return base
+    }
+}
+
+CustomTerminalFieldsLayer = Neo.setupClass(CustomTerminalFieldsLayer);
+
+class CustomRowBoxLayer extends ReuseCachingLayer {
+    static config = {
+        className: 'Test.Unit.Gantt.CustomRowBoxLayer'
+    }
+
+    getRowBox(data) {
+        return super.getRowBox(data)
+    }
+}
+
+CustomRowBoxLayer = Neo.setupClass(CustomRowBoxLayer);
+
+class CustomCompileRoutesLayer extends ReuseCachingLayer {
+    static config = {
+        className: 'Test.Unit.Gantt.CustomCompileRoutesLayer'
+    }
+
+    compileRoutes() {
+        return super.compileRoutes()
+    }
+}
+
+CustomCompileRoutesLayer = Neo.setupClass(CustomCompileRoutesLayer);
 
 test.describe('Neo.gantt.Container', () => {
     let gantt;
@@ -1208,4 +1271,695 @@ test.describe('Neo.gantt.Container', () => {
             taskStore.destroy()
         }
     });
+});
+
+test.describe('Neo.gantt.Container schedule onCommit route reuse', () => {
+    const stamp = min => new Date(Date.UTC(2026, 10, 9, 0, min));
+
+    const createScheduleService = ({dependencyStore, moveTask, store}) => {
+        const listeners = new Set();
+
+        class TestScheduleService {
+            dependencyStore = dependencyStore
+            isPublishing    = false
+            store           = store
+
+            onCommit(listener) {
+                listeners.add(listener);
+                return () => listeners.delete(listener)
+            }
+
+            publish(fn, commit) {
+                this.isPublishing = true;
+                try {
+                    fn?.();
+                    for (const listener of [...listeners]) {
+                        listener(commit)
+                    }
+                } finally {
+                    this.isPublishing = false
+                }
+            }
+        }
+
+        const service = new TestScheduleService();
+
+        if (moveTask) {
+            service.handlesTask = () => true;
+            service.moveTask    = moveTask
+        }
+
+        return service
+    };
+
+    const createFixture = ({
+        autoInitRecords=true,
+        chartConfig={},
+        dependencies=null,
+        dependencyCreation=false,
+        layerClass=ReuseCachingLayer,
+        model=undefined,
+        moveTask=undefined,
+        storeConfig={},
+        tasks=null
+    }={}) => {
+        const taskStore = Neo.create(TaskStore, {
+            autoInitRecords,
+            ...(model ? {model} : {}),
+            ...storeConfig,
+            data: tasks || [
+                {id: 'a',     isLeaf: true, parentId: null, title: 'Alpha', startDate: stamp(80),  endDate: stamp(100)},
+                {id: 'block', isLeaf: true, parentId: null, title: 'Block', startDate: stamp(20),  endDate: stamp(40)},
+                {id: 'b',     isLeaf: true, parentId: null, title: 'Beta',  startDate: stamp(300), endDate: stamp(320)}
+            ]
+        });
+        const dependencyStore = Neo.create(DependencyStore, {
+            data: dependencies || [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]
+        });
+        const service = createScheduleService({dependencyStore, moveTask, store: taskStore});
+        const chart   = Neo.create(GanttContainer, {
+            appName,
+            barDraggable         : false,
+            bufferPx             : 0,
+            dependencyCreation,
+            dependencyLayerConfig: layerClass ? {module: layerClass} : null,
+            dependencyStore,
+            rowHeight            : 48,
+            store                : taskStore,
+            timeAxis             : {start: stamp(0), end: stamp(1000), pxPerMinute: 1, timeZone: 'UTC'},
+            viewportWidth        : 400,
+            ...chartConfig
+        });
+
+        chart.schedule = service;
+
+        return {chart, dependencyStore, layer: chart.ensureDependencyLayer(), service, taskStore}
+    };
+
+    test.beforeEach(() => {
+        Neo.ns('Neo.main.addon.DragDrop', true);
+        Neo.main.addon.DragDrop = {setConfigs: async () => ({})}
+    });
+
+    test('reuses compiled routes on non-bar recordChange, rowsChange, and empty-field commits while invalidating analysis and repainting highlights', () => {
+        const {chart, dependencyStore, layer, service, taskStore} = createFixture();
+        let   invalidations                                       = 0,
+            highlights    = {dependencyIds: [], taskIds: []};
+
+        const releaseAnalysis = chart.registerScheduleAnalysis({
+            getHighlights     : () => highlights,
+            invalidateSchedule: () => { invalidations++ }
+        });
+
+        try {
+            expect(layer.usesDefaultRouteGeometry()).toBe(true);
+            const initialCompiles = layer.compiledCount;
+
+            // 1. Non-bar recordChange during isPublishing -> 0 compiles, analysis invalidated, highlights & aria title updated
+            highlights = {dependencyIds: ['ab'], taskIds: ['a']};
+            service.publish(
+                () => { taskStore.get('a').title = 'Alpha Renamed' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(initialCompiles);
+            expect(invalidations).toBe(1);
+            expect(chart.timelineColumn.highlightedRecordIds).toEqual(['a']);
+            expect(layer.highlightedDependencyIds).toEqual(['ab']);
+            expect(layer.arrows[0].data.highlighted).toBe('true');
+            expect(layer.vdom.html).toContain('Alpha Renamed');
+
+            // 2. Non-bar rowsChange batch during isPublishing -> 0 compiles, unchanged highlights still refresh aria label
+            service.publish(
+                () => { taskStore.updateRows([{key: 'b', values: {title: 'Beta Renamed'}}]) },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(initialCompiles);
+            expect(invalidations).toBe(2);
+            expect(layer.vdom.html).toContain('Beta Renamed');
+
+            // 3. Non-task / assignment commit with empty changedTaskFields and zero task events -> 0 compiles
+            highlights = {dependencyIds: [], taskIds: ['b']};
+            service.publish(
+                () => {},
+                {changedTaskFields: [], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(initialCompiles);
+            expect(invalidations).toBe(3);
+            expect(chart.timelineColumn.highlightedRecordIds).toEqual(['b']);
+            expect(layer.highlightedDependencyIds).toEqual([]);
+            expect(layer.arrows[0].data.highlighted).toBeUndefined()
+        } finally {
+            releaseAnalysis();
+            chart.destroy();
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    });
+
+    test('multi-chart publication reuses routes on default caching chart while recompiling sibling chart with predicate dependencyCreation', () => {
+        const {chart: chartA, dependencyStore, layer: layerA, service, taskStore} = createFixture();
+        const chartB                                                              = Neo.create(GanttContainer, {
+            appName,
+            barDraggable         : false,
+            bufferPx             : 0,
+            dependencyCreation   : task => task.title !== 'Locked',
+            dependencyLayerConfig: {module: ReuseCachingLayer},
+            dependencyStore,
+            rowHeight            : 48,
+            store                : taskStore,
+            timeAxis             : {start: stamp(0), end: stamp(1000), pxPerMinute: 1, timeZone: 'UTC'},
+            viewportWidth        : 400
+        });
+        chartB.schedule = service;
+        const layerB = chartB.ensureDependencyLayer();
+
+        try {
+            expect(layerA.usesDefaultRouteGeometry()).toBe(true);
+            expect(layerB.usesDefaultRouteGeometry()).toBe(false);
+
+            const beforeA = layerA.compiledCount,
+                  beforeB = layerB.compiledCount;
+
+            service.publish(
+                () => { taskStore.get('a').title = 'Locked' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+
+            expect(layerA.compiledCount).toBe(beforeA);
+            expect(layerB.compiledCount).toBe(beforeB + 1)
+        } finally {
+            chartB.destroy();
+            chartA.destroy();
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    });
+
+    test('fail-closed matrix recompiles on malformed commits, bar fields, dependency/structure changes, silent edits, dependency mutations, drawnSpans, and base layer', () => {
+        const {chart, dependencyStore, layer, service, taskStore} = createFixture();
+
+        try {
+            const assertRecompiles = (fn, commit) => {
+                const before = layer.compiledCount;
+                service.publish(fn, commit);
+                expect(layer.compiledCount).toBe(before + 1)
+            };
+
+            // Malformed / incomplete commit payloads
+            for (const badCommit of [
+                undefined,
+                null,
+                {changedTaskFields: ['title']},
+                {changedTaskFields: ['title'], dependenciesChanged: false},
+                {changedTaskFields: ['title'], structureChanged: false},
+                {changedTaskFields: 'title',   dependenciesChanged: false, structureChanged: false},
+                {changedTaskFields: [''],      dependenciesChanged: false, structureChanged: false},
+                {changedTaskFields: [42],      dependenciesChanged: false, structureChanged: false}
+            ]) {
+                assertRecompiles(() => { taskStore.get('a').title = `T-${Math.random()}` }, badCommit)
+            }
+
+            // dependenciesChanged / structureChanged flags
+            assertRecompiles(() => { taskStore.get('a').title = 'D' }, {changedTaskFields: ['title'], dependenciesChanged: true,  structureChanged: false});
+            assertRecompiles(() => { taskStore.get('a').title = 'S' }, {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: true});
+
+            // Every bar-placing field
+            for (const field of ['startDate', 'endDate', 'milestone', 'parentId', 'isLeaf', 'id']) {
+                assertRecompiles(
+                    () => { taskStore.get('a').title = `Bar-${field}` },
+                    {changedTaskFields: [field], dependenciesChanged: false, structureChanged: false}
+                )
+            }
+
+            // Silent out-of-band task edit with zero task events while changedTaskFields is non-empty
+            assertRecompiles(
+                () => { taskStore.get('a').setSilent({title: 'Silent'}) },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+
+            // Dependency store mutation during isPublishing even when commit.dependenciesChanged === false
+            assertRecompiles(
+                () => {
+                    taskStore.get('a').title = 'WithDepEdit';
+                    dependencyStore.get('ab').lag = 15
+                },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+
+            // Dependency store updateRows batch during isPublishing even when commit.dependenciesChanged === false
+            assertRecompiles(
+                () => {
+                    taskStore.get('a').title = 'WithDepBatch';
+                    dependencyStore.updateRows([{key: 'ab', values: {lag: 30}}])
+                },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+
+            // Active drawnSpans (in-flight cascade motion)
+            chart.drawnSpans.set('a', [stamp(80).getTime(), stamp(100).getTime()]);
+            assertRecompiles(
+                () => { taskStore.get('a').title = 'DuringSpan' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            chart.drawnSpans.clear();
+
+            // Custom startDateField / endDateField
+            const customFields = createFixture({
+                chartConfig: {endDateField: 'customEnd', startDateField: 'customStart'},
+                model      : Neo.create(TaskModel, {
+                    fields: [
+                        ...TaskModel.config.fields,
+                        {name: 'customStart', type: 'Date'},
+                        {name: 'customEnd',   type: 'Date'}
+                    ]
+                }),
+                tasks: [
+                    {id: 'a', isLeaf: true, parentId: null, title: 'A', customStart: stamp(80),  customEnd: stamp(100)},
+                    {id: 'b', isLeaf: true, parentId: null, title: 'B', customStart: stamp(300), customEnd: stamp(320)}
+                ]
+            });
+
+            try {
+                for (const field of ['customStart', 'customEnd']) {
+                    const before = customFields.layer.compiledCount;
+                    customFields.service.publish(
+                        () => { customFields.taskStore.get('a').title = `CF-${field}` },
+                        {changedTaskFields: [field], dependenciesChanged: false, structureChanged: false}
+                    );
+                    expect(customFields.layer.compiledCount).toBe(before + 1)
+                }
+            } finally {
+                customFields.chart.destroy();
+                customFields.dependencyStore.destroy();
+                customFields.taskStore.destroy()
+            }
+
+            // Custom keyProperty
+            const keyModel   = Neo.create(TaskModel, {fields: [...TaskModel.config.fields, {name: 'taskKey'}]}),
+                  customKeys = createFixture({
+                      model      : keyModel,
+                      storeConfig: {keyProperty: 'taskKey'},
+                      tasks      : [
+                          {id: 'a', taskKey: 'ka', isLeaf: true, parentId: null, title: 'A', startDate: stamp(80),  endDate: stamp(100)},
+                          {id: 'b', taskKey: 'kb', isLeaf: true, parentId: null, title: 'B', startDate: stamp(300), endDate: stamp(320)}
+                      ]
+                  });
+
+            try {
+                const before = customKeys.layer.compiledCount;
+                customKeys.service.publish(
+                    () => { customKeys.taskStore.get('ka').title = 'KeyEdit' },
+                    {changedTaskFields: ['taskKey'], dependenciesChanged: false, structureChanged: false}
+                );
+                expect(customKeys.layer.compiledCount).toBe(before + 1)
+            } finally {
+                customKeys.chart.destroy();
+                customKeys.dependencyStore.destroy();
+                customKeys.taskStore.destroy();
+                keyModel.destroy()
+            }
+
+            // Base DependencyLayer (canReuseCompiledRoutes() === false) always recompiles
+            const baseFixture  = createFixture({layerClass: null});
+            let   baseCompiles = 0;
+            const origCompile  = baseFixture.layer.compileRoutes.bind(baseFixture.layer);
+            baseFixture.layer.compileRoutes = () => { baseCompiles++; return origCompile() };
+
+            try {
+                baseFixture.service.publish(
+                    () => { baseFixture.taskStore.get('a').title = 'BaseLayer' },
+                    {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+                );
+                expect(baseCompiles).toBe(1)
+            } finally {
+                baseFixture.chart.destroy();
+                baseFixture.dependencyStore.destroy();
+                baseFixture.taskStore.destroy()
+            }
+        } finally {
+            chart.destroy();
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    });
+
+    test('active sort and filter on non-bar fields during isPublishing force recompile, including inside service.moveTask (_movingTask === true)', () => {
+        // 1. Active sorter on title (direct edit AND via chart.moveTask -> service.moveTask)
+        let sortService;
+        const sortFixture = createFixture({
+            moveTask(key, changes) {
+                const record = sortFixture.taskStore.get(key),
+                      prev   = {title: record.title};
+                sortService.publish(
+                    () => { record.set(changes) },
+                    {changedTaskFields: Object.keys(changes), dependenciesChanged: false, structureChanged: false}
+                );
+                return {previous: prev, status: 'committed', updates: changes}
+            }
+        });
+        sortService = sortFixture.service;
+
+        try {
+            sortFixture.taskStore.sorters = [{direction: 'ASC', property: 'title', reapplyOnRecordChange: true}];
+
+            // Direct edit triggers sort during isPublishing
+            let before = sortFixture.layer.compiledCount;
+            sortFixture.service.publish(
+                () => { sortFixture.taskStore.get('b').title = '000-First' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(sortFixture.layer.compiledCount).toBe(before + 1);
+
+            // service.moveTask runs inside asTaskWrite (_movingTask === true) and still marks dirty on sort
+            before = sortFixture.layer.compiledCount;
+            sortFixture.chart.moveTask('a', {title: 'ZZZ-Last'});
+            expect(sortFixture.layer.compiledCount).toBe(before + 1)
+        } finally {
+            sortFixture.chart.destroy();
+            sortFixture.dependencyStore.destroy();
+            sortFixture.taskStore.destroy()
+        }
+
+        // 2. Active filter on title (direct edit AND via chart.moveTask -> service.moveTask)
+        let filterService;
+        const filterFixture = createFixture({
+            moveTask(key, changes) {
+                const record = filterFixture.taskStore.get(key),
+                      prev   = {title: record.title};
+                filterService.publish(
+                    () => { record.set(changes) },
+                    {changedTaskFields: Object.keys(changes), dependenciesChanged: false, structureChanged: false}
+                );
+                return {previous: prev, status: 'committed', updates: changes}
+            }
+        });
+        filterService = filterFixture.service;
+
+        try {
+            filterFixture.taskStore.filters = [{operator: '!=', property: 'title', reapplyOnRecordChange: true, value: 'Hidden'}];
+
+            // Direct edit triggers filter during isPublishing
+            let before = filterFixture.layer.compiledCount;
+            filterFixture.service.publish(
+                () => { filterFixture.taskStore.get('block').title = 'Hidden' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(filterFixture.layer.compiledCount).toBe(before + 1);
+
+            // service.moveTask runs inside asTaskWrite (_movingTask === true) and still marks dirty on filter
+            before = filterFixture.layer.compiledCount;
+            filterFixture.chart.moveTask('a', {title: 'Hidden'});
+            expect(filterFixture.layer.compiledCount).toBe(before + 1)
+        } finally {
+            filterFixture.chart.destroy();
+            filterFixture.dependencyStore.destroy();
+            filterFixture.taskStore.destroy()
+        }
+    });
+
+    test('calculated bar fields, custom modelOf, foreign-model records (without O(N) hydration), and overridden layer geometry fail closed', () => {
+        // 1. Calculated bar field (DelayedTaskModel.plannedEnd)
+        const calcFixture = createFixture({
+            chartConfig: {endDateField: 'plannedEnd'},
+            model      : DelayedTaskModel
+        });
+
+        try {
+            expect(calcFixture.chart.hasPlainBarFields()).toBe(false);
+            const before = calcFixture.layer.compiledCount;
+            calcFixture.service.publish(
+                () => { calcFixture.taskStore.get('a').delayMinutes = 30 },
+                {changedTaskFields: ['delayMinutes'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(calcFixture.layer.compiledCount).toBe(before + 1)
+        } finally {
+            calcFixture.chart.destroy();
+            calcFixture.dependencyStore.destroy();
+            calcFixture.taskStore.destroy()
+        }
+
+        // 2. Custom store.modelOf override
+        const modelOfFixture = createFixture();
+        modelOfFixture.taskStore.modelOf = function(item) { return this.model };
+
+        try {
+            const before = modelOfFixture.layer.compiledCount;
+            modelOfFixture.service.publish(
+                () => { modelOfFixture.taskStore.get('a').title = 'CustomModelOf' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(modelOfFixture.layer.compiledCount).toBe(before + 1)
+        } finally {
+            modelOfFixture.chart.destroy();
+            modelOfFixture.dependencyStore.destroy();
+            modelOfFixture.taskStore.destroy()
+        }
+
+        // 3. Turbo Mode raw rows stay unhydrated on rowsChange, while foreign-model records fail closed in both recordChange and rowsChange
+        const lazyTasks = [
+            {id: 'a', isLeaf: true, parentId: null, title: 'A', startDate: stamp(80),  endDate: stamp(100)},
+            {id: 'b', isLeaf: true, parentId: null, title: 'B', startDate: stamp(300), endDate: stamp(320)}
+        ];
+        for (let i = 0; i < 20; i++) {
+            lazyTasks.push({id: `raw-${i}`, isLeaf: true, parentId: null, title: `Raw ${i}`, startDate: stamp(20), endDate: stamp(40)})
+        }
+
+        const lazyFixture  = createFixture({autoInitRecords: false, tasks: lazyTasks}),
+              foreignModel = Neo.create(DelayedTaskModel, {storeId: lazyFixture.taskStore.id}),
+              foreignRec   = RecordFactory.createRecord(foreignModel, {
+                  id       : 'foreign', isLeaf: true, parentId: null, title: 'Foreign',
+                  startDate: stamp(20), endDate: stamp(40)
+              });
+
+        try {
+            // Confirm untouched raw rows are still raw
+            expect(RecordFactory.isRecord(lazyFixture.taskStore.getRow('raw-0'))).toBe(false);
+            expect(RecordFactory.isRecord(lazyFixture.taskStore.getRow('raw-19'))).toBe(false);
+
+            // Non-bar updateRows on a raw row reuses compiled routes and hydrates ZERO untouched raw rows
+            let   getAtCalls = 0;
+            const origGetAt  = lazyFixture.taskStore.getAt.bind(lazyFixture.taskStore);
+            lazyFixture.taskStore.getAt = (...args) => { getAtCalls++; return origGetAt(...args) };
+
+            let before = lazyFixture.layer.compiledCount;
+            lazyFixture.service.publish(
+                () => { lazyFixture.taskStore.updateRows([{key: 'raw-0', values: {title: 'Raw 0 Edited'}}]) },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(lazyFixture.layer.compiledCount).toBe(before);
+            expect(getAtCalls).toBe(0);
+            expect(RecordFactory.isRecord(lazyFixture.taskStore.getRow('raw-0'))).toBe(false);
+            expect(RecordFactory.isRecord(lazyFixture.taskStore.getRow('raw-19'))).toBe(false);
+
+            // Add hydrated foreign-model record (separate model class)
+            lazyFixture.taskStore.add(foreignRec);
+
+            // Foreign record in recordChange fails closed
+            before = lazyFixture.layer.compiledCount;
+            lazyFixture.service.publish(
+                () => { foreignRec.title = 'Foreign RecordChange' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(lazyFixture.layer.compiledCount).toBe(before + 1);
+            expect(RecordFactory.isRecord(lazyFixture.taskStore.getRow('raw-19'))).toBe(false);
+
+            // Foreign record key in rowsChange fails closed with zero hydration during the rowsChange check itself
+            let rowsChangeGetAtCalls = 0;
+            getAtCalls = 0;
+            before     = lazyFixture.layer.compiledCount;
+            lazyFixture.service.publish(
+                () => {
+                    lazyFixture.taskStore.fire('rowsChange', {fields: ['title'], keys: ['foreign'], origin: 'local'});
+                    rowsChangeGetAtCalls = getAtCalls
+                },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(rowsChangeGetAtCalls).toBe(0);
+            expect(lazyFixture.layer.compiledCount).toBe(before + 1);
+            expect(RecordFactory.isRecord(lazyFixture.taskStore.getRow('raw-19'))).toBe(false)
+        } finally {
+            lazyFixture.chart.destroy();
+            lazyFixture.dependencyStore.destroy();
+            lazyFixture.taskStore.destroy();
+            foreignModel.destroy()
+        }
+
+        // 4. Overridden static projectedTerminalFields, getRowBox, and compileRoutes all fail closed
+        for (const LayerClass of [CustomTerminalFieldsLayer, CustomRowBoxLayer, CustomCompileRoutesLayer]) {
+            const subFixture = createFixture({layerClass: LayerClass});
+
+            try {
+                expect(subFixture.layer.usesDefaultRouteGeometry()).toBe(false);
+                const before = subFixture.layer.compiledCount;
+                subFixture.service.publish(
+                    () => { subFixture.taskStore.get('block').title = 'Widen' },
+                    {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+                );
+                expect(subFixture.layer.compiledCount).toBe(before + 1)
+            } finally {
+                subFixture.chart.destroy();
+                subFixture.dependencyStore.destroy();
+                subFixture.taskStore.destroy()
+            }
+        }
+    });
+
+    test('dirty flags never stick across commits and an analysis throw invalidates compiled routes immediately', () => {
+        const {chart, dependencyStore, layer, service, taskStore} = createFixture();
+        let   shouldThrow                                         = false;
+
+        const releaseAnalysis = chart.registerScheduleAnalysis({
+            getHighlights     : () => ({dependencyIds: [], taskIds: []}),
+            invalidateSchedule: () => {
+                if (shouldThrow) throw new Error('analysis failed')
+            }
+        });
+
+        try {
+            // 1. Unsafe commit recompiles, and the NEXT clean non-bar commit reuses routes (non-sticky flags)
+            let before = layer.compiledCount;
+            service.publish(
+                () => {
+                    taskStore.get('a').title = 'DirtyDep';
+                    dependencyStore.get('ab').lag = 10
+                },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(before + 1);
+
+            before = layer.compiledCount;
+            service.publish(
+                () => { taskStore.get('a').title = 'CleanNext' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(before);
+
+            // 2. Unsafe commit where analysis.invalidateSchedule() throws inside onCommit STILL clears hasCompiledRoutes
+            // immediately so the next viewport scroll or clean commit cannot serve stale routes
+            shouldThrow = true;
+            expect(() => {
+                service.publish(
+                    () => { taskStore.get('a').title = 'ThrowOnCommit' },
+                    {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: true}
+                )
+            }).toThrow('analysis failed');
+
+            expect(layer.hasCompiledRoutes).toBe(false);
+
+            shouldThrow = false;
+            before      = layer.compiledCount;
+            chart.headerToolbar.scrollLeft = 500;
+            expect(layer.compiledCount).toBe(before + 1);
+            expect(layer.hasCompiledRoutes).toBe(true);
+
+            // Because onCommit cleared dirty flags before throwing, the next clean non-bar commit reuses routes
+            chart.headerToolbar.scrollLeft = 0;
+            before = layer.compiledCount;
+            service.publish(
+                () => { taskStore.get('a').title = 'AfterOnCommitRecovery' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(before);
+
+            // 3. Bar-date edit where analysis.invalidateSchedule() throws inside recordChange ALSO clears hasCompiledRoutes
+            shouldThrow = true;
+            expect(() => {
+                service.publish(
+                    () => { taskStore.get('block').set({startDate: stamp(180), endDate: stamp(220)}) },
+                    {changedTaskFields: ['startDate', 'endDate'], dependenciesChanged: false, structureChanged: false}
+                )
+            }).toThrow('analysis failed');
+
+            expect(layer.hasCompiledRoutes).toBe(false);
+
+            shouldThrow = false;
+            before      = layer.compiledCount;
+            chart.headerToolbar.scrollLeft = 500;
+            expect(layer.compiledCount).toBe(before + 1);
+            expect(layer.hasCompiledRoutes).toBe(true);
+
+            // Because onCommit never ran during the aborted publication, the first subsequent commit safely fails
+            // closed and clears the dirty flag; the next clean non-bar commit reuses routes again
+            chart.headerToolbar.scrollLeft = 0;
+            before = layer.compiledCount;
+            service.publish(
+                () => { taskStore.get('a').title = 'FlushAbortedPublish' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(before + 1);
+
+            before = layer.compiledCount;
+            service.publish(
+                () => { taskStore.get('a').title = 'AfterRecovery' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(before)
+        } finally {
+            releaseAnalysis();
+            chart.destroy();
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    });
+
+    test('sorting dependencyStore during publication invalidates cached routes and matches a fresh projection', () => {
+        const {chart, dependencyStore, layer, service, taskStore} = createFixture({
+                  dependencies: [
+                      {id: 'ac', fromId: 'a', toId: 'c', type: 'FS', lag: 15},
+                      {id: 'bc', fromId: 'b', toId: 'c', type: 'FS', lag: 30}
+                  ],
+                  tasks: [
+                      {id: 'a', isLeaf: true, parentId: null, title: 'Alpha', startDate: stamp(0),   endDate: stamp(60)},
+                      {id: 'b', isLeaf: true, parentId: null, title: 'Beta',  startDate: stamp(0),   endDate: stamp(60)},
+                      {id: 'c', isLeaf: true, parentId: null, title: 'Gamma', startDate: stamp(180), endDate: stamp(240)}
+                  ]
+              }),
+              readLagTops = () => layer.arrows.map(arrow => ({
+                  id : arrow.data.dependencyId,
+                  top: arrow.lagLabel?.top ?? null
+              }));
+
+        try {
+            const before = layer.compiledCount;
+
+            expect(layer.arrows.map(arrow => arrow.data.dependencyId)).toEqual(['ac', 'bc']);
+
+            // Descending sort on dependencyStore during publication with a clean commit descriptor
+            service.publish(
+                () => { dependencyStore.sorters = [{property: 'id', direction: 'DESC'}] },
+                {changedTaskFields: [], dependenciesChanged: false, structureChanged: false}
+            );
+
+            expect(layer.compiledCount).toBe(before + 1);
+
+            const sortedOrder = layer.arrows.map(arrow => arrow.data.dependencyId),
+                  sortedTops  = readLagTops(),
+                  sortedHtml  = layer.vdom.html;
+
+            expect(sortedOrder).toEqual(['bc', 'ac']);
+            expect(sortedTops[0].top).not.toBeNull();
+            expect(sortedTops[1].top).not.toBeNull();
+            expect(sortedTops[0].top).not.toBe(sortedTops[1].top);
+
+            // Must match a fresh full projection on the sorted store (arrow order, lag tops, and full SVG/VDOM)
+            layer.invalidateCompiledRoutes();
+            chart.syncDependencyLayer();
+
+            expect(sortedOrder).toEqual(layer.arrows.map(arrow => arrow.data.dependencyId));
+            expect(sortedTops).toEqual(readLagTops());
+            expect(sortedHtml).toBe(layer.vdom.html);
+
+            // Subsequent clean title-only commit reuses routes with zero recompilations
+            const afterFresh = layer.compiledCount;
+            service.publish(
+                () => { taskStore.get('a').title = 'Alpha Renamed' },
+                {changedTaskFields: ['title'], dependenciesChanged: false, structureChanged: false}
+            );
+            expect(layer.compiledCount).toBe(afterFresh)
+        } finally {
+            chart.destroy();
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    })
 });
