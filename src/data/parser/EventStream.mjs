@@ -13,12 +13,13 @@ const ASCII_DIGITS_REGEX = /^\d+$/;
  * - Strips one leading UTF-8 BOM (`U+FEFF`), even when split across byte chunks.
  * - Handles `\n`, `\r\n`, and `\r` line endings across arbitrary chunk boundaries.
  * - Ignores comment lines beginning with `:` and unknown fields.
- * - Joins consecutive `data:` lines with `\n`, tracks `lastEventId` (ignoring values containing `U+0000`),
- *   and parses ASCII-digit `retry:` values into milliseconds.
- * - Drops incomplete events at EOF if no closing blank line arrived.
+ * - Joins consecutive `data:` lines with `\n`, buffers `id:` values (ignoring values containing `U+0000`)
+ *   and commits `lastEventId` on each blank-line boundary, and parses ASCII-digit `retry:` values into milliseconds.
+ * - Drops incomplete events at EOF if no closing blank line arrived without mutating `lastEventId`.
  *
- * When `json: true`, each event's `data` payload is decoded via `parseJson()` and `[DONE]` sentinel events
- * are omitted without firing `data` or incrementing the resolved count.
+ * A parser instance supports one active `read()` at a time. When `json: true`, each event's `data` payload is
+ * decoded via `parseJson()` and `[DONE]` sentinel events are omitted without firing `data` or incrementing the
+ * resolved count.
  *
  * @class Neo.data.parser.EventStream
  * @extends Neo.data.parser.Base
@@ -48,8 +49,8 @@ class EventStream extends Base {
          */
         json: false,
         /**
-         * Last event ID received from an `id:` field that did not contain a `U+0000` NULL character.
-         * Excluded from blueprints because it reflects runtime stream state.
+         * Last event ID committed at a blank-line event boundary from an `id:` field that did not contain
+         * a `U+0000` NULL character. Excluded from blueprints because it reflects runtime stream state.
          * @member {String} lastEventId={[isDescriptor]: true, blueprint: false, value: ''}
          */
         lastEventId: {[isDescriptor]: true, blueprint: false, value: ''},
@@ -74,6 +75,12 @@ class EventStream extends Base {
      */
     #eventType = ''
     /**
+     * WHATWG last event ID buffer updated by `id:` fields and committed to `lastEventId` on each blank line.
+     * @member {String|null} #lastEventIdBuffer=null
+     * @private
+     */
+    #lastEventIdBuffer = null
+    /**
      * Snapshot of `this.json` captured when `read()` starts, or `null` outside `read()`.
      * @member {Boolean|null} #parseAsJson=null
      * @private
@@ -93,8 +100,8 @@ class EventStream extends Base {
 
     /**
      * @summary Processes a single decoded SSE line and appends any dispatched event to `chunk`.
-     * Blank lines dispatch the buffered event if at least one `data:` line was seen; comment lines
-     * and unknown fields are ignored.
+     * Blank lines commit the buffered `id:` value to `lastEventId` (even with no `data:` lines) and dispatch
+     * the buffered event if at least one `data:` line was seen; comment lines and unknown fields are ignored.
      * @param {String} line  Single line without its trailing line ending
      * @param {Array}  chunk Batch array collecting events completed in the current network chunk
      */
@@ -102,6 +109,10 @@ class EventStream extends Base {
         let me = this;
 
         if (line === '') {
+            if (me.#lastEventIdBuffer !== null) {
+                me.lastEventId = me.#lastEventIdBuffer
+            }
+
             if (me.#dataLines.length === 0) {
                 me.#eventType = '';
                 return
@@ -155,7 +166,7 @@ class EventStream extends Base {
             me.#eventType = value
         } else if (field === 'id') {
             if (!value.includes('\0')) {
-                me.lastEventId = value
+                me.#lastEventIdBuffer = value
             }
         } else if (field === 'retry') {
             if (ASCII_DIGITS_REGEX.test(value)) {
@@ -184,9 +195,10 @@ class EventStream extends Base {
 
         let {stream, total} = rawData;
 
-        me.#dataLines   = [];
-        me.#eventType   = '';
-        me.#parseAsJson = Boolean(me.json);
+        me.#dataLines         = [];
+        me.#eventType         = '';
+        me.#lastEventIdBuffer = me.lastEventId;
+        me.#parseAsJson       = Boolean(me.json);
 
         try {
             reader = stream.getReader();
@@ -273,9 +285,10 @@ class EventStream extends Base {
             }
             throw e
         } finally {
-            me.#dataLines   = [];
-            me.#eventType   = '';
-            me.#parseAsJson = null
+            me.#dataLines         = [];
+            me.#eventType         = '';
+            me.#lastEventIdBuffer = null;
+            me.#parseAsJson       = null
         }
     }
 }

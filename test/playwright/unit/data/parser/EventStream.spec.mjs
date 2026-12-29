@@ -336,6 +336,70 @@ test.describe('Neo.data.parser.EventStream', () => {
         p2.destroy()
     });
 
+    test('WHATWG lastEventId buffer commits only on blank-line boundary (EOF, abort, and data-less id)', async () => {
+        // 1. Stream ends at EOF before the closing blank line of event 2: lastEventId stays at '1'
+        const eofEvents = [];
+        parser.on('data', batch => eofEvents.push(...batch));
+        const eofRes = await parser.read({
+            stream: streamFromChunks(['id: 1\ndata: a\n\nid: 2\ndata: b\n']),
+            total : 0
+        });
+        expect(eofRes).toEqual({success: true, count: 1});
+        expect(eofEvents).toEqual([{event: 'message', data: 'a', id: '1'}]);
+        expect(parser.lastEventId).toBe('1');
+
+        // Subsequent read on the same parser resets the id buffer back to '1' (no leakage from incomplete '2')
+        const nextEvents = [];
+        const pReconnect = parser;
+        const onNext     = batch => nextEvents.push(...batch);
+        pReconnect.on('data', onNext);
+        const nextRes = await pReconnect.read({
+            stream: streamFromChunks(['data: resumed\n\n']),
+            total : 0
+        });
+        pReconnect.un('data', onNext);
+        expect(nextRes).toEqual({success: true, count: 1});
+        expect(nextEvents).toEqual([{event: 'message', data: 'resumed', id: '1'}]);
+        expect(pReconnect.lastEventId).toBe('1');
+
+        // 2. Stream aborts after id: 2 / data: b before the closing blank line: lastEventId stays at '1'
+        let   step     = 0;
+        const abortErr = Object.assign(new Error('aborted'), {name: 'AbortError'}),
+              abortEvents = [],
+              pAbort      = Neo.create(EventStreamParser),
+              abortStream = {
+                  getReader: () => ({
+                      read: async () => {
+                          step++;
+                          if (step === 1) {
+                              return {value: encoder.encode('id: 1\ndata: a\n\nid: 2\ndata: b\n'), done: false}
+                          }
+                          throw abortErr
+                      },
+                      cancel: async () => {}
+                  })
+              };
+        pAbort.on('data', batch => abortEvents.push(...batch));
+        const abortRes = await pAbort.read({stream: abortStream, total: 0});
+        expect(abortRes).toEqual({success: true, count: 1, aborted: true});
+        expect(abortEvents).toEqual([{event: 'message', data: 'a', id: '1'}]);
+        expect(pAbort.lastEventId).toBe('1');
+        pAbort.destroy();
+
+        // 3. Data-less event with id: 7 and a blank line commits lastEventId without dispatching an event
+        const idOnlyEvents = [],
+              pIdOnly      = Neo.create(EventStreamParser);
+        pIdOnly.on('data', batch => idOnlyEvents.push(...batch));
+        const idOnlyRes = await pIdOnly.read({
+            stream: streamFromChunks(['id: 7\n\n']),
+            total : 0
+        });
+        expect(idOnlyRes).toEqual({success: true, count: 0});
+        expect(idOnlyEvents).toEqual([]);
+        expect(pIdOnly.lastEventId).toBe('7');
+        pIdOnly.destroy()
+    });
+
     test('AC-5: json:true parses JSON, omits [DONE], warns once on invalid JSON and continues', async () => {
         const jsonParser = Neo.create(EventStreamParser, {json: true}),
               events     = [],
