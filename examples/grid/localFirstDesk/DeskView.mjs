@@ -70,13 +70,21 @@ class DeskView extends Container {
         },
         /**
          * Optional config overrides merged into the Turbo Mode Grid container via `[mergeFrom]`.
-         * @member {Object|null} gridConfig_=null
+         * Defaults to unlocking `lineTotal` on narrower viewports so columns never clip.
+         * @member {Object} gridConfig_
          * @reactive
          */
         gridConfig_: {
             [isDescriptor]: true,
             merge         : 'deep',
-            value         : null
+            value         : {
+                responsiveLockPolicy: {
+                    breakpoints: [
+                        {columns: {lineTotal: null,  orderId: 'start'}, maxWidth: 1360},
+                        {columns: {lineTotal: 'end', orderId: 'start'}, maxWidth: 4000}
+                    ]
+                }
+            }
         },
         /**
          * Optional config overrides merged into the header bar via `[mergeFrom]`.
@@ -452,16 +460,10 @@ class DeskView extends Container {
                         type       : 'currency',
                         width      : 132
                     }],
-                    flex                : 1,
-                    module              : GridContainer,
-                    reference           : 'grid',
-                    responsiveLockPolicy: {
-                        breakpoints: [
-                            {columns: {lineTotal: null,  orderId: 'start'}, maxWidth: 1360},
-                            {columns: {lineTotal: 'end', orderId: 'start'}, maxWidth: 4000}
-                        ]
-                    },
-                    view: {
+                    flex     : 1,
+                    module   : GridContainer,
+                    reference: 'grid',
+                    view     : {
                         selectionModel: CellModel
                     }
                 },

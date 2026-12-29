@@ -264,6 +264,7 @@ test.describe('examples/grid/localFirstDesk single-owner multi-window, cold-rest
 
         const owner = Neo.create(MainContainer, {
             appName,
+            deskConfig   : {gridConfig: {responsiveLockPolicy: null}},
             stateProvider: {
                 module: MainContainerStateProvider,
                 stores: {
@@ -373,6 +374,7 @@ test.describe('examples/grid/localFirstDesk single-owner multi-window, cold-rest
         // Mount Borrower window via parent StateProvider ONLY (no stores declared on borrower)
         const borrower1 = Neo.create(BorrowerContainer, {
             appName,
+            deskConfig   : {gridConfig: {responsiveLockPolicy: null}},
             ownerWindowId: 'win-owner-1',
             stateProvider: {
                 data  : {isBorrower: true, isDisconnected: false},
@@ -430,6 +432,7 @@ test.describe('examples/grid/localFirstDesk single-owner multi-window, cold-rest
         // 5. Opening a second Borrower and firing Owner departure transitions Borrower cleanly to disconnected cue
         const borrower2 = Neo.create(BorrowerContainer, {
             appName,
+            deskConfig   : {gridConfig: {responsiveLockPolicy: null}},
             ownerWindowId: 'win-owner-1',
             stateProvider: {
                 data  : {isBorrower: true, isDisconnected: false},
@@ -538,6 +541,7 @@ test.describe('examples/grid/localFirstDesk single-owner multi-window, cold-rest
             footerConfig: {
                 text: 'Custom consumer footer'
             },
+            gridConfig: {responsiveLockPolicy: null},
             isBorrower: false
         });
 

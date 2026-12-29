@@ -163,8 +163,6 @@
             "multi-window",
             "state"
         ],
-        "image": "devmode/grid-local-first-desk-14.jpg",
-        "hasLightCover": true,
         "name": "Local-First Order Desk",
         "sourceUrl": "examples/grid/localFirstDesk",
         "urls": {
