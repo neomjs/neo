@@ -152,7 +152,25 @@ test('hidden and collapsed lazy dependency rows stay raw while visible links mat
         dependencyConfig: {autoInitRecords: true}
     });
     try {
+        // Single-snapshot guard: compileRoutes must read depStore.items once per projection
+        let proto = Object.getPrototypeOf(cold.dependencies),
+            desc;
+        while (proto && !(desc = Object.getOwnPropertyDescriptor(proto, 'items'))) {
+            proto = Object.getPrototypeOf(proto)
+        }
+        let itemsReads = 0;
+        Object.defineProperty(cold.dependencies, 'items', {
+            configurable: true,
+            get() {
+                itemsReads++;
+                return desc.get.call(this)
+            },
+            set(value) {
+                desc.set.call(this, value)
+            }
+        });
         expect(routes(cold.layer)).toEqual(routes(reference.layer));
+        expect(itemsReads).toBe(1);
         expect(warm(cold.dependencies)).toEqual(['a-b', 'a-c']);
         expect(warm(cold.store)).toEqual(['a', 'b', 'c']);
 
@@ -169,7 +187,7 @@ test('hidden and collapsed lazy dependency rows stay raw while visible links mat
         cold.store.collapse('hidden-team');
         reference.store.collapse('hidden-team');
         expect(routes(cold.layer)).toEqual(routes(reference.layer));
-    } finally { cold.dispose(); reference.dispose() }
+    } finally { delete cold.dependencies.items; cold.dispose(); reference.dispose() }
 });
 
 test('lazy dependency endpoints honor custom models, HTML tag stripping, and Soft Hydration own values', () => {

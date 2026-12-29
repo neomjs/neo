@@ -929,8 +929,9 @@ class DependencyLayer extends Component {
 
         me.#terminals = me.dependencyCreation && depCount ? me.indexTerminals({half, idByIndex, rowHeight}) : null;
 
-        let depRows    = Array.isArray(depStore.items) ? depStore.items : null,
-            plainEdges = depRows ? new Map() : null;
+        let rawDepItems = depStore.items,
+            depRows     = Array.isArray(rawDepItems) ? rawDepItems : null,
+            plainEdges  = depRows ? new Map() : null;
 
         for (let i = 0; i < depCount; i++) {
             let endpoints = depRows
