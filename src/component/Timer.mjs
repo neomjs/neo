@@ -77,12 +77,12 @@ class Timer extends Component {
     }
 
     /**
-     * The duration as authored, before beforeSetDuration converts it to milliseconds, so a
+     * @summary The duration as authored, before beforeSetDuration converts it to milliseconds, so a
      * saved blueprint shows the value which was written, e.g. '20s'.
-     * @member {Number|String|null} _authoredDuration=null
+     * @member {Number|String|null} authoredDuration=null
      * @protected
      */
-    _authoredDuration = null
+    authoredDuration = null
 
     /**
      * Helper to keep running smooth at minimum cost. Per-instance state: a mutable
@@ -162,7 +162,7 @@ class Timer extends Component {
         let me = this,
             durationType;
 
-        me._authoredDuration = value;
+        me.authoredDuration = value;
 
         me.updateInputField(value)
 
@@ -202,45 +202,25 @@ class Timer extends Component {
     }
 
     /**
-     * The duration as it was authored, before it got converted to milliseconds.
+     * @summary The duration as it was authored, before it got converted to milliseconds.
      * @returns {Number|String|null}
      * @protected
      */
     getAuthoredDuration() {
-        return this._authoredDuration
+        return this.authoredDuration
     }
 
     /**
-     * The timer writes its own --neo-timer- properties into style. They are engine state,
-     * not authored config, so they must not end up in a saved blueprint. Properties which
-     * the author wrote themselves stay, since withoutEngineStyles keeps written keys.
-     * @param {Object} value
+     * @summary The style without the `--neo-timer-` properties this timer writes itself. One that somebody wrote stays.
+     * @param {Object|null} value
      * @returns {Object}
      * @protected
      */
     getAuthoredStyle(value) {
-        let me = this,
-            {_hidden, _scrollable} = me,
-            engine = {},
-            overflow = `overflow${Neo.isString(_scrollable) ? Neo.capitalize(_scrollable) : ''}`;
+        let written = this.originalConfig?.style || {};
 
-        if (value) {
-            Object.entries(value).forEach(([name, item]) => {
-                if (name.startsWith('--neo-timer-')) {
-                    engine[name] = item
-                }
-            })
-        }
-
-        return me.withoutEngineStyles({
-            engine: {
-                ..._hidden && {visibility: 'hidden'},
-                ..._scrollable && {[overflow]: 'auto'},
-                ...engine
-            },
-            key: 'style',
-            value
-        })
+        return super.getAuthoredStyle(Object.fromEntries(Object.entries(value || {}).filter(([name]) =>
+            !name.startsWith('--neo-timer-') || Object.hasOwn(written, name))))
     }
 
     /**
