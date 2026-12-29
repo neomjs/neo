@@ -307,6 +307,7 @@
  "Neo.data.normalizer.Path": "Neo.data.normalizer.Base",
  "Neo.data.normalizer.Tree": "Neo.data.normalizer.Base",
  "Neo.data.parser.Base": "Neo.core.Base",
+ "Neo.data.parser.EventStream": "Neo.data.parser.Base",
  "Neo.data.parser.Stream": "Neo.data.parser.Base",
  "Neo.date.DayViewComponent": "Neo.component.Base",
  "Neo.date.RangeDayViewComponent": "Neo.date.DayViewComponent",

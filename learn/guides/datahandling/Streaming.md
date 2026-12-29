@@ -94,6 +94,37 @@ Your data **MUST** be in Newline Delimited JSON format. This means each line is 
 ]
 ```
 
+## Server-Sent Events (SSE)
+
+For `text/event-stream` feeds — such as LLM token streams or live server push endpoints over `fetch` — pair `Neo.data.connection.Stream` with `Neo.data.parser.EventStream`.
+
+Unlike `Neo.data.parser.Stream` (which buffers NDJSON rows into sized chunks with a brief yield), `Neo.data.parser.EventStream` implements the WHATWG HTML Living Standard SSE grammar (UTF-8 BOM stripping, `\n`/`\r\n`/`\r` line endings across arbitrary chunk boundaries, multi-line `data:`, `event:`, `id:`/`lastEventId`, `retry:`, comment lines, and dropping incomplete events at EOF) and fires `data` immediately for every network chunk that completes one or more events. Set `json: true` to decode each event's `data` payload via `parseJson()` and automatically omit `[DONE]` sentinel markers.
+
+```javascript
+import EventStreamParser from '../../src/data/parser/EventStream.mjs';
+import Pipeline          from '../../src/data/Pipeline.mjs';
+import StreamConnection  from '../../src/data/connection/Stream.mjs';
+
+const pipeline = Neo.create(Pipeline, {
+    connection: {
+        module: StreamConnection,
+        url   : '/api/chat/stream'
+    },
+    parser: {
+        module: EventStreamParser,
+        json  : true
+    }
+});
+
+pipeline.on('data', events => {
+    for (const {event, data, id} of events) {
+        console.log(event, id, data);
+    }
+});
+
+await pipeline.read();
+```
+
 ## Progressive Loading & "Turbo Mode"
 
 Streaming pairs perfectly with the Store's **"Turbo Mode"** (`autoInitRecords: false`).
