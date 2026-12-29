@@ -362,18 +362,37 @@ test.describe('Toolbar and form field height and top-label alignment (#25410)', 
 
     for (const scenario of [
         {
-            label   : 'desktop default toolbar (1280, Blue Slate Light)',
-            theme   : 'neo-theme-blue-slate-light',
-            viewport: {width: 1280, height: 720},
-            width   : 1200,
-            layout  : undefined
+            label            : 'desktop default toolbar (1280, Blue Slate Light)',
+            theme            : 'neo-theme-blue-slate-light',
+            viewport         : {width: 1280, height: 720},
+            width            : 1200,
+            countryWidth     : 210,
+            nameWidth        : 150,
+            unlabeledWidth   : 140,
+            errorTextRequired: undefined,
+            layout           : undefined
         },
         {
-            label   : 'wrapped phone align:end toolbar (390, Blue Slate Dark)',
-            theme   : 'neo-theme-blue-slate-dark',
-            viewport: {width: 390, height: 844},
-            width   : 370,
-            layout  : {ntype: 'flexbox', align: 'end', direction: 'row', pack: 'start', wrap: 'wrap'}
+            label            : 'wrapped phone align:end toolbar (390, Blue Slate Dark)',
+            theme            : 'neo-theme-blue-slate-dark',
+            viewport         : {width: 390, height: 844},
+            width            : 370,
+            countryWidth     : 210,
+            nameWidth        : 150,
+            unlabeledWidth   : 140,
+            errorTextRequired: undefined,
+            layout           : {ntype: 'flexbox', align: 'end', direction: 'row', pack: 'start', wrap: 'wrap'}
+        },
+        {
+            label            : 'wrapped phone align:end toolbar with multi-line Required error (390, Blue Slate Dark)',
+            theme            : 'neo-theme-blue-slate-dark',
+            viewport         : {width: 390, height: 844},
+            width            : 380,
+            countryWidth     : 150,
+            nameWidth        : 180,
+            unlabeledWidth   : 180,
+            errorTextRequired: 'Required. Please enter the full name you want shown on the badge before you search.',
+            layout           : {ntype: 'flexbox', align: 'end', direction: 'row', pack: 'start', wrap: 'wrap'}
         }
     ]) {
         test(`keeps visible toolbar controls aligned within 0.5px through Required error and correction on ${scenario.label}`, async ({page}) => {
@@ -396,9 +415,9 @@ test.describe('Toolbar and form field height and top-label alignment (#25410)', 
                 ...(scenario.layout ? {layout: scenario.layout} : {}),
                 items     : [
                     {ntype: 'button',      id: 'tb-val-add',       text: 'Add'},
-                    {ntype: 'selectfield', id: 'tb-val-country',   labelPosition: 'top', labelText: 'Country', options: ['Germany', 'Spain'], value: 'Germany', width: 210},
-                    {ntype: 'textfield',   id: 'tb-val-name',      labelPosition: 'top', labelText: 'Name', required: true, value: '', width: 150},
-                    {ntype: 'textfield',   id: 'tb-val-unlabeled', hideLabel: true, value: 'Notes', width: 140},
+                    {ntype: 'selectfield', id: 'tb-val-country',   labelPosition: 'top', labelText: 'Country', options: ['Germany', 'Spain'], value: 'Germany', width: scenario.countryWidth},
+                    {ntype: 'textfield',   id: 'tb-val-name',      labelPosition: 'top', labelText: 'Name', required: true, ...(scenario.errorTextRequired ? {errorTextRequired: scenario.errorTextRequired} : {}), value: '', width: scenario.nameWidth},
+                    {ntype: 'textfield',   id: 'tb-val-unlabeled', hideLabel: true, value: 'Notes', width: scenario.unlabeledWidth},
                     {ntype: 'button',      id: 'tb-val-search',    text: 'Search'}
                 ]
             });
@@ -415,13 +434,15 @@ test.describe('Toolbar and form field height and top-label alignment (#25410)', 
                 const errorEl = document.querySelector('#tb-val-name .neo-textfield-error');
 
                 return {
-                    toolbar  : box(document.getElementById('tb-val-row')),
-                    add      : box(document.getElementById('tb-val-add')),
-                    country  : box(document.querySelector('#tb-val-country .neo-selectfield-input')),
-                    name     : box(document.querySelector('#tb-val-name .neo-input-wrapper')),
-                    unlabeled: box(document.querySelector('#tb-val-unlabeled .neo-input-wrapper')),
-                    search   : box(document.getElementById('tb-val-search')),
-                    error    : errorEl ? {...box(errorEl), text: errorEl.textContent.trim()} : null
+                    toolbar     : box(document.getElementById('tb-val-row')),
+                    add         : box(document.getElementById('tb-val-add')),
+                    country     : box(document.querySelector('#tb-val-country .neo-selectfield-input')),
+                    countryLabel: box(document.querySelector('#tb-val-country .neo-selectfield-label')),
+                    name        : box(document.querySelector('#tb-val-name .neo-input-wrapper')),
+                    nameLabel   : box(document.querySelector('#tb-val-name .neo-textfield-label')),
+                    unlabeled   : box(document.querySelector('#tb-val-unlabeled .neo-input-wrapper')),
+                    search      : box(document.getElementById('tb-val-search')),
+                    error       : errorEl ? {...box(errorEl), text: errorEl.textContent.trim()} : null
                 }
             });
 
@@ -474,17 +495,25 @@ test.describe('Toolbar and form field height and top-label alignment (#25410)', 
                 }
             }
 
-            // Error text must be readable, inside the toolbar bounds, and not overlap any control on any line
-            expect(invalid.error?.height, `${scenario.label} error height`).toBeGreaterThan(8);
+            // Error text must be readable, inside the toolbar bounds, and not overlap any control or label on any line
+            expect(invalid.error?.height, `${scenario.label} error height`).toBeGreaterThan(scenario.errorTextRequired ? 30 : 8);
             expect(invalid.error.top,     `${scenario.label} error sits below Name input`).toBeGreaterThanOrEqual(invalid.name.bottom - 0.5);
             expect(invalid.error.bottom,  `${scenario.label} error stays inside toolbar bounds`).toBeLessThanOrEqual(invalid.toolbar.bottom + 0.5);
 
-            for (const key of ['add', 'country', 'name', 'unlabeled', 'search']) {
+            for (const labelKey of ['countryLabel', 'nameLabel']) {
+                expect(invalid[labelKey].top, `${scenario.label} ${labelKey} stays inside toolbar top`).toBeGreaterThanOrEqual(invalid.toolbar.top - 0.5)
+            }
+
+            for (const key of ['add', 'country', 'countryLabel', 'name', 'nameLabel', 'unlabeled', 'search']) {
                 const r        = invalid[key],
                       overlaps = invalid.error.left < r.right && invalid.error.right > r.left &&
                                  invalid.error.top  < r.bottom && invalid.error.bottom > r.top;
 
                 expect(overlaps, `${scenario.label} error must not overlap ${key}`).toBe(false)
+            }
+
+            if (scenario.errorTextRequired) {
+                expect(invalid.search.top, `${scenario.label} Search wraps below multi-line error`).toBeGreaterThan(invalid.error.bottom + 2)
             }
 
             // Real interaction: correct Name and Tab out -> Required clears and clean alignment holds

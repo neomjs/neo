@@ -37,49 +37,43 @@
     margin-block: 0;
 }
 
-/* When a horizontal toolbar with default center alignment holds a visible top-labeled field, align
-   items to the bottom edge so buttons, unlabeled fields, labeled inputs, and checkbox rows share
-   the same horizontal control band. */
-.neo-toolbar.neo-flex-align-center:not(.neo-flex-direction-column, .neo-flex-direction-column-reverse):has(
+/* When a horizontal toolbar with default center or bottom alignment holds a visible top-labeled
+   field, anchor items at the top of the control band and hoist top labels into a shared label
+   band above the controls. Controls align at the same top edge across themes and densities while
+   validation errors of any length stay in flow beneath their field without shifting siblings or
+   overlapping wrapped rows below. */
+.neo-toolbar:not(.neo-flex-direction-column, .neo-flex-direction-column-reverse):is(.neo-flex-align-center, .neo-flex-align-end):has(
     > .neo-textfield.label-top > .neo-textfield-label:not(:empty),
     > .neo-selectfield:not(.label-left) > .neo-selectfield-label:not(:empty),
     > .neo-checkboxfield.neo-label-top > .neo-checkbox-label > .neo-checkbox-label:not(:empty),
     > .neo-sliderfield.neo-label-top > .neo-sliderfield-body > .neo-sliderfield-label:not(:empty)
 ) {
-    align-items: flex-end;
-}
+    --neo-toolbar-label-band: calc(var(--neo-font-size-body, 14px) * 1.45 + 3px);
 
-/* Keep visible controls aligned on each line of a horizontal bottom-aligned toolbar when a field
-   displays an inline validation error: take the error out of the field's flex-end box so sibling
-   controls do not drop by the error's height, and reserve matching line-end space across the bar so
-   error text stays readable without clipping or overlapping wrapped lines. */
-.neo-toolbar:not(.neo-flex-direction-column, .neo-flex-direction-column-reverse):is(
-    .neo-flex-align-end,
-    .neo-flex-align-center:has(
-        > .neo-textfield.label-top > .neo-textfield-label:not(:empty),
-        > .neo-selectfield:not(.label-left) > .neo-selectfield-label:not(:empty),
-        > .neo-checkboxfield.neo-label-top > .neo-checkbox-label > .neo-checkbox-label:not(:empty),
-        > .neo-sliderfield.neo-label-top > .neo-sliderfield-body > .neo-sliderfield-label:not(:empty)
-    )
-) {
-    > .neo-textfield > .neo-textfield-error-wrapper {
-        height  : 0;
-        overflow: visible;
+    align-items: flex-start;
 
-        > .neo-textfield-error {
-            inset-inline-start: 0;
-            max-width         : 100%;
-            position          : absolute;
-            top               : 0;
-        }
+    > * {
+        margin-block-start: var(--neo-toolbar-label-band);
     }
 
-    &:has(> .neo-textfield > .neo-textfield-error-wrapper > .neo-textfield-error:not(:empty)) {
-        --neo-toolbar-error-clearance: calc(var(--neo-textfield-error-font-size, 0.75em) * 1.85);
+    > .neo-textfield.label-top,
+    > .neo-selectfield:not(.label-left),
+    > .neo-checkboxfield.neo-label-top > .neo-checkbox-label,
+    > .neo-sliderfield.neo-label-top > .neo-sliderfield-body {
+        position: relative;
+    }
 
-        > * {
-            margin-block-end: var(--neo-toolbar-error-clearance);
-        }
+    > .neo-textfield.label-top > .neo-textfield-label:not(:empty),
+    > .neo-selectfield:not(.label-left) > .neo-selectfield-label:not(:empty),
+    > .neo-checkboxfield.neo-label-top > .neo-checkbox-label > .neo-checkbox-label:not(:empty),
+    > .neo-sliderfield.neo-label-top > .neo-sliderfield-body > .neo-sliderfield-label:not(:empty) {
+        bottom            : 100%;
+        inset-inline-start: 0;
+        max-width         : 100%;
+        overflow          : hidden;
+        position          : absolute;
+        text-overflow     : ellipsis;
+        white-space       : nowrap;
     }
 }
 
