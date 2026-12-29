@@ -318,7 +318,25 @@ test.describe('Neo.chat.MessageView browser contract', () => {
             expect(ratios.userText).toBeGreaterThanOrEqual(4.5);
             expect(ratios.assistantRole).toBeGreaterThanOrEqual(4.5);
             expect(ratios.assistantText).toBeGreaterThanOrEqual(4.5);
-            expect(ratios.unknownToggle).toBeGreaterThanOrEqual(4.5)
+            expect(ratios.unknownToggle).toBeGreaterThanOrEqual(4.5);
+
+            // Unknown disclosure chevron respects prefers-reduced-motion via --neo-duration-fast
+            await page.emulateMedia({reducedMotion: 'reduce'});
+
+            const reducedMotion = await page.evaluate(id => {
+                const chevron = document.querySelector(`#${id} .neo-chat-part-unknown-chevron`),
+                      styles  = getComputedStyle(chevron);
+
+                return {
+                    durationToken     : styles.getPropertyValue('--neo-duration-fast').trim(),
+                    matchesMedia      : window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+                    transitionDuration: styles.transitionDuration
+                }
+            }, assistantMsgId);
+
+            expect(reducedMotion.matchesMedia).toBe(true);
+            expect(reducedMotion.durationToken).toBe('0ms');
+            expect(reducedMotion.transitionDuration).toBe('0s')
         })
     }
 });

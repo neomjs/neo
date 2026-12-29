@@ -81,9 +81,11 @@ class MessageView extends Container {
          */
         baseCls: ['neo-chat-message-view', 'neo-container'],
         /**
-         * Shared set of expanded part keys (`${record.id}:${part.id ?? part.toolCallId ?? index}`),
-         * allowing pooled rows to preserve collapsible part state across swaps. Initialized per instance
-         * inside {@link #construct} when omitted.
+         * Shared set of expanded part keys encoded by {@link #getPartKey} as
+         * `JSON.stringify([String(record.id), partId])` (with `partId` as `String(part.id ?? part.toolCallId)`
+         * when non-empty or the numeric slot `index` otherwise), allowing pooled rows to preserve collapsible
+         * part state across swaps without separator collisions. Governs `expanded` identically at part creation
+         * and reuse. Initialized per instance inside {@link #construct} when omitted.
          * @member {Set<String>|null} expandedParts={[isDescriptor]: true, blueprint: false, value: null}
          */
         expandedParts: {
@@ -112,6 +114,7 @@ class MessageView extends Container {
         /**
          * Keyed composite layout (`header`, `parts`, `footer`) merged via `[mergeFrom]`.
          * @member {Object} items
+         * @reactive
          */
         items: {
             [isDescriptor]: true,
@@ -261,7 +264,7 @@ class MessageView extends Container {
      */
     #currentStatus = null
     /**
-     * Tracks the last applied `{index, part, partKey, record}` per child component so untouched parts
+     * Tracks the last applied `{config, index, part, partKey, record}` per child component so untouched parts
      * incur zero setter calls or redraws during streaming updates.
      * @member {WeakMap<Neo.component.Base, Object>} #slotState=new WeakMap()
      * @private
@@ -399,12 +402,13 @@ class MessageView extends Container {
     }
 
     /**
-     * @summary Extracts the combined Markdown source from all text parts on the current record.
+     * @summary Extracts the combined Markdown source from all text parts on a message record.
+     * @param {Object|null} [record=this.record] Message record whose text parts are concatenated
      * @returns {String}
      * @protected
      */
-    getCopyText() {
-        let parts = this.record?.parts;
+    getCopyText(record=this.record) {
+        let parts = record?.parts;
 
         if (!Array.isArray(parts)) {
             return ''
@@ -447,7 +451,12 @@ class MessageView extends Container {
     }
 
     /**
-     * @summary Computes the stable key used inside {@link #expandedParts} for a part slot.
+     * @summary Computes the collision-free key used inside {@link #expandedParts} for a part slot.
+     *
+     * Encodes `[String(record.id), partToken]` as a JSON tuple where `partToken` is `String(part.id ?? part.toolCallId)`
+     * when present and non-empty, or the numeric slot `index` otherwise. Because JSON escapes delimiters and
+     * distinguishes strings from numbers, pairs such as `('m:1', 'p')` vs `('m', '1:p')` or explicit id `'0'`
+     * vs fallback index `0` never collide.
      * @param {Object}      data        Part identity payload
      * @param {Number}      data.index  Slot index inside `record.parts`
      * @param {Object|null} data.part   Message part object
@@ -462,7 +471,12 @@ class MessageView extends Container {
             return null
         }
 
-        return `${recordId}:${part?.id ?? part?.toolCallId ?? index}`
+        let rawPartId = part?.id ?? part?.toolCallId,
+            partToken = rawPartId !== null && rawPartId !== undefined && rawPartId !== ''
+                ? String(rawPartId)
+                : index;
+
+        return JSON.stringify([String(recordId), partToken])
     }
 
     /**
@@ -507,6 +521,20 @@ class MessageView extends Container {
     }
 
     /**
+     * @summary Returns true when a resolved part component class declares a reactive `expanded` config.
+     * @param {Function|null} targetClass Resolved Neo part class constructor
+     * @returns {Boolean}
+     * @protected
+     */
+    hasExpandedConfig(targetClass) {
+        return Boolean(
+            targetClass?.prototype &&
+            Neo.hasPropertySetter(targetClass.prototype, 'expanded') &&
+            'expanded' in targetClass.config
+        )
+    }
+
+    /**
      * @summary Synchronizes action labels, header chrome, and initial parts after construction.
      * @protected
      */
@@ -521,15 +549,16 @@ class MessageView extends Container {
     }
 
     /**
-     * @summary Copies the message's Markdown text to the active window's clipboard and fires `copy`.
+     * @summary Copies the initiating message record's Markdown text to the active window's clipboard and fires `copy`.
      * @returns {Promise<Boolean>} True when the clipboard accepted the text write
      */
     async onCopyButtonClick() {
         let me     = this,
-            text   = me.getCopyText(),
+            record = me.record,
+            text   = me.getCopyText(record),
             copied = false;
 
-        if (!text) {
+        if (!record || !text) {
             return false
         }
 
@@ -544,10 +573,14 @@ class MessageView extends Container {
             }
         }
 
+        if (me.isDestroying || me.isDestroyed) {
+            return copied
+        }
+
         me.fire('copy', {
             component: me,
             copied,
-            record   : me.record,
+            record,
             text
         });
 
@@ -617,19 +650,26 @@ class MessageView extends Container {
     /**
      * @summary Reconciles child components in the `parts` container slot-by-slot against `record.parts`.
      *
-     * Same-class children at slot `i` are reused in place; untouched `(record, part)` pairs incur zero
-     * writes or updates; mismatched classes are replaced and trailing surplus children are destroyed.
+     * Same-class reusable children at slot `i` stay in place: when the effective registry config changes,
+     * `container.Base#updateItemInPlace` reapplies the new config and resets omitted keys back to defaults;
+     * when the effective config is unchanged, untouched `(record, part)` pairs incur zero writes or redraws
+     * and live updates batch through `child.set({...})`. Mismatched slots are replaced and trailing surplus
+     * children are destroyed. Shared {@link #expandedParts} state is applied identically at creation and reuse.
      * @param {Boolean} [forceReplace=false] True replaces existing part children so updated `partModules` configs apply cleanly
      * @protected
      */
     reconcileParts(forceReplace=false) {
-        let me             = this,
-            partsContainer = me.getPartsContainer(),
-            {record}       = me,
-            nextParts      = Array.isArray(record?.parts) ? record.parts : [],
-            nextLen        = nextParts.length,
-            structureDirty = false,
-            child, config, i, isExpanded, part, partKey, prevEntry, targetClassName;
+        let me                = this,
+            partsContainer    = me.getPartsContainer(),
+            {record}          = me,
+            nextParts         = Array.isArray(record?.parts) ? record.parts : [],
+            nextLen           = nextParts.length,
+            explicitInstances = new Set(),
+            kept              = new Set(),
+            structureDirty    = false,
+            canReuse, child, config, configChanged, hasExpanded, i, insertConfig,
+            isExpanded, nextConfig, part, partKey, patch, prevEntry, recordSwitched,
+            targetClass, targetClassName, tracksDisclosure;
 
         if (!partsContainer || partsContainer.isDestroying || partsContainer.isDestroyed) {
             return
@@ -643,54 +683,96 @@ class MessageView extends Container {
         }
 
         for (i = 0; i < nextLen; i++) {
-            part            = nextParts[i];
-            config          = me.getPartConfig(part);
-            targetClassName = partsContainer.resolveItemClassName(config);
-            child           = partsContainer.items[i];
-            partKey         = me.getPartKey({index: i, part, record});
-            isExpanded      = Boolean(partKey && me.expandedParts?.has(partKey));
+            part             = nextParts[i];
+            config           = me.getPartConfig(part);
+            targetClassName  = partsContainer.resolveItemClassName(config);
+            targetClass      = config.module?.isClass ? config.module : (targetClassName ? Neo.ns(targetClassName) : null);
+            child            = partsContainer.items[i];
+            partKey          = me.getPartKey({index: i, part, record});
+            hasExpanded      = me.hasExpandedConfig(targetClass);
+            tracksDisclosure = Boolean(hasExpanded && partKey && me.expandedParts);
+            isExpanded       = tracksDisclosure && me.expandedParts.has(partKey);
+            canReuse         = !forceReplace && partsContainer.canReuseChild({
+                child,
+                config,
+                explicitInstances,
+                kept
+            });
 
-            if (!forceReplace && child && !child.isDestroyed && !child.isDestroying && child.className === targetClassName) {
-                prevEntry = me.#slotState.get(child);
-
-                let recordSwitched = prevEntry?.record !== record
+            if (canReuse) {
+                kept.add(child);
+                prevEntry      = me.#slotState.get(child);
+                configChanged  = !prevEntry || !Neo.isEqual(prevEntry.config, config);
+                recordSwitched = prevEntry?.record !== record
                     && (prevEntry?.record?.id ?? prevEntry?.record) !== (record?.id ?? record);
 
-                if (prevEntry?.record !== record) {
-                    child.record = record
-                }
+                if (configChanged) {
+                    nextConfig        = Neo.clone(config, true, true);
+                    nextConfig.part   = part;
+                    nextConfig.record = record;
 
-                if (prevEntry?.part !== part || recordSwitched) {
-                    child.part = part
-                }
+                    if (tracksDisclosure) {
+                        nextConfig.expanded = isExpanded
+                    }
 
-                if (child.isConfig?.('expanded') && child.expanded !== isExpanded) {
                     me.#syncingExpanded = true;
 
                     try {
-                        child.expanded = isExpanded
+                        partsContainer.updateItemInPlace({
+                            child,
+                            config: nextConfig,
+                            index : i
+                        })
                     } finally {
                         me.#syncingExpanded = false
                     }
+
+                    structureDirty = true
+                } else {
+                    patch = {};
+
+                    if (prevEntry.record !== record) {
+                        patch.record = record
+                    }
+
+                    if (prevEntry.part !== part || recordSwitched) {
+                        patch.part = part
+                    }
+
+                    if (tracksDisclosure && child.expanded !== isExpanded) {
+                        patch.expanded = isExpanded
+                    }
+
+                    if (Object.keys(patch).length > 0) {
+                        me.#syncingExpanded = true;
+
+                        try {
+                            child.set(patch)
+                        } finally {
+                            me.#syncingExpanded = false
+                        }
+                    }
                 }
 
-                me.#slotState.set(child, {index: i, part, partKey, record})
+                me.#slotState.set(child, {config, index: i, part, partKey, record})
             } else {
                 if (child) {
                     me.unbindPartChild(child);
                     partsContainer.removeAt(i, true, true)
                 }
 
-                config.part   = part;
-                config.record = record;
+                insertConfig        = Neo.clone(config, true, true);
+                insertConfig.part   = part;
+                insertConfig.record = record;
 
-                if (isExpanded) {
-                    config.expanded = true
+                if (tracksDisclosure) {
+                    insertConfig.expanded = isExpanded
                 }
 
-                child = partsContainer.insert(i, config, true);
+                child = partsContainer.insert(i, insertConfig, true);
+                kept.add(child);
                 me.bindPartChild(child);
-                me.#slotState.set(child, {index: i, part, partKey, record});
+                me.#slotState.set(child, {config, index: i, part, partKey, record});
                 structureDirty = true
             }
         }
@@ -711,26 +793,31 @@ class MessageView extends Container {
             retryButton = me.getReference('retry-button'),
             footer      = me.getReference('footer'),
             copyLabel   = me.t('neo.chat.messageView.action.copy'),
-            retryLabel  = me.t('neo.chat.messageView.action.retry');
+            retryLabel  = me.t('neo.chat.messageView.action.retry'),
+            copyConfig, retryConfig;
 
         if (copyButton) {
+            copyConfig = {hidden: !me.showCopyAction};
+
             if (!copyButton.text || copyButton.text === me.#actionLabels.copy) {
-                copyButton.text      = copyLabel;
-                copyButton.ariaLabel = copyLabel;
+                copyConfig.ariaLabel  = copyLabel;
+                copyConfig.text       = copyLabel;
                 me.#actionLabels.copy = copyLabel
             }
 
-            copyButton.hidden = !me.showCopyAction
+            copyButton.set(copyConfig)
         }
 
         if (retryButton) {
+            retryConfig = {hidden: !me.showRetryAction};
+
             if (!retryButton.text || retryButton.text === me.#actionLabels.retry) {
-                retryButton.text      = retryLabel;
-                retryButton.ariaLabel = retryLabel;
+                retryConfig.ariaLabel  = retryLabel;
+                retryConfig.text       = retryLabel;
                 me.#actionLabels.retry = retryLabel
             }
 
-            retryButton.hidden = !me.showRetryAction
+            retryButton.set(retryConfig)
         }
 
         if (footer && me.footerConfig?.hidden === undefined) {
@@ -838,7 +925,7 @@ class MessageView extends Container {
 }
 
 /**
- * Fires after the Copy action finishes attempting to copy the message's Markdown source.
+ * Fires after the Copy action finishes attempting to copy the initiating message record's Markdown source.
  * @event copy
  * @param {Object}               data
  * @param {Neo.chat.MessageView} data.component

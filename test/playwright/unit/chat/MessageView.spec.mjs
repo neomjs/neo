@@ -15,6 +15,7 @@ import Component      from '../../../../src/component/Base.mjs';
 import Catalog        from '../../../../src/localization/Catalog.mjs';
 import LocaleProvider from '../../../../src/localization/Provider.mjs';
 import MessageModel   from '../../../../src/chat/model/Message.mjs';
+import MessagesStore  from '../../../../src/chat/store/Messages.mjs';
 import MessageView    from '../../../../src/chat/MessageView.mjs';
 import TextPart       from '../../../../src/chat/part/Text.mjs';
 import UnknownPart    from '../../../../src/chat/part/Unknown.mjs';
@@ -34,6 +35,31 @@ class BookingPart extends Component {
 }
 
 Neo.setupClass(BookingPart);
+
+class CaptionCardPart extends Component {
+    static config = {
+        className: 'ChatMessageViewTest.CaptionCardPart',
+        ntype    : 'test-chat-caption-card-part',
+        baseCls  : ['neo-test-caption-card-part'],
+        caption_ : 'Default caption',
+        part_    : null,
+        record   : null
+    }
+
+    afterSetCaption() {
+        this.syncText()
+    }
+
+    afterSetPart() {
+        this.syncText()
+    }
+
+    syncText() {
+        this.text = `${this.caption}: ${this.part?.label ?? ''}`
+    }
+}
+
+Neo.setupClass(CaptionCardPart);
 
 /**
  * Helper to collect all text strings inside a VDOM subtree.
@@ -467,7 +493,7 @@ test.describe('Neo.chat.MessageView', () => {
             part     : recordA.parts[0],
             record   : recordA
         });
-        expect(expandedParts.has('msg-exp-a:tc-a')).toBe(true);
+        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'tc-a']))).toBe(true);
         expect(unknownPart.vdom.cn[1].removeDom).toBe(false);
         expect(unknownPart.vdom.cn[1].cn[0].text).toContain('"search"');
 
@@ -477,8 +503,8 @@ test.describe('Neo.chat.MessageView', () => {
         expect(view.getPartsContainer().items[0]).toBe(unknownPart);
         expect(unknownPart.expanded).toBe(false);
         expect(unknownPart.vdom.cn[1].removeDom).toBe(true);
-        expect(expandedParts.has('msg-exp-a:tc-a')).toBe(true);
-        expect(expandedParts.has('msg-exp-b:tc-b')).toBe(false);
+        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'tc-a']))).toBe(true);
+        expect(expandedParts.has(JSON.stringify(['msg-exp-b', 'tc-b']))).toBe(false);
 
         // Swap back to recordA: expanded state automatically restores
         view.record = recordA;
@@ -488,7 +514,267 @@ test.describe('Neo.chat.MessageView', () => {
 
         // Collapse again removes key from Set
         unknownPart.expanded = false;
-        expect(expandedParts.has('msg-exp-a:tc-a')).toBe(false)
+        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'tc-a']))).toBe(false)
+    });
+
+    test('reusing a same-class slot across different partModules entries reapplies effective config and resets omitted keys', () => {
+        const store = Neo.create(MessagesStore, {
+            data: [{
+                id    : 'msg-offer',
+                parts : [{id: 'p-offer', text: 'Hidden offer details', type: 'offer'}],
+                role  : 'assistant',
+                status: 'complete'
+            }, {
+                id    : 'msg-booking',
+                parts : [{id: 'p-booking', text: 'Visible booking details', type: 'booking'}],
+                role  : 'assistant',
+                status: 'complete'
+            }]
+        });
+
+        let freshView = null;
+
+        try {
+            const offerRecord   = store.get('msg-offer'),
+                  bookingRecord = store.get('msg-booking'),
+                  partModules   = {
+                      booking: {module: TextPart},
+                      offer  : {hidden: true, module: TextPart}
+                  };
+
+            view      = Neo.create(MessageView, {appName, partModules, record: offerRecord});
+            freshView = Neo.create(MessageView, {appName, partModules, record: bookingRecord});
+
+            const reusedChild = view.getPartsContainer().items[0],
+                  freshChild  = freshView.getPartsContainer().items[0];
+
+            expect(reusedChild).toBeInstanceOf(TextPart);
+            expect(reusedChild.hidden).toBe(true);
+            expect(reusedChild.vdom.removeDom).toBe(true);
+
+            // Reassign slot to booking (same class TextPart, hidden key omitted)
+            view.record = bookingRecord;
+
+            expect(view.getPartsContainer().items[0]).toBe(reusedChild);
+            expect(reusedChild.record).toBe(bookingRecord);
+            expect(reusedChild.value).toBe('Visible booking details');
+            expect(reusedChild.hidden).toBe(false);
+            expect(reusedChild.vdom.removeDom).toBeUndefined();
+            expect(reusedChild.hidden).toBe(freshChild.hidden);
+            expect(reusedChild.vdom.removeDom).toBe(freshChild.vdom.removeDom);
+
+            // Reassign back to offer re-applies hidden: true
+            view.record = offerRecord;
+
+            expect(view.getPartsContainer().items[0]).toBe(reusedChild);
+            expect(reusedChild.hidden).toBe(true);
+            expect(reusedChild.vdom.removeDom).toBe(true);
+
+            // Custom card config key omitted on reuse resets back to its class default
+            view.destroy();
+            freshView.destroy();
+            view      = null;
+            freshView = null;
+
+            const cardModules = {
+                      booking: {module: CaptionCardPart},
+                      offer  : {caption: 'Special Offer', module: CaptionCardPart}
+                  },
+                  cardOffer   = {
+                      id    : 'msg-card-1',
+                      parts : [{id: 'c-1', label: 'Suite', type: 'offer'}],
+                      role  : 'assistant',
+                      status: 'complete'
+                  },
+                  cardBooking = {
+                      id    : 'msg-card-2',
+                      parts : [{id: 'c-2', label: 'Confirmed', type: 'booking'}],
+                      role  : 'assistant',
+                      status: 'complete'
+                  };
+
+            view      = Neo.create(MessageView, {appName, partModules: cardModules, record: cardOffer});
+            freshView = Neo.create(MessageView, {appName, partModules: cardModules, record: cardBooking});
+
+            const reusedCard = view.getPartsContainer().items[0],
+                  freshCard  = freshView.getPartsContainer().items[0];
+
+            expect(reusedCard.caption).toBe('Special Offer');
+            expect(reusedCard.text).toBe('Special Offer: Suite');
+
+            view.record = cardBooking;
+
+            expect(view.getPartsContainer().items[0]).toBe(reusedCard);
+            expect(reusedCard.caption).toBe('Default caption');
+            expect(reusedCard.caption).toBe(freshCard.caption);
+            expect(reusedCard.text).toBe(freshCard.text)
+        } finally {
+            freshView?.destroy();
+            store.destroy()
+        }
+    });
+
+    test('disclosure keys never collide across colon boundaries and shared-set policy agrees on construction and reuse', () => {
+        const expandedParts = new Set(),
+              recordA       = {
+                  id    : 'm:1',
+                  parts : [{id: 'p', payload: {from: 'm:1'}, type: 'toolCall'}],
+                  role  : 'assistant',
+                  status: 'complete'
+              },
+              recordB       = {
+                  id    : 'm',
+                  parts : [{id: '1:p', payload: {from: 'm'}, type: 'toolCall'}],
+                  role  : 'assistant',
+                  status: 'complete'
+              };
+
+        view = Neo.create(MessageView, {
+            appName,
+            expandedParts,
+            record: recordA
+        });
+
+        const unknownPart = view.getPartsContainer().items[0];
+
+        expect(view.getPartKey({index: 0, part: recordA.parts[0], record: recordA}))
+            .not.toBe(view.getPartKey({index: 0, part: recordB.parts[0], record: recordB}));
+
+        // Explicit string id '0' also stays distinct from numeric index fallback 0
+        expect(view.getPartKey({index: 1, part: {id: '0', type: 'toolCall'}, record: recordB}))
+            .not.toBe(view.getPartKey({index: 0, part: {type: 'toolCall'}, record: recordB}));
+
+        // Opening m:1 / p must NOT open m / 1:p
+        unknownPart.expanded = true;
+        expect(unknownPart.expanded).toBe(true);
+
+        view.record = recordB;
+        expect(view.getPartsContainer().items[0]).toBe(unknownPart);
+        expect(unknownPart.expanded).toBe(false);
+
+        // Returning to m:1 / p restores its original open state
+        view.record = recordA;
+        expect(unknownPart.expanded).toBe(true);
+
+        view.destroy();
+        view = null;
+
+        // With {module: UnknownPart, expanded: true} and an empty shared set, construction and reuse agree
+        const sharedSet = new Set(),
+              rec1      = {
+                  id    : 'msg-policy-1',
+                  parts : [{id: 'u-1', payload: {v: 1}, type: 'toolCall'}],
+                  role  : 'assistant',
+                  status: 'complete'
+              },
+              rec2      = {
+                  id    : 'msg-policy-2',
+                  parts : [{id: 'u-2', payload: {v: 2}, type: 'toolCall'}],
+                  role  : 'assistant',
+                  status: 'complete'
+              };
+
+        view = Neo.create(MessageView, {
+            appName,
+            expandedParts: sharedSet,
+            partModules  : {
+                toolCall: {expanded: true, module: UnknownPart}
+            },
+            record: rec1
+        });
+
+        const partChild = view.getPartsContainer().items[0];
+
+        expect(partChild.expanded).toBe(false);
+
+        // Reassigning the same record agrees identically with construction
+        view.record = view.record;
+        expect(partChild.expanded).toBe(false);
+
+        // User opens rec1's part, swaps to rec2, and returns to rec1 -> original disclosure preserved
+        partChild.expanded = true;
+        expect(partChild.expanded).toBe(true);
+
+        view.record = rec2;
+        expect(partChild.expanded).toBe(false);
+
+        view.record = rec1;
+        expect(partChild.expanded).toBe(true)
+    });
+
+    test('Copy binds its copy event payload to the initiating record even if record changes or clears mid-flight', async () => {
+        const prevMain  = Neo.main,
+              resolvers = [];
+
+        Neo.main = {
+            ...(prevMain || {}),
+            DomAccess: {
+                ...(prevMain?.DomAccess || {}),
+                writeClipboardText: () => new Promise(resolve => {
+                    resolvers.push(resolve)
+                })
+            }
+        };
+
+        try {
+            const recordA = {
+                      id    : 'msg-copy-a',
+                      parts : [{text: 'Source from message A', type: 'text'}],
+                      role  : 'assistant',
+                      status: 'complete'
+                  },
+                  recordB = {
+                      id    : 'msg-copy-b',
+                      parts : [{text: 'Source from message B', type: 'text'}],
+                      role  : 'assistant',
+                      status: 'complete'
+                  },
+                  events  = [];
+
+            view = Neo.create(MessageView, {appName, record: recordA, windowId: 'win-copy'});
+            view.on('copy', data => events.push(data));
+
+            // Case 1: swap to recordB before clipboard promise resolves
+            const firstCopy = view.onCopyButtonClick();
+            view.record     = recordB;
+
+            resolvers.shift()(true);
+            expect(await firstCopy).toBe(true);
+            expect(events).toHaveLength(1);
+            expect(events[0]).toMatchObject({
+                component: view,
+                copied   : true,
+                record   : recordA,
+                text     : 'Source from message A'
+            });
+
+            // Case 2: clear record to null before clipboard promise resolves
+            view.record      = recordA;
+            const secondCopy = view.onCopyButtonClick();
+            view.record      = null;
+
+            resolvers.shift()(true);
+            expect(await secondCopy).toBe(true);
+            expect(events).toHaveLength(2);
+            expect(events[1]).toMatchObject({
+                component: view,
+                copied   : true,
+                record   : recordA,
+                text     : 'Source from message A'
+            });
+
+            // Case 3: destroying view before clipboard promise resolves suppresses event cleanly
+            view.record     = recordB;
+            const thirdCopy = view.onCopyButtonClick();
+            view.destroy();
+            view            = null;
+
+            resolvers.shift()(true);
+            expect(await thirdCopy).toBe(true);
+            expect(events).toHaveLength(2)
+        } finally {
+            Neo.main = prevMain
+        }
     });
 
     test('ADR 0050: runtime record/part/value configs stay out of blueprints and getAuthoredItems() returns undefined', () => {
@@ -504,7 +790,7 @@ test.describe('Neo.chat.MessageView', () => {
 
         view = Neo.create(MessageView, {
             appName,
-            expandedParts: new Set(['msg-bp:u-1']),
+            expandedParts: new Set([JSON.stringify(['msg-bp', 'u-1'])]),
             record
         });
 
