@@ -79,6 +79,11 @@ class EventReducer extends Base {
          */
         mixins: [EventReducerSnapshot],
         /**
+         * Optional set of message IDs (such as off-branch retry siblings) preserved across `MESSAGES_SNAPSHOT` events.
+         * @member {Set<String>|null} preservedMessageIds=null
+         */
+        preservedMessageIds: null,
+        /**
          * Target message store updated by {@link #apply}. Required before applying events.
          * @member {Neo.chat.store.Messages|null} store=null
          */
@@ -1617,6 +1622,14 @@ class EventReducer extends Base {
     }
 
     /**
+     * @summary Clears transient run coordination state so an aborted run cannot bleed into a later run.
+     * @returns {void}
+     */
+    resetRun() {
+        this.#activeRun = null
+    }
+
+    /**
      * @summary Follows any active run ID adoption aliases to resolve a carrier ID to its current message ID.
      * @param {String|null|undefined} messageId Raw message identifier
      * @returns {String|null|undefined} Canonical message identifier
@@ -1649,17 +1662,21 @@ class EventReducer extends Base {
      * @protected
      */
     syncSnapshotState({incomingIds, lastAssistantId, normalized}) {
-        let me  = this,
-            run = me.#activeRun,
-            msg, part;
+        let me      = this,
+            run     = me.#activeRun,
+            {store} = me,
+            i, part, rec;
 
         me.#reasoningMessageMap.clear();
         me.#toolCallMessageMap.clear();
 
-        for (msg of normalized) {
-            for (part of msg.data.parts) {
-                if (part.type === 'reasoning' && part.id != null) me.#reasoningMessageMap.set(part.id, msg.data.id);
-                else if (part.type === 'toolCall' && part.id != null) me.#toolCallMessageMap.set(part.id, msg.data.id)
+        for (i = 0; i < store.count; i++) {
+            rec = store.getAt(i);
+            if (!rec || !Array.isArray(rec.parts)) continue;
+
+            for (part of rec.parts) {
+                if (part.type === 'reasoning' && part.id != null) me.#reasoningMessageMap.set(part.id, rec.id);
+                else if (part.type === 'toolCall' && part.id != null) me.#toolCallMessageMap.set(part.id, rec.id)
             }
         }
 
