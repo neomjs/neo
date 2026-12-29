@@ -815,6 +815,7 @@ class Dialog extends Panel {
             check                     = ++me.#boundaryChecks,
             {boundaryContainerId, id} = me,
             changes                   = {},
+            config                    = {},
             bounds, fitted, geometry, rect;
 
         if (!boundaryContainerId || me.#isGeometryHeld()) {
@@ -837,10 +838,20 @@ class Dialog extends Panel {
             Object.assign(changes, {left: `${fitted.x}px`, top: `${fitted.y}px`, transform: 'none'})
         }
 
-        if (Math.abs(fitted.height - rect.height) >= .5) {changes.height = `${fitted.height}px`}
-        if (Math.abs(fitted.width  - rect.width)  >= .5) {changes.width  = `${fitted.width}px`}
+        if (Math.abs(fitted.height - rect.height) >= .5) {
+            changes.height = `${fitted.height}px`;
+            config.height  = Math.round(fitted.height)
+        }
 
-        Object.keys(changes).length > 0 && (me.style = {...me.style, ...changes})
+        if (Math.abs(fitted.width - rect.width) >= .5) {
+            changes.width = `${fitted.width}px`;
+            config.width  = Math.round(fitted.width)
+        }
+
+        if (Object.keys(changes).length > 0) {
+            config.style = {...me.style, ...changes};
+            me.set(config)
+        }
     }
 
     /**
@@ -1109,7 +1120,7 @@ class Dialog extends Panel {
             {dragStartRect, dragZone} = me,
             {proxyPosition}           = data,
             gesture                   = me.dragStartAbortController,
-            bounds, initialTransitionProperty, rect, style;
+            bounds, config, initialTransitionProperty, rect, style;
 
         if (!me.isDragging || me.maximized || me.presentation === 'sheet') {
             me.onDragCancel();
@@ -1172,7 +1183,17 @@ class Dialog extends Panel {
             })
         }
 
-        me.style = style;
+        config = {style};
+
+        if (Math.abs(rect.height - dragStartRect.height) >= .5) {
+            config.height = Math.round(rect.height)
+        }
+
+        if (Math.abs(rect.width - dragStartRect.width) >= .5) {
+            config.width = Math.round(rect.width)
+        }
+
+        me.set(config);
 
         dragZone.dragEnd(data);
 

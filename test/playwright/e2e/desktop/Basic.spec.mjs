@@ -277,6 +277,63 @@ test.describe('examples/desktop/basic', () => {
 
         await expect(windowOf(page, 'Calculator')).toBeVisible();
         await expect(page.locator(TASK)).toHaveText(/Calculator/)
+    });
+
+    test('right-edge resize of Notes persists across release and minimize/restore, and shrinking the viewport clamps Music', async ({page}) => {
+        await page.locator(ICON).filter({hasText: 'Notes'}).dblclick();
+
+        const notes = windowOf(page, 'Notes'),
+              task  = page.locator(TASK).filter({hasText: 'Notes'});
+
+        await expect(notes).toBeVisible();
+
+        const initial = await settled(page, notes),
+              x       = initial.x + initial.width - 3,
+              y       = initial.y + initial.height / 2,
+              handle  = notes.locator('.neo-resizable-right');
+
+        // Hover near the right edge until the lazily loaded Resizable plugin injects its handle
+        await expect(async () => {
+            await page.mouse.move(x - 30, y);
+            await page.mouse.move(x, y, {steps: 4});
+            await expect(handle).toHaveCount(1, {timeout: 250})
+        }).toPass();
+
+        const hb = await handle.boundingBox(),
+              hx = hb.x + hb.width / 2,
+              hy = hb.y + hb.height / 2;
+
+        await page.mouse.move(hx, hy);
+        await page.mouse.down();
+        await page.mouse.move(hx + 140, hy, {steps: 12});
+        await page.mouse.up();
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(0);
+
+        const resized = await settled(page, notes);
+
+        expect(Math.abs(resized.width - (initial.width + 140)), `Notes resized from ${initial.width}px to ${resized.width}px`).toBeLessThanOrEqual(8);
+
+        await notes.getByRole('button', {name: 'minimize'}).click();
+        await expect(notes).toHaveCount(0);
+        await expect(task).toHaveClass(/neo-desktop-task-minimized/);
+
+        await task.click();
+        await expect(notes).toBeVisible();
+
+        const restored = await settled(page, notes);
+
+        expect(Math.abs(restored.width - resized.width), `Notes restored at ${restored.width}px, expected ${resized.width}px`).toBeLessThanOrEqual(2);
+
+        // Open Music (720px wide) and shrink the viewport to 650x700: Music must shrink to <= 650px
+        await page.locator(ICON).filter({hasText: 'Music'}).dblclick();
+
+        const music = windowOf(page, 'Music');
+
+        await expect(music).toBeVisible();
+        expect(await settled(page, music)).toMatchObject({height: 480, width: 720});
+
+        await page.setViewportSize({height: 700, width: 650});
+        await expect.poll(async () => (await geometry(music)).width, {message: 'Music shrinks to fit 650px viewport'}).toBeLessThanOrEqual(650)
     })
 });
 
