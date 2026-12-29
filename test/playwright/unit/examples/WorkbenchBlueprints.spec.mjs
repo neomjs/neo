@@ -62,8 +62,6 @@ const
             'form/field/zipcode', 'layout/card'
         ],
 
-        'a timer': ['component/timer'],
-
         'a value picker': ['list/valuePicker'],
 
         'dates and times': ['component/dateSelector', 'date/selectorContainer', 'form/field/date', 'form/field/time'],

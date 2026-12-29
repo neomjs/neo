@@ -126,3 +126,45 @@ test.describe('Neo.component.Timer', () => {
         }
     });
 });
+
+test('a saved timer says the duration as somebody wrote it, and shows it again', () => {
+    const timer = Neo.create(Timer, {appName, dimensions: '8rem', duration: '20s', flag: 'timer-to-config'});
+    let copy;
+
+    try {
+        expect(timer.toConfig()).toEqual({
+            className : 'Neo.component.Timer',
+            dimensions: '8rem',
+            duration  : '20s',
+            flag      : 'timer-to-config'
+        });
+
+        copy = Neo.create(Timer, {appName, ...timer.toConfig()});
+        expect(findNode(copy.vdom, node => node.tag === 'input').value).toBe('20s');
+
+        timer.duration = 45000;
+        expect(timer.toConfig().duration).toBe(45000);
+
+        timer.duration = '2m';
+        expect(timer.toConfig().duration).toBe('2m')
+    } finally {
+        copy?.destroy();
+        timer.destroy()
+    }
+});
+
+test('a saved timer says the style somebody wrote, and nothing it wrote itself', () => {
+    const
+        running = Neo.create(Timer, {appName, duration: '20s'}),
+        styled  = Neo.create(Timer, {appName, duration: '20s', style: {margin: '4px', '--neo-timer-ring': 'red'}});
+
+    try {
+        running.updateProperties({current: 12000});
+        expect(running.toConfig()).toEqual({className: 'Neo.component.Timer', duration: '20s'});
+
+        expect(styled.toConfig().style).toEqual({margin: '4px', '--neo-timer-ring': 'red'})
+    } finally {
+        running.destroy();
+        styled.destroy()
+    }
+});
