@@ -630,15 +630,20 @@ class Worker extends Base {
     }
 
     /**
-     * @summary Settles a live request once. A late reply after window departure has no owner.
+     * @summary Settles a live request once and restores any custom `code` dropped when an `Error` crosses workers.
      * @param {Object} msg
      * @protected
      */
-    onReply({replyId, reject, data}) {
+    onReply({code, data, reject, replyId}) {
         let promise = this.promises[replyId];
 
         if (promise) {
             delete this.promises[replyId];
+
+            if (reject && code !== undefined && data instanceof Error && data.code === undefined) {
+                data.code = code
+            }
+
             reject ? promise.reject(data) : promise.resolve(data)
         }
     }

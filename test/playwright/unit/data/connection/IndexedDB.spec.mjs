@@ -8,6 +8,8 @@ import * as core             from '../../../../../src/core/_export.mjs';
 import * as connectionExport from '../../../../../src/data/connection/_export.mjs';
 import Base                  from '../../../../../src/data/connection/Base.mjs';
 import IndexedDB             from '../../../../../src/data/connection/IndexedDB.mjs';
+import WorkerBase            from '../../../../../src/worker/Base.mjs';
+import RemoteMethodAccess    from '../../../../../src/worker/mixin/RemoteMethodAccess.mjs';
 
 /**
  * @summary Creates an in-memory mock IDBFactory supporting transactions, cursors, indexes, errors, and versionchange.
@@ -25,9 +27,17 @@ function createMockIndexedDB(options={}) {
         transactionCalls: []
     };
 
-    const makeRequest = executor => {
+    const makeRequest = (executor, tx) => {
         const req = {error: null, onerror: null, onsuccess: null, result: undefined};
+        tx?.requests?.push(req);
         queueMicrotask(() => {
+            if (tx?.aborted) {
+                const err = new Error('Transaction aborted');
+                err.name = 'AbortError';
+                req.error = err;
+                req.onerror?.({target: req});
+                return
+            }
             try {
                 req.result = executor();
                 req.onsuccess?.({target: req})
@@ -142,6 +152,10 @@ function createMockIndexedDB(options={}) {
             },
             put(record) {
                 stats.putCalls.push({record: structuredClone(record), storeName: storeData.name, txId: tx.id});
+                if (options.throwOnPut) {
+                    const syncErr = options.throwOnPut(record, stats.putCalls.length);
+                    if (syncErr) throw syncErr
+                }
                 if (options.failPutError) {
                     const err = options.failPutError();
                     if (err) return makeRequest(() => { throw err })
@@ -154,7 +168,7 @@ function createMockIndexedDB(options={}) {
                     }
                     storeData.rows.set(key, structuredClone(record));
                     return key
-                })
+                }, tx)
             }
         }
     };
@@ -216,6 +230,10 @@ function createMockIndexedDB(options={}) {
                     onclose         : null,
                     onversionchange : null,
                     transaction(storeName, mode='readonly') {
+                        if (this._closed || options.throwOnTransaction) {
+                            const err = options.throwOnTransaction?.() || Object.assign(new Error('Database connection is closing'), {code: 11, name: 'InvalidStateError'});
+                            throw err
+                        }
                         const txId = ++txSeq;
                         stats.transactionCalls.push({mode, storeName, txId});
                         const tx = {
@@ -226,6 +244,7 @@ function createMockIndexedDB(options={}) {
                             onabort   : null,
                             oncomplete: null,
                             onerror   : null,
+                            requests  : [],
                             abort() {
                                 if (!this.aborted) {
                                     this.aborted = true;
@@ -550,5 +569,118 @@ test.describe('Neo.data.connection.IndexedDB', () => {
         conn2.destroy();
         expect(mock.stats.closedCount).toBe(4);
         await expect(conn2.openDatabase()).rejects.toMatchObject({code: 'NEO_INDEXEDDB_DESTROYED'})
+    });
+
+    test('getKeyRange() and upgradeDatabase() expose clean @protected seams for queries and schema migrations', async () => {
+        const mock   = createMockIndexedDB(),
+              conn   = createConnection({dbName: 'seam-upgrade-db', version: 2}),
+              events = [];
+
+        conn.getIndexedDB = () => mock.factory;
+        conn.upgradeDatabase = ({db, newVersion, oldVersion, transaction}) => {
+            events.push({dbName: db.name, hasTx: Boolean(transaction), newVersion, oldVersion});
+            IndexedDB.prototype.upgradeDatabase.call(conn, {db, newVersion, oldVersion, transaction})
+        };
+
+        await conn.openDatabase();
+        expect(events).toEqual([{dbName: 'seam-upgrade-db', hasTx: true, newVersion: 2, oldVersion: 0}]);
+
+        // Verify getKeyRange() mapping when IDBKeyRange is available
+        const originalRange = globalThis.IDBKeyRange;
+        class MockIDBKeyRange {
+            static bound(l, u, lo, uo) { return {kind: 'bound', l, lo, u, uo} }
+            static lowerBound(l, lo)   { return {kind: 'lower', l, lo} }
+            static only(v)             { return {kind: 'only', v} }
+            static upperBound(u, uo)   { return {kind: 'upper', u, uo} }
+        }
+        globalThis.IDBKeyRange = MockIDBKeyRange;
+
+        try {
+            expect(conn.getKeyRange(null)).toBeUndefined();
+            expect(conn.getKeyRange('raw-key')).toBe('raw-key');
+            expect(conn.getKeyRange({only: 7})).toEqual({kind: 'only', v: 7});
+            expect(conn.getKeyRange({lower: 1, lowerOpen: true, upper: 5})).toEqual({kind: 'bound', l: 1, lo: true, u: 5, uo: false});
+            expect(conn.getKeyRange({lower: 10})).toEqual({kind: 'lower', l: 10, lo: false});
+            expect(conn.getKeyRange({upper: 20, upperOpen: true})).toEqual({kind: 'upper', u: 20, uo: true})
+        } finally {
+            globalThis.IDBKeyRange = originalRange
+        }
+    });
+
+    test('bad last row in a batch rejects cleanly with zero unhandledrejection events and closing handle normalizes db.transaction()', async () => {
+        const unhandled = [],
+              onReject  = reason => unhandled.push(reason);
+
+        process.on('unhandledRejection', onReject);
+
+        try {
+            const mock = createMockIndexedDB({
+                throwOnPut: record => {
+                    if (record.id === undefined) {
+                        const err = new Error('Evaluating the object store key path did not yield a value');
+                        err.name = 'DataError';
+                        return err
+                    }
+                    return null
+                }
+            });
+            const conn = createConnection({dbName: 'batch-error-db'});
+            conn.getIndexedDB = () => mock.factory;
+
+            await expect(conn.create({
+                records: [{id: 'ok1'}, {id: 'ok2'}, {id: 'ok3'}, {label: 'missing-key'}]
+            })).rejects.toMatchObject({code: 'NEO_INDEXEDDB_TRANSACTION_FAILED'});
+
+            // Allow aborted transaction microtasks to flush and confirm zero orphaned rejections
+            await new Promise(resolve => setTimeout(resolve, 25));
+            expect(unhandled).toEqual([]);
+
+            // db.transaction() throwing InvalidStateError (code 11) on closing handle must normalize
+            const closingMock = createMockIndexedDB({
+                throwOnTransaction: () => Object.assign(new Error('Database connection is closing'), {code: 11, name: 'InvalidStateError'})
+            });
+            const closingConn = createConnection({dbName: 'closing-db'});
+            closingConn.getIndexedDB = () => closingMock.factory;
+
+            await expect(closingConn.create({record: {id: 'x1'}})).rejects.toMatchObject({
+                code: 'NEO_INDEXEDDB_TRANSACTION_FAILED'
+            })
+        } finally {
+            process.off('unhandledRejection', onReject)
+        }
+    });
+
+    test('RemoteMethodAccess#reject() and worker.Base#onReply() preserve Error#code across structured clone', async () => {
+        let sentEnvelope = null;
+
+        const sender = {
+            isSharedWorker: false,
+            sendReply(msg, opts) {
+                // Simulate worker postMessage structured clone, which drops custom Error properties like `.code`
+                sentEnvelope = structuredClone(opts)
+            }
+        };
+
+        const err = Object.assign(new Error('Store missing'), {code: 'NEO_INDEXEDDB_STORE_NOT_FOUND'});
+        RemoteMethodAccess.prototype.reject.call(sender, {id: 'reply-1'}, err);
+
+        expect(sentEnvelope.code).toBe('NEO_INDEXEDDB_STORE_NOT_FOUND');
+        expect(sentEnvelope.data instanceof Error).toBe(true);
+        expect(sentEnvelope.data.code).toBeUndefined();
+
+        let   received = null;
+        const receiver = {
+            promises: {
+                'reply-1': {
+                    reject : e => { received = e },
+                    resolve: () => {}
+                }
+            }
+        };
+
+        WorkerBase.prototype.onReply.call(receiver, sentEnvelope);
+        expect(received instanceof Error).toBe(true);
+        expect(received.message).toBe('Store missing');
+        expect(received.code).toBe('NEO_INDEXEDDB_STORE_NOT_FOUND')
     })
 });

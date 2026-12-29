@@ -126,5 +126,33 @@ test.describe('Neo.data.connection.IndexedDB in real browser IndexedDB & Data wo
         ]);
         expect(r.afterDeleteItems).toEqual(['w2', 'w3']);
         expect(r.afterDeleteAll).toBe(0)
+    });
+
+    test('preserves typed error.code across Data worker and emits zero unhandled rejections on batch errors', async ({page}) => {
+        const dbName     = nextDbName('errors'),
+              pageErrors = [];
+
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.goto(FIXTURE);
+        await page.waitForSelector('#connection-indexeddb-viewport', {state: 'attached'});
+
+        await drive(page, {action: 'error-handling', dbName});
+        const r = await readReceipt(page);
+
+        expect(r.workerCreateMissing).toMatchObject({code: 'NEO_INDEXEDDB_STORE_NOT_FOUND', isError: true});
+        expect(r.workerUpdateMissing).toMatchObject({code: 'NEO_INDEXEDDB_STORE_NOT_FOUND', isError: true});
+        expect(r.workerDeleteMissing).toMatchObject({code: 'NEO_INDEXEDDB_STORE_NOT_FOUND', isError: true});
+
+        expect(r.batchError).toMatchObject({code: 'NEO_INDEXEDDB_TRANSACTION_FAILED', isError: true});
+        expect(r.unhandledCount).toBe(0);
+
+        // Same-tick create() + dbName switch either completes cleanly or rejects with a normalized NEO_INDEXEDDB_* code
+        if (r.raceError) {
+            expect(r.raceError.isError).toBe(true);
+            expect(String(r.raceError.code)).toMatch(/^NEO_INDEXEDDB_/)
+        }
+
+        expect(pageErrors).toEqual([])
     })
 });

@@ -42,6 +42,8 @@ class IndexedDB extends Base {
          */
         dbName_: null,
         /**
+         * Index descriptors created on the default {@link #storeName} during schema upgrade.
+         * Each entry supports `{name: String, keyPath: String|String[]=name, multiEntry: Boolean=false, unique: Boolean=false, options?: Object}`.
          * @member {Object[]} indexes_=[]
          * @reactive
          */
@@ -52,7 +54,9 @@ class IndexedDB extends Base {
          */
         keyPath_: 'id',
         /**
-         * Multi-store descriptors (`{name, keyPath, autoIncrement, indexes}`) created on upgrade.
+         * Multi-store schema descriptors created during {@link #upgradeDatabase}.
+         * Each entry supports `{name: String, keyPath: String|String[]|null=this.keyPath, autoIncrement: Boolean=false, indexes: Object[]=[]}`
+         * where each index entry follows the {@link #indexes} descriptor shape (`{name, keyPath, multiEntry=false, unique=false, options?}`).
          * @member {Object[]|null} objectStores_=null
          * @reactive
          */
@@ -156,7 +160,7 @@ class IndexedDB extends Base {
 
         await me.runTransaction({
             mode     : 'readwrite',
-            operation: store => Promise.all(keys.map(key => me.promisifyRequest(store.delete(key)))),
+            operation: store => me.runRequests(keys, key => store.delete(key)),
             signal   : params.signal,
             storeName: params.storeName
         });
@@ -180,6 +184,50 @@ class IndexedDB extends Base {
      */
     getIndexedDB() {
         return globalThis.indexedDB || null
+    }
+
+    /**
+     * @summary Converts a native `IDBKeyRange`, raw key, or worker-serializable range descriptor into an IndexedDB query.
+     *
+     * Supported descriptor shapes (all boolean bounds default to `false`):
+     * - `{only: *}` → `IDBKeyRange.only(only)`
+     * - `{lower: *, upper: *, lowerOpen?: Boolean=false, upperOpen?: Boolean=false}` → `IDBKeyRange.bound(...)`
+     * - `{lower: *, lowerOpen?: Boolean=false}` → `IDBKeyRange.lowerBound(...)`
+     * - `{upper: *, upperOpen?: Boolean=false}` → `IDBKeyRange.upperBound(...)`
+     *
+     * @param {IDBKeyRange|Object|*|null} [range] Key, native `IDBKeyRange`, or serializable range descriptor
+     * @returns {IDBKeyRange|*|undefined}
+     * @protected
+     */
+    getKeyRange(range) {
+        if (range == null) return undefined;
+
+        let KeyRange = globalThis.IDBKeyRange;
+
+        if (!KeyRange || range instanceof KeyRange || !Neo.isObject(range)) {
+            return range
+        }
+
+        if (Object.hasOwn(range, 'only')) {
+            return KeyRange.only(range.only)
+        }
+
+        let hasLower = Object.hasOwn(range, 'lower'),
+            hasUpper = Object.hasOwn(range, 'upper');
+
+        if (hasLower && hasUpper) {
+            return KeyRange.bound(range.lower, range.upper, Boolean(range.lowerOpen), Boolean(range.upperOpen))
+        }
+
+        if (hasLower) {
+            return KeyRange.lowerBound(range.lower, Boolean(range.lowerOpen))
+        }
+
+        if (hasUpper) {
+            return KeyRange.upperBound(range.upper, Boolean(range.upperOpen))
+        }
+
+        return range
     }
 
     /**
@@ -279,31 +327,14 @@ class IndexedDB extends Base {
 
             request.onerror = () => reject(me.normalizeError(request.error, 'NEO_INDEXEDDB_OPEN_FAILED'));
 
-            request.onupgradeneeded = () => {
+            request.onupgradeneeded = event => {
                 try {
-                    let db = request.result,
-                        tx = request.transaction;
-
-                    for (let spec of me.getObjectStoreDefinitions()) {
-                        if (!spec?.name) {
-                            throw me.normalizeError({code: 'NEO_INDEXEDDB_STORE_NOT_FOUND', message: 'Object store name is required'})
-                        }
-
-                        let opts  = {autoIncrement: Boolean(spec.autoIncrement)},
-                            store = db.objectStoreNames.contains(spec.name)
-                                ? tx.objectStore(spec.name)
-                                : (spec.keyPath != null && (opts.keyPath = spec.keyPath), db.createObjectStore(spec.name, opts));
-
-                        for (let idx of spec.indexes) {
-                            if (idx?.name && !store.indexNames.contains(idx.name)) {
-                                store.createIndex(
-                                    idx.name,
-                                    idx.keyPath ?? idx.name,
-                                    idx.options ?? {multiEntry: Boolean(idx.multiEntry), unique: Boolean(idx.unique)}
-                                )
-                            }
-                        }
-                    }
+                    me.upgradeDatabase({
+                        db         : request.result,
+                        newVersion : event?.newVersion ?? me.version,
+                        oldVersion : event?.oldVersion ?? 0,
+                        transaction: request.transaction
+                    })
                 } catch (error) {
                     try {
                         request.transaction?.abort?.()
@@ -370,24 +401,23 @@ class IndexedDB extends Base {
 
     /**
      * @summary Reads records by key, key list, index/range, or paginated/unbounded store scan.
-     * @param {Object} [params={}] Read options (`{storeName, key, keys, index, range, limit, offset, page, pageSize, signal}`)
+     * @param {Object}                     [params={}]             Read options
+     * @param {String}                     [params.index]          Optional index name to query instead of primary keys
+     * @param {*}                          [params.key]            Single primary or index key to look up
+     * @param {Array}                      [params.keys]           Batch of primary or index keys to look up
+     * @param {Number}                     [params.limit]          Maximum number of records to return (omitted or `<= 0` is unbounded)
+     * @param {Number}                     [params.offset]         Number of matching records to skip before collecting results
+     * @param {Number}                     [params.page]           1-based page number used with `pageSize` when `offset` is omitted
+     * @param {Number}                     [params.pageSize]       Page size (`0` or omitted is treated as unbounded)
+     * @param {IDBKeyRange|Object|*}       [params.range]          Native `IDBKeyRange`, key, or descriptor `{only}` / `{lower, upper, lowerOpen=false, upperOpen=false}`
+     * @param {AbortSignal}                [params.signal]         Optional abort signal cancelling the transaction
+     * @param {String}                     [params.storeName]      Target object store name (defaults to {@link #storeName})
      * @returns {Promise<{data: Object[], totalCount: Number}>}
      */
     async read(params={}) {
         let me              = this,
             {limit, offset} = me.normalizeReadWindow(params),
-            {range}         = params,
-            query           = range == null || typeof IDBKeyRange === 'undefined' || range instanceof IDBKeyRange || !Neo.isObject(range)
-                ? (range ?? undefined)
-                : Object.hasOwn(range, 'only')
-                    ? IDBKeyRange.only(range.only)
-                    : Object.hasOwn(range, 'lower') && Object.hasOwn(range, 'upper')
-                        ? IDBKeyRange.bound(range.lower, range.upper, Boolean(range.lowerOpen), Boolean(range.upperOpen))
-                        : Object.hasOwn(range, 'lower')
-                            ? IDBKeyRange.lowerBound(range.lower, Boolean(range.lowerOpen))
-                            : Object.hasOwn(range, 'upper')
-                                ? IDBKeyRange.upperBound(range.upper, Boolean(range.upperOpen))
-                                : range,
+            query           = me.getKeyRange(params.range),
             slice           = rows => limit !== null ? rows.slice(offset, offset + limit) : offset > 0 ? rows.slice(offset) : rows;
 
         return me.runTransaction({
@@ -411,8 +441,8 @@ class IndexedDB extends Base {
 
                 if (Array.isArray(params.keys)) {
                     let present = params.index
-                        ? (await Promise.all(params.keys.map(key => me.promisifyRequest(source.getAll(key))))).flat()
-                        : (await Promise.all(params.keys.map(key => me.promisifyRequest(source.get(key))))).filter(item => item !== undefined);
+                        ? (await me.runRequests(params.keys, key => source.getAll(key))).flat()
+                        : (await me.runRequests(params.keys, key => source.get(key))).filter(item => item !== undefined);
 
                     return {data: slice(present), totalCount: present.length}
                 }
@@ -422,17 +452,20 @@ class IndexedDB extends Base {
                     return {data: rows, totalCount: rows.length}
                 }
 
-                let countReq = me.promisifyRequest(query !== undefined ? source.count(query) : source.count()),
-                    rowsReq  = offset === 0
-                        ? me.promisifyRequest(source.getAll(query, limit))
+                let countRequest = query !== undefined ? source.count(query) : source.count(),
+                    rowsRequest  = offset === 0
+                        ? source.getAll(query, limit)
+                        : (query !== undefined ? source.openCursor(query) : source.openCursor()),
+                    countReq     = me.promisifyRequest(countRequest),
+                    rowsReq      = offset === 0
+                        ? me.promisifyRequest(rowsRequest)
                         : new Promise((resolve, reject) => {
                             let advanced = false,
-                                rows     = [],
-                                request  = query !== undefined ? source.openCursor(query) : source.openCursor();
+                                rows     = [];
 
-                            request.onerror   = () => reject(me.normalizeError(request.error, 'NEO_INDEXEDDB_REQUEST_FAILED'));
-                            request.onsuccess = () => {
-                                let cursor = request.result;
+                            rowsRequest.onerror   = () => reject(me.normalizeError(rowsRequest.error, 'NEO_INDEXEDDB_REQUEST_FAILED'));
+                            rowsRequest.onsuccess = () => {
+                                let cursor = rowsRequest.result;
 
                                 if (!cursor) {
                                     resolve(rows);
@@ -463,6 +496,21 @@ class IndexedDB extends Base {
     }
 
     /**
+     * @summary Issues every request in a batch before wrapping them in Promises so a synchronous throw on a
+     * later item never leaves earlier `IDBRequest` Promises unhandled when the transaction aborts.
+     * @param {Array}    items         Ordered batch arguments
+     * @param {Function} createRequest Callback receiving each item and returning an `IDBRequest`
+     * @returns {Promise<Array>}
+     * @protected
+     */
+    runRequests(items, createRequest) {
+        let me       = this,
+            requests = items.map(createRequest);
+
+        return Promise.all(requests.map(request => me.promisifyRequest(request)))
+    }
+
+    /**
      * @summary Executes an operation inside a validated IndexedDB transaction with quota and abort handling.
      * @param {Object} [data={}] Transaction options (`{mode, storeName, operation, signal}`)
      * @returns {Promise<*>}
@@ -490,8 +538,14 @@ class IndexedDB extends Base {
             })
         }
 
-        let transaction = db.transaction(targetStore, mode),
-            objectStore = transaction.objectStore(targetStore);
+        let transaction, objectStore;
+
+        try {
+            transaction = db.transaction(targetStore, mode);
+            objectStore = transaction.objectStore(targetStore)
+        } catch (err) {
+            throw me.normalizeError(err, 'NEO_INDEXEDDB_TRANSACTION_FAILED')
+        }
 
         return new Promise((resolve, reject) => {
             let completed = false,
@@ -564,6 +618,41 @@ class IndexedDB extends Base {
     }
 
     /**
+     * @summary Applies declarative store and index creation inside an IndexedDB `upgradeneeded` transaction.
+     * Subclasses can override this hook to migrate existing records, backfill indexes, or delete obsolete stores.
+     * @param {Object}         data
+     * @param {IDBDatabase}    data.db          Database handle being upgraded
+     * @param {Number|null}    data.newVersion  Target schema version
+     * @param {Number}         data.oldVersion  Prior schema version (`0` on initial creation)
+     * @param {IDBTransaction} data.transaction Active `versionchange` upgrade transaction
+     * @protected
+     */
+    upgradeDatabase({db, transaction}) {
+        let me = this;
+
+        for (let spec of me.getObjectStoreDefinitions()) {
+            if (!spec?.name) {
+                throw me.normalizeError({code: 'NEO_INDEXEDDB_STORE_NOT_FOUND', message: 'Object store name is required'})
+            }
+
+            let opts  = {autoIncrement: Boolean(spec.autoIncrement)},
+                store = db.objectStoreNames.contains(spec.name)
+                    ? transaction.objectStore(spec.name)
+                    : (spec.keyPath != null && (opts.keyPath = spec.keyPath), db.createObjectStore(spec.name, opts));
+
+            for (let idx of spec.indexes) {
+                if (idx?.name && !store.indexNames.contains(idx.name)) {
+                    store.createIndex(
+                        idx.name,
+                        idx.keyPath ?? idx.name,
+                        idx.options ?? {multiEntry: Boolean(idx.multiEntry), unique: Boolean(idx.unique)}
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * @summary Performs an incremental single or batch `put` inside one `readwrite` transaction.
      * @param {Object} [params={}] Write options (`{storeName, record, records, data, signal}`)
      * @returns {Promise<{count: Number, data: Object[], keys: Array}>}
@@ -582,7 +671,7 @@ class IndexedDB extends Base {
                             : [],
             keys    = await me.runTransaction({
                 mode     : 'readwrite',
-                operation: store => Promise.all(records.map(record => me.promisifyRequest(store.put(record)))),
+                operation: store => me.runRequests(records, record => store.put(record)),
                 signal   : params.signal,
                 storeName: params.storeName
             });

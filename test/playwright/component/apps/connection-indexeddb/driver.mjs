@@ -139,4 +139,78 @@ if (action === 'destroy') {
     view.activePipeline = null;
 
     view.receipt = {afterDeleteAll, afterDeleteItems, loadedItems, remoteId, totalCount}
+} else if (action === 'error-handling') {
+    const pipeline = Neo.create(Pipeline, {
+        connection: {
+            className   : 'Neo.data.connection.IndexedDB',
+            dbName,
+            objectStores: schema,
+            storeName   : 'records',
+            version     : 1
+        },
+        workerExecution: 'data'
+    });
+    view.activePipeline = pipeline;
+
+    const captureCode = async fn => {
+        try {
+            await fn();
+            return null
+        } catch (err) {
+            return {code: err?.code ?? null, isError: err instanceof Error, message: err?.message ?? String(err)}
+        }
+    };
+
+    const workerCreateMissing = await captureCode(() => pipeline.create({record: {id: 'x1'}, storeName: 'no-such-store'})),
+          workerUpdateMissing = await captureCode(() => pipeline.update({record: {id: 'x1'}, storeName: 'no-such-store'})),
+          workerDeleteMissing = await captureCode(() => pipeline.delete({key: 'x1', storeName: 'no-such-store'}));
+
+    pipeline.destroy();
+    view.activePipeline = null;
+
+    // App-worker batch with a bad last row (missing keyPath `id`) must produce zero unhandledrejection events
+    const unhandled = [],
+          onReject  = event => {
+              event.preventDefault();
+              unhandled.push(event.reason?.message || String(event.reason))
+          };
+
+    self.addEventListener('unhandledrejection', onReject);
+
+    const conn = Neo.create(IndexedDB, {dbName, objectStores: schema, storeName: 'records', version: 1});
+    view.activeConn = conn;
+
+    let batchError, raceError;
+
+    try {
+        batchError = await captureCode(() => conn.create({
+            records: [
+                {category: 'a', id: 'b1', label: 'One',   score: 1},
+                {category: 'a', id: 'b2', label: 'Two',   score: 2},
+                {category: 'a', id: 'b3', label: 'Three', score: 3},
+                {category: 'a', label: 'Missing Key', score: 4}
+            ]
+        }));
+
+        await new Promise(resolve => setTimeout(resolve, 30));
+
+        // Same-tick create() + dbName change closes the open handle; must normalize (never raw DOMException code 11)
+        await conn.openDatabase();
+        const racePromise = captureCode(() => conn.create({record: {category: 'a', id: 'r-race', label: 'Race', score: 5}}));
+        conn.dbName = `${dbName}-switched`;
+        raceError = await racePromise
+    } finally {
+        self.removeEventListener('unhandledrejection', onReject);
+        conn.destroy();
+        view.activeConn = null
+    }
+
+    view.receipt = {
+        batchError,
+        raceError,
+        unhandledCount: unhandled.length,
+        workerCreateMissing,
+        workerDeleteMissing,
+        workerUpdateMissing
+    }
 }
