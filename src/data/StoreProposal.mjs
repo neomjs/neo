@@ -138,27 +138,7 @@ class StoreProposal extends Base {
      * @protected
      */
     assertCanonicalScalar({field, fieldName, role, value}) {
-        if (!field) {
-            throw new TypeError(`StoreProposal requires a declared model field: ${fieldName}`)
-        }
-
-        if (field.calculate) {
-            throw new TypeError(`StoreProposal does not support calculated field (${role}): ${fieldName}`)
-        }
-
-        if (field.convert) {
-            throw new TypeError(`StoreProposal does not support custom field converters (${role}): ${fieldName}`)
-        }
-
-        if (field.mapping && field.mapping !== fieldName) {
-            throw new TypeError(`StoreProposal does not support mapped fields (${role}): ${fieldName}`)
-        }
-
-        let type = field.type?.toLowerCase() || 'auto';
-
-        if (!supportedScalarTypes.has(type)) {
-            throw new TypeError(`StoreProposal does not support field type "${field.type}" (${role}): ${fieldName}`)
-        }
+        let type = this.assertSupportedFieldDescriptor({field, fieldName, role});
 
         if (value === null || value === undefined) {
             throw new TypeError(`StoreProposal excludes null and missing values (${role}): ${fieldName}`)
@@ -206,6 +186,58 @@ class StoreProposal extends Base {
         }
 
         return value
+    }
+
+    /**
+     * @summary Ensures a canonical target key is an immutable string or finite numeric primitive before capture.
+     * Rejects objects, arrays, symbols, booleans, `NaN`, `Infinity`, and `-0` so neither caller nor view can
+     * mutate held row identity through `inspect()`.
+     * @param {*} key Canonical or held row key
+     * @returns {Number|String}
+     * @protected
+     */
+    assertImmutableKey(key) {
+        if (typeof key === 'string' || (typeof key === 'number' && Number.isFinite(key) && !Object.is(key, -0))) {
+            return key
+        }
+
+        throw new TypeError(`StoreProposal requires an immutable string or finite numeric key: ${String(key)}`)
+    }
+
+    /**
+     * @summary Validates a model field descriptor before reading or resolving any live row value.
+     * Rejects undeclared, calculated, converted, mapped, and non-scalar field types without invoking converters.
+     * @param {Object} data
+     * @param {Object} data.field     Model field definition
+     * @param {String} data.fieldName Canonical model field name
+     * @param {String} data.role      Endpoint role (`'base'` or `'proposed'`)
+     * @returns {String} Normalized lowercase field type
+     * @protected
+     */
+    assertSupportedFieldDescriptor({field, fieldName, role}) {
+        if (!field) {
+            throw new TypeError(`StoreProposal requires a declared model field: ${fieldName}`)
+        }
+
+        if (field.calculate) {
+            throw new TypeError(`StoreProposal does not support calculated field (${role}): ${fieldName}`)
+        }
+
+        if (field.convert) {
+            throw new TypeError(`StoreProposal does not support custom field converters (${role}): ${fieldName}`)
+        }
+
+        if (field.mapping && field.mapping !== fieldName) {
+            throw new TypeError(`StoreProposal does not support mapped fields (${role}): ${fieldName}`)
+        }
+
+        let type = field.type?.toLowerCase() || 'auto';
+
+        if (!supportedScalarTypes.has(type)) {
+            throw new TypeError(`StoreProposal does not support field type "${field.type}" (${role}): ${fieldName}`)
+        }
+
+        return type
     }
 
     /**
@@ -289,6 +321,8 @@ class StoreProposal extends Base {
                 throw new TypeError(`StoreProposal cannot canonicalize key: ${change.key}`)
             }
 
+            me.assertImmutableKey(canonicalKey);
+
             let item = store.getRow(canonicalKey);
 
             if (!item) {
@@ -296,6 +330,8 @@ class StoreProposal extends Base {
             }
 
             let rowKey = store.getKey(item);
+
+            me.assertImmutableKey(rowKey);
 
             if (!Object.is(rowKey, canonicalKey)) {
                 throw new TypeError(`StoreProposal row key mismatch for: ${canonicalKey}`)
@@ -356,9 +392,7 @@ class StoreProposal extends Base {
 
                     let depField = model.getField(depName);
 
-                    if (!depField || depField.calculate) {
-                        throw new TypeError(`StoreProposal requires a declared, non-calculated dependency field: ${depName}`)
-                    }
+                    me.assertSupportedFieldDescriptor({field: depField, fieldName: depName, role: 'base'});
 
                     if (!seenDepends.has(depName)) {
                         seenDepends.add(depName);
@@ -395,6 +429,95 @@ class StoreProposal extends Base {
         me.#targets             = targets;
         me.#validate            = validate || null;
         me.#storeDestroyCleanup = me.observeConfig(store, 'isDestroying', me.onStoreIsDestroying.bind(me))
+    }
+
+    /**
+     * @summary Returns a deeply detached copy of `value` so live mutable containers (`Map`, `Set`, `TypedArray`,
+     * `DataView`, `ArrayBuffer`, `Date`, `RegExp`, `Array`, and objects) can never reach callers or projection
+     * hooks by reference after a later live Store mutation.
+     * @param {*}       value Live field value read from a held row
+     * @param {WeakMap} [seen=new WeakMap()] Cycle-tracking map for recursive cloning
+     * @returns {*}
+     * @protected
+     */
+    cloneDetachedValue(value, seen=new WeakMap()) {
+        if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+            return value
+        }
+
+        if (typeof value === 'function') {
+            return undefined
+        }
+
+        if (seen.has(value)) {
+            return seen.get(value)
+        }
+
+        if (value instanceof Date) {
+            return new Date(value.getTime())
+        }
+
+        if (value instanceof RegExp) {
+            return new RegExp(value.source, value.flags)
+        }
+
+        if (value instanceof ArrayBuffer) {
+            return value.slice(0)
+        }
+
+        if (ArrayBuffer.isView(value)) {
+            let bufferCopy = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+
+            return value instanceof DataView ? new DataView(bufferCopy) : new value.constructor(bufferCopy)
+        }
+
+        let me = this;
+
+        if (value instanceof Map) {
+            let copy = new Map();
+
+            seen.set(value, copy);
+
+            for (const [k, v] of value.entries()) {
+                copy.set(me.cloneDetachedValue(k, seen), me.cloneDetachedValue(v, seen))
+            }
+
+            return copy
+        }
+
+        if (value instanceof Set) {
+            let copy = new Set();
+
+            seen.set(value, copy);
+
+            for (const item of value.values()) {
+                copy.add(me.cloneDetachedValue(item, seen))
+            }
+
+            return copy
+        }
+
+        if (Array.isArray(value)) {
+            let copy = [];
+
+            seen.set(value, copy);
+
+            for (let i = 0; i < value.length; i++) {
+                copy[i] = me.cloneDetachedValue(value[i], seen)
+            }
+
+            return copy
+        }
+
+        let copy = {};
+
+        seen.set(value, copy);
+
+        for (const [k, v] of Object.entries(value)) {
+            copy[k] = me.cloneDetachedValue(v, seen)
+        }
+
+        return copy
     }
 
     /**
@@ -551,15 +674,7 @@ class StoreProposal extends Base {
         let resolved = me.#store.resolveRow(item, fieldNames);
 
         for (const fieldName of fieldNames) {
-            let value = me.readFieldValue(resolved, fieldName);
-
-            if (Neo.typeOf(value) === 'Date') {
-                value = new Date(value.getTime())
-            } else if (Neo.isObject(value) || Array.isArray(value)) {
-                value = Neo.clone(value, true)
-            }
-
-            values[fieldName] = value
+            values[fieldName] = me.cloneDetachedValue(me.readFieldValue(resolved, fieldName))
         }
 
         return values
@@ -623,34 +738,50 @@ class StoreProposal extends Base {
     readValidatedRowValues({fieldNames, item, model, store}) {
         let me       = this,
             isRecord = RecordFactory.isRecord(item),
-            rawOwn   = isRecord ? null : RecordFactory.restoreOwnValues({...item}),
-            resolved = store.resolveRow(item, fieldNames),
+            fields   = new Map(),
             values   = {};
 
         for (const fieldName of fieldNames) {
-            let field = model.getField(fieldName),
-                value;
+            let field = model.getField(fieldName);
 
-            if (isRecord) {
-                value = me.readFieldValue(resolved, fieldName);
-                me.assertCanonicalScalar({field, fieldName, role: 'base', value})
-            } else {
-                let stored = me.readOwnPath(rawOwn, fieldName);
+            me.assertSupportedFieldDescriptor({field, fieldName, role: 'base'});
+            fields.set(fieldName, field)
+        }
 
-                if (!stored.exists) {
-                    throw new TypeError(`StoreProposal excludes missing field values (base): ${fieldName}`)
-                }
+        if (isRecord) {
+            let resolved = store.resolveRow(item, fieldNames);
 
-                value = me.assertCanonicalScalar({field, fieldName, role: 'base', value: stored.value});
+            for (const fieldName of fieldNames) {
+                let field = fields.get(fieldName),
+                    value = me.readFieldValue(resolved, fieldName);
 
-                let resolvedValue = me.readFieldValue(resolved, fieldName);
-
-                if (!Object.is(resolvedValue, value)) {
-                    throw new TypeError(`StoreProposal requires stable typed values through hydration: ${fieldName}`)
-                }
+                values[fieldName] = me.assertCanonicalScalar({field, fieldName, role: 'base', value})
             }
 
-            values[fieldName] = value
+            return values
+        }
+
+        let rawOwn = RecordFactory.restoreOwnValues({...item});
+
+        for (const fieldName of fieldNames) {
+            let field  = fields.get(fieldName),
+                stored = me.readOwnPath(rawOwn, fieldName);
+
+            if (!stored.exists) {
+                throw new TypeError(`StoreProposal excludes missing field values (base): ${fieldName}`)
+            }
+
+            values[fieldName] = me.assertCanonicalScalar({field, fieldName, role: 'base', value: stored.value})
+        }
+
+        let resolved = store.resolveRow(item, fieldNames);
+
+        for (const fieldName of fieldNames) {
+            let resolvedValue = me.readFieldValue(resolved, fieldName);
+
+            if (!Object.is(resolvedValue, values[fieldName])) {
+                throw new TypeError(`StoreProposal requires stable typed values through hydration: ${fieldName}`)
+            }
         }
 
         return values

@@ -791,4 +791,196 @@ test.describe('Neo.data.StoreProposal (#25220)', () => {
         proposal.destroy();
         expect(proposal.inspect()).toEqual({status: 'closed', entries: []});
     });
+
+    test('detaches Map, Set, and typed-array current values after later live Auto-field mutations in raw and eager Stores', async () => {
+        for (const autoInitRecords of [false, true]) {
+            const store = track(Neo.create(Store, {
+                autoInitRecords,
+                keyProperty: 'id',
+                model      : {
+                    module: Model,
+                    fields: [
+                        {name: 'id',     type: 'Integer'},
+                        {name: 'name',   type: 'String'},
+                        {name: 'edited'},
+                        {name: 'extra'}
+                    ]
+                },
+                data: [
+                    {id: 1, name: 'Avery', edited: 'warm', extra: 'cold'}
+                ]
+            }));
+            await store.ready();
+
+            const proposal = track(Neo.create(StoreProposal, {
+                store,
+                changes: [{
+                    key    : 1,
+                    values : {name: 'Morgan', edited: 'hot'},
+                    depends: ['extra']
+                }]
+            }));
+
+            // Mutate live row to hold Map, then Set, then Uint8Array on both edited and dependency Auto fields
+            store.updateRows([{key: 1, values: {edited: new Map([['k', 1]]), extra: new Map([['a', 1]])}}]);
+            let view        = proposal.inspect();
+            let editedEntry = view.entries.find(e => e.field === 'edited');
+            let depMap      = view.entries[0].dependencies[0].current;
+            editedEntry.current.set('k', 99);
+            depMap.set('a', 12);
+            expect(store.resolveRow(store.getRow(1), ['edited', 'extra']).edited.get('k')).toBe(1);
+            expect(store.resolveRow(store.getRow(1), ['edited', 'extra']).extra.get('a')).toBe(1);
+
+            store.updateRows([{key: 1, values: {edited: new Set([1]), extra: new Set([2])}}]);
+            view        = proposal.inspect();
+            editedEntry = view.entries.find(e => e.field === 'edited');
+            let depSet = view.entries[0].dependencies[0].current;
+            editedEntry.current.add(77);
+            depSet.add(88);
+            expect([...store.resolveRow(store.getRow(1), ['edited', 'extra']).edited]).toEqual([1]);
+            expect([...store.resolveRow(store.getRow(1), ['edited', 'extra']).extra]).toEqual([2]);
+
+            store.updateRows([{key: 1, values: {edited: new Uint8Array([3, 4]), extra: new Uint8Array([5, 6])}}]);
+            view         = proposal.inspect();
+            editedEntry  = view.entries.find(e => e.field === 'edited');
+            let depBytes = view.entries[0].dependencies[0].current;
+            editedEntry.current[0] = 42;
+            depBytes[0]            = 9;
+            expect([...store.resolveRow(store.getRow(1), ['edited', 'extra']).edited]).toEqual([3, 4]);
+            expect([...store.resolveRow(store.getRow(1), ['edited', 'extra']).extra]).toEqual([5, 6]);
+
+            proposal.discard();
+        }
+    });
+
+    test('rejects mutable object keys on raw Stores with no declared key field while preserving string and numeric keys', async () => {
+        const rawObjKeyStore = track(Neo.create(Store, {
+            autoInitRecords: false,
+            keyProperty    : 'id',
+            model          : {
+                module: Model,
+                fields: [{name: 'name', type: 'String'}]
+            },
+            data: [{id: {code: 1}, name: 'Avery'}]
+        }));
+        await rawObjKeyStore.ready();
+
+        const heldKey = rawObjKeyStore.getKey(rawObjKeyStore.items[0]);
+        expect(heldKey).toEqual({code: 1});
+
+        expect(() => Neo.create(StoreProposal, {
+            id     : 'store-proposal-mutable-key-refused',
+            store  : rawObjKeyStore,
+            changes: [{key: heldKey, values: {name: 'Morgan'}}]
+        })).toThrow(TypeError);
+        expect(Neo.get('store-proposal-mutable-key-refused')).toBeNull();
+        expect(rawObjKeyStore.getKey(rawObjKeyStore.items[0]).code).toBe(1);
+
+        // Ordinary string and numeric keys remain accepted and immutable in inspect()
+        const numKeyStore = track(Neo.create(Store, {
+            autoInitRecords: false,
+            keyProperty    : 'id',
+            model          : {
+                module: Model,
+                fields: [{name: 'name', type: 'String'}]
+            },
+            data: [{id: 0, name: 'Zero'}, {id: 'alpha', name: 'Alpha'}]
+        }));
+        await numKeyStore.ready();
+
+        const okProposal = track(Neo.create(StoreProposal, {
+            store  : numKeyStore,
+            changes: [
+                {key: 0,       values: {name: 'Zero-Next'}},
+                {key: 'alpha', values: {name: 'Alpha-Next'}}
+            ]
+        }));
+        const view = okProposal.inspect();
+        expect(view.entries.map(e => [e.key, e.base, e.proposed])).toEqual([
+            [0,       'Zero',  'Zero-Next'],
+            ['alpha', 'Alpha', 'Alpha-Next']
+        ]);
+        view.entries[0].key = 999;
+        expect(okProposal.inspect().entries[0].key).toBe(0);
+        expect(numKeyStore.getKey(numKeyStore.items[0])).toBe(0);
+        okProposal.discard();
+    });
+
+    test('rejects unsupported dependency descriptors and invalid raw stored scalars before resolving or invoking converters', async () => {
+        for (const autoInitRecords of [false, true]) {
+            let armed        = false;
+            let convertCalls = 0;
+
+            const store = track(Neo.create(Store, {
+                autoInitRecords,
+                keyProperty: 'id',
+                model      : {
+                    module: Model,
+                    fields: [
+                        {name: 'id',     type: 'Integer'},
+                        {name: 'name',   type: 'String'},
+                        {name: 'extra'},
+                        {
+                            name   : 'status',
+                            type   : 'String',
+                            convert: (value, row) => {
+                                if (armed) {
+                                    convertCalls++;
+                                    row.extra.value++
+                                }
+                                return value
+                            }
+                        }
+                    ]
+                },
+                data: [{id: 1, name: 'Avery', extra: {value: 0}, status: 'open'}]
+            }));
+            await store.ready();
+
+            armed = true;
+
+            const refusedId = `store-proposal-converter-refused-${autoInitRecords ? 'eager' : 'raw'}`;
+            expect(() => Neo.create(StoreProposal, {
+                id     : refusedId,
+                store,
+                changes: [{key: 1, values: {name: 'Morgan'}, depends: ['status']}]
+            })).toThrow(TypeError);
+
+            expect(convertCalls).toBe(0);
+            expect(store.resolveRow(store.getRow(1), ['extra']).extra.value).toBe(0);
+            expect(Neo.get(refusedId)).toBeNull();
+        }
+
+        // Invalid raw stored scalar is refused before Store#resolveRow() is invoked
+        const rawStore = track(Neo.create(Store, {
+            autoInitRecords: false,
+            keyProperty    : 'id',
+            model          : {
+                module: Model,
+                fields: [
+                    {name: 'id',   type: 'Integer'},
+                    {name: 'name', type: 'String'},
+                    {name: 'tag'}
+                ]
+            },
+            data: [{id: 1, name: 'Avery', tag: {nested: 1}}]
+        }));
+        await rawStore.ready();
+
+        let   resolveCalls = 0;
+        const origResolve  = rawStore.resolveRow.bind(rawStore);
+        rawStore.resolveRow = (...args) => {
+            resolveCalls++;
+            return origResolve(...args)
+        };
+
+        expect(() => Neo.create(StoreProposal, {
+            id     : 'store-proposal-invalid-raw-before-resolve',
+            store  : rawStore,
+            changes: [{key: 1, values: {name: 'Morgan'}, depends: ['tag']}]
+        })).toThrow(TypeError);
+
+        expect(resolveCalls).toBe(0);
+        expect(Neo.get('store-proposal-invalid-raw-before-resolve')).toBeNull();
+    });
 });
