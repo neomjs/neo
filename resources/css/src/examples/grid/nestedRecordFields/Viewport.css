@@ -95,6 +95,33 @@
 .neo-edit-partner-dialog {
     max-width: calc(100vw - 24px);
 
+    .neo-edit-partner-dialog-body {
+        padding: 16px;
+    }
+
+    .neo-edit-partner-dialog-selected {
+        margin-top: 6px;
+    }
+
+    .neo-edit-partner-dialog-actions {
+        gap       : 8px;
+        margin-top: 14px;
+    }
+
+    &.neo-dialog-sheet {
+        .neo-edit-partner-dialog-body {
+            padding: 8px 16px;
+        }
+
+        :is(.neo-textfield, .neo-checkboxfield) {
+            margin-block: 2px;
+        }
+
+        .neo-edit-partner-dialog-actions {
+            margin-top: 6px;
+        }
+    }
+
     @media (max-width: 600px) {
         .neo-textfield-label,
         .neo-checkbox-label {

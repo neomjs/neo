@@ -536,6 +536,11 @@
             margin       : 0; /* important for Safari => #1125 */
             min-height   : var(--neo-textfield-content-height, var(--neo-textfield-input-height));
         }
+
+        /* Definite height prevents single-line inputs from reporting a 1px phantom vertical overflow that swallows wheel scrolls */
+        > input.neo-textfield-input {
+            height: 100%;
+        }
     }
 
     .neo-textfield-error {

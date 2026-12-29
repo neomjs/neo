@@ -33,7 +33,7 @@
     margin: 0;
 }
 
-.neo-toolbar :is(.neo-textfield, .neo-selectfield, .neo-checkboxfield, .neo-sliderfield) {
+.neo-toolbar :is(.neo-textfield, .neo-selectfield, .neo-checkboxfield, .neo-sliderfield, .neo-filter-numbercontainer) {
     margin-block: 0;
 }
 
