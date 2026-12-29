@@ -9,6 +9,7 @@ import RecordFactory              from './RecordFactory.mjs';
 import SearchFilter               from '../collection/SearchFilter.mjs';
 import StoreBlueprint             from './StoreBlueprint.mjs';
 import StoreManager               from '../manager/Store.mjs';
+import StoreOffline               from './StoreOffline.mjs';
 
 const
     emptyRecord          = Object.freeze({}),
@@ -271,9 +272,9 @@ class Store extends Collection {
          */
         keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
         /**
-         * @member {Neo.core.Base[]} mixins=[StoreBlueprint]
+         * @member {Neo.core.Base[]} mixins=[StoreBlueprint, StoreOffline]
          */
-        mixins: [StoreBlueprint],
+        mixins: [StoreBlueprint, StoreOffline],
         /**
          * The schema of this store's records. For small, inline data a store may omit it: the fields are then
          * inferred from the keys of its rows, untyped, so values pass through as they are. Declare a model to get
@@ -2029,15 +2030,15 @@ class Store extends Collection {
             Neo.logError(error)
         }
 
+        !isBatch && data.prepared !== true && me.notifyRecordDelta({defer: true, fields: data.fields, origin, record: data.record});
+
         try {
             me.#reapply(refilter, resort);
-
-            let event = isBatch ? {...data, isBatch, origin} : {...data, origin};
-
-            Object.defineProperty(event, 'index', {enumerable: true, get: () => me.indexOf(data.record)});
+            let event = Object.defineProperty(isBatch ? {...data, isBatch, origin} : {...data, origin}, 'index', {enumerable: true, get: () => me.indexOf(data.record)});
             me.fire('recordChange', event)
         } finally {
-            opens && history.deliver()
+            opens && history.deliver();
+            !isBatch && data.prepared !== true && me.flushPendingDeltas(true)
         }
     }
 
@@ -2410,6 +2411,7 @@ class Store extends Collection {
 
             rows = [...rows.values()];
             opens && history.admit();
+            me.beginDeltaScope();
 
             try {
                 me.#rowBatchDepth++;
@@ -2433,7 +2435,8 @@ class Store extends Collection {
 
                 me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin})
             } finally {
-                opens && (written ? history.deliver() : history.revert())
+                opens && (written ? history.deliver() : history.revert());
+                me.flushPendingDeltas(true)
             }
         }
 
@@ -2475,24 +2478,12 @@ class Store extends Collection {
      * @protected
      */
     writeRows(rows) {
-        let me       = this,
-            {model}  = me,
-            history  = me.shouldRecordHistory() ? me.history : null,
-            owner    = me.#historySeal,
-            previous = me.#batchRecords,
-            records  = [],
-            raw      = [],
-            before;
+        let me    = this, {model} = me, history = me.shouldRecordHistory() ? me.history : null,
+            owner = me.#historySeal, previous = me.#batchRecords, records = [], raw = [], before;
 
         me.#historySeal = null;
-
         rows.forEach(row => (RecordFactory.isRecord(row.item) ? records : raw).push(row));
-
-        // the values the rows hold before anything is written; a replay records nothing, its row has them
-        if (history && !owner) {
-            before = rows.map(({item, values}) => history.readValues(item, Object.keys(values)))
-        }
-
+        before           = me.captureRowBefore({history, owner, rows});
         me.#batchRecords = new Set(records.map(({item}) => item));
 
         try {
@@ -2501,7 +2492,7 @@ class Store extends Collection {
 
                 try {
                     raw.forEach(row => me.prepareRawRow(row, snapshots));
-                    owner ? owner() : before && history.recordBatch(rows, before)
+                    me.admitRowBatch({before, history, owner, rows})
                 } catch (error) {
                     me.restoreRawRows(snapshots);
                     throw error
