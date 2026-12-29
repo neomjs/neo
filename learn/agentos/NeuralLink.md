@@ -102,11 +102,21 @@ from text. It is talking to the same App Worker heap the human is using. The
 component it inspects, the store it reads, and the config it changes are live
 objects.
 
-`Neo.core.Base#toJSON()` is the translation layer that makes this usable. It
-serializes a Neo instance into a JSON-compatible Rich Blueprint: class identity,
-config values, state, inheritance/mixin contributions, and other semantic
+`Neo.core.Base#toJSON()` is the translation layer that makes full state inspection
+usable. It serializes a Neo instance into a JSON-compatible Rich Blueprint: class
+identity, config values, state, inheritance/mixin contributions, and other semantic
 details that a model can reason over without receiving a raw circular object.
 The model gets the shape of the application, not just its pixels.
+
+When an agent wants what was chosen rather than the whole live state,
+`ComponentService#getComponentTree()` also accepts `detail: 'config'` (see
+[ADR 0050](./decisions/0050-an-app-is-data.md)). Instead of walking drawn internal
+children or returning `toJSON()`, that level reads each component with
+`Neo.core.Base#toConfig()`, keeps its live `id`, follows authored `items` up to
+the requested `depth`, omits store `data` rows before reading them, and reports
+unserializable paths in `missing` and live store row counts in `storeRowCounts`
+beside `tree` when non-empty. Direct `store.toConfig()` calls keep authored rows
+unchanged, and without `detail`, `lean: true` and `lean: false` behave as before.
 
 ## What It Changes
 
@@ -238,7 +248,8 @@ keep explaining why the surface matters and how to think with it.
   the per-verb read/write/admin, transaction, firewall, and fixture support map.
 - `src/ai/Client.mjs` for the App Worker client, write guard, and transaction
   lifecycle.
-- `src/core/Base.mjs` for the `toJSON` Rich Blueprint substrate.
-- [ADR 0020](https://github.com/neomjs/neo-agent-institution/blob/dev/learn/agentos/decisions/0020-agent-harness-concept.md) and
-  [ADR 0021](./decisions/0021-extended-nl-multi-writer-write-enforcement.md)
-  for embodiment/co-habitation and multi-writer write enforcement.
+- `src/core/Base.mjs` for the `toJSON` Rich Blueprint and `toConfig` data-reading substrates.
+- [ADR 0020](https://github.com/neomjs/neo-agent-institution/blob/dev/learn/agentos/decisions/0020-agent-harness-concept.md),
+  [ADR 0021](./decisions/0021-extended-nl-multi-writer-write-enforcement.md), and
+  [ADR 0050](./decisions/0050-an-app-is-data.md)
+  for embodiment/co-habitation, multi-writer write enforcement, and the app-as-data protocol.
