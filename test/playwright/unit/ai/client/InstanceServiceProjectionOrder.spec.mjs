@@ -5151,14 +5151,19 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
         }
     })
 
-    test.describe('reference-restore arm — identity-fidelity rollback members', () => {
-        // The grid SearchToolbar installs a SearchFilter subclass instance whose change listener the
-        // collection attaches with the store as scope, so the pre-write filters value is not
-        // JSON-representable. The reference-restore arm admits the write with identity fidelity for the
-        // instance members instead of refusing it.
-        const installSearchFilter = store => {
+    test.describe('reference-restore arm — lifetime tiers', () => {
+        // The grid SearchToolbar installs a SearchFilter subclass instance, so the pre-write filters value
+        // is not JSON-representable as-is. The arm splits by lifetime. Pre-commit rollback window (tier 1):
+        // the projection transaction restore hands back the exact live reference — the original instance is
+        // still alive inside the open transaction. Archive path (tier 2): the archive never holds live
+        // references — the collection destroys retired rule instances at commit, so a captured reference
+        // would be dead by a later undo. The exact built-in registered SearchFilter with no live behavior
+        // is archived as its registered class name plus declared data fields, and the undo re-creates a
+        // fresh live instance from that descriptor. Anything carrying real behavior (text hooks, custom
+        // predicates, subclasses, plain members with functions) keeps the pre-mutation refusal.
+        const installSearchFilter = (store, extra={}) => {
             store.filters = [{module: SearchFilter, ownerRole: 'grid-search', property: null, value: '',
-                fields: ['id', 'status'], fieldText: ''}];
+                fields: ['id', 'status'], fieldText: '', ...extra}];
             return store.filters[0]
         };
 
@@ -5180,7 +5185,7 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
             expect(store.filters[0].className).toBe('Neo.collection.Filter')
         });
 
-        test('a failed write over an instance-bearing filters value rolls back to the exact reference', async () => {
+        test('the pre-commit rollback window restores the exact reference after a failed write (tier 1)', async () => {
             // autoInitRecords: true — with false the rows carry an own Symbol key (the internal id), which
             // hasUnevidencedKey marks and the data key refuses for that pre-existing reason alone.
             const store = createStore(true, threeRows());
@@ -5225,7 +5230,9 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
             }
         });
 
-        test('the recorded undo restores the exact reference for a surviving identity-class member', async () => {
+        test('a plain member carrying a function keeps the pre-mutation refusal', async () => {
+            // Under the lifetime split the archive never holds live references, so a payload member with
+            // real behavior is outside the reconstruction arm and the write refuses exactly as before.
             const store = createStore(false, threeRows());
             await store.ready();
 
@@ -5234,39 +5241,70 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
             store.payload = payload;
 
             const outcome = write(store, {filters: [{property: 'status', value: 'healthy'}], payload: ['replacement']});
-            expect(outcome.success).toBe(true);
-            expect(store.payload).toEqual(['replacement']);
-
-            const undo = await service.undo({}, ID);
-            expect(undo.undone).toBe(true);
-            // Identity fidelity: the exact captured object and its function member come back, not a JSON shape.
+            expect(outcome.success).toBe(false);
+            expect(outcome.reason).toMatch(/^inverse-unavailable/);
             expect(store.payload).toBe(payload);
             expect(store.payload.handler).toBe(handler);
             expect(store.payload.label).toBe('original');
             expect(ids(store)).toEqual([1, 2, 3]);
-            expect(store.filters).toHaveLength(0)
+            expect(stack().committed).toHaveLength(0)
         });
 
-        test('the recorded undo refuses honestly before mutation when the captured reference did not survive commit', async () => {
+        test('the archive path reconstructs a retired built-in SearchFilter on undo (tier 2)', async () => {
             const store = createStore(false, threeRows());
             await store.ready();
 
             const installed = installSearchFilter(store),
+                  fields    = [...installed.fields],
                   outcome   = write(store, {filters: [{property: 'status', value: 'healthy'}]});
+
             expect(outcome.success).toBe(true);
+            // Lifetime fact: the commit destroyed the retired instance, so a captured live reference would
+            // be dead here — the archive holds a reconstruction descriptor instead of a reference.
             expect(installed.isDestroyed).toBe(true);
 
-            const afterWrite  = ids(store),
-                  filterAfter = store.filters[0],
-                  undo        = await service.undo({}, ID);
+            const undo = await service.undo({}, ID);
 
-            expect(undo.undone).toBe(false);
-            expect(undo.reason).toBe(`reference-restore-unavailable: ${store.id}.filters`);
-            // Pre-mutation refusal: the post-write state is untouched and the history entry is kept.
-            expect(ids(store)).toEqual(afterWrite);
+            expect(undo.undone).toBe(true);
+            expect(ids(store)).toEqual([1, 2, 3]);
             expect(store.filters).toHaveLength(1);
-            expect(store.filters[0]).toBe(filterAfter);
-            expect(stack().committed).toHaveLength(1)
+
+            const restored = store.filters[0];
+            // A fresh live instance re-created from the archived registered class name + declared data fields.
+            expect(restored).toBeInstanceOf(SearchFilter);
+            expect(restored).not.toBe(installed);
+            expect(restored.isDestroyed).toBeFalsy();
+            expect(restored.fields).toEqual(fields);
+            expect(restored.value).toBe('');
+            expect(restored.ownerRole).toBe('grid-search');
+            // The collection re-attached its change listener to the reconstructed instance.
+            expect(restored.listenerApplied).toBe(true);
+            expect(stack().committed).toHaveLength(0);
+
+            // Redo re-applies the forward write over the reconstructed instance.
+            const redo = await service.redo({}, ID);
+            expect(redo.redone).toBe(true);
+            expect(ids(store)).toEqual([1, 3]);
+            expect(store.filters).toHaveLength(1);
+            expect(store.filters[0].className).toBe('Neo.collection.Filter')
+        });
+
+        test('a SearchFilter carrying a real fieldText function still refuses in both record modes', async () => {
+            for (const autoInitRecords of [false, true]) {
+                const store = createStore(autoInitRecords, threeRows());
+                await store.ready();
+
+                const installed = installSearchFilter(store, {fieldText: {status: () => 'healthy'}}),
+                      outcome   = write(store, {filters: [{property: 'status', value: 'healthy'}]});
+
+                expect(outcome.success).toBe(false);
+                expect(outcome.reason).toMatch(/^inverse-unavailable/);
+                // Pre-mutation refusal: the live-behavior instance is untouched and nothing was recorded.
+                expect(store.filters[0]).toBe(installed);
+                expect(installed.isDestroyed).toBeFalsy();
+                expect(ids(store)).toEqual([1, 2, 3]);
+                expect(stack().committed).toHaveLength(0)
+            }
         });
 
         test('a data-loss-class member still refuses the write before mutation', async () => {

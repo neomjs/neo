@@ -29,6 +29,86 @@ export function getInstanceToken(targets, instance) {
 }
 
 /**
+ * @summary Declared runtime configs never archived into a replay descriptor: identity, lifecycle and listener
+ * state re-attaches on install, so only data fields travel.
+ * @type {String[]}
+ */
+const collectionReplayRuntimeConfigs = ['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'];
+
+/**
+ * @summary Walks a declared data field for live behavior a JSON archive cannot hold — a function or a live
+ * Neo instance anywhere in the value.
+ * @param {*}       value Field value
+ * @param {WeakSet} [seen] Cycle guard
+ * @returns {Boolean} True when the value carries live behavior
+ */
+function containsLiveBehavior(value, seen=new WeakSet()) {
+    if (typeof value === 'function' || value instanceof Neo.core.Base) {
+        return true
+    }
+
+    if (!value || typeof value !== 'object' || seen.has(value)) {
+        return false
+    }
+
+    seen.add(value);
+
+    for (let key of Reflect.ownKeys(value)) {
+        if (containsLiveBehavior(value[key], seen)) {
+            return true
+        }
+    }
+
+    return false
+}
+
+/**
+ * @summary Builds the archive-safe reconstruction descriptor for a retired rule instance: the registered class
+ * name plus its declared data fields, when the instance is exactly the built-in registered SearchFilter carrying
+ * no live behavior. A replaced filter outlives its transaction only as data — the collection destroys retired
+ * rule instances at commit, so a captured live reference would be dead by the time a later undo runs; the
+ * archive therefore never holds one, and the undo re-creates a fresh live instance from the descriptor.
+ * Returns `null` for anything with real behavior (text hooks, custom predicates, subclasses) or fields JSON
+ * misrepresents, keeping the raw bail-out so those writes refuse as before.
+ * @param {*} item Candidate rule instance
+ * @returns {Object|null} A plain config descriptor, or `null` when the instance is not reconstructable
+ */
+function reconstructSearchFilterConfig(item) {
+    let cls = Neo.collection?.SearchFilter;
+
+    if (!cls || item?.constructor !== cls || Neo.ns(item.className, false) !== cls) {
+        return null
+    }
+
+    let config = {className: item.className};
+
+    for (let name of Object.keys(cls.config)) {
+        if (name === 'className' || Object.hasOwn(Neo.core.Base.config, name) || collectionReplayRuntimeConfigs.includes(name)) {
+            continue
+        }
+
+        let value = item[name];
+
+        if (containsLiveBehavior(value)) {
+            return null
+        }
+
+        config[name] = value
+    }
+
+    // Symbols, undefined, Dates and cycles misrepresent under JSON — the descriptor must survive the capture exactly.
+    try {
+        if (!Neo.isEqual(config, JSON.parse(JSON.stringify(config)))) {
+            return null
+        }
+    } catch {
+        return null
+    }
+
+    return config
+}
+
+/**
  * @summary Normalizes Filter or Sorter instance arrays to plain config descriptors for replay comparison.
  * @param {String} key   Property name
  * @param {*}      value Raw property value
@@ -43,15 +123,29 @@ function normalizeCollectionReplayValue(key, value) {
         result = [];
 
     for (let item of value) {
-        if (!cls || item?.constructor !== cls) {
+        if (!cls) {
             return value
+        }
+
+        if (item?.constructor !== cls) {
+            // A replaced rule instance outlives its transaction only as data: the exact built-in registered
+            // SearchFilter with no live behavior reconstructs from its registered class name plus declared
+            // data fields, so the archive never holds a live reference. Anything carrying real behavior
+            // keeps the raw bail-out and refuses as before.
+            let reconstructed = key === 'filters' ? reconstructSearchFilterConfig(item) : null;
+
+            if (!reconstructed) {
+                return value
+            }
+
+            result.push(reconstructed);
+            continue
         }
 
         let config = {};
 
         for (let name of Object.keys(cls.config)) {
-            if (!Object.hasOwn(Neo.core.Base.config, name) &&
-                !['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'].includes(name)) {
+            if (!Object.hasOwn(Neo.core.Base.config, name) && !collectionReplayRuntimeConfigs.includes(name)) {
                 config[name] = item[name]
             }
         }
@@ -837,42 +931,6 @@ export async function replayLegacyCursor({action, context, service, targets}) {
     let {ops}           = tx,
         direction       = action === 'undo' ? 'reverse' : 'forward',
         stagedInstances = null;
-
-    // Reference-restore arm: an op whose pre-write value carried identity-class members (functions, live
-    // instances) keeps those members' LIVE references heap-locally in the projection evidence — the archived
-    // reverse descriptor stays data-not-code (a JSON clone at record time). The replay substitutes the
-    // captured references back into the reverse args, so the undo restores the exact reference (identity
-    // fidelity: restored === captured) instead of re-dispatching the lossy JSON shape. A captured reference
-    // that did not survive until the replay — a collection retires its replaced rule instances at commit —
-    // refuses the replay BEFORE any mutation rather than silently restoring a lossy re-creation.
-    for (let op of ops) {
-        let referenceRestore = (op.projection ?? op.endpoint?.projection)?.referenceRestore;
-
-        if (!referenceRestore) {
-            continue
-        }
-
-        for (let key of Object.keys(referenceRestore)) {
-            let {members, value} = referenceRestore[key],
-                dead             = !Object.hasOwn(op.reverse.args.properties, key);
-
-            for (let member of members) {
-                if (dead) break;
-
-                try {
-                    dead = member?.isDestroyed === true
-                } catch {
-                    dead = true
-                }
-            }
-
-            if (dead) {
-                return {[flag]: false, reason: `reference-restore-unavailable: ${op.forward.args.id}.${key}`}
-            }
-
-            op.reverse.args.properties[key] = value
-        }
-    }
 
     try {
         let reason = service.getReplayConflict(ops, action);
