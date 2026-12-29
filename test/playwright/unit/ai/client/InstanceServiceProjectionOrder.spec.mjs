@@ -5294,4 +5294,50 @@ test.describe('Neo.ai.client.InstanceService — reversible projection order', (
             expect(stack().committed).toHaveLength(0)
         });
     })
+
+    test.describe('combined data and filter writes (membership-changing replays)', () => {
+        // A combined write replaces rows AND projects them, so its replay re-creates the row objects from
+        // the dispatched values — per-object membership tokens cannot survive it, and the pre-dispatch
+        // input check must validate the from-snapshot only. Kept distinct from the filter-only replay
+        // tests above, whose row objects stay identical throughout.
+        const row = id => ({id, status: id % 2 ? 'healthy' : 'queued', tie: 7, value: 7, note: 'original'});
+
+        test('a combined data+filters write on a fresh store undoes cleanly back to the base rows', async () => {
+            const store = createStore(true, [1, 2, 3, 4, 5, 6].map(row));
+            await store.ready();
+
+            const outcome = write(store, {data: [1, 2, 3, 4, 5].map(row),
+                filters: [{property: 'status', value: 'healthy'}]});
+            expect(outcome.success).toBe(true);
+            expect(ids(store)).toEqual([1, 3, 5]);
+            expect(stack().committed).toHaveLength(1);
+
+            const undo = await service.undo({}, ID);
+            expect(undo.undone).toBe(true);
+            expect(ids(store)).toEqual([1, 2, 3, 4, 5, 6]); // the base six rows, order included
+            expect(store.count).toBe(6);
+            expect(store.filters).toHaveLength(0);
+            expect(stack().committed).toHaveLength(0)
+        });
+
+        test('the combined write redoes and undoes again across the full cycle', async () => {
+            const store = createStore(true, [1, 2, 3, 4, 5, 6].map(row));
+            await store.ready();
+
+            expect(write(store, {data: [1, 2, 3, 4, 5].map(row),
+                filters: [{property: 'status', value: 'healthy'}]}).success).toBe(true);
+            expect((await service.undo({}, ID)).undone).toBe(true);
+            expect(ids(store)).toEqual([1, 2, 3, 4, 5, 6]);
+
+            const redo = await service.redo({}, ID);
+            expect(redo.redone).toBe(true);
+            expect(ids(store)).toEqual([1, 3, 5]);
+            expect(store.filters).toHaveLength(1);
+
+            const undo2 = await service.undo({}, ID);
+            expect(undo2.undone).toBe(true);
+            expect(ids(store)).toEqual([1, 2, 3, 4, 5, 6]);
+            expect(store.filters).toHaveLength(0)
+        });
+    })
 })

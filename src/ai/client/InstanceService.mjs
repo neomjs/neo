@@ -1044,10 +1044,14 @@ class InstanceService extends Service {
      * the mirror between chain steps)
      * @param {Boolean} [options.join=false] True for a virtual join between historical snapshots; only shared inputs
      * are compared there, while every live-to-snapshot check still requires all expected inputs
+     * @param {Boolean} [options.ignoreMembershipTokens=false] True to skip the per-row-object membership token
+     * comparison. A write that replaces rows (data/items) re-creates them from the dispatched values on every
+     * replay, so object identity cannot survive it and the token proves nothing across it — keys, order, row
+     * counts and input values remain compared. Filter/sort-only replays keep the token proof.
      * @returns {String|null} The first order, membership or input mismatch
      * @protected
      */
-    compareProjectionSnapshots({actual, expected, ignoreVisible=false, ignorePopulationOrder=false, join=false}) {
+    compareProjectionSnapshots({actual, expected, ignoreVisible=false, ignorePopulationOrder=false, join=false, ignoreMembershipTokens=false}) {
         if (!actual || !expected || !Array.isArray(actual.inputNames) || !Array.isArray(expected.inputNames) ||
             !Array.isArray(actual.rows) || !Array.isArray(expected.rows)) {
             return 'stale-projection'
@@ -1071,7 +1075,7 @@ class InstanceService extends Service {
         for (const expectedRow of expected.rows) {
             let row = rows.get(expectedRow.key);
 
-            if (!row || row.token !== expectedRow.token) {
+            if (!row || (!ignoreMembershipTokens && row.token !== expectedRow.token)) {
                 return 'stale-projection-membership'
             }
 
@@ -1824,12 +1828,14 @@ class InstanceService extends Service {
      * @param {String} params.id Target id
      * @param {Neo.collection.Base} params.instance Target collection
      * @param {Object} params.snapshot Required snapshot
+     * @param {Boolean} [params.ignoreMembershipTokens=false] True when the compared replay replaces row objects
+     * (see {@link #replacesProjectionRows})
      * @returns {String|null} The first mismatch, or null
      * @protected
      */
-    getProjectionSnapshotConflict({id, instance, snapshot}) {
+    getProjectionSnapshotConflict({id, instance, snapshot, ignoreMembershipTokens=false}) {
         let actual = this.captureProjectionSnapshot({instance, inputNames: snapshot?.inputNames || [], previousSnapshot: snapshot}),
-            reason = this.compareProjectionSnapshots({actual, expected: snapshot});
+            reason = this.compareProjectionSnapshots({actual, expected: snapshot, ignoreMembershipTokens});
 
         return reason ? `${reason}: ${id}` : null
     }
@@ -1902,7 +1908,7 @@ class InstanceService extends Service {
 
         // Chain-wide projection preflight: validates every captured row input before any dispatch. Only ops
         // carrying projection evidence participate; every other op is skipped inside the call.
-        let reason = me.getReplayProjectionInputConflict(ops);
+        let reason = me.getReplayProjectionInputConflict(ops, action);
 
         if (reason) {
             return reason
@@ -1957,11 +1963,15 @@ class InstanceService extends Service {
                 values.set(key, undo ? original : after[key])
             }
 
+            // A row-replacing op re-creates rows on every replay direction, so per-object membership
+            // tokens cannot prove membership across it — keys, order and input values remain compared.
+            let ignoreTokens = me.replacesProjectionRows(forward.args.properties) ||
+                me.replacesProjectionRows(reverse?.args?.properties);
             let source = projection[undo ? 'after' : 'before'],
                 target = projection[undo ? 'before' : 'after'],
                 prior  = projections.get(id),
-                join   = prior ? me.compareProjectionSnapshots({actual: prior, expected: source, join: true}) :
-                    me.getProjectionSnapshotConflict({id, instance, snapshot: source});
+                join   = prior ? me.compareProjectionSnapshots({actual: prior, expected: source, join: true, ignoreMembershipTokens: ignoreTokens}) :
+                    me.getProjectionSnapshotConflict({id, instance, snapshot: source, ignoreMembershipTokens: ignoreTokens});
 
             if (join) {
                 return prior ? `${join}: ${id}` : join
@@ -1980,11 +1990,17 @@ class InstanceService extends Service {
      * different visible sequences, and the mirror sequence changes legitimately between chain steps (a filter write
      * creates the mirror from the then-current items, a replayed sort reorders it). The current endpoint's full order
      * is compared live in {@link #getReplayConflict}, and historical orders through its virtual joins.
+     * @description A write that replaces rows ({@link #replacesProjectionRows}) voids per-object membership tokens
+     * across its own replay — the mutation re-creates rows from the dispatched values — and its to-snapshot cannot
+     * exist yet before the dispatch, so such an op is validated against its FROM snapshot only (the state the replay
+     * leaves), with the token comparison skipped; the to-snapshot is validated after the mutation inside the
+     * dispatch. Filter/sort-only ops keep the both-snapshots check unchanged.
      * @param {Object[]} ops Operations in replay order
+     * @param {String} action 'undo' or 'redo' — selects each op's from-snapshot
      * @returns {String|null} The first stale target and input, without disclosing either value
      * @protected
      */
-    getReplayProjectionInputConflict(ops) {
+    getReplayProjectionInputConflict(ops, action) {
         let me    = this,
             live  = new Map(),
             names = new Map();
@@ -2013,7 +2029,7 @@ class InstanceService extends Service {
                 : null)
         }
 
-        for (const {endpoint, forward, projection: capturedProjection} of ops) {
+        for (const {endpoint, forward, projection: capturedProjection, reverse} of ops) {
             if (!endpoint) continue;
 
             let projection = capturedProjection ?? endpoint.projection;
@@ -2021,10 +2037,18 @@ class InstanceService extends Service {
             if (!projection) continue;
 
             let {id}   = forward.args,
-                actual = live.get(id);
+                actual = live.get(id),
+                // A row-replacing op is validated against its from-snapshot only: the to-snapshot cannot exist
+                // yet before the dispatch, and its per-object tokens cannot survive the mutation.
+                replacesRows = me.replacesProjectionRows(forward.args.properties) ||
+                    me.replacesProjectionRows(reverse?.args?.properties),
+                snapshots = replacesRows
+                    ? [projection[action === 'undo' ? 'after' : 'before']]
+                    : [projection.before, projection.after];
 
-            for (const snapshot of [projection.before, projection.after]) {
-                let reason = me.compareProjectionSnapshots({actual, expected: snapshot, ignoreVisible: true, ignorePopulationOrder: true});
+            for (const snapshot of snapshots) {
+                let reason = me.compareProjectionSnapshots({actual, expected: snapshot, ignoreVisible: true,
+                    ignorePopulationOrder: true, ignoreMembershipTokens: replacesRows});
 
                 if (reason) {
                     return `${reason}: ${id}`
@@ -2856,6 +2880,21 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Whether a property set replaces the collection's row objects rather than only projecting them.
+     * @description `data` (Store/TreeStore) and `items` (plain collections) rebuild the row objects from the
+     * dispatched values, so per-row-object membership tokens minted before the write cannot survive it — on the
+     * forward write, on its undo and on its redo. Projection evidence comparisons for such writes must prove
+     * membership through keys, order and input values instead of object identity
+     * ({@link #compareProjectionSnapshots} `ignoreMembershipTokens`).
+     * @param {Object} properties Dispatched property set (forward or reverse args)
+     * @returns {Boolean} True when the set replaces row objects
+     * @protected
+     */
+    replacesProjectionRows(properties) {
+        return Boolean(properties) && (Object.hasOwn(properties, 'data') || Object.hasOwn(properties, 'items'))
+    }
+
+    /**
      * Replays archived forward ops into the live heap as a fresh, undoable named transaction. Replay deliberately
      * does NOT set `undoReplay`: each forward op re-enters normal write enforcement as the current requester and is
      * captured into a new transaction, so the replay result can be undone normally. On a partial failure — a throw
@@ -3368,6 +3407,7 @@ class InstanceService extends Service {
             projectionRestored = false, // true when the projection transaction restore verified the rollback
             propertiesVerified = true,  // false when a requested property did not read back as restored
             published          = false,
+            ignoreTokens       = false, // true when a replayed write replaces rows (tokens cannot survive it)
             capture            = {tainted: false}; // set once the live surface cannot be proven unchanged since the capture
 
         // Verified event-state restoration: assign, read back inside the guard, retry once, read back again.
@@ -3470,6 +3510,10 @@ class InstanceService extends Service {
             projection     = replay ? context.replayProjection : null;
             sourceSnapshot = replay ? projection?.[action === 'undo' ? 'after' : 'before'] : null;
             targetSnapshot = replay ? projection?.[action === 'undo' ? 'before' : 'after'] : null;
+            // A replayed write that replaces rows re-creates them from the dispatched values, so per-object
+            // membership tokens cannot prove membership across the mutation — keys, order and input values
+            // remain compared (see {@link #replacesProjectionRows}).
+            ignoreTokens = replay && me.replacesProjectionRows(properties);
             unknown        = Object.keys(properties).filter(key => !(key in instance));
             oldItems       = instance._items.slice();
             oldAllItems    = instance.allItems;
@@ -3485,7 +3529,7 @@ class InstanceService extends Service {
 
             if (replay) {
                 inputNames = [...new Set([...sourceSnapshot.inputNames, ...targetSnapshot.inputNames])];
-                reason = me.getProjectionSnapshotConflict({id, instance, snapshot: sourceSnapshot}) ||
+                reason = me.getProjectionSnapshotConflict({id, instance, snapshot: sourceSnapshot, ignoreMembershipTokens: ignoreTokens}) ||
                     me.getProjectionEndpointConflict({id, instance, properties, endpoint: context.replaySourceEndpoint})
             } else {
                 undoOp     = me.buildSetReverse({context, id, instance, properties, capture, referenceArm: true});
@@ -3759,7 +3803,7 @@ class InstanceService extends Service {
             }
 
             if (!reason && replay) {
-                reason = me.getProjectionSnapshotConflict({id, instance, snapshot: targetSnapshot}) ||
+                reason = me.getProjectionSnapshotConflict({id, instance, snapshot: targetSnapshot, ignoreMembershipTokens: ignoreTokens}) ||
                     me.getProjectionEndpointConflict({id, instance, properties, endpoint: context.replayTargetEndpoint})
             }
 
@@ -3831,7 +3875,7 @@ class InstanceService extends Service {
                     } else {
                         me.publishProjection({instance, properties, oldItems});
 
-                        reason = me.getProjectionSnapshotConflict({id, instance, snapshot: replay ? targetSnapshot : afterSnapshot}) ||
+                        reason = me.getProjectionSnapshotConflict({id, instance, snapshot: replay ? targetSnapshot : afterSnapshot, ignoreMembershipTokens: ignoreTokens}) ||
                             me.getProjectionEndpointConflict({
                                 id, instance, properties,
                                 endpoint: replay ? context.replayTargetEndpoint : afterEndpoint

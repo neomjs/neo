@@ -3,7 +3,7 @@
 
     "buildScripts/docs/seo/generate.mjs": 1002,
 
-    "src/ai/client/InstanceService.mjs": 2253,
+    "src/ai/client/InstanceService.mjs": 2266,
 
     "src/ai/client/replayState.mjs": 1020,
 
