@@ -600,6 +600,156 @@ test.describe('agent undo of a Store data replacement', () => {
 
             expect(result).toEqual({undone: false, reason: 'stale-property: issue-store.data'});
             expect(Number.isNaN(issueStore.getRow(101).get('created').getTime())).toBe(true)
+        });
+
+        for (const autoInitRecords of [true, false]) {
+            const modeLabel = autoInitRecords ? 'eager records' : 'autoInitRecords: false';
+
+            test(`untyped prior Date declines reversibility without a partial batch (${modeLabel})`, async () => {
+                const iso        = '2026-01-03T02:12:34.000Z',
+                      february   = '2026-02-01T00:00:00.000Z',
+                      box        = Neo.create(Component, {appName, id: `untyped-prior-box-${autoInitRecords}`, width: 80}),
+                      typedStore = Neo.create(Store, {
+                          appName,
+                          autoInitRecords,
+                          id         : `untyped-prior-store-${autoInitRecords}`,
+                          keyProperty: 'id',
+                          model      : {
+                              module: Model,
+                              fields: [
+                                  {name: 'id', type: 'Integer'},
+                                  {name: 'v'}
+                              ]
+                          },
+                          data       : [{id: 101, v: new Date(iso)}]
+                      });
+
+                try {
+                    // Standalone replacement declines reversibility instead of restoring a string into a Date field.
+                    expect(service.setInstanceProperties({
+                        id        : typedStore.id,
+                        properties: {data: [{id: 101, v: february}]}
+                    }, ID).success).toBe(true);
+                    expect(await service.undo({}, ID)).toEqual({undone: false, reason: 'nothing-to-undo'});
+
+                    // Named batch declines the entire batch without committing a partial width-only undo entry.
+                    typedStore.setData([{id: 101, v: new Date(iso)}]);
+                    await service.beginTransaction({name: 'replace-untyped-date'}, ID);
+                    service.setInstanceProperties({id: box.id, properties: {width: 125}}, ID);
+                    service.setInstanceProperties({
+                        id        : typedStore.id,
+                        properties: {data: [{id: 101, v: february}]}
+                    }, ID);
+
+                    expect(await service.commitTransaction({}, ID)).toEqual({
+                        committed: false,
+                        reason   : 'incomplete-property-capture'
+                    });
+                    expect(transactionService.stackOf({id: ID}).committed).toHaveLength(0);
+                    expect(box.width).toBe(125)
+                } finally {
+                    typedStore.destroy();
+                    box.destroy()
+                }
+            });
+
+            test(`later same-text Date edit on an untyped field refuses batch undo and preserves width and cursor (${modeLabel})`, async () => {
+                const iso        = '2026-01-03T02:12:34.000Z',
+                      february   = '2026-02-01T00:00:00.000Z',
+                      box        = Neo.create(Component, {appName, id: `untyped-live-box-${autoInitRecords}`, width: 80}),
+                      typedStore = Neo.create(Store, {
+                          appName,
+                          autoInitRecords,
+                          id         : `untyped-live-store-${autoInitRecords}`,
+                          keyProperty: 'id',
+                          model      : {
+                              module: Model,
+                              fields: [
+                                  {name: 'id', type: 'Integer'},
+                                  {name: 'v'}
+                              ]
+                          },
+                          data       : [{id: 101, v: february}]
+                      });
+
+                try {
+                    await service.beginTransaction({name: 'width-and-iso-string'}, ID);
+                    service.setInstanceProperties({id: box.id, properties: {width: 125}}, ID);
+                    service.setInstanceProperties({
+                        id        : typedStore.id,
+                        properties: {data: [{id: 101, v: iso}]}
+                    }, ID);
+                    expect(await service.commitTransaction({}, ID)).toMatchObject({committed: true, ops: 2});
+
+                    // Live edit replaces the ISO string with a Date carrying the exact same ISO text.
+                    typedStore.get(101).set({v: new Date(iso)});
+                    expect(typedStore.get(101).v instanceof Date).toBe(true);
+
+                    const beforeStack = transactionService.stackOf({id: ID}),
+                          result      = await service.undo({}, ID);
+
+                    expect(result).toEqual({undone: false, reason: `stale-property: ${typedStore.id}.data`});
+                    expect(typedStore.get(101).v instanceof Date, 'the live Date edit stands').toBe(true);
+                    expect(typedStore.get(101).v.toISOString()).toBe(iso);
+                    expect(box.width, 'the batch width write is not partially reverted').toBe(125);
+                    expect(transactionService.stackOf({id: ID}), 'the batch cursor stays unmoved').toEqual(beforeStack)
+                } finally {
+                    typedStore.destroy();
+                    box.destroy()
+                }
+            })
+        }
+
+        test('a raw Turbo Date on a declared Date field declines reversibility because set({data}) writes raw strings', async () => {
+            const iso        = '2026-01-03T02:12:34.000Z',
+                  turboDates = Neo.create(Store, {
+                      appName,
+                      autoInitRecords: false,
+                      id             : 'turbo-date-store',
+                      keyProperty    : 'id',
+                      model,
+                      data           : [{id: 101, state: 'open', summary: 'a', created: new Date(iso)}]
+                  });
+
+            try {
+                expect(service.setInstanceProperties({
+                    id        : 'turbo-date-store',
+                    properties: {data: [{id: 101, state: 'closed', summary: 'b', created: '2026-02-01T00:00:00.000Z'}]}
+                }, ID).success).toBe(true);
+                expect(await service.undo({}, ID)).toEqual({undone: false, reason: 'nothing-to-undo'})
+            } finally {
+                turboDates.destroy()
+            }
+        });
+
+        test('a declared nested Date field round-trips back into a Date on eager undo', async () => {
+            const iso         = '2026-01-03T02:12:34.000Z',
+                  nestedDates = Neo.create(Store, {
+                      appName,
+                      id         : 'nested-date-store',
+                      keyProperty: 'id',
+                      model      : {
+                          module: Model,
+                          fields: [
+                              {name: 'id', type: 'Integer'},
+                              {name: 'meta', fields: [{name: 'created', type: 'Date'}]}
+                          ]
+                      },
+                      data       : [{id: 101, meta: {created: iso}}]
+                  });
+
+            try {
+                service.setInstanceProperties({
+                    id        : 'nested-date-store',
+                    properties: {data: [{id: 101, meta: {created: '2026-02-01T00:00:00.000Z'}}]}
+                }, ID);
+
+                expect((await service.undo({}, ID)).undone).toBe(true);
+                expect(nestedDates.getRow(101).get('meta.created') instanceof Date).toBe(true);
+                expect(nestedDates.getRow(101).get('meta.created').toISOString()).toBe(iso)
+            } finally {
+                nestedDates.destroy()
+            }
         })
     });
 

@@ -771,11 +771,12 @@ class InstanceService extends Service {
             let dataSymbol    = Symbol.for('data'),
                 RecordFactory = Neo.data?.RecordFactory,
                 items         = (instance.allItems || instance)._items || [],
+                model         = instance.autoInitRecords !== false ? instance.model : null,
                 rows          = [];
 
             for (const item of items) {
                 if (RecordFactory ? RecordFactory.isRecord(item) : Boolean(item?.isRecord)) {
-                    rows.push(me.normalizeReplayRowValue(item[dataSymbol]))
+                    rows.push(me.normalizeReplayRowValue(item[dataSymbol], {model}))
                 } else if (item && typeof item === 'object') {
                     let own = RecordFactory ? RecordFactory.restoreOwnValues({...item}) : {...item};
 
@@ -1013,19 +1014,32 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Clones plain row values for replay snapshots and converts valid `Date` values to ISO strings.
+     * @summary Clones plain row values for replay snapshots and converts valid `Date` values to ISO strings
+     * only on declared `Date` fields that eager Record parsing reconstructs losslessly.
      *
-     * Records parse ISO strings back into `Date` instances on restore, so normalizing valid dates lets captured
-     * and live populations compare equal across JSON serialization. Non-plain values, `BigInt`, `NaN`, invalid
-     * dates, and cyclic references pass through so stale comparisons detect edits and JSON capture fails closed.
-     * @param {*}       value Field or nested value to normalize
-     * @param {WeakSet} [seen] Active object ancestors guarding against cyclic plain objects
+     * On untyped, non-`Date`, custom-converted, mapped, length-bounded, or raw Turbo rows, `Date` instances
+     * pass through unchanged so capture declines lossy inverses and replay comparison distinguishes a live
+     * `Date` from an equal ISO string. Non-plain values, `BigInt`, `NaN`, invalid dates, and cyclic references
+     * also pass through so stale comparisons detect edits and JSON capture fails closed.
+     * @param {*}       value                Field or nested value to normalize
+     * @param {Object}  [options]
+     * @param {Object}  [options.model=null] Active `Neo.data.Model` when eager Record parsing restores `Date` fields
+     * @param {String}  [options.path='']    Dotted field path within the row (`null` inside arrays)
+     * @param {WeakSet} [options.seen]       Active object ancestors guarding against cyclic plain objects
      * @returns {*}
      * @protected
      */
-    normalizeReplayRowValue(value, seen=new WeakSet()) {
+    normalizeReplayRowValue(value, {model=null, path='', seen=new WeakSet()}={}) {
         if (value instanceof Date) {
-            return Number.isNaN(value.getTime()) ? value : value.toISOString()
+            let field = path && model?.getField?.(path);
+
+            if (!Number.isNaN(value.getTime()) && field?.type?.toLowerCase() === 'date' &&
+                !field.calculate && !field.convert && !field.mapping &&
+                !Object.hasOwn(field, 'maxLength') && !Object.hasOwn(field, 'minLength')) {
+                return value.toISOString()
+            }
+
+            return value
         }
 
         if (!value || typeof value !== 'object') {
@@ -1040,7 +1054,7 @@ class InstanceService extends Service {
 
         if (Array.isArray(value)) {
             seen.add(value);
-            let result = value.map(item => me.normalizeReplayRowValue(item, seen));
+            let result = value.map(item => me.normalizeReplayRowValue(item, {model, path: null, seen}));
             seen.delete(value);
             return result
         }
@@ -1056,7 +1070,9 @@ class InstanceService extends Service {
         let copy = {};
 
         for (const [key, item] of Object.entries(value)) {
-            copy[key] = me.normalizeReplayRowValue(item, seen)
+            let nextPath = path === null ? null : (path ? `${path}.${key}` : key);
+
+            copy[key] = me.normalizeReplayRowValue(item, {model, path: nextPath, seen})
         }
 
         seen.delete(value);
