@@ -42,8 +42,10 @@ class CardOperations extends Base {
          */
         className: 'Neo.board.CardOperations',
         /**
-         * Config overrides merged into every column's add button, so an app can restyle it. Columns read the
-         * board's config into their own `addButtonConfig`, which a column config can override.
+         * Config overrides merged into every column's add button, so an app can restyle it. The effective config
+         * is derived per column at use time: a column's own `addButtonConfig` wins, the board's fills the columns
+         * without one. Setting it to null leaves the columns without an own config unstyled — their buttons keep
+         * their current style — and never touches a column's own config.
          * @member {Object|null} addButtonConfig_=null
          * @reactive
          */
@@ -245,9 +247,10 @@ class CardOperations extends Base {
 
     /**
      * @summary Builds the row for a new card, including its key. Override it to shape the row or to name the key
-     * yourself; the default generates a `card-<n>` key no existing record carries. A board whose key field is
-     * numeric must override it: a `card-<n>` key does not fit an `Int` field. The row never enters the store
-     * here — a draft stays a plain object until {@link #addCard} adds it.
+     * yourself; the default generates a `card-<n>` key no existing record carries. A key already present in
+     * `fields` is kept, so a draft saved through the editor keeps the key and the untouched defaults it was
+     * opened with. A board whose key field is numeric must override it: a `card-<n>` key does not fit an `Int`
+     * field. The row never enters the store here — a draft stays a plain object until {@link #addCard} adds it.
      * @param {Object} data
      * @param {Object} [data.fields={}] The card's fields; a `keyProperty` member names the key directly
      * @param {String|null} [data.lane=null] The swimlane value
@@ -278,9 +281,9 @@ class CardOperations extends Base {
 
     /**
      * @summary Builds the board's own removal confirmation dialog for one question, with a message node, a header
-     * close action and a Remove and a Cancel button. Every way out — either button, Escape or the header X — runs
-     * {@link Neo.dialog.Base#close}, so a single `close` listener settles the pending {@link #confirmRemove}
-     * promise: true only when Remove was pressed. No way out leaves the question unanswered.
+     * close action and a Remove and a Cancel button. Every way out — either button, Escape, the header X or a
+     * direct destroy — settles the pending {@link #confirmRemove} promise exactly once: true only when Remove
+     * was pressed. No way out leaves the question unanswered.
      * @param {Function} resolve The pending promise's resolve
      * @returns {Neo.dialog.Base}
      * @protected
@@ -288,8 +291,20 @@ class CardOperations extends Base {
     createConfirmDialog(resolve) {
         let me       = this,
             answer   = false,
+            settled  = false,
             dialogId = `${me.id}__confirm-remove-${me.confirmDialogCount = (me.confirmDialogCount ?? 0) + 1}`,
-            dialog;
+            dialog, settle;
+
+        settle = value => {
+            if (!settled) {
+                settled = true;
+                resolve(value);
+
+                if (me.openConfirmDialog === dialog) {
+                    me.openConfirmDialog = null
+                }
+            }
+        };
 
         dialog = Neo.create(Dialog, {
             appName     : me.appName,
@@ -324,13 +339,10 @@ class CardOperations extends Base {
             }]
         });
 
-        dialog.on('close', () => {
-            resolve(answer);
+        dialog.on('close', () => settle(answer));
 
-            if (me.openConfirmDialog === dialog) {
-                me.openConfirmDialog = null
-            }
-        });
+        // A direct destroy fires no close: the isDestroying config still settles the question with false
+        dialog.observeConfig(dialog, 'isDestroying', isDestroying => isDestroying && settle(false));
 
         return dialog
     }
@@ -371,19 +383,40 @@ class CardOperations extends Base {
     }
 
     /**
-     * @summary The record that keeps focus after {@link #removeCard} removed `records`: the next visible card of
-     * the first removed record's column, else the previous one, else the first card of another open column, so
-     * the arrow keys keep working when a column empties.
-     * @param {Object[]} records The removed records, in board order
+     * @summary The record that keeps focus after {@link #removeCard} removed `records`: the next visible survivor
+     * after the focused card in its column, else the previous one, else the first card of another open column, so
+     * the arrow keys keep working when a column empties. The neighbour is resolved relative to the focused record
+     * itself, so the order of `records` and the focused card's position inside it do not matter.
+     * @param {Object[]} records The removed records, in any order
+     * @param {Object} [focusedRecord=records[0]] The removed record that holds the focus
      * @returns {Object|null}
      * @protected
      */
-    getRemoveFocusTarget(records) {
-        let me     = this,
-            first  = records[0],
-            pos    = me.getCardPosition(first),
-            slice  = me.getColumnRecords(pos.status, pos.lane).filter(record => !records.includes(record)),
-            target = slice[pos.index] ?? slice[pos.index - 1] ?? null;
+    getRemoveFocusTarget(records, focusedRecord=records[0]) {
+        let me      = this,
+            pos     = me.getCardPosition(focusedRecord),
+            visible = me.getColumnRecords(pos.status, pos.lane),
+            index   = visible.indexOf(focusedRecord),
+            removed = new Set(records),
+            target  = null;
+
+        // The next survivor after the focused card, else the previous one — walked on the visible column, so
+        // removed cards before the focused one cannot shift the index
+        for (let i = index + 1; i < visible.length; i++) {
+            if (!removed.has(visible[i])) {
+                target = visible[i];
+                break
+            }
+        }
+
+        if (!target) {
+            for (let i = index - 1; i >= 0; i--) {
+                if (!removed.has(visible[i])) {
+                    target = visible[i];
+                    break
+                }
+            }
+        }
 
         if (!target) {
             for (const column of me.getOpenColumns()) {
@@ -391,7 +424,7 @@ class CardOperations extends Base {
                     continue
                 }
 
-                let others = me.getColumnRecords(column.status, column.laneValue).filter(record => !records.includes(record));
+                let others = me.getColumnRecords(column.status, column.laneValue).filter(record => !removed.has(record));
 
                 if (others.length) {
                     target = others[0];
@@ -442,7 +475,7 @@ class CardOperations extends Base {
     removeCard(records) {
         let me      = this,
             {store} = me,
-            focusedGoes, list, neighbour, refusal, restoreFromId;
+            focusedGoes, focusedRecord, list, neighbour, refusal, restoreFromId;
 
         if (!store) {
             return null
@@ -473,8 +506,9 @@ class CardOperations extends Base {
         focusedGoes = me.selectionModel?.focusedKey != null && list.some(record => me.getKey(record) === me.selectionModel.focusedKey);
 
         if (focusedGoes) {
-            neighbour      = me.getRemoveFocusTarget(list);
-            restoreFromId  = me.getCardId(list.find(record => me.getKey(record) === me.selectionModel.focusedKey))
+            focusedRecord = list.find(record => me.getKey(record) === me.selectionModel.focusedKey);
+            neighbour     = me.getRemoveFocusTarget(list, focusedRecord);
+            restoreFromId = me.getCardId(focusedRecord)
         }
 
         store.remove(list);
@@ -498,19 +532,15 @@ class CardOperations extends Base {
     }
 
     /**
-     * @summary Pushes the board's `addButtonConfig` into every column and re-syncs each column's add button
+     * @summary Re-syncs every column's add button — its visibility and its effective config — after a board-level
+     * change. The effective config is derived per column at use time: the column's own `addButtonConfig` wins,
+     * the board's fills the columns without one.
      * @protected
      */
     syncAddButtons() {
         let me = this;
 
-        me.getColumns().forEach(column => {
-            if (me.addButtonConfig) {
-                column.addButtonConfig = me.addButtonConfig
-            }
-
-            column.syncAddButton?.()
-        })
+        me.getColumns().forEach(column => column.syncAddButton?.())
     }
 
     /**
@@ -531,7 +561,8 @@ class CardOperations extends Base {
  * @event cardAdd
  * @param {Object}        data
  * @param {String}        data.action   'add'
- * @param {Number}        data.index    The index among the column's visible cards
+ * @param {Number}        data.index    The canonical position among all cards of the column, filter-hidden ones
+ *                                      included — not the index among the visible cards
  * @param {String|null}   data.lane     The swimlane value
  * @param {Object}        data.record   The added record
  * @param {String}        data.status   The column's status

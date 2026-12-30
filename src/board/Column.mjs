@@ -36,8 +36,10 @@ class Column extends Container {
          */
         acceptsFrom: null,
         /**
-         * Config overrides merged into the column's add button ({@link #createAddButton}), which the board's
-         * `addButtonConfig` pushes down. Set it on the column to restyle one column's button.
+         * Config overrides merged into the column's add button ({@link #createAddButton}). The effective config
+         * is derived at use time: this column's own config wins, the board's `addButtonConfig` fills the columns
+         * without one. null means no override of the column's own; setting null at runtime clears the config
+         * without restyling the existing button and never throws.
          * @member {Object|null} addButtonConfig_=null
          * @reactive
          */
@@ -217,7 +219,9 @@ class Column extends Container {
     }
 
     /**
-     * @summary Applies a changed `addButtonConfig` to the existing add button; null resets nothing and throws nothing
+     * @summary Applies a changed `addButtonConfig` to the existing add button, deriving the effective config —
+     * the column's own winning over the board's. null clears the column's own config without restyling the
+     * button and never throws
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
@@ -226,7 +230,7 @@ class Column extends Container {
         let me = this;
 
         if (oldValue !== undefined && me.addButton && !me.addButton.isDestroyed) {
-            me.addButton.set(value ?? {})
+            me.addButton.set(me.addButtonConfig ?? me.board?.addButtonConfig ?? {})
         }
     }
 
@@ -390,7 +394,7 @@ class Column extends Container {
     /**
      * @summary Builds the add button below the body and appends it as the third item, after the header and body
      * indices. The board's `cardCreation` and `editable` decide its visibility ({@link #syncAddButton}), and the
-     * column's `addButtonConfig` — the board's pushed down or a column's own — restyles it. The label comes from
+     * effective `addButtonConfig` — the column's own winning over the board's — restyles it. The label comes from
      * the column's own translation, so a language switch reaches it ({@link #onLocaleChange}).
      * @returns {Neo.button.Base}
      * @protected
@@ -407,7 +411,7 @@ class Column extends Container {
             hidden : true,
             id     : `${me.id}__add`,
             text   : me.t('neo.board.cardOperations.action.add'),
-            ...me.addButtonConfig
+            ...(me.addButtonConfig ?? board?.addButtonConfig ?? {})
         })
     }
 
@@ -733,7 +737,9 @@ class Column extends Container {
     /**
      * @summary Shows the add button below the body while the board's `cardCreation` is true, the board is
      * editable and the column is not folded, and hides it otherwise. Creates the button lazily on the first
-     * enable, so a board without `cardCreation` never instantiates one.
+     * enable, so a board without `cardCreation` never instantiates one. An existing button re-applies its
+     * effective config — the column's own `addButtonConfig` winning over the board's — so a board-level change
+     * reaches every column without overwriting a column's own.
      * @protected
      */
     syncAddButton() {
@@ -749,6 +755,8 @@ class Column extends Container {
 
         if (!button || button.isDestroyed) {
             button = me.addButton = me.createAddButton()
+        } else {
+            button.set(me.addButtonConfig ?? board?.addButtonConfig ?? {})
         }
 
         button.set({hidden: false})

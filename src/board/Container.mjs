@@ -519,9 +519,9 @@ class Board extends Container {
             module: me.columnModule,
             board : me,
             // Columns keep their own width and the board scrolls; the hbox would otherwise share the width out
-            flex           : 'none',
-            id             : me.getColumnId(status, laneValue),
-            addButtonConfig: addButtonConfig ?? me.addButtonConfig,
+            flex : 'none',
+            id   : me.getColumnId(status, laneValue),
+            addButtonConfig,
             collapsed,
             color,
             laneValue,
@@ -530,7 +530,7 @@ class Board extends Container {
             overscan,
             retainOffscreen,
             status,
-            title          : title ?? status,
+            title: title ?? status,
             wipLimit
         }
     }

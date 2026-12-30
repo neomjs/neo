@@ -708,4 +708,75 @@ test.describe('Neo.board.CardOperations', () => {
         column.collapsed = true;
         expect(button.hidden).toBe(true)
     });
+
+    test('Save keeps the draft key and the defaults an overridden createCardData supplied at open', () => {
+        create({cardCreation: true});
+
+        let counter = 0;
+        board.createCardData = ({fields={}, lane=null, status}) => {
+            counter++;
+            return {id: `custom-${counter}`, title: `Default ${counter}`, status, ...fields}
+        };
+
+        let editor   = board.openCardCreator({status: 'todo'}),
+            draftKey = editor.record.id;
+
+        expect(draftKey).toBe('custom-1');
+
+        editor.save(); // no field touched: the draft's key and defaults must survive the save
+
+        let record = store.get(draftKey);
+        expect(record).toBeTruthy();
+        expect(record.title).toBe('Default 1');
+        expect(store.get('custom-2')).toBeNull() // the save generated no second key
+    });
+
+    test('a batch removal in reverse board order keeps focus on the right neighbour', async () => {
+        create({}, [
+            {id: 'a', title: 'A', status: 'todo',  order: 1000},
+            {id: 'b', title: 'B', status: 'todo',  order: 2000},
+            {id: 'c', title: 'C', status: 'todo',  order: 3000},
+            {id: 'd', title: 'D', status: 'todo',  order: 4000},
+            {id: 'x', title: 'X', status: 'doing', order: 1000}
+        ]);
+        await board.selectionModel.focusRecord('c');
+
+        board.removeCard(['d', 'c']); // reverse board order, and the focused card is not records[0]
+        await Promise.resolve();
+
+        expect(board.selectionModel.focusedKey).toBe('b'); // the survivor before the removed block, not another column
+        expect(store.getCount()).toBe(3)
+    });
+
+    test('column-level addButtonConfig wins over the board config at construction and at resync', () => {
+        create({
+            addButtonConfig: {iconCls: 'fa fa-board'},
+            cardCreation   : true,
+            columns        : [
+                {status: 'todo',  title: 'To do', addButtonConfig: {iconCls: 'fa fa-column'}},
+                {status: 'doing', title: 'Doing'},
+                {status: 'done',  title: 'Done'}
+            ]
+        });
+
+        expect(addButtonOf(columnOf('todo')).iconCls).toBe('fa fa-column'); // the column's own wins at construction
+        expect(addButtonOf(columnOf('doing')).iconCls).toBe('fa fa-board'); // the board's fills the others
+
+        board.addButtonConfig = {iconCls: 'fa fa-board-2'}; // a resync must not overwrite the column's own
+
+        expect(addButtonOf(columnOf('todo')).iconCls).toBe('fa fa-column');
+        expect(addButtonOf(columnOf('doing')).iconCls).toBe('fa fa-board-2')
+    });
+
+    test('destroying the open question directly settles the promise with false', async () => {
+        create();
+
+        let promise = board.confirmRemove([store.get('a')]),
+            dialog  = [...InstanceManager.items.values()].find(item => item.id.startsWith(`${board.id}__confirm-remove`));
+
+        dialog.destroy(true); // app code destroying the dialog fires no close
+
+        let outcome = await Promise.race([promise, Promise.resolve('unsettled')]);
+        expect(outcome).toBe(false)
+    });
 });
