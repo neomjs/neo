@@ -2,7 +2,6 @@ import Base             from '../core/Base.mjs';
 import ClassSystemUtil  from '../util/ClassSystem.mjs';
 import InterceptorChain from './interceptor/Chain.mjs';
 import {generateUUID}   from '../util/UUID.mjs';
-import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
 // Built-in loader transport rejections retain the established cold-start retry budget.
 const retryableLoaderCall = Symbol('retryableLoaderCall');
@@ -99,7 +98,7 @@ class Pipeline extends Base {
          * @member {String|null} appPipelineId=null
          * @protected
          */
-        appPipelineId: {[isDescriptor]: true, blueprint: false, value: null},
+        appPipelineId: null,
         /**
          * Reuse completed shaped reads in this executing Pipeline. Configure at construction for Data-worker
          * execution; the proxy forwards this option, while its counterpart owns the cached snapshots.
@@ -134,7 +133,7 @@ class Pipeline extends Base {
          * @member {Boolean} isRemoteConnecting=false
          * @protected
          */
-        isRemoteConnecting: {[isDescriptor]: true, blueprint: false, value: false},
+        isRemoteConnecting: false,
         /**
          * The maximum number of attempts to establish/re-establish the remote pipeline instance.
          * @member {Number} maxRemoteRetries=3
@@ -174,7 +173,7 @@ class Pipeline extends Base {
          * @member {String|null} remoteId=null
          * @protected
          */
-        remoteId: {[isDescriptor]: true, blueprint: false, value: null},
+        remoteId: null,
         /**
          * The store that owns this pipeline (if any).
          * @member {Neo.data.Store|null} store=null

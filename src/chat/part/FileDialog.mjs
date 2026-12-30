@@ -1,9 +1,8 @@
-import Button         from '../../button/Base.mjs';
-import Component      from '../../component/Base.mjs';
-import Container      from '../../container/Base.mjs';
-import Dialog         from '../../dialog/Base.mjs';
-import Image          from '../../component/Image.mjs';
-import {isDescriptor} from '../../core/ConfigSymbols.mjs';
+import Button    from '../../button/Base.mjs';
+import Component from '../../component/Base.mjs';
+import Container from '../../container/Base.mjs';
+import Dialog    from '../../dialog/Base.mjs';
+import Image     from '../../component/Image.mjs';
 
 /**
  * @summary Modal large-view dialog for {@link Neo.chat.part.File}, lazy-loaded on first open.
@@ -38,13 +37,9 @@ class FileDialog extends Dialog {
         draggable: false,
         /**
          * Owning {@link Neo.chat.part.File} component supplying URL resolution, naming, and bounded streaming.
-         * @member {Neo.chat.part.File|null} filePart={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.chat.part.File|null} filePart=null
          */
-        filePart: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        filePart: null,
         /**
          * Initial 0-based index into {@link #galleryItems} when opened in `'image'` mode.
          * @member {Number} galleryIndex=0
@@ -52,22 +47,14 @@ class FileDialog extends Dialog {
         galleryIndex: 0,
         /**
          * Sibling image parts belonging to the same message record for Arrow navigation.
-         * @member {Object[]|null} galleryItems={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Object[]|null} galleryItems=null
          */
-        galleryItems: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        galleryItems: null,
         /**
          * Initial text content already decoded for the inline card preview.
-         * @member {String|null} initialText={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {String|null} initialText=null
          */
-        initialText: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        initialText: null,
         /**
          * True when the initial text preview was truncated relative to the underlying attachment.
          * @member {Boolean} initialTruncated=false
@@ -101,13 +88,9 @@ class FileDialog extends Dialog {
         needsFetch: false,
         /**
          * File part currently being inspected.
-         * @member {Object|null} part={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Object|null} part=null
          */
-        part: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        part: null,
         /**
          * @member {Boolean} resizable=false
          * @reactive
@@ -274,15 +257,6 @@ class FileDialog extends Dialog {
         me.#dialogText          = text.length > maxDialogChars ? text.slice(0, maxDialogChars) : text;
         me.#dialogTextTruncated = truncated;
         me.syncText()
-    }
-
-    /**
-     * @summary Omits internally built modal items from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**

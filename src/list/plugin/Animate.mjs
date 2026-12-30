@@ -1,6 +1,5 @@
-import Base           from '../../plugin/Base.mjs';
-import CssUtil        from '../../util/Css.mjs';
-import {isDescriptor} from '../../core/ConfigSymbols.mjs';
+import Base    from '../../plugin/Base.mjs';
+import CssUtil from '../../util/Css.mjs';
 
 /**
  * @summary Animates list layout, filtering and membership while retaining synchronous record ownership.
@@ -44,6 +43,9 @@ class Animate extends Base {
     renderedRecords = new WeakMap()
     /** @summary A filter retains leaving descriptors until its settlement rebuild. */
     pendingFilter = false
+    /** @summary The component list's original coarse-load consumer and installed wrapper. */
+    ownerOnStoreLoad = null
+    ownerLoadHandler = null
     /** @summary Index-pooled components retain their rendered addresses until settlement. */
     indexedMotion = null
     /** @summary Native presentation owner and the owner's metadata hook preserved during installation. */
@@ -69,9 +71,9 @@ class Animate extends Base {
         ntype: 'plugin-list-animate',
         /**
          * Read only
-         * @member {Number|null} columns={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Number|null} columns=null
          */
-        columns: {[isDescriptor]: true, blueprint: false, value: null},
+        columns: null,
         /**
          * Value in px
          * @member {Number} itemMargin=10
@@ -81,9 +83,9 @@ class Animate extends Base {
          * Read only: the tallest measured item in px while the measured mode is on — `null` before the
          * first measurement, and in fixed mode. {@link #rowHeight} is the one row height every
          * geometry consumer reads.
-         * @member {Number|null} measuredRowHeight={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Number|null} measuredRowHeight=null
          */
-        measuredRowHeight: {[isDescriptor]: true, blueprint: false, value: null},
+        measuredRowHeight: null,
         /**
          * Opt-in measured-height mode, the height twin of {@link #minItemWidth_}: with the owner's
          * `itemHeight` null, the plugin measures the rendered items once they are in the DOM and takes
@@ -126,32 +128,14 @@ class Animate extends Base {
          */
         outerMargin_: null,
         /**
-         * The wrapper this plugin installs as the owner's `onStoreLoad()`.
-         * @member {Function|null} ownerLoadHandler={[isDescriptor]: true, blueprint: false, value: null}
-         * @protected
+         * @member {DOMRect|null} ownerRect=null
          */
-        ownerLoadHandler: {[isDescriptor]: true, blueprint: false, value: null},
-        /**
-         * The owner's own `onStoreLoad()`, bound to the owner.
-         * @member {Function|null} ownerOnStoreLoad={[isDescriptor]: true, blueprint: false, value: null}
-         * @protected
-         */
-        ownerOnStoreLoad: {[isDescriptor]: true, blueprint: false, value: null},
-        /**
-         * The owner's own `onStoreRecordChange()`, bound to the owner.
-         * @member {Function|null} ownerOnStoreRecordChange={[isDescriptor]: true, blueprint: false, value: null}
-         * @protected
-         */
-        ownerOnStoreRecordChange: {[isDescriptor]: true, blueprint: false, value: null},
-        /**
-         * @member {DOMRect|null} ownerRect={[isDescriptor]: true, blueprint: false, value: null}
-         */
-        ownerRect: {[isDescriptor]: true, blueprint: false, value: null},
+        ownerRect: null,
         /**
          * Read only
-         * @member {Number|null} rows={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Number|null} rows=null
          */
-        rows: {[isDescriptor]: true, blueprint: false, value: null},
+        rows: null,
         /**
          * Time in ms. Please ensure to match the CSS based value, in case you change the default.
          * @member {Number} transitionDuration_=500
@@ -167,9 +151,9 @@ class Animate extends Base {
         transitionEasing_: 'ease-in-out',
         /**
          * The id of the setTimeout() call which gets triggered after a transition is done.
-         * @member {Number|null} transitionTimeoutId={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Number|null} transitionTimeoutId=null
          */
-        transitionTimeoutId: {[isDescriptor]: true, blueprint: false, value: null},
+        transitionTimeoutId: null,
         /**
          * The owner's shipped stylesheet supplies the containing block and item transitions.
          * It can read --neo-list-animate-duration and --neo-list-animate-easing to share the plugin's timing.

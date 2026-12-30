@@ -89,9 +89,9 @@ class ToolCall extends Container {
         ntype: 'chat-part-tool-call',
         /**
          * Shared set of `(recordId, partId)` keys already auto-opened on failure; defaults to an instance-private Set.
-         * @member {Set<String>|null} autoOpenedParts={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Set<String>|null} autoOpenedParts=null
          */
-        autoOpenedParts: {[isDescriptor]: true, blueprint: false, value: null},
+        autoOpenedParts: null,
         /**
          * @member {String[]} baseCls=['neo-chat-part-tool-call','neo-container']
          */
@@ -103,10 +103,10 @@ class ToolCall extends Container {
         bodyConfig: {[isDescriptor]: true, merge: 'deep', value: null},
         /**
          * True reveals the lazily created arguments and result body beneath the header button.
-         * @member {Boolean} expanded_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} expanded_=false
          * @reactive
          */
-        expanded_: {[isDescriptor]: true, blueprint: false, value: false},
+        expanded_: false,
         /**
          * Deep-merged overrides applied to the `header` disclosure button via `[mergeFrom]`.
          * @member {Object|null} headerConfig={[isDescriptor]: true, merge: 'deep', value: null}
@@ -184,16 +184,16 @@ class ToolCall extends Container {
         maxSummaryLength: 80,
         /**
          * Tool call part rendered by this card (reference equality, no clone). `null` renders a minimal safe card.
-         * @member {Object|null} part_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} part_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
-        part_: {[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null},
+        part_: {[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null},
         /**
          * Owning message record reference for context and collision-free auto-open tracking.
-         * @member {Object|null} record_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} record_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
-        record_: {[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null},
+        record_: {[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null},
         /**
          * Per-tool custom result renderers keyed by `part.name` (config object, Neo class, or `(part, cmp) => config`).
          * @member {Object} renderers_={[isDescriptor]: true, merge: 'deep', value: {}}
@@ -498,15 +498,6 @@ class ToolCall extends Container {
             try { return JSON.stringify(value, null, 2) } catch {}
         }
         return String(value)
-    }
-
-    /**
-     * @summary Omits internally built header, live region, and body children from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**

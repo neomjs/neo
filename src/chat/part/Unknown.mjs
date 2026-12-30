@@ -54,35 +54,26 @@ class Unknown extends Component {
         baseCls: ['neo-chat-part-unknown'],
         /**
          * True reveals the formatted raw JSON payload beneath the disclosure header.
-         * @member {Boolean} expanded_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} expanded_=false
          * @reactive
          */
-        expanded_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : false
-        },
+        expanded_: false,
         /**
          * Unregistered message part rendered by this component.
-         * @member {Object|null} part_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} part_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
         part_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             isEqual       : (a, b) => a === b,
             value         : null
         },
         /**
          * Owning message record reference for context.
-         * @member {Object|null} record={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Object|null} record=null
          */
-        record: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        record: null,
         /**
          * @member {Object} _vdom
          */

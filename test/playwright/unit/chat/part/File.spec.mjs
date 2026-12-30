@@ -640,7 +640,7 @@ test.describe('Neo.chat.part.File', () => {
         }
     });
 
-    test('deep-merges textExtensions_, imageExtensions_, textMimeTypes_, and viewers_ configs without copying getCategory(), and omits runtime state from toConfig()', async () => {
+    test('deep-merges textExtensions_, imageExtensions_, textMimeTypes_, and viewers_ configs without copying getCategory()', async () => {
         const vueUrl    = `data:application/octet-stream;charset=utf-8,${encodeURIComponent('<template><div/></template>')}`,
               swiftPart = {
                   id      : 'f-swift',
@@ -686,14 +686,6 @@ test.describe('Neo.chat.part.File', () => {
             part: {...csvPart, mimeType: 'application/octet-stream'}
         }));
 
-        expect(subCmp.getReference('preview').items[0]).toBeInstanceOf(CustomCsvViewer);
-
-        // Blueprint serialization omits runtime configs and internal items
-        const bp = customCmp.toConfig();
-
-        expect(customCmp.getAuthoredItems()).toBeUndefined();
-        expect(bp.part).toBeUndefined();
-        expect(bp.record).toBeUndefined();
-        expect(bp.items).toBeUndefined()
+        expect(subCmp.getReference('preview').items[0]).toBeInstanceOf(CustomCsvViewer)
     })
 });

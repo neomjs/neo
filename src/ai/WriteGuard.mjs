@@ -68,24 +68,6 @@ class WriteGuard extends Base {
     tokenSequence = 0
 
     /**
-     * Monotonic per-operation receipt id source. Each {@link #beginWrite} mints one id, stamps it on the
-     * caller's acquisition copy and records it on the lease, so {@link #endWrite} can no-op on a duplicate
-     * end instead of decrementing the shared lease's inFlight count twice.
-     * @member {Number} operationSequence=0
-     * @protected
-     */
-    operationSequence = 0
-
-    /**
-     * Per-instance identity minted at construction. The token and operation-id sequences are per instance,
-     * so two guards holding the same writer and component mint colliding receipts; the identity stamped on
-     * every receipt lets {@link #findCurrent} fence a receipt another guard instance minted.
-     * @member {String} guardId
-     * @protected
-     */
-    guardId = Neo.getId('write-guard')
-
-    /**
      * @summary Defensively copies an acquisition receipt for an operation owner.
      * @param {Object}  data
      * @param {Boolean} data.created   Whether this acquisition created a new lease generation
@@ -139,11 +121,6 @@ class WriteGuard extends Base {
 
     /**
      * @summary Begin an admitted operation under its fenced acquisition and protect it from expiry.
-     * Mints a per-operation receipt id, stamps it on the caller's acquisition copy and records it on the
-     * lease: {@link #endWrite} finalizes exactly the operation the receipt names, so a duplicate end
-     * no-ops instead of decrementing the shared lease twice. The receipt already carries this guard's
-     * identity from {@link #requestWrite}; it is re-asserted here so the operation boundary always
-     * stamps the receiving guard.
      * @param {Object} acquisition Receipt returned by {@link requestWrite}.
      * @returns {{began: Boolean}}
      */
@@ -156,15 +133,10 @@ class WriteGuard extends Base {
             return {began: false}
         }
 
-        let operationId = ++me.operationSequence;
-        acquisition.operationId = operationId;
-        acquisition.guardId     = me.guardId;
-
         me.replaceCurrent(current, {
             ...current,
-            lastTouchAt   : now,
-            inFlight      : current.inFlight + 1,
-            openOperations: [...(current.openOperations ?? []), operationId]
+            lastTouchAt: now,
+            inFlight   : current.inFlight + 1
         });
 
         return {began: true}
@@ -177,10 +149,7 @@ class WriteGuard extends Base {
      * acquisition when the caller proves `pre-mutation` or `rollback-complete`, no other operation remains
      * in flight, and the generation was never shared by re-entry. Re-entrant and unknown partial-mutation
      * failures retain the hold, emit a receipt, and become idle-TTL reclaimable. A stale token is a no-op
-     * and cannot affect a successor generation. Receipt identity: an acquisition finalizes at most once —
-     * a duplicate end, or a receipt whose operation id the lease no longer holds, no-ops instead of
-     * decrementing the shared inFlight count a second time. A receipt another guard instance minted no-ops
-     * too: {@link #findCurrent} fences on the issuing guard before any lease lookup.
+     * and cannot affect a successor generation.
      * @param {Object} acquisition Receipt returned by {@link requestWrite}.
      * @param {Object} [options={}]
      * @param {Boolean} [options.failed=false]
@@ -192,7 +161,7 @@ class WriteGuard extends Base {
         let me      = this,
             current = me.findCurrent(acquisition);
 
-        if (!current || current.inFlight < 1 || !current.openOperations?.includes(acquisition?.operationId)) {
+        if (!current || current.inFlight < 1) {
             return {ended: false, released: false, retained: false}
         }
 
@@ -200,9 +169,8 @@ class WriteGuard extends Base {
             observedAt = me.readNow() ?? current.lastTouchAt,
             updated    = {
                 ...current,
-                lastTouchAt   : observedAt,
-                inFlight      : current.inFlight - 1,
-                openOperations: current.openOperations.filter(id => id !== acquisition.operationId)
+                lastTouchAt: observedAt,
+                inFlight   : current.inFlight - 1
             },
             safeToRelease = failed && acquisition.created === true && updated.inFlight === 0 &&
                 current.shared !== true &&
@@ -229,21 +197,14 @@ class WriteGuard extends Base {
     }
 
     /**
-     * @summary Resolve a live lease only when writer, component, fenced token and issuing guard all match.
+     * @summary Resolve a live lease only when writer, component and fenced token all match.
      *
-     * The path is no part of that: the component can have moved since the acquisition. The guard identity
-     * fences first: token and operation-id sequences are per instance, so a receipt minted by another guard
-     * instance can collide on both — a foreign or unstamped receipt resolves to no lease and every caller
-     * (begin/touch/end/release) no-ops instead of acting on this guard's lease.
+     * The path is no part of that: the component can have moved since the acquisition.
      * @param {Object} acquisition
      * @returns {Object|null}
      * @protected
      */
     findCurrent(acquisition) {
-        if (acquisition?.guardId !== this.guardId) {
-            return null
-        }
-
         let norm = LockRegistry.normalizeLock(acquisition);
 
         if (!norm || !Number.isInteger(acquisition?.token) || acquisition.token < 1) {
@@ -484,7 +445,7 @@ class WriteGuard extends Base {
             created,
             reentrant,
             token      : lease.token,
-            acquisition: {...WriteGuard.copyAcquisition({created, lease, reentrant}), guardId: me.guardId},
+            acquisition: WriteGuard.copyAcquisition({created, lease, reentrant}),
             reclaimed
         }
     }

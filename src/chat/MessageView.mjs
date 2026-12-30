@@ -98,13 +98,9 @@ class MessageView extends Container {
          * when non-empty or the numeric slot `index` otherwise), allowing pooled rows to preserve collapsible
          * part state across swaps without separator collisions. Governs `expanded` identically at part creation
          * and reuse. Initialized per instance inside {@link #construct} when omitted.
-         * @member {Set<String>|null} expandedParts={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Set<String>|null} expandedParts=null
          */
-        expandedParts: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        expandedParts: null,
         /**
          * Deep-merged configuration overrides applied to the `footer` container slot via `[mergeFrom]`.
          * @member {Object|null} footerConfig={[isDescriptor]: true, merge: 'deep', value: null}
@@ -231,12 +227,11 @@ class MessageView extends Container {
         /**
          * Chat message record rendered by this view. Uses `isEqual: () => false` so re-assigning an
          * updated record instance still reconciles chrome and parts.
-         * @member {Object|null} record_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: () => false, value: null}
+         * @member {Object|null} record_={[isDescriptor]: true, clone: 'none', isEqual: () => false, value: null}
          * @reactive
          */
         record_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             isEqual       : () => false,
             value         : null
@@ -405,15 +400,6 @@ class MessageView extends Container {
         } catch {
             return date.toISOString()
         }
-    }
-
-    /**
-     * @summary Omits internally built chrome and runtime part children from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**

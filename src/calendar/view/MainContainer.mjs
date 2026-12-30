@@ -8,7 +8,6 @@ import EditCalendarContainer      from './calendars/EditContainer.mjs';
 import EditEventContainer         from './EditEventContainer.mjs';
 import MainContainerStateProvider from './MainContainerStateProvider.mjs';
 import Toolbar                    from '../../toolbar/Base.mjs';
-import {isDescriptor}             from '../../core/ConfigSymbols.mjs';
 
 const todayDate = new Date();
 
@@ -66,9 +65,9 @@ class MainContainer extends Container {
          */
         baseFontSize_: null,
         /**
-         * @member {Neo.calendar.view.Container|null} calendarsContainer={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.calendar.view.Container|null} calendarsContainer=null
          */
-        calendarsContainer: {[isDescriptor]: true, blueprint: false, value: null},
+        calendarsContainer: null,
         /**
          * @member {Object|null} calendarStoreConfig_=null
          * @reactive
@@ -80,37 +79,37 @@ class MainContainer extends Container {
          */
         colorStoreConfig_: null,
         /**
-         * @member {Neo.component.DateSelector|null} dateSelector={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.component.DateSelector|null} dateSelector=null
          */
-        dateSelector: {[isDescriptor]: true, blueprint: false, value: null},
+        dateSelector: null,
         /**
          * @member {Object|null} dateSelectorConfig=null
          */
         dateSelectorConfig: null,
         /**
-         * @member {Neo.calendar.view.DayComponent|null} dayComponent={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.calendar.view.DayComponent|null} dayComponent=null
          */
-        dayComponent: {[isDescriptor]: true, blueprint: false, value: null},
+        dayComponent: null,
         /**
          * @member {Object|null} dayComponentConfig=null
          */
         dayComponentConfig: null,
         /**
          * Read only
-         * @member {Neo.calendar.view.calendars.EditContainer|null} editCalendarContainer_={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.calendar.view.calendars.EditContainer|null} editCalendarContainer_=null
          * @reactive
          */
-        editCalendarContainer_: {[isDescriptor]: true, blueprint: false, value: null},
+        editCalendarContainer_: null,
         /**
          * @member {Object|null} editCalendarContainerConfig=null
          */
         editCalendarContainerConfig: null,
         /**
          * Read only
-         * @member {Neo.calendar.view.EditEventContainer|null} editEventContainer_={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.calendar.view.EditEventContainer|null} editEventContainer_=null
          * @reactive
          */
-        editEventContainer_: {[isDescriptor]: true, blueprint: false, value: null},
+        editEventContainer_: null,
         /**
          * @member {Object|null} editEventContainerConfig=null
          */
@@ -127,13 +126,9 @@ class MainContainer extends Container {
          */
         layout: {ntype: 'vbox', align: 'stretch'},
         /**
-         * @member {Boolean} localized=true
+         * @member {Neo.calendar.view.Component|null} monthComponent=null
          */
-        localized: true,
-        /**
-         * @member {Neo.calendar.view.Component|null} monthComponent={[isDescriptor]: true, blueprint: false, value: null}
-         */
-        monthComponent: {[isDescriptor]: true, blueprint: false, value: null},
+        monthComponent: null,
         /**
          * @member {Object|null} monthComponentConfig=null
          */
@@ -182,17 +177,17 @@ class MainContainer extends Container {
          */
         views_: ['day', 'week', 'month', 'year'],
         /**
-         * @member {Neo.calendar.view.Component|null} weekComponent={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.calendar.view.Component|null} weekComponent=null
          */
-        weekComponent: {[isDescriptor]: true, blueprint: false, value: null},
+        weekComponent: null,
         /**
          * @member {Object|null} weekComponentConfig=null
          */
         weekComponentConfig: null,
         /**
-         * @member {Neo.calendar.view.YearComponent|null} yearComponent={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.calendar.view.YearComponent|null} yearComponent=null
          */
-        yearComponent: {[isDescriptor]: true, blueprint: false, value: null},
+        yearComponent: null,
         /**
          * @member {Object|null} yearComponentConfig=null
          */
@@ -260,12 +255,12 @@ class MainContainer extends Container {
      * @summary Updates the root `fontSize` style and refreshes the mounted MonthComponent header height.
      *
      * Triggered after the baseFontSize config got changed.
-     * @param {Number|null} value
-     * @param {Number|null} oldValue
+     * @param {String} value
+     * @param {String} oldValue
      * @protected
      */
     afterSetBaseFontSize(value, oldValue) {
-        if (value || oldValue) {
+        if (oldValue !== undefined) {
             let me = this;
 
             me.style = {...me.style, fontSize: value ? `${value}px` : null};
@@ -723,89 +718,6 @@ class MainContainer extends Container {
         });
 
         return cards
-    }
-
-    /**
-     * @param {Object|null} value
-     * @returns {Neo.data.Store|undefined}
-     * @protected
-     */
-    getAuthoredCalendarStoreConfig(value) {
-        return this.getChangedStore('calendars', {className: 'Neo.calendar.store.Calendars', ...this.constructor.config.calendarStoreConfig})
-    }
-
-    /**
-     * @param {Object|null} value
-     * @returns {Neo.data.Store|undefined}
-     * @protected
-     */
-    getAuthoredColorStoreConfig(value) {
-        return this.getChangedStore('colors', {className: 'Neo.calendar.store.Colors', ...this.constructor.config.colorStoreConfig})
-    }
-
-    /**
-     * @param {Object|null} value
-     * @returns {Neo.data.Store|undefined}
-     * @protected
-     */
-    getAuthoredEventStoreConfig(value) {
-        return this.getChangedStore('events', {className: 'Neo.calendar.store.Events', ...this.constructor.config.eventStoreConfig})
-    }
-
-    /**
-     * @summary Nothing, since {@link #createItemsContent} builds all items from the configs of this class.
-     * @param {Array|null} items
-     * @protected
-     */
-    getAuthoredItems(items) {}
-
-    /**
-     * @summary The state as it is now, in place of the one that was passed in.
-     * @param {Object|null} value
-     * @returns {Object|null} `null` with a state provider that was passed in, since that one says its data itself
-     * @protected
-     */
-    getAuthoredModelData(value) {
-        let {originalConfig, stateProvider} = this;
-
-        return originalConfig?.stateProvider ? null : stateProvider.getBlueprintValue('data')
-    }
-
-    /**
-     * @summary The state provider, only if somebody passed one in.
-     * @param {Neo.state.Provider} value
-     * @returns {Neo.state.Provider|undefined}
-     * @protected
-     */
-    getAuthoredStateProvider(value) {
-        return this.originalConfig?.stateProvider ? value : undefined
-    }
-
-    /**
-     * @summary The style without the font size that {@link #baseFontSize} writes there.
-     * @param {Object|null} value
-     * @returns {Object}
-     * @protected
-     */
-    getAuthoredStyle(value) {
-        let {fontSize, ...style} = value || {};
-
-        return super.getAuthoredStyle(fontSize === `${this.baseFontSize}px` ? style : value)
-    }
-
-    /**
-     * @summary A store with the rows it has now, unless the defaults of this class build the same one.
-     *
-     * This returns the store itself, so `missing` in {@link #toConfig} also lists what data cannot say about it.
-     * @param {String} name     The key inside the `stores` of the state provider
-     * @param {Object} defaults
-     * @returns {Neo.data.Store|undefined}
-     * @protected
-     */
-    getChangedStore(name, defaults) {
-        let store = this.stateProvider.getStore(name);
-
-        return store.matchesConfig(defaults) ? undefined : store
     }
 
     /**

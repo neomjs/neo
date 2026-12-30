@@ -10,7 +10,7 @@ import {isDescriptor}  from '../core/ConfigSymbols.mjs';
  *
  * `Session` owns one {@link Neo.chat.EventReducer}, maintains the active `parentId` branch chain across retries and
  * `MESSAGES_SNAPSHOT` reconciliations, enforces single-flight run and wait guards, resolves AG-UI interrupts (including
- * expiry enforcement), dispatches app-handled tool calls, and isolates runtime state from serialized blueprints.
+ * expiry enforcement), and dispatches app-handled tool calls.
  *
  * @class Neo.chat.Session
  * @extends Neo.core.Base
@@ -50,13 +50,13 @@ class Session extends Base {
          */
         agent_: {[isDescriptor]: true, clone: 'none', cloneOnGet: 'none', isEqual: (a, b) => a === b, value: null},
         /**
-         * Current session lifecycle state (`'idle'`, `'running'`, `'waiting'`, or `'failed'`), excluded from blueprints.
-         * @member {String} status_={[isDescriptor]: true, blueprint: false, value: 'idle'}
+         * Current session lifecycle state (`'idle'`, `'running'`, `'waiting'`, or `'failed'`).
+         * @member {String} status_='idle'
          * @reactive
          */
-        status_: {[isDescriptor]: true, blueprint: false, value: 'idle'},
+        status_: 'idle',
         /**
-         * Message store backing this session. Auto-created when omitted and excluded from blueprints unless supplied.
+         * Message store backing this session. Auto-created when omitted.
          * @member {Neo.chat.store.Messages|Object|null} store_=null
          * @reactive
          */
@@ -80,10 +80,6 @@ class Session extends Base {
     #buildsStore = false
     /** @member {Object|null} #failedResume=null */
     #failedResume = null
-    /** @member {String|null} #generatedThreadId=null */
-    #generatedThreadId = null
-    /** @member {Boolean} #hasAuthoredStore=false */
-    #hasAuthoredStore = false
     /** @member {Neo.chat.agent.Base|null} #ownedAgent=null */
     #ownedAgent = null
     /** @member {Neo.chat.store.Messages|null} #ownedStore=null */
@@ -105,8 +101,7 @@ class Session extends Base {
         let me = this;
 
         if (!me.threadId) {
-            me.#generatedThreadId = generateUUID();
-            me.threadId           = me.#generatedThreadId
+            me.threadId = generateUUID()
         }
     }
 
@@ -266,16 +261,15 @@ class Session extends Base {
     }
 
     /**
-     * @summary Instantiates a default {@link Neo.chat.store.Messages} when omitted and tracks ownership and authorship.
+     * @summary Instantiates a default {@link Neo.chat.store.Messages} when omitted and tracks ownership.
      * @param {Neo.chat.store.Messages|Object|String|null} value    Incoming store value
      * @param {Neo.chat.store.Messages|null}               oldValue Previous store instance
      * @returns {Neo.chat.store.Messages} Normalized message store instance
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        this.#hasAuthoredStore = Boolean(value);
         let instance = ClassSystemUtil.beforeSetInstance(value, MessagesStore);
-        this.#buildsStore      = Boolean(instance && instance !== value);
+        this.#buildsStore = Boolean(instance && instance !== value);
         return instance
     }
 
@@ -606,26 +600,6 @@ class Session extends Base {
 
         if (me.#activeTipId && store?.get(me.#activeTipId)) return me.#activeTipId;
         return store?.count > 0 ? store.getAt(store.count - 1).id : null
-    }
-
-    /**
-     * @summary Excludes session-created default stores from serialized blueprints so private conversations never leak.
-     * @param {Neo.chat.store.Messages|null} value Stored `store` value
-     * @returns {Neo.chat.store.Messages|undefined} Authored store or `undefined`
-     * @protected
-     */
-    getAuthoredStore(value) {
-        return this.#hasAuthoredStore ? value : undefined
-    }
-
-    /**
-     * @summary Excludes auto-generated UUID thread IDs from serialized blueprints.
-     * @param {String|null} value Stored `threadId` value
-     * @returns {String|null|undefined} Authored thread ID or `undefined`
-     * @protected
-     */
-    getAuthoredThreadId(value) {
-        return value === this.#generatedThreadId ? undefined : value
     }
 
     /**

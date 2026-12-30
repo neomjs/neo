@@ -33,12 +33,11 @@ class Text extends MarkdownComponent {
         /**
          * Message part object rendered by this component. Uses reference equality without cloning so
          * unchanged part references in a streaming message skip redraws cleanly.
-         * @member {Object|null} part_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} part_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
         part_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             isEqual       : (a, b) => a === b,
             value         : null
@@ -46,13 +45,9 @@ class Text extends MarkdownComponent {
         /**
          * Owning message record reference for context. Not reactive; updated by {@link Neo.chat.MessageView}
          * prior to updating {@link #part}.
-         * @member {Object|null} record={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Object|null} record=null
          */
-        record: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        record: null,
         /**
          * Disabled so message text parts size naturally inside pooled message rows.
          * @member {Boolean} virtualize=false
@@ -107,15 +102,6 @@ class Text extends MarkdownComponent {
         }
 
         me.value = source
-    }
-
-    /**
-     * @summary Omits runtime message text from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredValue() {
-        return undefined
     }
 
     /**

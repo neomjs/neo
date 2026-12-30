@@ -779,53 +779,6 @@ test.describe('Neo.chat.MessageView', () => {
         }
     });
 
-    test('ADR 0050: runtime record/part/value configs stay out of blueprints and getAuthoredItems() returns undefined', () => {
-        const record = {
-            id   : 'msg-bp',
-            parts: [
-                {text: 'Secret runtime transcript', type: 'text'},
-                {id: 'u-1', payload: {a: 1}, type: 'customUnregistered'}
-            ],
-            role  : 'assistant',
-            status: 'complete'
-        };
-
-        view = Neo.create(MessageView, {
-            appName,
-            expandedParts: new Set([JSON.stringify(['msg-bp', 'u-1'])]),
-            record
-        });
-
-        const [textPart, unknownPart] = view.getPartsContainer().items;
-
-        expect(MessageView.configDescriptors.record.blueprint).toBe(false);
-        expect(MessageView.configDescriptors.expandedParts.blueprint).toBe(false);
-        expect(TextPart.configDescriptors.part.blueprint).toBe(false);
-        expect(TextPart.configDescriptors.record.blueprint).toBe(false);
-        expect(UnknownPart.configDescriptors.part.blueprint).toBe(false);
-        expect(UnknownPart.configDescriptors.record.blueprint).toBe(false);
-        expect(UnknownPart.configDescriptors.expanded.blueprint).toBe(false);
-
-        expect(view.getAuthoredItems()).toBeUndefined();
-        expect(textPart.getAuthoredValue()).toBeUndefined();
-
-        const viewBlueprint = view.toConfig(),
-              textBlueprint = textPart.toConfig(),
-              unkBlueprint  = unknownPart.toConfig();
-
-        expect(viewBlueprint.record).toBeUndefined();
-        expect(viewBlueprint.expandedParts).toBeUndefined();
-        expect(viewBlueprint.items).toBeUndefined();
-
-        expect(textBlueprint.part).toBeUndefined();
-        expect(textBlueprint.record).toBeUndefined();
-        expect(textBlueprint.value).toBeUndefined();
-
-        expect(unkBlueprint.part).toBeUndefined();
-        expect(unkBlueprint.record).toBeUndefined();
-        expect(unkBlueprint.expanded).toBeUndefined()
-    });
-
     test('ADR 0046 & [mergeFrom]: static i18n responds to live locale switches and headerConfig/footerConfig merge declaratively', () => {
         expect(Catalog.getDefinition('neo.chat.messageView.role.user')).toBeTruthy();
         expect(Catalog.getDefinition('neo.chat.part.unknown.label')).toBeTruthy();

@@ -56,11 +56,6 @@ class Popover extends Plugin {
          */
         align_: 'bc-tc',
         /**
-         * The content of the popover. {@link #toConfig} says what the popover holds now.
-         * @member {Object[]|null} items=null
-         */
-        items: null,
-        /**
          * Custom cls to add to the owner component
          * @member {String} popoverBaseCls='neo-popover'
          */
@@ -124,9 +119,8 @@ class Popover extends Plugin {
         }
 
         parent.add({
-            module      : Container,
-            id          : me.popoverId,
-            isPluginItem: true,
+            module: Container,
+            id    : me.popoverId,
 
             baseCls: [me.popoverBaseCls],
             cls    : [me.align],
@@ -221,30 +215,6 @@ class Popover extends Plugin {
      */
     getAnchorName() {
         return '--' + this.popoverId
-    }
-
-    /**
-     * @summary What the popover holds now, as its container says it. Before the popover exists, the `items` it got.
-     *
-     * A popover that was written without content and still has none stays without `items`.
-     * @param {Object[]|null} value
-     * @returns {Object[]|null}
-     * @protected
-     */
-    getAuthoredItems(value) {
-        let popover = Neo.getComponent(this.popoverId),
-            items   = popover?.getAuthoredItems(popover.items);
-
-        return !popover || (!value && !items?.length) ? value : items
-    }
-
-    /**
-     * @summary The styles this plugin writes into its owner, see {@link Neo.mixin.Blueprint#getAuthoredStyle}
-     * @returns {Object}
-     * @protected
-     */
-    getOwnerStyle() {
-        return {anchorName: this.getAnchorName()}
     }
 
     /**
