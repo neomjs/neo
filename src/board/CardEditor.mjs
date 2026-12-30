@@ -698,6 +698,15 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary While the editor creates a card, closing it hands no focus back to the page behind: the Save path
+     * moves the focus to the new card itself, and Cancel returns it to the opener through the default chain.
+     * @returns {Neo.component.Base|null}
+     */
+    getFocusReturnTarget() {
+        return this.draft ? null : super.getFocusReturnTarget()
+    }
+
+    /**
      * @summary Builds the options list for the `lane` Select field from the board's columns and store
      * @param {Object|null} [record=this.record]
      * @returns {Object[]}
@@ -1188,8 +1197,18 @@ class CardEditor extends Dialog {
             return null
         }
 
-        me.draft = null;
+        // Close while the draft still marks create mode, so the page behind takes no focus back
         me.hide();
+
+        // The editor holds the new card now: a second Save edits it instead of mourning the draft
+        me.set({
+            card  : board.getCard(result),
+            draft : null,
+            record: result
+        });
+
+        // The user's own action moves the focus onto the new card, guarded by the engine
+        board.focusAddedCard(result, me.id).catch(() => {});
 
         return changes
     }

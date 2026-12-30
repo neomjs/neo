@@ -27,7 +27,11 @@ class CardOperations extends Base {
         'neo.board.cardOperations.action.add'           : {context: 'Label of the button below a column body that opens the editor for a new card', default: 'Add card'},
         'neo.board.cardOperations.confirmRemove.accept' : {context: 'Label of the button that confirms a card removal', default: 'Remove'},
         'neo.board.cardOperations.confirmRemove.cancel' : {context: 'Label of the button that cancels a card removal', default: 'Cancel'},
-        'neo.board.cardOperations.confirmRemove.message': {context: 'Question the built-in removal dialog asks; {count} is the number of cards', default: 'Remove {count} {cards}?'},
+        'neo.board.cardOperations.confirmRemove.message': {
+            context: 'Question the built-in removal dialog asks; {count} is the number of cards',
+            default: {one: 'Remove {count} card?', other: 'Remove {count} cards?'},
+            params : ['count']
+        },
         'neo.board.cardOperations.confirmRemove.title'  : {context: 'Title of the built-in removal confirmation dialog', default: 'Remove cards'}
     }
 
@@ -79,12 +83,14 @@ class CardOperations extends Base {
      * and an agent on the Neural Link (`call_method(boardId, 'addCard', [{status, fields}])`) all commit through
      * it.
      * @description The row comes from {@link #createCardData}, which makes the key. The order is ranked against
-     * the column's visible records — at `index`, or appended — and travels inside the row, so one `store.add`
-     * carries the whole card and the store changes once. The new record is announced and focused (a sliced column
-     * scrolls it into view first); when the store's filter hides it, the announcement says so. The write asks
-     * {@link Neo.board.CardRefusals#refuseCardEdit} with `action: 'add'` first: a refusal writes nothing,
-     * announces the message, fires `cardRefused` and returns the refusal. `editable: false` hides the controls
-     * but does not stop this writer, exactly like {@link Neo.board.Container#moveCard}.
+     * all cards of the column — filter-hidden ones included, through {@link Neo.board.Container#getColumnSlice} —
+     * at `index`, or appended, and travels inside the row, so one `store.add` carries the whole card. The write
+     * asks {@link Neo.board.CardRefusals#refuseCardEdit} with `action: 'add'` before anything is written: a
+     * refusal writes nothing, not even a renumber, announces the message, fires `cardRefused` and returns the
+     * refusal. A key that exists already refuses the same way. The new record is announced; when the store's
+     * filter hides it, the announcement says so. The writer never moves the user's focus — the editor's Save
+     * hands it to the new card through {@link #focusAddedCard}. `editable: false` hides the controls but does
+     * not stop this writer, exactly like {@link Neo.board.Container#moveCard}.
      * @param {Object} data
      * @param {Object} [data.fields={}] The card's fields; the status, lane and order this method own win
      * @param {Number|null} [data.index=null] The index among the column's visible cards; null appends
@@ -96,7 +102,7 @@ class CardOperations extends Base {
     addCard({fields={}, index=null, lane=null, status}) {
         let me                  = this,
             {orderField, store} = me,
-            column, order, position, record, refusal, row, slice, title;
+            column, order, position, record, refusal, row, slice, title, visible;
 
         if (!store || !status || !(column = me.getColumn(status, lane))) {
             return null
@@ -104,22 +110,45 @@ class CardOperations extends Base {
 
         row = me.createCardData({fields, lane, status});
 
-        slice    = me.getColumnRecords(status, lane);
-        position = index == null ? slice.length : Math.max(0, Math.min(index, slice.length));
-        order    = me.getMoveOrder(slice, position);
-
-        if (order === null) {
-            me.rebalanceColumn(status, lane);
-            order = me.getMoveOrder(me.getColumnRecords(status, lane), position)
+        // A key that exists already refuses the add before anything is written, like Gantt addTask() does
+        if (me.getSourceRecord(me.getKey(row))) {
+            return me.reportRefusal({
+                action : 'add',
+                from   : null,
+                message: `The key "${me.getKey(row)}" exists already`,
+                record : row,
+                to     : {index, lane, status}
+            })
         }
 
-        row[orderField] = order;
+        // Rank among ALL cards of the column, filter-hidden ones included, like moveCard() — before any write
+        slice   = me.getColumnSlice({status, lane});
+        visible = me.getColumnRecords(status, lane);
 
+        if (index == null || !visible.length) {
+            position = slice.length
+        } else {
+            let boundary = Math.min(Math.max(index, 0), visible.length);
+            position = boundary < visible.length ? slice.indexOf(visible[boundary]) : slice.indexOf(visible.at(-1)) + 1
+        }
+
+        position = position < 0 ? slice.length : Math.min(position, slice.length);
+        order    = me.getMoveOrder(slice, position);
+
+        // Ask before anything is written: a refused add never renumbers the shared order values
         refusal = me.refuseCardEdit({action: 'add', from: null, record: row, records: [row], to: {index: position, lane, status}});
 
         if (refusal) {
             return me.reportRefusal({action: 'add', from: null, message: refusal.message, record: row, to: {index: position, lane, status}})
         }
+
+        // A gap too small to split renumbers the column first — only after the question passed, as moveCard() does
+        if (order === null) {
+            me.rebalanceColumn(status, lane);
+            order = me.getMoveOrder(slice, position)
+        }
+
+        row[orderField] = order;
 
         store.add(row);
 
@@ -133,10 +162,6 @@ class CardOperations extends Base {
         }
 
         me.fire('cardAdd', {action: 'add', index: position, lane, record, status});
-
-        if (me.selectionModel) {
-            me.selectionModel.focusRecord(record).catch(() => {})
-        }
 
         return record
     }
@@ -172,11 +197,28 @@ class CardOperations extends Base {
     }
 
     /**
+     * @summary Closes the open confirmation question, if any, settling its promise with false. A second question
+     * and the board's own destroy both call this, so no question is ever left unanswered.
+     * @protected
+     */
+    closeConfirmDialog() {
+        let me     = this,
+            dialog = me.openConfirmDialog;
+
+        if (dialog && !dialog.isDestroyed) {
+            dialog.close()
+        }
+
+        me.openConfirmDialog = null
+    }
+
+    /**
      * @summary Asks whether a removal may happen. The editor's Delete button and the Delete and Backspace keys
      * both ask here first; {@link #removeCard} called from code does not.
      * @description The default builds the board's own confirmation dialog and resolves true only from its Remove
-     * button. Override it to ask differently — a custom dialog, an app rule, or `Promise.resolve(true)` to skip
-     * the question. It must not write.
+     * button. Every way out — Remove, Cancel, Escape, the header X, a second question or the board's destroy —
+     * settles the promise, so no question is left open. Override it to ask differently — a custom dialog, an app
+     * rule, or `Promise.resolve(true)` to skip the question. It must not write.
      * @param {Object[]} records The records about to be removed
      * @returns {Promise<Boolean>} Resolves true when the removal may proceed
      * @protected
@@ -185,11 +227,16 @@ class CardOperations extends Base {
         let me    = this,
             count = records.length;
 
+        // A second question closes the open one first, so every question settles exactly once
+        me.closeConfirmDialog();
+
         return new Promise(resolve => {
             let dialog = me.createConfirmDialog(resolve);
 
+            me.openConfirmDialog = dialog;
+
             dialog.down({id: `${dialog.id}__message`})?.set({
-                text: me.t('neo.board.cardOperations.confirmRemove.message', {cards: count === 1 ? 'card' : 'cards', count})
+                text: me.t('neo.board.cardOperations.confirmRemove.message', {count})
             });
 
             dialog.show()
@@ -198,7 +245,8 @@ class CardOperations extends Base {
 
     /**
      * @summary Builds the row for a new card, including its key. Override it to shape the row or to name the key
-     * yourself; the default generates a `card-<n>` key no existing record carries. The row never enters the store
+     * yourself; the default generates a `card-<n>` key no existing record carries. A board whose key field is
+     * numeric must override it: a `card-<n>` key does not fit an `Int` field. The row never enters the store
      * here — a draft stays a plain object until {@link #addCard} adds it.
      * @param {Object} data
      * @param {Object} [data.fields={}] The card's fields; a `keyProperty` member names the key directly
@@ -229,42 +277,40 @@ class CardOperations extends Base {
     }
 
     /**
-     * @summary Builds the board's own removal confirmation dialog for one question, with a message node and a
-     * Remove and a Cancel button. Either button settles the pending {@link #confirmRemove} promise and destroys
-     * the dialog.
+     * @summary Builds the board's own removal confirmation dialog for one question, with a message node, a header
+     * close action and a Remove and a Cancel button. Every way out — either button, Escape or the header X — runs
+     * {@link Neo.dialog.Base#close}, so a single `close` listener settles the pending {@link #confirmRemove}
+     * promise: true only when Remove was pressed. No way out leaves the question unanswered.
      * @param {Function} resolve The pending promise's resolve
      * @returns {Neo.dialog.Base}
      * @protected
      */
     createConfirmDialog(resolve) {
-        let me = this,
-            dialog, settle, dialogId;
-
-        settle = confirmed => {
-            resolve(confirmed);
-            dialog.destroy(true)
-        };
-
-        dialogId = `${me.id}__confirm-remove-${me.confirmDialogCount = (me.confirmDialogCount ?? 0) + 1}`;
+        let me       = this,
+            answer   = false,
+            dialogId = `${me.id}__confirm-remove-${me.confirmDialogCount = (me.confirmDialogCount ?? 0) + 1}`,
+            dialog;
 
         dialog = Neo.create(Dialog, {
-            appName : me.appName,
-            windowId: me.windowId,
-            id      : dialogId,
-            modal   : true,
-            title   : me.t('neo.board.cardOperations.confirmRemove.title'),
-            headers : [{
+            appName     : me.appName,
+            windowId    : me.windowId,
+            id          : dialogId,
+            headerConfig: {actions: ['close']},
+            modal       : true,
+            theme       : me.theme,
+            title       : me.t('neo.board.cardOperations.confirmRemove.title'),
+            headers     : [{
                 module: Toolbar,
                 dock  : 'bottom',
                 id    : `${dialogId}__footer`,
                 items : [{
                     module : Button,
-                    handler: () => settle(true),
+                    handler: () => { answer = true; dialog.close() },
                     id     : `${dialogId}__accept`,
                     text   : me.t('neo.board.cardOperations.confirmRemove.accept')
                 }, {
                     module : Button,
-                    handler: () => settle(false),
+                    handler: () => dialog.close(),
                     id     : `${dialogId}__cancel`,
                     text   : me.t('neo.board.cardOperations.confirmRemove.cancel')
                 }]
@@ -273,27 +319,88 @@ class CardOperations extends Base {
                 module: Component,
                 cls   : ['neo-board-confirm-remove-message'],
                 id    : `${dialogId}__message`,
+                style : {padding: '16px 24px'},
                 text  : ''
             }]
+        });
+
+        dialog.on('close', () => {
+            resolve(answer);
+
+            if (me.openConfirmDialog === dialog) {
+                me.openConfirmDialog = null
+            }
         });
 
         return dialog
     }
 
     /**
+     * @summary Hands the focus to a freshly added card after a user action — the editor's Save — never from the
+     * writer itself. The worker-side note ({@link Neo.board.SelectionModel#focusedKey}) updates first, so the
+     * arrow keys follow; the DOM focus waits for the card to mount (right after `store.add()` it is not mounted
+     * yet) and then moves only when it was lost from `restoreFromId`, so a user typing elsewhere keeps it.
+     * @param {Object} record The added record
+     * @param {String} [restoreFromId] Id of the component the focus departs from, usually the closing editor
+     * @returns {Promise<Neo.board.Card|null>}
+     * @protected
+     */
+    async focusAddedCard(record, restoreFromId=undefined) {
+        let me   = this,
+            card = null;
+
+        if (!me.store || !record) {
+            return null
+        }
+
+        card = me.selectionModel
+            ? await me.selectionModel.focusRecord(record, {focusDom: false})
+            : me.getCard(record);
+
+        if (card && !card.isDestroyed) {
+            if (!card.mounted) {
+                await card.mountedPromise
+            }
+
+            if (!card.isDestroyed) {
+                card.focus({id: card.id, restoreFrom: restoreFromId})
+            }
+        }
+
+        return card
+    }
+
+    /**
      * @summary The record that keeps focus after {@link #removeCard} removed `records`: the next visible card of
-     * the first removed record's column, else the previous one, else null.
+     * the first removed record's column, else the previous one, else the first card of another open column, so
+     * the arrow keys keep working when a column empties.
      * @param {Object[]} records The removed records, in board order
      * @returns {Object|null}
      * @protected
      */
     getRemoveFocusTarget(records) {
-        let me    = this,
-            first = records[0],
-            pos   = me.getCardPosition(first),
-            slice = me.getColumnRecords(pos.status, pos.lane).filter(record => !records.includes(record));
+        let me     = this,
+            first  = records[0],
+            pos    = me.getCardPosition(first),
+            slice  = me.getColumnRecords(pos.status, pos.lane).filter(record => !records.includes(record)),
+            target = slice[pos.index] ?? slice[pos.index - 1] ?? null;
 
-        return slice[pos.index] ?? slice[pos.index - 1] ?? null
+        if (!target) {
+            for (const column of me.getOpenColumns()) {
+                if (column.status === pos.status && column.laneValue === pos.lane) {
+                    continue
+                }
+
+                let others = me.getColumnRecords(column.status, column.laneValue).filter(record => !records.includes(record));
+
+                if (others.length) {
+                    target = others[0];
+                    break
+                }
+            }
+        }
+
+        return target
     }
 
     /**
@@ -320,20 +427,22 @@ class CardOperations extends Base {
      * @summary Removes one card or several. This is the removal writer: the editor's Delete button, the Delete
      * and Backspace keys and an agent on the Neural Link (`call_method(boardId, 'removeCard', [[key]])`) all
      * commit through it.
-     * @description Records resolve from records, keys or card ids; unknown keys are ignored. The write asks
-     * {@link Neo.board.CardRefusals#refuseCardEdit} with `action: 'remove'` for each record first — the first
-     * refusal refuses the whole batch, writes nothing, announces the message, fires `cardRefused` and returns
-     * the refusal. One `store.remove` carries the whole batch, so the store changes once. Focus lands on a
-     * neighbour ({@link #getRemoveFocusTarget}), the removal is announced and `cardRemove` fires after the
-     * store change. `editable: false` hides the controls but does not stop this writer.
-     * @param {Object|Object[]|String|Number|String[]|Number[]} records The records, keys or card ids to remove
+     * @description Records resolve from records, cards or keys — card ids are not resolved; unknown keys are
+     * ignored. The write asks {@link Neo.board.CardRefusals#refuseCardEdit} with `action: 'remove'` for each
+     * record first — the first refusal refuses the whole batch, writes nothing, announces the message, fires
+     * `cardRefused` and returns the refusal. One `store.remove` carries the whole batch, so the store changes
+     * once. A neighbour ({@link #getRemoveFocusTarget}) takes the focus only when the focused card goes, and
+     * the engine moves it only when that focus was lost, so an app calling this writer while the user types in
+     * another field never steals it. The removal is announced and `cardRemove` fires after the store change.
+     * `editable: false` hides the controls but does not stop this writer.
+     * @param {Object|Object[]|String|Number|String[]|Number[]} records The records, cards or keys to remove
      * @returns {Object[]|null} The removed records, `{status: 'refused', message}` for a refused removal, or
      * null when nothing resolves
      */
     removeCard(records) {
         let me      = this,
             {store} = me,
-            list, neighbour, refusal;
+            focusedGoes, list, neighbour, refusal, restoreFromId;
 
         if (!store) {
             return null
@@ -359,7 +468,14 @@ class CardOperations extends Base {
             }
         }
 
-        neighbour = me.getRemoveFocusTarget(list);
+        // A neighbour takes the focus only when the focused card goes; an app calling this writer while the user
+        // types in another field leaves the focus alone
+        focusedGoes = me.selectionModel?.focusedKey != null && list.some(record => me.getKey(record) === me.selectionModel.focusedKey);
+
+        if (focusedGoes) {
+            neighbour      = me.getRemoveFocusTarget(list);
+            restoreFromId  = me.getCardId(list.find(record => me.getKey(record) === me.selectionModel.focusedKey))
+        }
 
         store.remove(list);
 
@@ -369,8 +485,13 @@ class CardOperations extends Base {
 
         me.fire('cardRemove', {action: 'remove', records: list});
 
-        if (neighbour && me.selectionModel) {
-            me.selectionModel.focusRecord(neighbour).catch(() => {})
+        if (focusedGoes) {
+            if (neighbour && me.selectionModel) {
+                me.selectionModel.focusRecord(neighbour, {restoreFrom: restoreFromId}).catch(() => {})
+            } else if (!neighbour) {
+                // the board is empty: hand focus to the board itself, still guarded by the engine
+                me.focus({children: true, id: me.id, restoreFrom: restoreFromId})
+            }
         }
 
         return list

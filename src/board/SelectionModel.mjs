@@ -243,9 +243,11 @@ class SelectionModel extends BaseModel {
      * @param {Object} [options={}]
      * @param {Boolean} [options.focusDom=true]
      * @param {Boolean} [options.preserveAnchor=false]
+     * @param {String} [options.restoreFrom] Id of a departing component: the DOM focus moves only when it was lost
+     * from there, so a writer never steals focus from a field the user is typing in
      * @returns {Promise<Neo.board.Card|null>}
      */
-    async focusRecord(recordOrKey, {focusDom=true, preserveAnchor=false}={}) {
+    async focusRecord(recordOrKey, {focusDom=true, preserveAnchor=false, restoreFrom=undefined}={}) {
         let me     = this,
             {view} = me,
             card, column, key, pos, record;
@@ -283,7 +285,9 @@ class SelectionModel extends BaseModel {
         card = view.getCard(key);
 
         if (focusDom && card && !card.isDestroyed) {
-            card.mounted && card.focus(card.id)
+            // restoreFrom hands the DOM focus over only when it was lost from the departing component, so a writer
+            // never steals focus from a field the user is typing in
+            card.mounted && card.focus({id: card.id, restoreFrom})
         }
 
         return card

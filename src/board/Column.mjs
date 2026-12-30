@@ -1,9 +1,9 @@
-import Button                    from '../button/Base.mjs';
-import Component                 from '../component/Base.mjs';
-import Container                 from '../container/Base.mjs';
-import NeoArray                  from '../util/Array.mjs';
-import ColumnBody                from './ColumnBody.mjs';
-import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
+import Button         from '../button/Base.mjs';
+import Component      from '../component/Base.mjs';
+import Container      from '../container/Base.mjs';
+import NeoArray       from '../util/Array.mjs';
+import ColumnBody     from './ColumnBody.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary One column of a board: a header with the count and the WIP limit, over a body that holds the cards.
@@ -217,7 +217,7 @@ class Column extends Container {
     }
 
     /**
-     * @summary Applies a changed `addButtonConfig` to the existing add button
+     * @summary Applies a changed `addButtonConfig` to the existing add button; null resets nothing and throws nothing
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
@@ -226,7 +226,7 @@ class Column extends Container {
         let me = this;
 
         if (oldValue !== undefined && me.addButton && !me.addButton.isDestroyed) {
-            me.addButton.set(value)
+            me.addButton.set(value ?? {})
         }
     }
 
@@ -390,7 +390,8 @@ class Column extends Container {
     /**
      * @summary Builds the add button below the body and appends it as the third item, after the header and body
      * indices. The board's `cardCreation` and `editable` decide its visibility ({@link #syncAddButton}), and the
-     * board's `addButtonConfig` restyles it through `addButtonConfig`.
+     * column's `addButtonConfig` — the board's pushed down or a column's own — restyles it. The label comes from
+     * the column's own translation, so a language switch reaches it ({@link #onLocaleChange}).
      * @returns {Neo.button.Base}
      * @protected
      */
@@ -399,14 +400,14 @@ class Column extends Container {
             board = me.board;
 
         return me.add({
-            module     : Button,
-            [mergeFrom]: 'addButtonConfig',
-            cls        : ['neo-board-column-add'],
-            flex       : 'none',
-            handler    : () => board?.openCardCreator({lane: me.laneValue, status: me.status}),
-            hidden     : true,
-            id         : `${me.id}__add`,
-            text       : board?.t('neo.board.cardOperations.action.add') ?? 'Add card'
+            module : Button,
+            cls    : ['neo-board-column-add'],
+            flex   : 'none',
+            handler: () => board?.openCardCreator({lane: me.laneValue, status: me.status}),
+            hidden : true,
+            id     : `${me.id}__add`,
+            text   : me.t('neo.board.cardOperations.action.add'),
+            ...me.addButtonConfig
         })
     }
 
@@ -522,7 +523,10 @@ class Column extends Container {
      * @protected
      */
     afterSetCollapsed(value, oldValue) {
-        oldValue !== undefined && this.applyCollapsed()
+        if (oldValue !== undefined) {
+            this.applyCollapsed();
+            this.syncAddButton()
+        }
     }
 
     /**
@@ -715,15 +719,27 @@ class Column extends Container {
     }
 
     /**
-     * @summary Shows the add button below the body while the board's `cardCreation` is true and the board is
-     * editable, and hides it otherwise. Creates the button lazily on the first enable, so a board without
-     * `cardCreation` never instantiates one.
+     * @summary Follows a language switch: the add button's label translates again, unless the column's
+     * `addButtonConfig` supplies its own text. Calling {@link #createAddButton} translates through this column,
+     * which opts it into its locale provider's notifications.
+     * @param {Object} payload Locale change payload (`{dir, locale, oldLocale, provider, reason}`)
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+        this.syncAddButtonText()
+    }
+
+    /**
+     * @summary Shows the add button below the body while the board's `cardCreation` is true, the board is
+     * editable and the column is not folded, and hides it otherwise. Creates the button lazily on the first
+     * enable, so a board without `cardCreation` never instantiates one.
      * @protected
      */
     syncAddButton() {
         let me     = this,
             board  = me.board,
-            enable = board?.cardCreation === true && board?.editable !== false,
+            enable = board?.cardCreation === true && board?.editable !== false && !me.collapsed,
             button = me.addButton;
 
         if (!enable) {
@@ -736,6 +752,20 @@ class Column extends Container {
         }
 
         button.set({hidden: false})
+    }
+
+    /**
+     * @summary Re-translates the add button's label after a locale change, unless the column's `addButtonConfig`
+     * supplies its own text
+     * @protected
+     */
+    syncAddButtonText() {
+        let me     = this,
+            button = me.addButton;
+
+        if (button && !button.isDestroyed && !me.addButtonConfig?.text) {
+            button.set({text: me.t('neo.board.cardOperations.action.add')})
+        }
     }
 
     /**

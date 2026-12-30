@@ -20,7 +20,7 @@ export default {
     'neo.board.cardOperations.action.add'            : 'Ajouter une carte',
     'neo.board.cardOperations.confirmRemove.accept'  : 'Supprimer',
     'neo.board.cardOperations.confirmRemove.cancel'  : 'Annuler',
-    'neo.board.cardOperations.confirmRemove.message' : 'Supprimer {count} {cards} ?',
+    'neo.board.cardOperations.confirmRemove.message' : {one: 'Supprimer {count} carte ?', other: 'Supprimer {count} cartes ?'},
     'neo.board.cardOperations.confirmRemove.title'   : 'Supprimer des cartes',
     'neo.button.themeSwitcher.current'               : 'Thème : {theme}',
     'neo.button.themeSwitcher.switchTo'              : 'Passer à {theme}',
