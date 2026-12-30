@@ -73,7 +73,12 @@ class Base extends NeoBase {
          * @member {String} theme_='light'
          * @reactive
          */
-        theme_: 'light'
+        theme_: 'light',
+        /**
+         * Global simulation time.
+         * @member {Number} time=0
+         */
+        time: 0
     }
 
     /**
@@ -133,11 +138,6 @@ class Base extends NeoBase {
      * @protected
      */
     resolvedColors = null
-    /**
-     * Global simulation time.
-     * @member {Number} time=0
-     */
-    time = 0
     /**
      * Monotonic token cancelling pending `waitForCanvas` polls on `clearGraph` or re-initialization.
      * @member {Number} #waitGeneration=0

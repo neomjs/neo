@@ -1,0 +1,21 @@
+.graph-scene-time {
+    align-items    : center;
+    border-block-end: 1px solid var(--neo-color-border-subtle);
+    display        : flex;
+    flex-wrap      : wrap;
+    gap            : 8px 12px;
+    padding-block  : 6px;
+    padding-inline : 8px;
+}
+
+.graph-scene-time-label {
+    color      : var(--neo-color-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size  : 0.78rem;
+    white-space: nowrap;
+}
+
+.graph-scene-time-slider {
+    flex           : 1 1 220px;
+    max-inline-size: 360px;
+}
