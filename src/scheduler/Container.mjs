@@ -10,7 +10,7 @@ import TimeAxis               from '../timeline/TimeAxis.mjs';
 import TimelineColumn         from '../timeline/Column.mjs';
 import {isDescriptor}         from '../core/ConfigSymbols.mjs';
 
-const MS_PER_MINUTE = 60_000;
+const msPerMinute = 60_000;
 
 /**
  * @summary Resource-by-time scheduler (`Neo.scheduler.Container`) built on the multi-body `Neo.grid.Container` and shared timeline track.
@@ -772,7 +772,7 @@ class Container extends GridContainer {
         rtlSign     = isRtl ? -1 : 1;
         direction   = (key === 'ArrowRight' ? 1 : -1) * rtlSign;
         stepMinutes = Math.max(1, axis.snapMinutes || me.minimumDuration || 15);
-        deltaMs     = direction * stepMinutes * MS_PER_MINUTE;
+        deltaMs     = direction * stepMinutes * msPerMinute;
         startMs     = new Date(record[me.startDateField]).getTime();
         endMs       = new Date(record[me.endDateField]).getTime();
 
@@ -1125,9 +1125,9 @@ class Container extends GridContainer {
             let
                 start   = changes[me.startDateField] ?? changes.startDate ?? record[me.startDateField],
                 end     = changes[me.endDateField]   ?? changes.endDate   ?? record[me.endDateField],
-                minutes = me.getMinimumDurationMs() / MS_PER_MINUTE;
+                minutes = me.getMinimumDurationMs() / msPerMinute;
 
-            if (new Date(end) - new Date(start) < minutes * MS_PER_MINUTE) {
+            if (new Date(end) - new Date(start) < minutes * msPerMinute) {
                 return {status: 'refused', message: `The end must be at least ${minutes} minute${minutes === 1 ? '' : 's'} after the start`}
             }
         }
@@ -1404,7 +1404,7 @@ class Container extends GridContainer {
      * @returns {Number} Milliseconds
      */
     getMinimumDurationMs() {
-        return Math.max(1, this.minimumDuration || this.timeAxis?.snapMinutes || 15) * MS_PER_MINUTE
+        return Math.max(1, this.minimumDuration || this.timeAxis?.snapMinutes || 15) * msPerMinute
     }
 
     /**

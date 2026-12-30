@@ -2,7 +2,7 @@ import DateUtil from '../../util/Date.mjs';
 import DragZone from '../../draggable/DragZone.mjs';
 import Events   from '../store/Events.mjs';
 
-const MS_PER_MINUTE = 60_000;
+const msPerMinute = 60_000;
 
 /**
  * @summary Orientation-agnostic, cancel-safe timeline event drag and resize zone.
@@ -205,7 +205,7 @@ class EventDragZone extends DragZone {
         }
 
         let
-            minMs       = Math.max(1, me.minimumDuration || axis.snapMinutes || 15) * MS_PER_MINUTE,
+            minMs       = Math.max(1, me.minimumDuration || axis.snapMinutes || 15) * msPerMinute,
             axisStartMs = axis.start.getTime(),
             axisEndMs   = axis.end.getTime(),
             origStartMs = snap.startDate.getTime(),

@@ -26,14 +26,12 @@
   },
   "src/main/addon/Clipboard.mjs": {
     "max-positional-params": ["Clipboard.cancelPendingForOwner"],
-    "no-screaming-snake-case": ["NON_TEXT_INPUT_TYPES"],
     "prefer-me-alias": ["Clipboard.cancelWrite","Clipboard.claimsEvent","Clipboard.destroy","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.onCopyOrCut"]
   },
   "src/main/addon/DockFlip.mjs": {
     "max-positional-params": ["DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet"],
     "method-order": ["DockFlip.#nextFrame","DockFlip.canUseFixedStage","DockFlip.captureAncestorLineage","DockFlip.captureFirst","DockFlip.destroy","DockFlip.getClippingContext","DockFlip.hasLandedInPlace","DockFlip.land"],
     "no-private-methods": ["DockFlip.#land","DockFlip.#nextFrame"],
-    "no-screaming-snake-case": ["MOTION_EPSILON_POSITION","MOTION_EPSILON_SCALE"],
     "prefer-me-alias": ["DockFlip.#land","DockFlip.captureFirst","DockFlip.destroy","DockFlip.landFromPath","DockFlip.play"]
   },
   "src/main/addon/DragDrop.mjs": {
@@ -135,8 +133,5 @@
     "max-positional-params": ["Translation.publishPan"],
     "method-order": ["Translation.getSwipeVelocity","Translation.publishPan"],
     "prefer-me-alias": ["Translation.trackPan","Translation.trackSwipe"]
-  },
-  "src/main/render/DomApiRenderer.mjs": {
-    "no-screaming-snake-case": ["HTML_NAMESPACE"]
   }
 }

@@ -12,13 +12,13 @@ import * as header         from './header/_export.mjs';
 import {isDescriptor}      from '../core/ConfigSymbols.mjs';
 
 const
-    BODY_OWNED_KEYS   = new Set([
+    bodyOwnedKeys   = new Set([
         'animatedRowSorting', 'appName', 'availableHeight', 'availableRows', 'bufferRowRange', 'flex',
         'gridContainer', 'id', 'module', 'mountedRows', 'parentId', 'pluginAnimateRowsConfig', 'reference',
         'region', 'rowHeight', 'scrollTop', 'startIndex', 'store', 'stripedRows', 'theme', 'useInternalId',
         'visibleRows', 'windowId'
     ]),
-    HEADER_OWNED_KEYS = new Set(['appName', 'flex', 'gridContainer', 'id', 'items', 'layoutLock', 'module', 'parentId', 'reference', 'theme', 'windowId']);
+    headerOwnedKeys = new Set(['appName', 'flex', 'gridContainer', 'id', 'items', 'layoutLock', 'module', 'parentId', 'reference', 'theme', 'windowId']);
 
 /**
  * @summary The main entry point for creating Data Grids in Neo.mjs.
@@ -1049,7 +1049,7 @@ class GridContainer extends BaseContainer {
     beforeSetBody(value, oldValue) {
         let me = this;
 
-        return me.mergeSubGridConfig({configName: 'body', oldValue, owned: BODY_OWNED_KEYS, targets: me.view ? cfg => me.view.applyBodyConfig(cfg) : null, value})
+        return me.mergeSubGridConfig({configName: 'body', oldValue, owned: bodyOwnedKeys, targets: me.view ? cfg => me.view.applyBodyConfig(cfg) : null, value})
     }
 
     /**
@@ -1103,7 +1103,7 @@ class GridContainer extends BaseContainer {
     beforeSetHeaderToolbar(value, oldValue) {
         let me = this;
 
-        return me.mergeSubGridConfig({configName: 'headerToolbar', oldValue, owned: HEADER_OWNED_KEYS, targets: me.headerWrapper?.getToolbars(), value})
+        return me.mergeSubGridConfig({configName: 'headerToolbar', oldValue, owned: headerOwnedKeys, targets: me.headerWrapper?.getToolbars(), value})
     }
 
     /**

@@ -6,8 +6,8 @@
  */
 
 const
-    PNG_SIGNATURE  = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
-    PNG_STRIP_ROWS = 128;
+    pngSignature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngStripRows = 128;
 
 let crcTable = null;
 
@@ -78,7 +78,7 @@ export function pngChunk({data, type}) {
  * @param {Function} [options.yieldTask] Optional async macrotask yield invoked after each strip
  * @returns {Promise<Blob>}
  */
-export async function encodeAsync({ctx = null, height, rgba = null, stripRows = PNG_STRIP_ROWS, width, yieldTask}) {
+export async function encodeAsync({ctx = null, height, rgba = null, stripRows = pngStripRows, width, yieldTask}) {
     let stream     = new CompressionStream('deflate'),
         writer     = stream.writable.getWriter(),
         reader     = stream.readable.getReader(),
@@ -135,5 +135,5 @@ export async function encodeAsync({ctx = null, height, rgba = null, stripRows = 
     let ihdr = pngChunk({data: ihdrData, type: 'IHDR'}),
         iend = pngChunk({data: new Uint8Array(0), type: 'IEND'});
 
-    return new Blob([PNG_SIGNATURE, ihdr, ...idatChunks, iend], {type: 'image/png'})
+    return new Blob([pngSignature, ihdr, ...idatChunks, iend], {type: 'image/png'})
 }

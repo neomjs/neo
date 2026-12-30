@@ -624,7 +624,7 @@ function collectBindingIdentifiers(pattern, out) {
 }
 
 /**
- * @summary Reports every Neo-owned `SCREAMING_SNAKE_CASE` declaration, parameter, class member, re-export specifier, or unquoted object key.
+ * @summary Reports every Neo-owned `SCREAMING_SNAKE_CASE` declaration, parameter, import binding, class member, `this` field assignment, re-export specifier, or unquoted object key.
  * @param {Object}   ast
  * @param {String}   file
  * @param {Map}      classes
@@ -649,6 +649,15 @@ function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) 
         if (isClass) {
             if (node.id) report(node.id.name, node.id);
             classStack.push(registrations.get(node) ?? classes.get(node)?.name ?? node.id?.name ?? null)
+        } else if (node.type === 'ImportDeclaration') {
+            for (const spec of node.specifiers) {
+                if (spec.type === 'ImportDefaultSpecifier' || spec.type === 'ImportNamespaceSpecifier') {
+                    report(spec.local?.name, spec.local)
+                } else if (spec.type === 'ImportSpecifier') {
+                    const imported = spec.imported?.name ?? spec.imported?.value;
+                    if (spec.local?.name !== imported) report(spec.local?.name, spec.local)
+                }
+            }
         } else if (node.type === 'VariableDeclarator') {
             reportPattern(node.id)
         } else if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
@@ -664,6 +673,10 @@ function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) 
                 const memberName = '#' + node.key.name;
                 findings.push({file, rule: 'no-screaming-snake-case', name: owner ? owner + '.' + memberName : memberName, line: node.key.loc.start.line})
             }
+        } else if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression' &&
+            !node.left.computed && node.left.property.type === 'Identifier' &&
+            node.left.object.type === 'ThisExpression') {
+            report(node.left.property.name, node.left.property, classStack.at(-1))
         } else if (node.type === 'ObjectExpression') {
             for (const prop of node.properties) {
                 if (prop.type === 'Property' && !prop.computed && prop.key.type === 'Identifier') {
@@ -677,6 +690,8 @@ function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) 
                     report(spec.exported.name, spec.exported)
                 }
             }
+        } else if (node.type === 'ExportAllDeclaration' && node.exported?.type === 'Identifier') {
+            report(node.exported.name, node.exported)
         }
 
         forEachChild(node, walk);
