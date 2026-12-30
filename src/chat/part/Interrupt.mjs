@@ -227,7 +227,8 @@ class Interrupt extends Container {
             let hasMultipleOf = Neo.isNumber(prop.multipleOf) && Number.isFinite(prop.multipleOf) && prop.multipleOf > 0;
 
             config = {
-                module  : NumberField, clearable: false, labelPosition: 'top', labelText: label,
+                // A corrected number would go out without the person seeing it: Submit takes the focus and sends
+                module  : NumberField, clearable: false, keepInvalidValue: true, labelPosition: 'top', labelText: label,
                 maxValue: Neo.isNumber(prop.maximum) ? prop.maximum : null,
                 minValue: Neo.isNumber(prop.minimum) ? prop.minimum : null,
                 name, required,

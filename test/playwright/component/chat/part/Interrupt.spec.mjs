@@ -1151,4 +1151,76 @@ test.describe('Neo.chat.part.Interrupt browser contract', () => {
         await expect(card2).toHaveAttribute('data-state', 'resolved');
         expect(await appWorker.evaluate(() => globalThis.__stackEvents.card2.length)).toBe(2);
     });
+
+    test('schema number fields keep out-of-range/non-step values when Submit steals focus and block submission', async ({page}) => {
+        await page.setViewportSize({width: 960, height: 720});
+
+        await page.evaluate(async () => {
+            await Neo.worker.App.setConfigs({
+                id    : 'component-test-viewport',
+                layout: {align: 'stretch', ntype: 'vbox'},
+                style : {gap: '16px', padding: '24px'},
+                theme : 'neo-theme-neo-light'
+            })
+        });
+
+        const appWorker = await getAppWorker(page);
+        const cases     = [
+            {error: 'Max value violation: 5000 / 500',   expected: null,          name: 'above maximum',  schema: {properties: {amount: {maximum: 500, title: 'Amount', type: 'number'}},              required: ['amount'], type: 'object'}, typed: '5000'},
+            {error: 'Min value violation: 2 / 10',       expected: null,          name: 'below minimum',  schema: {properties: {amount: {minimum: 10,  title: 'Amount', type: 'number'}},              required: ['amount'], type: 'object'}, typed: '2'},
+            {error: 'step-size violation: 12.5 / 1',     expected: null,          name: 'non-integer',    schema: {properties: {amount: {title: 'Amount', type: 'integer'}},                           required: ['amount'], type: 'object'}, typed: '12.5'},
+            {error: 'step-size violation: 0.125 / 0.01', expected: null,          name: 'off multipleOf', schema: {properties: {amount: {multipleOf: 0.01, title: 'Amount', type: 'number'}},          required: ['amount'], type: 'object'}, typed: '0.125'},
+            {error: null,                                expected: {amount: 42.5}, name: 'valid decimal', schema: {properties: {amount: {maximum: 500, minimum: 10, title: 'Amount', type: 'number'}}, required: ['amount'], type: 'object'}, typed: '42.5'}
+        ];
+
+        for (let i = 0; i < cases.length; i++) {
+            const {error, expected, name, schema, typed} = cases[i];
+
+            const cardId = await page.evaluate(async ({idx, responseSchema}) => {
+                const res = await Neo.worker.App.createNeoInstance({
+                    flex      : 'none',
+                    importPath: '../chat/part/Interrupt.mjs',
+                    ntype     : 'chat-part-interrupt',
+                    parentId  : 'component-test-viewport',
+                    part      : {
+                        id        : `int-num-${idx}`,
+                        message   : 'How much should I refund?',
+                        reason    : 'input_required',
+                        resolution: null,
+                        responseSchema,
+                        type      : 'interrupt'
+                    }
+                });
+                if (!res.success) throw new Error(res.error.message);
+                return res.id
+            }, {idx: i, responseSchema: schema});
+            createdIds.push(cardId);
+
+            await appWorker.evaluate(id => {
+                globalThis.__numAnswers = [];
+                Neo.getComponent(id).on('resolve', evt => globalThis.__numAnswers.push(evt.payload))
+            }, cardId);
+
+            const card      = page.locator(`#${cardId}`);
+            const input     = card.locator('.neo-chat-part-interrupt-form input').first();
+            const submitBtn = card.locator('button.neo-chat-part-interrupt-submit');
+
+            await input.click();
+            await page.keyboard.type(typed);
+            await expect(input).toHaveValue(typed);
+
+            // Click Submit straight with the mouse so focus leaves the NumberField immediately before submit validates
+            await submitBtn.click();
+
+            if (expected === null) {
+                await expect(card, `case "${name}" must stay active`).toHaveAttribute('data-state', 'active');
+                await expect(input, `case "${name}" must preserve typed value`).toHaveValue(typed);
+                await expect(card, `case "${name}" must show validation error`).toContainText(error);
+                expect(await appWorker.evaluate(() => globalThis.__numAnswers), `case "${name}" must not emit answer`).toEqual([])
+            } else {
+                await expect.poll(() => appWorker.evaluate(() => globalThis.__numAnswers), {message: `case "${name}" must submit exact payload`}).toEqual([expected]);
+                await expect(submitBtn, `case "${name}" disables controls after submit`).toBeDisabled()
+            }
+        }
+    });
 });

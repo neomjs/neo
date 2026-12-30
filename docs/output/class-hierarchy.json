@@ -191,6 +191,7 @@
  "Neo.chat.part.FileDialog": "Neo.dialog.Base",
  "Neo.chat.part.Interrupt": "Neo.container.Base",
  "Neo.chat.part.Text": "Neo.component.markdown.Component",
+ "Neo.chat.part.ToolCall": "Neo.container.Base",
  "Neo.chat.part.Unknown": "Neo.component.Base",
  "Neo.chat.store.Messages": "Neo.data.Store",
  "Neo.code.LivePreview": "Neo.container.Base",

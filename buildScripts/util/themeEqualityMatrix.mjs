@@ -230,6 +230,8 @@ export const COMPONENT_MATRIX = Object.freeze([
             '.neo-chat-message-status',
             '.neo-chat-message-timestamp',
             '.neo-chat-part-text',
+            '.neo-chat-part-tool-call',
+            '.neo-chat-part-tool-call-toggle',
             '.neo-chat-part-unknown',
             '.neo-chat-part-unknown-toggle'
         ]

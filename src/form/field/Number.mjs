@@ -92,6 +92,12 @@ class Number extends Text {
          */
         inputType: 'number',
         /**
+         * True keeps a typed value that breaks `minValue`, `maxValue` or `stepSize` instead of rounding or clamping it
+         * on input/blur, so validation names the error. By default the field rounds to `stepSize` and clamps to bounds.
+         * @member {Boolean} keepInvalidValue=false
+         */
+        keepInvalidValue: false,
+        /**
          * Explicit BCP 47 locale tag for `useLocalizedFormat` formatting. Null follows the owning
          * `localeProvider`, then `Neo.config.locale` (`'default'` resolves to the runtime `Intl` locale).
          * @member {String|null} locale_=null
@@ -457,7 +463,7 @@ class Number extends Text {
             value = +value
         }
 
-        if (me.stepSizeDigits > 0 && me.stepSizeDigits <= 100) {
+        if (!me.keepInvalidValue && me.stepSizeDigits > 0 && me.stepSizeDigits <= 100) {
             value = +value.toFixed(me.stepSizeDigits)
         }
 
@@ -800,7 +806,7 @@ class Number extends Text {
             me.localizedInputState = 'empty'
         }
 
-        if (value !== null) {
+        if (value !== null && !me.keepInvalidValue) {
             value = me.stepSizeDigits === 0 ? parseInt(value) : parseFloat(value);
 
             if (Neo.isNumber(me.minValue)) {
@@ -912,6 +918,10 @@ class Number extends Text {
         }
 
         if (oldValue !== value) {
+            if (me.stepSizeDigits > 0 && me.stepSizeDigits <= 100) {
+                value = +value.toFixed(me.stepSizeDigits)
+            }
+
             me.value = value
         }
     }
@@ -957,6 +967,10 @@ class Number extends Text {
         }
 
         if (oldValue !== value) {
+            if (me.stepSizeDigits > 0 && me.stepSizeDigits <= 100) {
+                value = +value.toFixed(me.stepSizeDigits)
+            }
+
             me.value = value
         }
     }

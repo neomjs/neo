@@ -1029,5 +1029,38 @@ test.describe('Neo.form.field.Number', () => {
             expect(field.value).toBe(0.125);
             expect(field.getSubmitValue()).toBe(0.125);
         });
+
+        test('keepInvalidValue: true preserves out-of-range and non-integer typed values on blur for validation', () => {
+            const clamped = createField({maxValue: 500, minValue: 10});
+            clamped.value = 5000;
+            clamped.onFocusLeave({oldPath: []});
+            expect(clamped.value).toBe(500);
+            expect(clamped.isValid()).toBe(true);
+
+            const keptMax = createField({keepInvalidValue: true, maxValue: 500, minValue: null, stepSize: null});
+            keptMax.value = 5000;
+            keptMax.onFocusLeave({oldPath: []});
+            expect(keptMax.value).toBe(5000);
+            expect(keptMax.isValid()).toBe(false);
+            expect(keptMax.validate(false)).toBe(false);
+
+            const keptMin = createField({keepInvalidValue: true, maxValue: null, minValue: 10, stepSize: null});
+            keptMin.value = 2;
+            keptMin.onFocusLeave({oldPath: []});
+            expect(keptMin.value).toBe(2);
+            expect(keptMin.validate(false)).toBe(false);
+
+            const keptInt = createField({keepInvalidValue: true, maxValue: null, minValue: null, stepSize: 1});
+            keptInt.value = 12.5;
+            keptInt.onFocusLeave({oldPath: []});
+            expect(keptInt.value).toBe(12.5);
+            expect(keptInt.validate(false)).toBe(false);
+
+            const keptStep = createField({keepInvalidValue: true, maxValue: null, minValue: null, stepSize: 0.01});
+            keptStep.value = 0.125;
+            keptStep.onFocusLeave({oldPath: []});
+            expect(keptStep.value).toBe(0.125);
+            expect(keptStep.validate(false)).toBe(false);
+        });
     });
 });
