@@ -8,6 +8,8 @@ import Button                from '../../../../../src/button/Base.mjs';
 import Calendar              from '../../../../../src/calendar/view/MainContainer.mjs';
 import CardModel             from '../../../../../src/board/CardModel.mjs';
 import Carousel              from '../../../../../src/component/Carousel.mjs';
+import ChatMessageView       from '../../../../../src/chat/MessageView.mjs';
+import ChatToolCallPart      from '../../../../../src/chat/part/ToolCall.mjs';
 import CheckBox              from '../../../../../src/form/field/CheckBox.mjs';
 import Chip                  from '../../../../../src/component/Chip.mjs';
 import ChipField             from '../../../../../src/form/field/Chip.mjs';
@@ -189,6 +191,34 @@ export const onStart = () => {
                         endTime    : '13:00'
                     }
                 }, 'Calendar'),
+
+                // chat
+                cell('chat-message-view', {
+                    module     : ChatMessageView,
+                    partModules: {toolCall: {module: ChatToolCallPart}},
+                    width      : 380,
+                    record     : {
+                        createdAt: '2024-07-21T12:00:00.000Z',
+                        id       : 'eq-chat-msg-1',
+                        parts    : [
+                            {text: 'Theme equality preview with **Markdown**.', type: 'text'},
+                            {
+                                args      : '{"theme":"neo"}',
+                                endedAt   : '2024-07-21T12:00:01.200Z',
+                                id        : 'eq-tc-1',
+                                name      : 'inspect_theme',
+                                parsedArgs: {theme: 'neo'},
+                                result    : '{"ok":true}',
+                                startedAt : '2024-07-21T12:00:00.000Z',
+                                status    : 'done',
+                                type      : 'toolCall'
+                            },
+                            {id: 'eq-unk-1', name: 'custom_widget', type: 'customWidget'}
+                        ],
+                        role  : 'assistant',
+                        status: 'streaming'
+                    }
+                }),
 
                 // code (LivePreview container shell + TabContainer without external Monaco worker)
                 cell('live-preview', {

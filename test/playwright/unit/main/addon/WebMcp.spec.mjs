@@ -54,7 +54,7 @@ test.describe('WebMCP registration belongs to one document visit', () => {
 
     test('only opt-in with a registration API announces the document', async () => {
         expect(DefaultConfig.webMcp).toBe(false);
-        for (const mode of [undefined, false, true, 'all', 'write']) {
+        for (const mode of [undefined, false, true, 'all']) {
             Neo.config.webMcp = mode;
             addon.open();
             expect(await addon.register(visit)).toBe(false)
@@ -95,6 +95,19 @@ test.describe('WebMCP registration belongs to one document visit', () => {
             expect(tools.size).toBe(0)
         }
         expect(await addon.register(visit)).toBe(true)
+    });
+
+    test('write mode keeps the name boundary and rolls back partial publication', async () => {
+        Neo.config.webMcp = 'write';
+        addon.open();
+        const edit = {...reader, name: 'undo', annotations: {readOnlyHint: true}};
+        for (const name of ['call_method', 'patch_code', 'set_neo_config']) {
+            expect(await addon.register({...visit, tools: [reader, edit, {...edit, name}]})).toBe(false);
+            expect(tools.size).toBe(0)
+        }
+        expect(await addon.register({...visit, tools: [reader, edit]})).toBe(true);
+        expect(tools.get('undo').annotations.readOnlyHint).toBe(false);
+        expect(tools.get(reader.name).annotations.readOnlyHint).toBe(true)
     });
 
     test('a rejected duplicate rolls back this attempt and leaves the existing tool intact', async () => {

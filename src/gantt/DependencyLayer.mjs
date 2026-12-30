@@ -594,7 +594,7 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Updates `#highlightedDependencySet` and re-projects arrows when `highlightedDependencyIds` changes.
+     * @summary Updates `#highlightedDependencySet` and repaints arrows when `highlightedDependencyIds` changes.
      * @param {Array<String|Number>|null} value
      * @param {Array<String|Number>|null} oldValue
      * @protected
@@ -604,7 +604,7 @@ class DependencyLayer extends Component {
             Array.isArray(value) ? value.map(id => String(id)) : []
         );
 
-        this.onInputChange(oldValue)
+        this.onViewportChange(oldValue)
     }
 
     /**
@@ -1794,6 +1794,31 @@ class DependencyLayer extends Component {
             let [x, y] = terminals.byRow.get(row);
             return {x0: x - TERMINAL_DOT.before, x1: x + TERMINAL_DOT.after, y0: y - offset - TERMINAL_DOT.half, y1: y - offset + TERMINAL_DOT.half}
         })
+    }
+
+    /**
+     * @summary Reports whether this layer uses the stock static readers and instance route-geometry methods, with no
+     * function predicate on `dependencyCreation`, so non-bar task commits cannot alter its compiled routes.
+     * @returns {Boolean}
+     * @protected
+     */
+    usesDefaultRouteGeometry() {
+        let me    = this,
+            ctor  = me.constructor,
+            proto = DependencyLayer.prototype;
+
+        return typeof me.dependencyCreation !== 'function' &&
+            ctor.milestoneHalfSize       === DependencyLayer.milestoneHalfSize &&
+            ctor.projectedEdgeEndpoints  === DependencyLayer.projectedEdgeEndpoints &&
+            ctor.projectedTaskId         === DependencyLayer.projectedTaskId &&
+            ctor.projectedTerminalFields === DependencyLayer.projectedTerminalFields &&
+            me.buildPathD                === proto.buildPathD &&
+            me.chooseDropX               === proto.chooseDropX &&
+            me.collectObstacles          === proto.collectObstacles &&
+            me.compileRoutes             === proto.compileRoutes &&
+            me.getRowBox                 === proto.getRowBox &&
+            me.indexTerminals            === proto.indexTerminals &&
+            me.terminalBoxes             === proto.terminalBoxes
     }
 
     /**

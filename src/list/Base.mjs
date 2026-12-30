@@ -6,7 +6,6 @@ import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import StringUtil      from '../util/String.mjs';
 import VDomUpdate      from '../manager/VDomUpdate.mjs';
-import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Shows the records of a store as a list, with selection, keyboard navigation and drag and drop.
@@ -78,7 +77,7 @@ class List extends Component {
         /**
          * @member {Neo.draggable.list.DragZone|null} dragZone=null
          */
-        dragZone: {[isDescriptor]: true, blueprint: false, value: null},
+        dragZone: null,
         /**
          * Configs for the drag zone; `{module: Neo.draggable.list.SortZone}` reorders the records
          * @member {Object} dragZoneConfig=null
@@ -86,17 +85,11 @@ class List extends Component {
         dragZoneConfig: null,
         /**
          * Keeps track of the focussed item index and allows bindings and programmatic changes.
-         * You can either pass the index or the related record.
-         * The focus belongs to the person who is there now, so the data of a list does not say it.
-         * A `bind` on `focusIndex` stays in the data.
-         * @member {Number|Object|null} focusIndex_={[isDescriptor]: true, blueprint: false, value: null}
+         * You can either pass the index or the related record
+         * @member {Number|Object|null} focusIndex_=null
          * @reactive
          */
-        focusIndex_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        focusIndex_: null,
         /**
          * In case we are using list item headers and want to bind list item indexes to e.g. a card layout
          * for e.g. a sidenav, this config comes in handy.
@@ -314,11 +307,14 @@ class List extends Component {
         if (value && !me.getPlugin('list-animate')) {
             import('./plugin/Animate.mjs').then(module => {
                 if (me.isDestroyed || !me.animate || me.getPlugin('list-animate')) return;
+                let plugins = me.plugins || [];
 
-                me.installPlugin({
+                plugins.push({
                     module: module.default,
                     ...me.pluginAnimateConfig
-                })
+                });
+
+                me.plugins = plugins
             })
         }
     }
@@ -852,19 +848,6 @@ class List extends Component {
             target,
             windowId: me.windowId
         })
-    }
-
-    /**
-     * @summary The width somebody chose for the items. The one that the Animate plugin derives from the width of this
-     * list, see {@link Neo.list.plugin.Animate#minItemWidth}, is `null`.
-     * @param {Number|null} value
-     * @returns {Number|null}
-     * @protected
-     */
-    getAuthoredItemWidth(value) {
-        let plugin = this.getPlugin('list-animate');
-
-        return plugin?.minItemWidth && !plugin.hasFixedItemWidth ? null : value
     }
 
     /**

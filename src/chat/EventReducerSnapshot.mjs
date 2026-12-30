@@ -338,9 +338,18 @@ class EventReducerSnapshot extends Base {
             }
         }
 
+        let preservedCount = 0;
+
         for (i = 0; i < store.count; i++) {
             rec = store.getAt(i);
-            if (rec && !incomingIds.has(rec.id)) toRemove.push(rec)
+
+            if (rec && !incomingIds.has(rec.id)) {
+                if (me.shouldPreserveSnapshotRecord(rec, incomingIds)) {
+                    preservedCount++
+                } else {
+                    toRemove.push(rec)
+                }
+            }
         }
 
         if (toRemove.length > 0) store.remove(toRemove);
@@ -349,7 +358,7 @@ class EventReducerSnapshot extends Base {
 
         for (targetIndex = 0; targetIndex < normalized.length; targetIndex++) {
             msg = normalized[targetIndex];
-            me.reconcileSnapshotMessage(msg, targetIndex);
+            me.reconcileSnapshotMessage(msg, preservedCount > 0 ? null : targetIndex);
             if (msg.data.role === 'assistant') lastAssistantId = msg.data.id
         }
 
@@ -358,8 +367,8 @@ class EventReducerSnapshot extends Base {
 
     /**
      * @summary Reconciles one normalized snapshot message envelope against {@link Neo.chat.EventReducer#store}, preserving omitted fields and part identity.
-     * @param {Object} msg         Normalized message envelope `{data, flags, syntheticParts, fallbackCreatedAt}`
-     * @param {Number} targetIndex Desired index inside the message store
+     * @param {Object}      msg         Normalized message envelope `{data, flags, syntheticParts, fallbackCreatedAt}`
+     * @param {Number|null} targetIndex Desired index inside the message store, or `null` to append without moving preserved records
      * @returns {void}
      * @protected
      */
@@ -376,7 +385,8 @@ class EventReducerSnapshot extends Base {
                 data.createdAt = msg.fallbackCreatedAt
             }
 
-            store.insert(targetIndex, data);
+            if (targetIndex === null) store.add(data);
+            else store.insert(targetIndex, data);
             return
         }
 
@@ -445,8 +455,21 @@ class EventReducerSnapshot extends Base {
 
         if (patch) existing.set(patch);
 
-        currentIndex = store.indexOf(existing);
-        if (currentIndex !== -1 && currentIndex !== targetIndex) store.move(currentIndex, targetIndex)
+        if (targetIndex !== null) {
+            currentIndex = store.indexOf(existing);
+            if (currentIndex !== -1 && currentIndex !== targetIndex) store.move(currentIndex, targetIndex)
+        }
+    }
+
+    /**
+     * @summary Returns true when an existing store record absent from a `MESSAGES_SNAPSHOT` should stay in the store.
+     * @param {Neo.chat.model.Message} record      Store record omitted from the snapshot
+     * @param {Set<String>}            incomingIds Message IDs present in the snapshot
+     * @returns {Boolean} True to preserve the record instead of removing it
+     * @protected
+     */
+    shouldPreserveSnapshotRecord(record, incomingIds) {
+        return Boolean(this.preservedMessageIds?.has(record.id))
     }
 }
 

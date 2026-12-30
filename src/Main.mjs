@@ -568,7 +568,7 @@ class Main extends core.Base {
             }
         });
 
-        if (config.webMcp === 'read' && typeof document.modelContext?.registerTool === 'function') {
+        if (['read', 'write'].includes(config.webMcp) && typeof document.modelContext?.registerTool === 'function') {
             webMcpIndex = imports.length;
             imports.push(me.importAddonModule('WebMcp'))
         }

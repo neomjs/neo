@@ -79,6 +79,11 @@ class EventReducer extends Base {
          */
         mixins: [EventReducerSnapshot],
         /**
+         * Optional set of message IDs (such as off-branch retry siblings) preserved across `MESSAGES_SNAPSHOT` events.
+         * @member {Set<String>|null} preservedMessageIds=null
+         */
+        preservedMessageIds: null,
+        /**
          * Target message store updated by {@link #apply}. Required before applying events.
          * @member {Neo.chat.store.Messages|null} store=null
          */
@@ -318,7 +323,7 @@ class EventReducer extends Base {
         let me         = this,
             run        = me.#activeRun,
             toolCallId = run?.activeChunkToolCallId,
-            endedAt, existing, part;
+            existing, part;
 
         if (!run || !toolCallId) return;
 
@@ -327,9 +332,7 @@ class EventReducer extends Base {
         if (existing && existing.draft.parts[existing.index].status === 'streaming') {
             part            = me.clonePartAt(existing.draft, existing.index);
             part.parsedArgs = me.parseToolArgs(part.args);
-            part.status     = 'running';
-            endedAt         = me.formatTimestamp(event?.timestamp);
-            if (endedAt !== null) part.endedAt = endedAt
+            part.status     = 'running'
         }
 
         run.activeChunkToolCallId = null
@@ -680,20 +683,29 @@ class EventReducer extends Base {
     }
 
     /**
-     * @summary Marks every open (`streaming` or `running`) `toolCall` part on `draft` with `status`.
-     * @param {Object} draft  Active message draft
-     * @param {String} status Terminal tool call status (`'failed'` or `'waiting'`)
+     * @summary Marks every open (`streaming` or `running`) `toolCall` part on `draft` with `status`, stamping `endedAt` on terminal failure.
+     * @param {Object}      data                Finalization payload
+     * @param {Object}      data.draft          Active message draft
+     * @param {String|null} [data.endedAt=null] Formatted ISO timestamp or `null` (falls back to `Date.now()` for `'failed'`)
+     * @param {String}      data.status         Terminal or paused tool call status (`'failed'` or `'waiting'`)
      * @returns {void}
      * @protected
      */
-    finalizeOpenToolCalls(draft, status) {
-        let i, part;
+    finalizeOpenToolCalls({draft, endedAt=null, status}) {
+        let me = this,
+            i, part, resolvedEnd, target;
 
         for (i = 0; i < draft.parts.length; i++) {
             part = draft.parts[i];
 
             if (part.type === 'toolCall' && (part.status === 'streaming' || part.status === 'running')) {
-                this.clonePartAt(draft, i).status = status
+                target        = me.clonePartAt(draft, i);
+                target.status = status;
+
+                if (status === 'failed' && target.endedAt === null) {
+                    resolvedEnd   ??= endedAt ?? me.formatTimestamp(Date.now());
+                    target.endedAt  = resolvedEnd
+                }
             }
         }
     }
@@ -1219,7 +1231,7 @@ class EventReducer extends Base {
                 draft.status = 'failed';
                 draft.dirtyFields.add('status');
                 me.finalizeOpenReasoningParts(draft, endedAt);
-                me.finalizeOpenToolCalls(draft, 'failed');
+                me.finalizeOpenToolCalls({draft, endedAt, status: 'failed'});
                 me.mergeMetadata(draft, {error: errorInfo})
             }
         }
@@ -1227,7 +1239,7 @@ class EventReducer extends Base {
         if (run) {
             for (const messageId of run.touchedMessageIds) {
                 draft = me.getDraft(messageId, ctx);
-                if (draft) {me.finalizeOpenReasoningParts(draft, endedAt); me.finalizeOpenToolCalls(draft, 'failed')}
+                if (draft) {me.finalizeOpenReasoningParts(draft, endedAt); me.finalizeOpenToolCalls({draft, endedAt, status: 'failed'})}
             }
 
             for (const partId of run.openReasoningPartIds) {
@@ -1237,7 +1249,7 @@ class EventReducer extends Base {
 
             for (const toolCallId of run.openToolCallIds) {
                 existing = me.findToolCall(toolCallId, ctx);
-                if (existing) me.finalizeOpenToolCalls(existing.draft, 'failed')
+                if (existing) me.finalizeOpenToolCalls({draft: existing.draft, endedAt, status: 'failed'})
             }
         }
 
@@ -1271,7 +1283,7 @@ class EventReducer extends Base {
                 draft = me.getDraft(messageId, ctx);
                 if (!draft) continue;
 
-                me.finalizeOpenToolCalls(draft, 'waiting');
+                me.finalizeOpenToolCalls({draft, status: 'waiting'});
                 me.finalizeOpenReasoningParts(draft, endedAt)
             }
         }
@@ -1535,7 +1547,6 @@ class EventReducer extends Base {
             run        = me.#activeRun,
             toolCallId = event.toolCallId ?? run?.activeChunkToolCallId,
             existing   = toolCallId ? me.findToolCall(toolCallId, ctx) : null,
-            endedAt    = me.formatTimestamp(event.timestamp),
             part;
 
         if (!existing) return;
@@ -1544,7 +1555,6 @@ class EventReducer extends Base {
         part.parsedArgs = me.parseToolArgs(part.args);
         part.status     = 'running';
 
-        if (endedAt !== null) part.endedAt = endedAt;
         if (run?.activeChunkToolCallId === part.id) run.activeChunkToolCallId = null;
         me.mergePartMetadata(part, event.metadata)
     }
@@ -1617,6 +1627,14 @@ class EventReducer extends Base {
     }
 
     /**
+     * @summary Clears transient run coordination state so an aborted run cannot bleed into a later run.
+     * @returns {void}
+     */
+    resetRun() {
+        this.#activeRun = null
+    }
+
+    /**
      * @summary Follows any active run ID adoption aliases to resolve a carrier ID to its current message ID.
      * @param {String|null|undefined} messageId Raw message identifier
      * @returns {String|null|undefined} Canonical message identifier
@@ -1649,17 +1667,21 @@ class EventReducer extends Base {
      * @protected
      */
     syncSnapshotState({incomingIds, lastAssistantId, normalized}) {
-        let me  = this,
-            run = me.#activeRun,
-            msg, part;
+        let me      = this,
+            run     = me.#activeRun,
+            {store} = me,
+            i, part, rec;
 
         me.#reasoningMessageMap.clear();
         me.#toolCallMessageMap.clear();
 
-        for (msg of normalized) {
-            for (part of msg.data.parts) {
-                if (part.type === 'reasoning' && part.id != null) me.#reasoningMessageMap.set(part.id, msg.data.id);
-                else if (part.type === 'toolCall' && part.id != null) me.#toolCallMessageMap.set(part.id, msg.data.id)
+        for (i = 0; i < store.count; i++) {
+            rec = store.getAt(i);
+            if (!rec || !Array.isArray(rec.parts)) continue;
+
+            for (part of rec.parts) {
+                if (part.type === 'reasoning' && part.id != null) me.#reasoningMessageMap.set(part.id, rec.id);
+                else if (part.type === 'toolCall' && part.id != null) me.#toolCallMessageMap.set(part.id, rec.id)
             }
         }
 

@@ -21,29 +21,6 @@ class BodyContainer extends Container {
     }
 
     /**
-     * @summary The names the owning tab container reads from the config of its cards.
-     * @returns {String[]}
-     * @protected
-     */
-    getChildConfigKeys() {
-        return this.parent?.getChildConfigKeys?.() || []
-    }
-
-    /**
-     * @summary What the tab container gives a card, with authored item defaults taking precedence over flex and role.
-     * @param {Neo.component.Base} item
-     * @returns {Object|null}
-     * @protected
-     */
-    getSlotDefaults(item) {
-        let defaults = super.getSlotDefaults(item);
-
-        return defaults && this.parent?.getCardContainer?.() === this
-            ? {flex: 1, role: 'tabpanel', ...defaults, isTab: true}
-            : defaults
-    }
-
-    /**
      * When adding an existing tab into a different container, it will get automatically from the closest parent.
      * In this case, we also want to remove the tab.header.Button from the tab.header.Toolbar.
      * Use case: SharedCovid.view.MainContainerController

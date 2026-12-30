@@ -1,0 +1,189 @@
+.neo-chat-part-reasoning {
+    background-color: var(--neo-chat-part-reasoning-background-color);
+    border          : var(--neo-chat-part-reasoning-border);
+    border-radius   : var(--neo-chat-part-reasoning-border-radius);
+    display         : flex;
+    flex            : none;
+    flex-direction  : column;
+    min-width       : 0;
+    overflow        : hidden;
+
+    .neo-chat-part-reasoning-header {
+        min-width: 0;
+        position : relative;
+    }
+
+    .neo-chat-part-reasoning-toggle {
+        align-items     : center;
+        background-color: transparent;
+        border          : 0;
+        box-sizing      : border-box;
+        color           : var(--neo-chat-part-reasoning-color);
+        cursor          : pointer;
+        display         : flex;
+        font-family     : inherit;
+        font-size       : var(--neo-chat-part-reasoning-font-size);
+        gap             : var(--neo-chat-part-reasoning-gap);
+        line-height     : var(--neo-chat-part-reasoning-line-height);
+        min-width       : 0;
+        overflow        : hidden;
+        padding         : var(--neo-chat-part-reasoning-padding);
+        text-align      : start;
+        white-space     : nowrap;
+        width           : 100%;
+
+        &:hover {
+            background-color: var(--neo-chat-part-reasoning-background-color-hover);
+        }
+
+        &:focus-visible {
+            outline       : 2px solid var(--neo-chat-part-reasoning-outline-focus);
+            outline-offset: -2px;
+        }
+    }
+
+    &.neo-active .neo-chat-part-reasoning-toggle {
+        color: var(--neo-chat-part-reasoning-color-active);
+    }
+
+    .neo-chat-part-reasoning-chevron {
+        border-block-end : 2px solid currentColor;
+        border-inline-end: 2px solid currentColor;
+        display          : inline-block;
+        flex-shrink      : 0;
+        height           : 6px;
+        transform        : rotate(-45deg);
+        transition       : transform var(--neo-duration-fast) var(--neo-ease-out);
+        width            : 6px;
+    }
+
+    &.neo-expanded .neo-chat-part-reasoning-chevron {
+        transform: rotate(45deg);
+    }
+
+    .neo-chat-part-reasoning-label {
+        font-weight  : var(--neo-chat-part-reasoning-label-font-weight);
+        min-width    : 0;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .neo-chat-part-reasoning-ellipsis {
+        align-items: center;
+        display    : inline-flex;
+        flex-shrink: 0;
+        gap        : 3px;
+    }
+
+    .neo-chat-part-reasoning-dot {
+        animation       : neo-chat-part-reasoning-dot-pulse 1.2s ease-in-out infinite;
+        background-color: currentColor;
+        border-radius   : 50%;
+        display         : inline-block;
+        height          : 3px;
+        width           : 3px;
+
+        &:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+
+        &:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+    }
+
+    .neo-chat-part-reasoning-live {
+        border     : 0;
+        clip-path  : inset(50%);
+        height     : 1px;
+        margin     : -1px;
+        overflow   : hidden;
+        padding    : 0;
+        position   : absolute;
+        white-space: nowrap;
+        width      : 1px;
+    }
+
+    .neo-chat-part-reasoning-preview {
+        animation    : neo-chat-part-reasoning-fade var(--neo-chat-part-reasoning-fade-duration) ease-in-out infinite;
+        box-sizing   : border-box;
+        color        : var(--neo-chat-part-reasoning-preview-color);
+        font-size    : var(--neo-chat-part-reasoning-preview-font-size);
+        height       : var(--neo-chat-part-reasoning-preview-height);
+        line-height  : var(--neo-chat-part-reasoning-preview-line-height);
+        mask-image   : linear-gradient(to right, #000 72%, transparent 100%);
+        min-height   : var(--neo-chat-part-reasoning-preview-height);
+        min-width    : 0;
+        overflow     : hidden;
+        padding      : var(--neo-chat-part-reasoning-preview-padding);
+        text-overflow: ellipsis;
+        transition   : opacity var(--neo-duration-fast) var(--neo-ease-out);
+        white-space  : nowrap;
+
+        &:dir(rtl) {
+            mask-image: linear-gradient(to left, #000 72%, transparent 100%);
+        }
+    }
+
+    .neo-chat-part-reasoning-body {
+        border-block-start: var(--neo-chat-part-reasoning-border);
+        color             : var(--neo-chat-part-reasoning-body-color);
+        min-width         : 0;
+        overflow-wrap     : anywhere;
+        padding           : var(--neo-chat-part-reasoning-body-padding);
+    }
+
+    .neo-chat-part-reasoning-markdown {
+        min-width : 0;
+        overflow-y: visible;
+
+        > :first-child {
+            margin-top: 0;
+        }
+
+        > :last-child {
+            margin-bottom: 0;
+        }
+    }
+}
+
+@keyframes neo-chat-part-reasoning-fade {
+    0%, 100% {
+        opacity: 0.68;
+    }
+
+    50% {
+        opacity: 0.96;
+    }
+}
+
+@keyframes neo-chat-part-reasoning-dot-pulse {
+    0%, 80%, 100% {
+        opacity: 0.25;
+    }
+
+    40% {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .neo-chat-part-reasoning {
+        .neo-chat-part-reasoning-chevron {
+            transition: none;
+        }
+
+        .neo-chat-part-reasoning-dot {
+            animation: none;
+            opacity  : 0.7;
+        }
+
+        .neo-chat-part-reasoning-preview {
+            animation : none;
+            mask-image: none;
+            opacity   : 1;
+            transition: none;
+        }
+    }
+}

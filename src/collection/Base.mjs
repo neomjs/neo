@@ -11,7 +11,6 @@ const
     initialIndexSymbol = Symbol.for('initialIndex'),
     isFiltered         = Symbol.for('isFiltered'),
     isSorted           = Symbol.for('isSorted'),
-    projectionTx       = Symbol('projectionTx'),
     silentUpdateMode   = Symbol.for('silentUpdateMode'),
     sortPosition       = Symbol.for('sortPosition'),
     toAddArray         = Symbol.for('toAddArray'),
@@ -52,7 +51,7 @@ class Collection extends Base {
          * @member {Neo.collection.Base|null} allItems=null
          * @protected
          */
-        allItems: {[isDescriptor]: true, blueprint: false, value: null},
+        allItems: null,
         /**
          * True to sort the collection items when adding / inserting new ones
          * @member {Boolean} autoSort=true
@@ -63,7 +62,7 @@ class Collection extends Base {
          * @member {Number} count_=0
          * @reactive
          */
-        count_: {[isDescriptor]: true, blueprint: false, value: 0},
+        count_: 0,
         /**
          * Use 'primitive' for default filters, use 'advanced' for filters using a filterBy method
          * which need to iterate over other collection items
@@ -83,7 +82,7 @@ class Collection extends Base {
          * @protected
          * @reactive
          */
-        internalIdMap_: {[isDescriptor]: true, blueprint: false, value: null},
+        internalIdMap_: null,
         /**
          * @member {Object[]|null} items_=null
          * @reactive
@@ -109,19 +108,19 @@ class Collection extends Base {
          * @protected
          * @reactive
          */
-        map_: {[isDescriptor]: true, blueprint: false, value: null},
+        map_: null,
         /**
          * An internal Array of the sort directions for faster access
          * @member {Array} sortDirections=null
          * @protected
          */
-        sortDirections: {[isDescriptor]: true, blueprint: false, value: null},
+        sortDirections: null,
         /**
          * An internal Array of the sort properties for faster access
          * @member {Array} sortProperties=null
          * @protected
          */
-        sortProperties: {[isDescriptor]: true, blueprint: false, value: null},
+        sortProperties: null,
         /**
          * An Array containing Neo.util.Sorter config objects or instances
          * @member {Array} sorters_=[]
@@ -163,7 +162,6 @@ class Collection extends Base {
             [countMutations]  : {...symbolConfig, value: false},
             [isFiltered]      : {...symbolConfig, value: false},
             [isSorted]        : {...symbolConfig, value: false},
-            [projectionTx]    : {...symbolConfig, value: []},
             [silentUpdateMode]: {...symbolConfig, value: false},
             [toAddArray]      : {...symbolConfig, value: []},
             [toRemoveArray]   : {...symbolConfig, value: []},
@@ -223,7 +221,7 @@ class Collection extends Base {
             for (; i < len; i++) {
                 item = value[i];
 
-                me.assignInternalId?.(item);
+                me.itemFactory?.(item);
 
                 if (item) me.registerItem({item})
             }
@@ -323,8 +321,7 @@ class Collection extends Base {
             value = value ? [value] : []
         }
 
-        let me       = this,
-            tuples   = new Map(), previous = oldValue?.slice() || [], created = [],
+        let tuples   = new Map(), previous = oldValue?.slice() || [], created = [],
             getClass = ({className, module}) => module || (className ? Neo.ns(className) : Filter),
             // `module` selects the class at creation; matching compares the constructor instead.
             runtimeConfigs = new Set(['id', 'isConstructed', 'isDestroying', 'isReady', 'listenerApplied', 'listeners', 'module']),
@@ -396,12 +393,7 @@ class Collection extends Base {
             throw error
         }
 
-        if (me[projectionTx].length > 0) {
-            me[projectionTx].at(-1).retiredFilters.push(...previous)
-        } else {
-            previous.forEach(filter => filter.destroy())
-        }
-
+        previous.forEach(filter => filter.destroy());
         return value
     }
 
@@ -432,49 +424,32 @@ class Collection extends Base {
     beforeSetSorters(value, oldValue) {
         value = Array.isArray(value) ? value.slice() : (value ? [value] : []);
 
-        let me            = this,
+        let
             previous      = oldValue?.slice() || [],
-            created       = [],
             sortOptions   = ['direction', 'property', 'reapplyOnRecordChange', 'sortBy', 'useTransformValue'],
             matchesConfig = (sorter, config) => sortOptions.every(name => (
                 sorter[name] === (config[name] !== undefined ? config[name] : Sorter.config[name])
             ));
 
-        try {
-            value = value.map(key => {
-                if (key instanceof Sorter) {
-                    let index = previous.indexOf(key);
+        value = value.map(key => {
+            if (key instanceof Sorter) {
+                let index = previous.indexOf(key);
 
-                    if (index !== -1) previous.splice(index, 1);
+                if (index !== -1) previous.splice(index, 1);
 
-                    return key
-                }
+                return key
+            }
 
-                let index = previous.findIndex(sorter => matchesConfig(sorter, key));
+            let index = previous.findIndex(sorter => matchesConfig(sorter, key));
 
-                if (index !== -1) {
-                    return previous.splice(index, 1)[0]
-                }
+            if (index !== -1) {
+                return previous.splice(index, 1)[0]
+            }
 
-                let sorter = ClassSystemUtil.beforeSetInstance(key, Sorter);
+            return ClassSystemUtil.beforeSetInstance(key, Sorter)
+        });
 
-                created.push(sorter);
-
-                return sorter
-            });
-        } catch (error) {
-            // The reactive setter stages the input before this hook; refusal restores its backing value.
-            // Sorters created before the throw must not stay registered.
-            this._sorters = oldValue;
-            created.forEach(sorter => sorter.destroy());
-            throw error
-        }
-
-        if (me[projectionTx].length > 0) {
-            me[projectionTx].at(-1).retiredSorters.push(...previous)
-        } else {
-            previous.forEach(sorter => sorter.destroy())
-        }
+        previous.forEach(sorter => sorter.destroy());
 
         return value
     }
@@ -602,23 +577,6 @@ class Collection extends Base {
     }
 
     /**
-     * @summary Captures the visible row order as a flat key sequence — the local evidence an exact projection replay needs.
-     *
-     * A filter or sorter change re-derives membership from the unfiltered projection and re-applies the *current*
-     * sorters, which cannot reproduce an order a since-replaced sorter produced (tied values keep their prior
-     * arrangement). The undo writer therefore captures this sequence before a projection write and restores it
-     * after the replay. Ordinary filter / sort calls never invoke either hook.
-     *
-     * Overridable: a collection whose visible order is not a flat item sequence returns null, which makes the
-     * writer refuse the reversible projection write before any mutation.
-     * @returns {Array|null} The visible keys in order, or null when the order is not a flat key sequence
-     * @protected
-     */
-    captureProjectionOrder() {
-        return this._items.map(item => this.getKey(item))
-    }
-
-    /**
      * Removes all items and clears the map
      * @param {Boolean} [reset=true] True to also clear the allItems collection.
      * This is useful for filtering: You can clear the filtered state (the collection items),
@@ -734,13 +692,7 @@ class Collection extends Base {
      * @protected
      */
     createAllItems(config) {
-        let allItems = Neo.create(this.constructor, {...config, filters: []});
-
-        if (this.suspendEvents) {
-            allItems.suspendEvents = true
-        }
-
-        return allItems
+        return Neo.create(this.constructor, {...config, filters: []})
     }
 
     /**
@@ -796,80 +748,6 @@ class Collection extends Base {
                 scope: me
             })
         }
-    }
-
-    /**
-     * @summary Finishes a scoped projection write, committing retired rules or restoring the pre-write projection.
-     * @param {Object} state State returned by {@link #startProjectionTransaction}
-     * @param {Boolean} [commit=false] True to retire replaced rules, false to roll the projection back
-     * @returns {Boolean} True when the state belonged to this collection
-     * @protected
-     */
-    endProjectionTransaction(state, commit=false) {
-        let me    = this,
-            stack = me[projectionTx],
-            index = stack.indexOf(state);
-
-        if (index < 0) {
-            return false
-        }
-
-        stack.splice(index, 1);
-
-        if (commit) {
-            state.retiredFilters.forEach(filter => !me._filters.includes(filter) && !filter.isDestroyed && filter.destroy());
-            state.retiredSorters.forEach(sorter => !me._sorters.includes(sorter) && !sorter.isDestroyed && sorter.destroy());
-
-            // The projection is validated and committed: publish the deferred config notifications as one
-            // coalesced change per config, so reactive readers see the final state only, never the
-            // speculative intermediate states the write passed through. Subscriber callbacks run with the
-            // window closed; a mutation they make is caught by the writer's post-publication checks.
-            me.resumeConfigNotifications({publish: true});
-            return true
-        }
-
-        let currentAllItems = me.allItems,
-            currentFilters  = me._filters.slice(),
-            currentSorters  = me._sorters.slice(),
-            retiredFilters  = new Set([...currentFilters, ...state.retiredFilters]),
-            retiredSorters  = new Set([...currentSorters, ...state.retiredSorters]);
-
-        me.allItems = state.allItems;
-
-        if (currentAllItems && currentAllItems !== state.allItems) {
-            currentAllItems.destroy()
-        }
-
-        me.restoreProjectionItems(me, state.items);
-
-        if (state.allItems) {
-            me.restoreProjectionItems(state.allItems, state.allItemsItems);
-            state.allItems._count = state.allItemsCount;
-            state.allItems.initialIndexCounter = state.allItemsInitialIndexCounter
-        }
-
-        me._filters = state.filters;
-        me._sorters = state.sorters;
-        me._count   = state.count;
-        me[isFiltered] = state.isFiltered;
-        me[isSorted]   = state.isSorted;
-        me.initialIndexCounter = state.initialIndexCounter;
-
-        if (state.currentPage !== undefined) {
-            // Silent restore: the reactive setter would reload a remote-paged Store (afterSetCurrentPage).
-            me._currentPage = state.currentPage
-        }
-
-        me.applySorterConfigs();
-
-        retiredFilters.forEach(filter => !state.filters.includes(filter) && !filter.isDestroyed && filter.destroy());
-        retiredSorters.forEach(sorter => !state.sorters.includes(sorter) && !sorter.isDestroyed && sorter.destroy());
-
-        // The projection was rolled back: discard the deferred config notifications silently, so readers
-        // never saw the speculative states of a write that was refused.
-        me.resumeConfigNotifications({publish: false});
-
-        return true
     }
 
     /**
@@ -1194,16 +1072,6 @@ class Collection extends Base {
      */
     getAt(index) {
         return this._items[index]
-    }
-
-    /**
-     * @summary Says the fields if somebody passed some in. A grid writes the ones that its columns ask for.
-     * @param {String[]|null} value
-     * @returns {String[]|null|undefined}
-     * @protected
-     */
-    getAuthoredValueBandingFields(value) {
-        return Object.hasOwn(this.originalConfig || {}, 'valueBandingFields') ? value : undefined
     }
 
     /**
@@ -1648,73 +1516,6 @@ class Collection extends Base {
     }
 
     /**
-     * @summary Restores item arrays and lookup maps without publishing a projection event.
-     * @param {Neo.collection.Base} collection The collection to restore
-     * @param {Object[]} items The exact item sequence
-     * @protected
-     */
-    restoreProjectionItems(collection, items) {
-        collection._items = items;
-        collection._map = new Map();
-        collection._internalIdMap = collection.trackInternalId ? new Map() : null;
-        collection._count = items.length;
-
-        items.forEach(item => collection.registerItem({item}));
-        collection.calcValueBands()
-    }
-
-    /**
-     * @summary Restores the exact visible row order captured by {@link #captureProjectionOrder} after a replay re-derived membership.
-     *
-     * Rows the sequence names keep their captured relative order; rows it does not name (added after the capture)
-     * keep their current relative order behind them. Membership is never changed — the replayed set owns it.
-     * Fires `sort` (which a store re-fires as `load`) when the order actually moved, unless silent is true.
-     * @param {Array} keys The captured key sequence
-     * @param {Boolean} [silent=false] True to reorder without publishing
-     * @returns {Boolean} True when the order changed
-     * @protected
-     */
-    restoreProjectionOrder(keys, silent=false) {
-        let me    = this,
-            items = me._items;
-
-        if (!Array.isArray(keys)) {
-            return false
-        }
-
-        let rank = new Map(), captured = [], rest = [];
-
-        keys.forEach((key, index) => {
-            if (!rank.has(key)) {
-                rank.set(key, index)
-            }
-        });
-
-        for (const item of items) {
-            (rank.has(me.getKey(item)) ? captured : rest).push(item)
-        }
-
-        captured.sort((a, b) => rank.get(me.getKey(a)) - rank.get(me.getKey(b)));
-
-        let next = captured.concat(rest);
-
-        if (next.every((item, index) => item === items[index])) {
-            return false
-        }
-
-        let previousItems = items.slice();
-
-        me._items = next;
-        me.calcValueBands();
-
-        if (!silent) {
-            me.fire('sort', {items: me._items, previousItems, scope: me})
-        }
-
-        return true
-    }
-
-    /**
      * Reverses the items array in place.
      * Intended for collections without sorters.
      * @returns {Array} items
@@ -1962,7 +1763,7 @@ class Collection extends Base {
             for (i=0; i < len; i++) {
                 item = toAddArray[i];
 
-                me.assignInternalId?.(item);
+                me.itemFactory?.(item);
 
                 key  = me.getKey(item);
 
@@ -2050,7 +1851,7 @@ class Collection extends Base {
                 // (`store.add(mutation.removedItems)`) then attempted Symbol-assignment on primitive
                 // strings → TypeError (the transaction-rollback surface failure).
                 //
-                // Consumer-impact V-B-A 2026-05-18 (scope corrected by cross-family consumer verification, using
+                // Consumer-impact V-B-A 2026-05-18 (scope corrected in cross-family review, using
                 // `rg -n "mutate:|on(['\"]mutate" src ai`):
                 //   1. `Database.onNodesMutate` (ai/graph/Database.mjs:378) — consumes via
                 //      `storage.removeNodes` → SQLite.mjs:280 `node.id` extraction. REQUIRES object.
@@ -2082,57 +1883,6 @@ class Collection extends Base {
         }
 
         return {addedItems, removedItems}
-    }
-
-    /**
-     * @summary Starts a scoped projection write and retains the state needed to abandon it without publication.
-     * Replaced Filter and Sorter instances stay alive until {@link #endProjectionTransaction} commits.
-     * A Store's `currentPage` rides along (rule changes reset it silently), so a rollback restores the page too.
-     * Opens a config-notification deferral window on the collection: while the projection write runs,
-     * reactive readers are not notified of its speculative intermediate states. The matching
-     * {@link #endProjectionTransaction} close publishes one coalesced notification per changed config on
-     * commit, or discards the window silently on rollback.
-     * @returns {Object} The transaction state
-     * @protected
-     */
-    startProjectionTransaction() {
-        let me    = this,
-            state = {
-                allItems                   : me.allItems,
-                allItemsCount              : me.allItems?._count,
-                allItemsInitialIndexCounter: me.allItems?.initialIndexCounter,
-                allItemsItems              : me.allItems?._items.slice(),
-                count                      : me._count,
-                currentPage                : me.currentPage,
-                filters                    : me._filters.slice(),
-                initialIndexCounter        : me.initialIndexCounter,
-                isFiltered                 : me[isFiltered],
-                isSorted                   : me[isSorted],
-                items                      : me._items.slice(),
-                retiredFilters             : [],
-                retiredSorters             : [],
-                sorters                    : me._sorters.slice()
-            };
-
-        me[projectionTx].push(state);
-        me.suspendConfigNotifications();
-
-        return state
-    }
-
-    /**
-     * @summary The open projection transaction states, oldest first.
-     * Read-only: a state leaves the stack only through {@link #endProjectionTransaction}, which splices it
-     * off and restores or commits the projection. The getter hands out a defensive copy, so a caller cannot
-     * mutate the collection's stack (pop a scope off it, e.g.) — the returned array is a snapshot.
-     * {@link Neo.ai.client.InstanceService} reads the stack to recover a scope a start hook opened before
-     * throwing, so scope creation stays exception-safe end-to-end for a caller that never received the
-     * handle.
-     * @returns {Object[]} A defensive copy of the open states
-     * @protected
-     */
-    get projectionTransactionStack() {
-        return this[projectionTx].slice()
     }
 
     /**

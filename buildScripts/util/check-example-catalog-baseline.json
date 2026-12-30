@@ -20,6 +20,10 @@
         "why": "Workbench for the Neo.component.EmptyState reference page, which shows the component alone."
     },
     {
+        "path": "examples/component/icon",
+        "why": "class-page workbench (#25091)"
+    },
+    {
         "path": "examples/component/multiWindowCoronaGallery/childapp",
         "why": "listed before the check"
     },

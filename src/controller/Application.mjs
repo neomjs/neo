@@ -68,6 +68,11 @@ class Application extends Base {
          */
         vnodeInitialized: false,
         /**
+         * Application-owned view, footer button and literal projection choices for browser edits.
+         * @member {Object|null} webMcp=null
+         */
+        webMcp: null,
+        /**
          * @member {Number|null} windowId=null
          */
         windowId: null

@@ -1,7 +1,6 @@
-import FormContainer  from '../form/Container.mjs';
-import Legend         from '../component/Legend.mjs';
-import NeoArray       from '../util/Array.mjs';
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import FormContainer from '../form/Container.mjs';
+import Legend        from '../component/Legend.mjs';
+import NeoArray      from '../util/Array.mjs';
 
 /**
  * @summary Collapsible form container that renders a `<fieldset>` with an optional `<legend>`.
@@ -44,7 +43,7 @@ class Fieldset extends FormContainer {
          * @member {Boolean} hasLabelClickListener=false,
          * @protected
          */
-        hasLabelClickListener: {[isDescriptor]: true, blueprint: false, value: false},
+        hasLabelClickListener: false,
         /**
          * Icon CSS class rendered on the legend when expanded (defaults to `'far fa-check'`).
          * @member {String} iconClsChecked_
@@ -63,11 +62,11 @@ class Fieldset extends FormContainer {
          * @member {String[]|null} itemsDisabledMap=null
          * @protected
          */
-        itemsDisabledMap: {[isDescriptor]: true, blueprint: false, value: null},
+        itemsDisabledMap: null,
         /**
          * @member {Neo.component.Legend|null} legend=null
          */
-        legend: {[isDescriptor]: true, blueprint: false, value: null},
+        legend: null,
         /**
          * @member {Object|null} legendConfig=null
          */
@@ -189,36 +188,6 @@ class Fieldset extends FormContainer {
      */
     afterSetTitle(value, oldValue) {
         this.updateLegend()
-    }
-
-    /**
-     * @summary The children somebody added, without the legend this fieldset built from its own configs.
-     * @param {Array|null} items
-     * @returns {Array|null|undefined}
-     * @protected
-     */
-    getAuthoredItems(items) {
-        let {legend} = this;
-
-        return super.getAuthoredItems(items)?.filter(item => item !== legend)
-    }
-
-    /**
-     * @summary Adds `disabled` for a child that this fieldset disabled when it closed. One that was disabled before
-     * is in `itemsDisabledMap`, and says so itself.
-     * @param {Neo.component.Base} item
-     * @returns {Object|null}
-     * @protected
-     */
-    getSlotDefaults(item) {
-        let me       = this,
-            defaults = super.getSlotDefaults(item);
-
-        if (defaults && item.disabled && me.collapsed && me.disableItemsOnCollapse && !me.itemsDisabledMap?.includes(item.id)) {
-            return {...defaults, disabled: true}
-        }
-
-        return defaults
     }
 
     /**
