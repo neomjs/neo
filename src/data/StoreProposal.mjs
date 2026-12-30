@@ -111,6 +111,12 @@ class StoreProposal extends Base {
     }
 
     /**
+     * Reentrancy guard active while {@link #accept} evaluates and dispatches the reviewed batch.
+     * @member {Boolean} #accepting=false
+     * @private
+     */
+    #accepting = false
+    /**
      * Current lifecycle state (`'ready'` while active, `'closed'` after disposal or owner teardown).
      * @member {String} #status='ready'
      * @private
@@ -169,6 +175,181 @@ class StoreProposal extends Base {
         } catch (error) {
             me.destroy();
             throw error
+        }
+    }
+
+    /**
+     * @summary Synchronously validates and commits the remaining reviewed edits as one reversible Store batch.
+     *
+     * Recomputes the live comparison and runs the trusted {@link #validate} callback over detached selected rows,
+     * then rechecks authoritative membership, canonical scalar validity, non-empty effective edits, local write
+     * origin, and the same idle {@link Neo.data.StoreHistory} immediately before dispatching through
+     * `Store#updateRowsReviewed`.
+     *
+     * Inside the Store's rollback seal, verifies that every target adopted its proposed scalar values and that
+     * `StoreHistory#recordBatch` admitted a fresh frozen step covering precisely the effective edits. Consumes
+     * this proposal before any record, Store, or history listener runs.
+     *
+     * **Return value and error semantics:**
+     * - Returns `{status: 'committed', step}` on clean commit, where `step` is the exact frozen admitted step
+     *   (keep `step` with the local owner; check `history.isNextUndo(step)` before action-specific Undo).
+     * - If a post-adoption listener (`recordChange` or `rowsChange`) throws after commit, the commit stands and
+     *   is never turned into a retryable refusal: returns `{status: 'committed', step, errors: Error[]}`.
+     * - Refuses before any live effect (leaving rows, history flags, redo tail, and notifications unchanged)
+     *   with `{status: 'refused', reason, entries}` where `reason` is one of `'closed'`, `'busy'`, `'empty'`,
+     *   `'origin'`, `'no-history'`, `'history-busy'`, `'store-ineligible'`, `'conflict'`, `'invalid'`,
+     *   `'no-op'`, or `'admission-failed'`.
+     * @returns {{entries?: Object[], errors?: Error[], reason?: String, status: 'committed'|'refused', step?: Object}}
+     */
+    accept() {
+        let me    = this,
+            store = me.#store;
+
+        if (me.#status === 'closed' || me.isDestroyed || me.isDestroying || !store || store.isDestroyed || store.isDestroying) {
+            me.#status = 'closed';
+
+            return {
+                entries: [],
+                reason : 'closed',
+                status : 'refused'
+            }
+        }
+
+        if (me.#validationDepth > 0 || me.#accepting) {
+            return {
+                entries: [],
+                reason : 'busy',
+                status : 'refused'
+            }
+        }
+
+        if (!me.#targets.length) {
+            return {
+                entries: [],
+                reason : 'empty',
+                status : 'refused'
+            }
+        }
+
+        me.#accepting = true;
+
+        try {
+            let initialCheck = me.checkWriteEligibility(store);
+
+            if (!initialCheck.ok) {
+                return {
+                    entries: me.projectEntries(me.buildEntries().entries),
+                    reason : initialCheck.reason,
+                    status : 'refused'
+                }
+            }
+
+            let {entries, rows} = me.buildEntries(),
+                evaluated       = me.evaluateValidation({entries, rows});
+
+            if (me.#status === 'closed' || me.isDestroyed || me.isDestroying || store.isDestroyed || store.isDestroying) {
+                me.#status = 'closed';
+
+                return {
+                    entries: [],
+                    reason : 'closed',
+                    status : 'refused'
+                }
+            }
+
+            if (evaluated.some(entry => entry.reason !== null)) {
+                return {
+                    entries: me.projectEntries(evaluated),
+                    reason : 'conflict',
+                    status : 'refused'
+                }
+            }
+
+            let postCheck = me.checkWriteEligibility(store, initialCheck.history);
+
+            if (!postCheck.ok) {
+                return {
+                    entries: me.projectEntries(me.buildEntries().entries),
+                    reason : postCheck.reason,
+                    status : 'refused'
+                }
+            }
+
+            let postEntries = me.buildEntries().entries;
+
+            if (postEntries.some(entry => entry.reason !== null)) {
+                return {
+                    entries: me.projectEntries(postEntries),
+                    reason : 'conflict',
+                    status : 'refused'
+                }
+            }
+
+            let plan = me.buildReviewedCommitPlan(store);
+
+            if (!plan.ok) {
+                return {
+                    entries: me.projectEntries(postEntries),
+                    reason : plan.reason,
+                    status : 'refused'
+                }
+            }
+
+            let committedStep = null,
+                admission     = {
+                    expectedAdopted  : plan.expectedAdopted,
+                    expectedEffective: plan.expectedEffective,
+                    history          : postCheck.history,
+                    onAdmitted       : step => {
+                        committedStep = step;
+                        me.consumeCommitted()
+                    },
+                    writeErrors: null
+                },
+                commitErrors  = [];
+
+            try {
+                let outcome = store.updateRowsReviewed(plan.changes, admission);
+
+                if (outcome.errors?.length) {
+                    commitErrors = outcome.errors
+                }
+            } catch (error) {
+                if (!committedStep) {
+                    let isAlive = me.#status !== 'closed' && !me.isDestroyed && !me.isDestroying && !store.isDestroyed && !store.isDestroying;
+
+                    return {
+                        entries: isAlive ? me.projectEntries(me.buildEntries().entries) : [],
+                        reason : isAlive ? 'admission-failed' : 'closed',
+                        status : 'refused'
+                    }
+                }
+
+                commitErrors = [...(admission.writeErrors || []), error]
+            }
+
+            if (!committedStep) {
+                let isAlive = me.#status !== 'closed' && !me.isDestroyed && !me.isDestroying && !store.isDestroyed && !store.isDestroying;
+
+                return {
+                    entries: isAlive ? me.projectEntries(me.buildEntries().entries) : [],
+                    reason : isAlive ? 'admission-failed' : 'closed',
+                    status : 'refused'
+                }
+            }
+
+            let result = {
+                status: 'committed',
+                step  : committedStep
+            };
+
+            if (commitErrors.length) {
+                result.errors = commitErrors
+            }
+
+            return result
+        } finally {
+            me.#accepting = false
         }
     }
 
@@ -397,6 +578,113 @@ class StoreProposal extends Base {
     }
 
     /**
+     * @summary Builds authoritative `updateRows` changes and strict adoption/history expectations directly from
+     * private captured targets, re-verifying membership, model field descriptors, canonical scalar endpoints,
+     * and that at least one effective edit exists.
+     * @param {Neo.data.Store} store Owning Store
+     * @returns {{changes?: Object[], expectedAdopted?: Map, expectedEffective?: Map, ok: Boolean, reason?: String}}
+     * @protected
+     */
+    buildReviewedCommitPlan(store) {
+        let me                = this,
+            keyProperty       = store.getKeyProperty(),
+            model             = store.model,
+            changes           = [],
+            expectedAdopted   = new Map(),
+            expectedEffective = new Map();
+
+        if (!model) {
+            return {ok: false, reason: 'store-ineligible'}
+        }
+
+        for (const target of me.#targets) {
+            let item = store.getRow(target.key);
+
+            if (!item || !Object.is(store.getKey(item), target.key) || !store.hasMembership(target.key, target.membership)) {
+                return {ok: false, reason: 'conflict'}
+            }
+
+            if (!RecordFactory.isRecord(item) && store.modelOf(item) !== model) {
+                return {ok: false, reason: 'invalid'}
+            }
+
+            let fieldSet = new Set();
+
+            for (const spec of target.values) {
+                fieldSet.add(spec.field);
+
+                for (const dep of spec.depends) {
+                    fieldSet.add(dep.field)
+                }
+            }
+
+            let liveValues;
+
+            try {
+                liveValues = me.readValidatedRowValues({fieldNames: [...fieldSet], item, model, store})
+            } catch {
+                return {ok: false, reason: 'invalid'}
+            }
+
+            let rowValues     = {},
+                adoptedFields = new Map(),
+                effFields     = new Map();
+
+            for (const spec of target.values) {
+                let field = model.getField(spec.field);
+
+                if (!field || spec.field === keyProperty || field.calculate) {
+                    return {ok: false, reason: 'invalid'}
+                }
+
+                try {
+                    me.assertCanonicalScalar({
+                        field,
+                        fieldName: spec.field,
+                        role     : 'proposed',
+                        value    : spec.proposed
+                    })
+                } catch {
+                    return {ok: false, reason: 'invalid'}
+                }
+
+                if (!Object.is(liveValues[spec.field], spec.base)) {
+                    return {ok: false, reason: 'conflict'}
+                }
+
+                if (spec.depends.some(dep => !Object.is(liveValues[dep.field], dep.base))) {
+                    return {ok: false, reason: 'conflict'}
+                }
+
+                rowValues[spec.field] = spec.proposed;
+                adoptedFields.set(spec.field, spec.proposed);
+
+                if (!Object.is(spec.base, spec.proposed)) {
+                    effFields.set(spec.field, {base: spec.base, proposed: spec.proposed})
+                }
+            }
+
+            changes.push({key: target.key, values: rowValues});
+            expectedAdopted.set(target.key, adoptedFields);
+
+            if (effFields.size) {
+                expectedEffective.set(target.key, effFields)
+            }
+        }
+
+        if (!expectedEffective.size) {
+            return {ok: false, reason: 'no-op'}
+        }
+
+        return {
+            changes,
+            expectedAdopted,
+            expectedEffective,
+            ok: true
+        }
+    }
+
+    /**
      * @summary Validates the owning Store, requested changes, declared dependencies, and row values, then
      * captures immutable per-instance proposal authority and observes owner teardown.
      * @protected
@@ -556,6 +844,45 @@ class StoreProposal extends Base {
     }
 
     /**
+     * @summary Checks whether `store` is eligible for a reviewed local batch commit right now: complete local
+     * population, `'local'` write origin (`shouldRecordHistory()`), and an active idle `StoreHistory` matching
+     * `expectedHistory` when supplied.
+     * @param {Neo.data.Store}             store             Owning Store
+     * @param {Neo.data.StoreHistory|null} [expectedHistory] Previously verified history instance
+     * @returns {{history?: Neo.data.StoreHistory, ok: Boolean, reason?: String}}
+     * @protected
+     */
+    checkWriteEligibility(store, expectedHistory=null) {
+        if (!store || store.isDestroyed || store.isDestroying) {
+            return {ok: false, reason: 'closed'}
+        }
+
+        if (!store.model || store.isPipelinePushProjectionUncertain() || store.isPopulationIncomplete()) {
+            return {ok: false, reason: 'store-ineligible'}
+        }
+
+        if (!store.shouldRecordHistory()) {
+            return {ok: false, reason: 'origin'}
+        }
+
+        let history = store.history;
+
+        if (!history || history.isDestroyed || history.isDestroying || history.store !== store) {
+            return {ok: false, reason: 'no-history'}
+        }
+
+        if (expectedHistory && history !== expectedHistory) {
+            return {ok: false, reason: 'no-history'}
+        }
+
+        if (history.applying || history.admitting) {
+            return {ok: false, reason: 'history-busy'}
+        }
+
+        return {history, ok: true}
+    }
+
+    /**
      * @summary Classifies one entry's structural or staleness conflict according to strict precedence:
      * `'missing'` > `'replaced'` > `'target-changed'` > `'input-changed'` > `null`.
      * Overridable by subclasses without mutating private captured baselines.
@@ -674,6 +1001,23 @@ class StoreProposal extends Base {
         }
 
         return copy
+    }
+
+    /**
+     * @summary Consumes and closes this proposal synchronously inside the adoption seal before any listener runs,
+     * ensuring repeat `accept()`, `discard()`, or reentrant publication listeners can never commit another step.
+     * @protected
+     */
+    consumeCommitted() {
+        let me = this;
+
+        me.#storeDestroyCleanup?.();
+        me.#storeDestroyCleanup = null;
+        me.#status              = 'closed';
+        me.#store               = null;
+        me.#targets             = [];
+        me.#validate            = null;
+        me.#validateScope       = null
     }
 
     /**

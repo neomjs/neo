@@ -122,25 +122,46 @@ class StoreOffline extends Base {
      * Runs inside `RecordFactory.applyPreparedFields` seal so a throwing history admission or raw write rolls
      * back before any delta is queued. Once history admission succeeds, enqueues the committed batch delta
      * immediately before any `recordChange` listener can trigger a successor mutation, preserving commit order.
+     *
+     * When `reviewed` is provided (from `Store#updateRowsReviewed`), verifies before leaving the seal that every
+     * expected key and field adopted its proposed value and that `history.recordBatch` returned the exact frozen
+     * step covering precisely the effective edits, invoking `reviewed.onAdmitted(step)` only after both checks pass.
      * @param {Object}                     data
-     * @param {Object[]|null}              data.before  Pre-write field value maps in `rows` order
-     * @param {Neo.data.StoreHistory|null} data.history Active history when recording local edits
-     * @param {Function|null}              data.owner   Active history replay seal, if replaying
-     * @param {Object[]}                   data.rows    `{item, key, values}` entries for the batch
+     * @param {Object[]|null}              data.before   Pre-write field value maps in `rows` order
+     * @param {Neo.data.StoreHistory|null} data.history  Active history when recording local edits
+     * @param {Function|null}              data.owner    Active history replay seal, if replaying
+     * @param {Object|null}                [data.reviewed] Invocation-bound reviewed-batch strict admission descriptor
+     * @param {Object[]}                   data.rows     `{item, key, values}` entries for the batch
      * @returns {Object|null}
      * @protected
      */
-    admitRowBatch({before, history, owner, rows}) {
+    admitRowBatch({before, history, owner, reviewed=null, rows}) {
         let me = this;
 
         if (owner) {
+            if (reviewed) {
+                throw new Error(`${me.className}: reviewed batch cannot run under a history replay seal`)
+            }
+
             owner();
             return null
         }
 
-        before && history?.recordBatch(rows, before);
+        let origin = me.writeOrigin,
+            step;
 
-        let origin = me.writeOrigin;
+        if (reviewed) {
+            if (!before || !history || history !== reviewed.history || history.applying || !me.shouldRecordHistory(origin)) {
+                throw new Error(`${me.className}: reviewed batch requires active local history recording`)
+            }
+
+            me.verifyReviewedAdoption(rows, reviewed.expectedAdopted);
+            step = history.recordBatch(rows, before);
+            me.verifyReviewedStep({expectedEffective: reviewed.expectedEffective, history, step});
+            reviewed.onAdmitted?.(step)
+        } else {
+            before && history?.recordBatch(rows, before)
+        }
 
         if (before && me.hasDeltaObservers() && me.shouldRecordHistory(origin)) {
             let records = me.buildDeltaRecords(rows.map(({item, key, values}, index) => ({
@@ -1446,6 +1467,91 @@ class StoreOffline extends Base {
      */
     unregisterDeltaObserver(observer) {
         this[deltaObserversSymbol]?.delete(observer)
+    }
+
+    /**
+     * @summary Verifies inside the adoption seal that every row and field of a reviewed batch adopted its exact
+     * expected scalar value, throwing to trigger full rollback on any mismatch or missing target.
+     * @param {Object[]} rows            `{item, key, values}` batch rows after record and raw adoption
+     * @param {Map}      expectedAdopted `Map<key, Map<field, proposedValue>>`
+     * @protected
+     */
+    verifyReviewedAdoption(rows, expectedAdopted) {
+        let me      = this,
+            seenMap = new Map();
+
+        if (rows.length !== expectedAdopted.size) {
+            throw new Error(`${me.className}: reviewed batch row count mismatch`)
+        }
+
+        for (const {item, key} of rows) {
+            let expectedFields = expectedAdopted.get(key);
+
+            if (!expectedFields || seenMap.has(key)) {
+                throw new Error(`${me.className}: reviewed batch unexpected key ${key}`)
+            }
+
+            seenMap.set(key, true);
+
+            let isRecord = RecordFactory.isRecord(item);
+
+            for (const [field, expectedValue] of expectedFields.entries()) {
+                let adopted = isRecord
+                    ? (field.includes('.') ? item.get(field) : item[field])
+                    : (field.includes('.') ? Neo.ns(field, false, item) : item[field]);
+
+                if (!Object.is(adopted, expectedValue)) {
+                    throw new Error(`${me.className}: reviewed batch failed to adopt ${field} for ${key}`)
+                }
+            }
+        }
+    }
+
+    /**
+     * @summary Verifies inside the adoption seal that `history.recordBatch` admitted a fresh frozen step at the
+     * cursor whose `records` cover precisely the expected effective edits.
+     * @param {Object}                data
+     * @param {Map}                   data.expectedEffective `Map<key, Map<field, {base, proposed}>>`
+     * @param {Neo.data.StoreHistory} data.history           Expected owning StoreHistory instance
+     * @param {Object|null}           data.step              Step returned by `StoreHistory#recordBatch`
+     * @protected
+     */
+    verifyReviewedStep({expectedEffective, history, step}) {
+        let me = this;
+
+        if (!step || !Object.isFrozen(step) || !history.isAdmittedNextUndo(step)) {
+            throw new Error(`${me.className}: reviewed batch was not positively recorded by history`)
+        }
+
+        if (!Array.isArray(step.records) || step.records.length !== expectedEffective.size) {
+            throw new Error(`${me.className}: reviewed history step row count mismatch`)
+        }
+
+        let seenKeys = new Set();
+
+        for (const {after, before, key} of step.records) {
+            let expectedFields = expectedEffective.get(key);
+
+            if (!expectedFields || seenKeys.has(key)) {
+                throw new Error(`${me.className}: reviewed history step unexpected key ${key}`)
+            }
+
+            seenKeys.add(key);
+
+            let beforeKeys = Object.keys(before),
+                afterKeys  = Object.keys(after);
+
+            if (beforeKeys.length !== expectedFields.size || afterKeys.length !== expectedFields.size) {
+                throw new Error(`${me.className}: reviewed history step field count mismatch for ${key}`)
+            }
+
+            for (const [field, {base, proposed}] of expectedFields.entries()) {
+                if (!Object.hasOwn(before, field) || !Object.hasOwn(after, field)
+                    || !Object.is(before[field], base) || !Object.is(after[field], proposed)) {
+                    throw new Error(`${me.className}: reviewed history step value mismatch for ${key}.${field}`)
+                }
+            }
+        }
     }
 }
 
