@@ -1,4 +1,5 @@
 import {mkdtemp, rm}               from 'node:fs/promises';
+import {createServer}              from 'node:http';
 import {tmpdir}                    from 'node:os';
 import path                        from 'node:path';
 import {expect, test}              from '../../fixtures.mjs';
@@ -20,10 +21,38 @@ import OrderData                   from '../../../../examples/grid/localFirstDes
  * 5. Honest Time-to-Usable, `localHydrate` journal replay, main-thread RAF p50/p95/max, and Long Task telemetry.
  */
 
-const DESK_PATH     = '/examples/grid/localFirstDesk/index.html';
-const SMALL_ROWS    = 200;
-const FULL_ROWS     = OrderData.DEFAULT_ORDER_COUNT;
-const TEST_VIEWPORT = {width: 1440, height: 900};
+const DESK_PATH             = '/examples/grid/localFirstDesk/index.html';
+const SMALL_ROWS            = 200;
+const FULL_ROWS             = OrderData.DEFAULT_ORDER_COUNT;
+const TEST_VIEWPORT         = {width: 1440, height: 900};
+const STATIC_SHELL_PREFIXES = ['/examples/grid/localFirstDesk/', '/src/', '/dist/', '/resources/', '/node_modules/'];
+const STATIC_SHELL_EXT_RE   = /\.(?:html|mjs|js|css|svg|woff2?|ttf|png|ico)$/i;
+const STATIC_SHELL_JSON_RE  = /(?:^|\/)(?:neo-config|theme-map)\.json$/i;
+
+/**
+ * @summary Returns true only for known static dev-shell asset GET requests on `origin`, rejecting
+ * any data/API endpoint (e.g. `/rows/fresh.json`) so offline restart tests never proxy data traffic.
+ * @param {import('@playwright/test').Request} request
+ * @param {String}                             origin
+ * @returns {Boolean}
+ */
+function isAllowedStaticShellRequest(request, origin) {
+    if (request.method() !== 'GET') {
+        return false
+    }
+
+    const url = new URL(request.url());
+
+    if (url.origin !== origin) {
+        return false
+    }
+
+    if (!STATIC_SHELL_PREFIXES.some(prefix => url.pathname.startsWith(prefix))) {
+        return false
+    }
+
+    return STATIC_SHELL_EXT_RE.test(url.pathname) || STATIC_SHELL_JSON_RE.test(url.pathname)
+}
 
 /**
  * @summary Generates matching deterministic server baseline records for `ReconciliationServer` directly from
@@ -354,10 +383,22 @@ test.describe('Local-First Order Desk durability, cold restart, ACK-loss, confli
     });
 
     test('Scenario 2: genuine cold offline restart recovers edits and Undo/Redo from disk without Symbol(internalId) fabrication', async ({baseURL, channel, headless, launchOptions, playwright}) => {
-        const profile = await mkdtemp(path.join(tmpdir(), 'neo-local-first-s2-'));
-        let context1, context2, pageErrors1, pageErrors2;
+        const profile     = await mkdtemp(path.join(tmpdir(), 'neo-local-first-s2-'));
+        let   probeHits   = 0;
+        const probeServer = createServer((req, res) => {
+            probeHits++;
+            res.writeHead(200, {
+                'access-control-allow-origin': '*',
+                'content-type'               : 'application/json'
+            });
+            res.end(JSON.stringify({hit: probeHits, path: req.url}))
+        });
+        let context1, context2, pageErrors1, pageErrors2, probeUrl;
 
         try {
+            await new Promise(resolve => probeServer.listen(0, '127.0.0.1', resolve));
+            probeUrl = `http://127.0.0.1:${probeServer.address().port}/rows/fresh.json`;
+
             const baseline = buildServerRecords(SMALL_ROWS),
                   origQty1 = baseline['ORD-000001'].quantity,
                   origQty2 = baseline['ORD-000002'].quantity,
@@ -371,6 +412,18 @@ test.describe('Local-First Order Desk durability, cold restart, ACK-loss, confli
 
             await page1.goto(`${DESK_PATH}?rows=${SMALL_ROWS}`);
             await waitForDeskReady(page1, SMALL_ROWS);
+
+            // Positive online control: prove the reachable local data endpoint serves HTTP 200 before going offline.
+            const onlineProbe = await page1.evaluate(async url => {
+                const res = await fetch(url);
+                return {ok: res.ok, status: res.status}
+            }, probeUrl);
+
+            expect(onlineProbe, 'reachable local data endpoint succeeded online as positive control').toEqual({
+                ok    : true,
+                status: 200
+            });
+            expect(probeHits, 'positive online control hit the local data endpoint once').toBe(1);
 
             await evalInAppWorker(context1, page1, () => {
                 globalThis.__localFirstColdMarker = 'session-1-alive'
@@ -411,11 +464,18 @@ test.describe('Local-First Order Desk durability, cold restart, ACK-loss, confli
                   origin      = new URL(baseURL).origin,
                   staticStart = performance.now();
 
-            // Intercept only same-origin static app shell requests so dev ESM boots while offline,
-            // while keeping `setOffline(true)` active (`navigator.onLine === false`, zero remote traffic).
+            // Intercept ONLY allowlisted static dev-shell assets so dev ESM boots while offline;
+            // abort every other request (including same-origin `/rows/*`) while `setOffline(true)` is active.
             await context2.setOffline(true);
-            await context2.route(`${origin}/**`, async route => {
-                const response = await fetch(route.request().url());
+            await context2.route('**/*', async route => {
+                const req = route.request();
+
+                if (!isAllowedStaticShellRequest(req, origin)) {
+                    await route.abort('internetdisconnected');
+                    return
+                }
+
+                const response = await fetch(req.url());
                 const body     = Buffer.from(await response.arrayBuffer());
                 const headers  = Object.fromEntries(response.headers.entries());
 
@@ -427,22 +487,31 @@ test.describe('Local-First Order Desk durability, cold restart, ACK-loss, confli
 
             await waitForDeskReady(page2, SMALL_ROWS);
 
-            const offlineCheck = await page2.evaluate(async () => {
-                let remoteBlocked = false;
+            const offlineCheck = await page2.evaluate(async ({sameOriginDataUrl, localProbeUrl}) => {
+                let sameOriginDataBlocked = false,
+                    localProbeBlocked     = false;
 
                 try {
-                    await fetch('http://127.0.0.1:1/offline-probe')
+                    await fetch(sameOriginDataUrl)
                 } catch {
-                    remoteBlocked = true
+                    sameOriginDataBlocked = true
                 }
 
-                return {onLine: navigator.onLine, remoteBlocked}
-            });
+                try {
+                    await fetch(localProbeUrl)
+                } catch {
+                    localProbeBlocked = true
+                }
 
-            expect(offlineCheck, 'cold restart ran offline (navigator.onLine === false and remote fetch blocked)').toEqual({
-                onLine       : false,
-                remoteBlocked: true
+                return {localProbeBlocked, onLine: navigator.onLine, sameOriginDataBlocked}
+            }, {localProbeUrl: probeUrl, sameOriginDataUrl: `${origin}/rows/fresh.json`});
+
+            expect(offlineCheck, 'cold restart ran offline (navigator.onLine === false and both same-origin and local data endpoints blocked)').toEqual({
+                localProbeBlocked    : true,
+                onLine               : false,
+                sameOriginDataBlocked: true
             });
+            expect(probeHits, 'reachable local data endpoint received zero new requests while offline').toBe(1);
 
             const coldWorkerState = await evalInAppWorker(context2, page2, () => {
                 const owner    = Object.values(globalThis.Neo?.apps || {}).find(app => app?.name === 'Neo.examples.grid.localFirstDesk'),
@@ -530,6 +599,7 @@ test.describe('Local-First Order Desk durability, cold restart, ACK-loss, confli
         } finally {
             await context1?.close().catch(() => {});
             await context2?.close().catch(() => {});
+            await new Promise(resolve => probeServer.close(resolve));
             await rm(profile, {force: true, recursive: true})
         }
     });
