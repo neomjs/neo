@@ -552,15 +552,6 @@ class Container extends BaseContainer {
     }
 
     /**
-     * @summary The names this container reads from the config of its items.
-     * @returns {String[]}
-     * @protected
-     */
-    getChildConfigKeys() {
-        return ['header']
-    }
-
-    /**
      * Returns the total number of tabs in the container.
      * @returns {Number} The number of tabs.
      */
@@ -982,32 +973,27 @@ class Container extends BaseContainer {
 
     /**
      * @summary Reads the live header of each card instead of the header config that created it.
-     * @param {Object} [options={}] See {@link Neo.core.Base#toConfig}
+     * @param {Object} [options] See {@link Neo.core.Base#toConfig}
      * @returns {Object}
      */
-    toConfig(options={}) {
-        let me = this,
-            {missing=[], owners=[], path=''} = options,
-            cardMissing                      = [],
-            itemPath                         = path ? `${path}.items` : 'items';
+    toConfig({missing=[], owners=[], path=''}={}) {
+        let me          = this,
+            cardMissing = [],
+            itemPath    = path ? `${path}.items` : 'items';
 
         EffectManager.pauseTracking();
 
         try {
-            let data  = super.toConfig({...options, missing: cardMissing, owners, path}),
-                cards = data.items ? me.getCardContainer()?.items || [] : null;
+            let data = super.toConfig({missing: cardMissing, owners, path});
 
             data.items?.forEach((card, index) => {
-                let cardIndex = card.id && cards[index]?.id !== card.id
-                        ? cards.findIndex(item => item?.id === card.id)
-                        : index,
-                    tab        = cardIndex > -1 ? me.getTabAtIndex(cardIndex) : null,
+                let tab        = me.getTabAtIndex(index),
                     headerPath = `${itemPath}[${index}].header`;
 
                 if (tab) {
                     // The initial header has been superseded; any missing values must describe the live one instead.
                     cardMissing = cardMissing.filter(key => key !== headerPath && !key.startsWith(`${headerPath}.`) && !key.startsWith(`${headerPath}[`));
-                    let header = tab.toConfig({...options, missing: cardMissing, owners: [...owners, me], path: headerPath, readItems: undefined});
+                    let header = tab.toConfig({missing: cardMissing, owners: [...owners, me], path: headerPath});
 
                     if (Object.keys(header).length) {
                         card.header = header

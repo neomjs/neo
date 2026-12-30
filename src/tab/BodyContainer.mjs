@@ -21,15 +21,6 @@ class BodyContainer extends Container {
     }
 
     /**
-     * @summary The names the owning tab container reads from the config of its cards.
-     * @returns {String[]}
-     * @protected
-     */
-    getChildConfigKeys() {
-        return this.parent?.getChildConfigKeys?.() || []
-    }
-
-    /**
      * @summary What the tab container gives a card, with authored item defaults taking precedence over flex and role.
      * @param {Neo.component.Base} item
      * @returns {Object|null}

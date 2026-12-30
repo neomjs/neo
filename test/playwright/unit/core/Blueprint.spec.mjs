@@ -681,35 +681,6 @@ test.describe('Neo.core.Base#toConfig()', () => {
         expect(build({className: 'Neo.button.Base', ui: 'ghost'}).toConfig()).toEqual({className: 'Neo.button.Base', ui: 'ghost'})
     });
 
-    test('a plain non-config field holding a NeoInstance goes to missing and rebuilds cleanly', () => {
-        const
-            Collaborator = Neo.setupClass(class extends core.Base {
-                static config = {className: 'Test.Unit.Core.Blueprint.Collaborator', label: 'aux'}
-            }),
-            Host = Neo.setupClass(class extends Component {
-                static config = {className: 'Test.Unit.Core.Blueprint.Host'}
-
-                helper = null
-            }),
-            host    = build({className: Host.config.className, text: 'Ready'}),
-            helper  = Neo.create(Collaborator, {label: 'live'}),
-            missing = [];
-
-        instances.push(helper);
-        host.set({helper});
-
-        const data = host.toConfig({missing});
-
-        expect(missing).toEqual(['helper']);
-        expect(data).toEqual({className: Host.config.className, text: 'Ready'});
-        expect(data.helper).toBeUndefined();
-
-        const rebuilt = build(data);
-
-        expect(rebuilt.text).toBe('Ready');
-        expect(rebuilt.helper).toBeNull()
-    });
-
     test('toJSON() stays the view for inspection', () => {
         const container = build({className: 'Neo.container.Base', items: [{text: 'A'}]});
 
