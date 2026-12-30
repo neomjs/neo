@@ -716,8 +716,9 @@ class InstanceService extends Service {
      * @protected
      */
     getReplayConflict(ops, action) {
-        let projected = new Map(),
-            targets   = this.#propertyTargets,
+        let me        = this,
+            projected = new Map(),
+            targets   = me.#propertyTargets,
             undo      = action === 'undo';
 
         for (const {endpoint, forward, reverse} of ops) {
@@ -738,7 +739,12 @@ class InstanceService extends Service {
 
                 if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
                     !Object.hasOwn(after, key) ||
-                    !Neo.isEqual(values.has(key) ? values.get(key) : this.getReplayValue(instance, key), expected)) {
+                    !me.replayValuesEqual({
+                        expected,
+                        instance,
+                        key,
+                        live: values.has(key) ? values.get(key) : me.getReplayValue(instance, key)
+                    })) {
                     return `stale-property: ${id}.${key}`
                 }
 
@@ -750,14 +756,39 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Reads the live endpoint at capture and replay. Collections adopt child instances whose generated
-     * ids and listeners change on every recreation. Compare the options the collection can reconstruct.
+     * @summary Reads the live endpoint at capture and replay. Flat Stores return their live unfiltered
+     * population (records and raw Turbo rows without hydrating) rather than the stale assigned `data`
+     * array; collections compare the filter/sorter options they can reconstruct.
      * @param {Neo.core.Base} instance Target of the write
      * @param {String}        key      Property being checked
-     * @returns {*} The property value or its ordered collection descriptors
+     * @returns {*} The property value, live flat Store rows, or ordered collection descriptors
      * @protected
      */
     getReplayValue(instance, key) {
+        let me = this;
+
+        if (key === 'data' && me.isFlatStore(instance)) {
+            let dataSymbol    = Symbol.for('data'),
+                RecordFactory = Neo.data?.RecordFactory,
+                items         = (instance.allItems || instance)._items || [],
+                model         = instance.autoInitRecords !== false ? instance.model : null,
+                rows          = [];
+
+            for (const item of items) {
+                if (RecordFactory ? RecordFactory.isRecord(item) : Boolean(item?.isRecord)) {
+                    rows.push(me.normalizeReplayRowValue(item[dataSymbol], {model}))
+                } else if (item && typeof item === 'object') {
+                    let own = RecordFactory ? RecordFactory.restoreOwnValues({...item}) : {...item};
+
+                    rows.push(me.normalizeReplayRowValue(own))
+                } else {
+                    rows.push(item)
+                }
+            }
+
+            return rows
+        }
+
         let value = instance[key];
 
         if (!Array.isArray(value) || key !== 'filters' && key !== 'sorters') return value;
@@ -844,6 +875,42 @@ class InstanceService extends Service {
         } catch (error) {
             return {[flag]: false, groupId, reason: error.message}
         }
+    }
+
+    /**
+     * @summary Returns whether `instance` is a flat `Neo.data.Store` rather than a `TreeStore`.
+     * @param {*} instance Candidate instance
+     * @returns {Boolean}
+     * @protected
+     */
+    isFlatStore(instance) {
+        let Store     = Neo.data?.Store,
+            TreeStore = Neo.data?.TreeStore;
+
+        return Boolean(Store && instance instanceof Store && !(TreeStore && instance instanceof TreeStore))
+    }
+
+    /**
+     * @summary Orders rows stably by `keyProperty` when an active sorter owns the Store's display sequence.
+     * @param {Object[]} rows        Rows to order
+     * @param {String}   keyProperty Field holding each row's key
+     * @returns {Object[]} New array ordered by key
+     * @protected
+     */
+    keyOrderedRows(rows, keyProperty) {
+        let indexed = rows.map((row, index) => [row, index]);
+
+        indexed.sort((pairA, pairB) => {
+            let keyA = pairA[0]?.[keyProperty],
+                keyB = pairB[0]?.[keyProperty];
+
+            if (Neo.isEqual(keyA, keyB)) return pairA[1] - pairB[1];
+            if (keyA === undefined || keyA === null) return 1;
+            if (keyB === undefined || keyB === null) return -1;
+            return keyA < keyB ? -1 : 1
+        });
+
+        return indexed.map(pair => pair[0])
     }
 
     /**
@@ -944,6 +1011,73 @@ class InstanceService extends Service {
         }
         let {txId} = service[action]({id});
         return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
+    }
+
+    /**
+     * @summary Clones plain row values for replay snapshots and converts valid `Date` values to ISO strings
+     * only on declared `Date` fields that eager Record parsing reconstructs losslessly.
+     *
+     * On untyped, non-`Date`, custom-converted, mapped, length-bounded, or raw Turbo rows, `Date` instances
+     * pass through unchanged so capture declines lossy inverses and replay comparison distinguishes a live
+     * `Date` from an equal ISO string. Non-plain values, `BigInt`, `NaN`, invalid dates, and cyclic references
+     * also pass through so stale comparisons detect edits and JSON capture fails closed.
+     * @param {*}       value                Field or nested value to normalize
+     * @param {Object}  [options]
+     * @param {Object}  [options.model=null] Active `Neo.data.Model` when eager Record parsing restores `Date` fields
+     * @param {String}  [options.path='']    Dotted field path within the row (`null` inside arrays)
+     * @param {WeakSet} [options.seen]       Active object ancestors guarding against cyclic plain objects
+     * @returns {*}
+     * @protected
+     */
+    normalizeReplayRowValue(value, {model=null, path='', seen=new WeakSet()}={}) {
+        if (value instanceof Date) {
+            let field = path && model?.getField?.(path);
+
+            if (!Number.isNaN(value.getTime()) && field?.type?.toLowerCase() === 'date' &&
+                !field.calculate && !field.convert && !field.mapping &&
+                !Object.hasOwn(field, 'maxLength') && !Object.hasOwn(field, 'minLength')) {
+                return value.toISOString()
+            }
+
+            return value
+        }
+
+        if (!value || typeof value !== 'object') {
+            return value
+        }
+
+        if (seen.has(value)) {
+            return value
+        }
+
+        let me = this;
+
+        if (Array.isArray(value)) {
+            seen.add(value);
+            let result = value.map(item => me.normalizeReplayRowValue(item, {model, path: null, seen}));
+            seen.delete(value);
+            return result
+        }
+
+        let prototype = Object.getPrototypeOf(value);
+
+        if (prototype && prototype !== Object.prototype) {
+            return value
+        }
+
+        seen.add(value);
+
+        let copy = {};
+
+        for (const [key, item] of Object.entries(value)) {
+            let nextPath = path === null ? null : (path ? `${path}.${key}` : key);
+
+            copy[key] = me.normalizeReplayRowValue(item, {model, path: nextPath, seen})
+        }
+
+        seen.delete(value);
+
+        return copy
     }
 
     /**
@@ -1188,6 +1322,37 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Compares a live replay value against its captured endpoint.
+     *
+     * While a flat Store holds an active sorter, the projection owns row sequence so populations compare
+     * in stable key order; without a sorter, row sequence is data and an external reorder counts as stale.
+     * @param {Object}             data
+     * @param {*}                  data.expected Captured endpoint value
+     * @param {Neo.core.Base|null} data.instance Target of the read
+     * @param {String}             data.key      Property being compared
+     * @param {*}                  data.live     Current value on the instance
+     * @returns {Boolean}
+     * @protected
+     */
+    replayValuesEqual({expected, instance, key, live}) {
+        let me = this;
+
+        if (Neo.isEqual(live, expected)) {
+            return true
+        }
+
+        if (key === 'data' && me.isFlatStore(instance) && Array.isArray(live) && Array.isArray(expected)) {
+            let keyProperty = instance.getKeyProperty?.();
+
+            if (keyProperty && instance.sorters?.length) {
+                return Neo.isEqual(me.keyOrderedRows(live, keyProperty), me.keyOrderedRows(expected, keyProperty))
+            }
+        }
+
+        return false
+    }
+
+    /**
      * Returns a data-only snapshot of one committed transaction for Brain-side archive persistence.
      * The archive writer may only save its own current writer stack: provenance is preserved on the snapshot, but
      * the lookup remains keyed to the Bridge-stamped writer pair.
@@ -1271,9 +1436,23 @@ class InstanceService extends Service {
 
             if (undoOp) {
                 try {
-                    undoOp.endpoint = me.getPropertyEndpoint(instance, properties)
+                    undoOp.endpoint = me.getPropertyEndpoint(instance, properties);
+
+                    if (me.isFlatStore(instance) && Object.hasOwn(properties, 'data')) {
+                        let adopted  = undoOp.endpoint.values.data,
+                            detached = JSON.parse(JSON.stringify(adopted));
+
+                        if (!Neo.isEqual(adopted, detached)) {
+                            throw new Error('unrepresentable')
+                        }
+
+                        undoOp.forward = {
+                            ...undoOp.forward,
+                            args: {...undoOp.forward.args, properties: {...properties, data: detached}}
+                        }
+                    }
                 } catch {
-                    // A getter that fails after adoption must not turn a successful write into a failed one.
+                    // A getter or adopted population that cannot round-trip must fail capture closed without breaking the write.
                     undoOp.endpoint = null
                 }
             }
