@@ -4,6 +4,8 @@ export const currency = new Intl.NumberFormat('en-US', {style: 'currency', curre
 
 /**
  * @summary A pipeline card with a numeric amount and readable value and owner lines.
+ *
+ * Both lines are virtual. A record read then carries the amount and owner once, and all nine deals fit in one reply.
  * @class Neo.examples.board.salesPipeline.DealModel
  * @extends Neo.board.CardModel
  */
@@ -13,9 +15,9 @@ class DealModel extends CardModel {
         fields   : [{name: 'amount', type: 'Float'}, {
             name: 'owner', type: 'String'
         }, {
-            name: 'dealAmountText', depends: ['amount'], calculate: data => currency.format(data.amount)
+            name: 'dealAmountText', virtual: true, depends: ['amount'], calculate: data => currency.format(data.amount)
         }, {
-            name: 'ownerText', depends: ['owner'], calculate: data => `Owner: ${data.owner}`
+            name: 'ownerText', virtual: true, depends: ['owner'], calculate: data => `Owner: ${data.owner}`
         }]
     }
 }

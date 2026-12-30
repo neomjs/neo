@@ -4,13 +4,16 @@ const appName = 'ButtonActionTest';
 
 setup({appConfig: {name: appName}});
 
-import {expect, test} from '@playwright/test';
-import {mock}         from 'node:test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import Action         from '../../../../src/manager/Action.mjs';
-import Button         from '../../../../src/button/Base.mjs';
-import Application    from '../../../../src/controller/Application.mjs';
+import {expect, test}   from '@playwright/test';
+import {mock}           from 'node:test';
+import Neo              from '../../../../src/Neo.mjs';
+import * as core        from '../../../../src/core/_export.mjs';
+import Action           from '../../../../src/manager/Action.mjs';
+import Button           from '../../../../src/button/Base.mjs';
+import Container        from '../../../../src/container/Base.mjs';
+import EffectButton     from '../../../../src/button/Effect.mjs';
+import FunctionalButton from '../../../../src/functional/button/Base.mjs';
+import Application      from '../../../../src/controller/Application.mjs';
 
 test.describe('A button dispatches its saved action', () => {
     let button;
@@ -88,6 +91,124 @@ test.describe('A button dispatches its saved action', () => {
         } finally {
             sibling.destroy();
             app.destroy()
+        }
+    })
+});
+
+test.describe('Effect and functional buttons dispatch their saved action', () => {
+    const event = {detail: 0};
+
+    let app, root, effect, functional, run;
+
+    /**
+     * @summary Clicks a button and waits for the action run that click started, if any.
+     * @param {Neo.component.Abstract} button
+     * @returns {Promise<Object|undefined>} The result of the action run
+     */
+    const click = async button => {
+        let count = run.mock.callCount();
+
+        button.onClick(event);
+        return run.mock.callCount() > count ? run.mock.calls[count].result : undefined
+    };
+
+    test.beforeEach(() => {
+        app  = Neo.appsByName[appName][0];
+        root = Neo.create(Container, {
+            appName,
+            items: [
+                {module: EffectButton,     reference: 'effect',     badgeText: 'New', text: 'Save', useRippleEffect: false},
+                {module: FunctionalButton, reference: 'functional', badgeText: 'New', text: 'Save', useRippleEffect: false}
+            ]
+        });
+        app.mainView = root;
+        effect       = root.getReference('effect');
+        functional   = root.getReference('functional');
+        run          = mock.method(Action, 'run')
+    });
+
+    test.afterEach(() => {
+        run.mock.restore();
+        delete app.actionGrants;
+        delete app.mainView;
+        root.destroy()
+    });
+
+    test('a call changes the badge once per click, and a list runs in order', async () => {
+        for (let button of [effect, functional]) {
+            button.handler = {set: {badgeText: 'Clicked'}};
+            expect((await click(button)).status).toBe('committed');
+            expect(button.badgeText).toBe('Clicked');
+            expect(button.handler).toEqual({set: {badgeText: 'Clicked'}});
+
+            button.handler = [{set: {badgeText: 'One'}}, {set: {badgeText: 'Two'}}];
+            let result = await click(button);
+            expect(result.status).toBe('committed');
+            expect(result.results.map(({value}) => value.badgeText)).toEqual(['One', 'Two']);
+            expect(button.badgeText).toBe('Two')
+        }
+
+        expect(run.mock.callCount()).toBe(4);
+        run.mock.calls.forEach(({arguments: [args]}, index) => {
+            expect(args.host).toBe(index < 2 ? effect : functional);
+            expect(args.writer).toBe('person')
+        })
+    });
+
+    test('without the grant nothing is written, and two apps in one window follow their own grants', async () => {
+        let otherRoot = Neo.create(Container, {
+                appName,
+                items: [{module: FunctionalButton, reference: 'functional', badgeText: 'New', useRippleEffect: false}]
+            }),
+            otherButton = otherRoot.getReference('functional'),
+            otherApp    = {...app, mainView: otherRoot, actionGrants: {person: ['set']}};
+
+        app.actionGrants = {person: []};
+        Neo.appsByName[appName].push(otherApp);
+
+        try {
+            for (let button of [effect, functional, otherButton]) {
+                button.handler = {set: {badgeText: 'Clicked'}}
+            }
+
+            expect((await click(effect)).status).toBe('refused');
+            expect((await click(functional)).status).toBe('refused');
+            expect(effect.badgeText).toBe('New');
+            expect(functional.badgeText).toBe('New');
+
+            expect((await click(otherButton)).status).toBe('committed');
+            expect(otherButton.badgeText).toBe('Clicked')
+        } finally {
+            Neo.appsByName[appName].pop();
+            otherRoot.destroy()
+        }
+    });
+
+    test('functions, names and handlerScope work as before in all three buttons', async () => {
+        let button = Neo.create(Button, {appName, useRippleEffect: false});
+
+        try {
+            for (let item of [button, effect, functional]) {
+                let calls = [],
+                    scope = {save(data) {calls.push([this, data])}};
+
+                item.handler = function(data) {calls.push([this, data])};
+                expect(await click(item)).toBeUndefined();
+                item.handlerScope = scope;
+                item.handler = 'save';
+                await click(item);
+                item.handler = null;
+                await click(item);
+
+                expect(calls).toHaveLength(2);
+                expect(calls[0][1]).toBe(event);
+                expect(calls[1][0]).toBe(scope);
+                expect(calls[1][1]).toBe(event)
+            }
+
+            expect(run.mock.callCount()).toBe(0)
+        } finally {
+            button.destroy()
         }
     })
 });

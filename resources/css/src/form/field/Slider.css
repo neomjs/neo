@@ -2,8 +2,8 @@
     display       : flex;
     flex-direction: column;
     font-family   : var(--neo-sliderfield-label-font-family);
-    margin-bottom : 5px;
-    margin-top    : 5px;
+    margin-bottom : var(--neo-space-1, 4px);
+    margin-top    : var(--neo-space-1, 4px);
 
     .neo-sliderfield-body {
         display: flex;

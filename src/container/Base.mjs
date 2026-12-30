@@ -737,11 +737,14 @@ class Container extends Component {
             defaults = {...me.itemDefaults},
             lazyLoadItem, module, parent;
 
-        // An item that names its class takes none from the defaults
-        if (item.className || item.module || item.ntype) {
-            delete defaults.className;
-            delete defaults.module;
-            delete defaults.ntype
+        if (defaults) {
+            if (item.module) {
+                delete defaults.ntype;
+            }
+
+            if (item.ntype) {
+                delete defaults.module;
+            }
         }
 
         switch (Neo.typeOf(item)) {
@@ -750,8 +753,7 @@ class Container extends Component {
                     ownsTheme: Boolean(defaults.theme || item.config.theme),
                     theme    : item.config.theme || me.theme,
                     ...defaults,
-                    className: item.prototype.className,
-                    module   : item,
+                    module: item,
                     ...config
                 });
                 break
@@ -822,11 +824,12 @@ class Container extends Component {
 
                 // An ntype resolves its class default during construction. Only the module path below supplies a parent fallback.
                 config.ownsTheme = true;
-                Neo.assignDefaults(item, defaults);
+                if (defaults) {
+                    Neo.assignDefaults(item, defaults)
+                }
 
-                if (!item.module && !item.ntype) {
-                    // Data names a loaded class with its className
-                    item.module = item.className ? Neo.ns(item.className) : Component
+                if (!item.module && !item.ntype && !item.className) {
+                    item.module = Component
                 }
 
                 module = item.module;
@@ -930,7 +933,7 @@ class Container extends Component {
             } else {
                 value = me.parseLayoutClass(value);
                 Object.assign(value, {appName, containerId: id, windowId});
-                value = Neo[value.className ? 'create' : 'ntype'](value)
+                value = Neo.ntype(value)
             }
         }
 
@@ -972,27 +975,6 @@ class Container extends Component {
     }
 
     /**
-     * @summary The children somebody wrote. A class that builds its `items` itself overrides this method.
-     *
-     * An item whose module has not been loaded is still a config, with what {@link #createItem} has written into it.
-     * @param {Array|null} items
-     * @returns {Array|null|undefined}
-     * @protected
-     */
-    getAuthoredItems(items) {
-        return items?.map(item => {
-            if (Neo.typeOf(item) !== 'Object') {
-                return item
-            }
-
-            let {_needsVdomUpdate, appName, ownsTheme, parentId, parentIndex, theme, vdom, windowId, ...config} = item,
-                {removeDom, ...ownVdom}                                                                         = vdom || {};
-
-            return {...config, ...ownsTheme && {theme}, ...Object.keys(ownVdom).length > 0 && {vdom: ownVdom}}
-        })
-    }
-
-    /**
      * Preserves dynamic container state classes across `cls` assignments.
      * @returns {String[]}
      */
@@ -1004,24 +986,6 @@ class Container extends Component {
         }
 
         return result
-    }
-
-    /**
-     * @summary The defaults, with `layout` and an `items` object in the form this container keeps them.
-     * @param {Object} [config]
-     * @returns {Object}
-     * @protected
-     */
-    getBlueprintBaseline(config) {
-        let me              = this,
-            baseline        = super.getBlueprintBaseline(config),
-            {items, layout} = baseline;
-
-        return {
-            ...baseline,
-            items : me.beforeSetItems(Neo.clone(items, true, true)),
-            layout: layout && me.parseLayoutClass(Neo.clone(layout, true, true))
-        }
     }
 
     /**
@@ -1053,22 +1017,6 @@ class Container extends Component {
         }
 
         return null
-    }
-
-    /**
-     * @summary What an item gets when its config says nothing: `itemDefaults`, and a plain component as its class.
-     * @param {Neo.component.Base} item
-     * @returns {Object|null} `null` for a component this container owns without listing it, such as a menu
-     * @protected
-     */
-    getSlotDefaults(item) {
-        let {_items, _itemDefaults: defaults} = this;
-
-        if (!_items?.includes(item)) {
-            return null
-        }
-
-        return defaults?.className || defaults?.module || defaults?.ntype ? defaults : {...defaults, module: Component}
     }
 
     /**
@@ -1441,7 +1389,7 @@ class Container extends Component {
      */
     parseLayoutClass(config) {
         if (Neo.isObject(config)) {
-            if (!config.className && !config.ntype.startsWith('layout-')) {
+            if (!config.ntype.startsWith('layout-')) {
                 config.ntype = `layout-${config.ntype}`
             }
         } else {

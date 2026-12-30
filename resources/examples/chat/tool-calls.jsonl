@@ -1,0 +1,30 @@
+{"type":"RUN_STARTED","threadId":"thread-tool-calls","runId":"run-tool-calls","timestamp":1770002000000}
+{"type":"REASONING_START","messageId":"reason-tools-1","timestamp":1770002000100}
+{"type":"REASONING_MESSAGE_START","messageId":"reason-tools-1","role":"reasoning","timestamp":1770002000100}
+{"type":"REASONING_MESSAGE_CONTENT","messageId":"reason-tools-1","delta":"Run three pre-release checks: build status, staging metrics, and pending schema migrations.","timestamp":1770002000320}
+{"type":"REASONING_MESSAGE_END","messageId":"reason-tools-1","timestamp":1770002000440}
+{"type":"REASONING_END","messageId":"reason-tools-1","timestamp":1770002000440}
+{"type":"TEXT_MESSAGE_START","messageId":"msg-tools-1","role":"assistant","timestamp":1770002000560}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-tools-1","delta":"Running the three pre-release checks now.","timestamp":1770002000680}
+{"type":"TEXT_MESSAGE_END","messageId":"msg-tools-1","timestamp":1770002000780}
+{"type":"TOOL_CALL_START","toolCallId":"tc-build","toolCallName":"check_build_status","parentMessageId":"msg-tools-1","timestamp":1770002000860}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-build","delta":"{\"branch\":\"release-candidate\"}","timestamp":1770002000930}
+{"type":"TOOL_CALL_END","toolCallId":"tc-build","timestamp":1770002001010}
+{"type":"TOOL_CALL_START","toolCallId":"tc-metrics","toolCallName":"query_staging_metrics","parentMessageId":"msg-tools-1","timestamp":1770002001080}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-metrics","delta":"{\"cluster\":\"staging-eu-1\",","timestamp":1770002001160}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-metrics","delta":"\"windowMinutes\":15}","timestamp":1770002001230}
+{"type":"TOOL_CALL_END","toolCallId":"tc-metrics","timestamp":1770002001310}
+{"type":"TOOL_CALL_START","toolCallId":"tc-migrations","toolCallName":"list_open_migrations","parentMessageId":"msg-tools-1","timestamp":1770002001390}
+{"type":"TOOL_CALL_ARGS","toolCallId":"tc-migrations","delta":"{\"cluster\":\"staging-eu-1\"}","timestamp":1770002001470}
+{"type":"TOOL_CALL_END","toolCallId":"tc-migrations","timestamp":1770002001540}
+{"type":"TOOL_CALL_RESULT","messageId":"msg-tool-build","toolCallId":"tc-build","content":"{\"status\":\"passing\",\"durationSec\":42,\"suites\":18}","timestamp":1770002001920}
+{"type":"TOOL_CALL_RESULT","messageId":"msg-tool-metrics","toolCallId":"tc-metrics","content":"{\"error\":\"ECONNREFUSED\",\"message\":\"Metrics collector on staging-eu-1 did not respond within 5000ms\"}","isError":true,"timestamp":1770002002460}
+{"type":"TOOL_CALL_RESULT","messageId":"msg-tool-migrations","toolCallId":"tc-migrations","content":"{\"applied\":18,\"pending\":0}","timestamp":1770002002680}
+{"type":"TEXT_MESSAGE_START","messageId":"msg-tools-2","role":"assistant","timestamp":1770002002900}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-tools-2","delta":"Two of the three checks passed, and one failed:\n\n","timestamp":1770002002990}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-tools-2","delta":"- **Build status (`check_build_status`):** Passing across all 18 suites in 42 s.\n","timestamp":1770002003110}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-tools-2","delta":"- **Schema migrations (`list_open_migrations`):** Clean (18 applied, 0 pending).\n","timestamp":1770002003240}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-tools-2","delta":"- **Staging metrics (`query_staging_metrics`):** Failed with `ECONNREFUSED` because the staging-eu-1 metrics collector did not respond within 5000 ms.\n\n","timestamp":1770002003420}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-tools-2","delta":"Hold the cut until the metrics collector on `staging-eu-1` is healthy, then re-run the metrics query.","timestamp":1770002003620}
+{"type":"TEXT_MESSAGE_END","messageId":"msg-tools-2","metadata":{"model":"demo-replay","tokens":{"completion":102,"prompt":148,"total":250}},"timestamp":1770002003710}
+{"type":"RUN_FINISHED","threadId":"thread-tool-calls","runId":"run-tool-calls","timestamp":1770002003780}

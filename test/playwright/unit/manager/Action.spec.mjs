@@ -51,18 +51,24 @@ test.describe('A saved action belongs to its current application', () => {
         root.destroy()
     });
 
-    test('a typed result feeds the next step, without writing the alias into state', async () => {
-        let action = [
-            {on: 'state', set: {nested: {value: 5}}, if: "phase === 'ready'"},
-            {on: 'record', set: {amount: '{nested.value + 3}'}, as: 'saved'},
-            {on: 'output', set: {text: 'Amount {saved.amount}'}},
-            {on: 'output', set: {text: 'Skipped'}, if: 'false'}
-        ];
-        expect(await run(action)).toMatchObject({status: 'committed'});
-        expect(host.record.amount).toBe(8);
-        expect(root.getReference('output').text).toBe('Amount 8');
-        expect(provider.getData('saved')).toBeUndefined();
-        expect(action[1].set.amount).toBe('{nested.value + 3}')
+    test('every value arrives as it was saved, and a method cannot change the saved arguments', async () => {
+        let output = root.getReference('output'),
+            action = [
+                {on: 'state', set: {nested: {value: 5}}},
+                {on: 'output', set: {text: 'Dear {name}'}},
+                {on: 'output', call: 'collect', args: [{seen: []}]}
+            ];
+
+        app.actionGrants = {person: ['set', 'call']};
+        output.collect   = data => data.seen.push('once');
+
+        for (let click of ['first', 'second']) {
+            expect(await run(action), click).toMatchObject({status: 'committed', results: [{}, {}, {value: 1}]})
+        }
+
+        expect(provider.getData('nested.value')).toBe(5);
+        expect(output.text).toBe('Dear {name}');
+        expect(action[2].args).toEqual([{seen: []}])
     });
 
     test('one record edit uses StoreHistory, and a later click rechecks the application grant', async () => {
@@ -77,14 +83,14 @@ test.describe('A saved action belongs to its current application', () => {
         expect(store.history.canRedo).toBe(true)
     });
 
-    test('a missing third target, invalid verb, config, condition, template or method prevents every write', async () => {
+    test('a missing third target, invalid verb, config, method or name prevents every write', async () => {
         app.actionGrants = {person: ['set', 'call']};
         for (let last of [
             {set: {text: 'bad'}, on: 'missing'},
             {edit: 'output'},
             {set: {wrong: 2}},
-            {set: {text: 'bad'}, if: 'phase ==='},
-            {set: {text: '{bad + }'}},
+            {set: {text: 'bad'}, if: "phase === 'ready'"},
+            {set: {text: 'bad'}, as: 'saved'},
             {call: 'unknown', on: 'output'},
             {set: {text: 'bad'}, author: 'person'}
         ]) {
@@ -96,10 +102,10 @@ test.describe('A saved action belongs to its current application', () => {
         }
     });
 
-    test('one undo cannot span two owners, and an ungranted method is refused even behind a condition', async () => {
+    test('one undo cannot span two owners, and one ungranted method refuses the whole list', async () => {
         let steps = [{set: {text: 'Changed'}}, {on: 'record', set: {status: 'won'}}];
         expect(await run(steps, {reversible: true})).toMatchObject({status: 'refused'});
-        expect(await run([...steps, {if: 'false', on: 'state', call: 'getData'}])).toMatchObject({status: 'refused'});
+        expect(await run([...steps, {on: 'state', call: 'getData'}])).toMatchObject({status: 'refused'});
         expect(host.text).toBe('Change');
         expect(store.history.canUndo).toBe(false)
     });
@@ -169,27 +175,37 @@ test.describe('A saved action belongs to its current application', () => {
         expect(host.text).toBe('Change')
     });
 
-    test('skipped steps neither consume a generated key nor retire a live target', async () => {
-        let start  = store.keyPropertyIndex;
-        let result = await run([
-            {create: {title: 'Skipped'}, in: 'stores.deals', if: 'false'},
-            {create: {title: 'New deal'}, in: 'stores.deals', as: 'created'},
-            {remove: 'output', if: 'false'},
-            {on: 'output', set: {text: 'Created {created.title} #{created.id}'}}
+    test('generated row keys skip saved and planned deals without consuming the preview', async () => {
+        store.add([{id: -1, title: 'Ann'}, {id: -3, title: 'Bea'}]);
+
+        const result = await run([
+            {create: {title: 'Col'}, in: 'stores.deals'},
+            {create: {id: -4, title: 'Dee'}, in: 'stores.deals'},
+            {create: {title: 'Eva'}, in: 'stores.deals'}
         ]);
+
         expect(result.status).toBe('committed');
-        expect(result.results).toHaveLength(2);
-        expect(store.getRow(start).title).toBe('New deal');
-        expect(root.getReference('output').text).toBe('Created New deal #' + start)
+        expect(result.results.map(step => step.value.id)).toEqual([-2, -4, -5])
     });
 
-    test('a skipped component creation leaves its id available, but two unconditional creates collide before any write', async () => {
+    test('two new rows of one list get a key each, and a step that needs what an earlier one removes refuses the list', async () => {
+        let start  = store.keyPropertyIndex,
+            result = await run(['First', 'Second'].map(title => ({create: {title}, in: 'stores.deals'})));
+
+        expect(result.status).toBe('committed');
+        expect([start, start - 1].map(key => store.getRow(key).title)).toEqual(['First', 'Second']);
+
+        expect(await run([{remove: 'output'}, {on: 'output', set: {text: 'Late'}}])).toMatchObject({status: 'refused', results: []});
+        expect(root.getReference('output').text).toBe('Before')
+    });
+
+    test('two components with one id collide before any write', async () => {
         const step = {create: {ntype: 'button', id: 'manager-action-extra', reference: 'extra'}, in: 'box'};
 
         expect(await run([{set: {text: 'Early'}}, step, step])).toMatchObject({status: 'refused', results: []});
         expect(host.text).toBe('Change');
         expect(root.getReference('extra')).toBeNull();
-        expect(await run([{...step, if: 'false'}, step])).toMatchObject({status: 'committed'});
+        expect(await run(step)).toMatchObject({status: 'committed'});
         expect(root.getReference('extra').id).toBe('manager-action-extra')
     });
 
@@ -211,16 +227,6 @@ test.describe('A saved action belongs to its current application', () => {
         expect((await button.callHandler({})).status).toBe('committed');
         expect(root.getReference('output').text).toBe('Changed');
         expect(provider.getData('notice')).toBe('')
-    });
-
-    test('a method result can supply a key for creation', async () => {
-        app.actionGrants = {person: ['call', 'create']};
-        const result = await run([
-            {call: 'getData', on: 'state', args: ['phase'], as: 'key'},
-            {create: {id: '{key}', title: 'Ready to inspect'}, in: 'stores.deals'}
-        ]);
-        expect(result.status).toBe('committed');
-        expect(store.getRow('ready').title).toBe('Ready to inspect')
     });
 
     test('a record edit during Undo cannot claim an older step for itself', async () => {

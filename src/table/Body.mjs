@@ -1,9 +1,10 @@
-import AbstractComponent from '../component/Abstract.mjs';
-import ClassSystemUtil   from '../util/ClassSystem.mjs';
-import Component         from '../component/Base.mjs';
-import NeoArray          from '../util/Array.mjs';
-import RowModel          from '../selection/table/RowModel.mjs';
-import VDomUtil          from '../util/VDom.mjs';
+import AbstractComponent     from '../component/Abstract.mjs';
+import ClassSystemUtil       from '../util/ClassSystem.mjs';
+import Component             from '../component/Base.mjs';
+import NeoArray              from '../util/Array.mjs';
+import RowModel              from '../selection/table/RowModel.mjs';
+import VDomUtil              from '../util/VDom.mjs';
+import {resolveCellRenderer} from '../util/CellRenderer.mjs';
 
 /**
  * @summary Renders table rows and keeps their cells synchronized with store changes.
@@ -243,9 +244,9 @@ class TableBody extends Component {
             }
         }
 
-        me.bindCallback(column.renderer, 'renderer', column.rendererScope || tableContainer, column);
+        let renderer = Neo.isString(column.renderer) ? resolveCellRenderer(column) : column.renderer;
 
-        rendererOutput = column.renderer.call(column.rendererScope || tableContainer, {
+        rendererOutput = renderer ? renderer.call(column.rendererScope || tableContainer, {
             column,
             columnIndex,
             component: me.createdCellComponents?.get(cellId),
@@ -254,7 +255,7 @@ class TableBody extends Component {
             rowIndex,
             tableContainer,
             value    : fieldValue
-        });
+        }) : fieldValue;
 
         if (Neo.typeOf(rendererOutput) === 'Object' && (rendererOutput.className || rendererOutput.module || rendererOutput.ntype)) {
             let instance = me.createdCellComponents?.get(cellId);

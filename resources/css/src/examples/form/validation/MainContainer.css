@@ -117,6 +117,10 @@
 
         .signup-form {
             gap: 8px;
+
+            > :is(.neo-textfield, .neo-checkboxfield) {
+                margin-block: 0;
+            }
         }
     }
 }

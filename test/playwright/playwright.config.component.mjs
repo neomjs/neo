@@ -35,7 +35,7 @@ export default defineConfig({
         // here as well, so a tracked-only checkout cannot serve UA-only layout to component witnesses.
         // --no-open keeps headless CI quiet. NEVER reuse: a foreign server can satisfy readiness while
         // serving the wrong tree (false reds AND, worse, false greens).
-        command            : `node ./e2e/globalSetup.mjs && npm run server-start -- --port ${PORT} --no-open`,
+        command            : `node ./e2e/globalSetup.mjs && npm run server-start -- --port ${PORT} --no-open --no-auto-refresh`,
         url                : `http://localhost:${PORT}`,
         reuseExistingServer: false
     },

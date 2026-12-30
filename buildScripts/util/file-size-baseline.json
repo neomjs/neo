@@ -3,25 +3,27 @@
 
     "buildScripts/docs/seo/generate.mjs": 1002,
 
-    "src/canvas/GraphScene.mjs": 1265,
+    "src/canvas/GraphScene.mjs": 1336,
 
-    "src/collection/Base.mjs": 1003,
+    "src/collection/Base.mjs": 1037,
 
-    "src/component/Base.mjs": 1060,
+    "src/component/Base.mjs": 1050,
 
     "src/component/GalleryBook.mjs": 1014,
 
     "src/dashboard/dock/Workspace.mjs": 1089,
 
-    "src/data/Store.mjs": 1307,
+    "src/data/Store.mjs": 1327,
 
-    "src/gantt/Container.mjs": 1186,
+    "src/gantt/Container.mjs": 1279,
 
-    "src/grid/Container.mjs": 1085,
+    "src/grid/Container.mjs": 1096,
 
-    "src/grid/View.mjs": 1213,
+    "src/grid/View.mjs": 1212,
 
-    "src/main/DomAccess.mjs": 1107,
+    "src/main/DomAccess.mjs": 1105,
 
-    "src/manager/DomEvent.mjs": 1050
+    "src/manager/DomEvent.mjs": 1050,
+
+    "src/scheduler/Container.mjs": 1230
 }

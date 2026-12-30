@@ -60,6 +60,13 @@ class ScrollManager extends Base {
     }
 
     /**
+     * True while the `GridRowScrollPinning` addon knows this grid and applies the scroll corrections of its updates.
+     * False until the addon has loaded.
+     * @member {Boolean} appliesScrollCorrections=false
+     * @protected
+     */
+    appliesScrollCorrections = false
+    /**
      * @member {Neo.grid.Body|null} gridBody=null
      * @protected
      */
@@ -83,18 +90,6 @@ class ScrollManager extends Base {
      */
     get usesRowHoverSyncAddon() {
         return this.rowHoverSync && !!this.gridContainer?.hasLockedColumns
-    }
-
-    /**
-     * True while the grid needs the `GridRowScrollPinning` addon: to pin rows during thumb drags, or to apply the
-     * scroll corrections of content-sized rows and of scroll pages, which it does with pinning off as well.
-     * @member {Boolean} usesRowScrollAddon
-     */
-    get usesRowScrollAddon() {
-        let me              = this,
-            {gridContainer} = me;
-
-        return me.rowScrollPinning || !!gridContainer?.contentSizedRows || !!gridContainer?.view?.rowGeometry || !!gridContainer?.view?.paged
     }
 
     /**
@@ -126,28 +121,24 @@ class ScrollManager extends Base {
 
         if (value) {
             me.dragScroll && me.updateDragScrollAddon(true);
-            me.usesRowScrollAddon && me.updateRowScrollPinningAddon(true);
+            me.updateRowScrollPinningAddon(true);
             me.usesRowHoverSyncAddon && me.updateGridRowHoverSyncAddon(true);
             me.updateGridHorizontalScrollSyncAddon(true)
         } else if (oldValue && me.windowId) {
             me.dragScroll && me.updateDragScrollAddon(false);
-            me.usesRowScrollAddon && me.updateRowScrollPinningAddon(false);
+            me.updateRowScrollPinningAddon(false);
             me.usesRowHoverSyncAddon && me.updateGridRowHoverSyncAddon(false);
             me.updateGridHorizontalScrollSyncAddon(false)
         }
     }
 
     /**
-     * Content-sized rows keep the addon registered without pinning, for their scroll corrections.
+     * With pinning off, the addon stays registered for the scroll corrections of the grid's updates.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      */
     afterSetRowScrollPinning(value, oldValue) {
-        let me = this;
-
-        if (me.mounted) {
-            me.updateRowScrollPinningAddon(me.usesRowScrollAddon)
-        }
+        this.mounted && this.updateRowScrollPinningAddon(true)
     }
 
     /**
@@ -159,12 +150,12 @@ class ScrollManager extends Base {
 
         if (oldValue && me.mounted) {
             me.dragScroll && me.updateDragScrollAddon(false, oldValue);
-            me.usesRowScrollAddon && me.updateRowScrollPinningAddon(false, oldValue);
+            me.updateRowScrollPinningAddon(false, oldValue);
             me.usesRowHoverSyncAddon && me.updateGridRowHoverSyncAddon(false, oldValue);
             me.updateGridHorizontalScrollSyncAddon(false, oldValue);
 
             me.dragScroll && me.updateDragScrollAddon(true, value);
-            me.usesRowScrollAddon && me.updateRowScrollPinningAddon(true, value);
+            me.updateRowScrollPinningAddon(true, value);
             me.usesRowHoverSyncAddon && me.updateGridRowHoverSyncAddon(true, value);
             me.updateGridHorizontalScrollSyncAddon(true, value)
         }
@@ -372,9 +363,7 @@ class ScrollManager extends Base {
     syncRowRegionAddons() {
         let me = this;
 
-        if (me.usesRowScrollAddon) {
-            me.updateRowScrollPinningAddon(true)
-        }
+        me.updateRowScrollPinningAddon(true);
 
         if (me.rowHoverSync) {
             me.updateGridRowHoverSyncAddon(me.usesRowHoverSyncAddon)
@@ -516,10 +505,15 @@ class ScrollManager extends Base {
      * @returns {Promise<void>}
      */
     async updateRowScrollPinningAddon(active, windowId=this.windowId) {
-        let me    = this,
-            addon = await Neo.currentWorker.getAddon('GridRowScrollPinning', windowId);
+        let me = this,
+            addon;
 
-        if (active && me.isDestroyed) {
+        // Before the lookup: a window move unregisters and registers in one go, and the lookups end in any order
+        active || (me.appliesScrollCorrections = false);
+
+        addon = await Neo.currentWorker.getAddon('GridRowScrollPinning', windowId);
+
+        if (active && (me.isDestroyed || !me.mounted || me.windowId !== windowId)) {
             return
         }
 
@@ -531,7 +525,9 @@ class ScrollManager extends Base {
                 verticalScrollbarId: me.gridContainer.verticalScrollbar?.id,
                 viewId             : me.gridContainer.view.id,
                 windowId
-            })
+            });
+
+            me.appliesScrollCorrections = true
         } else {
             addon.unregister({id: me.id, windowId})
         }

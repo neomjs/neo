@@ -33,7 +33,12 @@ class RowModel extends BaseModel {
          * @member {Boolean} selectsRows=true
          * @protected
          */
-        selectsRows: true
+        selectsRows: true,
+        /**
+         * @member {String} workerKeys='Ctrl+End Ctrl+Home End Home PageDown PageUp'
+         * @protected
+         */
+        workerKeys: 'Ctrl+End Ctrl+Home End Home PageDown PageUp'
     }
 
     /**
@@ -54,11 +59,45 @@ class RowModel extends BaseModel {
     }
 
     /**
+     * The last row, with `Ctrl` as well
+     * @param {Object} data
+     */
+    onKeyDownEnd(data) {
+        let me = this;
+
+        me.canJump(data) && me.onNavKeyRow(me.getRowStep(Infinity))
+    }
+
+    /**
+     * The first row, with `Ctrl` as well
+     * @param {Object} data
+     */
+    onKeyDownHome(data) {
+        let me = this;
+
+        me.canJump(data) && me.onNavKeyRow(me.getRowStep(-Infinity))
+    }
+
+    /**
      * WAI-ARIA treegrid: `Left` collapses the selected, expanded parent row
      * @param {Object} data
      */
     onKeyDownLeft(data) {
         this.canNavigate(data) && this.toggleSelectedTreeNode(false)
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onKeyDownPageDown(data) {
+        this.canJump(data) && this.onNavKeyPage(1)
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onKeyDownPageUp(data) {
+        this.canJump(data) && this.onNavKeyPage(-1)
     }
 
     /**
@@ -97,47 +136,18 @@ class RowModel extends BaseModel {
     }
 
     /**
+     * Moves the row selection `step` rows along. A key which stays on its row, such as `End` on the last one, scrolls
+     * the row into view and fires nothing.
      * @param {Number} step
      */
     onNavKeyRow(step) {
-        let me           = this,
-            {view}       = me,
-            {store}      = view,
-            countRecords = store?.getCount() ?? 0,
-            index, newIndex, record, recordId;
+        let me       = this,
+            previous = [...me.selectedRows],
+            record   = me.stepRow(step);
 
-        // An empty store has no row to move to: the modulo below would be NaN and store.getAt(0) undefined
-        if (countRecords < 1) {
-            return
-        }
-
-        recordId = me.selectedRows[0] ?? view.getRecordId(store.getAt(0));
-        record   = me.getRowRecord(recordId);
-        index    = store.indexOf(record);
-        newIndex = (index + step) % countRecords;
-
-        while (newIndex < 0) {
-            newIndex += countRecords
-        }
-
-        record = store.getAt(newIndex);
-
-        if (!record) {
-            return
-        }
-
-        if (me.hasAnnotations(record)) {
-            me.updateAnnotations(record)
-        } else {
-            recordId = view.getRecordId(record);
-
-            if (recordId != null) {
-                me.selectRow(recordId);
-
-                view.scrollByRows(index, step);
-                view.fire('select', {record});
-                me.fireRowSelectionChange()
-            }
+        if (record && !me.hasAnnotations(record) && !Neo.isEqual(previous, me.selectedRows)) {
+            me.view.fire('select', {record});
+            me.fireRowSelectionChange()
         }
     }
 
@@ -186,10 +196,14 @@ class RowModel extends BaseModel {
         let {id, view} = this;
 
         view.keys?._keys.push(
-            {fn: 'onKeyDownDown',  key: 'Down',  scope: id},
-            {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
-            {fn: 'onKeyDownRight', key: 'Right', scope: id},
-            {fn: 'onKeyDownUp',    key: 'Up',    scope: id}
+            {fn: 'onKeyDownDown',     key: 'Down',     scope: id},
+            {fn: 'onKeyDownEnd',      key: 'End',      scope: id},
+            {fn: 'onKeyDownHome',     key: 'Home',     scope: id},
+            {fn: 'onKeyDownLeft',     key: 'Left',     scope: id},
+            {fn: 'onKeyDownPageDown', key: 'PageDown', scope: id},
+            {fn: 'onKeyDownPageUp',   key: 'PageUp',   scope: id},
+            {fn: 'onKeyDownRight',    key: 'Right',    scope: id},
+            {fn: 'onKeyDownUp',       key: 'Up',       scope: id}
         )
     }
 
@@ -203,10 +217,14 @@ class RowModel extends BaseModel {
         (view.gridContainer || view.parent)?.un('rowClick', me.onRowClick, me);
 
         view.keys?.removeKeys([
-            {fn: 'onKeyDownDown',  key: 'Down',  scope: id},
-            {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
-            {fn: 'onKeyDownRight', key: 'Right', scope: id},
-            {fn: 'onKeyDownUp',    key: 'Up',    scope: id}
+            {fn: 'onKeyDownDown',     key: 'Down',     scope: id},
+            {fn: 'onKeyDownEnd',      key: 'End',      scope: id},
+            {fn: 'onKeyDownHome',     key: 'Home',     scope: id},
+            {fn: 'onKeyDownLeft',     key: 'Left',     scope: id},
+            {fn: 'onKeyDownPageDown', key: 'PageDown', scope: id},
+            {fn: 'onKeyDownPageUp',   key: 'PageUp',   scope: id},
+            {fn: 'onKeyDownRight',    key: 'Right',    scope: id},
+            {fn: 'onKeyDownUp',       key: 'Up',       scope: id}
         ]);
 
         super.unregister()

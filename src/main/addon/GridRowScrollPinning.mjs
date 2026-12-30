@@ -371,7 +371,7 @@ class GridRowScrollPinning extends Base {
      * @param {String} data.verticalScrollbarId The ID of the vertical scrollbar dummy
      * @param {String} data.viewId          The ID of the vertical scroll wrapper
      * @param {String} data.id              Unique identifier for the registration (e.g. ScrollManager id)
-     * @param {Boolean} [data.pin=true]     False only applies the scroll corrections of content-sized rows
+     * @param {Boolean} [data.pin=true]     False only applies the scroll corrections of the grid's updates
      */
     register({bodyIds, verticalScrollbarId, viewId, id, pin=true}) {
         let me                    = this,

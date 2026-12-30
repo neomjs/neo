@@ -28,9 +28,13 @@ import {
  * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour policy activation timestamp
  * @param {String} options.repoUrl Repository URL
  * @param {String} options.now Current observation time, rather than the queued event's timestamp
+ * @param {Object|null} [options.throughput=null] Optional rolling 24h throughput evaluation
  * @returns {String|null} Guidance text, or no reply
  */
-export function decideClaimHint({comment, issue, comments, events, openPullRequests, policySince = CLAIM_24H_SINCE, repoUrl, now}) {
+export function decideClaimHint({comment, issue, comments, events, openPullRequests, policySince = CLAIM_24H_SINCE, repoUrl, now, throughput = null}) {
+    if (throughput && (throughput.unknown || throughput.atCeiling || throughput.allowed === false || throughput.refusalsSilenced)) {
+        return null
+    }
     if (!comment?.user?.login || comment.user.type !== 'User' || !isPositiveInt(comment.user.id) ||
         !isPositiveInt(comment.id) || !isOutsideHuman(comment) || isClaim(comment.body) || isWithdrawal(comment.body) ||
         issue?.state !== 'open' || issue.pull_request || !isPositiveInt(issue.number) || !curatedLabel(issue) ||

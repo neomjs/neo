@@ -3,6 +3,7 @@ import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import EventStore    from '../../../src/timeline/store/Events.mjs';
 import Label         from '../../../src/component/Label.mjs';
+import Provider      from '../../../src/state/Provider.mjs';
 import RoomModel     from './RoomModel.mjs';
 import Scheduler     from '../../../src/scheduler/Container.mjs';
 import SessionModel  from './SessionModel.mjs';
@@ -128,9 +129,11 @@ const LATE_ROOMS = new Set(['north', 'room-b', 'room-d']);
 /**
  * @summary A conference venue's week, twelve rooms and 122 sessions, read at three zoom levels: Hours for one
  * morning, Days for a day and a half, Week for the whole week.
- * @description The levels are `Neo.scheduler.Container`'s own `zoomPresets`, switched through `zoomTo()`, which keeps
- * the date at the timeline's left edge in place. The plan opens at Days on Monday 08:00, so a zoom to Hours shows
- * Monday morning and a zoom to Week starts the week from there.
+ * @description The levels are `Neo.scheduler.Container`'s own `zoomPresets`, switched through the reactive
+ * `zoomLevel` config, which keeps the date at the timeline's left edge in place. The plan opens at Days on
+ * Monday 08:00 through the creation-time `zoomLevel` and `viewStartDate` configs, so a zoom to Hours shows
+ * Monday morning and a zoom to Week starts the week from there. The toolbar buttons bind their `pressed`
+ * state to the provider value that drives `zoomLevel`: one click changes scale and button.
  * @class Neo.examples.scheduler.zoom.Viewport
  * @extends Neo.container.Viewport
  */
@@ -161,9 +164,9 @@ class VenueViewport extends Viewport {
                     module: Button,
                     cls   : ['venue-level'],
                     // Equal shares: on a phone the control spans the toolbar
+                    bind     : {pressed: data => data.scale === preset},
                     flex     : 1,
                     handler  : 'up.onLevel',
-                    pressed  : preset === 'day',
                     reference: `level-${preset}`,
                     text
                 }))
@@ -184,6 +187,7 @@ class VenueViewport extends Viewport {
                 cls && vdom.cls.push(cls);
                 return vdom
             },
+            bind      : {zoomLevel: {key: 'scale', twoWay: true}},
             editable  : false,
             eventStore: {
                 module: EventStore,
@@ -216,45 +220,38 @@ class VenueViewport extends Viewport {
                 ...RANGE,
                 ...Scheduler.zoomPresets.day,
                 timeZone: 'Europe/Lisbon'
-            }
-        }]
+            },
+            // The creation-time configs open the plan at Days on Monday 08:00, once the body is measured
+            viewStartDate: OPEN_AT
+        }],
+        /**
+         * The scale name drives the scheduler's `zoomLevel` config both ways, and each level button binds
+         * its `pressed` state to it: one click changes scale and button, and a commanded zoom writes back.
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: Provider,
+            data  : {scale: 'day'}
+        }
     }
 
     /**
-     * True once the plan has opened at Monday 08:00, after the scheduler's body was first measured.
-     * @member {Boolean} #opened=false
-     */
-    #opened = false
-
-    /**
-     * @summary Names the zoom control for assistive technology, and opens the plan at Monday 08:00, when the venue
-     * opens, once the scheduler's body is measured.
+     * @summary Names the zoom control for assistive technology.
      */
     onConstructed() {
         super.onConstructed();
 
-        let scheduler = this.getReference('scheduler');
-
-        this.getReference('levels').changeVdomRootKey('aria-label', 'Zoom');
-
-        this.observeConfig(scheduler.body, 'containerWidth', width => {
-            if (width > 0 && !this.#opened) {
-                this.#opened = true;
-                scheduler.scrollToDate(OPEN_AT)
-            }
-        })
+        this.getReference('levels').changeVdomRootKey('aria-label', 'Zoom')
     }
 
     /**
-     * @summary Zooms to the pressed button's level and marks it as the active one.
+     * @summary Applies the pressed button's level through the `zoomLevel` config; the two-way binding
+     * publishes it to the provider, so every button's `pressed` binding follows.
      * @param {Object} data
      * @param {Neo.button.Base} data.component
      */
     onLevel({component}) {
-        let preset = component.reference.split('-').pop();
-
-        LEVELS.forEach(level => this.getReference(`level-${level.preset}`).pressed = level.preset === preset);
-        this.getReference('scheduler').zoomTo(preset)
+        this.getReference('scheduler').zoomLevel = component.reference.split('-').pop()
     }
 
     /**

@@ -1,8 +1,8 @@
 .neo-selectfield {
     display       : flex;
     flex-direction: column;
-    margin-bottom : 5px;
-    margin-top    : 5px;
+    margin-bottom : var(--neo-space-1, 4px);
+    margin-top    : var(--neo-space-1, 4px);
 
     .neo-selectfield-label {
         color      : var(--neo-selectfield-label-color);

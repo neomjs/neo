@@ -29,6 +29,11 @@ class Column extends Container {
          */
         ntype: 'board-column',
         /**
+         * The statuses this column takes cards from; null = any. Moves inside the status always pass.
+         * @member {String[]|null} acceptsFrom=null
+         */
+        acceptsFrom: null,
+        /**
          * @member {String[]} baseCls=['neo-board-column']
          * @protected
          */
@@ -113,6 +118,13 @@ class Column extends Container {
          */
         status: null,
         /**
+         * The number of records with this status, in every lane and under any filter, set by the board. The WIP limit is
+         * judged on it; null falls back to `count`.
+         * @member {Number|null} statusTotal_=null
+         * @reactive
+         */
+        statusTotal_: null,
+        /**
          * The header text; defaults to the status
          * @member {String|null} title_=null
          * @reactive
@@ -155,6 +167,8 @@ class Column extends Container {
     navigationGeneration = 0
     /** @member {Object|null} lockNode=null Stable lock glyph VDOM node appended to the header when `locked` is true. */
     lockNode = null
+    /** @member {Object|null} shownNode=null Stable badge node with the cell's own count, in the header while it differs from the total. */
+    shownNode = null
 
     /**
      * The container that holds the cards
@@ -490,6 +504,16 @@ class Column extends Container {
     }
 
     /**
+     * @summary A new status total updates the WIP state
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetStatusTotal(value, oldValue) {
+        oldValue !== undefined && this.wipLimit != null && this.updateHeader()
+    }
+
+    /**
      * @summary A new title updates the header
      * @param {String|null} value
      * @param {String|null} oldValue
@@ -547,26 +571,18 @@ class Column extends Container {
      * @summary Paints `--neo-board-column-accent-color` from `color`.
      */
     applyColor() {
-        let me      = this,
-            style   = {...me.style},
-            {color} = me;
+        let me = this;
 
-        if (color) {
-            style['--neo-board-column-accent-color'] = color
-        } else {
-            delete style['--neo-board-column-accent-color']
-        }
-
-        me.style = style
+        me.style = {...me.style, '--neo-board-column-accent-color': me.color || null}
     }
 
     /**
-     * @summary True when the body holds more cards than `wipLimit` allows
+     * @summary True when the status holds more cards than `wipLimit` allows, other lanes and filtered cards included
      * @returns {Boolean}
      */
     get isWipExceeded() {
-        let {count, wipLimit} = this;
-        return wipLimit != null && count > wipLimit
+        let {count, statusTotal, wipLimit} = this;
+        return wipLimit != null && (statusTotal ?? count) > wipLimit
     }
 
     /**
@@ -646,14 +662,16 @@ class Column extends Container {
     }
 
     /**
-     * @summary Updates the header in place: the title, the count badge (`n` or `n/limit`), the collapse toggle, and
-     * (when `locked` is true) `aria-disabled="true"` plus the lock glyph; marks the column and the badge when the
-     * count exceeds the limit.
+     * @summary Updates the header in place: the title, the count badge (`n`, or `total/limit` with a limit), the
+     * collapse toggle, and (when `locked` is true) `aria-disabled="true"` plus the lock glyph; marks the column and the
+     * badge when the status total exceeds the limit. While lanes or a filter keep some of that total out of this column,
+     * a second badge in front shows how many cards it holds itself.
      */
     updateHeader() {
         let me                                               = this,
             {collapsed, count, header, id, locked, wipLimit} = me,
             exceeded                                         = me.isWipExceeded,
+            total                                            = me.statusTotal ?? count,
             title, badge, toggle;
 
         if (!header) {
@@ -665,7 +683,7 @@ class Column extends Container {
         [title, badge, toggle] = header.vdom.cn;
 
         title.text = me.title ?? me.status ?? '';
-        badge.text = wipLimit != null ? `${count}/${wipLimit}` : String(count);
+        badge.text = wipLimit != null ? `${total}/${wipLimit}` : String(count);
 
         NeoArray.toggle(badge.cls, 'neo-board-column-wip-exceeded', exceeded);
 
@@ -695,6 +713,14 @@ class Column extends Container {
                 tag: 'span', id: `${id}__summary`, cls: ['neo-board-column-summary']
             };
             node.text = me.#summaryText;
+            header.vdom.cn.push(node)
+        }
+
+        if (wipLimit != null && total !== count) {
+            let node = me.shownNode ||= {
+                tag: 'span', id: `${id}__shown`, cls: ['neo-board-column-shown']
+            };
+            node.text = String(count);
             header.vdom.cn.push(node)
         }
 

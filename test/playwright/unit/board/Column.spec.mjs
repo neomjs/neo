@@ -750,3 +750,19 @@ test.describe('Neo.board.Column window lifetime', () => {
         })
     }
 });
+
+test.describe('Neo.board.Column color', () => {
+    test('null takes the accent off the page', () => {
+        const store  = Neo.create(Store, {keyProperty: 'id', model: Deal, data: []}),
+              board  = Neo.create(Board, {appName, store, columns: [{status: 'todo', color: 'blue'}]}),
+              column = board.getColumn('todo');
+
+        expect(column.vdom.style['--neo-board-column-accent-color']).toBe('blue');
+
+        column.color = null;
+        expect(column.vdom.style['--neo-board-column-accent-color']).toBeNull();
+
+        board.destroy();
+        store.destroy()
+    })
+});

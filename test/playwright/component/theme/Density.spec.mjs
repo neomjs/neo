@@ -66,9 +66,9 @@ async function measureControls(view) {
 const THEME_SCALES = [
     {
         theme      : 'neo-theme-neo-light',
-        default    : {buttonHeight: 32, fieldHeight: 25, toolbarHeight: 42, toolbarBtnGapPx: 4},
-        compact    : {buttonHeight: 26, fieldHeight: 21, toolbarHeight: 36, toolbarBtnGapPx: 2},
-        comfortable: {buttonHeight: 44, fieldHeight: 35, toolbarHeight: 54, toolbarBtnGapPx: 8}
+        default    : {buttonHeight: 32, fieldHeight: 32, toolbarHeight: 42, toolbarBtnGapPx: 4},
+        compact    : {buttonHeight: 26, fieldHeight: 26, toolbarHeight: 36, toolbarBtnGapPx: 2},
+        comfortable: {buttonHeight: 44, fieldHeight: 44, toolbarHeight: 54, toolbarBtnGapPx: 8}
     },
     {
         theme      : 'neo-theme-material-dark',

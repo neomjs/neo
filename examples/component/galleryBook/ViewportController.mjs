@@ -17,6 +17,17 @@ class ViewportController extends ComponentController {
      */
     static defaultEdition = 'preview-01'
     /**
+     * Editions offered in the header selector menu, ordered newest first.
+     * @member {Object[]} editions
+     * @static
+     */
+    static editions = [
+        {slug: 'engine-14-3',   text: 'Neo.mjs 14.3'},
+        {slug: 'engine-14-2',   text: 'Neo.mjs 14.2'},
+        {slug: 'working-light', text: 'Working Light'},
+        {slug: 'preview-01',    text: 'Preview 01'}
+    ]
+    /**
      * Strict slug grammar preventing path traversal in `?edition=` queries.
      * @member {RegExp} editionSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/
      * @static
@@ -187,17 +198,18 @@ class ViewportController extends ComponentController {
      * @protected
      */
     applyLoadedEditionState(coverStyle) {
-        let me    = this,
-            slug  = me.loadedEditionSlug,
-            label = me.loadedEditionLabel || slug || me.constructor.defaultEdition,
-            count = me.loadedPages.length;
+        let me          = this,
+            slug        = me.loadedEditionSlug,
+            label       = me.loadedEditionLabel || slug || me.constructor.defaultEdition,
+            buttonLabel = me.constructor.editions.find(item => item.slug === slug)?.text || label,
+            count       = me.loadedPages.length;
 
         me.syncingFromRoute = true;
 
         try {
             me.getStateProvider().setData({
                 coverStyle      : coverStyle || me.resolveCoverStyle(me.lastRouteCover),
-                editionLabel    : label,
+                editionLabel    : buttonLabel,
                 editionSummary  : `${label} · ${count} themed ${count === 1 ? 'plate' : 'plates'}`,
                 editionTitle    : 'Gallery Book',
                 failed          : false,
@@ -328,12 +340,46 @@ class ViewportController extends ComponentController {
 
         let windowConfig = me.getWindowConfig();
 
+        me.initEditionSelector();
+
         if (!me.routeInitialized && !HashHistory.first(me.windowId) && !windowConfig.hash) {
             let search = windowConfig.url?.search || '',
                 query  = Object.fromEntries(new URLSearchParams(search));
 
             await me.onRouteChange({query, search, windowId: me.windowId})
         }
+    }
+
+    /**
+     * Wires `aria-haspopup`, `aria-expanded`, and initial checked-item sync on the edition selector button.
+     * @protected
+     */
+    initEditionSelector() {
+        let me = this;
+
+        if (typeof me.component?.down !== 'function') {
+            return
+        }
+
+        let button = me.getReference('edition-selector');
+
+        if (!button) {
+            return
+        }
+
+        button.changeVdomRootKey?.('aria-haspopup', 'menu');
+        button.changeVdomRootKey?.('aria-expanded', 'false');
+
+        button.menuListReady?.then(() => {
+            if (me.isDestroyed || me.isDestroying || button.isDestroyed || !button.menuList) {
+                return
+            }
+
+            me.syncEditionMenu(me.activeEditionSlug || me.constructor.defaultEdition);
+            me.observeConfig(button.menuList, 'mounted', mounted => {
+                !button.isDestroyed && button.changeVdomRootKey?.('aria-expanded', String(Boolean(mounted)))
+            })
+        })
     }
 
     /**
@@ -535,6 +581,41 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * Navigates to the chosen edition via `Neo.Main.editRoute`, preserving `?theme=` and closing the menu.
+     * @param {Object} record Selected `Neo.menu.Model` record whose `id` is the edition slug.
+     */
+    onEditionSelect(record) {
+        let me     = this,
+            slug   = record?.id,
+            button = me.getReference('edition-selector'),
+            menu   = button?.menuList?.getRootMenu?.() || button?.menuList;
+
+        if (!slug) {
+            return
+        }
+
+        me.syncEditionMenu(slug);
+
+        if (menu) {
+            menu.menuFocus = false;
+            menu.mounted && menu.unmount()
+        }
+
+        if (slug === me.activeEditionSlug) {
+            return
+        }
+
+        me.pendingRouteStates = [];
+        me.lastRoutePage      = null;
+
+        Neo.Main.editRoute({
+            edition : slug,
+            page    : null,
+            windowId: me.windowId
+        })
+    }
+
+    /**
      * Navigates back to the default `preview-01` edition after an invalid or failed edition request.
      */
     onOpenDefaultEdition() {
@@ -583,7 +664,15 @@ class ViewportController extends ComponentController {
             requestedCoverStyle = me.normalizeCoverStyle(query.cover);
 
         if (!me.routeInitialized || slug !== me.activeEditionSlug || routeTheme !== me.lastRouteTheme) {
-            me.getStateProvider().setData({editionSlug: slug, routeTheme})
+            let editionEntry = me.constructor.editions.find(item => item.slug === slug),
+                nextState    = {editionSlug: slug, routeTheme};
+
+            if (editionEntry) {
+                nextState.editionLabel = editionEntry.text
+            }
+
+            me.getStateProvider().setData(nextState);
+            me.syncEditionMenu(slug)
         }
 
         me.lastRouteTheme   = routeTheme;
@@ -774,6 +863,29 @@ class ViewportController extends ComponentController {
         } finally {
             me.syncingFromRoute = false
         }
+    }
+
+    /**
+     * Keeps the edition selector menu's checked item synchronized with the active edition slug.
+     * @param {String|null} slug Active edition slug, or `null` when invalid.
+     * @protected
+     */
+    syncEditionMenu(slug) {
+        let me = this;
+
+        if (typeof me.component?.down !== 'function') {
+            return
+        }
+
+        let store = me.getReference('edition-selector')?.menuList?.store;
+
+        if (!store) {
+            return
+        }
+
+        store.items.forEach(item => {
+            item.checked = item.id === slug
+        })
     }
 }
 

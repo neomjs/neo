@@ -1,5 +1,7 @@
-import {test, expect}                           from '@playwright/test';
-import {landingReady, paintReady, trackNetwork} from '../../../../../buildScripts/docs/captureExamples.mjs';
+import {test, expect}                                                                       from '@playwright/test';
+import {assertLandingAppearance, landingAppearance, landingReady, paintReady, trackNetwork} from '../../../../../buildScripts/docs/captureExamples.mjs';
+
+test.use({launchOptions: {args: ['--enable-blink-features=WebMCP']}});
 
 /**
  * @summary A page whose `<body>` carries its theme from the start, as Neo's stylesheet startup sets it, and whose view
@@ -30,7 +32,10 @@ test('a landing capture waits for the view a themed page mounts late, then for t
     const network = await trackNetwork(page);
     await page.setContent(lateMount(2000));
     await landingReady(page, network);
-    expect(await page.locator('.neo-viewport').count()).toBe(1)
+    expect(await page.locator('.neo-viewport').count()).toBe(1);
+    const actual = await page.evaluate(landingAppearance);
+    expect(actual).toEqual({openedTheme: 'neo-theme-neo-dark'});
+    expect(() => assertLandingAppearance(actual, {id: 'pinned', accepts: ['neo-theme-dark']})).toThrow(/opened on neo-theme-neo-dark/)
 });
 
 test('an ordinary request left open keeps a mounted, still page from counting as a landing frame', async ({page}) => {
@@ -77,4 +82,56 @@ test('a clipped video cannot hold the capture, but a visible video with a source
     await paintReady(page, clip, 1000);
     await page.locator('video').evaluate(el => el.style.marginLeft = '79px');
     await expect(paintReady(page, clip, 600)).rejects.toThrow('inside the capture region')
+});
+
+test('the actual Sales Pipeline choice settles before any app request or consent', async ({page}) => {
+    const network = await trackNetwork(page), requests = [];
+
+    page.on('request', request => requests.push(new URL(request.url()).pathname.split('/').pop()));
+    await page.setViewportSize({width: 960, height: 540});
+    await page.goto('/examples/board/salesPipeline/browserReads/index.html?theme=neo-theme-neo-light');
+    await landingReady(page, network);
+    expect(await page.evaluate(landingAppearance)).toEqual({openedScheme: 'light'});
+    await expect(page.getByRole('button', {name: 'Allow browser reads'})).toBeInViewport({ratio: 1});
+    await expect(page.getByRole('link', {name: 'Open without sharing'})).toBeInViewport({ratio: 1});
+    expect(await page.evaluate(async () => (await document.modelContext.getTools()).length)).toBe(0);
+    expect(page.workers()).toHaveLength(0);
+    expect(requests.sort()).toEqual(['choice.css', 'choice.js', 'index.html'])
+});
+
+test('only a declared choice with a visible heading, action and matching scheme can supply a static frame', async ({page}) => {
+    const dark = {id: 'example', accepts: ['neo-theme-neo-dark', 'neo-theme-dark']};
+
+    await page.setContent('<main style="color-scheme:light"><h1>Choose</h1><a href="/">Continue</a></main>');
+    expect(await page.evaluate(landingAppearance)).toBeNull();
+    await page.locator('main').evaluate(el => el.toggleAttribute('data-neo-landing-ready', true));
+    const light = await page.evaluate(landingAppearance);
+    expect(light).toEqual({openedScheme: 'light'});
+    expect(() => assertLandingAppearance(light, dark)).toThrow(/scheme light/);
+    expect(() => assertLandingAppearance(light, {id: 'pinned', accepts: ['neo-theme-neo-light']})).toThrow(/scheme light/);
+
+    await page.locator('main').evaluate(el => el.style.colorScheme = 'dark');
+    const actual = await page.evaluate(landingAppearance);
+    expect(actual).toEqual({openedScheme: 'dark'});
+    assertLandingAppearance(actual, dark);
+
+    for (const html of [
+        '', '<h1>Loading</h1>', '<h1 hidden>Choose</h1><a href="/">Continue</a>',
+        '<h1>Choose</h1><button disabled>Open</button>',
+        '<h1>Choose</h1><a href="/"> </a>',
+        '<h1>Choose</h1><a href="">Open</a>',
+        '<h1>Choose</h1><a href="/" aria-disabled="true">Open</a>',
+        '<h1>Choose</h1><div inert><button>Open</button></div>',
+        '<h1>Choose</h1><button style="opacity:0">Open</button>',
+        '<h1>Choose</h1><a href="/" style="position:absolute;top:200vh">Open</a>'
+    ]) {
+        await page.locator('main').evaluate((el, html) => el.innerHTML = html, html);
+        expect(await page.evaluate(landingAppearance), html).toBeNull()
+    }
+
+    await page.locator('main').evaluate(el => {
+        el.innerHTML = '<h1>Choose</h1><button>Continue</button>';
+        globalThis.Neo = {config: {themes: ['neo-theme-neo-dark']}}
+    });
+    expect(await page.evaluate(landingAppearance)).toBeNull()
 });

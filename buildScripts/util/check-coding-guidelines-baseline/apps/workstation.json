@@ -6,12 +6,6 @@
     "prefer-me-alias": ["Feed.stop"],
     "static-config-order": ["Feed.batchCount_"]
   },
-  "apps/workstation/store/PlanLinks.mjs": {
-    "prefer-me-alias": ["PlanLinks.construct"]
-  },
-  "apps/workstation/store/Scale.mjs": {
-    "prefer-me-alias": ["Scale.construct"]
-  },
   "apps/workstation/tour/GestureDriver.mjs": {
     "compact-jsdoc-loss": ["GestureDriver.construct","GestureDriver.settledPromise"],
     "max-positional-params": ["GestureDriver.cancelTearOutGesture","GestureDriver.createFilmCursorDot"],

@@ -130,8 +130,9 @@ test('aligns closed chrome, ComboBox-style trigger, and open picker across all f
         await page.mouse.move(0, 0);
         await page.evaluate(() => document.activeElement?.blur?.());
 
-        const expectedHeight = theme === 'neo-theme-cyberpunk' ? 28 : 27;
+        const expectedHeight = theme === 'neo-theme-cyberpunk' ? 28 : 32;
         await expect.poll(async () => Math.round((await selectEl.boundingBox()).height)).toBe(expectedHeight);
+        await expect.poll(async () => Math.round((await page.locator(`#${textFields[0].id} .neo-input-wrapper`).boundingBox()).height)).toBe(expectedHeight);
 
         await expect.poll(() => page.evaluate(({selId, txtRootId}) => {
             const selRoot = document.getElementById(selId),

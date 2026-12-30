@@ -350,9 +350,8 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(codeView.vdom.cn[1].value).toBe(code);
             expect(codeView.vdom.cn[1].text).toBe(code);
 
-            // The menu stays with its items: only the handlers inside it become comments
-            expect(code).toContain('// handler: a function, not shown');
-            expect(code).not.toContain('console.log');
+            // The handler is a call written as data, so the code view shows it instead of a comment
+            expect(code).not.toContain('a function, not shown');
 
             const parsed = new Function('Neo', 'return ' + code)(Neo);
 
@@ -366,7 +365,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
                 ui       : 'primary',
                 width    : 150
             });
-            expect(parsed.handler).toBeUndefined();
+            expect(parsed.handler).toEqual({set: {badgeText: 'Clicked'}});
             expect(parsed.wrapperStyle).toBeUndefined();
             expect(parsed.menu.map(item => item.text)).toEqual(['Item 1', 'Item 2', 'Item 3']);
             expect(parsed.menu[1].cls).toEqual(['neo-red']);

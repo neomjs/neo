@@ -404,9 +404,9 @@ class SelectionModel extends BaseModel {
         let me     = this,
             {view} = me,
             record = me.getFocusedRecord(),
-            afterId, beforeId, colIndex, currentColumn, key, next, openColumns, others, pos, prev, targetColumn, targetIndex, visualOffset;
+            afterId, beforeId, colIndex, currentColumn, key, moved, next, openColumns, others, pos, prev, targetColumn, targetIndex, visualOffset;
 
-        if (!view || !record) {
+        if (!view || !view.editable || !record) {
             return null
         }
 
@@ -429,7 +429,7 @@ class SelectionModel extends BaseModel {
         beforeId     = next ? view.getKey(next) : null;
         afterId      = !next && prev ? view.getKey(prev) : null;
 
-        view.moveCard({
+        moved = view.moveCard({
             afterId,
             beforeId,
             index : targetIndex,
@@ -438,6 +438,11 @@ class SelectionModel extends BaseModel {
             record,
             status: targetColumn.status
         });
+
+        // Focus stays on the card, and the refusal is the last announcement
+        if (view.isRefusal(moved, record)) {
+            return null
+        }
 
         await me.focusRecord(key, {preserveAnchor: true});
 
@@ -453,9 +458,9 @@ class SelectionModel extends BaseModel {
         let me     = this,
             {view} = me,
             record = me.getFocusedRecord(),
-            afterId, beforeId, key, next, others, pos, prev, records, targetIndex;
+            afterId, beforeId, key, moved, next, others, pos, prev, records, targetIndex;
 
-        if (!view || !record) {
+        if (!view || !view.editable || !record) {
             return null
         }
 
@@ -474,7 +479,7 @@ class SelectionModel extends BaseModel {
         beforeId = next ? view.getKey(next) : null;
         afterId  = !next && prev ? view.getKey(prev) : null;
 
-        view.moveCard({
+        moved = view.moveCard({
             afterId,
             beforeId,
             index : targetIndex,
@@ -483,6 +488,10 @@ class SelectionModel extends BaseModel {
             record,
             status: pos.status
         });
+
+        if (view.isRefusal(moved, record)) {
+            return null
+        }
 
         await me.focusRecord(key, {preserveAnchor: true});
 

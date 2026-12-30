@@ -107,11 +107,11 @@ class Component extends Abstract {
          * It is App-Worker state. It is set when the worker handles the focusin, and cleared
          * {@link Neo.manager.Focus#maxFocusInOutGap} after a focusout that no focusin makes a move, so a read in the
          * same tick as a gesture sees the state before it.
-         * @member {Boolean} containsFocus_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} containsFocus_=false
          * @protected
          * @reactive
          */
-        containsFocus_: {[isDescriptor]: true, blueprint: false, value: false},
+        containsFocus_: false,
         /**
          * Assign a component controller to this component (pass an imported module or the string based class name)
          * @member {Neo.controller.Component|String} controller_=null
@@ -125,9 +125,9 @@ class Component extends Abstract {
          */
         droppable_: false,
         /**
-         * @member {Neo.draggable.DropZone|null} dropZone={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.draggable.DropZone|null} dropZone=null
          */
-        dropZone: {[isDescriptor]: true, blueprint: false, value: null},
+        dropZone: null,
         /**
          * @member {Object} dropZoneConfig=null
          */
@@ -157,10 +157,10 @@ class Component extends Abstract {
         focusReturnPreventScroll: false,
         /**
          * Internal flag which will get set to true on mount
-         * @member {Boolean} hasBeenMounted={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} hasBeenMounted=false
          * @protected
          */
-        hasBeenMounted: {[isDescriptor]: true, blueprint: false, value: false},
+        hasBeenMounted: false,
         /**
          * Shortcut for style.height, defaults to px
          * @member {Number|String|null} height_=null
@@ -370,10 +370,10 @@ class Component extends Abstract {
         },
         /**
          * The vdom markup for this component.
-         * @member {VDomNodeConfig} _vdom={[isDescriptor]: true, blueprint: false, value: {}}
+         * @member {VDomNodeConfig} _vdom={}
          * @protected
          */
-        _vdom: {[isDescriptor]: true, blueprint: false, value: {}}
+        _vdom: {}
     }
 
     /**
@@ -417,6 +417,12 @@ class Component extends Abstract {
     /** @member {Object|null} #tooltipSetupToken=null @private */
     #tooltipSetupToken = null
 
+    /**
+     * Whether a container item declares its theme. Other component owners manage their own propagation.
+     * @member {Boolean|null} ownsTheme=null
+     * @protected
+     */
+    ownsTheme = null
     /**
      * Distinguishes a parent update from an application's theme assignment.
      * @member {Boolean} #applyingParentTheme=false
@@ -2206,26 +2212,16 @@ class Component extends Abstract {
 
 
     /**
-     * Either a string like 'color' or an array containing style attributes to remove
-     * @param {String|Array} value camelCase only
-     * @returns {Object} all styles of this.el
+     * @summary Takes styles off this component and the page, by setting them to `null` (see {@link #style_}).
+     * @param {String|String[]} value One style like 'color', or several, camelCase only
+     * @returns {Object} all styles of this component, with `null` for the removed ones
      */
     removeStyle(value) {
-        if (!Array.isArray(value)) {
-            value = [value]
-        }
+        let {style} = this,
+            keys    = [value].flat().filter(key => style[key] != null);
 
-        let {style}  = this,
-            doUpdate = false;
-
-        Object.keys(style).forEach(key => {
-            if (value.indexOf(key) > -1) {
-                delete style[key];
-                doUpdate = true
-            }
-        });
-
-        if (doUpdate) {
+        if (keys.length > 0) {
+            keys.forEach(key => {style[key] = null});
             this.style = style
         }
 
@@ -2360,15 +2356,6 @@ class Component extends Abstract {
         me.mounted = false;
 
         return Neo.applyDeltas(me.windowId, {action: 'removeNode', id: me.vdom.id})
-    }
-
-    /**
-     * Convenience shortcut for Neo.manager.Component.up
-     * @param {Object|String} config
-     * @returns {Neo.component.Base|null} The matching instance or null
-     */
-    up(config) {
-        return ComponentManager.up(this.id, config)
     }
 
     /**

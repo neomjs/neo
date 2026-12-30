@@ -51,6 +51,12 @@ class Stream extends Base {
          */
         initialChunkSize: 100,
         /**
+         * Marks this parser as a streaming parser so `Neo.data.Pipeline` bypasses read caching
+         * and runs `postParse` interceptors per emitted batch.
+         * @member {Boolean} isStreamParser=true
+         */
+        isStreamParser: true,
+        /**
          * True to automatically increase the chunkSize based on the total number of loaded items.
          *
          * **Progressive Enhancement Strategy:**

@@ -1,7 +1,6 @@
-import Base           from '../core/Base.mjs';
-import Observable     from '../core/Observable.mjs';
-import Sorter         from './Sorter.mjs';
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import Base       from '../core/Base.mjs';
+import Observable from '../core/Observable.mjs';
+import Sorter     from './Sorter.mjs';
 
 /**
  * @summary Predicate rule for filtering `Neo.collection.Base` and `Neo.data.Store` items by property/operator/value or `filterBy`.
@@ -74,7 +73,7 @@ class Filter extends Base {
          * @member {Boolean} listenerApplied=false
          * @protected
          */
-        listenerApplied: {[isDescriptor]: true, blueprint: false, value: false},
+        listenerApplied: false,
         /**
          * The operator to filter by (use the combination of property, operator & value)
          * Valid values: '==', '===', '!=', '!==', '<', '<=', '>', '>=', 'doesNotStartWith', 'endsWith', 'excluded', 'included', 'isDefined', 'isUndefined', 'like', 'startsWith', 'typedIncluded'
@@ -203,7 +202,7 @@ class Filter extends Base {
     }
 
     /**
-     * @summary Validates the operator and current typed include value before admitting a change.
+     * @summary Validates the operator and the typed include value, the new one if `set()` changes both.
      * @param {String|null} value
      * @param {String} oldValue
      * @returns {String}
@@ -214,9 +213,11 @@ class Filter extends Base {
 
         value = me.beforeSetEnumValue(value, oldValue, 'operator');
         try {
-            if (value === 'typedIncluded' && me._value != null) {
-                if (!Array.isArray(me._value)) throw new TypeError('typedIncluded requires an array of scalar values');
-                me._value.forEach(Filter.getValueKey)
+            let currentValue = value === 'typedIncluded' ? me.value : null;
+
+            if (currentValue != null) {
+                if (!Array.isArray(currentValue)) throw new TypeError('typedIncluded requires an array of scalar values');
+                currentValue.forEach(Filter.getValueKey)
             }
         } catch (error) {
             me._operator = oldValue;

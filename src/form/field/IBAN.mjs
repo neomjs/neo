@@ -34,6 +34,8 @@ class IBAN extends Text {
          */
         ntype: 'ibanfield',
         /**
+         * The country whose pattern from `countryCodes` wins over a user-supplied `inputPattern`.
+         * Without a pattern for the country (including `null`), your own `inputPattern` applies.
          * @member {String|null} countryCode_=null
          * @reactive
          */
@@ -83,7 +85,7 @@ class IBAN extends Text {
     }
 
     /**
-     * @summary Assigns `inputPattern` from `countryCodes` for the selected country and re-validates dirty fields.
+     * @summary Assigns `inputPattern` from `countryCodes` for the selected country, falling back to a user-supplied pattern, and re-validates dirty fields.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -91,7 +93,7 @@ class IBAN extends Text {
     afterSetCountryCode(value, oldValue) {
         let me = this;
 
-        me.inputPattern = me.constructor.countryCodes[value] || null;
+        me.inputPattern = me.constructor.countryCodes[value] || me.originalConfig?.inputPattern || null;
 
         oldValue !== undefined && me.value && !me.clean && me.validate(false)
     }

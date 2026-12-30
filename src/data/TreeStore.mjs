@@ -1,4 +1,3 @@
-import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import PathNormalizer  from './normalizer/Path.mjs';
 import RecordFactory   from './RecordFactory.mjs';
@@ -55,11 +54,6 @@ class TreeStore extends Store {
          * @protected
          */
         ntype: 'tree-store',
-        /**
-         * A tree writes generated ids into the rows it got, so whoever keeps the rows needs the counter as well.
-         * @member {Number} keyPropertyIndex=-1
-         */
-        keyPropertyIndex: {[isDescriptor]: true, blueprint: true, value: -1},
         /**
          * @member {Neo.core.Base[]} mixins=[TreeMutations]
          */
@@ -218,6 +212,7 @@ class TreeStore extends Store {
     clear() {
         let me = this;
 
+        super.onItemsRemoved(me.#allRecordsMap.values());
         me.#allRecordsMap.clear();
         me.#childrenMap.clear();
         me._keptNodes?.clear();
@@ -949,6 +944,13 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Projection splices include collapse. Only structural removals in clear and splice retire rows.
+     * @param {Object[]} items Rows leaving the visible projection
+     * @protected
+     */
+    onItemsRemoved(items) {}
+
+    /**
      * @summary The tree ingests RAW rows: its structural layer annotates `depth`, `isLeaf`,
      * `childCount` and `collapsed` inside {@link #splice} before a record exists, and
      * {@link #hydrateRecord} materializes records lazily with those annotations in place. The base
@@ -1174,6 +1176,8 @@ class TreeStore extends Store {
                     }
                 }
 
+                super.onItemsRemoved(nodesToRemove);
+
                 // 1b. Deep map cleanup. We iterate the flattened descendants to ensure no ghost nodes
                 // remain in memory, calculating the visible delta simultaneously.
                 for (i = 0, len = nodesToRemove.length; i < len; i++) {
@@ -1202,13 +1206,19 @@ class TreeStore extends Store {
         if (toAddArray) {
             let items         = Array.isArray(toAddArray) ? toAddArray : [toAddArray],
                 attachedRoots = [],
-                newRoots      = [];
+                newRoots      = [],
+                batch;
 
             if (items.length > 0) {
                 // 2a. Ingest nodes into the Structural Layer maps
                 for (i = 0, len = items.length; i < len; i++) {
-                    let data             = items[i];
-                    key                  = me.getKey(data);
+                    let data = items[i];
+                    key      = me.getKey(data);
+
+                    if (key == null) {
+                        data[me.keyProperty] = key = me.getNextKey(batch ??= {items})
+                    }
+
                     let existing         = me.#allRecordsMap.get(key),
                         oldParent        = existing ? me.normalizeParentKey(existing.parentId) : null,
                         oldCollapsed     = existing ? existing.collapsed : null,
@@ -1282,6 +1292,8 @@ class TreeStore extends Store {
                         }
                         affectedParents.add(oldParent)
                     }
+
+                    if (existing && existing !== data) super.onItemsRemoved([existing]);
 
                     me.#allRecordsMap.set(key, data);
 
@@ -1452,25 +1464,11 @@ class TreeStore extends Store {
                 {map}        = me,
                 registerItem = item => {
                     me.assignInternalId(item);
-                    let itemKey = me.getKey(item);
-
-                    if (itemKey == null) {
-                        item[me.keyProperty] = itemKey = me.keyPropertyIndex;
-                        me.keyPropertyIndex--
-                    }
-
                     if (Object.hasOwn(item, initialIndexSymbol)) {
                         item[initialIndexSymbol] = me.initialIndexCounter++
                     }
 
-                    map.set(itemKey, item);
-
-                    if (me.trackInternalId) {
-                        let internalKey = me.getInternalKey(item);
-                        if (internalKey) {
-                            me.internalIdMap.set(internalKey, item)
-                        }
-                    }
+                    me.registerItem({item, map})
                 };
 
             // 4a. Apply in-place replacements first so preceding siblings resolve accurately in _items
