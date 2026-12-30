@@ -832,8 +832,8 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
         names = Array.isArray(names) ? names : names.split('.');
 
         return names.reduce((prev, current) => {
-            if (create && !prev[current]) {
-                prev[current] = {}
+            if (create) {
+                return ensureLevel(prev, current)
             }
 
             if (prev) {
@@ -854,20 +854,12 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
         names = Array.isArray(names) ? names : names.split('.');
 
         return names.reduce((prev, current) => {
-            if (create && !prev[current]) {
-                if (current.endsWith(']')) {
-                    return createArrayNs(true, current, prev)
-                }
-
-                prev[current] = {}
-            }
-
             if (prev) {
                 if (current.endsWith(']')) {
-                    return createArrayNs(false, current, prev)
+                    return createArrayNs(create, current, prev)
                 }
 
-                return prev[current]
+                return create ? ensureLevel(prev, current) : prev[current]
             }
         }, scope || globalThis)
     },
@@ -1251,13 +1243,8 @@ function createArrayNs(create, current, prev) {
     let arrDetails = parseArrayFromString(current),
         i          = 1,
         len        = arrDetails.length,
-        arrItem, arrRoot;
-
-    if (create) {
-        prev[arrDetails[0]] = arrRoot = prev[arrDetails[0]] || []
-    } else {
-        arrRoot = prev[arrDetails[0]]
-    }
+        arrRoot    = create ? ensureLevel(prev, arrDetails[0], true) : prev[arrDetails[0]],
+        arrItem;
 
     if (!arrRoot) return;
 
@@ -1274,6 +1261,29 @@ function createArrayNs(create, current, prev) {
     }
 
     return arrRoot
+}
+
+/**
+ * @summary Returns the level `key` of `parent`, and creates it when it is missing.
+ *
+ * A path can come from data, such as the name of a form field. A name which every object inherits, like
+ * `constructor`, is no level until `parent` owns it: following it would end in `Object.prototype`. Defining the
+ * property makes `__proto__` a level like any other, where an assignment would run its setter.
+ * Other inherited names count, because the accessors of a class live on its prototype.
+ * @param {Object}  parent
+ * @param {String}  key
+ * @param {Boolean} isArray=false True creates an array instead of an object
+ * @returns {*}
+ * @private
+ */
+function ensureLevel(parent, key, isArray=false) {
+    if (key in Object.prototype && !Object.hasOwn(parent, key)) {
+        Object.defineProperty(parent, key, {configurable: true, enumerable: true, value: isArray ? [] : {}, writable: true})
+    } else if (!parent[key]) {
+        parent[key] = isArray ? [] : {}
+    }
+
+    return parent[key]
 }
 
 /**

@@ -188,6 +188,36 @@ test.describe('Neo.form.Container#setErrors', () => {
     });
 });
 
+test.describe('Neo.form.Container#getSubmitValues', () => {
+    test.afterEach(() => {
+        delete Object.prototype.nsProbe
+    });
+
+    test('a field name from foreign data ends in the values, never in Object.prototype', async () => {
+        runId++;
+
+        const names = ['constructor.prototype.nsProbe', '__proto__.nsProbe', 'user.name', 'user.phones[1].number'],
+              form  = Neo.create(FormContainer, {
+                  appName,
+                  id   : `test-form-names-${runId}`,
+                  items: names.map((name, index) => ({
+                      module: TextField,
+                      id    : `test-field-name-${index}-${runId}`,
+                      name,
+                      value : `value-${index}`
+                  }))
+              }),
+              values = await form.getSubmitValues();
+
+        expect(({}).nsProbe).toBeUndefined();
+        expect(values.constructor.prototype.nsProbe).toBe('value-0');
+        expect(Object.getOwnPropertyDescriptor(values, '__proto__').value).toEqual({nsProbe: 'value-1'});
+        expect(values.user).toEqual({name: 'value-2', phones: [undefined, {number: 'value-3'}]});
+
+        form.destroy();
+    });
+});
+
 test.describe('Neo.form.Container#fieldDefaults', () => {
     test('applies fieldDefaults to direct and deeply nested fields while respecting explicit field configs, itemDefaults, and nested form precedence', async () => {
         runId++;
