@@ -369,7 +369,7 @@ class Helper extends Base {
                 if (!nodeInNewTree) {
                     me.removeNode({deltas, oldVnode: oldChildNode, parentNode: oldVnode});
                     i--;
-                    insertDelta++;
+                    insertDelta += me.getPhysicalNodeCount(oldChildNode);
                     continue
                 }
 
@@ -390,7 +390,7 @@ class Helper extends Base {
                         continue
                     }
 
-                    me.insertNode({deltas, index: i + insertDelta, oldVnodeMap, vnode: childNode, vnodeMap})
+                    me.insertNode({deltas, index: i, insertDelta, oldVnodeMap, vnode: childNode, vnodeMap})
                 }
 
                 if (oldChildNode && vnodeId === vnodeMap.get(oldChildNodeId)?.parentNode.id) {
@@ -598,21 +598,13 @@ class Helper extends Base {
      * @returns {Number}
      */
     getFragmentPhysicalCount(fragmentNode) {
-        let count = 2, // Start + End anchors
+        let count      = 2,
             childNodes = fragmentNode.childNodes,
             i          = 0,
-            len        = childNodes?.length || 0,
-            child;
+            len        = childNodes?.length || 0;
 
         for (; i < len; i++) {
-            child = childNodes[i];
-            if (child.vtype === 'text') {
-                count += 3
-            } else if (child.nodeName === 'fragment') {
-                count += this.getFragmentPhysicalCount(child)
-            } else {
-                count += 1
-            }
+            count += this.getPhysicalNodeCount(childNodes[i])
         }
 
         return count
@@ -635,23 +627,34 @@ class Helper extends Base {
      * @returns {Number}
      */
     getPhysicalIndex(parentNode, logicalIndex) {
-        let physicalIndex = logicalIndex,
+        let physicalIndex = 0,
             i             = 0,
             child;
 
         for (; i < logicalIndex; i++) {
-            child = parentNode.childNodes[i];
-
-            if (child) {
-                if (child.vtype === 'text') {
-                    physicalIndex += 2 // Accounts for <!--neo-vtext--> wrappers
-                } else if (child.nodeName === 'fragment') {
-                    physicalIndex += (this.getFragmentPhysicalCount(child) - 1)
-                }
-            }
+            child          = parentNode.childNodes[i];
+            physicalIndex += child ? this.getPhysicalNodeCount(child) : 1
         }
 
         return physicalIndex
+    }
+
+    /**
+     * @summary Returns the physical DOM node count a VNode occupies inside its parent.
+     * @param {Neo.vdom.VNode|Object} vnode
+     * @returns {Number}
+     * @protected
+     */
+    getPhysicalNodeCount(vnode) {
+        if (vnode.vtype === 'text') {
+            return 3
+        }
+
+        if (vnode.nodeName === 'fragment') {
+            return this.getFragmentPhysicalCount(vnode)
+        }
+
+        return 1
     }
 
     /**
@@ -706,15 +709,17 @@ class Helper extends Base {
     }
 
     /**
+     * @summary Emits an `insertNode` delta at the physical index combining preceding new children and deferred removals.
      * @param {Object}         config
      * @param {Object}         config.deltas
      * @param {Number}         config.index
+     * @param {Number}         [config.insertDelta=0]
      * @param {Map}            config.oldVnodeMap
      * @param {Neo.vdom.VNode} config.vnode
      * @param {Map}            config.vnodeMap
      * @protected
      */
-    insertNode({deltas, index, oldVnodeMap, vnode, vnodeMap}) {
+    insertNode({deltas, index, insertDelta=0, oldVnodeMap, vnode, vnodeMap}) {
         let details      = vnodeMap.get(vnode.id),
             {parentNode} = details,
             parentId     = parentNode.id,
@@ -722,8 +727,7 @@ class Helper extends Base {
             movedNodes   = me.findMovedNodes({oldVnodeMap, vnode, vnodeMap}),
             delta        = {action: 'insertNode', parentId};
 
-        // Processes the children of the *NEW* parent's VNode in the *current* state
-        delta.index = me.getPhysicalIndex(parentNode, index);
+        delta.index = me.getPhysicalIndex(parentNode, index) + insertDelta;
 
         if (NeoConfig.useDomApiRenderer) {
             // For direct DOM API mounting, pass the pruned VNode tree
