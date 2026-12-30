@@ -1,7 +1,9 @@
 import Button                                  from '../../../src/button/Base.mjs';
 import Component                               from '../../../src/component/Base.mjs';
+import Container                               from '../../../src/container/Base.mjs';
 import {createClusteredScene, createDemoScene} from './demoScene.mjs';
 import GraphScene                              from '../../../src/component/GraphScene.mjs';
+import Slider                                  from '../../../src/component/Slider.mjs';
 import StateProvider                           from '../../../src/state/Provider.mjs';
 import ThemeSwitcher                           from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar                                 from '../../../src/toolbar/Base.mjs';
@@ -13,7 +15,8 @@ import Viewport                                from '../../../src/container/View
  * a bigger or smaller scene, flies the camera to a labelled node, loses and restores the WebGL context, and
  * reads the renderer's stats: the frame count stays still while nothing changes, and the scene comes back after
  * a restore. "100k clustered" sends a clustered graph of 100k nodes and a million edges, drawn through the level
- * of detail, and "LOD lap" measures the frame rate of every edge against the far, mid and near levels.
+ * of detail, and "LOD lap" measures the frame rate of every edge against the far, mid and near levels. The time
+ * slider winds the demo scene's births from 2019 to 2026 through the state provider.
  *
  * @class Neo.examples.component.graphScene.MainContainer
  * @extends Neo.container.Viewport
@@ -137,8 +140,35 @@ class MainContainer extends Viewport {
             flex     : 'none',
             reference: 'focus'
         }, {
-            module   : GraphScene,
-            bind     : {graphFocus: ({focused}) => focused === null ? null : {depth: 1, nodes: [focused]}},
+            module   : Container,
+            cls      : ['graph-scene-time'],
+            flex     : 'none',
+            layout   : {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+            reference: 'time-row',
+            items    : [{
+                module   : Component,
+                bind     : {text: 'timeLabel'},
+                cls      : ['graph-scene-time-label'],
+                reference: 'time-label',
+                tag      : 'span'
+            }, {
+                module     : Slider,
+                ariaLabel  : 'Scene moment',
+                bind       : {value: {key: 'time', twoWay: true}},
+                cls        : ['graph-scene-time-slider'],
+                maxValue   : 2026,
+                minValue   : 2019,
+                reference  : 'time-slider',
+                snapMode   : 'continuous',
+                step       : 0.05,
+                tooltipMode: 'active'
+            }]
+        }, {
+            module: GraphScene,
+            bind  : {
+                graphFocus: ({focused}) => focused === null ? null : {depth: 1, nodes: [focused]},
+                time      : 'time'
+            },
             flex     : 1,
             listeners: {
                 graphFocusChange: 'up.onGraphFocusChange',
@@ -151,14 +181,19 @@ class MainContainer extends Viewport {
             scene             : createDemoScene(240)
         }],
         /**
-         * The node in focus, which the canvas and the focus line bind, and the nodes the renderer answered in focus.
+         * The node in focus, the nodes the renderer answered in focus and the shown moment, which the canvas and the
+         * slider bind, with the label a formula of it.
          * @member {Object} stateProvider
          */
         stateProvider: {
             module: StateProvider,
             data  : {
                 focused: null,
-                inFocus: []
+                inFocus: [],
+                time   : 2026
+            },
+            formulas: {
+                timeLabel: data => `moment ${Number(data.time).toFixed(1)}`
             }
         }
     }

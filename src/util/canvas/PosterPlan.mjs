@@ -593,48 +593,78 @@ function writeSegment(out, base, a, b, positions, colors, focusDims) {
 }
 
 /**
- * @summary Packs a path's consecutive node legs into segment instance floats (`16` floats per leg).
+ * @summary Whether a vertex has appeared at `time`; a node without a birth value is always born, and `time` of
+ * `null` shows everything.
+ * @param {Float32Array|null} births One birth per vertex, or `null`
+ * @param {Number} index Vertex index
+ * @param {Number|null} time The shown moment
+ * @returns {Boolean}
+ */
+function isBorn(births, index, time) {
+    return !births || time === null || births[index] <= time
+}
+
+/**
+ * @summary Packs a path's consecutive node legs into segment instance floats (`16` floats per leg). A leg whose
+ * later end has not appeared at `time` is left out.
  * @param {Object} options
+ * @param {Float32Array|null} [options.births=null] One birth per node
  * @param {Float32Array} options.colors `r, g, b` per node
  * @param {Float32Array|null} [options.focusDims=null] `from, to` per node
  * @param {Uint32Array} options.path Node index sequence
  * @param {Float32Array} options.positions `x, y, z` per node
+ * @param {Number|null} [options.time=null] The shown moment; `null` admits every leg
  * @returns {Float32Array}
  */
-export function packPathSegments({colors, focusDims = null, path, positions}) {
+export function packPathSegments({births = null, colors, focusDims = null, path, positions, time = null}) {
     let legs = Math.max(0, path.length - 1),
-        out  = new Float32Array(legs * 16);
+        out  = new Float32Array(legs * 16),
+        used = 0;
 
     for (let leg = 0; leg < legs; leg++) {
-        writeSegment(out, leg * 16, path[leg], path[leg + 1], positions, colors, focusDims)
+        let a = path[leg], b = path[leg + 1];
+
+        if (isBorn(births, a, time) && isBorn(births, b, time)) {
+            writeSegment(out, used * 16, a, b, positions, colors, focusDims);
+            used++
+        }
     }
 
-    return out
+    return used === legs ? out : out.slice(0, used * 16)
 }
 
 /**
- * @summary Packs index-pair segments into ribbon instance floats (`16` floats per segment).
+ * @summary Packs index-pair segments into ribbon instance floats (`16` floats per segment). A pair whose either end
+ * has not appeared at `time` is left out.
  * @param {Object} options
+ * @param {Float32Array|null} [options.births=null] One birth per vertex
  * @param {Float32Array} options.colors `r, g, b` per vertex
  * @param {Float32Array|null} [options.focusDims=null] `from, to` per vertex
  * @param {Uint32Array} options.indices Vertex index pairs
  * @param {Number|null} [options.pairCount=null] Pairs to pack (defaults to all remaining pairs)
  * @param {Number} [options.pairOffset=0] Starting pair index
  * @param {Float32Array} options.positions `x, y, z` per vertex
+ * @param {Number|null} [options.time=null] The shown moment; `null` admits every pair
  * @returns {Float32Array}
  */
-export function packSegments({colors, focusDims = null, indices, pairCount = null, pairOffset = 0, positions}) {
+export function packSegments({births = null, colors, focusDims = null, indices, pairCount = null, pairOffset = 0, positions, time = null}) {
     let totalPairs = Math.floor(indices.length / 2),
         count      = Math.max(0, Math.min(pairCount ?? (totalPairs - pairOffset), totalPairs - pairOffset)),
-        out        = new Float32Array(count * 16);
+        out        = new Float32Array(count * 16),
+        used       = 0;
 
     for (let i = 0; i < count; i++) {
-        let idx = (pairOffset + i) * 2;
+        let idx = (pairOffset + i) * 2,
+            a   = indices[idx],
+            b   = indices[idx + 1];
 
-        writeSegment(out, i * 16, indices[idx], indices[idx + 1], positions, colors, focusDims)
+        if (isBorn(births, a, time) && isBorn(births, b, time)) {
+            writeSegment(out, used * 16, a, b, positions, colors, focusDims);
+            used++
+        }
     }
 
-    return out
+    return used === count ? out : out.slice(0, used * 16)
 }
 
 /**

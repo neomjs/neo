@@ -4,11 +4,12 @@ import {createSeededRandom} from '../../../src/util/Random.mjs';
  * @summary A deterministic demo graph for `Neo.canvas.GraphScene`: nodes on a Fibonacci sphere, coloured from
  * pole to pole and sized by a slow wave; edges along the spiral plus a chord to the node `chord` steps
  * ahead; one path through every twelfth node, drawn as a beaded ribbon, each of its nodes labelled with its
- * index; and every node named with its index for the near look. The same count always gives the same scene, so a
- * spec can name its counts.
+ * index; every node named with its index for the near look; and one birth per node, spread evenly from `2019`
+ * to `2026` so the time slider winds it up. The same count always gives the same scene, so a spec can name its
+ * counts.
  * @param {Number} [count=240] The number of nodes
  * @param {Number} [chord=21] How far ahead each chord reaches
- * @returns {{colors: Float32Array, edges: Uint32Array, labels: Object, names: Object, paths: Uint32Array[], positions: Float32Array, sizes: Float32Array}}
+ * @returns {{births: Float32Array, colors: Float32Array, edges: Uint32Array, labels: Object, names: Object, paths: Uint32Array[], positions: Float32Array, sizes: Float32Array}}
  */
 export function createDemoScene(count = 240, chord = 21) {
     const
@@ -16,6 +17,7 @@ export function createDemoScene(count = 240, chord = 21) {
         positions = new Float32Array(count * 3),
         colors    = new Float32Array(count * 3),
         sizes     = new Float32Array(count),
+        births    = new Float32Array(count),
         edges     = [],
         path      = [];
 
@@ -29,7 +31,8 @@ export function createDemoScene(count = 240, chord = 21) {
         positions.set([Math.cos(theta) * radius, y, Math.sin(theta) * radius], i * 3);
         // from a teal pole to a warm one
         colors.set([0.2 + 0.7 * t, 0.85 - 0.45 * t, 0.8 - 0.5 * t], i * 3);
-        sizes[i] = 18 + 14 * Math.sin(i * 0.3) ** 2;
+        sizes[i]  = 18 + 14 * Math.sin(i * 0.3) ** 2;
+        births[i] = 2019 + 7 * t;
 
         if (i > 0) {
             edges.push(i - 1, i)
@@ -45,6 +48,7 @@ export function createDemoScene(count = 240, chord = 21) {
     }
 
     return {
+        births,
         colors,
         edges : Uint32Array.from(edges),
         labels: {color: '#ffffff', nodes: Uint32Array.from(path), outline: '#0b1220', texts: path.map(node => `#${node}`)},
