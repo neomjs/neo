@@ -106,7 +106,7 @@ class WebMcp extends Base {
     open() {
         let me = this, {Manager} = Neo.worker;
 
-        if (me.opened || me.isDestroyed || me.isDestroying || Neo.config.webMcp !== 'read' ||
+        if (me.opened || me.isDestroyed || me.isDestroying || !['read', 'write'].includes(Neo.config.webMcp) ||
             typeof document.modelContext?.registerTool !== 'function') return;
 
         if (!me.lifetime) {
@@ -134,7 +134,7 @@ class WebMcp extends Base {
         let me = this, mode = Neo.config.webMcp;
 
         if (!me.opened || windowId !== Neo.worker.Manager.windowId || typeof visitId !== 'string' || !visitId ||
-            mode !== 'read' || !Array.isArray(tools) || !tools.length) return false;
+            !['read', 'write'].includes(mode) || !Array.isArray(tools) || !tools.length) return false;
         if (me.registration) return me.registration.visitId === visitId && me.registration.ready;
 
         let controller = new AbortController(), registration = me.registration = {controller, ready: false, visitId};
@@ -143,7 +143,7 @@ class WebMcp extends Base {
             for (let {annotations, description, inputSchema, name} of tools) {
                 let readOnlyHint = reads.includes(name);
 
-                if (!readOnlyHint ||
+                if (!readOnlyHint && (mode !== 'write' || !['create_instance', 'remove_component', 'set_instance_properties', 'undo', 'redo'].includes(name)) ||
                     typeof description !== 'string' || !description || description.length > 500 || !Neo.isObject(inputSchema)) {
                     return false
                 }

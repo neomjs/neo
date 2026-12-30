@@ -492,7 +492,8 @@ const DefaultConfig = {
      */
     version: '14.3.0',
     /**
-     * Opt this document into scoped browser tools on `document.modelContext` with `'read'`.
+     * Opt this document into scoped browser tools on `document.modelContext` with `'read'` or `'write'`.
+     * Writes also require the application's webMcp declaration and actionGrants.
      * Other values and unsupported browsers load no addon.
      * The browser entry does not require the independent Neural Link socket (`useAiClient`).
      * @default false
