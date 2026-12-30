@@ -402,6 +402,33 @@ class ToolCall extends Container {
     }
 
     /**
+     * @summary Counts hidden UTF-8 bytes without allocating an encoded copy of the result.
+     * ASCII contributes one byte per character. From the first other character, advance by the
+     * encoder's consumed code units so a surrogate pair never straddles two writes.
+     * @param {String} text
+     * @returns {Number}
+     * @protected
+     */
+    countResultBytes(text) {
+        let offset = text.search(/[\u0080-\uFFFF]/);
+
+        if (offset === -1) return text.length;
+
+        let buffer  = new Uint8Array(Math.min(32768, (text.length - offset) * 3)),
+            bytes   = offset,
+            encoder = this.constructor.textEncoder;
+
+        while (offset < text.length) {
+            let {read, written} = encoder.encodeInto(text.slice(offset), buffer);
+
+            offset += read;
+            bytes  += written
+        }
+
+        return bytes
+    }
+
+    /**
      * @summary Clears any active elapsed timer before destroying the component.
      * @param {...*} args
      */
@@ -1016,8 +1043,9 @@ class ToolCall extends Container {
      * @protected
      */
     truncateText(text, options={}) {
-        let maxLines   = options.maxLines ?? this.maxResultLines,
-            maxChars   = options.maxChars ?? this.maxResultChars,
+        let me         = this,
+            maxLines   = options.maxLines ?? me.maxResultLines,
+            maxChars   = options.maxChars ?? me.maxResultChars,
             len        = text.length,
             limit      = Math.min(len, maxChars),
             lines      = 0,
@@ -1070,7 +1098,7 @@ class ToolCall extends Container {
 
         return {
             charCapped,
-            remainingBytes: ToolCall.textEncoder.encode(text.slice(cutoff)).byteLength,
+            remainingBytes: me.countResultBytes(text.slice(cutoff)),
             remainingLines,
             scanCapped,
             shownChars    : cutoff,
