@@ -1098,6 +1098,8 @@ Neo.app({mainView: {ntype: 'container', data, items: [
 
     test('flags SCREAMING_SNAKE_CASE Neo-owned identifiers while allowing lowerCamelCase, quoted wire keys, and external reads', () => {
         const cleanSource = `${baseImport}
+import {LEGACY_CONST} from './legacy.mjs';
+import {LEGACY_OTHER as legacyOther} from './legacy.mjs';
 const labelShaders = {vertex: ''},
       wireMap      = {'RUN_STARTED': 'onRunStarted', 'CHANGES_REQUESTED': 'C'};
 
@@ -1111,7 +1113,8 @@ class Probe extends Base {
         let {FOO_BAR: fooBar, NESTED: [innerValue]} = externalObj,
             buffer                                  = gl.ARRAY_BUFFER,
             envMode                                 = globalThis.process?.env?.NODE_ENV;
-        return [fooBar, innerValue, buffer, envMode, wireMap['RUN_STARTED']]
+        this.normalField = LEGACY_CONST;
+        return [fooBar, innerValue, buffer, envMode, legacyOther, wireMap['RUN_STARTED']]
     }
 }
 export default Neo.setupClass(Probe);`;
@@ -1119,6 +1122,10 @@ export default Neo.setupClass(Probe);`;
         expect(ruleFindings('no-screaming-snake-case', cleanSource)).toEqual([]);
 
         const badSource = `${baseImport}
+import MAX_ROWS from './maxRows.mjs';
+import * as NS_ROWS from './maxRows.mjs';
+import {maxRows as ALIAS_ROWS} from './maxRows.mjs';
+export * as ALL_ROWS from './maxRows.mjs';
 export {MAX_PIXELS} from './PosterPlan.mjs';
 const DESK_ROLES = {},
       A_B        = 1,
@@ -1136,8 +1143,9 @@ class Probe extends Base {
             [ARR_ITEM]     = [1],
             wire           = {RUN_STARTED: 'onRunStarted'},
             fn             = (ARROW_ARG) => ARROW_ARG;
+        this.ASSIGNED_CONST = 5;
         try {
-            return [DESK_ROLES, A_B, _LEAD_FLAG, BAD_DESTRUCT, ARR_ITEM, wire, fn(MAX_RETRY)]
+            return [MAX_ROWS, NS_ROWS, ALIAS_ROWS, DESK_ROLES, A_B, _LEAD_FLAG, BAD_DESTRUCT, ARR_ITEM, wire, fn(MAX_RETRY)]
         } catch (ERR_CODE) {
             return ERR_CODE
         }
@@ -1148,22 +1156,27 @@ class Probe extends Base {
 export default Neo.setupClass(Probe);`;
 
         expect(ruleFindings('no-screaming-snake-case', badSource)).toEqual([
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_PIXELS', line: 2},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'DESK_ROLES', line: 3},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'A_B', line: 4},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: '_LEAD_FLAG', line: 5},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_EXPORT', line: 7},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.DAY_MS', line: 10},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.PREVIEW_SCHEMA', line: 11},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#PRIVATE_FLAG', line: 12},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.GET_DATA', line: 14},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_RETRY', line: 14},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_DESTRUCT', line: 15},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARR_ITEM', line: 16},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'RUN_STARTED', line: 17},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARROW_ARG', line: 18},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ERR_CODE', line: 21},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#RUN_STEP', line: 26}
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_ROWS', line: 2},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'NS_ROWS', line: 3},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ALIAS_ROWS', line: 4},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ALL_ROWS', line: 5},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_PIXELS', line: 6},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'DESK_ROLES', line: 7},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'A_B', line: 8},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: '_LEAD_FLAG', line: 9},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_EXPORT', line: 11},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.DAY_MS', line: 14},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.PREVIEW_SCHEMA', line: 15},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#PRIVATE_FLAG', line: 16},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.GET_DATA', line: 18},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_RETRY', line: 18},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_DESTRUCT', line: 19},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARR_ITEM', line: 20},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'RUN_STARTED', line: 21},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARROW_ARG', line: 22},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.ASSIGNED_CONST', line: 23},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ERR_CODE', line: 26},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#RUN_STEP', line: 31}
         ])
     });
 

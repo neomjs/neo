@@ -59,8 +59,8 @@ class ParticipationLifecycle extends Base {
     syncParticipation(workspace, {recompose=false}={}) {
         let me = this;
 
-        let BINDING_KEYS = ['sortGroup', 'windowId', 'workspaceId', 'workspaceSet'];
-        let declaration  = workspace.dockParticipation,
+        let bindingKeys = ['sortGroup', 'windowId', 'workspaceId', 'workspaceSet'];
+        let declaration = workspace.dockParticipation,
             options     = declaration ? workspace.getDockProjectionOptions() : null,
             sortGroup   = options?.crossWindowSortGroup ?? null,
             windowId    = workspace.windowId,
@@ -91,7 +91,7 @@ class ParticipationLifecycle extends Base {
         };
 
         if (!recompose && current && !current.isDestroyed && workspace.participationOwned &&
-            BINDING_KEYS.every(key => current[key] === bindings[key])
+            bindingKeys.every(key => current[key] === bindings[key])
         ) {
             return workspace.participationPromise ??= Promise.resolve(current)
         }

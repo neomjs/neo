@@ -135,9 +135,6 @@
     "prefer-me-alias": ["Participation.defaultAwaitDragEmbodiment","Participation.defaultCommitTransfer","Participation.defaultStageDragEmbodiment","Participation.get ownershipId","Participation.resolveAffordances","Participation.resolveCommitTransfer"],
     "static-config-order": ["Participation.awaitDragEmbodiment","Participation.awaitPreviewable","Participation.clearPreview","Participation.getDocument","Participation.promoteDragEmbodiment","Participation.workspaceId"]
   },
-  "src/dashboard/dock/window/ParticipationLifecycle.mjs": {
-    "no-screaming-snake-case": ["BINDING_KEYS"]
-  },
   "src/dashboard/dock/window/Placement.mjs": {
     "compact-jsdoc-loss": ["Placement.className","Placement.groupListeners","Placement.hints","Placement.listener","Placement.moveWindow","Placement.participant","Placement.pending","Placement.readGeometry","Placement.readScreen","Placement.receipts","Placement.revision"],
     "max-positional-params": ["Placement.applyHint","Placement.moveWindow","Placement.relativeHint","Placement.resolvePosition","Placement.write"],

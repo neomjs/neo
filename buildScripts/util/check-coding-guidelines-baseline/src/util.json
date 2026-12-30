@@ -36,12 +36,6 @@
   "src/util/VNode.mjs": {
     "max-positional-params": ["VNode.find","VNode.replaceChildVnode"]
   },
-  "src/util/canvas/PngEncoder.mjs": {
-    "no-screaming-snake-case": ["PNG_SIGNATURE","PNG_STRIP_ROWS"]
-  },
-  "src/util/canvas/PosterExport.mjs": {
-    "no-screaming-snake-case": ["BILLBOARD_SHADERS","PNG_ASYNC_PIXELS","RIBBON_QUAD","RIBBON_SCALE_THRESHOLD","RIBBON_SHADERS","SEGMENT_CHUNK_SIZE","UNIT_QUAD"]
-  },
   "src/util/canvas/PosterPlan.mjs": {
     "no-screaming-snake-case": ["DEFAULT_MULTI_TILE_SIZE","INV_ALPHA","MAX_PIXELS","MAX_SIDE","MAX_TILES","MAX_TILE_PADDING","MAX_TILE_SIZE","MIN_TILE_SIZE"]
   },

@@ -4,8 +4,8 @@ import Base from './Base.mjs';
  * Motion thresholds shared by the landed-in-place discriminator (`hasLandedInPlace`) and the
  * invert loop inside `play()`: position deltas in CSS px, scale deltas as unitless ratios.
  */
-const MOTION_EPSILON_POSITION = 0.5,
-      MOTION_EPSILON_SCALE    = 0.005;
+const motionEpsilonPosition = 0.5,
+      motionEpsilonScale    = 0.005;
 
 /**
  * @summary FLIP-animates dock re-layouts: committed dock operations glide instead of snapping.
@@ -224,10 +224,10 @@ class DockFlip extends Base {
                 sx = last.width  > 0 ? firstRect.width  / last.width  : 1,
                 sy = last.height > 0 ? firstRect.height / last.height : 1;
 
-            return Math.abs(firstRect.left - last.left) > MOTION_EPSILON_POSITION
-                || Math.abs(firstRect.top  - last.top)  > MOTION_EPSILON_POSITION
-                || Math.abs(sx - 1) > MOTION_EPSILON_SCALE
-                || Math.abs(sy - 1) > MOTION_EPSILON_SCALE
+            return Math.abs(firstRect.left - last.left) > motionEpsilonPosition
+                || Math.abs(firstRect.top  - last.top)  > motionEpsilonPosition
+                || Math.abs(sx - 1) > motionEpsilonScale
+                || Math.abs(sy - 1) > motionEpsilonScale
         })
     }
 
@@ -797,7 +797,7 @@ class DockFlip extends Base {
                 // blank frame; unrelated safe moves may still play.
                 if (needsFixedStage && !fixedStage) return;
 
-                if (Math.abs(dx) > MOTION_EPSILON_POSITION || Math.abs(dy) > MOTION_EPSILON_POSITION || Math.abs(sx - 1) > MOTION_EPSILON_SCALE || Math.abs(sy - 1) > MOTION_EPSILON_SCALE) {
+                if (Math.abs(dx) > motionEpsilonPosition || Math.abs(dy) > motionEpsilonPosition || Math.abs(sx - 1) > motionEpsilonScale || Math.abs(sy - 1) > motionEpsilonScale) {
                     moves.push({
                         el,
                         firstZIndex: firstZIndexes.get(key),

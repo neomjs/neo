@@ -58,18 +58,18 @@ export {
 };
 
 const
-    PNG_ASYNC_PIXELS       = 4_000_000,
-    RIBBON_QUAD            = new Float32Array([0, -0.5,  1, -0.5,  0, 0.5,  1, 0.5]),
-    RIBBON_SCALE_THRESHOLD = 1.25,
-    SEGMENT_CHUNK_SIZE     = 16_384,
-    UNIT_QUAD              = new Float32Array([-0.5, -0.5,  0.5, -0.5,  -0.5, 0.5,  0.5, 0.5]);
+    pngAsyncPixels       = 4_000_000,
+    ribbonQuad           = new Float32Array([0, -0.5,  1, -0.5,  0, 0.5,  1, 0.5]),
+    ribbonScaleThreshold = 1.25,
+    segmentChunkSize     = 16_384,
+    unitQuad             = new Float32Array([-0.5, -0.5,  0.5, -0.5,  -0.5, 0.5,  0.5, 0.5]);
 
 /**
  * Instanced screen-space circle billboards matching `GraphScene`'s round point SDF without
  * `ALIASED_POINT_SIZE_RANGE` clamping or tile-edge point-centre culling.
  * @type {Object}
  */
-const BILLBOARD_SHADERS = {
+const billboardShaders = {
     vertex: `#version 300 es
 layout(location = 0) in vec3  aPos;
 layout(location = 1) in vec3  aCol;
@@ -126,7 +126,7 @@ void main() {
  * clip space before mapping into each tile, keeping tile seams mathematically identical.
  * @type {Object}
  */
-const RIBBON_SHADERS = {
+const ribbonShaders = {
     vertex: `#version 300 es
 layout(location = 0) in vec3 aPosA;
 layout(location = 1) in vec3 aPosB;
@@ -368,8 +368,8 @@ function drawRibbonSegments({alpha, data, dim, dist, focusShare, fullSize, gl, l
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
 
-    for (let offset = 0; offset < total; offset += SEGMENT_CHUNK_SIZE) {
-        let count = Math.min(SEGMENT_CHUNK_SIZE, total - offset),
+    for (let offset = 0; offset < total; offset += segmentChunkSize) {
+        let count = Math.min(segmentChunkSize, total - offset),
             slice = offset === 0 && count === total ? data : data.subarray(offset * 16, (offset + count) * 16);
 
         gl.bufferData(gl.ARRAY_BUFFER, slice, gl.DYNAMIC_DRAW);
@@ -704,7 +704,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
     let deviceMaxSide   = Math.min(MAX_SIDE, tileCap * Math.floor(Math.sqrt(MAX_TILES))),
         dims            = validateDimensions({className: renderer.className, deviceMaxSide, height, width}),
         bg              = parseBackground(background),
-        useStreamingPng = type === 'image/png' && dims.width * dims.height > PNG_ASYNC_PIXELS && typeof CompressionStream === 'function';
+        useStreamingPng = type === 'image/png' && dims.width * dims.height > pngAsyncPixels && typeof CompressionStream === 'function';
 
     width  = dims.width;
     height = dims.height;
@@ -790,7 +790,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             sizes    : new Float32Array(startSurfaces.beads.count).fill(sceneStyle.beadSize)
         }) : 0,
         largestPoint    = Math.max(maxPointSize, beadMax),
-        useRibbons      = posterScale > RIBBON_SCALE_THRESHOLD,
+        useRibbons      = posterScale > ribbonScaleThreshold,
         shift           = tileOrigin && ((tileOrigin.x ?? 0) !== 0 || (tileOrigin.y ?? 0) !== 0),
         singleTile      = !shift && tileSize == null && width <= tileCap && height <= tileCap,
         paddingPlan     = resolveTilePadding({
@@ -907,10 +907,10 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             let quadBuf = gl.createBuffer();
 
             gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-            gl.bufferData(gl.ARRAY_BUFFER, UNIT_QUAD, gl.STATIC_DRAW);
+            gl.bufferData(gl.ARRAY_BUFFER, unitQuad, gl.STATIC_DRAW);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
-            billboard = renderer.compile(BILLBOARD_SHADERS, ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uFullSize', 'uMvp', 'uScale', 'uTileRect']);
+            billboard = renderer.compile(billboardShaders, ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uFullSize', 'uMvp', 'uScale', 'uTileRect']);
             resources.buffers.push(quadBuf);
             resources.programs.push(billboard.id);
 
@@ -932,10 +932,10 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             let ribbonQuadBuf = gl.createBuffer();
 
             gl.bindBuffer(gl.ARRAY_BUFFER, ribbonQuadBuf);
-            gl.bufferData(gl.ARRAY_BUFFER, RIBBON_QUAD, gl.STATIC_DRAW);
+            gl.bufferData(gl.ARRAY_BUFFER, ribbonQuad, gl.STATIC_DRAW);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
-            let ribbonProgram = renderer.compile(RIBBON_SHADERS, ['uAlpha', 'uDim', 'uDist', 'uFocus', 'uFullSize', 'uLineWidth', 'uMvp', 'uTileRect']),
+            let ribbonProgram = renderer.compile(ribbonShaders, ['uAlpha', 'uDim', 'uDist', 'uFocus', 'uFullSize', 'uLineWidth', 'uMvp', 'uTileRect']),
                 ribbonVao     = createRibbonVao({gl, quadBuffer: ribbonQuadBuf});
 
             ribbon = {...ribbonVao, program: ribbonProgram};

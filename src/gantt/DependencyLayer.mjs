@@ -9,23 +9,23 @@ import TaskStore        from './TaskStore.mjs';
 import TimeAxis         from '../timeline/TimeAxis.mjs';
 import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
-const ARROW_STUB_PX = DependencyRouter.ARROW_STUB_PX,
+const arrowStubPx = DependencyRouter.ARROW_STUB_PX,
       // Space between a lag label and the arrowhead of a link that drops onto or rises to its target
-      LAG_GAP_PX         = 4,
+      lagGapPx         = 4,
       // Vertical step between the lag labels of links that arrive at the same point
-      LAG_STACK_PX       = 12,
+      lagStackPx       = 12,
       // Least distance of a bar edge departure from either end of its source bar
-      DEPART_INSET_PX    = 4,
+      departInsetPx    = 4,
       // Half the width of a link's hit band
-      HIT_HALF_PX        = 4,
+      hitHalfPx        = 4,
       // RecordFactory's Soft Hydration own-values marker so plain cold rows skip cloning
-      OWN_VALUES_SYMBOL  = Symbol.for('ownValues'),
+      ownValuesSymbol  = Symbol.for('ownValues'),
       // Width of the stretches of the axis the finish terminals are indexed by
-      TERMINAL_BUCKET_PX = 64,
+      terminalBucketPx = 64,
       // A bar's finish dot, hovered (scaled 1.3): 1.5 px before the finish to 11.5 px beyond, 6.5 px above and below
       // its centre. Hit bands stay off it; they may overlap the transparent padding around it, so a link squeezed
       // beside a dot keeps a stretch of band
-      TERMINAL_DOT       = {after: 11.5, before: 1.5, half: 6.5};
+      terminalDot      = {after: 11.5, before: 1.5, half: 6.5};
 
 /**
  * @summary Single SVG dependency-arrow overlay (`Neo.gantt.DependencyLayer`) for `Neo.gantt.Container`.
@@ -414,7 +414,7 @@ class DependencyLayer extends Component {
             return store.getAt(index)
         }
 
-        let own    = Object.hasOwn(row, OWN_VALUES_SYMBOL) ? RecordFactory.restoreOwnValues({...row}) : row,
+        let own    = Object.hasOwn(row, ownValuesSymbol) ? RecordFactory.restoreOwnValues({...row}) : row,
             fromId = own.fromId !== undefined ? own.fromId : fields[0]?.defaultValue,
             toId   = own.toId   !== undefined ? own.toId   : fields[1]?.defaultValue,
             isSafe = (field, value) => {
@@ -982,11 +982,11 @@ class DependencyLayer extends Component {
             if (type !== 'FF' && type !== 'SF') startArrivals.add(toId);
 
             let entry = null;
-            if (type === 'FS' && Math.abs(fromIndex - toIndex) === 1 && x2 >= x1 && x2 - x1 < 2 * ARROW_STUB_PX &&
+            if (type === 'FS' && Math.abs(fromIndex - toIndex) === 1 && x2 >= x1 && x2 - x1 < 2 * arrowStubPx &&
                 !fromMilestone && !toMilestone && fromTask.isLeaf !== false && toTask.isLeaf !== false) {
                 let width = Math.min(totalWidth, axis.dateToOffset(toSpan?.[1] ?? toEnd)) - x2;
-                if (width >= ARROW_STUB_PX) {
-                    entry = {x: x2 + Math.min(ARROW_STUB_PX, width / 2), offsetY: Math.sign(fromIndex - toIndex) * halfBar}
+                if (width >= arrowStubPx) {
+                    entry = {x: x2 + Math.min(arrowStubPx, width / 2), offsetY: Math.sign(fromIndex - toIndex) * halfBar}
                 }
             }
 
@@ -1046,9 +1046,9 @@ class DependencyLayer extends Component {
                 let x1       = aligned[0].x1,
                     x2       = baseX2,
                     gap      = x2 - x1,
-                    wideGap  = gap >= ARROW_STUB_PX * 2,
-                    stemX    = wideGap ? (x1 + x2) / 2 : x2 - ARROW_STUB_PX,
-                    forkSpec = wideGap ? {stemX} : {stemX, outX: x1 + ARROW_STUB_PX},
+                    wideGap  = gap >= arrowStubPx * 2,
+                    stemX    = wideGap ? (x1 + x2) / 2 : x2 - arrowStubPx,
+                    forkSpec = wideGap ? {stemX} : {stemX, outX: x1 + arrowStubPx},
                     fromRow  = aligned[0].fromIndex,
                     lastRow  = aligned[aligned.length - 1].toIndex,
                     blocked  = false;
@@ -1095,10 +1095,10 @@ class DependencyLayer extends Component {
         for (let route of candidates) {
             let {fromId, fromIndex, fromLeft, toIndex, x1, x2} = route,
                 direction                                      = Math.sign(toIndex - fromIndex),
-                departX                                        = Math.min(x2 - ARROW_STUB_PX, x1 - DEPART_INSET_PX);
+                departX                                        = Math.min(x2 - arrowStubPx, x1 - departInsetPx);
 
             if (route.type === 'FS' && !route.fork && !route.fromMilestone && Math.abs(toIndex - fromIndex) > 1 &&
-                x2 < x1 + 2 * ARROW_STUB_PX && departX >= fromLeft + DEPART_INSET_PX && compact.has(`${direction}|${fromId}`)) {
+                x2 < x1 + 2 * arrowStubPx && departX >= fromLeft + departInsetPx && compact.has(`${direction}|${fromId}`)) {
                 route.depart = {x: departX, offsetY: direction * halfBar}
             }
         }
@@ -1113,12 +1113,12 @@ class DependencyLayer extends Component {
                 {hard, soft}                       = me.collectObstacles({axis, fromRow: fromIndex, half, idByIndex, plainFields, rowBoxes, toRow: toIndex});
 
             if (type === 'FS') {
-                let wide       = !route.fromMilestone && !route.depart && x2 >= x1 + ARROW_STUB_PX * 2,
-                    preferredX = wide ? (x1 + x2) / 2 : x2 - ARROW_STUB_PX;
+                let wide       = !route.fromMilestone && !route.depart && x2 >= x1 + arrowStubPx * 2,
+                    preferredX = wide ? (x1 + x2) / 2 : x2 - arrowStubPx;
                 route.dropX = me.chooseDropX({
-                    corridorMax: wide ? x2 - ARROW_STUB_PX : null,
-                    corridorMin: wide ? x1 + ARROW_STUB_PX : null,
-                    fallbackX  : x2 - ARROW_STUB_PX,
+                    corridorMax: wide ? x2 - arrowStubPx : null,
+                    corridorMin: wide ? x1 + arrowStubPx : null,
+                    fallbackX  : x2 - arrowStubPx,
                     hard,
                     preferredX,
                     soft,
@@ -1126,11 +1126,11 @@ class DependencyLayer extends Component {
                     x2
                 })
             } else if (type === 'SS') {
-                route.dropX = me.chooseDropX({hard, preferredX: Math.min(x1, x2) - ARROW_STUB_PX, soft, x1, x2})
+                route.dropX = me.chooseDropX({hard, preferredX: Math.min(x1, x2) - arrowStubPx, soft, x1, x2})
             } else if (type === 'FF') {
-                route.dropX = me.chooseDropX({hard, preferredX: Math.max(x1, x2) + ARROW_STUB_PX, soft, x1, x2})
+                route.dropX = me.chooseDropX({hard, preferredX: Math.max(x1, x2) + arrowStubPx, soft, x1, x2})
             } else if (type === 'SF') {
-                route.dropX = me.chooseDropX({hard, preferredX: x2 + ARROW_STUB_PX, soft, x1, x2})
+                route.dropX = me.chooseDropX({hard, preferredX: x2 + arrowStubPx, soft, x1, x2})
             }
         }
 
@@ -1144,10 +1144,10 @@ class DependencyLayer extends Component {
             let dir      = route.toIndex < route.fromIndex ? -1 : 1,
                 effDropX = route.dropX !== null
                     ? route.dropX
-                    : (!route.fromMilestone && route.x2 >= route.x1 + ARROW_STUB_PX * 2 ? (route.x1 + route.x2) / 2 : route.x2 - ARROW_STUB_PX),
+                    : (!route.fromMilestone && route.x2 >= route.x1 + arrowStubPx * 2 ? (route.x1 + route.x2) / 2 : route.x2 - arrowStubPx),
                 keyDrop  = Math.round(effDropX * 2) / 2;
 
-            if (effDropX <= route.x2 - ARROW_STUB_PX + 0.5) {
+            if (effDropX <= route.x2 - arrowStubPx + 0.5) {
                 let key  = `${route.fromId}|${dir}|${keyDrop}`,
                     list = fanOutGroups.get(key) || [];
                 list.push({effDropX, route});
@@ -1155,8 +1155,8 @@ class DependencyLayer extends Component {
             }
 
             let fanInX = route.dropX !== null
-                ? (route.dropX > route.x2 - ARROW_STUB_PX + 0.5 ? route.dropX : null)
-                : (route.x2 < route.x1 + ARROW_STUB_PX * 2 ? route.x1 + ARROW_STUB_PX : null);
+                ? (route.dropX > route.x2 - arrowStubPx + 0.5 ? route.dropX : null)
+                : (route.x2 < route.x1 + arrowStubPx * 2 ? route.x1 + arrowStubPx : null);
 
             if (fanInX !== null) {
                 let key  = `${route.toId}|${dir}|${Math.round(fanInX * 2) / 2}`,
@@ -1188,8 +1188,8 @@ class DependencyLayer extends Component {
         let startOffset = Math.min(8, halfBar / 2);
 
         for (let route of candidates) {
-            let minX = Math.min(route.x1, route.x2) - ARROW_STUB_PX,
-                maxX = Math.max(route.x1, route.x2) + ARROW_STUB_PX;
+            let minX = Math.min(route.x1, route.x2) - arrowStubPx,
+                maxX = Math.max(route.x1, route.x2) + arrowStubPx;
 
             if (route.dropX !== null) {
                 minX = Math.min(minX, route.dropX);
@@ -1360,7 +1360,7 @@ class DependencyLayer extends Component {
                 x = left + Math.max(minWidth, axis.dateToOffset(Math.max(from, Math.min(axisEnd, end))) - left)
             }
 
-            let bucket = Math.floor(x / TERMINAL_BUCKET_PX);
+            let bucket = Math.floor(x / terminalBucketPx);
             byRow.set(index, [x, index * rowHeight + rowHeight / 2]);
             byBucket.has(bucket) ? byBucket.get(bucket).push(index) : byBucket.set(bucket, [index])
         });
@@ -1538,7 +1538,7 @@ class DependencyLayer extends Component {
                 } else if (hitMode?.kind === 'fanOut') {
                     let stemX = round(hitMode.stemX);
                     if (hitMode.prevY !== null) {
-                        let startY = round(hitMode.prevY - me.#pageOffset + (y2 > y1 ? HIT_HALF_PX : -HIT_HALF_PX));
+                        let startY = round(hitMode.prevY - me.#pageOffset + (y2 > y1 ? hitHalfPx : -hitHalfPx));
                         hitSourceD = `M ${stemX} ${startY} L ${stemX} ${ry2} L ${round(x2)} ${ry2}`
                     } else {
                         hitSourceD = `M ${stemX} ${ry2} L ${round(x2)} ${ry2}`
@@ -1547,7 +1547,7 @@ class DependencyLayer extends Component {
                     let stemX = round(hitMode.stemX),
                         dir   = y2 < y1 ? -1 : 1;
                     if (hitMode.nextY !== null) {
-                        let stopY = round(hitMode.nextY - me.#pageOffset - dir * HIT_HALF_PX);
+                        let stopY = round(hitMode.nextY - me.#pageOffset - dir * hitHalfPx);
                         hitSourceD = `M ${round(x1)} ${ry1} L ${stemX} ${ry1} L ${stemX} ${stopY}`
                     } else {
                         let tgtY = round(ry2 - dir * (rowHeight / 2));
@@ -1565,19 +1565,19 @@ class DependencyLayer extends Component {
                         tipY   = entry ? y2 + entry.offsetY : y2,
                         anchor = `${finish}|${round(tipX)}|${round(tipY)}`,
                         stack  = lagAnchors.get(anchor) || 0,
-                        top    = round(tipY - me.#pageOffset + (below ? 1 : -1) * stack * LAG_STACK_PX);
+                        top    = round(tipY - me.#pageOffset + (below ? 1 : -1) * stack * lagStackPx);
 
                     lagAnchors.set(anchor, stack + 1);
 
                     lagLabel = finish
-                        ? {text: lag, insetInlineStart: round(tipX + ARROW_STUB_PX), top}
-                        : {text: lag, insetInlineEnd  : round(totalWidth - tipX + (entry ? LAG_GAP_PX : ARROW_STUB_PX)), top};
+                        ? {text: lag, insetInlineStart: round(tipX + arrowStubPx), top}
+                        : {text: lag, insetInlineEnd  : round(totalWidth - tipX + (entry ? lagGapPx : arrowStubPx)), top};
 
                     if (below) lagLabel.below = true
                 }
 
                 // The hit path's band stays off the finish dots it passes, so each dot keeps the pointer
-                hitD = DependencyLayer.clipPathD({boxes: me.terminalBoxes(hitSourceD), d: hitSourceD, pad: HIT_HALF_PX});
+                hitD = DependencyLayer.clipPathD({boxes: me.terminalBoxes(hitSourceD), d: hitSourceD, pad: hitHalfPx});
 
                 if (highlighted) cls.push('neo-gantt-dependency-arrow-highlighted');
 
@@ -1759,7 +1759,7 @@ class DependencyLayer extends Component {
 
         let rowHeight = Math.max(1, me.rowHeight),
             offset    = me.#pageOffset,
-            reach     = TERMINAL_DOT.half + HIT_HALF_PX,
+            reach     = terminalDot.half + hitHalfPx,
             points    = DependencyLayer.pathPoints(d),
             rows      = new Set();
 
@@ -1772,8 +1772,8 @@ class DependencyLayer extends Component {
             if (bottom - top < 3) {
                 for (let row = top; row <= bottom; row++) if (terminals.byRow.has(row)) rows.add(row)
             } else {
-                let first = Math.floor((Math.min(ax, bx) - TERMINAL_DOT.after - HIT_HALF_PX) / TERMINAL_BUCKET_PX),
-                    last  = Math.floor((Math.max(ax, bx) + TERMINAL_DOT.before + HIT_HALF_PX) / TERMINAL_BUCKET_PX);
+                let first = Math.floor((Math.min(ax, bx) - terminalDot.after - hitHalfPx) / terminalBucketPx),
+                    last  = Math.floor((Math.max(ax, bx) + terminalDot.before + hitHalfPx) / terminalBucketPx);
 
                 for (let bucket = first; bucket <= last; bucket++) {
                     for (let row of terminals.byBucket.get(bucket) || []) if (row >= top && row <= bottom) rows.add(row)
@@ -1792,7 +1792,7 @@ class DependencyLayer extends Component {
 
         return [...rows].filter(row => !isAllowed || isAllowed(row)).map(row => {
             let [x, y] = terminals.byRow.get(row);
-            return {x0: x - TERMINAL_DOT.before, x1: x + TERMINAL_DOT.after, y0: y - offset - TERMINAL_DOT.half, y1: y - offset + TERMINAL_DOT.half}
+            return {x0: x - terminalDot.before, x1: x + terminalDot.after, y0: y - offset - terminalDot.half, y1: y - offset + terminalDot.half}
         })
     }
 

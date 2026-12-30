@@ -16,7 +16,6 @@
     "method-jsdoc": ["TimeAxis.#instant"],
     "method-order": ["TimeAxis.#instant","TimeAxis.addTick","TimeAxis.addWorkingMs","TimeAxis.afterSetTimeZone","TimeAxis.beforeSetTimeZone","TimeAxis.fromWallTime"],
     "no-private-methods": ["TimeAxis.#instant"],
-    "no-screaming-snake-case": ["MS_PER_MINUTE"],
     "prefer-me-alias": ["TimeAxis.addTick","TimeAxis.afterSetTimeZone","TimeAxis.beforeSetNonWorkingDates","TimeAxis.clamp","TimeAxis.dateToOffset","TimeAxis.dayBoundary","TimeAxis.dayKey","TimeAxis.get effectivePxPerMinute","TimeAxis.get totalSize","TimeAxis.getNonWorkingRanges","TimeAxis.getNowOffset","TimeAxis.getTickSize","TimeAxis.getTicks","TimeAxis.isNonWorkingDate","TimeAxis.offsetToDate","TimeAxis.parseDayKey","TimeAxis.snap","TimeAxis.startOfDay","TimeAxis.toDate"]
   },
   "src/timeline/TimeAxisHeader.mjs": {
@@ -27,7 +26,6 @@
   },
   "src/timeline/draggable/EventDragZone.mjs": {
     "method-order": ["EventDragZone.dragStart","EventDragZone.getDragElementRect"],
-    "no-screaming-snake-case": ["MS_PER_MINUTE"],
     "prefer-me-alias": ["EventDragZone.getDragElementRoot","EventDragZone.getDragProxyStyle","EventDragZone.onDragMove","EventDragZone.resetDragState"]
   },
   "src/timeline/store/Events.mjs": {

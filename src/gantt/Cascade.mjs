@@ -1,6 +1,6 @@
 import Base from '../core/Base.mjs';
 
-const MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000;
+const msPerMinute = 60_000, msPerHour = 3_600_000, msPerDay = 86_400_000;
 
 /**
  * @summary Dependency arithmetic and downstream propagation for a Gantt chart.
@@ -271,12 +271,12 @@ class Cascade extends Base {
         switch (String(lagUnit || 'minute').toLowerCase()) {
             case 'day':
             case 'days':
-                return numeric * MS_PER_DAY;
+                return numeric * msPerDay;
             case 'hour':
             case 'hours':
-                return numeric * MS_PER_HOUR;
+                return numeric * msPerHour;
             default:
-                return numeric * MS_PER_MINUTE
+                return numeric * msPerMinute
         }
     }
 
@@ -315,7 +315,7 @@ class Cascade extends Base {
 
             let rawDur      = Number(record.duration),
                 unit        = String(record.durationUnit || 'hour').toLowerCase(),
-                unitMs      = unit.startsWith('day') ? MS_PER_DAY : unit.startsWith('min') ? MS_PER_MINUTE : MS_PER_HOUR,
+                unitMs      = unit.startsWith('day') ? msPerDay : unit.startsWith('min') ? msPerMinute : msPerHour,
                 prevWallMs  = Math.max(0, prevEndMs - prevStartMs),
                 isMilestone = Boolean(record.milestone) || (prevWallMs === 0 && !(rawDur > 0)),
                 prevWorkMs  = wasWorking && !isMilestone ? Math.max(0, axis.diffWorkingMs(prevStartMs, prevEndMs)) : 0,

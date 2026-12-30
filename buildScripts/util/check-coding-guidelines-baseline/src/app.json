@@ -3,8 +3,5 @@
     "method-jsdoc": ["SharedCanvas.get canTransferOffscreenCanvas"],
     "method-order": ["SharedCanvas.afterSetWindowId","SharedCanvas.clearRendererGraph","SharedCanvas.destroy","SharedCanvas.forwardPointer","SharedCanvas.getPointerPosition","SharedCanvas.onDomResize","SharedCanvas.onMouseLeave"],
     "prefer-me-alias": ["SharedCanvas.onMouseLeave"]
-  },
-  "src/app/roundtable/Record.mjs": {
-    "no-screaming-snake-case": ["CHANGES_REQUESTED"]
   }
 }

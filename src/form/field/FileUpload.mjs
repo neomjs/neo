@@ -148,18 +148,18 @@ class FileUpload extends Field {
          * @member {Object} documentStatusMap
          */
         documentStatusMap: {
-            SCANNING         : 'scanning',
+            'SCANNING'        : 'scanning',
 
             // The server doing its own secondary upload to the final storage location may return this.
             // We enter the same state as scanning. A spinner shows for the duration of this state
-            UPLOADING       : 'scanning',
+            'UPLOADING'       : 'scanning',
 
-            MALWARE_DETECTED: 'scan-failed',
-            UN_DOWNLOADABLE : 'not-downloadable',
-            AVAILABLE       : 'not-downloadable',
-            DOWNLOADABLE    : 'downloadable',
-            DELETED         : 'deleted',
-            ERROR           : 'error'
+            'MALWARE_DETECTED': 'scan-failed',
+            'UN_DOWNLOADABLE' : 'not-downloadable',
+            'AVAILABLE'       : 'not-downloadable',
+            'DOWNLOADABLE'    : 'downloadable',
+            'DELETED'         : 'deleted',
+            'ERROR'           : 'error'
         },
 
         /**

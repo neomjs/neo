@@ -1,7 +1,7 @@
 import {voidAttributes} from '../../vdom/domConstants.mjs';
 
 const
-    HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml',
+    htmlNamespace = 'http://www.w3.org/1999/xhtml',
     /**
      * The elements that open a foreign namespace for their subtree, as the HTML parser switches on `<svg>` and
      * `<math>`. Every other element is created in the namespace it inherits.
@@ -193,7 +193,7 @@ const DomApiRenderer = {
     getChildNamespace(element) {
         const namespace = element?.namespaceURI;
 
-        return !namespace || namespace === HTML_NAMESPACE || element.localName === 'foreignObject' ? null : namespace
+        return !namespace || namespace === htmlNamespace || element.localName === 'foreignObject' ? null : namespace
     }
 };
 
