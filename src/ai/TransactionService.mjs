@@ -390,7 +390,7 @@ class TransactionService extends Base {
             forwardJson = JSON.stringify(forward);
             reverseJson = JSON.stringify(reverse);
             if (!forwardJson || !reverseJson) return {ok: false, reason: 'op-not-serializable'};
-            if (forwardJson.length > limit || reverseJson.length > limit) return {ok: false, reason: 'max-op-payload-bytes'};
+            if ([forwardJson, reverseJson].some(json => json.length > limit || new TextEncoder().encode(json).length > limit)) return {ok: false, reason: 'max-op-payload-bytes'};
 
             if (Object.hasOwn(op, 'endpoint')) {
                 endpoint = JSON.stringify(op.endpoint);
@@ -440,6 +440,22 @@ class TransactionService extends Base {
         entry.committed.push(tx); // restored to the undo stack — undoable again (the undo↔redo cycle)
 
         return {txId: tx.txId, forwardOps: tx.ops.map(TransactionService.cloneOp)}
+    }
+
+    /**
+     * @summary Discard a permanently expired top entry without transferring it to the opposite branch.
+     * @param {Object} data        Replay request
+     * @param {String} data.action Undo or redo
+     * @param {Object} data.id     Current writer pair
+     * @param {Object} data.tx     Snapshot returned by peekReplay
+     * @returns {Boolean}
+     */
+    retireReplay({action, id, tx}) {
+        if (!['undo', 'redo'].includes(action) || !this.isReplayCurrent({action, id, tx})) return false;
+
+        let entry = this.sessions.get(TransactionService.stackKey(id));
+        (action === 'undo' ? entry.committed : entry.redo).pop();
+        return true
     }
 
     /**

@@ -1388,12 +1388,14 @@ class App extends Base {
         if (!current()) return;
 
         try {
-            if (msg.windowId === windowId && (msg.phase === 'close' || config?.webMcp === 'read')) {
+            if (msg.windowId === windowId && (msg.phase === 'close' || ['read', 'write'].includes(config?.webMcp))) {
                 let client = Neo.ai?.Client, openings = me.webMcpOpenings;
 
                 if (msg.phase === 'open') {
                     openings.set(config, msg);
-                    await Promise.all([import('../ai/Client.mjs'), import('../ai/client/BrowserTools.mjs')]);
+                    let modules = [import('../ai/Client.mjs'), import('../ai/client/BrowserTools.mjs')];
+                    if (config.webMcp === 'write') modules.push(import('../ai/client/BrowserWriter.mjs'));
+                    await Promise.all(modules);
                     client = Neo.ai.Client;
                     if (openings.get(config) !== msg) return;
                     openings.delete(config)
