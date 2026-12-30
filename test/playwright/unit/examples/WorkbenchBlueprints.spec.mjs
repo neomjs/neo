@@ -49,16 +49,7 @@ const
             'form/field/country'
         ],
 
-        'a fieldset and its legend': ['form/fieldset', 'layout/form'],
-
         'a table': ['table/container'],
-
-        'a text field and its buttons': [
-            'container/fragment', 'fieldWithPrefix', 'form/field/currency', 'form/field/email', 'form/field/iban',
-            'form/field/number', 'form/field/password', 'form/field/phone', 'form/field/picker', 'form/field/search',
-            'form/field/text', 'form/field/textarea', 'form/field/trigger/copyToClipboard', 'form/field/url',
-            'form/field/zipcode', 'layout/card'
-        ],
 
         'a value picker': ['list/valuePicker'],
 

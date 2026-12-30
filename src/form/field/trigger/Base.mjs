@@ -1,5 +1,6 @@
-import Component from '../../../component/Base.mjs';
-import NeoArray  from '../../../util/Array.mjs';
+import {isDescriptor} from '../../../core/ConfigSymbols.mjs';
+import Component      from '../../../component/Base.mjs';
+import NeoArray       from '../../../util/Array.mjs';
 
 /**
  * @summary Base class for inline action triggers rendered inside form fields.
@@ -39,17 +40,17 @@ class Base extends Component {
          * @member {Neo.form.field.Base|null} field_=null
          * @reactive
          */
-        field_: null,
+        field_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * @member {String|null} iconCls_=null
          * @reactive
          */
         iconCls_: null,
         /**
-         * @member {Boolean} isHovered=false
-         * @protected
+         * @member {Boolean} isHovered={[isDescriptor]: true, blueprint: false, value: false}
+         * @reactive
          */
-        isHovered: false,
+        isHovered: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * The scope of the trigger handler
          * @member {Neo.core.Base|null} scope=null
@@ -240,6 +241,56 @@ class Base extends Component {
         if (me.hoverListenersAttachedField === field) {
             me.hoverListenersAttachedField = null
         }
+    }
+
+    /**
+     * @summary The hidden flag somebody wrote. A trigger with `showOnHover` hides itself while the pointer is away, so
+     * its own `hidden` stands in the way, and the data says only what somebody chose.
+     * @param {Boolean|null} value
+     * @returns {Boolean|undefined} `undefined` leaves the key out
+     * @protected
+     */
+    getAuthoredHidden(value) {
+        if (this.showOnHover) {
+            return
+        }
+
+        return value
+    }
+
+    /**
+     * @summary The style somebody chose, without the `display` that `hidden` writes back and forth.
+     * @param {Object|null} value
+     * @returns {Object}
+     * @protected
+     */
+    getAuthoredStyle(value) {
+        let display = value?.display;
+
+        if (display === 'none' || display === 'inherit') {
+            let written = this.originalConfig?.style?.display;
+
+            if (display === written) {
+                return {...value, display}
+            }
+
+            let {["display"]: _, ...rest} = value || {};
+
+            return rest
+        }
+
+        return value
+    }
+
+    /**
+     * @summary The class names without the `neo-` prefix that this class adds to `cls` by itself.
+     * @returns {String[]}
+     * @protected
+     */
+    getStateCls() {
+        let cls = this.iconCls?.split(' ') || [];
+
+        return cls.filter(name => !name.startsWith('neo-'))
     }
 
     /**

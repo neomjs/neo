@@ -147,6 +147,13 @@ class Number extends Text {
     }
 
     /**
+     * @member {WeakSet<Neo.form.field.trigger.Base>} #generatedSpinTriggers
+     * @summary Identifies the spin triggers installed by this field, not those supplied by an author.
+     * @private
+     */
+    #generatedSpinTriggers = new WeakSet()
+
+    /**
      * Guards programmatic value writes from user-typing sync inside `onInputValueChange()`.
      * @member {Boolean} #isSyncingFromInput=false
      * @private
@@ -531,6 +538,17 @@ class Number extends Text {
 
             return part.value
         }).join('')
+    }
+
+    /**
+     * @summary The authored triggers: the field's own filter for the Clear triggers, without the spin triggers this
+     * field installs for `useSpinButtons`. A trigger somebody added stays.
+     * @param {Neo.form.field.trigger.Base[]|null} value The stored triggers
+     * @returns {Neo.form.field.trigger.Base[]|undefined}
+     * @protected
+     */
+    getAuthoredTriggers(value) {
+        return super.getAuthoredTriggers(value)?.filter(trigger => !this.#generatedSpinTriggers.has(trigger))
     }
 
     /**
@@ -1199,7 +1217,14 @@ class Number extends Text {
             me.removeTrigger('spinupdown', true, triggers)
         }
 
-        me.triggers = triggers
+        me.triggers = triggers;
+
+        // The assignment instantiates the trigger configs: registration reads the live instances.
+        for (const trigger of me.triggers) {
+            if (['spinup', 'spindown', 'spinupdown'].includes(trigger.type)) {
+                me.#generatedSpinTriggers.add(trigger)
+            }
+        }
     }
 
     /**

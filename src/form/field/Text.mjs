@@ -1,10 +1,11 @@
-import BaseTrigger  from './trigger/Base.mjs';
-import ClearTrigger from './trigger/Clear.mjs';
-import Field        from './Base.mjs';
-import NeoArray     from '../../util/Array.mjs';
-import StringUtil   from '../../util/String.mjs';
-import VDomUtil     from '../../util/VDom.mjs';
-import VNodeUtil    from '../../util/VNode.mjs';
+import {isDescriptor} from '../../core/ConfigSymbols.mjs';
+import BaseTrigger    from './trigger/Base.mjs';
+import ClearTrigger   from './trigger/Clear.mjs';
+import Field          from './Base.mjs';
+import NeoArray       from '../../util/Array.mjs';
+import StringUtil     from '../../util/String.mjs';
+import VDomUtil       from '../../util/VDom.mjs';
+import VNodeUtil      from '../../util/VNode.mjs';
 
 /**
  * @summary A text input with validation, labels, triggers and an optional live character counter.
@@ -160,7 +161,7 @@ class Text extends Field {
          * @member {String|null} inputValue_=null
          * @reactive
          */
-        inputValue_: null,
+        inputValue_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * @member {String[]} labelBaseCls=['neo-textfield-label']
          */
@@ -346,6 +347,12 @@ class Text extends Field {
     #generatedClearTriggers = new WeakSet()
 
     /**
+     * @member {WeakSet<Neo.form.field.trigger.Base>} #installedTriggers
+     * @summary Identifies the triggers this field created itself, so an authored replacement can take the id back.
+     */
+    #installedTriggers = new WeakSet()
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -482,7 +489,7 @@ class Text extends Field {
      * @protected
      */
     afterSetEditable(value, oldValue) {
-        let me      = this,
+        let me    = this,
             {cls} = me;
 
         NeoArray.toggle(cls, 'neo-not-editable', !value);
@@ -1176,15 +1183,37 @@ class Text extends Field {
                     id   : me.getTriggerId(item.prototype.type),
                     field: me,
                     windowId
-                })
+                });
+
+                me.#installedTriggers.add(value[index])
             } else if (!(item instanceof BaseTrigger)) {
                 if (!item.module && !item.ntype) {
                     item.ntype = 'trigger'
                 }
 
                 if (item.module) {
-                    item.className = item.module.prototype.className;
-                    item.id        = me.getTriggerId(item.module.prototype.type)
+                    item.className = item.module.prototype.className
+                }
+
+                // A saved field carries `className`, not `module`: a rebuilt trigger keeps the id the class
+                // path hands out. While a trigger of the same type the field installed itself still stands,
+                // an authored replacement takes a fresh id: the config comparison works over ids, so the
+                // replacement must not look like the value it replaces.
+                if (item.className) {
+                    let type            = Neo.ns(item.className, false)?.prototype?.type ?? item.className.split('.').pop().toLowerCase(),
+                        deterministicId = me.getTriggerId(type),
+                        standing        = Neo.getComponent(deterministicId);
+
+                    if (standing && !me.#installedTriggers.has(standing)) {
+                        value[index] = standing;
+                        return
+                    }
+
+                    if (standing) {
+                        standing.destroy(false, true)
+                    } else {
+                        item.id = deterministicId
+                    }
                 }
 
                 value[index] = Neo[item.className ? 'create' : 'ntype']({
@@ -1277,6 +1306,32 @@ class Text extends Field {
     }
 
     /**
+     * @summary The label classes somebody chose, without the ones this class adds to every label.
+     * @param {String[]|null} value The stored classes
+     * @returns {String[]|undefined} `undefined` leaves the key out
+     * @protected
+     */
+    getAuthoredLabelCls(value) {
+        let me      = this,
+            written = (me.originalConfig?.labelCls || me.constructor.config.labelCls_ || []).flat();
+
+        return value?.filter(name => written.includes(name) || !me.labelBaseCls.includes(name))
+    }
+
+    /**
+     * @summary The sub label classes somebody chose, without the ones this class adds to every sub label.
+     * @param {String[]|null} value The stored classes
+     * @returns {String[]|undefined} `undefined` leaves the key out
+     * @protected
+     */
+    getAuthoredSubLabelCls(value) {
+        let me      = this,
+            written = (me.originalConfig?.subLabelCls || me.constructor.config.subLabelCls_ || []).flat();
+
+        return value?.filter(name => written.includes(name) || !me.subLabelBaseCls.includes(name))
+    }
+
+    /**
      * @summary The authored triggers, excluding only the Clear instances installed by this field.
      * @param {Neo.form.field.trigger.Base[]|null} value The stored triggers
      * @returns {Neo.form.field.trigger.Base[]|undefined}
@@ -1284,6 +1339,17 @@ class Text extends Field {
      */
     getAuthoredTriggers(value) {
         return value?.filter(trigger => !this.#generatedClearTriggers.has(trigger))
+    }
+
+    /**
+     * @summary The class names without the `neo-` prefix that this class adds to `cls` by itself.
+     * @returns {String[]}
+     * @protected
+     */
+    getStateCls() {
+        let {labelPosition} = this;
+
+        return labelPosition ? [`label-${labelPosition}`] : []
     }
 
     /**
@@ -1892,12 +1958,12 @@ class Text extends Field {
      * @returns {Boolean} Returns true in case there are no client-side errors
      */
     validate(silent=true) {
-        let me          = this,
+        let me                                                    = this,
             {inputPattern, maxLength, minLength, required, value} = me,
-            returnValue = true,
-            valueLength = value?.toString().length,
-            isEmpty     = value !== 0 && (!value || valueLength < 1),
-            errorParam  = {inputPattern, maxLength, minLength, valueLength},
+            returnValue                                           = true,
+            valueLength                                           = value?.toString().length,
+            isEmpty                                               = value !== 0 && (!value || valueLength < 1),
+            errorParam                                            = {inputPattern, maxLength, minLength, valueLength},
             errorText;
 
         if (!silent) {
