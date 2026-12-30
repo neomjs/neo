@@ -1,5 +1,5 @@
-import DeskCoordinatorBase from '../DeskCoordinatorBase.mjs';
-import TreeState           from './TreeState.mjs';
+import Desk      from '../../../src/app/Desk.mjs';
+import TreeState from './TreeState.mjs';
 
 /**
  * @summary Knows where the windows lie on the desktop, and where in it the tree stands.
@@ -8,10 +8,10 @@ import TreeState           from './TreeState.mjs';
  * needs one: once a window comes or leaves, it stands in the middle of all of them. A window that only moves looks at another part of
  * it, like a hole in a sheet of paper that somebody pushes around.
  * @class Neo.examples.worker.livingTree.DeskCoordinator
- * @extends Neo.examples.worker.DeskCoordinatorBase
+ * @extends Neo.app.Desk
  * @singleton
  */
-class DeskCoordinator extends DeskCoordinatorBase {
+class DeskCoordinator extends Desk {
     static config = {
         /**
          * @member {String} className='Neo.examples.worker.livingTree.DeskCoordinator'
@@ -163,7 +163,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
     async sync(windowId) {
         let me       = this,
             carrier  = me.windows.get(windowId) ?? me.getCarrierWindow(),
-            entries  = [...me.windows.values()],
+            entries  = [...me.windows.getRange()],
             renderer = carrier?.canvas?.renderer,
             dpr, glide, seats, windows, world;
 

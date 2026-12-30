@@ -79,14 +79,14 @@ test.describe('examples/worker/resonanceTable — Across the Desk multi-window w
 
             // Wait for all 3 desk windows to register in DeskCoordinator.
             await expect.poll(async () => worker.evaluate(() => {
-                const wins = [...Neo.examples.worker.resonanceTable.DeskCoordinator.windows.values()];
+                const wins = [...Neo.examples.worker.resonanceTable.DeskCoordinator.windows.getRange()];
                 return wins.length === 3 && wins.every(w => w.canvasRect && w.canvasRect.width > 0)
             }), {timeout: 15000}).toBe(true);
 
             const ids = await worker.evaluate(() => {
                 const map = {};
-                for (const [winId, entry] of Neo.examples.worker.resonanceTable.DeskCoordinator.windows.entries()) {
-                    map[entry.role] = winId
+                for (const entry of Neo.examples.worker.resonanceTable.DeskCoordinator.windows.getRange()) {
+                    map[entry.role] = entry.windowId
                 }
                 return map
             });
@@ -224,7 +224,7 @@ test.describe('examples/worker/resonanceTable — Across the Desk multi-window w
             await expect(lensPage.locator('.resonance-desk-canvas[data-drawn="true"]')).toBeVisible({timeout: 20000});
 
             await expect.poll(async () => worker.evaluate(() => {
-                return Neo.examples.worker.resonanceTable.DeskCoordinator.windows.size
+                return Neo.examples.worker.resonanceTable.DeskCoordinator.windows.count
             }), {timeout: 10000}).toBe(4);
 
             // AC-4: Closing spawned popups cleanly unregisters them without errors or orphaned animation loops.
@@ -233,14 +233,14 @@ test.describe('examples/worker/resonanceTable — Across the Desk multi-window w
             await hydPage.close();
 
             await expect.poll(async () => worker.evaluate(() => {
-                return Neo.examples.worker.resonanceTable.DeskCoordinator.windows.size
+                return Neo.examples.worker.resonanceTable.DeskCoordinator.windows.count
             }), {timeout: 10000}).toBe(1);
 
             // Return to Bench mode cleanly.
             await page.getByRole('button', {name: 'Bench'}).click();
             await expect(page.locator('.resonance-bench-canvas')).toBeVisible({timeout: 10000});
             await expect.poll(async () => worker.evaluate(() => {
-                return Neo.examples.worker.resonanceTable.DeskCoordinator.windows.size
+                return Neo.examples.worker.resonanceTable.DeskCoordinator.windows.count
             }), {timeout: 10000}).toBe(0);
 
             expect(errors, 'zero console or page errors across multi-window lifecycle').toEqual([])

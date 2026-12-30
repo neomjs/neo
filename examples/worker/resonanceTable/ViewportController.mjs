@@ -231,8 +231,8 @@ class ViewportController extends Component {
         if (spawnPopups) {
             let theme = viewport.theme || 'neo-theme-neo-dark';
 
-            DeskCoordinator.openDeskWindow({openerWindowId: viewport.windowId, role: 'slit',       theme});
-            DeskCoordinator.openDeskWindow({openerWindowId: viewport.windowId, role: 'hydrophone', theme})
+            DeskCoordinator.open({windowId: viewport.windowId, role: 'slit',       theme});
+            DeskCoordinator.open({windowId: viewport.windowId, role: 'hydrophone', theme})
         }
     }
 
@@ -422,7 +422,7 @@ class ViewportController extends Component {
         }
 
         me.deskMode = false;
-        DeskCoordinator.closeAllPopups(viewport.windowId);
+        DeskCoordinator.close(viewport.windowId);
 
         if (me.deskWindow && !me.deskWindow.isDestroyed) {
             viewport.remove(me.deskWindow, true)

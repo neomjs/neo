@@ -57,7 +57,7 @@ class ViewportController extends ComponentController {
      */
     async onOpenWindowClick() {
         let {theme, windowId} = this.component,
-            name              = await DeskCoordinator.openDeskWindow({openerWindowId: windowId, theme});
+            name              = await DeskCoordinator.open({windowId, theme});
 
         TreeState.setData('isBlocked', !name)
     }

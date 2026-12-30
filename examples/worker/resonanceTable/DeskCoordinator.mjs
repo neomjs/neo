@@ -1,57 +1,61 @@
-import DeskCoordinatorBase from '../DeskCoordinatorBase.mjs';
-
-const POPUP_SIZE = 360;
+import Desk           from '../../../src/app/Desk.mjs';
+import {isDescriptor} from '../../../src/core/ConfigSymbols.mjs';
 
 const DESK_ROLES = {
     hydrophone: {
-        badge  : 'Hydrophone',
-        element: {angle: 0, channel: 'A', kind: 'probe', label: 'Desk Hydrophone', radius: 18},
-        localFx: 0.48,
-        localFy: 0.50,
-        slot   : 2
+        badge    : 'Hydrophone',
+        element  : {angle: 0, channel: 'A', kind: 'probe', label: 'Desk Hydrophone', radius: 18},
+        hasCanvas: true,
+        height   : 360,
+        localFx  : 0.48,
+        localFy  : 0.50,
+        slot     : 2,
+        width    : 360
     },
     lens: {
-        badge  : 'Lens',
-        element: {angle: 0, height: 250, kind: 'lens', label: 'Refractive Lens', refractiveIndex: 1.85, width: 92},
-        localFx: 0.50,
-        localFy: 0.50,
-        slot   : 1
+        badge    : 'Lens',
+        element  : {angle: 0, height: 250, kind: 'lens', label: 'Refractive Lens', refractiveIndex: 1.85, width: 92},
+        hasCanvas: true,
+        height   : 360,
+        localFx  : 0.50,
+        localFy  : 0.50,
+        slot     : 1,
+        width    : 360
     },
     slit: {
-        badge  : 'Slit Barrier',
-        element: {angle: 0, kind: 'baffle', label: 'Double-Slit Barrier', length: 300, slitCount: 2, slitGap: 92, slitWidth: 44, thickness: 16},
-        localFx: 0.50,
-        localFy: 0.50,
-        slot   : 1
+        badge    : 'Slit Barrier',
+        element  : {angle: 0, kind: 'baffle', label: 'Double-Slit Barrier', length: 300, slitCount: 2, slitGap: 92, slitWidth: 44, thickness: 16},
+        hasCanvas: true,
+        height   : 360,
+        localFx  : 0.50,
+        localFy  : 0.50,
+        slot     : 1,
+        width    : 360
     },
     source: {
-        badge  : 'Source',
-        element: {amplitude: 1.9, angle: 0, frequency: 0.34, kind: 'emitter', label: 'Desk Wave Source', phase: 0, radius: 20},
-        localFx: 0.52,
-        localFy: 0.50,
-        slot   : 0
+        badge    : 'Source',
+        element  : {amplitude: 1.9, angle: 0, frequency: 0.34, kind: 'emitter', label: 'Desk Wave Source', phase: 0, radius: 20},
+        hasCanvas: true,
+        height   : 360,
+        localFx  : 0.52,
+        localFy  : 0.50,
+        slot     : 0,
+        width    : 360
     }
 };
 
 /**
  * @summary SharedWorker coordinator mapping open Resonance Table OS windows into one continuous wave tank.
  *
- * Extends {@link Neo.examples.worker.DeskCoordinatorBase} with wave-tank apparatus roles (`source`, `slit`,
+ * Extends {@link Neo.app.Desk} with wave-tank apparatus roles (`source`, `slit`,
  * `lens`, `hydrophone`), impulse injection, continuous non-resetting world bounds updates, and hydrophone
  * RMS / phase telemetry distribution.
  *
  * @class Neo.examples.worker.resonanceTable.DeskCoordinator
- * @extends Neo.examples.worker.DeskCoordinatorBase
+ * @extends Neo.app.Desk
  * @singleton
  */
-class DeskCoordinator extends DeskCoordinatorBase {
-    /**
-     * Canonical per-role apparatus defaults and HUD badges.
-     * @member {Object} DESK_ROLES
-     * @static
-     */
-    static DESK_ROLES = DESK_ROLES
-
+class DeskCoordinator extends Desk {
     static config = {
         /**
          * @member {String} className='Neo.examples.worker.resonanceTable.DeskCoordinator'
@@ -99,6 +103,11 @@ class DeskCoordinator extends DeskCoordinatorBase {
          */
         popupNamePrefix: 'resonance-desk',
         /**
+         * Per-role apparatus defaults and HUD badges.
+         * @member {Object} roles={[isDescriptor]: true, merge: 'deep', value: DESK_ROLES}
+         */
+        roles: {[isDescriptor]: true, merge: 'deep', value: DESK_ROLES},
+        /**
          * @member {Number} shrinkFactor=2.2
          * @protected
          */
@@ -110,11 +119,6 @@ class DeskCoordinator extends DeskCoordinatorBase {
         singleton: true
     }
 
-    /**
-     * Canonical per-role apparatus defaults and HUD badges.
-     * @member {Object} DESK_ROLES
-     */
-    DESK_ROLES = DESK_ROLES
     /**
      * @member {Number} damping=0.0014
      */
@@ -158,7 +162,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
 
         me.detectSameOrigin();
 
-        for (let entry of me.windows.values()) {
+        for (let entry of me.windows.getRange()) {
             let spec     = me.getRoleSpec(entry.role),
                 viewRect = me.computeViewRect(entry);
 
@@ -228,7 +232,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
             slot = Math.max(0, (spec?.slot || 1) - 1);
 
         return {
-            left: Math.round(baseX + outerW + me.popupGap + slot * (POPUP_SIZE + me.popupGap)),
+            left: Math.round(baseX + outerW + me.popupGap + slot * (me.getPopupSize('slit').width + me.popupGap)),
             top : Math.round(baseY + (seq > 2 ? (seq - 2) * 32 : 0))
         }
     }
@@ -241,7 +245,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
      */
     createWindowEntry(data) {
         let entry = super.createWindowEntry(data),
-            spec  = data.spec || DESK_ROLES.slit,
+            spec  = data.spec || this.roles.slit,
             rect  = data.innerRect;
 
         entry.element   = {...spec.element};
@@ -303,7 +307,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
         let me      = this,
             carrier = me.getCarrierWindow();
 
-        if (!carrier?.canvas?.renderer || me.windows.size === 0) {
+        if (!carrier?.canvas?.renderer || me.windows.count === 0) {
             return
         }
 
@@ -321,7 +325,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
 
         let probeById = new Map((telemetry.probes || []).map(p => [p.id, p]));
 
-        for (let entry of me.windows.values()) {
+        for (let entry of me.windows.getRange()) {
             let probe = probeById.get(`desk-${entry.windowId}`) || null;
 
             entry.onTelemetry?.({
@@ -330,7 +334,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
                 sameOrigin : me.sameOriginDetected,
                 stepCount  : telemetry.stepCount || 0,
                 viewRect   : entry.viewRect,
-                windowCount: me.windows.size
+                windowCount: me.windows.count
             })
         }
     }
@@ -355,7 +359,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
     setWindowRole(windowId, role) {
         let me    = this,
             entry = me.windows.get(windowId),
-            spec  = DESK_ROLES[role];
+            spec  = this.roles[role];
 
         if (!entry || !spec) {
             return

@@ -662,8 +662,8 @@ class TunnelViewport extends Viewport {
         if (spawnPopups) {
             let theme = me.theme || 'neo-theme-neo-dark';
 
-            DeskCoordinator.openDeskWindow({openerWindowId: me.windowId, role: 'wake',      theme});
-            DeskCoordinator.openDeskWindow({openerWindowId: me.windowId, role: 'telemetry', theme})
+            DeskCoordinator.open({windowId: me.windowId, role: 'wake',      theme});
+            DeskCoordinator.open({windowId: me.windowId, role: 'telemetry', theme})
         }
     }
 
@@ -852,7 +852,7 @@ class TunnelViewport extends Viewport {
         }
 
         me.deskMode = false;
-        DeskCoordinator.closeAllPopups(me.windowId);
+        DeskCoordinator.close(me.windowId);
 
         if (me.deskWindow && !me.deskWindow.isDestroyed) {
             me.remove(me.deskWindow, true)

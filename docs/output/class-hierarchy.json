@@ -111,6 +111,7 @@
  "Neo.ai.client.RuntimeService": "Neo.ai.client.Service",
  "Neo.ai.client.Service": "Neo.core.Base",
  "Neo.ai.client.TourRunner": "Neo.core.Base",
+ "Neo.app.Desk": "Neo.core.Base",
  "Neo.app.MotionCanvas": "Neo.app.SharedCanvas",
  "Neo.app.SharedCanvas": "Neo.component.Canvas",
  "Neo.app.content.Component": "Neo.component.Markdown",

@@ -296,14 +296,14 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
 
             // Wait for all 4 windows to register in DeskCoordinator
             await expect.poll(async () => worker.evaluate(() => {
-                const wins = [...Neo.examples.worker.aetherTunnel.DeskCoordinator.windows.values()];
+                const wins = [...Neo.examples.worker.aetherTunnel.DeskCoordinator.windows.getRange()];
                 return wins.length === 4 && wins.filter(w => w.role !== 'telemetry').every(w => w.canvasRect && w.canvasRect.width > 0)
             }), {timeout: 20000}).toBe(true);
 
             const ids = await worker.evaluate(() => {
                 const map = {};
-                for (const [winId, entry] of Neo.examples.worker.aetherTunnel.DeskCoordinator.windows.entries()) {
-                    map[entry.role] = winId
+                for (const entry of Neo.examples.worker.aetherTunnel.DeskCoordinator.windows.getRange()) {
+                    map[entry.role] = entry.windowId
                 }
                 return map
             });
@@ -316,7 +316,7 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
             // Close Secondary Obstacle first so Intake -> Wake Chamber gap is clean for AC-2 vertical wake sweep
             await obsPage.close();
             await expect.poll(async () => worker.evaluate(() => {
-                return Neo.examples.worker.aetherTunnel.DeskCoordinator.windows.size
+                return Neo.examples.worker.aetherTunnel.DeskCoordinator.windows.count
             }), {timeout: 15000}).toBe(3);
 
             // Switch to High-Lift / Steep AoA (16°) so strong vortices shed across the desktop gap
@@ -411,14 +411,14 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
             await telPage.close();
 
             await expect.poll(async () => worker.evaluate(() => {
-                return Neo.examples.worker.aetherTunnel.DeskCoordinator.windows.size
+                return Neo.examples.worker.aetherTunnel.DeskCoordinator.windows.count
             }), {timeout: 15000}).toBe(1);
 
             await page.getByRole('button', {name: 'Bench'}).click();
             await expect(page.locator('.aether-tunnel-canvas')).toBeVisible({timeout: 15000});
             await expect.poll(async () => worker.evaluate(() => {
                 const coord = Neo.examples.worker.aetherTunnel.DeskCoordinator;
-                return coord.windows.size === 0 && coord.telemetryTimer === null
+                return coord.windows.count === 0 && coord.telemetryTimer === null
             }), {timeout: 15000}).toBe(true);
 
             expect(errors, 'zero console or page errors across multi-window lifecycle').toEqual([])
