@@ -742,6 +742,51 @@ test.describe('Neo.chat.part.ToolCall', () => {
         }
     });
 
+    test('counts the hidden suffix exactly without allocating an encoded copy of the log', () => {
+        instance = Neo.create(ToolCall, {appName});
+
+        const encoder = ToolCall.textEncoder,
+              limit   = 32768,
+              sizes   = [];
+
+        ToolCall.textEncoder = {
+            encode(text) {
+                const bytes = encoder.encode(text);
+                sizes.push(bytes.byteLength);
+                return bytes
+            },
+            encodeInto(text, buffer) {
+                expect(text.length).toBeLessThanOrEqual(buffer.length);
+                sizes.push(buffer.byteLength);
+                return encoder.encodeInto(text, buffer)
+            }
+        };
+        try {
+            for (const suffix of [
+                'x'.repeat(5 * 1024 * 1024),
+                'x'.repeat(limit * 3) + '🌍',
+                'α'.repeat(limit - 1) + '🌍漢',
+                'α'.repeat(limit) + '🌍漢',
+                'α'.repeat(limit + 1) + '🌍漢',
+                '🌍'.repeat(limit) + '\ud800',
+                '\udc00x\ud800',
+                'line\n'.repeat(201000)
+            ]) {
+                const info = instance.truncateText('show' + suffix, {maxChars: 4});
+
+                expect(info.text).toBe('show');
+                expect(info.remainingBytes).toBe(Buffer.byteLength(suffix))
+            }
+            const split = instance.truncateText('🌍', {maxChars: 1});
+
+            expect(split.remainingBytes).toBe(3);
+            expect(sizes.length).toBeGreaterThan(0);
+            expect(Math.max(...sizes)).toBeLessThanOrEqual(limit)
+        } finally {
+            ToolCall.textEncoder = encoder
+        }
+    });
+
     test('truncation reports UTF-8 byte length for multi-byte text and respects LocaleProvider formatting', () => {
         const greek    = 'α'.repeat(2000),
               provider = Neo.create(LocaleProvider, {locale: 'de'});
