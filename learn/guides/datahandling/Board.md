@@ -318,11 +318,12 @@ a String refuses it and is the message.
     module       : Board,
     wipPolicy    : 'block',
     cardValidator: ({record, from, to}) =>
-        to.status !== 'done' || record.progress === 100 || 'Finish the card first'
+        to?.status !== 'done' || record.progress === 100 || 'Finish the card first'
 }
 ```
 
-`from` and `to` are `{status, lane, index}`, and `records` holds every card of the same drop. The board asks before the
+`from` and `to` are `{status, lane, index}` — an add has `from: null` and a removal has `to: null`, so read the
+ends with `?.` — and `records` holds every card of the same drop. The board asks before the
 write, on every path: drag, keyboard, card editor and `moveCard()`. While a card is dragged, it also asks to mark the
 column that would refuse it, so the validator must only answer and never write.
 
@@ -339,16 +340,23 @@ change at runtime. `moveCard()` called from code still runs, so a board can show
 ## 5a. Adding and Removing Cards
 
 `addCard({status, lane, index, fields})` creates one card: it builds the row through the overridable
-`createCardData()` (which makes the key), ranks the `order` against the column's visible cards — at `index`, or
-appended — and puts that order inside the row, so one `store.add` carries the whole card. It announces the add,
-fires `cardAdd` once, focuses the new card (a sliced column scrolls it into view first) and returns the record.
-An unknown column returns `null`. When the store's filter hides the new card, the announcement says so.
+`createCardData()` (which makes the key), ranks the `order` against all cards of the column — hidden ones
+included — at `index`, or appended, and puts that order inside the row, so one `store.add` carries the whole card.
+It asks `refuseCardEdit()` before anything is written, announces the add, fires `cardAdd` once and returns the
+record. An unknown column returns `null`, a key that exists already is refused, and when the store's filter hides
+the new card, the announcement says so. The writer never moves the focus: after Save in the editor the focus lands
+on the new card (a sliced column scrolls it into view first).
 
-`removeCard(records)` removes one record or several in one `store.remove`, ignores unknown keys, moves focus to a
-neighbour, announces and fires `cardRemove`. Both writers ask `refuseCardEdit()` first — with `action: 'add'` and
-`action: 'remove'` — so a `cardValidator` can refuse them; a refusal writes nothing, announces the message, fires
+`removeCard(records)` removes one record or several in one `store.remove`. It resolves records, cards and keys —
+card ids are not resolved — and ignores unknown keys. A neighbour takes the focus only when the focused card goes,
+and the removal is announced and `cardRemove` fires after the store change.
+Both writers ask `refuseCardEdit()` first — with `action: 'add'` and `from: null`, and `action: 'remove'` and
+`to: null` — so a `cardValidator` can refuse them; a refusal writes nothing, announces the message, fires
 `cardRefused` and returns `{status: 'refused', message}`. Like `moveCard()`, both still run from code when
 `editable` is `false`.
+
+A board whose key field is numeric overrides `createCardData()`: the default generated key (`card-1`, `card-2`, …)
+does not fit an `Int` field.
 
 Two opt-in configs add the user controls, both `false` by default so existing boards look as before:
 
