@@ -19,6 +19,7 @@ import MessagesStore  from '../../../../src/chat/store/Messages.mjs';
 import MessageView    from '../../../../src/chat/MessageView.mjs';
 import ReasoningPart  from '../../../../src/chat/part/Reasoning.mjs';
 import TextPart       from '../../../../src/chat/part/Text.mjs';
+import ToolCallPart   from '../../../../src/chat/part/ToolCall.mjs';
 import UnknownPart    from '../../../../src/chat/part/Unknown.mjs';
 
 class BookingPart extends Component {
@@ -115,7 +116,7 @@ test.describe('Neo.chat.MessageView', () => {
         expect(children).toHaveLength(4);
         expect(children[0]).toBeInstanceOf(ReasoningPart);
         expect(children[1]).toBeInstanceOf(TextPart);
-        expect(children[2]).toBeInstanceOf(UnknownPart);
+        expect(children[2]).toBeInstanceOf(ToolCallPart);
         expect(children[3]).toBeInstanceOf(TextPart);
 
         const counters = children.map(child => {
@@ -461,13 +462,13 @@ test.describe('Neo.chat.MessageView', () => {
               expandedLog   = [],
               recordA       = {
                   id    : 'msg-exp-a',
-                  parts : [{id: 'tc-a', name: 'search', payload: {q: 'neo'}, type: 'toolCall'}],
+                  parts : [{id: 'cw-a', name: 'search', payload: {q: 'neo'}, type: 'customWidget'}],
                   role  : 'assistant',
                   status: 'complete'
               },
               recordB       = {
                   id    : 'msg-exp-b',
-                  parts : [{id: 'tc-b', name: 'fetch', payload: {id: 7}, type: 'toolCall'}],
+                  parts : [{id: 'cw-b', name: 'fetch', payload: {id: 7}, type: 'customWidget'}],
                   role  : 'assistant',
                   status: 'complete'
               };
@@ -494,7 +495,7 @@ test.describe('Neo.chat.MessageView', () => {
             part     : recordA.parts[0],
             record   : recordA
         });
-        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'tc-a']))).toBe(true);
+        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'cw-a']))).toBe(true);
         expect(unknownPart.vdom.cn[1].removeDom).toBe(false);
         expect(unknownPart.vdom.cn[1].cn[0].text).toContain('"search"');
 
@@ -504,8 +505,8 @@ test.describe('Neo.chat.MessageView', () => {
         expect(view.getPartsContainer().items[0]).toBe(unknownPart);
         expect(unknownPart.expanded).toBe(false);
         expect(unknownPart.vdom.cn[1].removeDom).toBe(true);
-        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'tc-a']))).toBe(true);
-        expect(expandedParts.has(JSON.stringify(['msg-exp-b', 'tc-b']))).toBe(false);
+        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'cw-a']))).toBe(true);
+        expect(expandedParts.has(JSON.stringify(['msg-exp-b', 'cw-b']))).toBe(false);
 
         // Swap back to recordA: expanded state automatically restores
         view.record = recordA;
@@ -515,7 +516,7 @@ test.describe('Neo.chat.MessageView', () => {
 
         // Collapse again removes key from Set
         unknownPart.expanded = false;
-        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'tc-a']))).toBe(false)
+        expect(expandedParts.has(JSON.stringify(['msg-exp-a', 'cw-a']))).toBe(false)
     });
 
     test('reusing a same-class slot across different partModules entries reapplies effective config and resets omitted keys', () => {
@@ -619,13 +620,13 @@ test.describe('Neo.chat.MessageView', () => {
         const expandedParts = new Set(),
               recordA       = {
                   id    : 'm:1',
-                  parts : [{id: 'p', payload: {from: 'm:1'}, type: 'toolCall'}],
+                  parts : [{id: 'p', payload: {from: 'm:1'}, type: 'customWidget'}],
                   role  : 'assistant',
                   status: 'complete'
               },
               recordB       = {
                   id    : 'm',
-                  parts : [{id: '1:p', payload: {from: 'm'}, type: 'toolCall'}],
+                  parts : [{id: '1:p', payload: {from: 'm'}, type: 'customWidget'}],
                   role  : 'assistant',
                   status: 'complete'
               };
@@ -642,8 +643,8 @@ test.describe('Neo.chat.MessageView', () => {
             .not.toBe(view.getPartKey({index: 0, part: recordB.parts[0], record: recordB}));
 
         // Explicit string id '0' also stays distinct from numeric index fallback 0
-        expect(view.getPartKey({index: 1, part: {id: '0', type: 'toolCall'}, record: recordB}))
-            .not.toBe(view.getPartKey({index: 0, part: {type: 'toolCall'}, record: recordB}));
+        expect(view.getPartKey({index: 1, part: {id: '0', type: 'customWidget'}, record: recordB}))
+            .not.toBe(view.getPartKey({index: 0, part: {type: 'customWidget'}, record: recordB}));
 
         // Opening m:1 / p must NOT open m / 1:p
         unknownPart.expanded = true;
@@ -664,13 +665,13 @@ test.describe('Neo.chat.MessageView', () => {
         const sharedSet = new Set(),
               rec1      = {
                   id    : 'msg-policy-1',
-                  parts : [{id: 'u-1', payload: {v: 1}, type: 'toolCall'}],
+                  parts : [{id: 'u-1', payload: {v: 1}, type: 'customWidget'}],
                   role  : 'assistant',
                   status: 'complete'
               },
               rec2      = {
                   id    : 'msg-policy-2',
-                  parts : [{id: 'u-2', payload: {v: 2}, type: 'toolCall'}],
+                  parts : [{id: 'u-2', payload: {v: 2}, type: 'customWidget'}],
                   role  : 'assistant',
                   status: 'complete'
               };
@@ -679,7 +680,7 @@ test.describe('Neo.chat.MessageView', () => {
             appName,
             expandedParts: sharedSet,
             partModules  : {
-                toolCall: {expanded: true, module: UnknownPart}
+                customWidget: {expanded: true, module: UnknownPart}
             },
             record: rec1
         });
