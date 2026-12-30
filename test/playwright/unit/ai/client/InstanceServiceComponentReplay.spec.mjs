@@ -24,6 +24,10 @@ import InstanceService         from '../../../../../src/ai/client/InstanceServic
 import TransactionService      from '../../../../../src/ai/TransactionService.mjs';
 import WriteGuard              from '../../../../../src/ai/WriteGuard.mjs';
 import {dispatchServiceMethod} from '../../../../../src/ai/client/resolveServiceMethod.mjs';
+import {
+    createComponentArgCases,
+    removeComponentArgCases
+} from '../componentToolArgFixtures.mjs';
 
 // `create_component` and `remove_component` are recorded as their tool names, so redo and replay re-dispatch those
 // names through Client#handleRequest. These tests drive the server's call_method shape through the same prefix
@@ -176,5 +180,132 @@ test.describe('Neo.ai.client.InstanceService — create_component and remove_com
         expect(container.items).toHaveLength(0);
         expect(Neo.getComponent('legacy-child')).toBeNull();
         expect(transactionService.stackOf({id: ID})).toEqual({open: null, committed: [], redo: []})
+    });
+
+    test('replay_transaction refuses a legacy creation after a valid removal before any op touches the heap', async () => {
+        const original   = container.add({ntype: 'button', id: 'legacy-pair-original', text: 'Original'}),
+              originalId = original.id,
+              legacyOps  = [
+                  {
+                      sequenceId       : 'legacy-remove-1',
+                      originWriter     : ID,
+                      targetSubtreePath: [container.id, originalId],
+                      forward          : {tool: 'remove_component', args: {componentId: originalId}},
+                      reverse          : {tool: 'call_method', args: {id: container.id, method: 'insert', args: [0, {ntype: 'button', id: originalId, text: 'Original'}]}},
+                      label            : `remove ${originalId} from ${container.id}`
+                  },
+                  {
+                      sequenceId       : 'legacy-create-2',
+                      originWriter     : ID,
+                      targetSubtreePath: [container.id],
+                      forward          : {tool: 'create_component', args: {parentId: container.id, config: {id: 'legacy-pair-child', text: 'Replacement'}}},
+                      reverse          : {tool: 'call_method', args: {id: 'legacy-pair-child', method: 'destroy', args: [true]}},
+                      label            : `create legacy child in ${container.id}`
+                  }
+              ];
+
+        const refused = await service.replayTransaction({archiveId: 'archive-legacy-pair', ops: legacyOps}, ID);
+
+        expect(refused).toEqual({
+            replayed       : false,
+            reason         : 'replay-denied: create_component: `config` must declare a `module`, `ntype`, or `className` to instantiate.',
+            sourceArchiveId: 'archive-legacy-pair'
+        });
+        expect(Neo.getComponent(originalId)).toBe(original);
+        expect(liveItems()).toEqual([original]);
+        expect(Neo.getComponent('legacy-pair-child')).toBeNull();
+        expect(transactionService.stackOf({id: ID})).toEqual({open: null, committed: [], redo: []});
+
+        const validOps = [
+            {...legacyOps[0], sequenceId: 'valid-remove-1'},
+            {
+                ...legacyOps[1],
+                sequenceId: 'valid-create-2',
+                forward   : {tool: 'create_component', args: {parentId: container.id, config: {id: 'valid-pair-child', ntype: 'button', text: 'Replacement'}}},
+                reverse   : {tool: 'call_method', args: {id: 'valid-pair-child', method: 'destroy', args: [true]}},
+                label     : `create replacement in ${container.id}`
+            }
+        ];
+
+        const replayed = await service.replayTransaction({archiveId: 'archive-valid-pair', ops: validOps}, ID);
+
+        expect(replayed).toEqual({
+            replayed       : true,
+            txId           : 'replay:archive-valid-pair',
+            ops            : 2,
+            sourceArchiveId: 'archive-valid-pair'
+        });
+        expect(Neo.getComponent(originalId)).toBeNull();
+        expect(liveItems().map(item => item.text)).toEqual(['Replacement']);
+
+        const undo = await service.undo({}, ID);
+
+        expect(undo.undone).toBe(true);
+        expect(liveItems().map(item => item.text)).toEqual(['Original']);
+        expect(liveItems()[0].id).toBe(originalId);
+        expect(Neo.getComponent(originalId)).toBe(liveItems()[0])
+    });
+
+    test('component argument checks match the shared fixture table at dispatch and before replay', async () => {
+        let expectedChildren = 0;
+
+        for (const {args, error, name, valid} of createComponentArgCases) {
+            if (valid) {
+                const result = await service.createComponent({...args, parentId: container.id}, ID);
+
+                expectedChildren++;
+                expect(liveItems(), name).toHaveLength(expectedChildren);
+                expect(result.result?.text, name).toBe(args.config.text)
+            } else {
+                expect(() => service.createComponent(args, ID), name).toThrow(error);
+                expect(liveItems(), name).toHaveLength(expectedChildren);
+
+                // Archived `module` keys are refused by the non-data archive gate before the shape check runs.
+                const replayReason = args.config?.module
+                    ? 'replay_transaction: `module` class references cannot be replayed at archive.ops.config.module.'
+                    : `replay-denied: ${error}`;
+
+                expect((await service.replayTransaction({
+                    archiveId: `archive-create-${name}`,
+                    ops      : [{
+                        forward: {tool: 'create_component', args},
+                        reverse: {tool: 'call_method', args: {id: 'unused', method: 'destroy', args: [true]}}
+                    }]
+                }, ID)), name).toMatchObject({
+                    replayed: false,
+                    reason  : replayReason
+                })
+            }
+        }
+
+        for (const {args, error, name, valid} of removeComponentArgCases) {
+            if (valid) {
+                const child = container.add({ntype: 'button', id: args.componentId, text: 'Remove fixture'});
+
+                await service.removeComponent(args, ID);
+                expect(Neo.getComponent(child.id), name).toBeNull();
+                expect(liveItems(), name).toHaveLength(expectedChildren)
+            } else {
+                const child = container.add({ntype: 'button', text: 'Keep fixture'});
+
+                expectedChildren++;
+                expect(() => service.removeComponent(args, ID), name).toThrow(error);
+                expect(Neo.getComponent(child.id), name).toBe(child);
+                expect(liveItems(), name).toHaveLength(expectedChildren);
+                expect((await service.replayTransaction({
+                    archiveId: `archive-remove-${name}`,
+                    ops      : [{
+                        forward: {tool: 'remove_component', args},
+                        reverse: {tool: 'call_method', args: {id: 'unused', method: 'destroy', args: [true]}}
+                    }]
+                }, ID)), name).toMatchObject({
+                    replayed       : false,
+                    reason         : `replay-denied: ${error}`,
+                    sourceArchiveId: `archive-remove-${name}`
+                })
+            }
+        }
+
+        expect(transactionService.stackOf({id: ID}).committed).toHaveLength(3)
     })
 });

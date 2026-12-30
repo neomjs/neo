@@ -519,27 +519,15 @@ class InstanceService extends Service {
      * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
      */
     createComponent({parentId, config}={}, context) {
-        if (!parentId) {
-            throw new Error('create_component: `parentId` (the target container id) is required.')
-        }
+        let me = this;
 
-        if (!config || typeof config !== 'object' || Array.isArray(config)) {
-            throw new Error('create_component: `config` must be a component configuration object.')
-        }
-
-        if (config.module && typeof config.module !== 'function') {
-            throw new Error('create_component: `module` must be a class reference, which cannot cross the Neural Link wire — declare `ntype` (e.g. "button") or `className` (e.g. "Neo.button.Base") instead.')
-        }
-
-        if (!config.module && !config.ntype && !config.className) {
-            throw new Error('create_component: `config` must declare a `module`, `ntype`, or `className` to instantiate.')
-        }
+        me.validateComponentToolArgs('create_component', {parentId, config});
 
         // `add` consumes `ntype`/`className` off the config it is given; pass a copy so a replay leaves its archive intact.
-        return this.callMethod({
+        return me.callMethod({
             id      : parentId,
             method  : 'add',
-            args    : [this.safeSerialize(config)],
+            args    : [me.safeSerialize(config)],
             undoKind: 'create_component'
         }, context)
     }
@@ -1109,9 +1097,7 @@ class InstanceService extends Service {
      * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
      */
     removeComponent({componentId}={}, context) {
-        if (!componentId) {
-            throw new Error('remove_component: `componentId` (the component to destroy) is required.')
-        }
+        this.validateComponentToolArgs('remove_component', {componentId});
 
         return this.callMethod({
             id      : componentId,
@@ -1189,6 +1175,14 @@ class InstanceService extends Service {
                 me.rejectNonDataReplayValue(op.forward.args)
             } catch (error) {
                 return {replayed: false, reason: error.message}
+            }
+
+            if (op.forward.tool === 'create_component' || op.forward.tool === 'remove_component') {
+                try {
+                    me.validateComponentToolArgs(op.forward.tool, op.forward.args)
+                } catch (error) {
+                    return {replayed: false, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
+                }
             }
         }
 
@@ -1365,6 +1359,47 @@ class InstanceService extends Service {
         return params?.groupId !== undefined
             ? this.moveGroupCursor(params.groupId, 'undo', context)
             : this.moveLegacyCursor('undo', context)
+    }
+
+    /**
+     * @summary Validates `create_component` / `remove_component` arguments before dispatch or replay.
+     *
+     * One check serves both the tool dispatch ({@link #createComponent} / {@link #removeComponent}) and
+     * {@link #replayTransaction}'s pre-flight, so an older archive whose creation lost its type is refused before any
+     * operation in the batch touches the heap.
+     * @param {String} tool `create_component` or `remove_component`.
+     * @param {Object} [args={}] The tool's wire arguments.
+     * @returns {Boolean} `true` when the arguments match the tool shape.
+     * @protected
+     */
+    validateComponentToolArgs(tool, args={}) {
+        let {componentId, config, parentId} = args || {};
+
+        if (tool === 'create_component') {
+            if (!parentId) {
+                throw new Error('create_component: `parentId` (the target container id) is required.')
+            }
+
+            if (!config || typeof config !== 'object' || Array.isArray(config)) {
+                throw new Error('create_component: `config` must be a component configuration object.')
+            }
+
+            if (config.module && typeof config.module !== 'function') {
+                throw new Error('create_component: `module` must be a class reference, which cannot cross the Neural Link wire — declare `ntype` (e.g. "button") or `className` (e.g. "Neo.button.Base") instead.')
+            }
+
+            if (!config.module && !config.ntype && !config.className) {
+                throw new Error('create_component: `config` must declare a `module`, `ntype`, or `className` to instantiate.')
+            }
+
+            return true
+        }
+
+        if (!componentId) {
+            throw new Error('remove_component: `componentId` (the component to destroy) is required.')
+        }
+
+        return true
     }
 
     /**
