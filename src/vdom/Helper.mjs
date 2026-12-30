@@ -284,7 +284,6 @@ class Helper extends Base {
 
     /**
      * @param {Object}                config
-     * @param {Map}                   [config.deferredRemovals]
      * @param {Object}                [config.deltas={default: [], remove: []}]
      * @param {Neo.vdom.VNode|Object} config.oldVnode
      * @param {Map}                   [config.oldVnodeMap]
@@ -294,7 +293,7 @@ class Helper extends Base {
      * @protected
      */
     createDeltas(config) {
-        let {deferredRemovals, deltas={default: [], remove: []}, oldVnode, vnode} = config,
+        let {deltas={default: [], remove: []}, oldVnode, vnode} = config,
             vnodeId = vnode?.id;
 
         // Edge case: setting `removeDom: true` on a top-level vdom node
@@ -313,8 +312,6 @@ class Helper extends Base {
             throw new Error(`createDeltas() must be called for the same node. new: {id: ${vnode.id}, cId: ${vnode.componentId}}, old: {id: ${oldVnode.id}, cId: ${oldVnode.componentId}}`);
         }
 
-        deferredRemovals ??= new Map();
-
         let me            = this,
             oldVnodeMap   = config.oldVnodeMap  || me.createVnodeMap({vnode: oldVnode}),
             vnodeMap      = config.vnodeMap     || me.createVnodeMap({vnode}),
@@ -322,7 +319,7 @@ class Helper extends Base {
             oldChildNodes = oldVnode.childNodes || [],
             i             = 0,
             indexDelta    = 0,
-            deltaState    = {insertDelta: 0},
+            insertDelta   = 0,
             len           = Math.max(childNodes.length, oldChildNodes.length),
             childNode, nodeInNewTree, oldChildNode, oldChildNodeId;
 
@@ -360,7 +357,7 @@ class Helper extends Base {
                     continue
                 }
 
-                me.createDeltas({deferredRemovals, deltas, oldVnode: oldChildNode, oldVnodeMap, vnode: childNode, vnodeMap});
+                me.createDeltas({deltas, oldVnode: oldChildNode, oldVnodeMap, vnode: childNode, vnodeMap});
                 continue
             }
 
@@ -370,16 +367,9 @@ class Helper extends Base {
 
                 // Remove node, if no longer inside the new tree
                 if (!nodeInNewTree) {
-                    let physicalCount = me.getPhysicalNodeCount(oldChildNode);
-
                     me.removeNode({deltas, oldVnode: oldChildNode, parentNode: oldVnode});
                     i--;
-                    deltaState.insertDelta += physicalCount;
-
-                    if (oldChildNode.nodeName === 'fragment') {
-                        deferredRemovals.set(oldChildNode.id, {parentId: vnodeId, state: deltaState})
-                    }
-
+                    insertDelta += me.getPhysicalNodeCount(oldChildNode);
                     continue
                 }
 
@@ -393,14 +383,14 @@ class Helper extends Base {
 
             if (childNode) {
                 if (me.isMovedNode(childNode, oldVnodeMap)) {
-                    me.moveNode({deferredRemovals, deltaState, deltas, oldVnodeMap, vnode: childNode, vnodeMap})
+                    me.moveNode({deltas, insertDelta, oldVnodeMap, vnode: childNode, vnodeMap})
                 } else {
                     if (childNode.neoIgnore) {
                         delete childNode.neoIgnore;
                         continue
                     }
 
-                    me.insertNode({deferredRemovals, deltas, index: i, insertDelta: deltaState.insertDelta, oldVnodeMap, vnode: childNode, vnodeMap})
+                    me.insertNode({deltas, index: i, insertDelta, oldVnodeMap, vnode: childNode, vnodeMap})
                 }
 
                 if (oldChildNode && vnodeId === vnodeMap.get(oldChildNodeId)?.parentNode.id) {
@@ -565,31 +555,6 @@ class Helper extends Base {
     }
 
     /**
-     * @summary Finds the deferred-removal entry when a moved node's old fragment ancestor chain is queued for removal.
-     * @param {Object}         config
-     * @param {Map}            config.deferredRemovals
-     * @param {Neo.vdom.VNode} config.oldParentNode
-     * @param {Map}            config.oldVnodeMap
-     * @returns {Object|null}
-     * @protected
-     */
-    findDeferredRemoval({deferredRemovals, oldParentNode, oldVnodeMap}) {
-        let ancestor = oldParentNode;
-
-        while (ancestor?.nodeName === 'fragment') {
-            let entry = deferredRemovals.get(ancestor.id);
-
-            if (entry) {
-                return entry
-            }
-
-            ancestor = oldVnodeMap.get(ancestor.id)?.parentNode
-        }
-
-        return null
-    }
-
-    /**
      * The logic will parse the vnode (tree) to find existing items inside a given map.
      * It will not search for further childNodes inside an already found vnode.
      * @param {Object}         config
@@ -746,7 +711,6 @@ class Helper extends Base {
     /**
      * @summary Emits an `insertNode` delta at the physical index combining preceding new children and deferred removals.
      * @param {Object}         config
-     * @param {Map}            [config.deferredRemovals]
      * @param {Object}         config.deltas
      * @param {Number}         config.index
      * @param {Number}         [config.insertDelta=0]
@@ -755,7 +719,7 @@ class Helper extends Base {
      * @param {Map}            config.vnodeMap
      * @protected
      */
-    insertNode({deferredRemovals, deltas, index, insertDelta=0, oldVnodeMap, vnode, vnodeMap}) {
+    insertNode({deltas, index, insertDelta=0, oldVnodeMap, vnode, vnodeMap}) {
         let details      = vnodeMap.get(vnode.id),
             {parentNode} = details,
             parentId     = parentNode.id,
@@ -786,19 +750,12 @@ class Helper extends Base {
 
         for (let details of movedNodes.values()) {
             let {id, parentNode} = details,
-                parentId         = parentNode.id,
-                oldMoved         = oldVnodeMap.get(id),
-                deferredRemoval  = deferredRemovals && me.findDeferredRemoval({deferredRemovals, oldParentNode: oldMoved.parentNode, oldVnodeMap});
-
-            if (deferredRemoval) {
-                deferredRemoval.state.insertDelta -= me.getPhysicalNodeCount(oldMoved.vnode);
-                NeoArray.remove(oldMoved.parentNode.childNodes, oldMoved.vnode)
-            }
+                parentId         = parentNode.id;
 
             // The move applies to the DOM, where a text child spans three nodes
             deltas.default.push({action: 'moveNode', id, index: me.getPhysicalIndex(parentNode, details.index), parentId});
 
-            me.createDeltas({deferredRemovals, deltas, oldVnode: oldMoved.vnode, oldVnodeMap, vnode: details.vnode, vnodeMap})
+            me.createDeltas({deltas, oldVnode: oldVnodeMap.get(id).vnode, oldVnodeMap, vnode: details.vnode, vnodeMap})
         }
     }
 
@@ -834,44 +791,26 @@ class Helper extends Base {
     }
 
     /**
-     * @summary Emits a `moveNode` delta and shrinks any deferred removed-fragment width that the moved node vacates.
      * @param {Object}         config
-     * @param {Map}            [config.deferredRemovals]
-     * @param {Object}         [config.deltaState]
      * @param {Object}         config.deltas
-     * @param {Number}         [config.insertDelta=0]
+     * @param {Number}         config.insertDelta
      * @param {Map}            config.oldVnodeMap
      * @param {Neo.vdom.VNode} config.vnode
      * @param {Map}            config.vnodeMap
      * @protected
      */
-    moveNode({deferredRemovals, deltaState, deltas, insertDelta=0, oldVnodeMap, vnode, vnodeMap}) {
-        let me                  = this,
-            details             = vnodeMap.get(vnode.id),
+    moveNode({deltas, insertDelta, oldVnodeMap, vnode, vnodeMap}) {
+        let details             = vnodeMap.get(vnode.id),
             {index, parentNode} = details,
             parentId            = parentNode.id,
             movedNode           = oldVnodeMap.get(vnode.id),
             movedParentNode     = movedNode.parentNode,
             {childNodes}        = movedParentNode,
-            deferredRemoval     = deferredRemovals && me.findDeferredRemoval({deferredRemovals, oldParentNode: movedParentNode, oldVnodeMap}),
-            movedPhysicalCount  = deferredRemoval ? me.getPhysicalNodeCount(movedNode.vnode) : 0,
-            adjustBefore        = deferredRemoval?.parentId === parentId
-                                 && parentNode.nodeName !== 'fragment'
-                                 && movedNode.vnode.nodeName !== 'fragment'
-                                 && movedNode.vnode.vtype !== 'text',
-            delta              = {action: 'moveNode', id: vnode.id, parentId},
-            physicalIndex      = me.getPhysicalIndex(parentNode, index); // Processes the children of the *NEW* parent's VNode in the *current* state (parentNode.childNodes)
+            delta               = {action: 'moveNode', id: vnode.id, parentId},
+            physicalIndex       = this.getPhysicalIndex(parentNode, index); // Processes the children of the *NEW* parent's VNode in the *current* state (parentNode.childNodes)
 
-        if (adjustBefore) {
-            deferredRemoval.state.insertDelta -= movedPhysicalCount
-        }
-
-        Object.assign(delta, {index: physicalIndex + (deltaState ? deltaState.insertDelta : insertDelta)});
+        Object.assign(delta, {index: physicalIndex + insertDelta});
         deltas.default.push(delta);
-
-        if (deferredRemoval && !adjustBefore) {
-            deferredRemoval.state.insertDelta -= movedPhysicalCount
-        }
 
         // This block implements the "corrupting the old tree" optimization for performance.
         // It pre-modifies the old VNode map to reflect the move, preventing redundant deltas later.
@@ -898,7 +837,7 @@ class Helper extends Base {
         // NeoArray.insert() will switch to move() in case the node already exists.
         NeoArray.insert(childNodes, index, movedNode.vnode);
 
-        me.createDeltas({deferredRemovals, deltas, oldVnode: movedNode.vnode, oldVnodeMap, vnode, vnodeMap})
+        this.createDeltas({deltas, oldVnode: movedNode.vnode, oldVnodeMap, vnode, vnodeMap})
     }
 
     /**
