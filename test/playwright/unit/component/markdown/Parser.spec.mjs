@@ -372,18 +372,29 @@ test.describe('MarkdownParser — a streamed document ends as its one-shot parse
     const shape = nodes => nodes.map(node => ({tag: node.tag, text: textOf(node.cn ?? [])}));
 
     [1, 2, 3, 5, 7, 11, 24].forEach(size => {
-        test(`in chunks of ${size} characters, with every id naming one kind of node`, () => {
+        test(`in chunks of ${size} characters, with every id naming one kind of node under one parent`, () => {
             documents.forEach(source => {
                 const expected = shape(new MarkdownParser({idPrefix: 'whole'}).update(source)),
                       parser   = new MarkdownParser({idPrefix: 'stream'}),
                       kinds    = new Map(),
-                      // The differ matches nodes by id: one id naming a text node, then a table head, keeps the text
-                      track    = nodes => nodes.forEach(node => {
-                          const kind = node.vtype === 'text' ? '#text' : node.tag;
+                      parents  = new Map(),
+                      // The differ matches nodes by id: one id naming two kinds or two parents corrupts the DOM
+                      track    = (nodes, parentId = 'root') => nodes.forEach(node => {
+                          const kind       = node.vtype === 'text' ? '#text' : node.tag,
+                                prevKind   = kinds.get(node.id),
+                                prevParent = parents.get(node.id);
 
-                          expect(kinds.get(node.id) ?? kind, `${node.id} names one kind of node`).toBe(kind);
+                          if (prevKind !== undefined && prevKind !== kind) {
+                              expect(prevKind, `${node.id} names one kind of node`).toBe(kind)
+                          }
+
+                          if (prevParent !== undefined && prevParent !== parentId) {
+                              expect(prevParent, `${node.id} keeps one parent`).toBe(parentId)
+                          }
+
                           kinds.set(node.id, kind);
-                          node.cn && track(node.cn)
+                          parents.set(node.id, parentId);
+                          node.cn && track(node.cn, node.id)
                       });
 
                 let blocks;
@@ -400,15 +411,23 @@ test.describe('MarkdownParser — a streamed document ends as its one-shot parse
 });
 
 test.describe('MarkdownParser — vdom shape discipline', () => {
-    test('every emitted node carries an explicit deterministic id', () => {
+    test('every emitted node carries an explicit deterministic parent-scoped id', () => {
         const parser = new MarkdownParser({idPrefix: 'ids'});
 
         const blocks = parser.update('# H\n\nText with **bold** and `code`.\n\n```js\nx\n```\n');
         const ids    = collectIds(blocks);
 
         expect(ids.length).toBeGreaterThan(6);
-        // A child id carries its node's kind: `-t3` for a text node, `-strong2` for an element
-        ids.forEach(id => expect(id).toMatch(/^ids__md-\d+(-[a-z]+\d+)?$/));
-        expect(new Set(ids).size).toBe(ids.length)
+        // Every child id carries its parent id and node kind: `ids__md-1-strong1-t0`
+        ids.forEach(id => expect(id).toMatch(/^ids__md-\d+(-[a-z]+\d+)*$/));
+        expect(new Set(ids).size).toBe(ids.length);
+
+        const assertParentPrefix = nodes => nodes.forEach(node => {
+            (node.cn ?? []).forEach(child => {
+                expect(child.id.startsWith(`${node.id}-`), `${child.id} must be scoped under ${node.id}`).toBe(true)
+            });
+            node.cn && assertParentPrefix(node.cn)
+        });
+        assertParentPrefix(blocks)
     });
 });
