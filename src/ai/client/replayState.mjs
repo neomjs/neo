@@ -179,7 +179,22 @@ export function getReplayValue(instance, key) {
         let rows = [];
 
         for (const item of (instance.allItems || instance).items) {
-            rows.push(item?.isRecord ? {...item[Symbol.for('data')]} : item)
+            if (item?.isRecord) {
+                let data = {...item[Symbol.for('data')]};
+
+                // A Date survives no record history: the inverse travels as JSON, and a live value next to a
+                // restored one must compare equal. The ISO string parses back into the record's date field
+                // when the inverse restores it.
+                for (const [name, value] of Object.entries(data)) {
+                    if (value instanceof Date) {
+                        data[name] = value.toISOString()
+                    }
+                }
+
+                rows.push(data)
+            } else {
+                rows.push(item)
+            }
         }
 
         // A sorter is a projection: it reorders what the population readers walk, but no row changed.

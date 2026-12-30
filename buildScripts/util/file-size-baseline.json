@@ -2,7 +2,7 @@
     "apps/workstation/tour/NativeGestureDriver.mjs": 1248,
     "buildScripts/docs/seo/generate.mjs": 1002,
     "src/ai/client/InstanceService.mjs": 2197,
-    "src/ai/client/replayState.mjs": 1070,
+    "src/ai/client/replayState.mjs": 1080,
     "src/canvas/GraphScene.mjs": 1336,
     "src/collection/Base.mjs": 1172,
     "src/component/Base.mjs": 1060,

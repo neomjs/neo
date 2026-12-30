@@ -286,6 +286,65 @@ test.describe('agent undo of a Store data replacement', () => {
         })
     });
 
+    test.describe('an issue store with a date field', () => {
+        const model = {
+            module: Model,
+            fields: [
+                {name: 'id',      type: 'Integer'},
+                {name: 'state',   type: 'String'},
+                {name: 'summary', type: 'String'},
+                {name: 'created', type: 'Date'}
+            ]
+        };
+
+        const rows = () => [
+            {id: 101, state: 'open',   summary: 'a', created: '2025-01-01T00:00:00Z'},
+            {id: 102, state: 'closed', summary: 'b', created: '2025-01-02T00:00:00Z'},
+            {id: 103, state: 'open',   summary: 'c', created: '2025-01-03T00:00:00Z'},
+            {id: 104, state: 'open',   summary: 'd', created: '2025-01-04T00:00:00Z'},
+            {id: 105, state: 'open',   summary: 'e', created: '2025-01-05T00:00:00Z'},
+            {id: 106, state: 'open',   summary: 'f', created: '2025-01-06T00:00:00Z'}
+        ];
+
+        let issueStore;
+
+        test.beforeEach(() => {
+            issueStore = Neo.create(Store, {appName, id: 'issue-store', keyProperty: 'id', model, data: rows()})
+        });
+
+        test.afterEach(() => {
+            issueStore.destroy()
+        });
+
+        test('a mixed replacement over date fields round-trips', async () => {
+            await service.beginTransaction({name: 'reproject'}, ID);
+            service.setInstanceProperties({id: 'issue-store', properties: {
+                data   : rows().slice(0, 5),
+                filters: [{property: 'state', operator: '===', value: 'open'}]
+            }}, ID);
+            await service.commitTransaction({}, ID);
+
+            expect(issueStore.getCount(), 'row 102 is closed, row 106 is gone').toBe(4);
+
+            expect((await service.undo({}, ID)).undone).toBe(true);
+            expect(issueStore.getCount()).toBe(6);
+
+            expect((await service.redo({}, ID)).redone).toBe(true);
+            expect(issueStore.getCount()).toBe(4)
+        });
+
+        test('the inverse restores the dates the dates replaced', async () => {
+            service.setInstanceProperties({id: 'issue-store', properties: {data: rows().slice(0, 5)}}, ID);
+
+            expect((await service.undo({}, ID)).undone).toBe(true);
+
+            const restored = issueStore.getRow('101');
+
+            expect(restored.get('created') instanceof Date, 'the field parses back into a Date').toBe(true);
+            expect(restored.get('created').toISOString()).toBe('2025-01-01T00:00:00.000Z')
+        })
+    });
+
     test.describe('a projection-only sort', () => {
         test('does not block the undo of a clean replacement', async () => {
             write({data: [
