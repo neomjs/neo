@@ -47,6 +47,7 @@ export default {
     'neo.chat.part.unknown.toggleCollapse'           : 'Ocultar JSON',
     'neo.chat.part.unknown.toggleExpand'             : 'Mostrar JSON',
     'neo.chat.part.unknown.unnamedType'              : 'desconocido',
+    'neo.component.markdown.loadImage'               : 'Cargar imagen',
     'neo.date.rangeDay.anchor'                       : '{date}, inicio del intervalo, elige una fecha de fin',
     'neo.date.rangeDay.end'                          : '{date}, fin del intervalo',
     'neo.date.rangeDay.single'                       : '{date}, inicio y fin del intervalo',

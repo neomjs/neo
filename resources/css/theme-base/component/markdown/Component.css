@@ -1,6 +1,20 @@
-/* Markdown component, every theme: an acting link, and the code's padding coupled with its font size (ADR 0044
-   decision 4, rule 17 of #22295). */
+/* Markdown component, every theme: an acting link, code padding coupled with its font size (ADR 0044
+   decision 4, rule 17 of #22295), and image/placeholder surfaces bound to semantic theme tokens. */
 [class*="neo-theme-"] {
-    --neo-markdown-vdom-code-padding: .6em .8em;
-    --neo-markdown-vdom-link-color  : var(--neo-color-text-accent);
+    --neo-markdown-vdom-code-padding             : .6em .8em;
+    --neo-markdown-vdom-image-background-color   : var(--neo-color-background-surface);
+    --neo-markdown-vdom-image-border-radius      : var(--neo-radius-medium);
+    --neo-markdown-vdom-image-height             : 240px;
+    --neo-markdown-vdom-image-load-bg            : var(--neo-color-background-surface);
+    --neo-markdown-vdom-image-load-border        : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-markdown-vdom-image-load-color         : var(--neo-color-text-default);
+    --neo-markdown-vdom-image-load-hover-bg      : var(--neo-color-background-accent-subtle);
+    --neo-markdown-vdom-image-load-hover-border  : var(--neo-color-border-accent);
+    --neo-markdown-vdom-image-placeholder-bg     : var(--neo-color-background-surface-raised);
+    --neo-markdown-vdom-image-placeholder-border : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-markdown-vdom-image-placeholder-color  : var(--neo-color-text-default);
+    --neo-markdown-vdom-image-placeholder-gap    : var(--neo-space-2);
+    --neo-markdown-vdom-image-placeholder-host   : var(--neo-color-text-muted);
+    --neo-markdown-vdom-image-placeholder-padding: var(--neo-space-2) var(--neo-space-3);
+    --neo-markdown-vdom-link-color               : var(--neo-color-text-accent);
 }

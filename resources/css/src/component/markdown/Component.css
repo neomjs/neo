@@ -53,4 +53,68 @@
         margin             : .5em 0;
         padding-inline     : .8em;
     }
+
+    .neo-md-image-frame {
+        align-items     : center;
+        background-color: var(--neo-markdown-vdom-image-background-color, transparent);
+        border-radius   : var(--neo-markdown-vdom-image-border-radius, 6px);
+        display         : inline-flex;
+        height          : var(--neo-markdown-vdom-image-height, 240px);
+        justify-content : center;
+        max-width       : 100%;
+        overflow        : hidden;
+        vertical-align  : middle;
+        width           : 100%;
+    }
+
+    .neo-md-image {
+        display   : block;
+        height    : 100%;
+        max-width : 100%;
+        object-fit: contain;
+        width     : 100%;
+    }
+
+    .neo-md-image-placeholder {
+        align-items     : center;
+        background-color: var(--neo-markdown-vdom-image-placeholder-bg, revert);
+        border          : var(--neo-markdown-vdom-image-placeholder-border, 1px solid currentColor);
+        border-radius   : var(--neo-markdown-vdom-image-border-radius, 6px);
+        box-sizing      : border-box;
+        color           : var(--neo-markdown-vdom-image-placeholder-color, inherit);
+        display         : inline-flex;
+        flex-wrap       : wrap;
+        gap             : var(--neo-markdown-vdom-image-placeholder-gap, 8px);
+        max-width       : 100%;
+        padding         : var(--neo-markdown-vdom-image-placeholder-padding, 8px 12px);
+        vertical-align  : middle;
+    }
+
+    .neo-md-image-alt {
+        font-weight: 500;
+        word-break : break-word;
+    }
+
+    .neo-md-image-host {
+        color      : var(--neo-markdown-vdom-image-placeholder-host, inherit);
+        font-family: monospace;
+        font-size  : .875em;
+        word-break : break-all;
+    }
+
+    .neo-md-image-load {
+        background-color: var(--neo-markdown-vdom-image-load-bg, transparent);
+        border          : var(--neo-markdown-vdom-image-load-border, 1px solid currentColor);
+        border-radius   : var(--neo-markdown-vdom-image-border-radius, 6px);
+        color           : var(--neo-markdown-vdom-image-load-color, inherit);
+        cursor          : pointer;
+        font            : inherit;
+        padding         : .25em .65em;
+
+        &:hover,
+        &:focus-visible {
+            background-color: var(--neo-markdown-vdom-image-load-hover-bg, revert);
+            border-color    : var(--neo-markdown-vdom-image-load-hover-border, currentColor);
+        }
+    }
 }
