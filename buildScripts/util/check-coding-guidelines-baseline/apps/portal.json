@@ -1,228 +1,106 @@
 {
-    "apps/portal/canvas/FooterCanvas.mjs": {
-        "max-positional-params": [
-            "FooterCanvas.resetParticle"
-        ],
-        "method-order": [
-            "FooterCanvas.initParticles",
-            "FooterCanvas.render"
-        ]
-    },
-    "apps/portal/canvas/ServicesCanvas.mjs": {
-        "max-positional-params": [
-            "ServicesCanvas.drawGraph",
-            "ServicesCanvas.drawHex",
-            "ServicesCanvas.drawKernel",
-            "ServicesCanvas.drawStrata",
-            "ServicesCanvas.project",
-            "ServicesCanvas.resetRunner",
-            "ServicesCanvas.spawnParticles"
-        ],
-        "method-order": [
-            "ServicesCanvas.drawGraph",
-            "ServicesCanvas.drawHex",
-            "ServicesCanvas.drawParticles",
-            "ServicesCanvas.findNearestNode",
-            "ServicesCanvas.findNeighbors",
-            "ServicesCanvas.initKernel",
-            "ServicesCanvas.project",
-            "ServicesCanvas.render",
-            "ServicesCanvas.updateProjection",
-            "ServicesCanvas.updateRotation"
-        ]
-    },
-    "apps/portal/model/Example.mjs": {
-        "max-positional-params": [
-            "Example.href",
-            "Example.matchesQuery"
-        ]
-    },
-    "apps/portal/service/Seo.mjs": {
-        "method-order": [
-            "Seo.getTitle"
-        ],
-        "no-private-methods": [
-            "Seo.#getWindowState"
-        ],
-        "prefer-me-alias": [
-            "Seo.onRouteChanged",
-            "Seo.setRouteTitle",
-            "Seo.setTitle"
-        ]
-    },
-    "apps/portal/view/content/CanvasWrapper.mjs": {
-        "method-jsdoc": [
-            "CanvasWrapper.construct"
-        ]
-    },
-    "apps/portal/view/content/Component.mjs": {
-        "method-order": [
-            "Component.formatTimestamp",
-            "Component.getAvatarHtml"
-        ]
-    },
-    "apps/portal/view/content/TimelineCanvas.mjs": {
-        "max-positional-params": [
-            "TimelineCanvas.buildNodes"
-        ],
-        "method-order": [
-            "TimelineCanvas.afterSetOffscreenRegistered",
-            "TimelineCanvas.buildNodes"
-        ]
-    },
-    "apps/portal/view/examples/List.mjs": {
-        "method-jsdoc": [
-            "List.createItem"
-        ],
-        "method-order": [
-            "List.afterSetMounted",
-            "List.afterSetShowGroup"
-        ],
-        "prefer-me-alias": [
-            "List.afterSetCatalogMode",
-            "List.afterSetMounted",
-            "List.createLink"
-        ],
-        "static-config-order": [
-            "List.selectionModel",
-            "List.sourceBaseUrl"
-        ]
-    },
-    "apps/portal/view/examples/ListModel.mjs": {
-        "max-positional-params": [
-            "ListModel.#nearestInRow"
-        ],
-        "method-order": [
-            "ListModel.#measure",
-            "ListModel.enter",
-            "ListModel.enterRow"
-        ],
-        "no-private-methods": [
-            "ListModel.#measure",
-            "ListModel.#nearestInRow"
-        ],
-        "prefer-me-alias": [
-            "ListModel.selectAndFocus"
-        ]
-    },
-    "apps/portal/view/examples/SearchResults.mjs": {
-        "max-positional-params": [
-            "SearchResults.createKindList"
-        ],
-        "method-order": [
-            "SearchResults.clearResults"
-        ],
-        "prefer-me-alias": [
-            "SearchResults.clearResults"
-        ]
-    },
-    "apps/portal/view/home/ContentBox.mjs": {
-        "prefer-me-alias": [
-            "ContentBox.afterSetRoute",
-            "ContentBox.afterSetWindowId"
-        ]
-    },
-    "apps/portal/view/home/FeatureSection.mjs": {
-        "method-order": [
-            "FeatureSection.afterSetHeadline",
-            "FeatureSection.afterSetLearnMoreRoute"
-        ],
-        "static-config-order": [
-            "FeatureSection.items",
-            "FeatureSection.layout"
-        ]
-    },
-    "apps/portal/view/home/FooterCanvas.mjs": {
-        "method-order": [
-            "FooterCanvas.afterSetActiveId"
-        ],
-        "prefer-me-alias": [
-            "FooterCanvas.afterSetActiveId",
-            "FooterCanvas.afterSetHoverId",
-            "FooterCanvas.afterSetIsCanvasReady"
-        ]
-    },
-    "apps/portal/view/home/parts/AudienceDoors.mjs": {
-        "method-order": [
-            "AudienceDoors.onScrollToAgentOs"
-        ],
-        "prefer-me-alias": [
-            "AudienceDoors.syncProofLinks",
-            "AudienceDoors.syncSectionTargets"
-        ],
-        "static-config-order": [
-            "AudienceDoors.items"
-        ]
-    },
-    "apps/portal/view/home/parts/Features.mjs": {
-        "static-config-order": [
-            "Features.itemDefaults"
-        ]
-    },
-    "apps/portal/view/home/parts/References.mjs": {
-        "static-config-order": [
-            "References.items"
-        ]
-    },
-    "apps/portal/view/home/parts/hero/Container.mjs": {
-        "method-order": [
-            "Container.onClick"
-        ]
-    },
-    "apps/portal/view/home/parts/hero/Content.mjs": {
-        "missing-config-jsdoc": [
-            "Content.layout"
-        ],
-        "static-config-order": [
-            "Content.items"
-        ]
-    },
-    "apps/portal/view/learn/MainContainerController.mjs": {
-        "prefer-me-alias": [
-            "MainContainerController.onRouteDefault",
-            "MainContainerController.onRouteLearnItem"
-        ]
-    },
-    "apps/portal/view/news/TabContainer.mjs": {
-        "static-config-order": [
-            "NewsTabContainer.className"
-        ]
-    },
-    "apps/portal/view/news/discussions/Component.mjs": {
-        "method-order": [
-            "Component.frontMatterToHtml"
-        ]
-    },
-    "apps/portal/view/news/discussions/MainContainerController.mjs": {
-        "method-order": [
-            "MainContainerController.ensureRecordLoaded",
-            "MainContainerController.getDefaultRouteId"
-        ],
-        "prefer-me-alias": [
-            "MainContainerController.getDefaultRouteId"
-        ]
-    },
-    "apps/portal/view/news/pulls/Component.mjs": {
-        "method-order": [
-            "Component.getReviewStateCls"
-        ]
-    },
-    "apps/portal/view/news/pulls/MainContainerController.mjs": {
-        "method-order": [
-            "MainContainerController.ensureRecordLoaded",
-            "MainContainerController.getDefaultRouteId"
-        ],
-        "prefer-me-alias": [
-            "MainContainerController.getDefaultRouteId"
-        ]
-    },
-    "apps/portal/view/news/tickets/MainContainerController.mjs": {
-        "method-order": [
-            "MainContainerController.ensureRecordLoaded",
-            "MainContainerController.getDefaultRouteId"
-        ],
-        "prefer-me-alias": [
-            "MainContainerController.getDefaultRouteId"
-        ]
-    }
+  "apps/portal/canvas/FooterCanvas.mjs": {
+    "max-positional-params": ["FooterCanvas.resetParticle"],
+    "method-order": ["FooterCanvas.initParticles","FooterCanvas.render"],
+    "no-screaming-snake-case": ["PARTICLE_COUNT"]
+  },
+  "apps/portal/canvas/ServicesCanvas.mjs": {
+    "max-positional-params": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawStrata","ServicesCanvas.project","ServicesCanvas.resetRunner","ServicesCanvas.spawnParticles"],
+    "method-order": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawParticles","ServicesCanvas.findNearestNode","ServicesCanvas.findNeighbors","ServicesCanvas.initKernel","ServicesCanvas.project","ServicesCanvas.render","ServicesCanvas.updateProjection","ServicesCanvas.updateRotation"],
+    "no-screaming-snake-case": ["HEX_SIZE","KERNEL_HEX_SIZE","PARTICLE_COUNT","PARTICLE_STRIDE","RUNNER_COUNT","RUNNER_STRIDE","STRATA_COUNT","STRATA_STRIDE","SUPER_HEX_MAX"]
+  },
+  "apps/portal/canvas/TimelineCanvas.mjs": {
+    "no-screaming-snake-case": ["BASE_COLOR"]
+  },
+  "apps/portal/model/Discussion.mjs": {
+    "no-screaming-snake-case": ["STATE_BADGE_CONFIGS"]
+  },
+  "apps/portal/model/Example.mjs": {
+    "max-positional-params": ["Example.href","Example.matchesQuery"]
+  },
+  "apps/portal/service/Seo.mjs": {
+    "method-order": ["Seo.getTitle"],
+    "no-private-methods": ["Seo.#getWindowState"],
+    "prefer-me-alias": ["Seo.onRouteChanged","Seo.setRouteTitle","Seo.setTitle"]
+  },
+  "apps/portal/view/content/CanvasWrapper.mjs": {
+    "method-jsdoc": ["CanvasWrapper.construct"]
+  },
+  "apps/portal/view/content/Component.mjs": {
+    "method-order": ["Component.formatTimestamp","Component.getAvatarHtml"]
+  },
+  "apps/portal/view/content/TimelineCanvas.mjs": {
+    "max-positional-params": ["TimelineCanvas.buildNodes"],
+    "method-order": ["TimelineCanvas.afterSetOffscreenRegistered","TimelineCanvas.buildNodes"]
+  },
+  "apps/portal/view/examples/List.mjs": {
+    "method-jsdoc": ["List.createItem"],
+    "method-order": ["List.afterSetMounted","List.afterSetShowGroup"],
+    "prefer-me-alias": ["List.afterSetCatalogMode","List.afterSetMounted","List.createLink"],
+    "static-config-order": ["List.selectionModel","List.sourceBaseUrl"]
+  },
+  "apps/portal/view/examples/ListModel.mjs": {
+    "max-positional-params": ["ListModel.#nearestInRow"],
+    "method-order": ["ListModel.#measure","ListModel.enter","ListModel.enterRow"],
+    "no-private-methods": ["ListModel.#measure","ListModel.#nearestInRow"],
+    "prefer-me-alias": ["ListModel.selectAndFocus"]
+  },
+  "apps/portal/view/examples/SearchResults.mjs": {
+    "max-positional-params": ["SearchResults.createKindList"],
+    "method-order": ["SearchResults.clearResults"],
+    "prefer-me-alias": ["SearchResults.clearResults"]
+  },
+  "apps/portal/view/home/ContentBox.mjs": {
+    "prefer-me-alias": ["ContentBox.afterSetRoute","ContentBox.afterSetWindowId"]
+  },
+  "apps/portal/view/home/FeatureSection.mjs": {
+    "method-order": ["FeatureSection.afterSetHeadline","FeatureSection.afterSetLearnMoreRoute"],
+    "static-config-order": ["FeatureSection.items","FeatureSection.layout"]
+  },
+  "apps/portal/view/home/FooterCanvas.mjs": {
+    "method-order": ["FooterCanvas.afterSetActiveId"],
+    "prefer-me-alias": ["FooterCanvas.afterSetActiveId","FooterCanvas.afterSetHoverId","FooterCanvas.afterSetIsCanvasReady"]
+  },
+  "apps/portal/view/home/parts/AudienceDoors.mjs": {
+    "method-order": ["AudienceDoors.onScrollToAgentOs"],
+    "prefer-me-alias": ["AudienceDoors.syncProofLinks","AudienceDoors.syncSectionTargets"],
+    "static-config-order": ["AudienceDoors.items"]
+  },
+  "apps/portal/view/home/parts/Features.mjs": {
+    "static-config-order": ["Features.itemDefaults"]
+  },
+  "apps/portal/view/home/parts/References.mjs": {
+    "static-config-order": ["References.items"]
+  },
+  "apps/portal/view/home/parts/hero/Container.mjs": {
+    "method-order": ["Container.onClick"]
+  },
+  "apps/portal/view/home/parts/hero/Content.mjs": {
+    "missing-config-jsdoc": ["Content.layout"],
+    "static-config-order": ["Content.items"]
+  },
+  "apps/portal/view/learn/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.onRouteDefault","MainContainerController.onRouteLearnItem"]
+  },
+  "apps/portal/view/news/TabContainer.mjs": {
+    "static-config-order": ["NewsTabContainer.className"]
+  },
+  "apps/portal/view/news/discussions/Component.mjs": {
+    "method-order": ["Component.frontMatterToHtml"]
+  },
+  "apps/portal/view/news/discussions/MainContainerController.mjs": {
+    "method-order": ["MainContainerController.ensureRecordLoaded","MainContainerController.getDefaultRouteId"],
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
+  },
+  "apps/portal/view/news/pulls/Component.mjs": {
+    "method-order": ["Component.getReviewStateCls"]
+  },
+  "apps/portal/view/news/pulls/MainContainerController.mjs": {
+    "method-order": ["MainContainerController.ensureRecordLoaded","MainContainerController.getDefaultRouteId"],
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
+  },
+  "apps/portal/view/news/tickets/MainContainerController.mjs": {
+    "method-order": ["MainContainerController.ensureRecordLoaded","MainContainerController.getDefaultRouteId"],
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
+  }
 }

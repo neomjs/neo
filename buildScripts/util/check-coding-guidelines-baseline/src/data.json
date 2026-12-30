@@ -57,6 +57,9 @@
     "max-positional-params": ["Tree.flattenNodes"],
     "method-order": ["Tree.flattenNodes"]
   },
+  "src/data/parser/EventStream.mjs": {
+    "no-screaming-snake-case": ["ASCII_DIGITS_REGEX"]
+  },
   "src/data/parser/Stream.mjs": {
     "method-order": ["Stream.getProgressiveChunkSize"]
   }

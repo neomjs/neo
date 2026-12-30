@@ -16,6 +16,7 @@
   "src/worker/CanvasGroups.mjs": {
     "max-positional-params": ["CanvasGroups.error","CanvasGroups.startError"],
     "method-order": ["CanvasGroups.boot","CanvasGroups.groupPort","CanvasGroups.resolve"],
+    "no-screaming-snake-case": ["CANVAS_GROUP_STORAGE_KEY","CANVAS_WORKER_NAME_PREFIX"],
     "prefer-me-alias": ["CanvasGroups.addWindow","CanvasGroups.removeWindow","CanvasGroups.retire","CanvasGroups.setPort","CanvasGroups.whenReady"]
   },
   "src/worker/Data.mjs": {

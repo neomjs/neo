@@ -23,5 +23,8 @@
   },
   "src/ai/client/TourRunner.mjs": {
     "no-private-methods": ["TourRunner.#abort","TourRunner.#preflight","TourRunner.#run"]
+  },
+  "src/ai/client/tourScript.mjs": {
+    "no-screaming-snake-case": ["CROSS_WINDOW_STEP_KEYS","NUMBER_EPSILON","RESERVED_STEP_TYPES","STEP_TYPES","TOUR_SCRIPT_SCHEMA"]
   }
 }

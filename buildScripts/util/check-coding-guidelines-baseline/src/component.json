@@ -94,6 +94,9 @@
   "src/component/markdown/Component.mjs": {
     "max-positional-params": ["MarkdownComponent.rangeEstimate"]
   },
+  "src/component/markdown/Parser.mjs": {
+    "no-screaming-snake-case": ["BLOCK_TYPES","HEADING_KINDS","REGEX_BLANK","REGEX_BREAK","REGEX_FENCE_OPEN","REGEX_HEADING","REGEX_INLINE","REGEX_QUOTE","REGEX_TASK","SAFE_DESTINATION"]
+  },
   "src/component/wrapper/AmChart.mjs": {
     "missing-config-jsdoc": ["AmChart.style"],
     "prefer-me-alias": ["AmChart.resolveTheme"]
