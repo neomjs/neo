@@ -189,32 +189,61 @@ test.describe('Neo.form.Container#setErrors', () => {
 });
 
 test.describe('Neo.form.Container#getSubmitValues', () => {
-    test.afterEach(() => {
-        delete Object.prototype.nsProbe
-    });
+    const builtIns = [Object.prototype, Array.prototype.flatMap, Array.prototype.map, Function.prototype.call, String.prototype.trim];
 
-    test('a field name from foreign data ends in the values, never in Object.prototype', async () => {
+    const createNamedFields = names => {
         runId++;
 
-        const names = ['constructor.prototype.nsProbe', '__proto__.nsProbe', 'user.name', 'user.phones[1].number'],
-              form  = Neo.create(FormContainer, {
-                  appName,
-                  id   : `test-form-names-${runId}`,
-                  items: names.map((name, index) => ({
-                      module: TextField,
-                      id    : `test-field-name-${index}-${runId}`,
-                      name,
-                      value : `value-${index}`
-                  }))
-              }),
+        return Neo.create(FormContainer, {
+            appName,
+            id   : `test-form-names-${runId}`,
+            items: names.map((name, index) => ({
+                module: TextField,
+                id    : `test-field-name-${index}-${runId}`,
+                name,
+                value : `value-${index}`
+            }))
+        })
+    };
+
+    test.afterEach(() => {
+        builtIns.forEach(builtIn => delete builtIn.nsProbe)
+    });
+
+    test('a field name from foreign data ends in the values, never in a built-in object', async () => {
+        const form = createNamedFields([
+                  'constructor.prototype.nsProbe', '__proto__.nsProbe', 'user.name', 'user.phones[1].number',
+                  'items[0].id', 'items.map.nsProbe', 'items.flatMap.constructor.prototype.nsProbe', 'items.slice.call.nsProbe',
+                  'box.__proto__'
+              ]),
               values = await form.getSubmitValues();
 
-        expect(({}).nsProbe).toBeUndefined();
+        builtIns.forEach(builtIn => expect(builtIn.nsProbe).toBeUndefined());
+        expect(Object.hasOwn(Array.prototype.flatMap, 'constructor')).toBe(false);
+
         expect(values.constructor.prototype.nsProbe).toBe('value-0');
         expect(Object.getOwnPropertyDescriptor(values, '__proto__').value).toEqual({nsProbe: 'value-1'});
         expect(values.user).toEqual({name: 'value-2', phones: [undefined, {number: 'value-3'}]});
+        expect(values.items[0]).toEqual({id: 'value-4'});
+        expect(values.items.map.nsProbe).toBe('value-5');
+        expect(values.items.flatMap.constructor.prototype.nsProbe).toBe('value-6');
+        expect(values.items.slice.call.nsProbe).toBe('value-7');
+        expect(Object.getOwnPropertyDescriptor(values.box, '__proto__').value).toBe('value-8');
+
+        expect(JSON.stringify(form.toJSON().values)).toBe(JSON.stringify(values));
 
         form.destroy();
+    });
+
+    test('a name below a field which holds text throws, so no value gets lost unnoticed', async () => {
+        for (const name of ['label.trim.nsProbe', 'label.trim', 'label.text']) {
+            const form = createNamedFields(['label', name]);
+
+            await expect(form.getSubmitValues()).rejects.toThrow(TypeError);
+            expect(String.prototype.trim.nsProbe).toBeUndefined();
+
+            form.destroy()
+        }
     });
 });
 

@@ -813,7 +813,10 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
     },
 
     /**
-     * Maps a className string into a given or global namespace
+     * Maps a className string into a given or global namespace.
+     *
+     * With `create`, the path never leaves `scope`. A name which its parent only inherits, such as `constructor`, `map`
+     * or `__proto__`, becomes a new level, unless the class of the parent declares a setter for it.
      * @example
      * Neo.ns('Neo.button.Base', true);
      * // =>
@@ -844,6 +847,7 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
 
     /**
      * Extended version of Neo.ns() which supports mapping into arrays.
+     * With `create`, the path never leaves `scope` either, array levels included.
      * @memberOf module:Neo
      * @param {Array|String} names        The class name string containing dots or an Array of the string parts
      * @param {Boolean}      create=false Set create to true to create empty objects for non-existing parts
@@ -1266,10 +1270,9 @@ function createArrayNs(create, current, prev) {
 /**
  * @summary Returns the level `key` of `parent`, and creates it when it is missing.
  *
- * A path can come from data, such as the name of a form field. A name which every object inherits, like
- * `constructor`, is no level until `parent` owns it: following it would end in `Object.prototype`. Defining the
- * property makes `__proto__` a level like any other, where an assignment would run its setter.
- * Other inherited names count, because the accessors of a class live on its prototype.
+ * A path can come from data, such as the name of a form field. So a level is what `parent` owns, or what its class
+ * declares with a setter, like a config or the field of a record. Every other inherited name is missing: following
+ * it would end in a built-in object which all code shares.
  * @param {Object}  parent
  * @param {String}  key
  * @param {Boolean} isArray=false True creates an array instead of an object
@@ -1277,9 +1280,12 @@ function createArrayNs(create, current, prev) {
  * @private
  */
 function ensureLevel(parent, key, isArray=false) {
-    if (key in Object.prototype && !Object.hasOwn(parent, key)) {
+    let isOwn = Object.hasOwn(parent, key);
+
+    if (key === '__proto__' && !isOwn) {
+        // An assignment would run the setter of `__proto__`
         Object.defineProperty(parent, key, {configurable: true, enumerable: true, value: isArray ? [] : {}, writable: true})
-    } else if (!parent[key]) {
+    } else if (!parent[key] || !isOwn && !Neo.hasPropertySetter(parent, key)) {
         parent[key] = isArray ? [] : {}
     }
 
