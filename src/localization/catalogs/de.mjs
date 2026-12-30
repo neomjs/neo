@@ -4,6 +4,7 @@
  */
 export default {
     'neo.board.cardEditor.action.cancel'             : 'Abbrechen',
+    'neo.board.cardEditor.action.delete'             : 'Löschen',
     'neo.board.cardEditor.action.save'               : 'Speichern',
     'neo.board.cardEditor.field.assignees'           : 'Zuständige',
     'neo.board.cardEditor.field.color'               : 'Farbe',
@@ -15,6 +16,12 @@ export default {
     'neo.board.cardEditor.field.tags'                : 'Tags',
     'neo.board.cardEditor.field.title'               : 'Titel',
     'neo.board.cardEditor.title'                     : 'Karte bearbeiten',
+    'neo.board.cardEditor.title.new'                 : 'Neue Karte',
+    'neo.board.cardOperations.action.add'            : 'Karte hinzufügen',
+    'neo.board.cardOperations.confirmRemove.accept'  : 'Entfernen',
+    'neo.board.cardOperations.confirmRemove.cancel'  : 'Abbrechen',
+    'neo.board.cardOperations.confirmRemove.message' : {one: '{count} Karte entfernen?', other: '{count} Karten entfernen?'},
+    'neo.board.cardOperations.confirmRemove.title'   : 'Karten entfernen',
     'neo.button.themeSwitcher.current'               : 'Design: {theme}',
     'neo.button.themeSwitcher.switchTo'              : 'Zu {theme} wechseln',
     'neo.button.themeSwitcher.theme'                 : 'Design',
