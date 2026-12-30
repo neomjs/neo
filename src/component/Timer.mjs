@@ -144,31 +144,80 @@ class Timer extends Component {
     }
 
     /**
-     * Triggered before the duration config got changed
+     * @summary Parses a duration config into positive milliseconds, or returns null when invalid.
+     * @static
+     * @param {Number|String} value
+     * @returns {Number|null}
+     */
+    static _parseDuration(value) {
+        if (typeof value === 'number') {
+            return Number.isFinite(value) && value > 0 ? value : null;
+        }
+
+        if (!Neo.isString(value)) {
+            return null;
+        }
+
+        let trimmed = value.trim(),
+            match   = trimmed.match(/^(\d+(?:\.\d+)?)([sm])?$/);
+
+        if (!match) {
+            return null;
+        }
+
+        let amount = Number(match[1]);
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            return null;
+        }
+
+        if (match[2] === 'm') {
+            return amount * 60 * 1000;
+        }
+
+        if (match[2] === 's') {
+            return amount * 1000;
+        }
+
+        return amount;
+    }
+
+    /**
+     * @summary Returns the display value for a valid duration without mutating the config.
+     * @static
+     * @param {Number|String} value
+     * @returns {String}
+     */
+    static _formatDurationInput(value) {
+        return Neo.isString(value) ? value.trim() : String(value);
+    }
+
+    /**
+     * @summary Validates and normalizes the duration before updating the input or CSS.
      * @param {Number|String} value
      * @param {Number|String} oldValue
      * @returns {Number}
      * @protected
      */
     beforeSetDuration(value, oldValue) {
-        let me = this,
-            durationType;
+        let me            = this,
+            parsed        = me.constructor._parseDuration(value),
+            previous      = me.constructor._parseDuration(oldValue),
+            defaultValue  = me.constructor.config.duration,
+            defaultParsed = me.constructor._parseDuration(defaultValue);
 
-        me.updateInputField(value)
-
-        if (Neo.isString(value)) {
-            durationType = value.at(-1);
-
-            if (durationType === 'm') {
-                value = value.split('m')[0] * 60 * 1000
-            } else if (durationType === 's') {
-                value = value.split('s')[0] * 1000
+        if (parsed === null) {
+            if (previous === null) {
+                me.updateInputField(me.constructor._formatDurationInput(defaultValue));
             }
+
+            return previous !== null ? previous : (defaultParsed !== null ? defaultParsed : 600000);
         }
 
-        me.updateProperties({full: value});
+        me.updateInputField(me.constructor._formatDurationInput(value));
+        me.updateProperties({full: parsed});
 
-        return value
+        return parsed;
     }
 
     /**
@@ -192,23 +241,31 @@ class Timer extends Component {
     }
 
     /**
-     * Check if Enter was pressed
+     * @summary Starts the timer on Enter only when the input holds a value.
      * @param {Object} data
      */
     onFieldKeyDown(data) {
         let me = this;
 
         if (data.key === 'Enter') {
-            me.duration = me.timer.entry;
-            me.onTimerClick()
+            if (me.timer.entry !== undefined && me.timer.entry !== null && me.timer.entry !== '') {
+                me.duration = me.timer.entry;
+            }
+
+            me.onTimerClick();
         }
     }
 
     /**
-     * Click on Play or Timer
+     * @summary Starts or restarts the timer, refusing non-finite or non-positive durations.
      */
     onTimerClick() {
         let me = this;
+
+        if (!Number.isFinite(me.duration) || me.duration <= 0) {
+            me.resetTimer();
+            return;
+        }
 
         // If the timer is running, stop and clear it
         if (me.timer.intervalId) {
@@ -256,7 +313,7 @@ class Timer extends Component {
     }
 
     /**
-     * On change event of the textfield
+     * @summary Tracks the input value and commits it only when a non-empty entry exists.
      * @param {Object} data
      */
     onTimerInput(data) {
@@ -264,13 +321,13 @@ class Timer extends Component {
 
         if (data.value) {
             me.timer.entry = data.value
-        } else {
+        } else if (me.timer.entry !== undefined && me.timer.entry !== null && me.timer.entry !== '') {
             me.duration = me.timer.entry
         }
     }
 
     /**
-     * Reset the properties, timer and remove Interval
+     * @summary Clears the interval and resets the per-tick state so a restart ticks immediately.
      */
     resetTimer() {
         let me = this;
@@ -281,7 +338,9 @@ class Timer extends Component {
         clearInterval(me.timer.intervalId);
         delete me.timer.intervalId;
         me.toggleTimer(false);
-        me.timer.running = false
+        me.timer.running = false;
+        me.timer.currentSecond = null;
+        me.timer.startTime = null;
     }
 
     /**

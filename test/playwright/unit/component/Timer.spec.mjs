@@ -37,6 +37,14 @@ function findNode(node, predicate) {
     return null
 }
 
+function getInput(timer) {
+    return findNode(timer.vdom, node => node.tag === 'input')
+}
+
+function getRunner(timer) {
+    return findNode(timer.vdom, node => node.cls === 'runner')
+}
+
 test.describe('Neo.component.Timer', () => {
     test('parses minute, second and numeric durations', () => {
         const timer = Neo.create(Timer, {appName});
@@ -121,6 +129,95 @@ test.describe('Neo.component.Timer', () => {
             expect(input['aria-label']).toBe('Timer duration');
             expect(button['aria-label']).toBe('Start timer');
             expect(button.type).toBe('button')
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('parses numeric strings and keeps invalid durations from replacing the current value', () => {
+        const timer = Neo.create(Timer, {appName, duration: '2m'});
+
+        try {
+            expect(timer.duration).toBe(120000);
+
+            timer.duration = '5000';
+            expect(timer.duration).toBe(5000);
+            expect(getInput(timer).value).toBe('5000');
+
+            for (const invalid of ['abc', 'xm', '', '   ', -100, NaN, null]) {
+                timer.duration = invalid;
+                expect(timer.duration).toBe(5000);
+                expect(getInput(timer).value).toBe('5000');
+            }
+
+            timer.duration = undefined;
+            expect(timer.duration).toBe(5000);
+            expect(getInput(timer).value).toBe('5000')
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('falls back to the default duration when construction gets an invalid value', () => {
+        const timer = Neo.create(Timer, {appName, duration: 'abc'});
+
+        try {
+            expect(timer.duration).toBe(600000);
+            expect(getInput(timer).value).toBe('10m')
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('Enter and focusout without input preserve duration and input', () => {
+        const timer = Neo.create(Timer, {appName, duration: '2m'});
+
+        try {
+            timer.onFieldKeyDown({key: 'Enter'});
+            expect(timer.duration).toBe(120000);
+            expect(getInput(timer).value).toBe('2m');
+            timer.resetTimer();
+
+            timer.onTimerInput({});
+            expect(timer.duration).toBe(120000);
+            expect(getInput(timer).value).toBe('2m')
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('Enter commits a non-empty input entry', () => {
+        const timer = Neo.create(Timer, {appName, duration: '2m'});
+
+        try {
+            timer.timer.entry = '30s';
+            timer.onFieldKeyDown({key: 'Enter'});
+
+            expect(timer.duration).toBe(30000);
+            expect(getInput(timer).value).toBe('30s');
+
+            timer.resetTimer();
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('resetTimer clears tick state so the next restart renders the first second immediately', async () => {
+        const timer = Neo.create(Timer, {appName, duration: '2m'});
+
+        try {
+            timer.onTimerClick();
+            await new Promise(resolve => setTimeout(resolve, 300));
+            expect(getRunner(timer).text).toBe('01:59');
+
+            timer.resetTimer();
+            expect(timer.timer.currentSecond).toBeNull();
+            expect(timer.timer.startTime).toBeNull();
+            expect(timer.timer.intervalId).toBeFalsy();
+
+            timer.onTimerClick();
+            await new Promise(resolve => setTimeout(resolve, 300));
+            expect(getRunner(timer).text).toBe('01:59')
         } finally {
             timer.destroy()
         }
