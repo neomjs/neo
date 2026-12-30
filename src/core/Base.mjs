@@ -467,10 +467,20 @@ class Base {
      * @returns {String|Number} value or oldValue
      */
     beforeSetEnumValue(value, oldValue, name, staticName = name + 's') {
-        let values = Array.isArray(staticName) ? staticName : this.getStaticConfig(staticName);
+        let me     = this,
+            values = Array.isArray(staticName) ? staticName : me.getStaticConfig(staticName);
 
         if (!values.includes(value)) {
-            console.error(`Supported values for ${name} are:`, ...values, this);
+            console.error(`Supported values for ${name} are:`, ...values, me);
+
+            if (oldValue === undefined && Object.hasOwn(me.constructor.config, name)) {
+                let defaultValue = me.constructor.config[name];
+
+                if (defaultValue === null || ['boolean', 'number', 'string'].includes(typeof defaultValue)) {
+                    return defaultValue
+                }
+            }
+
             return oldValue
         }
 
