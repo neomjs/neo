@@ -49,9 +49,9 @@ function readPlan(page, shiftId) {
             axisClock: document.querySelector('.tz-clock-axis .tz-clock-city')?.textContent.trim(),
             clocks   : [...document.querySelectorAll('.tz-clock')].map(clock =>
                 `${clock.querySelector('.tz-clock-city').textContent.trim()}: ${clock.querySelector('.tz-clock-time').textContent.trim()}`),
-            pressed  : [...document.querySelectorAll('.tz-zone.pressed')].map(button => button.textContent.trim()),
-            shift    : document.querySelector('.tz-readout-shift')?.textContent.trim(),
-            stored   : document.querySelector('.tz-readout-stored')?.textContent.trim()
+            pressed: [...document.querySelectorAll('.tz-zone.pressed')].map(button => button.textContent.trim()),
+            shift  : document.querySelector('.tz-readout-shift')?.textContent.trim(),
+            stored : document.querySelector('.tz-readout-stored')?.textContent.trim()
         }
     }, shiftId)
 }
@@ -148,25 +148,37 @@ test.describe('Scheduler time zones example (#21620)', () => {
         expect(errors).toEqual([])
     });
 
-    test('a click or Enter on a shift puts it in the readout', async ({page}) => {
-        const errors = trackErrors(page);
+    for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
+        test(`a click or Enter chooses one shift and keeps keyboard focus (${theme})`, async ({page}) => {
+            const errors = trackErrors(page),
+                  haruto = page.locator('.neo-timeline-bar[data-event-id="shift-1-2"]'),
+                  yui    = page.locator('.neo-timeline-bar[data-event-id="shift-2-2"]'),
+                  chosen = page.locator('.neo-timeline-bar[aria-pressed="true"]');
 
-        await page.setViewportSize({width: 1440, height: 900});
-        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
-        await chooseZone(page, 'Tokyo');
+            await page.setViewportSize({width: 1440, height: 900});
+            await page.goto(`${EXAMPLE_URL}?theme=${theme}`);
+            await expect(page.locator('.neo-viewport')).toHaveClass(new RegExp(theme));
+            await chooseZone(page, 'Tokyo');
 
-        await page.locator('.neo-timeline-bar[data-event-id="shift-1-2"]').click();
-        await expect(page.locator('.tz-readout-shift')).toHaveText('Haruto Sato\'s shift');
-        await expect(page.locator('.tz-clock-axis')).toContainText('Tokyo · own clockSun 07:00 – 15:00');
-        await expect(page.locator('.tz-readout-stored')).toHaveText('Stored in UTC: Sat 22:00 – Sun 06:00');
-        await expect(page.locator('.neo-timeline-bar[data-event-id="shift-1-2"]')).toHaveClass(/neo-timeline-bar-highlighted/);
+            await haruto.click();
+            await expect(page.locator('.tz-readout-shift')).toHaveText("Haruto Sato's shift");
+            await expect(page.locator('.tz-clock-axis')).toContainText('Tokyo · own clockSun 07:00 – 15:00');
+            await expect(page.locator('.tz-readout-stored')).toHaveText('Stored in UTC: Sat 22:00 – Sun 06:00');
+            await expect(chosen).toHaveAttribute('data-event-id', 'shift-1-2');
+            await expect(chosen).toHaveCSS('box-shadow', /inset/);
 
-        await page.locator('.neo-timeline-bar[data-event-id="shift-2-2"]').focus();
-        await page.keyboard.press('Enter');
-        await expect(page.locator('.tz-readout-shift')).toHaveText('Yui Tanaka\'s shift');
-
-        expect(errors).toEqual([])
-    });
+            await yui.focus();
+            await expect(yui).toBeFocused();
+            await expect(haruto).toHaveAttribute('aria-pressed', 'true');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.tz-readout-shift')).toHaveText("Yui Tanaka's shift");
+            await expect(page.locator('.tz-readout-stored')).toHaveText('Stored in UTC: Sun 00:00 – 08:00');
+            await expect(chosen).toHaveAttribute('data-event-id', 'shift-2-2');
+            await expect(haruto).toHaveAttribute('aria-pressed', 'false');
+            await expect(yui).toBeFocused();
+            expect(errors).toEqual([])
+        })
+    }
 
     test('at 390 x 844 the plan opens at the chosen shift and keeps it in view across zones', async ({page}) => {
         const errors = trackErrors(page);
@@ -179,6 +191,7 @@ test.describe('Scheduler time zones example (#21620)', () => {
 
         for (const city of ['Tokyo', 'Berlin', 'New York']) {
             await chooseZone(page, city);
+            await expect(chosen).toHaveAttribute('aria-pressed', 'true');
             await expect(chosen).toBeInViewport()
         }
 

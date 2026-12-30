@@ -174,7 +174,35 @@ Local data makes the first example easy to reason about: all three records are a
 introduces a second question: does the Store hold the whole dataset, or only the page the server returned?
 A local filter can only judge the records the application actually has.
 
-This is why counts need names. `count` is the Store's current visible membership. When a local filter is
+**Can you still reach order 100,000?** Change the server-side Grid from 50 orders per page to 20.
+If you change only the Store, **Next** shows orders 21–40 but **Last** stops at 40,000. The Store
+asks the simulated server for 20 rows, but a toolbar still counting in fifties thinks page 2,000
+is the end. The total says 100,000 either way.
+
+1. Start a [fresh workspace](#/learn/gettingstarted/CreatingYourFirstApp) with an app named `Orders`.
+   Copy the five `.mjs` files from `node_modules/neo.mjs/examples/grid/serverSide/` into `apps/orders/`,
+   replacing the starter's `app.mjs`. Keep the generated `index.html` and `neo-config.json`.
+2. In the copied modules, change the import prefix `../../../src/` to `../../node_modules/neo.mjs/src/`.
+   Open `/apps/orders/` on the development server. You should see 50 rows per page.
+
+Look for `ordersPerPage` in your copy of `MainStore.mjs`. If it's missing, as in the 14.3.0 package,
+connect the three defaults first.
+
+- In `MainStore.mjs`, add `export const ordersPerPage = 50;` below the imports and set the Store's
+  `pageSize` to `ordersPerPage`.
+- In `MainContainer.mjs`, replace the Store import with
+  `import MainStore, {ordersPerPage} from './MainStore.mjs';`. Set the toolbar's `pageSize` to
+  `ordersPerPage`. Inside its `items`, set `rowsPerPage: {value: ordersPerPage}` for the selector.
+
+Now change **one number** in `MainStore.mjs`, from `ordersPerPage = 50` to `ordersPerPage = 20`.
+Save and reload. With all countries selected and the original ID sort, click **Next** and check
+that the first order is 21. Click **Last** and look at the last row on page 5,000. It's **100,000**.
+
+Choose 50 in **Rows per page** and reload. You're back on page 1 with 20 selected. The dropdown
+changes the current view. Your source file sets the starting size and stays in your app when you
+upgrade the package. Try **Last** again after an upgrade.
+
+**Which count are you looking at?** `count` is the Store's current visible membership. When a local filter is
 active, `allItems` retains the unfiltered local population. `totalCount` is transport-supplied total
 metadata; it is not a second spelling of `count`. In the local example, `tasks.count` is 3 while
 `tasks.totalCount` is 0. Neither number establishes how many rows exist on a remote service.

@@ -33,7 +33,10 @@ import {
     decideWithdrawal,
     selectCompetingPrCandidate
 } from '../../../../../buildScripts/util/claimExpiry.mjs';
-import {decideClaimHint} from '../../../../../buildScripts/util/claimGuidance.mjs';
+import {decideClaimHint}                          from '../../../../../buildScripts/util/claimGuidance.mjs';
+import {hasAcceptedIssueClaim, prAdmissionMarker} from '../../../../../buildScripts/util/contributorPolicy.mjs';
+import {resolveContributorThroughput}             from '../../../../../buildScripts/util/contributorThroughput.mjs';
+import {decideHeldReturn}                         from '../../../../../buildScripts/util/heldPullRequest.mjs';
 
 const
     REPO_URL      = 'https://github.com/neomjs/neo',
@@ -165,6 +168,22 @@ function createResponderHarness({
                 }
                 return {repository: repoObj}
             }
+            if (query.includes('ContributorThroughputIssues')) {
+                const repoObj = {};
+                for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                    const num = Number(m[2]);
+                    repoObj[m[1]] = {
+                        assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                        closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                        comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                        labels                        : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                        number                        : num,
+                        state                         : 'OPEN',
+                        timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                    }
+                }
+                return {repository: repoObj}
+            }
             if (query.includes('nodes(ids: $ids)')) {
                 return {nodes: (vars.ids || []).map(id => editNodesMap.get(id) || null)}
             }
@@ -180,6 +199,7 @@ function createResponderHarness({
             }
         },
         paginate: async (fn, args) => {
+            if (fn === github.rest.pulls.list)          return [];
             if (fn === github.rest.issues.listComments) return [...(commentsMap.get(args.issue_number) || [])];
             if (fn === github.rest.issues.listEvents)   return [...(eventsMap.get(args.issue_number) || [])];
             if (fn === github.rest.issues.listForRepo) {
@@ -222,19 +242,34 @@ function createResponderHarness({
                 updateComment  : async args => { updated.push(args); return {data: {}} }
             },
             pulls: {
+                list  : Symbol('listPullRequests'),
                 merge : async args => { mergeCalls.push(args); return {data: {}} },
                 update: async args => { prUpdates.push(args); return {data: {}} }
             },
             repos: {
-                getCollaboratorPermissionLevel: async ({username}) => ({data: {permission: permissionByUser(username)}})
+                getCollaboratorPermissionLevel: async ({username}) => ({data: {permission: permissionByUser(username)}}),
+                getContent                    : async ({path: file}) => {
+                    const payloads = {
+                        'contributors/paused.json': '[]',
+                        'contributors/policy.json': JSON.stringify({
+                            schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                            maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                            offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                        }),
+                        'contributors/regulars.json': '[]'
+                    };
+                    if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                    throw Object.assign(new Error(`Unexpected path: ${file}`), {status: 404})
+                }
             },
             search: {
                 issuesAndPullRequests: async ({q}) => {
                     if (q.startsWith('org:')) {
                         const match = q.match(/author:(\S+)/);
-                        return {data: {incomplete_results: false, total_count: mergedCountByUser(match?.[1] || '')}}
+                        return {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCountByUser(match?.[1] || '') : 0}}
                     }
-                    return {data: {items: searchCandidates().map(number => ({number}))}}
+                    const items = searchCandidates().map(number => ({number}));
+                    return {data: {incomplete_results: false, items, total_count: items.length}}
                 }
             }
         }
@@ -260,6 +295,161 @@ function createResponderHarness({
 
     return {assigned, created, execute, graphqlCalls, mergeCalls, prUpdates, unassigned, updated, warnings}
 }
+
+test.describe('accepted claim clock and return before the sweep', () => {
+    const
+        ask    = (id, at, login = 'alice') => comment(login, at, '/claim', {id, userId: login === 'alice' ? 71 : 72}),
+        denied = ask(11, '2026-12-29T03:45:40Z'),
+        retry  = ask(12, '2026-12-29T04:26:46Z'),
+        time   = hours => addMs(retry.created_at, hours * HOUR_MS),
+        post   = (id, at, body) => comment('github-actions[bot]', at, body, {id, type: 'Bot', userId: 99}),
+        issue  = curatedIssue({assignees: [retry.user]}),
+        accept = () => decideClaim({comment: retry, comments: [denied, retry], issue: curatedIssue(), repoUrl: REPO_URL}),
+        reply  = post(13, addMs(time(0), 20000), accept().assignedBody),
+        events = [{actor: retry.user, assignee: retry.user, assigner: reply.user, created_at: addMs(time(0), 19000), event: 'assigned'}],
+        base   = {
+            claimant   : 'alice', comments: [denied, retry, reply], events, issue, openPullRequests: [],
+            permissions: {alice: 'read'}, repo: REPO_FULL, repoUrl: REPO_URL, repository: REPO_FULL
+        },
+        request = (trigger, options = {}) => decideClaim({...base, comment: trigger, comments: [...base.comments, trigger], ...options}),
+        admits  = (data, at) => hasAcceptedIssueClaim({...data, atMs: Date.parse(at), login: 'alice'});
+
+    test('a quiet refusal cannot shorten the promise or determine the order of the next eligible claims', () => {
+        expect(decideClaim({
+            comment   : denied, comments: [denied], issue: curatedIssue(), repoUrl: REPO_URL,
+            throughput: {allowed: false, quietRefusals: true, refusalsSilenced: true}
+        })).toMatchObject({assign: false, reactOnly: true});
+        expect(claimRecords([reply])[0]).toMatchObject({commentId: reply.id, triggerCommentId: retry.id});
+
+        for (const comments of [base.comments, [reply, retry, denied], [reply, denied], [reply]]) {
+            const data = {...base, comments};
+            expect(evaluateClaimState({...data, at: time(24)})).toMatchObject({commentId: retry.id, effectiveAt: time(0), status: 'active'});
+            expect(admits(data, time(24))).toBe(true);
+            expect(admits(data, addMs(time(24), 1000))).toBe(false);
+            expect(decideScheduledExpiry({...data, now: time(24)}).releases).toEqual([]);
+            expect(decideScheduledExpiry({...data, now: addMs(time(24), 1000)}).releases).toHaveLength(1)
+        }
+
+        const at = '2026-12-30T04:00:00Z', rival = ask(19, at, 'bob');
+        expect(request(rival)).toMatchObject({assign: false});
+        expect(earlierClaim({...base, claimant: 'bob', comment: rival})?.id).toBe(retry.id);
+        expect(earlierClaim({
+            ...base, claimant: 'chris', comment: ask(24, time(2), 'chris'),
+            comments: [...base.comments, ask(15, '2026-12-29T04:00:00Z', 'bob')]
+        })?.user.login).toBe('bob');
+
+        for (const [createdAt, timely] of [[at, true], [time(24), true], [addMs(time(24), 1000), false]]) {
+            const data = {...base, openPullRequests: [substantivePr({author: 'alice', createdAt})]};
+            expect(decideScheduledExpiry({...data, now: time(29)}).releases).toHaveLength(timely ? 0 : 1);
+            expect(admits(data, time(29))).toBe(timely)
+        }
+    });
+
+    test('a late author can claim the issue again and then return the same held PR', () => {
+        const
+            late   = substantivePr({author: 'alice', authorId: retry.user.id, createdAt: time(25)}),
+            hold   = post(31, time(25.1), prAdmissionMarker({actorId: retry.user.id, outcome: 'held', pr: late.number, repo: REPO_FULL})),
+            renew  = ask(20, time(25.5)),
+            before = {...base, openPullRequests: [{...late, comments: [hold]}]},
+            result = request(renew, {openPullRequests: before.openPullRequests});
+
+        expect(admits(before, time(25))).toBe(false);
+        expect(result).toMatchObject({assign: true, commentId: renew.id, effectiveAt: time(25.5), unassign: []});
+
+        const
+            next  = post(21, time(25.6), result.assignedBody),
+            after = {...before, comments: [reply, renew, next, denied, retry]},
+            pr    = {body: late.body, created_at: late.createdAt, head: {sha: 'a'.repeat(40)}, number: late.number, state: 'open', user: retry.user},
+            cmd   = ask(32, time(29)),
+            back  = target => decideHeldReturn({
+                assigned   : [issue], at: time(29), claimLimit: 1, comments: [hold, cmd], pr, repo: REPO_FULL, target,
+                policyState: {complete: true, paused: [], regulars: [], policy: {since: '2026-12-29T00:00:00Z', offeredLabels: ['good first issue']}},
+                throughput : {claimAllowed: true}, trigger: cmd
+            });
+
+        expect(evaluateClaimState({...after, at: time(29)})).toMatchObject({commentId: renew.id, effectiveAt: time(25.5)});
+        expect(decideScheduledExpiry({...after, now: time(29)}).releases).toEqual([]);
+        expect(evaluateClaimState({...after, at: time(50)}).status).toBe('expired');
+        expect(back(before).action).toBe('reply');
+        expect(back(after)).toMatchObject({action: 'admit', assign: false, issueNumber: issue.number});
+        expect(request(ask(34, time(30)), {comments: after.comments})).toBeNull()
+    });
+
+    test('renewal requires an expired clock, a free issue and a free place', () => {
+        const renew = ask(20, time(25.5)), bob = ask(19, time(25), 'bob');
+        expect(request(ask(16, time(24)))).toBeNull();
+        expect(request(renew, {openPullRequests: [substantivePr({author: 'alice', createdAt: time(23)})]})).toBeNull();
+        expect(request(renew, {comments: [...base.comments, bob, renew], issue: curatedIssue({assignees: [retry.user, bob.user]})}).body).toContain('[bob](https://github.com/bob)');
+        expect(request(renew, {heldByClaimant: [25027]})).toMatchObject({assign: false});
+        expect(request(renew, {throughput: {allowed: false, refusalBody: 'No free place'}})).toMatchObject({assign: false, body: 'No free place'});
+        expect(request(renew, {comments: [denied, {...retry, editsIncomplete: true}, reply, renew]})).toBeNull()
+    });
+
+    test('the workflow keeps the renewing author assigned and applies the current newcomer rule', async () => {
+        const start = '2027-01-03T03:00:00Z',
+              first = ask(41, start),
+              grant = decideClaim({comment: first, comments: [first], issue: curatedIssue(), repoUrl: REPO_URL}),
+              prior = post(42, addMs(start, 1000), grant.assignedBody),
+              renew = ask(43, addMs(start, 25 * HOUR_MS));
+
+        for (const merges of [1, 5]) {
+            const harness = createResponderHarness({
+                assignedRepoItems: () => [issue],
+                commentsMap      : new Map([[issue.number, [first, prior, renew]]]),
+                eventsMap        : new Map([[issue.number, [{...events[0], created_at: prior.created_at}]]]),
+                issuesMap        : new Map([[issue.number, curatedIssue({assignees: [first.user]})]]),
+                mergedCountByUser: () => merges
+            });
+            await harness.execute('issue_comment', {action: 'created', comment: renew, issue});
+
+            expect(harness.warnings).toEqual([]);
+            expect(harness.unassigned).toEqual([]);
+            expect(harness.created).toHaveLength(1);
+            if (merges === 1) {
+                expect(harness.assigned[0].assignees).toEqual(['alice']);
+                expect(harness.created[0].body).toContain(`from ${renew.created_at}`)
+            } else {
+                expect(harness.assigned).toEqual([]);
+                expect(harness.created[0].body).toContain('good first issue')
+            }
+        }
+    });
+
+    test('a renewed issue counts once for 24 hours from the new request', async () => {
+        const renew   = ask(20, time(25.5)),
+              renewed = post(21, time(25.6), request(renew).assignedBody),
+              github  = {
+                  rest   : {search: {issuesAndPullRequests: async () => ({data: {incomplete_results: false, items: [], total_count: 0}})}},
+                  graphql: async () => ({repository: {i0: {
+                      assignees: {nodes: [retry.user]}, labels: {nodes: issue.labels}, number: issue.number, state: 'OPEN',
+                      comments : {nodes: [reply, renewed].map(c => ({
+                          author: {__typename: 'Bot', login: 'github-actions'}, body: c.body, createdAt: c.created_at, databaseId: c.id
+                      }))}
+                  }}})
+              },
+              count = at => resolveContributorThroughput({
+                  actorId: retry.user.id, at, currentRepoAssigned: [issue], github, loadPolicy: false, login: 'alice', owner: 'neomjs', repo: 'neo'
+              });
+
+        expect(await count(time(29))).toMatchObject({orgCount: 1, unknown: false});
+        expect(await count(time(49.5))).toMatchObject({orgCount: 0, unknown: false})
+    });
+
+    test('releases, reopens and unrelated receipts do not carry acceptance forward', () => {
+        const change  = (event, at) => ({...events[0], event, created_at: time(at)}),
+              refusal = decideClaim({comment: retry, comments: [retry], heldByClaimant: [25027], issue: curatedIssue(), repoUrl: REPO_URL});
+        for (const extra of [
+            {comments: [...base.comments, comment('alice', time(2), '/unclaim', {id: 20, userId: 71})]},
+            {events: [...events, change('unassigned', 2)]},
+            {events: [...events, {event: 'reopened', created_at: time(2)}]},
+            {comments: [retry, {...reply, user: denied.user}]},
+            {comments: [retry, post(24, time(1), refusal.body)]},
+            {comments: [retry, reply, post(24, time(1), refusal.body)]},
+            {comments: [retry, {...reply, body: reply.body.replace(REPO_FULL + '"', 'neomjs/other"')}]},
+            {comments: [retry, {...reply, body: reply.body.replace('"issue":24949', '"issue":12345')}]}
+        ]) expect(admits({...base, ...extra}, time(3))).toBe(false)
+    })
+});
 
 test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)', () => {
     test.describe('AC-1: first valid eligible claim event, replay specimens, boundaries, ties, edits, epochs, and delivery order', () => {
@@ -574,6 +764,41 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                 openPullRequests: [],
                 repoUrl         : REPO_URL
             })).toBeNull()
+        });
+
+        test('a delayed claim uses the latest reopen, while a historical read keeps its own cutoff', () => {
+            const
+                first   = comment('alice', '2026-12-27T10:00:00Z', '/claim', {id: 6011}),
+                last    = {created_at: '2026-12-27T12:00:00Z', event: 'reopened'},
+                prior   = {created_at: '2026-12-27T09:00:00Z', event: 'reopened'},
+                fresh   = comment('alice', last.created_at, '/claim', {id: 6012}),
+                options = {comments: [first, fresh], issue: curatedIssue(), repoUrl: REPO_URL};
+
+            for (const events of [[prior, last], [last, prior]]) {
+                expect(decideClaim({...options, comment: first, events})).toBeNull();
+                expect(decideClaim({...options, comment: fresh, events})).toMatchObject({assign: true, commentId: fresh.id});
+                expect(evaluateClaimState({...options, at: first.created_at, claimant: 'alice', events})).toMatchObject({commentId: first.id})
+            }
+        });
+
+        test('release invalidates the effective claim, including when a later edit starts a new one', () => {
+            const
+                first   = comment('alice', '2026-12-27T10:00:00Z', '/claim', {id: 6021}),
+                release = comment('alice', '2026-12-27T11:00:00Z', '/unclaim', {id: 6022}),
+                event   = {created_at: release.created_at, event: 'unassigned', assignee: first.user},
+                later   = '2026-12-27T12:00:00Z',
+                edited  = {...first, updated_at: later, userContentEdits: [
+                    {editedAt: first.created_at, diff: 'A question'},
+                    {editedAt: later, diff: '/claim'}
+                ]},
+                decide  = (trigger, comments, events) => decideClaim({
+                    comment: trigger, comments: [trigger, ...comments], events, issue: curatedIssue(), repoUrl: REPO_URL
+                });
+
+            expect(decide(first, [], [event])).toBeNull();
+            expect(decide(first, [release], [])).toBeNull();
+            expect(decide(first, [], [{...event, assignee: {login: 'bob'}}])).toMatchObject({assign: true});
+            expect(decide(edited, [release], [event])).toMatchObject({assign: true, effectiveAt: new Date(later).toISOString()})
         });
 
         test('latest reopened lifecycle epoch ignores pre-reopen claims and allows fresh claims cleanly', () => {
@@ -1078,12 +1303,19 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                 responseSrc  = fs.readFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimResponse.mjs'), 'utf8'),
                 expirySrc    = fs.readFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimExpiry.mjs'), 'utf8');
 
-            expect(workflow.permissions).toMatchObject({
+            expect(workflow.jobs.respond.permissions).toMatchObject({
+                actions        : 'read',
                 checks         : 'read',
                 contents       : 'read',
                 issues         : 'write',
                 'pull-requests': 'write',
                 statuses       : 'read'
+            });
+            expect(workflow.jobs.release.permissions).toMatchObject({
+                actions        : 'write',
+                contents       : 'read',
+                issues         : 'read',
+                'pull-requests': 'read'
             });
             expect(mapMatch).toBeTruthy();
             expect(graphqlMatch).toBeTruthy();

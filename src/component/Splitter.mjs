@@ -413,9 +413,7 @@ class Splitter extends Component {
      */
     applyResize(value, axis, targetId) {
         let me      = this,
-            sibling = targetId
-                ? me.parent?.items.find(item => me.getLayoutElementId(item) === targetId)
-                : me.getResizeSibling();
+            sibling = me.getResizeSibling(targetId);
 
         if (!sibling || !Number.isFinite(value) || !['height', 'width'].includes(axis)) {
             return false
@@ -671,14 +669,19 @@ class Splitter extends Component {
 
 
     /**
-     * Returns the configured sibling target, if the Splitter still has one.
+     * @summary The sibling that gets resized: the one a drag has named, or the configured target.
+     * @param {String} [targetId] The id of its layout element
      * @returns {Neo.component.Base|null}
      * @protected
      */
-    getResizeSibling() {
+    getResizeSibling(targetId) {
         let me     = this,
             parent = me.parent,
             index  = parent?.indexOf(me);
+
+        if (targetId) {
+            return parent?.items.find(item => me.getLayoutElementId(item) === targetId) || null
+        }
 
         return Number.isInteger(index) ? parent.items[me.resizeTarget === 'next' ? index + 1 : index - 1] || null : null
     }
@@ -916,11 +919,15 @@ class Splitter extends Component {
         me.dragGeneration++;
 
         if (!data.cancelled) {
-            let applied = me.applyResize(Number(data.resizeSize), data.resizeAxis, data.resizeTargetId);
+            let targetId = data.resizeTargetId,
+                applied  = me.applyResize(Number(data.resizeSize), data.resizeAxis, targetId);
 
             if (applied !== false) {
                 me.separatorValue = applied;
-                me.syncSeparatorVdom()
+                me.syncSeparatorVdom();
+
+                // The next arrow and the measurement below wait in this queue until the new size is in the DOM
+                me.keyboardChain = me.keyboardChain.catch(() => {}).then(() => me.getResizeSibling(targetId)?.promiseUpdate()).catch(() => {})
             }
         }
 

@@ -89,25 +89,25 @@ class Viewport extends BaseViewport {
                             tag   : 'p'
                         }]
                     }, {
-                        module: Container,
-                        layout: 'hbox',
-                        tag   : 'nav',
-                        vdom  : {'aria-label': 'Editions'},
-                        items : [
-                            ['preview-01', 'Preview 01'],
-                            ['working-light', 'Working Light'],
-                            ['engine-14-2', 'Neo.mjs 14.2'],
-                            ['engine-14-3', 'Neo.mjs 14.3']
-                        ].map(([slug, text]) => ({
-                            module: Button,
-                            bind  : {
-                                ariaCurrent: data => data.editionSlug === slug ? 'page' : null,
-                                url        : data => '?edition=' + slug + (data.routeTheme ? '&theme=' + encodeURIComponent(data.routeTheme) : '')
-                            },
-                            text,
-                            ui       : 'ghost',
-                            urlTarget: null
-                        }))
+                        module: Button,
+                        bind  : {
+                            ariaLabel: data => `Edition: ${data.editionLabel}`,
+                            text     : 'editionLabel'
+                        },
+                        cls         : ['neo-gallery-book-edition-selector'],
+                        iconCls     : 'fa fa-caret-down',
+                        iconPosition: 'end',
+                        menu        : {
+                            align: {axisLock: true},
+                            items: ViewportController.editions.map(({slug, text}) => ({
+                                checked: slug === ViewportController.defaultEdition,
+                                handler: 'onEditionSelect',
+                                id     : slug,
+                                text
+                            }))
+                        },
+                        reference: 'edition-selector',
+                        ui       : 'ghost'
                     }, {
                         module: Container,
                         cls   : ['neo-gallery-book-example-actions'],

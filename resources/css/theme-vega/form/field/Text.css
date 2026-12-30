@@ -6,6 +6,5 @@
     --neo-textfield-border-color-repaired: var(--neo-color-border-repaired); /* gold: broken, then mended */
     --neo-textfield-error-font-size      : var(--neo-font-size-caption);
     --neo-textfield-input-font-size      : var(--neo-font-size-body);
-    --neo-textfield-input-height         : calc(var(--neo-control-height-medium) - var(--neo-control-border-width) * 2);
     --neo-textfield-outline-active       : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
 }

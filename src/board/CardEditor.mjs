@@ -2,6 +2,7 @@ import Button         from '../button/Base.mjs';
 import CardItems      from './CardItems.mjs';
 import Catalog        from '../localization/Catalog.mjs';
 import CheckBox       from '../form/field/CheckBox.mjs';
+import Component      from '../component/Base.mjs';
 import DateField      from '../form/field/Date.mjs';
 import DateUtil       from '../util/Date.mjs';
 import Dialog         from '../dialog/Base.mjs';
@@ -398,6 +399,13 @@ class CardEditor extends Dialog {
                 handlerScope: me,
                 id          : `${me.id}__save`,
                 text        : me.t('neo.board.cardEditor.action.save')
+            }, {
+                module: Component,
+                cls   : ['neo-board-card-editor-refusal'],
+                flex  : 1,
+                hidden: true,
+                id    : `${me.id}__refusal`,
+                role  : 'alert'
             }]
         });
 
@@ -891,6 +899,8 @@ class CardEditor extends Dialog {
         });
         me.record = record || null;
         me.syncFormFields(me.record);
+        me.syncEditable();
+        me.showRefusal(null);
         me.show();
 
         return me
@@ -970,13 +980,20 @@ class CardEditor extends Dialog {
      * @description A reload or a replacement store can retire {@link #record} while the editor is open. Save then
      * writes nothing: the editor rebinds to the board's current Record of the same key and stays open with its values,
      * or hides when the key is gone, and the board announces either outcome.
+     *
+     * A move the board refuses writes nothing and keeps the editor open with its values and the reason. A board with
+     * `editable: false` saves nothing.
      * @returns {Object|null} The committed changes, or null when nothing was written
      */
     save() {
         let me              = this,
             {board, record} = me,
             current         = board && record ? (board.store && board.getSourceRecord(board.getKey(record))) || null : record,
-            changes, keys, lane, laneChanged, laneField, status, statusChanged, statusField;
+            changes, keys, lane, laneChanged, laneField, moved, status, statusChanged, statusField;
+
+        if (board?.editable === false) {
+            return null
+        }
 
         if (current !== record) {
             board.announce(current ? 'The card changed before it was saved, so nothing was saved' : 'The card is gone, so nothing was saved');
@@ -1011,13 +1028,18 @@ class CardEditor extends Dialog {
             status = statusChanged ? changes[statusField] : record[statusField];
             lane   = laneField ? (laneChanged ? changes[laneField] : record[laneField]) : null;
 
-            board.moveCard({
+            moved = board.moveCard({
                 record,
                 status,
                 lane,
                 index : -1,
                 fields: changes
-            })
+            });
+
+            if (board.isRefusal(moved, record)) {
+                me.showRefusal(moved.message);
+                return null
+            }
         } else {
             record.set(changes)
         }
@@ -1043,6 +1065,25 @@ class CardEditor extends Dialog {
         } else if (field) {
             field.value = value
         }
+    }
+
+    /**
+     * @summary Shows why the board refused the save beside the footer buttons, or clears it. The dialog covers the board's
+     * live region, so the editor says it itself.
+     * @param {String|null} message
+     */
+    showRefusal(message) {
+        this.footerToolbar?.items?.find(item => item.id === `${this.id}__refusal`)?.set({hidden: !message, text: message})
+    }
+
+    /**
+     * @summary Shows the Save button only while the board is editable
+     */
+    syncEditable() {
+        let me         = this,
+            saveButton = me.footerToolbar?.items?.find(item => item.id === `${me.id}__save`);
+
+        saveButton && (saveButton.hidden = me.board?.editable === false)
     }
 
     /**

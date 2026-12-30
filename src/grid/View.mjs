@@ -581,30 +581,23 @@ class View extends Base {
     }
 
     /**
-     * Triggered after the paged config got changed. A page crossing is a scroll correction, which the
-     * `GridRowScrollPinning` main-thread addon applies, so a grid without row scroll pinning registers the addon while
-     * it pages.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetPaged(value, oldValue) {
-        let scrollManager = this.gridContainer?.scrollManager;
-
-        if (oldValue !== undefined && scrollManager?.mounted && !scrollManager.rowScrollPinning) {
-            scrollManager.updateRowScrollPinningAddon(value)
-        }
-    }
-
-    /**
      * Triggered after the selectionModel config got changed. Registers grid.View (not a body) as the
-     * model's `view`, so a single model owns selection state across all bodies.
+     * model's `view`, so a single model owns selection state across all bodies. The View's node names the keys the
+     * model takes from the browser, see {@link Neo.selection.grid.BaseModel#workerKeys}.
      * @param {Neo.selection.Model} value
      * @param {Neo.selection.Model} oldValue
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        this.isConstructed && value?.register(this)
+        let me     = this,
+            {vdom} = me;
+
+        vdom.data = {...vdom.data, neoWorkerKeys: value?.workerKeys};
+
+        if (me.isConstructed) {
+            value?.register(me);
+            me.update()
+        }
     }
 
     /**
@@ -1167,6 +1160,34 @@ class View extends Base {
 
         this.bodies.forEach(body => body.items?.forEach(row => rows.push(row)));
         return rows
+    }
+
+    /**
+     * @summary Returns how many rows a page key moves from the row at `index`: as many as one view height holds, at
+     * least one. Counted from the row's far edge, so a second page starts where the first one ended.
+     * @param {Number} index
+     * @param {Number} direction 1 for down, -1 for up
+     * @returns {Number} The signed step
+     */
+    getPageStep(index, direction) {
+        let {availableHeight, rowGeometry, rowHeight} = this,
+            edge, target;
+
+        if (!rowGeometry) {
+            return direction * Math.max(1, Math.floor(availableHeight / rowHeight))
+        }
+
+        if (direction > 0) {
+            edge   = rowGeometry.offsetAt(index + 1) + availableHeight;
+            target = edge < rowGeometry.totalHeight ? rowGeometry.indexAt(edge) - 1 : rowGeometry.count - 1;
+
+            return Math.max(1, target - index)
+        }
+
+        edge   = rowGeometry.offsetAt(index) - availableHeight;
+        target = rowGeometry.indexAt(edge);
+
+        return Math.min(-1, (rowGeometry.offsetAt(target) < edge ? target + 1 : target) - index)
     }
 
     /**
@@ -1761,11 +1782,11 @@ class View extends Base {
      */
     scrollByRows(index, step) {
         let me                           = this,
-            {mountedRows, visibleRows}   = me,
+            {visibleRows}                = me,
             countRecords                 = me.store?.count || 0,
             newIndex                     = index + step,
             {availableHeight, rowHeight} = me,
-            alignTop, lastRowGap, mounted, scrollTop, visible;
+            alignTop;
 
         if (!countRecords) {
             return
@@ -1781,30 +1802,15 @@ class View extends Base {
             step += countRecords
         }
 
-        mounted = newIndex >= mountedRows[0] && newIndex <= mountedRows[1];
-        visible = newIndex > visibleRows[0] && newIndex < visibleRows[1];
-
-        if (!visible) {
-            alignTop = step < 0 || (step === 0 && newIndex <= visibleRows[0]);
-
-            if (mounted) {
-                visibleRows[0] += step;
-                visibleRows[1] += step
-            }
+        if (newIndex <= visibleRows[0] || newIndex >= visibleRows[1]) {
+            alignTop = step < 0 || newIndex <= visibleRows[0];
 
             if (me.rowGeometry) {
                 me.scrollRowIntoView(newIndex, alignTop ? 'top' : 'bottom');
                 return
             }
 
-            if (alignTop) {
-                scrollTop = newIndex * rowHeight
-            } else {
-                lastRowGap = rowHeight - (availableHeight % rowHeight);
-                scrollTop  = (newIndex - me.availableRows) * rowHeight + lastRowGap
-            }
-
-            me.scrollToOffset(Math.max(0, scrollTop))
+            me.scrollToOffset(Math.max(0, alignTop ? newIndex * rowHeight : (newIndex + 1) * rowHeight - availableHeight))
         }
     }
 
@@ -1818,21 +1824,25 @@ class View extends Base {
     }
 
     /**
-     * Scrolls to a logical offset, for keyboard navigation. Unpaged, the main thread scrolls there. Paged, the offset
-     * can lie on another page: the rows and the main thread's offset then move together, as a scroll correction in
-     * the update that renders the rows, see {@link Neo.grid.RowScroll#planScrollToOffset}.
+     * Scrolls to a logical offset, for keyboard navigation. The rows and the main thread's offset move together, as a
+     * scroll correction in the update that renders the rows, see {@link Neo.grid.RowScroll#planScrollToOffset}. No
+     * frame shows the new place without them.
+     *
+     * Until the main-thread addon which applies corrections has loaded
+     * ({@link Neo.grid.ScrollManager#appliesScrollCorrections}), the main thread scrolls and the rows follow its
+     * scroll event. Rows in pages have no such way: the offset can lie on another page.
      * @param {Number} scrollTop The logical offset in px
      */
     scrollToOffset(scrollTop) {
-        let me   = this,
-            plan = me.updateScrollPages()?.planScrollToOffset(me.scrollTop, scrollTop);
+        let me        = this,
+            rowScroll = me.updateScrollPages();
 
-        if (!plan?.paged) {
+        if (!me.paged && !me.gridContainer.scrollManager?.appliesScrollCorrections) {
             Neo.main.DomAccess.scrollTo({id: me.id, value: scrollTop, windowId: me.windowId});
             return
         }
 
-        me.syncBodies(plan.logical)
+        me.syncBodies(rowScroll.planScrollToOffset(me.scrollTop, scrollTop).logical)
     }
 
     /**
@@ -1867,25 +1877,21 @@ class View extends Base {
     }
 
     /**
-     * @summary Installs or clears the active {@link #rowGeometry}, syncing the vertical scrollbar, scroll addon, and View plugins.
+     * @summary Installs or clears the active {@link #rowGeometry}, syncing the vertical scrollbar and View plugins.
      * Narrow protected geometry seam consumed by {@link Neo.grid.plugin.ContentSizedRows}. Fires `rowGeometryChange`
      * on this View before re-rendering so View plugins (such as `AnimateRows`) adapt first.
      * @param {Neo.grid.RowGeometry|null} rowGeometry
      * @protected
      */
     setRowGeometry(rowGeometry) {
-        let me            = this,
-            container     = me.gridContainer,
-            scrollbar     = container?.verticalScrollbar,
-            scrollManager = container?.scrollManager;
+        let me        = this,
+            scrollbar = me.gridContainer?.verticalScrollbar;
 
         me.rowGeometry = rowGeometry;
 
         if (scrollbar) {
             scrollbar.rowGeometry = rowGeometry
         }
-
-        scrollManager?.mounted && scrollManager.updateRowScrollPinningAddon(scrollManager.usesRowScrollAddon);
 
         me.fire('rowGeometryChange', {rowGeometry})
     }
@@ -1995,11 +2001,6 @@ class View extends Base {
 
         if (rowGeometry ? me.startIndex !== newStartIndex : Math.abs(me.startIndex - newStartIndex) >= bufferRowRange) {
             me._startIndex = newStartIndex
-        } else {
-            me.visibleRows[0] = newStartIndex;
-            me.visibleRows[1] = rowGeometry ?
-                Math.min(rowGeometry.count, rowGeometry.indexAt(scrollTop + me.availableHeight)) :
-                newStartIndex + me.availableRows
         }
 
         me.bodies.forEach(body => {
@@ -2017,7 +2018,6 @@ class View extends Base {
             && !me.#deferredViewData
             && !rowGeometry
             && !me.paged
-            && !me.rowScroll.hasPendingCorrection
             && !me.gridContainer?.editSession;
 
         if (me.isVdomUpdating && !canJoinUncollected) {
@@ -2222,7 +2222,7 @@ class View extends Base {
         let bodiesChanged = prevStart !== me.bodyStart || prevBody !== me.body || prevEnd !== me.bodyEnd;
 
         if (bodiesChanged || me.items.length !== me.bodies.length) {
-            me.items = me.bodies;
+            me._items = me.bodies;
             me.createItems()
         }
 
@@ -2285,6 +2285,10 @@ class View extends Base {
     /**
      * @summary Computes the single visible and mounted row index windows and announces `scrollEdge` once per edge entry.
      * Fires `scrollEdge` on this View and forwards it on the center body (`this.body`) for existing subscribers.
+     *
+     * The mounted window follows {@link #startIndex}, which stays put while a scroll is shorter than
+     * {@link #bufferRowRange}. The visible one follows the scroll offset and ends before a row cut at the bottom edge, so
+     * keyboard navigation knows which rows show.
      */
     updateMountedAndVisibleRows() {
         let me                                                              = this,
@@ -2297,8 +2301,13 @@ class View extends Base {
             mountedStart                                                    = startIndex - bufferRowRange,
             mountedEnd                                                      = endIndex + bufferRowRange;
 
-        me.visibleRows[0] = startIndex;
-        me.visibleRows[1] = endIndex;
+        if (rowGeometry || !me.rowHeight) {
+            me.visibleRows[0] = startIndex;
+            me.visibleRows[1] = endIndex
+        } else {
+            me.visibleRows[0] = Math.floor(me.scrollTop / me.rowHeight);
+            me.visibleRows[1] = Math.min(countRecords, Math.floor((me.scrollTop + me.availableHeight) / me.rowHeight))
+        }
 
         if (mountedStart < 0) {
             mountedEnd  += Math.abs(mountedStart);

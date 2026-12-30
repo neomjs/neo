@@ -173,6 +173,18 @@ class DragDrop extends Base {
          */
         scrollContainerRect: null,
         /**
+         * How far inside the scroll container's left and right edges, in px, a drag scrolls it. `0` disables
+         * horizontal edge auto-scroll.
+         * @member {Number} scrollEdgeGapLeft=250
+         */
+        scrollEdgeGapLeft: 250,
+        /**
+         * How far inside the scroll container's top and bottom edges, in px, a drag scrolls it. `0` disables
+         * vertical edge auto-scroll.
+         * @member {Number} scrollEdgeGapTop=250
+         */
+        scrollEdgeGapTop: 250,
+        /**
          * @member {Number} scrollFactorLeft=1
          */
         scrollFactorLeft: 1,
@@ -582,6 +594,8 @@ class DragDrop extends Base {
             popupWidth            : null,
             scrollContainerElement: null,
             scrollContainerRect   : null,
+            scrollEdgeGapLeft     : 250,
+            scrollEdgeGapTop      : 250,
             scrollFactorLeft      : 1,
             scrollFactorTop       : 1,
             windowName            : null
@@ -833,33 +847,36 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Scrolls the drag's scroll container while the pointer moves inside its configured edge bands,
+     * then returns the pointer in content coordinates so wheel-during-drag stays aligned.
      * @param {Object} data
      * @param {Number} data.clientX
      * @param {Number} data.clientY
      * @returns {Object}
      */
     scrollContainer(data) {
-        let me     = this,
-            deltaX = data.clientX - me.clientX,
-            deltaY = data.clientY - me.clientY,
-            el     = me.scrollContainerElement,
-            gap    = 250,
-            rect   = me.scrollContainerRect;
+        let me      = this,
+            deltaX  = data.clientX - me.clientX,
+            deltaY  = data.clientY - me.clientY,
+            el      = me.scrollContainerElement,
+            gapLeft = Math.max(0, Number.isFinite(me.scrollEdgeGapLeft) ? me.scrollEdgeGapLeft : 250),
+            gapTop  = Math.max(0, Number.isFinite(me.scrollEdgeGapTop)  ? me.scrollEdgeGapTop  : 250),
+            rect    = me.scrollContainerRect;
 
         me.clientX =  data.clientX;
         me.clientY =  data.clientY;
 
-        if (
-            (deltaX < 0 && data.clientX < rect.left  + gap) ||
-            (deltaX > 0 && data.clientX > rect.right - gap)
-        ) {
+        if (gapLeft > 0 && (
+            (deltaX < 0 && data.clientX < rect.left  + gapLeft) ||
+            (deltaX > 0 && data.clientX > rect.right - gapLeft)
+        )) {
             el.scrollLeft += (deltaX * me.scrollFactorLeft)
         }
 
-        if (
-            (deltaY < 0 && data.clientY < rect.top    + gap) ||
-            (deltaY > 0 && data.clientY > rect.bottom - gap)
-        ) {
+        if (gapTop > 0 && (
+            (deltaY < 0 && data.clientY < rect.top    + gapTop) ||
+            (deltaY > 0 && data.clientY > rect.bottom - gapTop)
+        )) {
             el.scrollTop += (deltaY * me.scrollFactorTop)
         }
 
@@ -1008,6 +1025,8 @@ class DragDrop extends Base {
      * @param {String}               [data.dragElementRootId] refreshes the zone registry
      * @param {String}               [data.dragZoneId]       the registry value for the root id
      * @param {String|null}          data.scrollContainerId
+     * @param {Number}               data.scrollEdgeGapLeft
+     * @param {Number}               data.scrollEdgeGapTop
      * @param {Number}               [data.gestureId] Apply only to the named source gesture
      * @param {Number}               data.scrollFactorLeft
      * @param {Number}               data.scrollFactorTop

@@ -168,10 +168,11 @@ export function renderExpiryNotice({claimant, marker, policy = '24h', reason = '
  * @param {Object[]} [options.openPullRequests=[]] Open pull requests targeting `issue`
  * @param {Map|Object} [options.permissions] Optional map of login -> collaborator permission
  * @param {String} options.repository `owner/name`
+ * @param {Map|Object} [options.throughputs] Optional map of login -> throughput evaluation (fail closed on unknown/overLimit)
  * @returns {{candidate: Object|null, eligible: Object[], reason: String, rejected: Object[], status: String}}
  */
 export function selectCompetingPrCandidate({
-    at, claimLimits, excludeLogins = [], heldByAuthorMap, issue, openPullRequests = [], permissions, repository
+    at, claimLimits, excludeLogins = [], heldByAuthorMap, issue, openPullRequests = [], permissions, repository, throughputs
 }) {
     const atMs = typeof at === 'number' ? at : Date.parse(at);
     if (!Number.isFinite(atMs)) throw new Error(`Invalid evaluation timestamp: ${at}`);
@@ -200,6 +201,21 @@ export function selectCompetingPrCandidate({
         }
         if (pr.historyIncomplete === true) {
             return {candidate: null, eligible: [], reason: 'incomplete-pr-history', rejected, status: 'unknown'}
+        }
+        if (pr.admissionUnknown === true) {
+            return {candidate: null, eligible: [], reason: 'incomplete-pr-admission', rejected, status: 'unknown'}
+        }
+
+        const prAdmissionRec = Array.isArray(pr.comments)
+            ? claimRecords(sortByCreation(pr.comments)).findLast(rec =>
+                rec.kind === 'pr-admission' && lower(rec.repo) === repoLower &&
+                rec.pr === pr.number && (!isPositiveInt(pr.authorId) || rec.actorId === pr.authorId)
+            )
+            : null;
+        const prAdmission = pr.admission ?? prAdmissionRec?.outcome ?? null;
+        if (prAdmission === 'held') {
+            rejected.push({number: pr.number, reason: 'pr-held'});
+            continue
         }
 
         const createdMs = Date.parse(pr.createdAt);
@@ -244,6 +260,18 @@ export function selectCompetingPrCandidate({
             const other = [...new Set(held)].filter(num => num !== issue?.number);
             if (other.length >= limit) {
                 rejected.push({number: pr.number, reason: 'claim-cap-exceeded'});
+                continue
+            }
+        }
+
+        if (throughputs !== undefined) {
+            const tp = lookupMap(throughputs, pr.number) ?? lookupMap(throughputs, String(pr.number)) ?? lookupMap(throughputs, authorLower);
+            if (!tp || tp.unknown || tp.status === 'unknown') {
+                return {candidate: null, eligible: [], reason: 'incomplete-throughput', rejected, status: 'unknown'}
+            }
+            if (tp.overLimit || tp.allowed === false || tp.paused ||
+                (curatedLabel(issue, tp.offeredLabels) === 'good first issue' && tp.goodFirstIssueBlocked)) {
+                rejected.push({number: pr.number, reason: tp.paused ? 'account-paused' : tp.goodFirstIssueBlocked ? 'good-first-issue-ineligible' : 'throughput-cap-exceeded'});
                 continue
             }
         }
@@ -328,13 +356,13 @@ export function renderCoordinationNotice({
  */
 export function decideCompetingPrCoordination({
     at, claimLimits, comments = [], heldByAuthorMap, issue, openPullRequests = [], permissions,
-    priorAuthor, priorPrComments = [], priorPrNumber = null, priorReason = 'expired-24h', repoUrl, winnerPrComments = []
+    priorAuthor, priorPrComments = [], priorPrNumber = null, priorReason = 'expired-24h', repoUrl, throughputs, winnerPrComments = []
 }) {
     const repository = new URL(repoUrl).pathname.slice(1),
           repoLower  = lower(repository),
           selection  = selectCompetingPrCandidate({
               at, claimLimits, excludeLogins: priorAuthor ? [priorAuthor] : [],
-              heldByAuthorMap, issue, openPullRequests, permissions, repository
+              heldByAuthorMap, issue, openPullRequests, permissions, repository, throughputs
           });
 
     if (selection.status !== 'selected') {
@@ -390,7 +418,7 @@ export function decideCompetingPrCoordination({
  */
 export function decideScheduledExpiry({
     claimLimits, comments, events, heldByAuthorMap, issue, now, openPullRequests, permissions,
-    policySince = CLAIM_24H_SINCE, repoUrl
+    policySince = CLAIM_24H_SINCE, repoUrl, throughputs
 }) {
     const nowMs = typeof now === 'number' ? now : Date.parse(now);
     if (!Number.isFinite(nowMs)) throw new Error(`Invalid scheduled sweep timestamp: ${now}`);
@@ -469,11 +497,6 @@ export function decideScheduledExpiry({
             continue
         }
 
-        if (!isOutsideAssignee(loginLower, {comments: sortedComments, issue})) {
-            skipped.push({assignee: login, reason: 'not-outside-claim'});
-            continue
-        }
-
         const
             assignedEvents   = sortedEvents.filter(ev => ev.event === 'assigned'   && lower(ev.assignee?.login) === loginLower),
             unassignedEvents = sortedEvents.filter(ev => ev.event === 'unassigned' && lower(ev.assignee?.login) === loginLower);
@@ -500,6 +523,10 @@ export function decideScheduledExpiry({
             at: nowMs, claimant: login, comments: sortedComments, events: sortedEvents,
             issue, openPullRequests, policySince, repository
         });
+        if (state.status === 'team') {
+            skipped.push({assignee: login, reason: 'not-outside-claim'});
+            continue
+        }
 
         if (state.status === 'unknown') {
             skipped.push({assignee: login, reason: state.reason || 'incomplete-history'});
@@ -509,7 +536,7 @@ export function decideScheduledExpiry({
             skipped.push({assignee: login, reason: state.status === 'review-response-active' ? 'review-response-active' : 'open-pr-hold'});
             continue
         }
-        if (state.status === 'active' || state.status === 'extended' || state.status === 'team') {
+        if (state.status === 'active' || state.status === 'extended') {
             skipped.push({assignee: login, reason: state.status === 'extended' ? 'extended-claim' : 'active-claim'});
             continue
         }
@@ -582,7 +609,8 @@ export function decideScheduledExpiry({
             priorAuthor  : primary.assignee,
             priorPrNumber: primary.expiredPr?.number ?? null,
             priorReason  : primary.reason,
-            repoUrl
+            repoUrl,
+            throughputs
         });
         if (coord.status === 'coordinate' || coord.status === 'unknown') {
             fallback = coord
@@ -773,10 +801,11 @@ export function changedCloseTargets({action, pullRequest, changes, repository = 
  * @param {Number[]} [options.alternatives=[]] Rotated claimable issue numbers
  * @param {String} options.label Curated label shared with alternatives
  * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
+ * @param {Boolean} [options.suppressAlternatives=false] Omit curated-start invitations when at rolling throughput ceiling or unknown history
  * @returns {String}
  */
-export function renderOverlapNotice({author, issueNumber, prNumber, holders: held = [], mergedPullRequests = [], alternatives = [], label, repoUrl}) {
-    const options = alternativeOptions({alternatives, label, repoUrl});
+export function renderOverlapNotice({author, issueNumber, prNumber, holders: held = [], mergedPullRequests = [], alternatives = [], label, repoUrl, suppressAlternatives = false}) {
+    const options = suppressAlternatives ? [] : alternativeOptions({alternatives, label, repoUrl});
 
     if (mergedPullRequests.length > 0) {
         const
@@ -786,9 +815,10 @@ export function renderOverlapNotice({author, issueNumber, prNumber, holders: hel
         return [
             `Thanks for opening this pull request, @${author}! Note for maintainers and @${author}: #${issueNumber} was already completed by merged work (${mergedRefs}).`,
             '',
-            'Please run a residual-scope review against current `dev` rather than treating the issue as open: if distinct work remains, propose a focused residual issue or retarget this pull request with your agreement; otherwise pick another open issue below.',
-            '',
-            ...options,
+            suppressAlternatives
+                ? 'Please run a residual-scope review against current `dev` rather than treating the issue as open: if distinct work remains, propose a focused residual issue or retarget this pull request with your agreement.'
+                : 'Please run a residual-scope review against current `dev` rather than treating the issue as open: if distinct work remains, propose a focused residual issue or retarget this pull request with your agreement; otherwise pick another open issue below.',
+            ...(options.length > 0 ? ['', ...options] : []),
             '',
             replyFooter(repoUrl, marker, {kind: 'notice'})
         ].join('\n')
@@ -815,9 +845,10 @@ export function renderOverlapNotice({author, issueNumber, prNumber, holders: hel
     return [
         `Thanks for opening this pull request, @${author}! Note on #${issueNumber}: ${formatList(descriptions)}.`,
         '',
-        'Priority stays with the active claimant while their 24-hour window or timely linked pull request is protected — speculative pull requests do not win by review speed. This workflow neither closes nor auto-merges pull requests; only if an unprotected claim expires or is withdrawn are eligible same-scope pull requests coordinated oldest first for review custody. If you would like an unclaimed issue to start on instead:',
-        '',
-        ...options,
+        suppressAlternatives
+            ? 'Priority stays with the active claimant while their 24-hour window or timely linked pull request is protected — speculative pull requests do not win by review speed. This workflow neither closes nor auto-merges pull requests; only if an unprotected claim expires or is withdrawn are eligible same-scope pull requests coordinated oldest first for review custody.'
+            : 'Priority stays with the active claimant while their 24-hour window or timely linked pull request is protected — speculative pull requests do not win by review speed. This workflow neither closes nor auto-merges pull requests; only if an unprotected claim expires or is withdrawn are eligible same-scope pull requests coordinated oldest first for review custody. If you would like an unclaimed issue to start on instead:',
+        ...(options.length > 0 ? ['', ...options] : []),
         '',
         replyFooter(repoUrl, marker, {kind: 'notice'})
     ].join('\n')
@@ -839,29 +870,31 @@ export function renderOverlapNotice({author, issueNumber, prNumber, holders: hel
  * @param {Number} [options.claimLimit=1] One by default, two from returning standing
  * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour policy activation timestamp
  * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
+ * @param {Object|null} [options.throughput=null] Optional rolling 24h throughput evaluation
  * @returns {{assign: Boolean, prNotice: (String|undefined), unassign: (String[]|undefined)}|null}
  */
 export function decidePullRequestTarget({
     pullRequest, issue, comments = [], events = [], prComments = [], openPullRequests = [], mergedPullRequests = [],
-    candidates = [], heldByAuthor = [], claimLimit, policySince = CLAIM_24H_SINCE, repoUrl
+    candidates = [], heldByAuthor = [], claimLimit, policySince = CLAIM_24H_SINCE, repoUrl, throughput = null
 }) {
     assertPullRequestIdentity(pullRequest);
 
-    const label = curatedLabel(issue);
+    const label = curatedLabel(issue, throughput?.offeredLabels);
     if (!label || issue.pull_request) return null;
 
     const
-        repository   = new URL(repoUrl).pathname.slice(1),
-        repoLower    = lower(repository),
-        author       = pullRequest.user.login,
-        authorLower  = lower(author),
-        mergedOthers = mergedPullRequests.filter(pr => pr.number !== pullRequest.number && lower(pr.repository) === repoLower),
-        noticeResult = extra => ({
+        repository           = new URL(repoUrl).pathname.slice(1),
+        repoLower            = lower(repository),
+        author               = pullRequest.user.login,
+        authorLower          = lower(author),
+        mergedOthers         = mergedPullRequests.filter(pr => pr.number !== pullRequest.number && lower(pr.repository) === repoLower),
+        suppressAlternatives = Boolean(throughput && (throughput.atCeiling || throughput.overLimit || throughput.unknown || throughput.claimAllowed === false)),
+        noticeResult         = extra => ({
             assign  : false,
             prNotice: renderOverlapNotice({
                 author, issueNumber: issue.number, prNumber: pullRequest.number,
-                alternatives: pickAlternatives({candidates, exclude: issue.number, seed: author}),
-                label, repoUrl, ...extra
+                alternatives        : suppressAlternatives ? [] : pickAlternatives({candidates, exclude: issue.number, seed: author}),
+                label, repoUrl, suppressAlternatives, ...extra
             })
         }),
         hasOverlap         = () => claimRecords(prComments).some(record =>
@@ -893,6 +926,12 @@ export function decidePullRequestTarget({
         return {assign: false}
     }
 
+    if (throughput && ((throughput.policyEffective && throughput.reason !== 'before-policy-since') || throughput.unknown || throughput.overLimit || throughput.paused ||
+        (label === 'good first issue' && throughput.goodFirstIssueBlocked) ||
+        (throughput.reason === 'outside-rolling-window' && throughput.claimAllowed === false))) {
+        return {assign: false}
+    }
+
     return {
         assign  : true,
         unassign: staleAssignees({comment: boundary, comments, events, issue, openPullRequests, policySince, repository})
@@ -907,7 +946,7 @@ export function decidePullRequestTarget({
  * @param {Object} options.pullRequest REST pull request payload
  * @param {Object} options.issue Target REST issue payload
  * @param {Object[]} [options.comments=[]] Target issue comments
- * @param {Object[]} [options.events=[]] Target issue events (`assigned`, `unassigned`, `actor`, `created_at`)
+ * @param {Object[]} [options.events=[]] Target issue events (`assigned`, `unassigned`, `assigner`, `assignee`, `created_at`)
  * @param {Object[]} [options.openPullRequests=[]] Open pull requests closing `issue`
  * @param {String} options.repository `owner/name`
  * @returns {{unassign: Boolean, assignee: (String|undefined)}}
@@ -930,11 +969,11 @@ export function decideTargetRemoval({pullRequest, issue, comments = [], events =
 
     const
         latestAssigned = assignedEvents.at(-1),
-        actorType      = latestAssigned.actor?.type,
-        actorLogin     = latestAssigned.actor?.login;
-    if (!actorType || !actorLogin) throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: assigned actor missing`);
-    if (actorType === 'User') return {unassign: false};
-    if (actorType !== 'Bot' || actorLogin !== 'github-actions[bot]') throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: unexpected actor ${actorLogin}`);
+        assignerType   = latestAssigned.assigner?.type,
+        assignerLogin  = latestAssigned.assigner?.login;
+    if (!assignerType || !assignerLogin) throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: assigned assigner missing`);
+    if (assignerType === 'User') return {unassign: false};
+    if (assignerType !== 'Bot' || assignerLogin !== 'github-actions[bot]') throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: unexpected assigner ${assignerLogin}`);
     if (openPrsBy(openPullRequests, repoLower, authorLower, pullRequest.number).length > 0) return {unassign: false};
 
     const
@@ -946,7 +985,11 @@ export function decideTargetRemoval({pullRequest, issue, comments = [], events =
             !hasWithdrawalAfter(sortedComments, authorLower, claim) &&
             !hasUnassignedAfter(sortedEvents, authorLower, Date.parse(claim.created_at))
         ),
-        hasAcceptedClaimReply = botComments.some(reply => isClaimReply(reply, authorLower) && !refusedClaim(reply, authorLower));
+        hasAcceptedClaimReply = botComments.some(reply => isClaimReply(reply, authorLower) && !refusedClaim(reply, authorLower)) ||
+            claimRecords(botComments).some(record =>
+                record.kind === 'claim' && record.issue === issue.number &&
+                lower(record.repo) === repoLower && lower(record.login) === authorLower
+            );
 
     if (hasLiveCommentClaim || hasAcceptedClaimReply) return {unassign: false};
 

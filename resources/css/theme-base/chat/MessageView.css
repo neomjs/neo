@@ -1,0 +1,39 @@
+/* Chat message view, every theme: structured surfaces and legible role badges bound to semantic theme tokens. */
+[class*="neo-theme-"] {
+    --neo-chat-message-assistant-background-color    : var(--neo-color-background-surface-raised);
+    --neo-chat-message-assistant-border-color        : var(--neo-color-border-default);
+    --neo-chat-message-assistant-rail-color          : var(--neo-color-border-accent);
+    --neo-chat-message-assistant-rail-width          : 3px;
+    --neo-chat-message-background-color              : var(--neo-color-background-surface-raised);
+    --neo-chat-message-border                        : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-chat-message-border-radius                 : var(--neo-radius-large);
+    --neo-chat-message-color                         : var(--neo-color-text-default);
+    --neo-chat-message-corner-anchor-radius          : var(--neo-radius-small);
+    --neo-chat-message-footer-gap                    : var(--neo-space-1);
+    --neo-chat-message-gap                           : var(--neo-space-2);
+    --neo-chat-message-header-gap                    : var(--neo-space-2);
+    --neo-chat-message-meta-font-size                : var(--neo-font-size-caption);
+    --neo-chat-message-padding                       : var(--neo-space-3) var(--neo-space-4);
+    --neo-chat-message-parts-gap                     : var(--neo-space-2);
+    --neo-chat-message-role-background-color         : var(--neo-color-background-surface);
+    --neo-chat-message-role-border                   : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-chat-message-role-border-radius            : var(--neo-radius-full);
+    --neo-chat-message-role-color                    : var(--neo-color-text-strong);
+    --neo-chat-message-role-font-size                : var(--neo-font-size-caption);
+    --neo-chat-message-role-font-weight              : var(--neo-font-weight-semibold);
+    --neo-chat-message-role-padding                  : var(--neo-space-0-5) var(--neo-space-2);
+    --neo-chat-message-status-background-color       : var(--neo-color-background-info-subtle);
+    --neo-chat-message-status-border                 : var(--neo-border-width-thin) solid var(--neo-color-border-info);
+    --neo-chat-message-status-color                  : var(--neo-color-text-info);
+    --neo-chat-message-status-failed-background-color: var(--neo-color-background-danger-subtle);
+    --neo-chat-message-status-failed-border-color    : var(--neo-color-border-danger);
+    --neo-chat-message-status-failed-color           : var(--neo-color-text-danger);
+    --neo-chat-message-system-background-color       : var(--neo-color-background-surface);
+    --neo-chat-message-timestamp-color               : var(--neo-color-text-muted);
+    --neo-chat-message-user-background-color         : var(--neo-color-background-accent-subtle);
+    --neo-chat-message-user-border-color             : var(--neo-color-border-accent);
+    --neo-chat-message-user-max-width                : 82%;
+    --neo-chat-message-user-role-background-color    : var(--neo-color-background-accent);
+    --neo-chat-message-user-role-border-color        : var(--neo-color-border-accent);
+    --neo-chat-message-user-role-color               : var(--neo-color-text-on-accent);
+}

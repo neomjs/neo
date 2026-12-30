@@ -261,16 +261,9 @@ class MainContainer extends Container {
      */
     afterSetBaseFontSize(value, oldValue) {
         if (oldValue !== undefined) {
-            let me    = this,
-                style = me.style || {};
+            let me = this;
 
-            if (!value) {
-                delete style.fontSize
-            } else {
-                style.fontSize = `${value}px`
-            }
-
-            me.style = style;
+            me.style = {...me.style, fontSize: value ? `${value}px` : null};
 
             if (me.monthComponent?.mounted) {
                 me.monthComponent.updateHeaderHeight()

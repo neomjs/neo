@@ -8,6 +8,7 @@ import {
     FEATURED,
     GROUPS,
     luminance,
+    MATCHES,
     openGroup,
     openOverview,
     PAGE,
@@ -73,6 +74,36 @@ test.describe('Portal examples builds, card layout and live launch', () => {
             await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'Open Workstation'}))
                 .toHaveAttribute('href', `https://neomjs.com/${prefix}apps/workstation/index.html${THEME}`)
         }
+    });
+
+    test('a visitor finds the sales pipeline by its task and by WebMCP, and both links lead to the choice', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${PORTAL}#/examples`);
+
+        const find = page.locator('.portal-examples-sidebar:visible').getByLabel('Find examples'),
+              card = page.locator(MATCHES).filter({hasText: 'A sales pipeline'});
+
+        for (const query of ['WebMCP', 'ask browser']) {
+            await find.fill(query);
+            await expect(card).toHaveCount(1)
+        }
+
+        for (const [label, prefix] of [
+            ['ESM build', 'dist/esm/'],
+            ['Development build', 'dist/development/'],
+            ['Dev mode', ''],
+            ['Production build', 'dist/production/']
+        ]) {
+            await selectBuild(page, label);
+
+            for (const link of [card.getByRole('link', {name: 'A sales pipeline', exact: true}), card.locator('.portal-example-open-cue')]) {
+                await expect(link).toHaveAttribute('href', `https://neomjs.com/${prefix}examples/board/salesPipeline/browserReads/index.html${THEME}`)
+            }
+        }
+
+        await page.goto(`/examples/board/salesPipeline/browserReads/index.html${THEME}`);
+        await expect(page.getByRole('heading', {level: 1})).toHaveText('Ask your browser about a sales pipeline');
+        expect(page.workers()).toHaveLength(0)
     });
 
     for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
@@ -159,8 +190,11 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                 expect(list.id).toBe(await overview.getAttribute('id'));
                 expect(list.properties.store.model.className).toBe('Portal.model.Example');
                 await expect(overview.locator('.neo-title').nth(0)).toHaveText('Data Grid: 100k Rows & 200 Columns');
-                await expect(overview.locator('.neo-title').nth(1)).toHaveText('Shoreline Survey');
-                await expect(overview.locator('.neo-title').nth(2)).toHaveText('First Actual Case');
+                // The featured grid leads, then the unreleased demo, then the preceding release tier.
+                await expect(overview.locator('.neo-title').nth(1)).toHaveText('One Action, Two Deal Desks');
+                await expect(overview.locator('.neo-title').nth(1)).toHaveAttribute('href', new RegExp('/grid/dealActions/index\\.html\\?theme=' + theme + '$'));
+                await expect(overview.locator('.neo-title').nth(2)).toHaveText('Shoreline Survey');
+                await expect(overview.locator('.neo-title').nth(3)).toHaveText('First Actual Case');
 
                 const covered = overview.locator('.portal-example-image-card .portal-example-footer');
                 await expect(covered).toHaveCount(cards);

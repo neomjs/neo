@@ -179,15 +179,18 @@ class ComponentService extends Service {
     }
 
     /**
+     * @summary Serialize the requested component tree within the caller's admitted branches.
      * @param {Object}  params
      * @param {Number}  [params.depth]
      * @param {Boolean} [params.lean=true]
      * @param {String}  [params.rootId]
+     * @param {Object}  [context] Admitted component identities for a browser request
      * @returns {Object}
      */
-    getComponentTree({depth, lean=true, rootId}) {
+    getComponentTree({depth, lean=true, rootId}, context) {
         return {
             tree: this.serializeComponent({
+                admitted : context?.webMcpComponents,
                 component: this.getComponentRoot(rootId),
                 lean,
                 maxDepth : depth || -1
@@ -391,15 +394,17 @@ class ComponentService extends Service {
     }
 
     /**
+     * @summary Filter matches to the caller's scope before reading any requested properties.
      * @param {Object}   params
      * @param {String}   [params.rootId]
      * @param {Object}   params.selector
      * @param {String[]} [params.returnProperties] Property paths, read like `get_instance_properties` reads them: a
      * dotted path reaches a nested value (`store.count`), and one that resolves to nothing returns `null`, so the key
      * stays visible
+     * @param {Object}   [context] Admitted component identities for a browser request
      * @returns {Object}
      */
-    queryComponent({rootId, selector, returnProperties}) {
+    queryComponent({rootId, selector, returnProperties}, context) {
         let matches;
 
         if (rootId) {
@@ -409,6 +414,8 @@ class ComponentService extends Service {
         } else {
             matches = Neo.manager.Component.find(selector)
         }
+
+        if (context?.webMcpComponents) matches = matches.filter(item => context.webMcpComponents.has(item));
 
         let components = matches.map(c => {
             if (Array.isArray(returnProperties) && returnProperties.length > 0) {
@@ -452,14 +459,15 @@ class ComponentService extends Service {
     /**
      * @summary Serializes a component hierarchy while preserving direct parent-child structure.
      * @param {Object} data
+     * @param {Set}                [data.admitted] Only follow branches visible to the requesting document
      * @param {Neo.component.Base} data.component
      * @param {Number}             [data.currentDepth=1]
      * @param {Boolean}            [data.lean=true]
      * @param {Number}             [data.maxDepth=-1]
      * @returns {Object}
      */
-    serializeComponent({component, currentDepth=1, lean=true, maxDepth=-1}) {
-        if (!component) return null;
+    serializeComponent({admitted, component, currentDepth=1, lean=true, maxDepth=-1}) {
+        if (!component || admitted && !admitted.has(component)) return null;
 
         let result;
 
@@ -475,8 +483,11 @@ class ComponentService extends Service {
         if (maxDepth === -1 || currentDepth < maxDepth) {
             let children = Neo.manager.Component.getDirectChildren(component.id);
 
+            if (admitted) children = children.filter(child => admitted.has(child));
+
             if (children && children.length > 0) {
                 result.items = children.map(child => this.serializeComponent({
+                    admitted,
                     component   : child,
                     currentDepth: currentDepth + 1,
                     lean,

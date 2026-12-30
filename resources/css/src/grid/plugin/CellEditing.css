@@ -6,7 +6,33 @@
     }
 
     .neo-grid-editor {
-        margin: 0;
-        width : 100%;
+        margin    : 0;
+        max-height: 100%;
+        width     : 100%;
+
+        &.neo-textfield {
+            height: min(var(--neo-textfield-box-height), 100%);
+
+            .neo-input-wrapper,
+            .neo-textfield-input {
+                min-height: 0;
+            }
+        }
+
+        &.neo-selectfield {
+            height         : 100%;
+            justify-content: center;
+
+            .neo-selectfield-input {
+                height    : min(calc(var(--neo-selectfield-input-height) + var(--neo-selectfield-border-top-width) + var(--neo-selectfield-border-bottom-width)), 100%);
+                min-height: 0;
+            }
+        }
+
+        &.neo-checkboxfield {
+            > .neo-checkbox-label {
+                min-height: 0;
+            }
+        }
     }
 }

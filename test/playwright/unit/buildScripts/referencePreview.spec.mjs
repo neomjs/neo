@@ -494,6 +494,30 @@ test.describe('buildScripts/docs/referencePreview', () => {
         expect(tooDeep).toEqual([])
     });
 
+    test('counts default bindings by file across the catalog and examples, with a fallback for unused classes', async () => {
+        const cwd  = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-import-')),
+              read = id => JSON.parse(fs.readFileSync(path.join(cwd, 'docs/output/classes', id + '.json'), 'utf8'));
+
+        try {
+            for (const [file, code] of Object.entries({
+                'src/card/Base.mjs' : 'export default class Base {}',
+                'src/list/Base.mjs' : 'export default class Base {}',
+                'src/Example.mjs'   : "import Base from './card/Base.mjs';",
+                'src/_export.mjs'   : "import Card from './card/Base.mjs';",
+                'examples/first.mjs': "import Card from '../src/card/Base.mjs';"
+            })) {
+                fs.mkdirSync(path.dirname(path.join(cwd, file)), {recursive: true});
+                fs.writeFileSync(path.join(cwd, file), code)
+            }
+
+            await buildReferencePreview({cwd, insideNeo: true});
+            expect(read('Neo.card.Base').importName).toBe('Card');
+            expect(read('Neo.list.Base').importName).toBe('ListBase')
+        } finally {
+            fs.rmSync(cwd, {force: true, recursive: true})
+        }
+    });
+
     test('resolves mixed-case example directories with canonical disk case and handles missing examples/', async () => {
         const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-preview-case-'));
         try {

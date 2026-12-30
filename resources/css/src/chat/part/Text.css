@@ -1,0 +1,15 @@
+.neo-chat-part-text {
+    color        : var(--neo-chat-part-text-color);
+    line-height  : var(--neo-chat-part-text-line-height);
+    min-width    : 0;
+    overflow-wrap: anywhere;
+    overflow-y   : visible;
+
+    > :first-child {
+        margin-top: 0;
+    }
+
+    > :last-child {
+        margin-bottom: 0;
+    }
+}

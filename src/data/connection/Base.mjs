@@ -4,10 +4,10 @@ import Observable from '../../core/Observable.mjs';
 /**
  * @summary The parent of the data connections, which deliver the raw data that a {@link Neo.data.Pipeline} processes.
  *
- * {@link Neo.data.connection.Fetch}, {@link Neo.data.connection.Xhr}, {@link Neo.data.connection.Rpc},
- * {@link Neo.data.connection.Stream} and {@link Neo.data.connection.WebSocket} extend it. `read()` throws unless a
- * subclass implements it. In a pipeline it runs in the App worker, or in the Data worker with
- * `workerExecution: 'data'`.
+ * {@link Neo.data.connection.Fetch}, {@link Neo.data.connection.IndexedDB}, {@link Neo.data.connection.Xhr},
+ * {@link Neo.data.connection.Rpc}, {@link Neo.data.connection.Stream} and {@link Neo.data.connection.WebSocket} extend
+ * it. `create()`, `read()`, `update()` and `delete()` throw unless a subclass implements them. In a pipeline they run
+ * in the App worker, or in the Data worker with `workerExecution: 'data'`.
  * @class Neo.data.connection.Base
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -36,14 +36,6 @@ class Base extends CoreBase {
          * @member {String|null} url=null
          */
         url: null
-    }
-
-    /**
-     * @param {Object} [params]
-     * @returns {Promise<any>}
-     */
-    async read(params) {
-        throw new Error('connection.Base: read() needs to get implemented in subclasses')
     }
 
     /**
@@ -93,6 +85,24 @@ class Base extends CoreBase {
     }
 
     /**
+     * @summary Creates data. Subclasses which support it implement it.
+     * @param {Object} [params]
+     * @returns {Promise<any>}
+     */
+    async create(params) {
+        throw new Error('connection.Base: create() needs to get implemented in subclasses')
+    }
+
+    /**
+     * @summary Deletes data. Subclasses which support it implement it.
+     * @param {Object} [params]
+     * @returns {Promise<any>}
+     */
+    async delete(params) {
+        throw new Error('connection.Base: delete() needs to get implemented in subclasses')
+    }
+
+    /**
      * @summary Parses the text of a JSON body. An empty body, as of a 204, is `null`.
      * @param {String} text
      * @returns {*}
@@ -100,6 +110,45 @@ class Base extends CoreBase {
      */
     parseJson(text) {
         return text === '' ? null : JSON.parse(text)
+    }
+
+    /**
+     * @summary Prepares a request body without changing non-JSON body types.
+     * Explicit content types, including connection defaults, take precedence.
+     * @param {Object} [options={}] Request body and headers.
+     * @param {*} [options.body] Body to prepare.
+     * @param {HeadersInit} [options.headers] Request headers.
+     * @param {HeadersInit} [options.defaultHeaders] Connection headers.
+     * @returns {Object} The body and headers to send.
+     * @protected
+     */
+    prepareBody({body, headers, defaultHeaders}={}) {
+        let proto = body && typeof body === 'object' ? Object.getPrototypeOf(body) : undefined;
+
+        // Recognize plain objects from other realms, including objects with a constructor field.
+        if (Array.isArray(body) || proto === null ||
+            (proto && Object.getPrototypeOf(proto) === null && Object.hasOwn(proto, 'isPrototypeOf'))) {
+            body = JSON.stringify(body);
+
+            let requestHeaders = new Headers(headers ?? undefined);
+
+            if (!requestHeaders.has('content-type') && !new Headers(defaultHeaders ?? undefined).has('content-type')) {
+                requestHeaders.set('content-type', 'application/json')
+            }
+
+            // Fetch returns these headers in request metadata, which must also cross workers.
+            headers = Object.fromEntries(requestHeaders)
+        }
+
+        return {body, headers}
+    }
+
+    /**
+     * @param {Object} [params]
+     * @returns {Promise<any>}
+     */
+    async read(params) {
+        throw new Error('connection.Base: read() needs to get implemented in subclasses')
     }
 
     /**
@@ -127,6 +176,26 @@ class Base extends CoreBase {
             : url
     }
 
+    /**
+     * @summary Runs an operation of a {@link Neo.data.Pipeline}, which always hands over one params argument.
+     * A subclass whose own methods also take other arguments overrides this to tell the two kinds of call apart.
+     * @param {String} operation 'create', 'delete', 'read' or 'update'
+     * @param {Object} [params]
+     * @returns {Promise<any>}
+     * @protected
+     */
+    runOperation(operation, params) {
+        return this[operation](params)
+    }
+
+    /**
+     * @summary Updates data. Subclasses which support it implement it.
+     * @param {Object} [params]
+     * @returns {Promise<any>}
+     */
+    async update(params) {
+        throw new Error('connection.Base: update() needs to get implemented in subclasses')
+    }
 }
 
 export default Neo.setupClass(Base);

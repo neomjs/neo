@@ -76,30 +76,33 @@ class DataService extends Service {
     }
 
     /**
-     * @summary Returns store metadata and a slice of items without instantiating raw Turbo Mode rows.
+     * @summary Read a Store slice without instantiating raw Turbo Mode rows. Browser reads need only the items.
      * @param {Object} params
      * @param {Number} [params.limit=50]
      * @param {Number} [params.offset=0]
      * @param {String} params.storeId
+     * @param {Object} [context] Admitted Store identities for a browser request
      * @returns {Object}
      */
-    inspectStore({limit=50, offset=0, storeId}) {
-        let store = Neo.get(storeId);
-        if (!store) throw new Error(`Store not found: ${storeId}`);
+    inspectStore({limit=50, offset=0, storeId}, context) {
+        let store = Neo.get(storeId), admitted = context?.webMcpStores;
+        if (!store || admitted && !admitted.includes(store)) throw new Error(`Store not found: ${storeId}`);
 
         return {
-            ...store.toJSON(),
+            ...admitted ? {} : store.toJSON(),
             items: store.getRange(offset, offset + limit).map(item => item?.isRecord ? item.toJSON() : structuredClone(item))
         }
     }
 
     /**
+     * @summary List the admitted Stores, or the full registry for ordinary Neural Link requests.
      * @param {Object} params
+     * @param {Object} [context] Admitted Store identities for a browser request
      * @returns {Object}
      */
-    listStores(params) {
+    listStores(params, context) {
         return {
-            stores: StoreManager.items.map(s => ({
+            stores: (context?.webMcpStores ?? StoreManager.items).map(s => ({
                 id      : s.id,
                 model   : s.model?.className || 'N/A',
                 count   : s.count,

@@ -1,4 +1,5 @@
-import {expect, test} from '../../fixtures.mjs';
+import {writeFileSync} from 'node:fs';
+import {expect, test}  from '../../fixtures.mjs';
 
 /**
  * @summary `Neo.canvas.GraphScene` drawing a real WebGL2 scene on the canvas worker, read through the example's
@@ -71,6 +72,100 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         reads = 0;
         await page.goto(EXAMPLE);
         await expect(page.locator('canvas')).toBeVisible({timeout: 30000})
+    });
+
+    test('four parts reproduce the whole demo scene', async ({page}, testInfo) => {
+        await sizedSceneDrawn(page);
+
+        const worker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(worker, page.workers().map(item => item.url()).join(', ')).toBeTruthy();
+
+        const {errors, images, max, scales, seam} = await worker.evaluate(async () => {
+            const
+                renderer = Neo.examples.component.graphScene.Renderer,
+                {gl}     = renderer,
+                width    = 800,
+                height   = 600,
+                w        = width / 2,
+                h        = height / 2,
+                parts    = new Uint8Array(width * height * 4),
+                scales   = [],
+                // Read in one worker task before a host resize or buffer presentation can intervene.
+                draw     = (width, height, view) => {
+                    renderer.updateSize({width, height});
+                    renderer.setView(view);
+                    renderer.render();
+                    scales.push(renderer.pointScale());
+
+                    const pixels = new Uint8Array(width * height * 4);
+
+                    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                    return pixels
+                },
+                whole = draw(width, height, null);
+
+            for (const y of [0, h]) {
+                for (const x of [0, w]) {
+                    const pixels = draw(w, h, {height, width, x, y});
+
+                    // WebGL reads rows from the bottom.
+                    for (let row = 0; row < h; row++) {
+                        parts.set(pixels.subarray(row * w * 4, (row + 1) * w * 4), ((h - y + row) * width + x) * 4)
+                    }
+                }
+            }
+
+            let max = 0, errors = 0;
+
+            for (let i = 0; i < whole.length; i++) {
+                const delta = Math.abs(whole[i] - parts[i]);
+
+                max = Math.max(max, delta);
+                if (delta > 2) errors++
+            }
+
+            // Isolate a near name above a single point. Only glyphs can paint the rows above the gap.
+            renderer.setScene({positions: [0, 0, 0], sizes: [4], names: {texts: ['Across the seam']}});
+            renderer.camera.dist = renderer.fittedDistance * 0.5;
+            renderer.camera.touched = true;
+
+            const seam = [0, w].map(x => {
+                const pixels = draw(w, height, {height, width, x, y: 0});
+
+                return pixels.subarray((h + 8) * w * 4).some(value => value > 0)
+            });
+
+            const images = await Promise.all([whole, parts].map(async pixels => {
+                const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d'),
+                      frame  = context.createImageData(width, height);
+
+                for (let row = 0; row < height; row++) {
+                    frame.data.set(pixels.subarray(row * width * 4, (row + 1) * width * 4), (height - row - 1) * width * 4)
+                }
+
+                // WebGL supplies premultiplied colour. Show it on opaque black.
+                for (let i = 3; i < frame.data.length; i += 4) {
+                    frame.data[i] = 255
+                }
+
+                context.putImageData(frame, 0, 0);
+                const reader = new globalThis.FileReaderSync();
+
+                return reader.readAsDataURL(await canvas.convertToBlob()).split(',')[1]
+            }));
+
+            return {errors, images, max, scales, seam}
+        });
+
+        for (const [index, name] of ['whole', 'four-parts'].entries()) {
+            await testInfo.attach(name, {body: Buffer.from(images[index], 'base64'), contentType: 'image/png'})
+        }
+
+        testInfo.annotations.push({type: 'Maximum RGBA difference', description: String(max)});
+        expect(scales).toEqual(Array(7).fill(1.5));
+        expect(seam).toEqual([true, true]);
+        expect(max, `${errors} channels outside tolerance`).toBeLessThanOrEqual(2)
     });
 
     test('a scene draws on arrival and nothing while idle; a drag orbits; the buffer is the size times the ratio', async ({page}) => {
@@ -196,6 +291,736 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
 
         expect(resized.canvas[1], 'and a shorter one').toBeLessThan(drawn.canvas[1]);
         expect(resized.counts, 'a resize keeps the scene').toEqual(SCENE)
+    });
+
+    test('a click focuses the node under it and its neighbours; a drag keeps the focus; Escape or a click on empty ground ends it', async ({page}) => {
+        await sizedSceneDrawn(page);
+
+        const
+            box    = await page.locator('canvas').boundingBox(),
+            line   = page.getByText(/click a node|Escape ends the focus/),
+            centre = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2),
+            // the spiral's neighbours and the chords 21 steps away, in the order of the scene's edges
+            ofNode = '#120 and its neighbours #99, #119, #141, #121 · Escape ends the focus';
+
+        await page.getByRole('button', {name: 'Fly to #120'}).click();
+        await statsWhen(page, stats => !stats.flying && stats.camera.touched, 'the flight lands #120 at the centre');
+
+        await centre();
+        await expect(line).toHaveText(ofNode);
+
+        const focused = await statsWhen(page, stats => stats.focus?.easing === false && !stats.owed, 'the focus eases in and stops');
+
+        expect(focused.focus.nodes).toBe(5);
+
+        // wall-clock-under-test: the eased focus owes no frame once it lands
+        await page.waitForTimeout(500);
+        expect((await readStats(page)).frames, 'a landed focus draws nothing').toBe(focused.frames);
+
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 30, {steps: 8});
+        await page.mouse.up();
+        await statsWhen(page, stats => stats.frames > focused.frames, 'the drag draws');
+        await expect(line, 'a drag is no click').toHaveText(ofNode);
+
+        await page.keyboard.press('Escape');
+        await expect(line).toHaveText('click a node to bring it and its neighbours forward');
+        await statsWhen(page, stats => stats.focus === null, 'Escape ends the focus');
+
+        await page.getByRole('button', {name: 'Fly to #120'}).click();
+        await statsWhen(page, stats => !stats.flying, 'the flight lands again');
+        await centre();
+        await expect(line).toHaveText(ofNode);
+
+        // the wheel backs off to the widest view, where the sphere leaves the canvas's left edge empty
+        for (let turn = 0; turn < 4; turn++) {
+            await page.mouse.wheel(0, 600)
+        }
+
+        await page.mouse.click(box.x + 8, box.y + box.height / 2);
+        await expect(line).toHaveText('click a node to bring it and its neighbours forward');
+        await statsWhen(page, stats => stats.focus === null, 'a click on empty ground ends the focus')
+    });
+
+    test('poster export matches the live canvas at buffer size without mutating state (AC-1) and supports transparent and opaque grounds (AC-4)', async ({page}, testInfo) => {
+        await sizedSceneDrawn(page);
+
+        const worker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(worker).toBeTruthy();
+
+        const result = await worker.evaluate(async () => {
+            const
+                renderer = Neo.examples.component.graphScene.Renderer,
+                {gl}     = renderer,
+                width    = gl.canvas.width,
+                height   = gl.canvas.height;
+
+            // Render a fresh frame and read its premultiplied buffer in one synchronous task.
+            renderer.render();
+
+            const live = new Uint8Array(width * height * 4);
+
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, live);
+
+            const snapshot = () => ({
+                camera     : {...renderer.camera, target: [...renderer.camera.target]},
+                canvas     : [gl.canvas.width, gl.canvas.height],
+                drawnLabels: renderer.drawnLabels.map(label => ({...label})),
+                frames     : renderer.frames,
+                view       : renderer.view
+            });
+
+            const before = snapshot();
+
+            const decodeBlob = async blob => {
+                const
+                    bitmap = await createImageBitmap(blob),
+                    canvas = new OffscreenCanvas(bitmap.width, bitmap.height),
+                    ctx    = canvas.getContext('2d');
+
+                ctx.drawImage(bitmap, 0, 0);
+                const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+
+                bitmap.close();
+                return {data, height: canvas.height, width: canvas.width}
+            };
+
+            const
+                transparentBlob = await renderer.toBlob({background: null, height, width}),
+                afterFirst      = snapshot(),
+                transparent     = await decodeBlob(transparentBlob);
+
+            let maxDiff = 0, errors = 0, nonEmpty = 0;
+
+            for (let row = 0; row < height; row++) {
+                const
+                    liveRow = (height - 1 - row) * width * 4,
+                    expRow  = row * width * 4;
+
+                for (let x = 0; x < width; x++) {
+                    const
+                        li = liveRow + x * 4,
+                        ei = expRow + x * 4,
+                        ea = transparent.data[ei + 3];
+
+                    if (ea > 0) nonEmpty++;
+
+                    const
+                        epR = ea === 255 ? transparent.data[ei]     : Math.round(transparent.data[ei]     * ea / 255),
+                        epG = ea === 255 ? transparent.data[ei + 1] : Math.round(transparent.data[ei + 1] * ea / 255),
+                        epB = ea === 255 ? transparent.data[ei + 2] : Math.round(transparent.data[ei + 2] * ea / 255),
+                        d   = Math.max(
+                            Math.abs(live[li]     - epR),
+                            Math.abs(live[li + 1] - epG),
+                            Math.abs(live[li + 2] - epB),
+                            Math.abs(live[li + 3] - ea)
+                        );
+
+                    if (d > maxDiff) maxDiff = d;
+                    if (d > 2) errors++
+                }
+            }
+
+            const pixelAt = (img, x, y) => {
+                const i = (y * img.width + x) * 4;
+
+                return [img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]]
+            };
+
+            const
+                corners            = [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]],
+                transparentCorners = corners.map(([x, y]) => pixelAt(transparent, x, y)),
+                opaqueBlob         = await renderer.toBlob({background: '#101828', height, width}),
+                afterSecond        = snapshot(),
+                opaque             = await decodeBlob(opaqueBlob),
+                opaqueCorners      = corners.map(([x, y]) => pixelAt(opaque, x, y));
+
+            let minOpaqueAlpha = 255;
+
+            for (let i = 3; i < opaque.data.length; i += 4) {
+                if (opaque.data[i] < minOpaqueAlpha) minOpaqueAlpha = opaque.data[i]
+            }
+
+            return {
+                afterFirst,
+                afterSecond,
+                before,
+                errors,
+                height,
+                maxDiff,
+                minOpaqueAlpha,
+                nonEmpty,
+                opaqueCorners,
+                opaqueType     : opaqueBlob.type,
+                transparentCorners,
+                transparentType: transparentBlob.type,
+                width
+            }
+        });
+
+        testInfo.annotations.push({type: 'AC-1 max channel diff', description: `${result.maxDiff} (${result.width}x${result.height})`});
+        expect(result.transparentType).toBe('image/png');
+        expect(result.opaqueType).toBe('image/png');
+        expect(result.afterFirst, 'transparent poster export leaves visible state untouched').toEqual(result.before);
+        expect(result.afterSecond, 'opaque poster export leaves visible state untouched').toEqual(result.before);
+        expect(result.nonEmpty, 'poster contains rendered scene pixels').toBeGreaterThan(1000);
+        expect(result.maxDiff, `${result.errors} pixels outside <= 2/255 AC-1 tolerance`).toBeLessThanOrEqual(2);
+        expect(result.transparentCorners, 'AC-4 transparent empty corners have alpha 0').toEqual(Array(4).fill([0, 0, 0, 0]));
+        expect(result.opaqueCorners, 'AC-4 opaque empty corners match #101828').toEqual(Array(4).fill([16, 24, 40, 255]));
+        expect(result.minOpaqueAlpha, 'AC-4 opaque output has full alpha everywhere').toBe(255)
+    });
+
+    test('A2 poster (7016x4961) has zero tile seams (AC-2), keeps Canvas Worker chunks under 100 ms (AC-3), and renders crisp labels (AC-5)', async ({page}, testInfo) => {
+        test.setTimeout(120000);
+        await sizedSceneDrawn(page);
+
+        const worker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(worker).toBeTruthy();
+
+        const result = await worker.evaluate(async () => {
+            const
+                renderer = Neo.examples.component.graphScene.Renderer,
+                width    = 7016,
+                height   = 4961,
+                bg       = '#101828';
+
+            let
+                active     = true,
+                lastTick   = performance.now(),
+                maxChunkMs = 0,
+                ticks      = 0,
+                gaps       = [];
+
+            const heartbeat = () => {
+                if (!active) return;
+
+                const now = performance.now(), gap = now - lastTick;
+
+                lastTick = now;
+                ticks++;
+                gaps.push(Math.round(gap * 10) / 10);
+                if (gap > maxChunkMs) maxChunkMs = gap;
+                setTimeout(heartbeat, 0)
+            };
+
+            setTimeout(heartbeat, 0);
+
+            const t0          = performance.now();
+            const defaultBlob = await renderer.toBlob({background: bg, height, width});
+            const defaultMs   = performance.now() - t0;
+
+            active = false;
+
+            const shiftedBlob = await renderer.toBlob({background: bg, height, tileOrigin: {x: 337, y: 271}, width});
+
+            const [bmpA, bmpB] = await Promise.all([createImageBitmap(defaultBlob), createImageBitmap(shiftedBlob)]);
+
+            try {
+                const
+                    vSeams = [337, 1024, 1361, 2048, 2385, 3072, 3409, 4096, 4433, 5120, 5457, 6144, 6481],
+                    hSeams = [271, 1024, 1295, 2048, 2319, 3072, 3343, 4096, 4367],
+                    half   = 8;
+
+                let maxSeamDiff = 0, seamErrors = 0, seamPixelsChecked = 0;
+
+                const compareStrip = (sx, sy, sw, sh) => {
+                    const
+                        cA   = new OffscreenCanvas(sw, sh),
+                        cB   = new OffscreenCanvas(sw, sh),
+                        ctxA = cA.getContext('2d'),
+                        ctxB = cB.getContext('2d');
+
+                    ctxA.drawImage(bmpA, sx, sy, sw, sh, 0, 0, sw, sh);
+                    ctxB.drawImage(bmpB, sx, sy, sw, sh, 0, 0, sw, sh);
+
+                    const
+                        dA = ctxA.getImageData(0, 0, sw, sh).data,
+                        dB = ctxB.getImageData(0, 0, sw, sh).data;
+
+                    for (let i = 0; i < dA.length; i++) {
+                        const diff = Math.abs(dA[i] - dB[i]);
+
+                        if (diff > maxSeamDiff) maxSeamDiff = diff;
+                        if (diff > 2) seamErrors++
+                    }
+
+                    seamPixelsChecked += sw * sh
+                };
+
+                for (const sx of vSeams) {
+                    compareStrip(Math.max(0, sx - half), 0, half * 2, height)
+                }
+
+                for (const sy of hSeams) {
+                    compareStrip(0, Math.max(0, sy - half), width, half * 2)
+                }
+
+                // AC-5: Crop around a drawn label nearest the centre of the A2 poster.
+                const
+                    GraphScene = renderer.constructor,
+                    M          = GraphScene.orbitMatrix(renderer.camera, width / height, renderer.fov),
+                    drawn      = renderer.drawnLabels,
+                    picked     = drawn
+                        .map(label => {
+                            const
+                                p  = renderer.scene.positions.subarray(label.index * 3, label.index * 3 + 3),
+                                pt = GraphScene.project(M, p[0], p[1], p[2], width, height);
+
+                            return pt && {index: label.index, pt, text: label.text}
+                        })
+                        .filter(Boolean)
+                        .sort((a, b) => Math.hypot(a.pt[0] - width / 2, a.pt[1] - height / 2) - Math.hypot(b.pt[0] - width / 2, b.pt[1] - height / 2))[0];
+
+                const
+                    cutW = 480,
+                    cutH = 320,
+                    // Label sits above its node point on A2; frame full dark outline halo plus node top.
+                    cutX    = Math.max(0, Math.min(width  - cutW, Math.round(picked.pt[0] - cutW / 2))),
+                    cutY    = Math.max(0, Math.min(height - cutH, Math.round(picked.pt[1] - cutH * 0.85))),
+                    cut     = new OffscreenCanvas(cutW, cutH),
+                    cutCtx  = cut.getContext('2d');
+
+                cutCtx.drawImage(bmpA, cutX, cutY, cutW, cutH, 0, 0, cutW, cutH);
+
+                const cutData = cutCtx.getImageData(0, 0, cutW, cutH).data;
+
+                let minX = cutW, maxX = -1, minY = cutH, maxY = -1, brightPixels = 0;
+
+                for (let y = 0; y < cutH; y++) {
+                    for (let x = 0; x < cutW; x++) {
+                        const i = (y * cutW + x) * 4;
+
+                        if (cutData[i] >= 225 && cutData[i + 1] >= 225 && cutData[i + 2] >= 225 && cutData[i + 3] >= 240) {
+                            brightPixels++;
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y
+                        }
+                    }
+                }
+
+                const
+                    cutBlob = await cut.convertToBlob({type: 'image/png'}),
+                    reader  = new globalThis.FileReaderSync(),
+                    cutPng  = reader.readAsDataURL(cutBlob).split(',')[1];
+
+                return {
+                    a2Dimensions     : [bmpA.width, bmpA.height],
+                    cutBounds        : {height: maxY >= minY ? maxY - minY + 1 : 0, width: maxX >= minX ? maxX - minX + 1 : 0},
+                    cutBrightPixels  : brightPixels,
+                    cutOrigin        : [cutX, cutY],
+                    cutPng,
+                    cutSize          : [cutW, cutH],
+                    defaultBlobBytes : defaultBlob.size,
+                    defaultMs        : Math.round(defaultMs * 10) / 10,
+                    gaps,
+                    labelText        : picked.text,
+                    maxChunkMs       : Math.round(maxChunkMs * 10) / 10,
+                    maxSeamDiff,
+                    seamErrors,
+                    seamPixelsChecked,
+                    shiftedDimensions: [bmpB.width, bmpB.height],
+                    ticks
+                }
+            } finally {
+                bmpA.close();
+                bmpB.close()
+            }
+        });
+
+        const cutoutBuffer = Buffer.from(result.cutPng, 'base64');
+
+        await testInfo.attach('a2-label-cutout', {body: cutoutBuffer, contentType: 'image/png'});
+
+        if (process.env.GRAPHSCENE_A2_CUTOUT_PATH) {
+            writeFileSync(process.env.GRAPHSCENE_A2_CUTOUT_PATH, cutoutBuffer)
+        }
+
+        testInfo.annotations.push(
+            {type: 'AC-2 max seam diff', description: `${result.maxSeamDiff} across ${result.seamPixelsChecked} seam pixels`},
+            {type: 'AC-3 max Canvas Worker chunk', description: `${result.maxChunkMs} ms (${result.ticks} ticks over ${result.defaultMs} ms)`},
+            {type: 'AC-5 A2 label glyph box', description: `${result.labelText}: ${result.cutBounds.width}x${result.cutBounds.height} px (${result.cutBrightPixels} bright px)`}
+        );
+
+        expect(result.a2Dimensions).toEqual([7016, 4961]);
+        expect(result.shiftedDimensions).toEqual([7016, 4961]);
+        expect(result.maxSeamDiff, `${result.seamErrors} seam channels outside <= 2/255 tolerance`).toBeLessThanOrEqual(2);
+        expect(result.ticks, 'Canvas Worker yielded multiple times during A2 render').toBeGreaterThan(5);
+        expect(result.maxChunkMs, `AC-3: no Canvas Worker chunk exceeds 100 ms; gaps=${JSON.stringify(result.gaps)}`).toBeLessThan(100);
+        expect(result.cutBounds.height, 'AC-5: A2 label glyph height scales crisply').toBeGreaterThanOrEqual(40);
+        expect(result.cutBounds.width, 'AC-5: A2 label glyph width scales crisply').toBeGreaterThanOrEqual(40);
+        expect(result.cutBrightPixels, 'AC-5: A2 label renders dense crisp foreground pixels').toBeGreaterThan(400)
+    });
+
+    test('Save as picture menu populates a valid blob download link and revokes replaced object URLs', async ({page, workerErrors}) => {
+        await sizedSceneDrawn(page);
+
+        await page.getByRole('button', {name: 'Save as picture'}).click();
+        await expect(page.getByText('Link preview (1,200 × 630)')).toBeVisible();
+        await expect(page.getByText('4K (3,840 × 2,160)')).toBeVisible();
+        await expect(page.getByText('A2 at 300 dpi (7,016 × 4,961)')).toBeVisible();
+
+        await page.getByText('Link preview (1,200 × 630)').click();
+
+        const link = page.locator('a.graph-scene-download');
+
+        await expect(link).toBeVisible({timeout: 15000});
+        await expect(link).toHaveAttribute('download', 'graph-scene-1200x630.png');
+
+        const firstHref = await link.getAttribute('href');
+
+        expect(firstHref).toMatch(/^blob:/);
+
+        const decoded = await page.evaluate(async url => {
+            const
+                response = await fetch(url),
+                blob     = await response.blob(),
+                bitmap   = await createImageBitmap(blob),
+                size     = {height: bitmap.height, type: blob.type, width: bitmap.width};
+
+            bitmap.close();
+            return size
+        }, firstHref);
+
+        expect(decoded).toEqual({height: 630, type: 'image/png', width: 1200});
+
+        // Trigger a second export and verify the old object URL is replaced and revoked.
+        await page.getByRole('button', {name: 'Save as picture'}).click();
+        await page.getByText('Link preview (1,200 × 630)').click();
+
+        await expect.poll(() => link.getAttribute('href'), {message: 'second export replaces the blob URL'}).not.toBe(firstHref);
+
+        const revoked = await page.evaluate(async oldUrl => {
+            try {
+                await fetch(oldUrl);
+                return false
+            } catch {
+                return true
+            }
+        }, firstHref);
+
+        expect(revoked, 'prior object URL is revoked on replacement').toBe(true);
+
+        // A rejected export (lost context) surfaces an error without replacing the last good download link.
+        workerErrors.expect(/cannot export a poster without a live WebGL2 context/);
+        const secondHref = await link.getAttribute('href');
+
+        await page.getByRole('button', {name: 'Lose context'}).click();
+        await expect.poll(async () => {
+            await page.getByRole('button', {name: 'Read stats'}).click();
+            return page.locator('.graph-scene-stats').textContent()
+        }).toContain('context lost');
+
+        await page.getByRole('button', {name: 'Save as picture'}).click();
+        await page.getByText('Link preview (1,200 × 630)').click();
+
+        await expect(page.locator('.graph-scene-stats')).toContainText('save failed', {timeout: 10000});
+        await expect(link).toBeVisible();
+        await expect(link).toHaveAttribute('href', secondHref);
+
+        const stillFetchable = await page.evaluate(async url => {
+            const response = await fetch(url);
+            return response.ok && (await response.blob()).size > 0
+        }, secondHref);
+
+        expect(stillFetchable, 'last good download URL stays intact after a rejected export').toBe(true);
+        await page.getByRole('button', {name: 'Restore context'}).click()
+    });
+
+    test('poster export preserves active setView crop, rejects superseded or torn-down exports cleanly, and validates options', async ({page}, testInfo) => {
+        const pageErrors = [];
+
+        page.on('pageerror', error => pageErrors.push(error.message));
+        await sizedSceneDrawn(page);
+
+        const worker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(worker).toBeTruthy();
+
+        const result = await worker.evaluate(async () => {
+            const
+                renderer = Neo.examples.component.graphScene.Renderer,
+                {gl}     = renderer,
+                width    = gl.canvas.width,
+                height   = gl.canvas.height,
+                ratio    = renderer.canvasSize?.devicePixelRatio || 1;
+
+            const decodeBlob = async blob => {
+                const
+                    bitmap = await createImageBitmap(blob),
+                    canvas = new OffscreenCanvas(bitmap.width, bitmap.height),
+                    ctx    = canvas.getContext('2d');
+
+                ctx.drawImage(bitmap, 0, 0);
+                const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+
+                bitmap.close();
+                return {data, height: canvas.height, width: canvas.width}
+            };
+
+            const countNonEmpty = img => {
+                let count = 0;
+
+                for (let i = 3; i < img.data.length; i += 4) {
+                    if (img.data[i] > 0) count++
+                }
+
+                return count
+            };
+
+            // Cropped setView matches the live canvas pixel-for-pixel within 2/255.
+            const cssW = Math.round(width / ratio),
+                  cssH = Math.round(height / ratio);
+
+            renderer.setView({height: cssH * 2, width: cssW * 2, x: cssW, y: 0});
+            await renderer.whenDrawn();
+            renderer.render();
+
+            const liveCrop = new Uint8Array(width * height * 4);
+
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, liveCrop);
+
+            const cropBlob = await renderer.toBlob({background: null, height, width}),
+                  cropImg  = await decodeBlob(cropBlob);
+
+            let cropMaxDiff = 0, cropErrors = 0, cropNonEmpty = 0;
+
+            for (let row = 0; row < height; row++) {
+                const
+                    liveRow = (height - 1 - row) * width * 4,
+                    expRow  = row * width * 4;
+
+                for (let x = 0; x < width; x++) {
+                    const
+                        li = liveRow + x * 4,
+                        ei = expRow + x * 4,
+                        ea = cropImg.data[ei + 3];
+
+                    if (ea > 0) cropNonEmpty++;
+
+                    const
+                        epR = ea === 255 ? cropImg.data[ei]     : Math.round(cropImg.data[ei]     * ea / 255),
+                        epG = ea === 255 ? cropImg.data[ei + 1] : Math.round(cropImg.data[ei + 1] * ea / 255),
+                        epB = ea === 255 ? cropImg.data[ei + 2] : Math.round(cropImg.data[ei + 2] * ea / 255),
+                        d   = Math.max(
+                            Math.abs(liveCrop[li]     - epR),
+                            Math.abs(liveCrop[li + 1] - epG),
+                            Math.abs(liveCrop[li + 2] - epB),
+                            Math.abs(liveCrop[li + 3] - ea)
+                        );
+
+                    if (d > cropMaxDiff) cropMaxDiff = d;
+                    if (d > 2) cropErrors++
+                }
+            }
+
+            // Reset view before generation-isolation and option-validation checks.
+            renderer.setView(null);
+            await renderer.whenDrawn();
+
+            // Interleaved setScene during multi-tile export rejects cleanly with zero GL errors.
+            const makeScene = nodeCount => {
+                const positions = new Float32Array(nodeCount * 3),
+                      colors    = new Float32Array(nodeCount * 3),
+                      sizes     = new Float32Array(nodeCount),
+                      edges     = new Uint32Array(nodeCount * 2);
+
+                for (let i = 0; i < nodeCount; i++) {
+                    const a = i * 0.37;
+
+                    positions[i * 3]     = Math.cos(a) * (1 + (i % 5) * 0.2);
+                    positions[i * 3 + 1] = Math.sin(a) * (1 + (i % 5) * 0.2);
+                    positions[i * 3 + 2] = ((i % 11) - 5) * 0.12;
+                    colors[i * 3]        = 0.4;
+                    colors[i * 3 + 1]    = 0.7;
+                    colors[i * 3 + 2]    = 1.0;
+                    sizes[i]             = 14;
+                    edges[i * 2]         = i;
+                    edges[i * 2 + 1]     = (i + 1) % nodeCount
+                }
+
+                return {colors, edges, positions, sizes}
+            };
+
+            while (gl.getError() !== 0) {}
+
+            let   sceneReplaceError = null;
+            const pendingReplace    = renderer.toBlob({background: null, height, tileSize: 384, width});
+
+            renderer.setScene(makeScene(1200));
+
+            try {
+                await pendingReplace
+            } catch (error) {
+                sceneReplaceError = {code: error.code, message: error.message}
+            }
+
+            const glErrorAfterReplace = gl.getError();
+
+            await renderer.whenDrawn();
+
+            const afterReplaceBlob     = await renderer.toBlob({background: null, height, tileSize: 384, width}),
+                  afterReplaceNonEmpty = countNonEmpty(await decodeBlob(afterReplaceBlob));
+
+            // Interleaved setFocus during multi-tile export rejects cleanly with zero GL errors.
+            let   focusChangeError = null;
+            const pendingFocus     = renderer.toBlob({background: null, height, tileSize: 384, width});
+
+            renderer.setFocus({depth: 1, nodes: [0]});
+
+            try {
+                await pendingFocus
+            } catch (error) {
+                focusChangeError = {code: error.code, message: error.message}
+            }
+
+            const glErrorAfterFocus = gl.getError();
+
+            // Malformed tile options and oversized dimensions reject with actionable ceilings.
+            let nanTileError = null;
+
+            try {
+                await renderer.toBlob({height: 4961, tileSize: Number.NaN, width: 7016})
+            } catch (error) {
+                nanTileError = {code: error.code, message: error.message}
+            }
+
+            let oversizedError = null;
+
+            try {
+                await renderer.toBlob({height: 10000, width: 20000})
+            } catch (error) {
+                oversizedError = {code: error.code, maxWorkingSize: error.maxWorkingSize, message: error.message}
+            }
+
+            // Constrained 512px framebuffer ceiling: default 800x450 refuses with working size and inner tileSize
+            // that all succeed and decode cleanly when passed back into toBlob under the same ceiling.
+            const origTexImage2D = gl.texImage2D.bind(gl),
+                  origCheckFbo   = gl.checkFramebufferStatus.bind(gl);
+            let   lastTexDims       = [0, 0],
+                  fboLimitError     = null,
+                  retrySizePixels   = 0,
+                  retryBothPixels   = 0,
+                  retryTiledPixels  = 0,
+                  retrySizeDims     = null,
+                  retryTiledDims    = null,
+                  glErrorAfterRetry = 0;
+
+            gl.texImage2D = (...args) => {
+                if (args.length >= 5 && typeof args[3] === 'number' && typeof args[4] === 'number') {
+                    lastTexDims = [args[3], args[4]]
+                }
+
+                return origTexImage2D(...args)
+            };
+
+            gl.checkFramebufferStatus = target => {
+                if (lastTexDims[0] > 512 || lastTexDims[1] > 512) {
+                    return gl.FRAMEBUFFER_INCOMPLETE
+                }
+
+                return origCheckFbo(target)
+            };
+
+            try {
+                try {
+                    await renderer.toBlob({background: null, height: 450, width: 800})
+                } catch (error) {
+                    fboLimitError = {
+                        code              : error.code,
+                        maxWorkingSize    : error.maxWorkingSize,
+                        maxWorkingTileSize: error.maxWorkingTileSize,
+                        message           : error.message
+                    }
+                }
+
+                if (fboLimitError?.maxWorkingSize?.width > 0) {
+                    const sizeImg = await decodeBlob(await renderer.toBlob({background: null, ...fboLimitError.maxWorkingSize})),
+                          bothImg = await decodeBlob(await renderer.toBlob({
+                              background: null,
+                              ...fboLimitError.maxWorkingSize,
+                              tileSize  : fboLimitError.maxWorkingTileSize
+                          })),
+                          tiledImg  = await decodeBlob(await renderer.toBlob({
+                              background: null,
+                              height    : 450,
+                              tileSize  : fboLimitError.maxWorkingTileSize,
+                              width     : 800
+                          }));
+
+                    retrySizeDims    = [sizeImg.width, sizeImg.height];
+                    retryTiledDims   = [tiledImg.width, tiledImg.height];
+                    retrySizePixels  = countNonEmpty(sizeImg);
+                    retryBothPixels  = countNonEmpty(bothImg);
+                    retryTiledPixels = countNonEmpty(tiledImg);
+                    glErrorAfterRetry = gl.getError()
+                }
+            } finally {
+                gl.texImage2D             = origTexImage2D;
+                gl.checkFramebufferStatus = origCheckFbo
+            }
+
+            // Public teardown (clearGraph) during pending export rejects cleanly with no unhandled errors.
+            let   teardownError = null;
+            const pendingDrop   = renderer.toBlob({background: null, height, tileSize: 384, width});
+
+            renderer.clearGraph();
+
+            try {
+                await pendingDrop
+            } catch (error) {
+                teardownError = {code: error.code, message: error.message}
+            }
+
+            return {
+                afterReplaceNonEmpty,
+                cropErrors,
+                cropMaxDiff,
+                cropNonEmpty,
+                fboLimitError,
+                focusChangeError,
+                glErrorAfterFocus,
+                glErrorAfterReplace,
+                glErrorAfterRetry,
+                nanTileError,
+                oversizedError,
+                retryBothPixels,
+                retrySizeDims,
+                retrySizePixels,
+                retryTiledDims,
+                retryTiledPixels,
+                sceneReplaceError,
+                teardownError
+            }
+        });
+
+        testInfo.annotations.push({type: 'Cropped setView max diff', description: `${result.cropMaxDiff} (${result.cropNonEmpty} non-empty px)`});
+        expect(pageErrors).toEqual([]);
+        expect(result.cropNonEmpty, 'cropped view poster contains rendered pixels').toBeGreaterThan(500);
+        expect(result.cropMaxDiff, `${result.cropErrors} cropped pixels outside <= 2/255 tolerance`).toBeLessThanOrEqual(2);
+        expect(result.sceneReplaceError?.code).toBe('EXPORT_SUPERSEDED');
+        expect(result.glErrorAfterReplace, 'zero GL errors after superseded scene replacement').toBe(0);
+        expect(result.afterReplaceNonEmpty, 'subsequent export on new scene succeeds cleanly').toBeGreaterThan(1000);
+        expect(result.focusChangeError?.code).toBe('EXPORT_SUPERSEDED');
+        expect(result.glErrorAfterFocus, 'zero GL errors after superseded focus change').toBe(0);
+        expect(result.nanTileError?.code).toBe('POSTER_INVALID_TILE_OPTIONS');
+        expect(result.oversizedError?.code).toBe('POSTER_SIZE_EXCEEDED');
+        expect(result.oversizedError?.message).toMatch(/largest working size is \d+x\d+/);
+        expect(result.fboLimitError?.code).toBe('POSTER_FRAMEBUFFER_INCOMPLETE');
+        expect(result.fboLimitError?.maxWorkingSize).toEqual({height: 288, width: 512});
+        expect(result.fboLimitError?.maxWorkingTileSize).toBeGreaterThanOrEqual(64);
+        expect(result.fboLimitError?.maxWorkingTileSize).toBeLessThan(512);
+        expect(result.retrySizeDims).toEqual([512, 288]);
+        expect(result.retryTiledDims).toEqual([800, 450]);
+        expect(result.retrySizePixels, 'retry with reported maxWorkingSize decodes rendered pixels').toBeGreaterThan(500);
+        expect(result.retryBothPixels, 'retry with reported maxWorkingSize + maxWorkingTileSize decodes rendered pixels').toBeGreaterThan(500);
+        expect(result.retryTiledPixels, 'retry at 800x450 with reported maxWorkingTileSize decodes rendered pixels').toBeGreaterThan(500);
+        expect(result.glErrorAfterRetry, 'zero GL errors across framebuffer-fallback retries').toBe(0);
+        expect(result.teardownError?.code).toBe('EXPORT_ABORTED')
     })
 });
 

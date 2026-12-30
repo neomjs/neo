@@ -60,6 +60,20 @@ class Container extends BaseContainer {
          */
         columns_: [],
         /**
+         * Width in px of the left docked columns, set by {@link Neo.table.Body#createRow} with the first row
+         * @member {Number|null} dockLeftMargin_=null
+         * @protected
+         * @reactive
+         */
+        dockLeftMargin_: null,
+        /**
+         * Width in px of the right docked columns, set by {@link Neo.table.Body#createRow} with the first row
+         * @member {Number|null} dockRightMargin_=null
+         * @protected
+         * @reactive
+         */
+        dockRightMargin_: null,
+        /**
          * Configs for Neo.table.header.Toolbar
          * @member {Object|null} [headerToolbarConfig=null]
          */
@@ -80,11 +94,6 @@ class Container extends BaseContainer {
          * @reactive
          */
         layout: 'base',
-        /**
-         * @member {Boolean} scrollbarsCssApplied=false
-         * @protected
-         */
-        scrollbarsCssApplied: false,
         /**
          * True shows an input in each column header, which filters the rows by that column
          * @member {Boolean} showHeaderFilters_=false
@@ -128,6 +137,12 @@ class Container extends BaseContainer {
      * @private
      */
     #buildsStore = false
+    /**
+     * The full rule text last inserted by {@link #applyCustomScrollbarsCss}, so unchanged margins skip the stylesheet.
+     * @member {String|null} #customScrollbarCss=null
+     * @private
+     */
+    #customScrollbarCss = null
     /**
      * Selector texts inserted into the dynamic stylesheet by {@link #applyCustomScrollbarsCss}, tracked for teardown.
      * @member {String[]|null} #customScrollbarRules=null
@@ -244,12 +259,32 @@ class Container extends BaseContainer {
                 }
 
                 headerToolbar.vnode && VNodeUtil.unlinkRetiredReferences(headerToolbar.vnode, retired);
-                headerToolbar.items = nextColumns;
+                headerToolbar._items = nextColumns;
                 headerToolbar.createItems()
             }
 
             me.body?.store && me.body.createViewData()
         }
+    }
+
+    /**
+     * @summary Re-syncs the custom scrollbar track rule once the body reports a new left dock width.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetDockLeftMargin(value, oldValue) {
+        oldValue !== undefined && this.applyCustomScrollbarsCss()
+    }
+
+    /**
+     * @summary Re-syncs the custom scrollbar track rule once the body reports a new right dock width.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetDockRightMargin(value, oldValue) {
+        oldValue !== undefined && this.applyCustomScrollbarsCss()
     }
 
     /**
@@ -307,7 +342,7 @@ class Container extends BaseContainer {
     }
 
     /**
-     * @summary Toggles the custom scrollbar wrapper class symmetrically, removing inserted CSS rules when disabled.
+     * @summary Toggles the custom scrollbar wrapper class symmetrically, removing or restoring inserted CSS rules.
      * @param {Boolean} value    The new useCustomScrollbars flag
      * @param {Boolean} oldValue The previous useCustomScrollbars flag
      * @protected
@@ -317,13 +352,8 @@ class Container extends BaseContainer {
 
         me.vdom.cls = NeoArray.toggle(me.vdom.cls || [], 'neo-use-custom-scrollbar', value === true);
 
-        if (!value && me.#customScrollbarRules) {
-            CssUtil.deleteRules(me.windowId, me.#customScrollbarRules);
-            me.#customScrollbarRules = null;
-            me.scrollbarsCssApplied  = false
-        }
-
         if (oldValue !== undefined) {
+            me.applyCustomScrollbarsCss();
             me.update()
         }
     }
@@ -341,33 +371,41 @@ class Container extends BaseContainer {
     }
 
     /**
-     * @summary Inserts wrapper-scoped horizontal scrollbar track margin rules for docked columns and tracks their selector for teardown.
+     * @summary Syncs the wrapper-scoped horizontal scrollbar track margin rule with the docked column widths and
+     * `useCustomScrollbars`, replacing a changed rule and tracking its selector for teardown.
      * @protected
      */
     applyCustomScrollbarsCss() {
-        let me           = this,
-            selector     = `#${me.getWrapperId()}::-webkit-scrollbar-track:horizontal`,
-            declarations = [];
+        let me                                = this,
+            {dockLeftMargin, dockRightMargin} = me,
+            selector                          = `#${me.getWrapperId()}::-webkit-scrollbar-track:horizontal`,
+            declarations                      = [],
+            css                               = null;
+
+        if (me.useCustomScrollbars) {
+            dockLeftMargin  && declarations.push(`margin-left: ${dockLeftMargin}px;`);
+            dockRightMargin && declarations.push(`margin-right: ${dockRightMargin}px;`)
+        }
+
+        if (declarations.length > 0) {
+            css = `${selector} {${declarations.join(' ')}}`
+        }
+
+        if (css === me.#customScrollbarCss) {
+            return
+        }
 
         if (me.#customScrollbarRules) {
             CssUtil.deleteRules(me.windowId, me.#customScrollbarRules);
             me.#customScrollbarRules = null
         }
 
-        if (me.dockLeftMargin) {
-            declarations.push(`margin-left: ${me.dockLeftMargin}px;`)
-        }
-
-        if (me.dockRightMargin) {
-            declarations.push(`margin-right: ${me.dockRightMargin}px;`)
-        }
-
-        if (declarations.length > 0) {
-            CssUtil.insertRules(me.windowId, [`${selector} {${declarations.join(' ')}}`]);
+        if (css) {
+            CssUtil.insertRules(me.windowId, [css]);
             me.#customScrollbarRules = [selector]
         }
 
-        me.scrollbarsCssApplied = true
+        me.#customScrollbarCss = css
     }
 
     /**
@@ -566,14 +604,8 @@ class Container extends BaseContainer {
      * @protected
      */
     onStoreLoad() {
-        let me = this;
-
-        if (me.useCustomScrollbars && me.scrollbarsCssApplied === false) {
-            me.applyCustomScrollbarsCss()
-        }
-
-        if (me.store.sorters?.length < 1) {
-            me.removeSortingCss()
+        if (this.store.sorters?.length < 1) {
+            this.removeSortingCss()
         }
     }
 

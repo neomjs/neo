@@ -1,0 +1,43 @@
+/* Chat tool call disclosure card, every theme. */
+[class*="neo-theme-"] {
+    --neo-chat-part-tool-call-accent-rail-width          : 3px;
+    --neo-chat-part-tool-call-background-color           : var(--neo-color-background-surface);
+    --neo-chat-part-tool-call-background-color-hover     : var(--neo-color-background-neutral-hover);
+    --neo-chat-part-tool-call-body-background-color      : var(--neo-color-background-surface-raised);
+    --neo-chat-part-tool-call-body-gap                   : var(--neo-space-3);
+    --neo-chat-part-tool-call-body-padding               : var(--neo-space-3);
+    --neo-chat-part-tool-call-border                     : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-chat-part-tool-call-border-radius              : var(--neo-radius-medium);
+    --neo-chat-part-tool-call-code-background-color      : var(--neo-color-background-surface);
+    --neo-chat-part-tool-call-code-border                : var(--neo-border-width-thin) solid var(--neo-color-border-subtle);
+    --neo-chat-part-tool-call-code-border-radius         : var(--neo-radius-small);
+    --neo-chat-part-tool-call-code-font-size             : var(--neo-font-size-code);
+    --neo-chat-part-tool-call-code-padding               : var(--neo-space-2) var(--neo-space-3);
+    --neo-chat-part-tool-call-color                      : var(--neo-color-text-default);
+    --neo-chat-part-tool-call-duration-color             : var(--neo-color-text-muted);
+    --neo-chat-part-tool-call-failed-border-color        : var(--neo-color-border-danger);
+    --neo-chat-part-tool-call-font-size                  : var(--neo-font-size-small);
+    --neo-chat-part-tool-call-header-gap                 : var(--neo-space-2);
+    --neo-chat-part-tool-call-header-padding             : var(--neo-space-2) var(--neo-space-3);
+    --neo-chat-part-tool-call-kv-gap                     : var(--neo-space-2);
+    --neo-chat-part-tool-call-kv-key-color               : var(--neo-color-text-muted);
+    --neo-chat-part-tool-call-kv-padding                 : var(--neo-space-1) var(--neo-space-2);
+    --neo-chat-part-tool-call-meta-font-size             : var(--neo-font-size-caption);
+    --neo-chat-part-tool-call-mono-font-family           : var(--neo-font-family-mono);
+    --neo-chat-part-tool-call-name-color                 : var(--neo-color-text-strong);
+    --neo-chat-part-tool-call-name-font-size             : var(--neo-font-size-small);
+    --neo-chat-part-tool-call-name-font-weight           : var(--neo-font-weight-semibold);
+    --neo-chat-part-tool-call-outline-focus              : var(--neo-color-focus-ring);
+    --neo-chat-part-tool-call-result-max-height          : 22rem;
+    --neo-chat-part-tool-call-section-gap                : var(--neo-space-1);
+    --neo-chat-part-tool-call-section-title-color        : var(--neo-color-text-muted);
+    --neo-chat-part-tool-call-section-title-font-weight  : var(--neo-font-weight-semibold);
+    --neo-chat-part-tool-call-stream-min-height          : 3.5rem;
+    --neo-chat-part-tool-call-summary-color              : var(--neo-color-text-muted);
+    --neo-chat-part-tool-call-summary-font-size          : var(--neo-font-size-small);
+    --neo-chat-part-tool-call-truncation-background-color: var(--neo-color-background-info-subtle);
+    --neo-chat-part-tool-call-truncation-border          : var(--neo-border-width-thin) solid var(--neo-color-border-info);
+    --neo-chat-part-tool-call-truncation-color           : var(--neo-color-text-info);
+    --neo-chat-part-tool-call-truncation-padding         : var(--neo-space-1) var(--neo-space-2);
+    --neo-chat-part-tool-call-waiting-border-color       : var(--neo-color-border-warning);
+}

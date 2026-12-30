@@ -67,6 +67,23 @@ class RecordFactory extends Base {
     #recordWriteEpochs = new WeakMap()
 
     /**
+     * @summary Adds field accessors to an existing record class for fields a Model inferred after records exist.
+     * A model whose class was not created yet needs no work: its next class reads `model.fields`.
+     * @param {Neo.data.Model} model
+     * @param {String[]} fieldNames
+     * @protected
+     */
+    addFields(model, fieldNames) {
+        let cls = this.#recordClasses.get(model);
+
+        if (cls) {
+            fieldNames.forEach(name => {
+                this.createField({field: {name}, model, proto: cls.prototype})
+            })
+        }
+    }
+
+    /**
      * @summary Resolves field mappings (dot and `[index]` segments, preserving falsy leaves and yielding `undefined` when absent so `defaultValue` applies) and assigns model default values.
      * @param {Object}         data
      * @param {Neo.data.Model} model
@@ -596,13 +613,18 @@ class RecordFactory extends Base {
      * @param {Object} opts
      * @param {Object[]} opts.fields Each field object contains the keys: name, oldValue, value
      * @param {Neo.data.Model} opts.model The model instance of the changed record
+     * @param {String} [opts.origin] Write origin (`'local'`, `'history'`, `'hydrate'`, or `'sync'`)
      * @param {Boolean} [opts.prepared] True for a change {@link #applyPreparedFields} publishes
      * @param {Object} opts.record
      * @param {Error[]} [errors] Prepared publication collects subscriber errors; ordinary writes propagate them.
      */
     onRecordChange(opts, errors) {
+        let store = Neo.get(opts.model.storeId);
+
+        opts = {...opts, origin: opts.origin ?? store?.writeOrigin ?? 'local'};
+
         try {
-            Neo.get(opts.model.storeId)?.onRecordChange(opts)
+            store?.onRecordChange(opts)
         } catch (error) {
             if (!errors) throw error;
             errors.push(error)

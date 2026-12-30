@@ -887,7 +887,7 @@ class VesselWorkspace extends DockWorkspace {
     }
 
     /**
-     * Closes an emptied vessel only after the projection its panes moved into has adopted them,
+     * @summary Closes an emptied vessel only after the projection its panes moved into has adopted them,
      * main's or a fresh vessel's. Physical disconnect remains the topology-exit terminal. A
      * torn-out vessel closes through its tear-out record; a window re-opened for the workspace
      * (Undo, a perspective) has none and closes through its Group binding, as a Redo does.
@@ -903,6 +903,9 @@ class VesselWorkspace extends DockWorkspace {
             receipt = me.lastCrossWindowTransfer;
 
         if (!state || Object.keys(state.document?.items || {}).length || !(vessel || bound)) return false;
+
+        // The transfer can finish before pagehide. The committed park then joins that window's accepted close.
+        if (state.closeRequested && state.windowId && state.windowId === (vessel?.windowId ?? bound)) return true;
 
         if (
             receipt?.sourceWorkspaceId === workspaceId &&

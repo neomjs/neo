@@ -1,0 +1,165 @@
+.neo-change-review {
+    border-radius: var(--neo-radius-large);
+    inline-size  : min(40rem, calc(100vw - 1.5rem));
+    max-block-size: min(85dvh, 46rem);
+    overflow     : hidden;
+
+    .neo-header-toolbar {
+        min-height    : var(--neo-space-12);
+        padding-inline: var(--neo-space-4);
+    }
+
+    > .neo-container:not(.neo-toolbar) {
+        min-inline-size: 0;
+        overflow-x     : hidden;
+        overflow-y     : auto;
+        padding        : var(--neo-space-4);
+    }
+
+    .neo-change-review-summary {
+        display       : flex;
+        flex-direction: column;
+        gap           : var(--neo-space-1);
+    }
+
+    .neo-change-review-summary-text {
+        color      : var(--neo-color-text-default);
+        font-size  : 0.9375rem;
+        font-weight: 600;
+        margin     : 0;
+    }
+
+    .neo-change-review-announcement {
+        color    : var(--neo-color-text-muted);
+        font-size: 0.8125rem;
+        margin   : 0;
+    }
+
+    .neo-change-review-refusal {
+        background   : var(--neo-color-background-accent-subtle);
+        border       : 1px solid var(--neo-color-border-subtle);
+        border-radius: var(--neo-radius-small);
+        color        : var(--neo-color-text-default);
+        font-size    : 0.875rem;
+        font-weight  : 600;
+        margin       : var(--neo-space-1) 0 0;
+        padding      : var(--neo-space-2) var(--neo-space-3);
+    }
+
+    .neo-change-review-entries {
+        display              : grid;
+        gap                  : var(--neo-space-3);
+        grid-template-columns: minmax(0, 1fr);
+        margin               : 0;
+        min-inline-size      : 0;
+        padding              : 0;
+    }
+
+    .neo-list-item {
+        background     : var(--neo-color-background-surface);
+        border         : 1px solid var(--neo-color-border-subtle);
+        border-radius  : var(--neo-radius-medium);
+        box-sizing     : border-box;
+        display        : flex;
+        flex-direction : column;
+        gap            : var(--neo-space-2);
+        max-inline-size: 100%;
+        min-inline-size: 0;
+        padding        : var(--neo-space-3);
+        white-space    : normal;
+    }
+
+    .neo-list-item.neo-navigator-active-item {
+        border-color: var(--neo-color-text-default);
+    }
+
+    .neo-change-review-entry-header {
+        align-items    : baseline;
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : var(--neo-space-1) var(--neo-space-2);
+        justify-content: space-between;
+    }
+
+    .neo-change-review-entry-row {
+        color      : var(--neo-color-text-default);
+        font-weight: 600;
+    }
+
+    .neo-change-review-entry-field {
+        color    : var(--neo-color-text-muted);
+        font-size: 0.8125rem;
+    }
+
+    .neo-change-review-values {
+        display              : grid;
+        gap                  : var(--neo-space-2);
+        grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr));
+        margin               : 0;
+        min-inline-size      : 0;
+    }
+
+    .neo-change-review-value-pair {
+        display       : flex;
+        flex-direction: column;
+        gap           : 2px;
+        min-inline-size: 0;
+
+        dt {
+            color    : var(--neo-color-text-muted);
+            font-size: 0.75rem;
+        }
+
+        dd {
+            color        : var(--neo-color-text-default);
+            font-size    : 0.875rem;
+            margin       : 0;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    .neo-change-review-dependencies {
+        background     : var(--neo-color-background-accent-subtle);
+        border-radius  : var(--neo-radius-small);
+        font-size      : 0.8125rem;
+        min-inline-size: 0;
+        overflow-wrap  : anywhere;
+        padding        : var(--neo-space-2);
+    }
+
+    .neo-change-review-dependencies-label {
+        color      : var(--neo-color-text-muted);
+        display    : block;
+        font-weight: 600;
+        margin-block-end: 2px;
+    }
+
+    .neo-change-review-dependencies-list {
+        margin        : 0;
+        padding-inline-start: var(--neo-space-4);
+    }
+
+    .neo-change-review-reason {
+        color          : var(--neo-color-text-default);
+        font-size      : 0.875rem;
+        margin         : 0;
+        min-inline-size: 0;
+        overflow-wrap  : anywhere;
+    }
+
+    .neo-change-review-reason-label {
+        font-weight: 600;
+    }
+
+    .neo-change-review-row-actions {
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : var(--neo-space-2);
+        justify-content: flex-end;
+    }
+
+    .neo-change-review-actions {
+        flex-wrap: wrap;
+        padding-block-start: var(--neo-space-1);
+    }
+}

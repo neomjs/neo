@@ -11,12 +11,12 @@ import ScrollPages from './ScrollPages.mjs';
  * - **Paging:** grids past {@link #maxExtent} paginate in 100 physical pages for both fixed-height and content-sized
  *   rows unless {@link #allowPaging} is set to `false`, in which case cap excursions are refused once via
  *   {@link #reportRefusedPages}.
- * - **Corrections & epochs:** height changes above the anchor row ({@link #applyCorrection}) and page crossings
- *   ({@link #resolveScroll}, {@link #planScrollToOffset}, {@link #resetToTop}) queue relative physical deltas
- *   (composing anchor shifts with page-step re-projection in one update when paged) and advance a monotonically
- *   increasing {@link #scrollEpoch}. {@link #consumeVdomUpdateMeta} ships each queued correction once in the View's
- *   VDOM update meta so `Neo.main.addon.GridRowScrollPinning` moves the DOM scroll offset in the same task as the
- *   row transforms.
+ * - **Corrections & epochs:** height changes above the anchor row ({@link #applyCorrection}), the View's own jumps
+ *   ({@link #planScrollToOffset}) and page crossings ({@link #resolveScroll}, {@link #resetToTop}) queue relative
+ *   physical deltas (composing anchor shifts with page-step re-projection in one update when paged) and advance a
+ *   monotonically increasing {@link #scrollEpoch}. {@link #consumeVdomUpdateMeta} ships each queued correction once
+ *   in the View's VDOM update meta so `Neo.main.addon.GridRowScrollPinning` moves the DOM scroll offset in the same
+ *   task as the row transforms.
  * - **Reconciliation:** {@link #reconcileScrollTop} adds unacknowledged pending corrections and {@link #pageOffset}
  *   to any main-thread scroll report whose `data-scroll-epoch` predates them.
  *
@@ -260,21 +260,19 @@ class RowScroll extends ScrollPages {
     }
 
     /**
-     * @summary Plans a programmatic jump to a logical offset, queueing any cross-page correction when paged.
+     * @summary Plans a programmatic jump to a logical offset and queues its distance as a scroll correction, so the
+     * main thread moves the offset in the same task as the rows of the new place.
      * @param {Number} currentScrollTop Current logical scroll offset in px
      * @param {Number} targetScrollTop  Requested logical scroll offset in px
      * @returns {{distance: Number, logical: Number, paged: Boolean}} Transition plan for the owning View
      */
     planScrollToOffset(currentScrollTop, targetScrollTop) {
-        let me = this,
+        let me      = this,
+            {paged} = me,
             distance, logical, offset;
 
-        if (!me.paged) {
-            return {distance: 0, logical: targetScrollTop, paged: false}
-        }
-
-        // A row near the end, top-aligned, asks for more than the range scrolls
-        logical  = Math.max(0, Math.min(targetScrollTop, me.extent - me.viewHeight));
+        // A row near the end, top-aligned, asks for more than the range scrolls. Without pages, the range ends at the cap
+        logical  = Math.max(0, Math.min(targetScrollTop, (paged ? me.extent : me.physicalExtent) - me.viewHeight));
         offset   = me.offsetAt(me.pageAt(logical));
         distance = logical - offset - (currentScrollTop - me.pageOffset);
 
@@ -282,7 +280,7 @@ class RowScroll extends ScrollPages {
         me.pageOffset      = offset;
         me.#physicalOffset = logical - offset;
 
-        return {distance, logical, paged: true}
+        return {distance, logical, paged}
     }
 
     /**
@@ -351,18 +349,19 @@ class RowScroll extends ScrollPages {
      * @summary Resets vertical scroll state to logical offset 0 synchronously during a store load.
      *
      * When paged and the View can flush, queues the relative physical return correction so the rows and physical
-     * scroll offset move to 0 in one update without a detached timer. When unpaged (or unable to flush a paged
-     * correction), clears pending corrections while preserving the monotonic {@link #scrollEpoch} so
-     * `GridRowScrollPinning` never discards later updates.
+     * scroll offset move to 0 in one update without a detached timer. An unpaged range does so while the main thread
+     * has not acknowledged an earlier correction: a direct scroll to the top could overtake that one, which would then
+     * move the view away again. Otherwise clears pending corrections while preserving the monotonic
+     * {@link #scrollEpoch} so `GridRowScrollPinning` never discards later updates.
      * @param {Number}  currentScrollTop Current logical scroll offset in px
      * @param {Boolean} [canFlush=true]  True when the owning View will flush a VDOM update carrying the correction
-     * @returns {{distance: Number, paged: Boolean}} Reset plan indicating whether paging queued the physical move
+     * @returns {{distance: Number, paged: Boolean}} Reset plan, `paged` when a correction moves the physical offset
      */
     resetToTop(currentScrollTop, canFlush=true) {
         let me       = this,
             distance = 0;
 
-        if (me.paged && canFlush) {
+        if ((me.paged || me.#pendingCorrections.length > 0) && canFlush) {
             distance = -(currentScrollTop - me.pageOffset);
             distance && me.queueCorrection(distance);
             me.pageOffset      = 0;

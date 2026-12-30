@@ -10,7 +10,7 @@ const root    = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 /**
  * @summary Runs one case across both realms of a booting vessel window: the real app worker with the real
  * `Neo.manager.Transaction` and a Group's native lifecycle, and the vessel's own main thread — the real
- * `Neo.main.DomEvents` over its `beforeunload`, with a `Neo.worker.Manager` stand-in carrying the three fields the
+ * `Neo.main.DomEvents` over its `pagehide`, with a `Neo.worker.Manager` stand-in carrying the three fields the
  * unload reads. The two realms talk over a real `MessageChannel`, as a SharedWorker port does.
  *
  * Runs in a child process: the app worker is a singleton that installs its message handlers and console interceptor
@@ -70,7 +70,7 @@ async function runCase(body) {
 
         // The vessel the first acquire opened, booted to the point its app registers: its port and carried identity
         // as its registerNeoConfig leaves them, and its main thread, which learns its app's name from the worker's
-        // registerAppName and sends what its beforeunload sends
+        // registerAppName and sends what its committed departure sends
         const bootVessel = windowId => {
             const channel = new MessageChannel(),
                   entry   = {appNames: new Set(), id: 'port-' + windowId, port: channel.port1, windowId},
@@ -88,7 +88,7 @@ async function runCase(body) {
 
             channel.port2.onmessage = ({data}) => {data.action === 'registerAppName' && Neo.worker.Manager.appNames.push(data.appName)};
 
-            return {sent, unload: () => window.dispatchEvent(new Event('beforeunload'))}
+            return {sent, unload: () => window.dispatchEvent(Object.assign(new Event('pagehide'), {persisted: false}))}
         };
 
         // What the item's next generation finds: the slot's binder, whether vessel V's port retired, a fresh acquire
@@ -125,6 +125,29 @@ async function runCase(body) {
  * come after the window already left.
  */
 test.describe('A vessel window departing mid-boot', () => {
+    test('canceling navigation leaves the live vessel connected and its slot occupied', async () => {
+        const report = await runCase(`
+            const vessel = bootVessel('V');
+
+            app.registerApp('Vessel', 'V');
+            await tick();
+            window.addEventListener('beforeunload', event => event.preventDefault());
+            report.canceled = !window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+            await tick();
+            report.sent = vessel.sent;
+            await slot()
+        `);
+
+        expect(report).toEqual({
+            acquired  : 'vessel:metrics',
+            binder    : 'V',
+            canceled  : true,
+            departed  : false,
+            reacquired: 'vessel:metrics:2',
+            sent      : []
+        })
+    });
+
     test('control: a live vessel holds its slot, and the next generation gets a key of its own', async () => {
         const report = await runCase(`
             bootVessel('V');

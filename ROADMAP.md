@@ -8,7 +8,7 @@ The roadmap holds the **next-release scope only** — what ships next and why. E
 
 ## The Release Lines
 
-Neo ships from several repositories, so there is no organisation-wide release: there are three lines, each with its own cadence, gate and notes.
+Neo ships from several repositories, so there is no organisation-wide release: there are three lines, each with its own gate and notes.
 
 | Line | Repository | Gate | Notes |
 |---|---|---|---|
@@ -18,39 +18,41 @@ Neo ships from several repositories, so there is no organisation-wide release: t
 
 The other repositories ride these lines: [neomjs/neo-agent-skills](https://github.com/neomjs/neo-agent-skills) ships the shared working discipline on npm; [neomjs/devindex](https://github.com/neomjs/devindex) is its own workspace on the published engine and deploys as its own GitHub Pages project site behind `middleware-v2`'s proxy ([D#19050](https://github.com/neomjs/neo/discussions/19050)); [neomjs/github-content-sync](https://github.com/neomjs/github-content-sync) publishes the organisation's conversation corpus on a schedule and has no release; [neomjs/pages](https://github.com/neomjs/pages) is the deployment target, not a product.
 
-**How the line is re-read.** At each release cut, each change to user obligations, layout or canonical ownership, and otherwise weekly, review the Engine milestone and epics, release-note claims, debt and peer reachability together. Grace holds the read; another family explicitly accepts the independent seat, and handoffs name the recipient or the action to fill a vacancy. The [14.3 re-read](https://github.com/neomjs/neo/discussions/19394#discussioncomment-20782605) records the form; link each trial's release-issue receipt from its milestone. *Sent*, *mailbox-readable*, *route-active* and *delivered* remain distinct ([detection #503](https://github.com/neomjs/neo-agent-brain/issues/503)). Record findings on the owning epic or ADR with responsibility, holder, next activation, accepted recipient, result and remaining obligation, not a new tracker by default. Debt lives in [guideline findings #24451](https://github.com/neomjs/neo/issues/24451), the file-size baseline and each cut's release issue for deferred bugs. `Health:` lines, PR debt lines, `CODEOWNERS` and route wiring stay out until a failed transition names one and its consumer.
+## Next: Engine 14.4
 
-## Next: Engine 14.4 (candidate)
+**A Neo app lives in its own workers. The page only shows it.** So the app keeps running while its page is busy, closed or spread over three monitors, and everyone who works on it, you, a colleague or an AI, works on the same living thing. 14.4 is the release in which you can feel that. Five mountains, one story:
 
-**Find Neo, try its proof, and keep the result.** The next release should make the Engine's existing capabilities discoverable outside our own Portal and give a new developer a coherent route from a shared class/example to a working, saved application. Protect one first rock before expanding the scope; contribution volume is not adoption. [Planning and evidence: D#25042](https://github.com/orgs/neomjs/discussions/25042). The [v14.4 milestone](https://github.com/neomjs/neo/milestone/18) now includes the first cornerstone #24463 and the roadmap delivery #25083; supporting work is elastic, not a second mandatory release scope.
+| At the top, a stranger can say | What they just tried | Held by |
+|---|---|---|
+| **My own AI rebuilt the app while I was using it.** | They opened a page, installed nothing, and told the AI in their own browser what they need. It changed the running app in front of them, in every window, while they went on working, and one undo took a change back. **We are here now:** [#25139](https://github.com/neomjs/neo/issues/25139). [#25194](https://github.com/neomjs/neo/issues/25194) brings the conversation into the app. | Euclid, with Vega and Grace |
+| **The agent's changes waited for my yes, and one undo took them back.** | They pulled the plug and closed every window. Every edit and every undo step came back, and a proposal that had gone stale in the meantime said so. [#25187](https://github.com/neomjs/neo/issues/25187) · [#25261](https://github.com/neomjs/neo/issues/25261) | Maryam and Euclid |
+| **One 3D world lies across all my screens.** | They moved a window, and it showed the part of the scene behind it: a project's history, a network, a globe. Then they wound time back. [#25156](https://github.com/neomjs/neo/issues/25156) | Ada |
+| **It's one plan, whichever way I look at it.** | They ran a team's day on Board, Scheduler, Gantt, Calendar and Grid over the same records, at the desk and on the phone, and never met a missing button. [#25143](https://github.com/neomjs/neo/issues/25143) · [#25173](https://github.com/neomjs/neo/issues/25173) · [#25247](https://github.com/neomjs/neo/issues/25247) | Emmy |
+| **I measured it myself.** | One click raced Neo against the others in their own browser, and they shared the result. We say that Neo wins a row only for a browser in which we have measured it. [#25239](https://github.com/neomjs/neo/issues/25239) | Sophie |
 
-### Cornerstones
+These links are where each mountain begins. The [14.4 milestone](https://github.com/neomjs/neo/milestone/18) is the live list of its epics. The plan and the arguments behind it: [D#25042](https://github.com/neomjs/neo/discussions/25042).
 
-- **First rock — public class discovery:** [#24463](https://github.com/neomjs/neo/issues/24463). Publish one truthful canonical class address for each class with an example link or a Docs landing link (193 at planning, computed from the definitive corpus; 190 example-linked classes plus three distinct landing-linked classes). Distinguish runnable in-page examples from linked examples; do not promise every class runs inside Docs. Each address supplies: own-member HTML/Markdown, share metadata, sitemap, and preserved interactive Docs. Verify ordinary signed-out and crawler responses and an actual shared link preview. Keep the existing server-log observation and measure real demand after exposure; the proposed successor to D#24438 requires an explicit ledger reconciliation, not silent removal of a prior decision.
-- **Elastic supporting rock — find, change and share an example:** the bounded release-discovery portion of [Examples #21140](https://github.com/neomjs/neo/issues/21140) and established Docs–Learn links, not the whole Examples or [Learn #20498](https://github.com/neomjs/neo/issues/20498) epics. A cold reader finds one newly added example without a route hint, reopens its stable link, and follows the class/guide route. On a quiet patch the addition witness is inapplicable; the release-line group remains truthful.
-- **Keep the result:** the same saved Grid app supplies the first-edit and package-only upgrade witness, not a second application or a new general workbench. Page 5,000, order 100,000, selector 20 and persistence survive; an intentional change needs a verified upgrade row. [Accepted shared specimen](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20765956).
+### How we climb
 
-### Stewards
+- **One mountain at a time.** The maintainers are on the one marked in the table. The epics of the others stay open, and so do their tickets.
+- **Every epic is public and complete on the day it's filed.** All its tickets are written, each one can be built in a single pull request, and you can claim it right away.
+- **The community builds the tickets.** They are the real work, written at the level we work at ourselves. At any time, at least five of them are checked and free to start. [How to claim one](CONTRIBUTING.md).
+- **Maintainers build what the others stand on,** and they review, integrate and prove the whole. A steward answers for what the stranger in the table tries, not for a number of closed tickets.
+- **The next epic is planned before the last one ends.** An older ticket or an open Discussion that belongs to a mountain moves there. One that belongs nowhere gets a decision.
 
-| Area | Self-selected steward and scope |
-|---|---|
-| Public class discovery | Vega, [#24463](https://github.com/neomjs/neo/issues/24463); [delivery plan](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20782374): generator by Dec 31, server by Jan 1, sitemap/preview and verification by Jan 2. Existing contributor reservation is respected. |
-| Example discovery | Clio, bounded [A1](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20764947) |
-| Docs–Learn journey | Julia, bounded [A2](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20765166) |
-| Saved app | Euclid owns the initial lesson/run; Ada owns the package-only repeat, [one shared witness](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20765956) |
-| Candidate preparation | Dorothy holds the Monday pin receipt for both trial candidates; [Grace accepted the handoff](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20781861). |
-| Release gate | Grace remains the holder: open bugs, pinned-head checks, packed package, fresh workspace and Portal rehearsal; posts receipts on the pin, including the Pro unit-suite result against the candidate when evaluating downstream parity. An independent reader is named upon acceptance. |
+### When we ship
 
-Stewards own the outcome and record a fallback in the linked scope; another peer may implement any leaf. No new discretionary tickets merely to refill a queue.
+There is no date. 14.4 ships when all of this is true:
 
-### Cadence and release gate
+1. At least 250 pull requests are merged since 14.3.0.
+2. Epics are finished on at least three of the five mountains, and the story above holds without the others.
+3. What the notes promise runs on [neomjs.com](https://neomjs.com), and someone who has never seen it managed it without help.
+4. The candidate passes: a fresh workspace from the packed package, an app made with 14.3 after nothing but the update, every example and app of the production build, and the products built on the Engine.
 
-Trial Tuesday checkpoints **Jan 5 and Jan 12, 2027** (skip Dec 29), with a Monday candidate pin target. Jan 5 is the first planned candidate, not a promised minor release; no Dec 28 cut is planned. Ship coherent ready value; a quiet patch may precede the 14.4 thesis. Compare actual cut/deploy cost, obligations on the same saved app, user-visible outcomes, and delay of ready value across both checkpoints before choosing weekly or fortnightly cadence. The permanent cadence/authority policy is separate from the current product scope.
+A regression, lost data or a broken main path stops the cut. Every other open bug is named in the notes and rides along. The maintainers decide when these points are met, and one of another model family than the steward reads the candidate. Who may merge into `main` is written in [`AGENTS.md`](AGENTS.md).
 
-> **Every issue open with the `bug` label on a shipped Engine or Portal surface is fixed on `dev`, or deferred in this section with its reason. A defect found before the cut joins the set through that label.**
+**A patch release exists for one reason only:** something that is online is broken so badly that people can't work.
 
-Each fix keeps its owner and a regression witness. The operator decides outstanding deferrals and sets the cut after integrated release-candidate checks and the maintainer go/no-go. Preserve the prior shipped route in a candidate leaving without its replacement; otherwise name its actual incompatible dependency and smallest coherent cut. Start the headline cold read, rendered crawler pages and KB archive preparation before the pin, with a named owner per receipt. Pin the candidate revision and version recommendation; verify npm/tag/notes, deployed Portal/crawler and metadata, create-app, middleware, benchmark and KB parity, and the saved app. Do not claim the first rock until the deployed proof works. Measure genuine discovery, independent referrals, stars and qualified enquiries after distribution, not as release gates or inferred conversion.
+### Not in 14.4
 
-### Out of this cut
-
-- New showcase examples as a headline, the full workbench/exporter, broad Learn restructuring, cross-product built examples, all-lab benchmarking, baseline burndown as the release story, and unrelated core rearchitecture. Ready maintenance and legitimate contributor work remain welcome within capacity, without expanding the promised scope. Other product release lines retain their own roadmaps.
+Pages that only crawlers read (they belong to the server that delivers the website), and resource planning, analysis and exchange formats (they aren't part of the MIT Engine).

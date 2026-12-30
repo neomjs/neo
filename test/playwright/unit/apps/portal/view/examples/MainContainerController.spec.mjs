@@ -646,6 +646,34 @@ test.describe('Portal examples overview and group pages', () => {
         expect(view.getController().environmentFilterSource).toBe('url')
     });
 
+    test("the What's new page names the newest release line, and every other group keeps its sentence", () => {
+        const definitions = ExamplesMainContainer.config.familyDefinitions,
+              sentence    = family => definitions.find(definition => definition.family === family).sentence,
+              line        = (view, family) => view.getGroupPage(family).down({reference: 'group-heading'}).vdom.cn[1].text,
+              row         = (id, since, config) => ({
+                  id, name: id, family: 'charts', image: `${id}.png`, urls: {dist_prod: `examples/${id}/index.html`}, ...(since && {since}), ...config
+              }),
+              lent        = {family: 'lists', alsoIn: [whatsNewFamily]};
+
+        for (const [name, rows, expected] of [
+            ['released members',              [row('a', '14.3.0'), row('b', '14.2.0')],                        '1 live example · Added in Neo.mjs 14.3'],
+            ['an older record lent by hand',  [row('a', '14.3.0'), row('b', '14.2.0', lent)],                  '2 live examples · Added in Neo.mjs 14.3'],
+            ['a member no release holds yet', [row('a', '14.3.0'), row('b')],                                  '2 live examples · Added in Neo.mjs 14.3 and since'],
+            ['one this build cannot open',    [row('a', '14.3.0'), row('b', null, {hiddenIn: ['dist_prod']})], '1 live example · Added in Neo.mjs 14.3'],
+            ['a patch release',               [row('a', '14.3.0'), row('b', '14.3.1')],                        '2 live examples · Added in Neo.mjs 14.3'],
+            ['a two-digit minor',             [row('a', '14.9.0'), row('b', '14.10.0')],                       '1 live example · Added in Neo.mjs 14.10'],
+            ['a catalog without `since`',     [row('a'), row('b', null, lent)],                                `1 live example · ${sentence(whatsNewFamily)}`]
+        ]) {
+            const view = createView(ExampleCatalog.published(rows));
+
+            expect(line(view, whatsNewFamily), name).toBe(expected);
+            expect(line(view, 'charts'), name).toContain(` · ${sentence('charts')}`);
+            view.destroy()
+        }
+
+        exampleView = null
+    });
+
     test("the search index publishes the derived members of the What's new group from the shared rule", async () => {
         const options = {examplesDir: path.join(repoRoot, EXAMPLES_DIR),
                 familyDefinitions: ExamplesMainContainer.config.familyDefinitions},

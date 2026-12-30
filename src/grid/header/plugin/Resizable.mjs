@@ -42,15 +42,16 @@ class Resizable extends BaseResizable {
 
     /**
      * @summary Releases the active resize marker on the header toolbar after the matching drag:end settles.
-     * @param {Object} style Owner style config
+     * @param {Object} style         Owner style config
+     * @param {Object} [ownerConfig] Additional owner configs forwarded to the batched `set()` call
      * @protected
      */
-    closeGesture(style) {
+    closeGesture(style, ownerConfig) {
         let me = this;
 
         me.initialGeometry = null;
 
-        super.closeGesture(style);
+        super.closeGesture(style, ownerConfig);
 
         // The sort zone hears the same drag:end, so the mark goes a moment later
         me.timeout(10).then(() => {

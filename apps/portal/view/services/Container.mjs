@@ -178,7 +178,7 @@ class ServicesContainer extends Container {
                     ntype: 'component',
                     cls  : ['portal-content-box-content'],
                     vdom : {cn: [
-                        {tag: 'p', text: 'Evaluating Neo for a product, or building one with a team? Ask in the public discussions, or write to Tobias Uhlig, Neo’s co-founder, when the question is about your own codebase or schedule.'},
+                        {tag: 'p', text: 'Planning a multi-window operations screen or data application? Tell us the workflow, its constraints and the question you need to settle. Ask for a candid read of what Neo supports today and what still needs testing. For private codebase or schedule questions, write to Tobias Uhlig, Neo’s co-founder.'},
                         {tag: 'p', cls: ['portal-connect-links'], cn: [{
                             tag : 'a', href: 'https://github.com/orgs/neomjs/discussions/new?category=q-a',
                             text: 'Ask in the discussions', target: '_blank', rel: 'noopener'

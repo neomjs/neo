@@ -112,6 +112,39 @@ test.describe('Neo.main.DomEvents', () => {
         }
     });
 
+    test('a region names the Ctrl combinations whose browser default it replaces, and keeps every other modified key', () => {
+        const region = {dataset: {neoWorkerKeys: 'Ctrl+End End PageDown'}};
+
+        for (const [prevented, event] of [
+            [true,  {key: 'End'}],
+            [true,  {key: 'End',      ctrlKey: true}],
+            [true,  {key: 'PageDown'}],
+            [false, {key: 'PageDown', ctrlKey: true}],
+            [false, {key: 'Home'}],
+            [false, {key: 'End',      shiftKey: true}],
+            [false, {key: 'End',      altKey: true}],
+            [false, {key: 'End',      metaKey: true}],
+            [false, {key: 'End',      ctrlKey: true, shiftKey: true}],
+            [false, {key: 'End',      tagName: 'INPUT'}],
+            [false, {key: 'End',      ctrlKey: true, tagName: 'TEXTAREA'}]
+        ]) {
+            const {tagName = 'DIV', ...keyEvent} = event;
+            let defaultPrevented = false;
+
+            DomEvents.onKeyDown.call({
+                getKeyboardEventData: value => value,
+                sendMessageToApp    : () => {},
+                testPathInclusion   : () => false
+            }, {
+                ...keyEvent,
+                preventDefault: () => {defaultPrevented = true},
+                target        : {closest: selector => selector === '[data-neo-worker-keys]' ? region : null, tagName}
+            });
+
+            expect(defaultPrevented, JSON.stringify(event)).toBe(prevented)
+        }
+    });
+
     let originalGetElement, originalGetEventData, originalSend;
 
     test.beforeAll(() => {
@@ -563,8 +596,17 @@ test.describe('Neo.main.DomEvents', () => {
         expect(departure([new Event('beforeunload'), pagehide(false)])).toEqual([disconnect])
     });
 
-    test('a page entering the back/forward cache stays connected', () => {
-        expect(departure([pagehide(true)])).toEqual([])
+    test('a tentative exit keeps the window connected', () => {
+        expect(departure([new Event('beforeunload')])).toEqual([])
+    });
+
+    test('a cached page stays connected until a committed departure', () => {
+        const leave = new Event('beforeunload');
+
+        expect(departure([pagehide(true)])).toEqual([]);
+        expect(departure([leave, pagehide(true), new Event('pageshow')])).toEqual([]);
+        expect(departure([leave, pagehide(true), new Event('pageshow'), leave, pagehide(false), pagehide(false)]))
+            .toEqual([disconnect])
     });
 
     test('domEventListener forwards plain copy, cut, and paste unless Neo.main.addon.Clipboard claims the event', () => {
@@ -637,7 +679,7 @@ test.describe('Neo.main.DomEvents', () => {
                   routerIgnorePaths: Neo.config.routerIgnorePaths,
                   routerMode       : Neo.config.routerMode
               },
-              globals  = {history: globalThis.history, location: globalThis.location},
+              globals  = {document: globalThis.document, history: globalThis.history, location: globalThis.location},
               send     = manager.sendMessage,
               location = {origin, pathname: '/', search: ''},
               calls    = [],
@@ -651,6 +693,7 @@ test.describe('Neo.main.DomEvents', () => {
 
         go(url);
         Object.assign(Neo.config, {routerBasePath: base, routerIgnorePaths: ignore, routerMode: mode});
+        globalThis.document = Object.assign(new EventTarget(), {querySelector: documentRef.querySelector});
         globalThis.location = location;
         globalThis.history  = {
             state       : null,

@@ -63,7 +63,7 @@ export default defineConfig({
     },
 
     webServer: {
-        command: `npm run server-start -- --port ${PORT} --no-open`,
+        command: `npm run server-start -- --port ${PORT} --no-open --no-auto-refresh`,
         url    : `http://localhost:${PORT}`,
         // NEVER adopt an existing listener: reuse is how a server from ANOTHER checkout silently
         // serves the wrong tree to every probe (the foreign-server evidence class).

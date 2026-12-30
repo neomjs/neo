@@ -33,7 +33,7 @@ const
     // A comment on a pull request needs the pull request's scope: GitHub refuses it under `issues: write`
     COMMENT_PERMISSIONS = /\npermissions:\n {2}contents: read .*\n {2}issues: read .*\n {2}pull-requests: write .*\n\njobs:/,
     REPO_URL = 'https://github.com/neomjs/neo',
-    LIST_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open no:assignee -linked:pr label:"good first issue","help wanted"')}`,
+    LIST_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open no:assignee -linked:pr label:"good first issue","help wanted","help appreciated"')}`,
     ENGINE   = ['src/grid/Body.mjs'],
     DOCS     = ['learn/guides/Intro.md'],
     // A Fleet app file: a sibling repository's `apps/` holds its own app, not the engine
@@ -786,6 +786,18 @@ test.describe('buildScripts/util/contributorStanding', () => {
                             return {data: {permission}}
                         },
                         getContent: async ({owner, repo, path: file, ref}) => {
+                            const policyPayloads = {
+                                'contributors/paused.json': '[]',
+                                'contributors/policy.json': JSON.stringify({
+                                    schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                    maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                    offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                }),
+                                'contributors/regulars.json': '[]'
+                            };
+                            if (Object.hasOwn(policyPayloads, file)) {
+                                return {data: {content: Buffer.from(policyPayloads[file]).toString('base64'), encoding: 'base64'}}
+                            }
                             calls.contents.push(`${owner}/${repo}@${ref}:${file}`);
 
                             if (file === 'badges/optout.json') {
@@ -812,8 +824,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
                             const partial = incomplete(q) ? {incomplete_results: true} : {};
 
                             return q.startsWith('org:')
-                                ? {data: {total_count: 0, items: [], ...partial}}
-                                : {data: {items: q.includes('good first issue') ? [CANDIDATES[0]] : [CANDIDATES[1]], ...partial}}
+                                ? {data: {incomplete_results: false, items: [], total_count: 0, ...partial}}
+                                : {data: {incomplete_results: false, items: q.includes('good first issue') ? [CANDIDATES[0]] : q.includes('help wanted') ? [CANDIDATES[1]] : [], ...partial}}
                         }
                     }
                 }
@@ -847,6 +859,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
             expect(off).not.toBe(source);
             fs.mkdirSync(util, {recursive: true});
             fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimResponse.mjs'), path.join(util, 'claimResponse.mjs'));
+            fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/contributorPolicy.mjs'), path.join(util, 'contributorPolicy.mjs'));
+            fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/contributorThroughput.mjs'), path.join(util, 'contributorThroughput.mjs'));
             fs.writeFileSync(path.join(util, 'contributorStanding.mjs'), off);
 
             process.env.GITHUB_WORKSPACE = dir;
@@ -879,14 +893,14 @@ test.describe('buildScripts/util/contributorStanding', () => {
             }
         });
 
-        test('it fetches only the two modules, from neomjs/neo at its own commit, and reads the payload in script only', () => {
+        test('it fetches only the four modules, from neomjs/neo at its own commit, and reads the payload in script only', () => {
             const shell = raw.split('run: |\n')[1].split('\n\n')[0];
 
             expect(raw).toMatch(/\non:\n  pull_request_target:\n    types: \[closed\]\n  workflow_call:\n  workflow_dispatch:/);
             expect(raw).not.toContain('actions/checkout');
             expect(raw).toContain('WORKFLOW_SHA: ${{ job.workflow_sha }}');
             expect(shell).toMatch(/\[\[ ! "\$WORKFLOW_SHA" =~ \^\[0-9a-f\]\{40\}\$ \]\]/);
-            expect(shell).toMatch(/for module in claimResponse\.mjs contributorStanding\.mjs; do\n +gh api -H 'Accept: application\/vnd\.github\.raw' \\\n +"repos\/neomjs\/neo\/contents\/buildScripts\/util\/\$\{module\}\?ref=\$\{WORKFLOW_SHA\}"/);
+            expect(shell).toMatch(/for module in claimResponse\.mjs contributorStanding\.mjs contributorPolicy\.mjs contributorThroughput\.mjs; do\n +gh api -H 'Accept: application\/vnd\.github\.raw' \\\n +"repos\/neomjs\/neo\/contents\/buildScripts\/util\/\$\{module\}\?ref=\$\{WORKFLOW_SHA\}"/);
             // The one shell step expands no expression: event data never reaches a shell
             expect(raw.match(/^\s+run:/gm)).toHaveLength(1);
             expect(shell).not.toContain('${{');
@@ -900,7 +914,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
             expect(calls.queries).toEqual([
                 'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
                 'repo:neomjs/neo-agent-institution is:issue is:open label:"good first issue" no:assignee',
-                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee'
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee',
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"help appreciated" no:assignee'
             ]);
             expect(calls.contents).toEqual(['neomjs/pages@main:badges/optout.json', 'neomjs/pages@main:badges/outside-dev-4242']);
             expect(calls.posted).toHaveLength(1);
@@ -961,7 +976,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
             expect(calls.queries).toEqual([
                 'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
                 'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee',
-                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee'
+                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee',
+                'repo:neomjs/neo is:issue is:open label:"help appreciated" no:assignee'
             ]);
             // A plus sign reaches the search as a space: an offset of `+00:00` became the search term `00:00`
             expect(calls.queries.filter(query => query.includes('+'))).toEqual([]);

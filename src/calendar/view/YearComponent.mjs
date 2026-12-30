@@ -292,6 +292,18 @@ class YearComponent extends Component {
             if (year !== oldYear) {
                 me.changeYear(year - oldYear)
             } else if (me.#monthsRendered) {
+                let oldId = me.getCellId(oldYear, oldValue.getMonth() + 1, oldValue.getDate()),
+                    id    = me.getCellId(year, value.getMonth() + 1, value.getDate()),
+                    node;
+
+                if (oldId !== id) {
+                    node = me.getVdomChild(oldId);
+                    node && NeoArray.toggle(node.cls, 'neo-selected', false);
+
+                    node = me.getVdomChild(id);
+                    node && NeoArray.toggle(node.cls, 'neo-selected', true)
+                }
+
                 // A click, Enter or another view moved the date: the tab stop follows it
                 me.setTabStop(value)
             }

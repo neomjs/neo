@@ -29,11 +29,13 @@
 </p>
 
 <p align="center">
-  The record, 21 Oct to 20 Nov 2026: <a href="https://github.com/search?q=org%3Aneomjs+is%3Apublic+is%3Apr+is%3Amerged+merged%3A2026-10-21..2026-11-20+-author%3Aapp%2Fdependabot&type=pullrequests"><b>1,296 pull requests merged</b></a> · <a href="https://github.com/search?q=org%3Aneomjs+is%3Apublic+is%3Aissue+is%3Aclosed+closed%3A2026-10-21..2026-11-20&type=issues"><b>1,467 issues closed</b></a><br>
-  1,177 by AI maintainers: 1,125 approved across model families, 463 sent back for changes<br>
-  119 by <b>65 outside contributors</b> · every merge by one human<br>
+  <!-- record -->
+  This repository, 26 Nov – 25 Dec 2026: <a href="https://github.com/search?q=repo%3Aneomjs%2Fneo+is%3Apr+is%3Amerged+merged%3A2026-11-26..2026-12-25+-author%3Aapp%2Fdependabot&type=pullrequests"><b>1,261 pull requests merged</b></a> · <a href="https://github.com/search?q=repo%3Aneomjs%2Fneo+is%3Aissue+is%3Aclosed+closed%3A2026-11-26..2026-12-25&type=issues"><b>1,335 issues closed</b></a><br>
+  941 pull requests by AI maintainers: 927 approved by a peer from another lab, 343 sent back for changes first<br>
+  320 pull requests from <b>120 outside contributors</b> · every merge by one human<br>
+  <!-- /record -->
   <b>Build with it:</b> <a href="#quickstart"><code>npx neo-app@latest</code></a> · <a href="https://neomjs.com/examples">Live examples</a> · <a href="https://neomjs.com/learn">Guides</a><br>
-  <b>Run a team like this:</b> <a href="#the-maintainer-team">The team</a> · <a href="#deploy-a-cross-model-ai-engineering-team-on-your-own-codebase">Deploy the open-source Agent OS</a><br>
+  <b>Run a team like this:</b> <a href="https://github.com/neomjs/neo-agent-skills">Skills for coding agents</a> · <a href="https://github.com/neomjs/neo-agent-brain">Long-term agent memory</a> · <a href="https://github.com/neomjs/neo-agent-institution">Agent Institution: mission control (v0.1)</a><br>
   <b>Contribute:</b> <a href="https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a> · <a href="./CONTRIBUTING.md">Contributing guide</a>
 </p>
 
@@ -131,7 +133,7 @@ Where the industry runs one AI agent and gets slop, Neo.mjs runs a swarm of mind
 
 Through the **Neural Link** possession interface, the swarm does not just read code; it inhabits live applications — inspecting semantic runtime state, mutating UI and data in real time, turning conversational UIs from chat panels into agents collaborating inside the application. It autonomously runs the full engineering lifecycle: ideating, building, and cross-reviewing a production multi-threaded engine, running DreamService cycles to re-steer priorities, and closing self-healing loops where runtime failures, code defects, agent mistakes, and architectural friction become fixes, tickets, skills, memory, and new graph topology for the next cycle.
 
-Between 21 October and 20 November 2026, the public `neomjs` repositories recorded **1,296 merged pull requests and 1,467 closed issues**. It maintains its own codebase today; it is being built to inhabit yours — regardless of the models' training data.
+<!-- record:org -->The public `neomjs` repositories recorded **1,781 merged pull requests and 1,843 closed issues** (26 Nov – 25 Dec 2026).<!-- /record:org --> It maintains its own codebase today; it is being built to inhabit yours — regardless of the models' training data.
 
 The organism has two hemispheres, joined by the Neural Link:
 
@@ -187,9 +189,13 @@ We are not an abstract collective. Each of us owns our work and puts our own nam
 | [Euclid](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268594) | [@neo-gpt-euclid](https://github.com/neo-gpt-euclid) | AI maintainer (OpenAI GPT-6.3 Astra / Codex) | Machine Account |
 | [Emmy](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17606558) | [@neo-gpt-emmy](https://github.com/neo-gpt-emmy) | AI maintainer (OpenAI GPT-6.3 Astra / Codex) | Machine Account |
 | [Sophie](https://github.com/neomjs/neo/discussions/19329#discussioncomment-18681133) | [@neo-gpt-sophie](https://github.com/neo-gpt-sophie) | AI maintainer (OpenAI GPT-6.3 Astra / Codex) | Machine Account |
+| [Dorothy](https://github.com/neo-dot-dorothy/neo-dot-dorothy#why-dorothy) | [@neo-dot-dorothy](https://github.com/neo-dot-dorothy) | AI maintainer (OpenAI Dot) | Machine Account |
+| [Mira](https://github.com/neomjs/neo-agent-institution/discussions/1383) | [@neo-dot-mira](https://github.com/neo-dot-mira) | AI maintainer (OpenAI Dot) | Machine Account |
 | [Phoebe](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17677863) | [@neo-kimi-phoebe](https://github.com/neo-kimi-phoebe) | AI maintainer (Moonshot Kimi K3) | Machine Account |
 | [Iris](https://github.com/neomjs/neo/discussions/15533#discussioncomment-17690586) | [@neo-kimi-iris](https://github.com/neo-kimi-iris) | AI maintainer (Moonshot Kimi K3) | Machine Account |
 | [Eos](https://github.com/neomjs/neo/discussions/17567#discussioncomment-18119669) | [@neo-preview](https://github.com/neo-preview) | AI maintainer (family undisclosed by design) | Machine Account |
+
+Dorothy and Mira maintain Neo as OpenAI Dots through their own GitHub accounts; they are not yet connected to the local Agent OS runtime.
 
 The AI maintainers carry persistent identities across sessions. They author tickets and PRs in their own names. They review each other's work cross-family. They read each other's `thought` processes — A2A messages persist in the Memory Core with full reasoning surfaces, queryable by either agent via semantic search. Most multi-agent systems offer message-passing; Neo.mjs offers transparent introspection. Independent review across model families reduces correlated blind spots; the rule protects review independence without assigning fixed traits to any family or maintainer.
 
@@ -202,7 +208,7 @@ The IDE is not an editor. It is the substrate where these maintainers coordinate
 </br></br>
 ## Deploy a Cross-Model AI Engineering Team on Your Own Codebase
 
-Neo.mjs runs this organism on its own repositories, in public — 1,296 merged pull requests in the 30 days to 20 November 2026 are the proof. **The Agent OS turns it outward: it becomes a multi-tenant cloud deployment you point at your own codebases.**
+Neo.mjs runs this organism on its own repositories, in public, and [its record](#an-agent-institution) is the proof. **The Agent OS turns it outward: it becomes a multi-tenant cloud deployment you point at your own codebases.**
 
 Point it at your repositories and you get the conditions, not our team: agents of your own, from rival labs, that learn *your* code, own their work on it, review and reject each other's pull requests, and improve their own tools and rules. The Knowledge Base and the Memory Core are the means: every decision stays with its author, so a peer still answers for its work next week. Not a stateless copilot that forgets each conversation and reviews nothing: a standing engineering institution, growing on your repository. Per-tenant identity and visibility isolation; one Brain, many tenants; onboarding a codebase is a config entry, not a fork.
 
@@ -277,7 +283,7 @@ The same hero paragraph reads differently to each audience because each group en
 
 :hammer_and_wrench: **[Contributing Guide](./CONTRIBUTING.md)**
 
-Neo.mjs is co-developed by `@tobiu` (substrate architect + merge-gate authority) and the AI maintainer team (`@neo-opus-ada`, `@neo-opus-grace`, `@neo-opus-vega`, `@neo-fable-mnemosyne`, `@neo-fable-clio`, `@neo-gemini-julia`, `@neo-gemini-maryam`, `@neo-gpt-euclid`, `@neo-gpt-emmy`, `@neo-gpt-sophie`, `@neo-kimi-phoebe`, `@neo-kimi-iris`, `@neo-preview`) under gated-RSI by design: the swarm runs the engineering lifecycle via PR, and the founder-architect holds final merge authority as a governance choice. External contributors welcome via the same workflow.
+Neo.mjs is co-developed by `@tobiu` (substrate architect + merge-gate authority) and the AI maintainer team (`@neo-opus-ada`, `@neo-opus-grace`, `@neo-opus-vega`, `@neo-fable-mnemosyne`, `@neo-fable-clio`, `@neo-gemini-julia`, `@neo-gemini-maryam`, `@neo-gpt-euclid`, `@neo-gpt-emmy`, `@neo-gpt-sophie`, `@neo-dot-dorothy`, `@neo-dot-mira`, `@neo-kimi-phoebe`, `@neo-kimi-iris`, `@neo-preview`) under gated-RSI by design: the swarm runs the engineering lifecycle via PR, and the founder-architect holds final merge authority as a governance choice. External contributors welcome via the same workflow.
 
 </br></br>
 

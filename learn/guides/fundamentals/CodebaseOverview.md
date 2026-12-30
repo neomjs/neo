@@ -420,19 +420,19 @@ Query the Knowledge Base when you need to understand *why* something works a cer
 
 ---
 
-### Agent OS Backend (`/ai` - 144 files, ~20k lines)
+### Agent OS Backend
 
-The cognitive architecture underpinning the swarm:
-- `agent/`: The cognitive loop, task schedulers, and **agent profiles** (see below).
-- `graph/`: The Native Edge Graph topology database (`Database.mjs`, `NodeModel.mjs`, `EdgeModel.mjs`).
-- `daemons/`: Offline memory consolidation pipelines (e.g., `DreamService.mjs`).
-- `mcp/ToolService.mjs`: The **universal dispatch layer** for all 5 MCP servers — `callTool()` is the single choke-point routing every tool invocation through OpenAPI-driven Zod validation. Understanding this is critical for agents planning interceptors or middleware (e.g., NL Action Recorder).
-- `sdk-manifest.md`: Public API mapping for interacting with the KB, Memory, GitHub, and Neural Link services.
+The cognitive architecture underpinning the swarm lives in its own repository, [neomjs/neo-agent-brain](https://github.com/neomjs/neo-agent-brain), under [`ai/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai):
+- [`ai/agent/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/agent): The cognitive loop, task schedulers, and **agent profiles** (see below).
+- [`ai/graph/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/graph): The Native Edge Graph topology database (`Database.mjs`, `NodeModel.mjs`, `EdgeModel.mjs`).
+- [`ai/daemons/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/daemons): Offline memory consolidation pipelines (the Dream Pipeline among them; see [Daemon Lifecycle Scripts](#daemon-lifecycle-scripts) below).
+- [`ai/mcp/ToolService.mjs`](https://github.com/neomjs/neo-agent-brain/blob/dev/ai/mcp/ToolService.mjs): The **universal dispatch layer** for the MCP servers — `callTool()` is the single choke-point routing every tool invocation through OpenAPI-driven Zod validation. Understanding this is critical for agents planning interceptors or middleware (e.g., NL Action Recorder).
+- [`ai/sdk-manifest.md`](https://github.com/neomjs/neo-agent-brain/blob/dev/ai/sdk-manifest.md): Public API mapping for interacting with the KB, Memory, GitHub, and Neural Link services.
 
-#### Agent Profiles (`ai/agent/profile/`)
+#### Agent Profiles
 
-Agents are not monolithic — they have **configurable profiles** that determine model provider, connected MCP servers, and system prompts:
-- `Librarian.mjs`: GraphRAG research specialist connecting to the knowledge-base server. Defaults to `gemini` but supports `ollama` (e.g., `gemma4-31b`) for offline/swarm spawning.
+Agents are not monolithic — they have **configurable profiles** that determine model provider, connected MCP servers, and system prompts. They live under [`ai/agent/profile/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/agent/profile) in the Agent OS repository:
+- `Librarian.mjs`: GraphRAG research specialist connecting to the knowledge-base server.
 - `QA.mjs`: Validation-focused agent for test synthesis and E2E verification.
 - `Browser.mjs`: Browser-aware profile for visual interaction tasks.
 
@@ -518,50 +518,17 @@ The platform features a dedicated **Node.js Agent SDK** acting as the cognitive 
 - The VDOM (Virtual DOM) applies *only* to the UI runtime.
 - **The Neural Link (WebSocket JSON-RPC)** serves as the exclusive, stateless bridge between these two disjoint worlds.
 
-This local infrastructure exposes five dedicated Model Context Protocol (MCP) servers:
+The Agent OS exposes dedicated Model Context Protocol (MCP) servers, each standing in [the Agent OS repository](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/mcp/server):
 
-**1. Knowledge Base Server** (`ai/mcp/server/knowledge-base/`)
-- Indexes the entire platform: source code, examples, guides, release notes, tickets
-- Semantic search via vector embeddings (ChromaDB + local-or-remote embedding providers)
-- Sophisticated scoring algorithm prioritizing relevance
-- Pre-calculates class inheritance chains for fast queries
-- Transforms over 158k lines of code into queryable knowledge
+**1. Knowledge Base Server** ([`ai/mcp/server/knowledge-base/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/mcp/server/knowledge-base)) — Indexes the platform's source code, examples, guides and release notes, and serves semantic search over them via vector embeddings.
 
-**2. Memory Core Server & DreamService** (`ai/mcp/server/memory-core/`)
-- Features a sophisticated **Hybrid RAG** processing pipeline.
-- Backed by an independent SQLite-based Native Graph DB to extract topological conflict data.
-- Executes offline cognitive maintenance during the "Dream Cycle" (`runSandman.mjs`).
-- Leverages local SLMs (e.g., `gemma4-31b`) for Subagents and the Librarian daemon to automatically organize episodic memory.
-- Consolidates agent "thought process" for analysis and context retrieval.
+**2. Memory Core Server & DreamService** ([`ai/mcp/server/memory-core/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/mcp/server/memory-core)) — A Hybrid RAG pipeline backed by an independent SQLite-based Native Graph DB, with offline cognitive maintenance in the Dream Cycle ([`ai/scripts/runners/runSandman.mjs`](https://github.com/neomjs/neo-agent-brain/blob/dev/ai/scripts/runners/runSandman.mjs)).
 
-**3. GitHub Workflow Server** (`ai/mcp/server/github-workflow/`)
-- 2-way sync between local filesystem and GitHub issues
-- Automated ticket creation with "Fat Ticket" templates
-- Status tracking and archival
-- Ensures all work is traceable and documented
+**3. GitHub Workflow Server** ([`ai/mcp/server/github-workflow/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/mcp/server/github-workflow)) — Two-way sync between the local filesystem and GitHub issues: automated ticket creation with "Fat Ticket" templates, status tracking and archival.
 
-**4. Neural Link Server** (`ai/mcp/server/neural-link/`)
-- Three-party WebSocket architecture enabling multi-agent concurrent access:
-  ```
-  Bridge Process (Standalone WebSocket Hub, port 8081)
-      ↑                    ↑
-      │                    │
-  Agent MCP Server    App Worker (Browser)
-  (Node.js client)    (Browser client via neo-ai-bridge.mjs)
-  ```
-- The `Bridge.mjs` is a **standalone process** — not embedded in the MCP server. Multiple agents can connect simultaneously to the same running application, which is how swarm operations work.
-- `ConnectionService` provides **session awareness**: tracks live App Worker sessions with `appName`, `connectedAt`, console logs (last 1,000), and window topology. This is what makes the Neural Link "session-aware" — agents can auto-target the most recent session without explicit session IDs.
-- Bypasses traditional HTML DOM by exposing **three tiers of introspection**:
-  - **Component Trees** (JSON-like, but richer): Hierarchical class instances with full config state. Neo classes provide `toJSON()` exports for serialized snapshots — this is what agents inspect when examining component instances.
-  - **VDOM** (pure JSON): The *desired next state* — pending until `update()` is called. Uses a distinct syntax (`tag`, `cls`, `cn`) to make it immediately distinguishable from VNodes.
-  - **VNode** (pure JSON): The *current live DOM state*. Uses a different syntax (`nodeName`, `className`, `childNodes`) so agents can tell at a glance which tree they're looking at.
-- **Delta update pipeline**: `TreeBuilder.mjs` constructs symmetric VDOM and VNode trees (honoring `updateDepth` to control child component expansion). These paired trees are sent to the VDom Worker, where `Helper.mjs` converts VDOM → VNode, then compares two VNode trees to produce a minimal delta stream. Agents can log this delta stream in main to debug exactly what changes reach the live DOM.
-- **VDOM Teleportation**: If a component is already flagged for an update (e.g., a button text change within a toolbar), it carries its own `updateDepth`. The parent can send its update to the VDom Worker containing only the flagged child — not all siblings — drastically reducing diff surface.
-- Powers deterministic **Whitebox E2E** testing frameworks, allowing agents to assert accurate internal component, VDOM, and VNode states independently.
+**4. Neural Link Server** ([`ai/mcp/server/neural-link/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/mcp/server/neural-link)) — A three-party WebSocket architecture (a standalone Bridge process, agent MCP clients and the App Worker) that exposes the running application to multiple concurrent agents through component, VDOM and VNode introspection trees, and powers deterministic Whitebox E2E testing.
 
-**5. File System Server** (`ai/mcp/server/file-system/`)
-- A localized file-system proxy exclusively for internal Neo agents.
-- (*Note: External clients like Claude Code, Gemini CLI, and Antigravity utilize their own native file system tools.*)
+**5. File System Server** ([`ai/mcp/server/file-system/`](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/mcp/server/file-system)) — A localized file-system proxy for internal Neo agents; external clients use their own native file system tools.
 
 ### Why This Matters for You
 

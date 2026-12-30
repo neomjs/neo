@@ -1,9 +1,10 @@
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
-import Base           from '../core/Base.mjs';
-import Filter         from './Filter.mjs';
-import Logger         from '../util/Logger.mjs';
-import Observable     from '../core/Observable.mjs';
-import Sorter         from './Sorter.mjs';
+import {isDescriptor}  from '../core/ConfigSymbols.mjs';
+import Base            from '../core/Base.mjs';
+import ClassSystemUtil from '../util/ClassSystem.mjs';
+import Filter          from './Filter.mjs';
+import Logger          from '../util/Logger.mjs';
+import Observable      from '../core/Observable.mjs';
+import Sorter          from './Sorter.mjs';
 
 const
     countMutations     = Symbol.for('countMutations'),
@@ -97,8 +98,7 @@ class Collection extends Base {
          */
         keyProperty: 'id',
         /**
-         * Adding new items without an id (keyProperty) will use a negative index, which will decrease by -1
-         * for each new item
+         * Starting point for the next generated key. Counts down past keys already in use.
          * @member {Number} keyPropertyIndex=-1
          */
         keyPropertyIndex: -1,
@@ -216,24 +216,14 @@ class Collection extends Base {
             let me  = this,
                 i   = 0,
                 len = value.length,
-                internalId, item;
+                item;
 
             for (; i < len; i++) {
                 item = value[i];
 
                 me.itemFactory?.(item);
 
-                if (item) {
-                    me.map.set(me.getKey(item), item);
-
-                    if (me.trackInternalId) {
-                        internalId = me.getInternalKey(item);
-
-                        if (internalId) {
-                            me.internalIdMap.set(internalId, item)
-                        }
-                    }
-                }
+                if (item) me.registerItem({item})
             }
 
             me.count = len
@@ -259,18 +249,6 @@ class Collection extends Base {
         });
 
         oldValue && me.autoSort && me.doSort()
-    }
-
-    /**
-     * Triggered after the valueBandingFields config got changed
-     * @param {String[]|null} value
-     * @param {String[]|null} oldValue
-     * @protected
-     */
-    afterSetValueBandingFields(value, oldValue) {
-        if (value) {
-            this.calcValueBands()
-        }
     }
 
     /**
@@ -305,6 +283,18 @@ class Collection extends Base {
     }
 
     /**
+     * Triggered after the valueBandingFields config got changed
+     * @param {String[]|null} value
+     * @param {String[]|null} oldValue
+     * @protected
+     */
+    afterSetValueBandingFields(value, oldValue) {
+        if (value) {
+            this.calcValueBands()
+        }
+    }
+
+    /**
      * Saves the sort property & direction multiplier of each sorter inside 2 arrays for faster access when sorting
      * @protected
      */
@@ -331,7 +321,8 @@ class Collection extends Base {
             value = value ? [value] : []
         }
 
-        let tuples = new Map(), previous = oldValue?.slice() || [], created = [],
+        let tuples   = new Map(), previous = oldValue?.slice() || [], created = [],
+            getClass = ({className, module}) => module || (className ? Neo.ns(className) : Filter),
             // `module` selects the class at creation; matching compares the constructor instead.
             runtimeConfigs = new Set(['id', 'isConstructed', 'isDestroying', 'isReady', 'listenerApplied', 'listeners', 'module']),
             matchesConfig  = (filter, name, expected) => {
@@ -360,13 +351,13 @@ class Collection extends Base {
                     }
                     instances.add(key)
                 }
-                if (key.module && !(key.module === Filter || Filter.isPrototypeOf(key.module))) {
+                if (!(getClass(key) === Filter || Filter.isPrototypeOf(getClass(key)))) {
                     throw new TypeError('Filter module must be Neo.collection.Filter or a subclass')
                 }
                 // The key resolves the property its Filter will expose: an explicit null stays null (a columnless
                 // contribution), and an absent or undefined property takes the class default.
                 let role     = key.ownerRole ?? null,
-                    property = key.property !== undefined ? key.property : (key.module || Filter).config.property;
+                    property = key.property !== undefined ? key.property : getClass(key).config.property;
                 if (role !== null) {
                     if (typeof role !== 'string' || !role.length) throw new TypeError('Filter ownerRole must be a nonempty string or null');
                     let fields = tuples.get(role) || new Set();
@@ -382,16 +373,16 @@ class Collection extends Base {
                     let index = previous.indexOf(key);
                     return index === -1 ? key : previous.splice(index, 1)[0]
                 }
-                // A config may name a Filter subclass as `module`; its merged config defines what matches.
-                let {module, ...config} = key,
-                    cls                 = module || Filter;
+                // A config may name a Filter subclass as `module` or `className`; its merged config defines what matches.
+                let {className, module, ...config} = key,
+                    cls                            = getClass(key);
                 if (config.property === undefined) delete config.property;
                 let index = previous.findIndex(filter => filter.constructor === cls &&
                     Object.entries(cls.config).every(([name, fallback]) => runtimeConfigs.has(name) ||
                         matchesConfig(filter, name, name in config ? config[name] : fallback)) &&
                     Object.keys(config).every(name => matchesConfig(filter, name, config[name])));
                 if (index !== -1) return previous.splice(index, 1)[0];
-                let filter = Neo.create(cls, config);
+                let filter = ClassSystemUtil.beforeSetInstance({module: cls, ...config}, Filter);
                 created.push(filter);
                 return filter
             })
@@ -434,17 +425,10 @@ class Collection extends Base {
         value = Array.isArray(value) ? value.slice() : (value ? [value] : []);
 
         let
-            previous = oldValue?.slice() || [],
-            defaults = {
-                direction            : Sorter.config.direction,
-                property             : Sorter.config.property,
-                reapplyOnRecordChange: Sorter.config.reapplyOnRecordChange,
-                sortBy               : Sorter.config.sortBy,
-                useTransformValue    : Sorter.config.useTransformValue
-            },
-            sortOptions   = Object.keys(defaults),
+            previous      = oldValue?.slice() || [],
+            sortOptions   = ['direction', 'property', 'reapplyOnRecordChange', 'sortBy', 'useTransformValue'],
             matchesConfig = (sorter, config) => sortOptions.every(name => (
-                sorter[name] === (config[name] !== undefined ? config[name] : defaults[name])
+                sorter[name] === (config[name] !== undefined ? config[name] : Sorter.config[name])
             ));
 
         value = value.map(key => {
@@ -462,7 +446,7 @@ class Collection extends Base {
                 return previous.splice(index, 1)[0]
             }
 
-            return Neo.create(Sorter, key)
+            return ClassSystemUtil.beforeSetInstance(key, Sorter)
         });
 
         previous.forEach(sorter => sorter.destroy());
@@ -642,7 +626,10 @@ class Collection extends Base {
             me.allItems?.clearSilent();
         }
 
-        me._items.splice(0, me.count);
+        let removedItems = me._items.splice(0),
+            unfiltered   = !me.allItems;
+
+        unfiltered && removedItems.length && me.onItemsRemoved?.(removedItems);
         me.map.clear();
         me.internalIdMap?.clear();
         me._count = 0;
@@ -801,6 +788,50 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Shares predicate cohorts between observational queries and the filtering writer.
+     * Only the writer supplies onInclude, preserving its progressive primitive-map publication.
+     * @param {Neo.collection.Filter|null} excludeFilter
+     * @param {Function|null} onInclude=null
+     * @returns {Array}
+     * @protected
+     */
+    evaluateFilters(excludeFilter, onInclude=null) {
+        let me         = this,
+            items      = me.allItems?._items || me._items,
+            evaluators = me.filters.filter(filter => filter !== excludeFilter).map(filter => filter.createEvaluator()),
+            filtered;
+
+        if (me.filterMode === 'primitive') {
+            filtered = [];
+            for (let i = 0; i < items.length; i++) {
+                let included = true;
+                for (let j = 0; j < evaluators.length; j++) {
+                    if (evaluators[j](items[i], items, items)) {
+                        included = false;
+                        break
+                    }
+                }
+                if (included) {
+                    filtered.push(items[i]);
+                    onInclude?.(items[i])
+                }
+            }
+        } else {
+            filtered = items.slice();
+            for (const evaluate of evaluators) {
+                let next = [];
+                for (let i = 0; i < filtered.length; i++) {
+                    if (!evaluate(filtered[i], filtered, items)) next.push(filtered[i])
+                }
+                filtered = next
+            }
+            onInclude && filtered.forEach(onInclude)
+        }
+
+        return filtered
+    }
+
+    /**
      * Needed for remote filtering
      * @returns {Object[]}
      */
@@ -895,13 +926,7 @@ class Collection extends Base {
             me.map.clear();
             me.internalIdMap?.clear();
 
-            let filteredItems = me.evaluateFilters(null, item => {
-                me.map.set(me.getKey(item), item);
-                if (me.trackInternalId) {
-                    let internalId = me.getInternalKey(item);
-                    if (internalId) me.internalIdMap.set(internalId, item)
-                }
-            });
+            let filteredItems = me.evaluateFilters(null, item => me.registerItem({item}));
             if (me.filterMode === 'primitive') me._items = filteredItems;
             else me.items = filteredItems;
         }
@@ -986,10 +1011,12 @@ class Collection extends Base {
      * @param {Number} end=this.count The end index (up to, last value excluded)
      * @returns {Array} Returns an empty Array in case no items are found
      */
-    findBy(fn, scope=this, start=0, end=this.count) {
+    findBy(fn, scope=this, start=0, end) {
         let me    = this,
             items = [],
             i     = start;
+
+        if (end === undefined) end = me.count;
 
         // `_items`, not `items`: the getter returns a copy of the whole array on every read
         for (; i < end; i++) {
@@ -1020,12 +1047,22 @@ class Collection extends Base {
     }
 
     /**
+     * Executes a provided function once for each array element.
+     * @param {Function} fn The function to execute for each element.
+     * @param {Object} [scope] Value to use as `this` when executing `fn`.
+     */
+    forEach(fn, scope) {
+        this._items.forEach(fn, scope);
+    }
+
+    /**
      * Returns the object associated to the key, or null if there is none.
      * @param {Number|String} key
      * @returns {Object|null}
      */
     get(key) {
-        return this.map.get(key) || (this.trackInternalId && this.internalIdMap?.get(key)) || null
+        let me = this;
+        return me.map.get(key) || (me.trackInternalId && me.internalIdMap?.get(key)) || null
     }
 
     /**
@@ -1120,49 +1157,6 @@ class Collection extends Base {
     }
 
     /**
-     * @summary Shares predicate cohorts between observational queries and the filtering writer.
-     * Only the writer supplies onInclude, preserving its progressive primitive-map publication.
-     * @param {Neo.collection.Filter|null} excludeFilter
-     * @param {Function|null} onInclude=null
-     * @returns {Array}
-     * @protected
-     */
-    evaluateFilters(excludeFilter, onInclude=null) {
-        let items      = this.allItems?._items || this._items,
-            evaluators = this.filters.filter(filter => filter !== excludeFilter).map(filter => filter.createEvaluator());
-        let filtered;
-
-        if (this.filterMode === 'primitive') {
-            filtered = [];
-            for (let i = 0; i < items.length; i++) {
-                let included = true;
-                for (let j = 0; j < evaluators.length; j++) {
-                    if (evaluators[j](items[i], items, items)) {
-                        included = false;
-                        break
-                    }
-                }
-                if (included) {
-                    filtered.push(items[i]);
-                    onInclude?.(items[i])
-                }
-            }
-        } else {
-            filtered = items.slice();
-            for (const evaluate of evaluators) {
-                let next = [];
-                for (let i = 0; i < filtered.length; i++) {
-                    if (!evaluate(filtered[i], filtered, items)) next.push(filtered[i])
-                }
-                filtered = next
-            }
-            onInclude && filtered.forEach(onInclude)
-        }
-
-        return filtered
-    }
-
-    /**
      * Hook to get the internal key of an item.
      * To be overridden by subclasses (e.g. Store).
      * @param {Object} item
@@ -1188,6 +1182,52 @@ class Collection extends Base {
     getKeyAt(index) {
         let item = this._items[index];
         return item && this.getKey(item)
+    }
+
+    /**
+     * Tries to determine the type of the keyProperty by looking at the first item in the collection.
+     * Note that this differs from `data.Store` where this info can be pulled from a `data.Model`.
+     * @returns {String|null} 'int', 'string', etc.
+     */
+    getKeyType() {
+        let me    = this,
+            first = me._items[0];
+
+        if (first) {
+            let key = first[me.keyProperty];
+            return typeof key === 'number' ? 'int' : typeof key
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Finds the next free negative key across visible, hidden and pending rows.
+     * @param {Object|null} batch Pending rows or action keys. Null for an empty store creating only unkeyed records.
+     * @param {Object[]} [batch.items] Incoming rows, including those with their own keys.
+     * @param {Set} [batch.keys] Keys reserved by the batch or earlier action steps.
+     * @param {Boolean} [batch.preview=false] Leave the counter unchanged during action validation.
+     * @returns {Number|String}
+     * @protected
+     */
+    getNextKey(batch) {
+        if (!batch) return this.keyPropertyIndex--;
+
+        let me    = this,
+            index = me.keyPropertyIndex,
+            key;
+
+        if (!batch.keys && batch.items?.length > 1) {
+            batch.keys = new Set(batch.items.map(item => item && me.getKey(item)))
+        }
+
+        do {
+            key = me.getCanonicalKey(index) ?? index;
+            index--
+        } while (batch.keys?.has(key) || (me.getRow ? me.getRow(key) !== undefined : (me.allItems || me).map.has(key)));
+
+        if (!batch.preview) me.keyPropertyIndex = index;
+        return key
     }
 
     /**
@@ -1244,23 +1284,6 @@ class Collection extends Base {
      */
     indexOfItem(item) {
         return this._items.indexOf(item)
-    }
-
-    /**
-     * Tries to determine the type of the keyProperty by looking at the first item in the collection.
-     * Note that this differs from `data.Store` where this info can be pulled from a `data.Model`.
-     * @returns {String|null} 'int', 'string', etc.
-     */
-    getKeyType() {
-        let me    = this,
-            first = me._items[0];
-
-        if (first) {
-            let key = first[me.keyProperty];
-            return typeof key === 'number' ? 'int' : typeof key
-        }
-
-        return null
     }
 
     /**
@@ -1344,6 +1367,23 @@ class Collection extends Base {
     }
 
     /**
+     * @summary The unfiltered projection's write: the rows its collection's `splice` just applied,
+     * applied here without an event. The projection holds what the collection holds before any
+     * listener runs, and fires nothing of its own — it is part of the mutation, not an observer of it.
+     *
+     * Removals arrive as the caller's input, keys included, because `splice` resolves keys and items alike and
+     * only the input names a row the filter hid. The `mutate` payload normalises to objects for its listeners;
+     * this write has none.
+     * @param {Object}                      opts
+     * @param {Object[]}                    [opts.addedItems]
+     * @param {Array<Object|Number|String>} [opts.removedItems]
+     * @protected
+     */
+    mirrorMutation({addedItems, removedItems}) {
+        this.splice(null, removedItems, addedItems, true)
+    }
+
+    /**
      * Moves an item from fromIndex to toIndex
      * @param {Number} fromIndex
      * @param {Number} toIndex
@@ -1396,23 +1436,6 @@ class Collection extends Base {
     }
 
     /**
-     * @summary The unfiltered projection's write: the rows its collection's `splice` just applied,
-     * applied here without an event. The projection holds what the collection holds before any
-     * listener runs, and fires nothing of its own — it is part of the mutation, not an observer of it.
-     *
-     * Removals arrive as the caller's input, keys included, because `splice` resolves keys and items alike and
-     * only the input names a row the filter hid. The `mutate` payload normalises to objects for its listeners;
-     * this write has none.
-     * @param {Object}                      opts
-     * @param {Object[]}                    [opts.addedItems]
-     * @param {Array<Object|Number|String>} [opts.removedItems]
-     * @protected
-     */
-    mirrorMutation({addedItems, removedItems}) {
-        this.splice(null, removedItems, addedItems, true)
-    }
-
-    /**
      * @param {Object} opts
      * @protected
      */
@@ -1440,6 +1463,21 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Indexes a visible item by its collection key and optional internal id.
+     * @param {Object} options
+     * @param {Object} options.item
+     * @param {Number|String} [options.key] The already resolved key.
+     * @param {Map} [options.map=this.map]
+     * @protected
+     */
+    registerItem({item, key=this.getKey(item), map}) {
+        let me = this;
+        (map || me.map).set(key, item);
+        let internalId = me.trackInternalId && me.getInternalKey(item);
+        if (internalId) me.internalIdMap.set(internalId, item)
+    }
+
+    /**
      * Removes a given key, item or Array containing keys|items
      * @param {Number|String|Object|Array} key
      * @returns {Number} the collection count
@@ -1460,12 +1498,75 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Removes and destroys one filter, and leaves the others alone.
+     * @example store.removeFilter({ownerRole: 'search', property: 'lastname'})
+     * @param {Neo.collection.Filter|Object|null} filter An instance, or the `property` and `ownerRole` which identify it
+     * @returns {Boolean} false when there is no such filter
+     */
+    removeFilter(filter) {
+        if (!filter) return false;
+
+        let me        = this,
+            {filters} = me,
+            match     = filter instanceof Filter ? filter : me.getFilter(filter.property, filter.ownerRole ?? null),
+            found     = filters.includes(match);
+
+        if (found) me.filters = filters.filter(item => item !== match);
+        return found
+    }
+
+    /**
      * Reverses the items array in place.
      * Intended for collections without sorters.
      * @returns {Array} items
      */
     reverse() {
         return this._items.reverse()
+    }
+
+    /**
+     * @summary Creates or changes the one filter which `property` and `ownerRole` identify, and leaves the others alone.
+     *
+     * An existing instance takes the other configs. The collection filters once, or not at all when nothing changes.
+     * If a setter throws, the instance stays as it was. A new filter has to pass {@link #beforeSetFilters}.
+     * `className` and `module` select the class of a new filter, and have to name a filter class in every call.
+     * @example store.setFilter({operator: 'like', ownerRole: 'search', property: 'lastname', value: 'smi'})
+     * @param {Object} config The configs of the filter; without a `property`, the default of its class identifies it
+     * @returns {Neo.collection.Filter}
+     */
+    setFilter(config) {
+        let me                              = this,
+            {className, module, ...changes} = config,
+            cls                             = module || (className ? Neo.ns(className) : Filter),
+            {ownerRole=null, property=cls?.config?.property} = config,
+            filter                                           = me.getFilter(property, ownerRole);
+
+        // beforeSetFilters() creates the filter, and is also the one which refuses a wrong class
+        if (!filter || cls !== Filter && !Filter.isPrototypeOf(cls)) {
+            me.filters = [...me.filters, config];
+            return me.getFilter(property, ownerRole)
+        }
+
+        let {isUpdating} = filter,
+            entries      = Object.entries(changes).filter(([key, value]) => value !== undefined && !Neo.isEqual(value, filter[key])),
+            previous     = entries.map(([key]) => [key, filter[key]]);
+
+        filter.isUpdating = true;
+        try {
+            filter.set(Object.fromEntries(entries))
+        } catch (error) {
+            filter.set(Object.fromEntries(previous));
+            throw error
+        } finally {
+            // The setter of the flag filters the collection, which is only needed after a change
+            if (previous.some(([key, value]) => !Neo.isEqual(value, filter[key]))) {
+                filter.isUpdating = isUpdating
+            } else {
+                filter._isUpdating = isUpdating
+            }
+        }
+
+        return filter
     }
 
     /**
@@ -1488,15 +1589,6 @@ class Collection extends Base {
      */
     some(...args) {
         return this._items.some(...args)
-    }
-
-    /**
-     * Executes a provided function once for each array element.
-     * @param {Function} fn The function to execute for each element.
-     * @param {Object} [scope] Value to use as `this` when executing `fn`.
-     */
-    forEach(fn, scope) {
-        this._items.forEach(fn, scope);
     }
 
     /**
@@ -1612,7 +1704,7 @@ class Collection extends Base {
             removedItems       = [],
             removeCountAtIndex = Neo.isNumber(removeCountOrToRemoveArray) ? removeCountOrToRemoveArray : null,
             toRemoveArray      = Array.isArray(removeCountOrToRemoveArray) ? removeCountOrToRemoveArray : null,
-            internalId, i, item, key, len;
+            batch, internalId, i, item, key, len;
 
         if (!Neo.isNumber(index) && removeCountAtIndex) {
             Logger.error(me.id + ': If index is not passed, removeCountAtIndex cannot be used')
@@ -1655,16 +1747,15 @@ class Collection extends Base {
                 removedItems.forEach(e => {
                     map.delete(me.getKey(e));
 
-                    if (me.trackInternalId) {
-                        internalId = me.getInternalKey(e);
-
-                        if (internalId) {
-                            me.internalIdMap.delete(internalId)
-                        }
+                    if (me.trackInternalId && (internalId = me.getInternalKey(e))) {
+                        me.internalIdMap.delete(internalId)
                     }
                 })
             }
         }
+
+        // Only the unfiltered population knows which removals actually happened, even inside a silent bracket.
+        removedItems.length && !me.allItems && me.onItemsRemoved?.(removedItems);
 
         if (toAddArray && (len = toAddArray.length) > 0) {
             let hasEffectiveFilters = me._filters.some(filter => filter.effective);
@@ -1677,8 +1768,7 @@ class Collection extends Base {
                 key  = me.getKey(item);
 
                 if (key == null) {
-                    item[keyProperty] = key = me.keyPropertyIndex;
-                    me.keyPropertyIndex--
+                    item[keyProperty] = key = me.getNextKey(batch ??= {items: toAddArray})
                 }
 
                 // Check if the item has the symbol defined (e.g., initialized to null via RecordFactory).
@@ -1691,15 +1781,7 @@ class Collection extends Base {
 
                 if (!map.has(key) && (!hasEffectiveFilters || !me.isFilteredItem(item))) {
                     addedItems.push(item);
-                    map.set(key, item);
-
-                    if (me.trackInternalId) {
-                        internalId = me.getInternalKey(item);
-
-                        if (internalId) {
-                            me.internalIdMap.set(internalId, item)
-                        }
-                    }
+                    me.registerItem({item, key, map})
                 }
             }
 

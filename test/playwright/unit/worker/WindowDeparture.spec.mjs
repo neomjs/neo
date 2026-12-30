@@ -106,6 +106,78 @@ test.describe('Neo.worker.Base#isWindowDeparted', () => {
         expect(worker.isWindowDeparted('win-b')).toBe(false)
     });
 
+    test('only a granted document watch retires that connection, once for each registered app', async () => {
+        const port    = addPort(worker, 'win-a'),
+              held    = Promise.withResolvers(),
+              sent    = [],
+              watches = [];
+
+        port.appNames.add('Second');
+        worker.fire = (name, data) => sent.push([name, data.appName]);
+        worker.getDocumentLocks = () => ({
+            request(name, options, receive) {
+                watches.push({name, ...options});
+                return held.promise.then(receive)
+            }
+        });
+
+        const message = {action: 'watchDocument', windowId: 'win-a', name: 'document-a'};
+
+        worker.onMessage({data: {...message, windowId: 'win-b'}}, port);
+        worker.onMessage({data: message}, port);
+        worker.onMessage({data: message}, port);
+        expect(watches).toHaveLength(1);
+        expect(watches[0]).toMatchObject({name: 'document-a', mode: 'shared'});
+        expect(sent).toEqual([]);
+        held.resolve();
+        await expect.poll(() => sent.length).toBe(2);
+        expect(sent).toEqual([['disconnect', 'App'], ['disconnect', 'Second']]);
+        expect(watches[0].signal.aborted).toBe(true);
+        expect(worker.isWindowDeparted('win-a')).toBe(true)
+    });
+
+    test('a superseded port cannot release a live window, even on a late grant', async () => {
+        const old  = addPort(worker, 'win-a'),
+              next = addPort(worker, 'win-a'),
+              held = Promise.withResolvers(),
+              sent = [];
+
+        worker.fire = (name, data) => sent.push(data.windowId);
+        worker.getDocumentLocks = () => ({request: () => held.promise});
+        worker.onWatchDocument({name: 'old', windowId: 'win-a'}, old);
+        worker.onDisconnect({windowId: 'win-a'}, old);
+        expect(old.documentWatch.signal.aborted).toBe(true);
+        held.resolve();
+        await held.promise;
+        expect(worker.ports).toEqual([next]);
+        expect(worker.isWindowDeparted('win-a')).toBe(false);
+        expect(sent).toEqual([]);
+
+        next.appNames.clear();
+        worker.releaseDocument(next, 'win-a');
+        expect(sent).toEqual(['win-a']);
+        expect(worker.isWindowDeparted('win-a')).toBe(true)
+    });
+
+    test('denial or absence of the observer leaves pagehide in charge', async () => {
+        const port = addPort(worker, 'win-a'),
+              data = {name: 'denied', windowId: 'win-a'},
+              sent = [];
+
+        worker.fire = (name, event) => sent.push(event.windowId);
+        worker.getDocumentLocks = () => null;
+        worker.onWatchDocument(data, port);
+        expect(port.documentWatch).toBeUndefined();
+        worker.getDocumentLocks = () => ({request: () => Promise.reject(new Error('Denied'))});
+        worker.onWatchDocument(data, port);
+        await Promise.resolve();
+        expect(worker.ports).toEqual([port]);
+        expect(sent).toEqual([]);
+
+        worker.onDisconnect({windowId: 'win-a'}, port);
+        expect(sent).toEqual(['win-a'])
+    });
+
     test('a falsy windowId is never departed, so a missing id cannot read as teardown', () => {
         expect(worker.isWindowDeparted(undefined)).toBe(false);
         expect(worker.isWindowDeparted(null)).toBe(false);

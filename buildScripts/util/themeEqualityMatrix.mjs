@@ -217,6 +217,25 @@ export const COMPONENT_MATRIX = Object.freeze([
         states             : ['default', 'focus'],
         parts              : ['.neo-calendar-maincontainer', '.neo-calendar-header-toolbar']
     },
+    // chat
+    {
+        id                 : 'chat-message-view',
+        package            : 'chat',
+        cellId             : 'chat-message-view',
+        stateTargetSelector: '.neo-chat-part-unknown-toggle',
+        states             : ['default', 'hover', 'focus'],
+        parts              : [
+            '.neo-chat-message-view',
+            '.neo-chat-message-role',
+            '.neo-chat-message-status',
+            '.neo-chat-message-timestamp',
+            '.neo-chat-part-text',
+            '.neo-chat-part-tool-call',
+            '.neo-chat-part-tool-call-toggle',
+            '.neo-chat-part-unknown',
+            '.neo-chat-part-unknown-toggle'
+        ]
+    },
     // code
     {
         id                 : 'live-preview',
@@ -933,6 +952,7 @@ export const ENGINE_PACKAGE_MATRIX = Object.freeze([
     {package: 'board',     rendered: true},
     {package: 'button',    rendered: true},
     {package: 'calendar',  rendered: true},
+    {package: 'chat',      rendered: true},
     {package: 'code',      rendered: true, note: 'Rendered via LivePreview container + TabContainer shell without booting the external Monaco worker.'},
     {package: 'component', rendered: true},
     {package: 'container', rendered: true},

@@ -986,6 +986,40 @@ test('models with mapped terminal fields fall back to record hydration in indexT
     }
 });
 
+test('a projection measures each bar once, however many links pass its row', () => {
+    const reads = [];
+
+    class MeasuringLayer extends DependencyLayer {
+        static config = {className: 'Test.Unit.Gantt.MeasuringLayer'}
+
+        static projectedTerminalFields(data) {
+            reads.push(data.index);
+            return super.projectedTerminalFields(data)
+        }
+    }
+
+    Neo.setupClass(MeasuringLayer);
+
+    const date  = x => new Date(epoch + x * 60_000),
+          store = Neo.create(TaskStore, {data: Array.from({length: 40}, (_, i) => ({
+              id: `t${i}`, title: `t${i}`, isLeaf: true, parentId: null, startDate: date(i * 10), endDate: date(i * 10 + 8)
+          }))}),
+          // Each link passes the 19 rows between its ends, so the rows in the middle lie under up to 19 links
+          links = Neo.create(DependencyStore, {data: Array.from({length: 20}, (_, i) => ({
+              id: `l${i}`, fromId: `t${i}`, toId: `t${i + 20}`, type: 'FS'
+          }))}),
+          axis  = Neo.create(TimeAxis, {start: date(0), end: date(500), pxPerMinute: 1}),
+          layer = Neo.create(MeasuringLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 600});
+
+    try {
+        reads.length = 0;
+        expect(layer.project()).toHaveLength(20);
+        expect(reads.toSorted((a, b) => a - b)).toEqual(Array.from({length: 38}, (_, i) => i + 1))
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
 test('multi-row obstacle-aware routing clears intervening bars, shares fan-out/fan-in stems with exclusive hits, and paints selected links last', () => {
     const day   = 86_400_000,
           date  = d => new Date(Date.UTC(2026, 10, d)),

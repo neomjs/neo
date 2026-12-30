@@ -33,6 +33,7 @@
     --neo-board-overdue-background        : var(--neo-color-background-danger-subtle);
     --neo-board-overdue-border-color      : var(--neo-color-border-danger);
     --neo-board-overdue-color             : var(--neo-color-text-danger);
+    --neo-board-refused-color             : var(--neo-color-text-danger);
     --neo-board-wip-color                 : var(--neo-color-border-warning);
     --neo-board-wip-contrast-color        : var(--neo-color-text-warning);
     --neo-board-card-gap                  : var(--neo-space-2);

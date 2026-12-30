@@ -429,7 +429,7 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
             let {body, view} = grid,
                 original     = Neo.main.DomAccess.scrollTo,
                 scrolls      = [],
-                target       = extent - viewport;
+                target       = count * rowHeight - viewport; // The bottom of the last row meets the view's
 
             Neo.main.DomAccess.scrollTo = ({value}) => {scrolls.push(value)};
 

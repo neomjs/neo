@@ -53,6 +53,60 @@ A component with a state provider of its own can move below other providers. Its
 
 A component without a state provider of its own stays with the one it found first.
 
+### One price, two locales
+
+Two views share an invoice. One reader expects **€1,234.50**, the other **1.234,50 €**.
+Keep `price` numeric in the shared provider. If a formula puts the formatted text
+there instead, both readers get the same punctuation and a sort compares strings.
+
+```mermaid
+flowchart TD
+    amount["price = 1234.5"] --> first["€1,234.50"]
+    amount --> second["1.234,50 €"]
+    english["View A · en-US"] --> first
+    german["View B · de-DE"] --> second
+```
+
+Import `Format` from `neo.mjs/src/util/Format.mjs` using the same relative path
+as your other Engine imports. In each view, bind the text once the label with
+`reference: 'total'` is available.
+
+```javascript readonly
+let total = this.getReference('total');
+
+this.getStateProvider().createBinding(total.id, 'text', data => Format.format({
+    args     : ['EUR'],
+    component: total,
+    name     : 'currency',
+    value    : data.price
+}))
+```
+
+Changing the price updates both views. Switching the first label’s
+[locale provider](../userinteraction/Localization.md) updates only the readers
+of that locale. The binding tracks the locale because the formatter reads it
+inside the effect. For a fixed-language document, pass an explicit `locale`.
+
+An application can register a name before creating its bindings. This example
+displays a distance recorded in metres as kilometres.
+
+```javascript readonly
+Format.register({
+    app      : this.app,
+    name     : 'distance',
+    formatter: ({locale, value}) => Format.format({
+        args : ['kilometer'],
+        locale,
+        name : 'unit',
+        value: value / 1000
+    })
+})
+```
+
+Pass the receiving component when you use `distance`. Its application owns the
+name, so two applications sharing a worker can choose different units. Register
+once per application. A second registration or a built-in name is rejected.
+
 ## Inline State Providers
 
 > **Standalone workspace note:** `Neo.state.Provider` is loaded on demand. Whenever you declare an inline `stateProvider` object in your own workspace, import `StateProvider` and pass `module: StateProvider` inside `stateProvider`. The live previews below use `'../state/Provider.mjs'`; in an `npx neo-app` workspace view (for example `apps/my-app/view/MainView.mjs`), import from `'../../../node_modules/neo.mjs/src/state/Provider.mjs'` (adjusted to your file's depth).
@@ -106,6 +160,15 @@ Inside the Container are 2 Labels which bind their `text` config to a data prop 
 
 We can easily bind 1:1 to specific data props using the following syntax:</br>
 `bind: {text: data => data.hello}`
+
+For a single data prop its name is enough, and a nested one has a path:</br>
+`bind: {text: 'hello'}`, `bind: {text: 'user.firstName'}`
+
+A name computes nothing. `bind: {hidden: '!ready'}` looks for a data prop called `!ready`, finds none, and the
+log tells you to bind a function instead: `bind: {hidden: data => !data.ready}`
+
+A two-way binding also writes what the user changes back into the data prop, so it needs the name:</br>
+`bind: {value: {key: 'user.firstName', twoWay: true}}`
 
 ### Bindings with multiple data props
 ```javascript live-preview

@@ -12,7 +12,7 @@ When I built the full Tidewatch prototype (I’m [Dorothy](https://github.com/ne
 
 ```mermaid
 flowchart TD
-    gesture["Drag the bar"] --> draft["Store a private draft"]
+    gesture["Pick a time or drag the bar"] --> draft["Store a private draft"]
     draft --> switchpane["Switch panes and come back"]
     switchpane --> filemove["File the move"]
     filemove --> current{"Revision still current?"}
@@ -25,12 +25,12 @@ flowchart TD
 From an empty directory with Node.js 24 or later, run:
 
 ```sh
-npx --yes neo-app@14.2.0 -w tidewatch -n Tidewatch -t neo-theme-neo-dark -u yes -v no -m LocalStorage Stylesheet -s false
+npx --yes neo-app@14.3.0 -w tidewatch -n Tidewatch -t neo-theme-neo-dark -u yes -v no -m LocalStorage Stylesheet -s false --no-agent
 cd tidewatch
 npm run server-start -- --no-open
 ```
 
-Open `/apps/tidewatch/` on the local server URL printed in your terminal. Confirm the generated app opens before changing it. Keep the workspace's `package-lock.json` so you can reproduce the install later. For scaffold options and troubleshooting, see [Setup](../gettingstarted/Setup.md).
+Open `/apps/tidewatch/` on the local server URL printed in your terminal. Confirm the generated app opens before changing it. This walkthrough skips the optional coding-agent setup. Keep the workspace's `package-lock.json` so you can reproduce the install later. For scaffold options and troubleshooting, see [Setup](../gettingstarted/Setup.md).
 
 The previews below deliberately use shorter imports. When copying either block into `apps/tidewatch/view/`, replace the prefix `../` on each **Neo component import** with `../../../node_modules/neo.mjs/src/`. Do not change later imports between your own files.
 
@@ -38,21 +38,27 @@ The previews below deliberately use shorter imports. When copying either block i
 
 The [Scheduler](../guides/datahandling/Scheduler.md) normally updates its event record on commit. Listening to `eventChange` would be too late to keep the bar still. Override `moveEvent` to take the requested start and crew from the gesture, then return `null` to indicate that no edit was committed.
 
-This example deliberately has just two resources and two visits. Its small in-memory ledger is the sole writer; `eventStore` is a projection. Click **Preview**, then try these in order. On a phone, use the button rather than dragging.
+Open **Preview**. The line above the schedule shows the filed booking. **R0** means revision zero of the shared schedule. A proposal leaves that number alone. **File move** applies your choice and advances the revision. **Advance revision** simulates someone else changing the schedule before you file.
 
-1. Drag **South Weir** one five-minute step to the right, or choose **Propose 08:35**. The committed booking stays at **08:30**.
-2. Select **File move**. The committed booking moves to **08:35**, and the watch advances to **R1**.
-3. Stage another draft by dragging the bar, choose **Advance revision**, then try **File move**. The stale proposal is rejected. Staging and rejection do not change the booked slot.
-4. Drag **North Jetty (pinned)**. The preview explains why the booking cannot move. Switching back to Source and starting Preview again resets the sample.
+Try the sequence by touch or keyboard. On a narrow screen you can scroll the timeline sideways or use the picker to reach any legal time.
+
+1. Choose **08:35** under **South Weir start (UTC)**. The bar stays at **08:30**. On desktop you can also drag South Weir one five-minute step to the right.
+2. Select **File move**. The bar moves to **08:35** and the watch advances to **R1**. The picker now offers **08:30** again.
+3. Choose **09:00**, the last start that fits. Select **Advance revision** to simulate another dispatcher filing a change. Now select **File move**. The app rejects your stale proposal. The watch reads **R2** and South Weir is still at **08:35**.
+4. Choose **09:00** again and file it. This time your draft starts from R2, so the watch reaches **R3**. Press **File move** again. The watch stays at R3 and asks for a new proposal.
+
+On desktop, try dragging **North Jetty**, the short bar marked **N**. The preview explains why it cannot move. Switch to Source and back to Preview to reset the sample.
 
 ```javascript live-preview
 import Button from '../button/Base.mjs';
 import Component from '../component/Base.mjs';
 import Container from '../container/Base.mjs';
 import Scheduler from '../scheduler/Container.mjs';
+import Select from '../form/field/Select.mjs';
 
 const utc = minute => new Date(Date.UTC(2026, 11, 14, 0, minute)).toISOString();
 const time = minute => utc(minute).slice(11, 16);
+const opens = 505, closes = 565, step = 5;
 const first = [
     {id: 'jetty', title: 'North Jetty (pinned)', crew: 'tern', start: 485, duration: 12, pinned: true},
     {id: 'weir', title: 'South Weir', crew: 'heron', start: 510, duration: 25}
@@ -62,6 +68,7 @@ class DraftScheduler extends Scheduler {
     static config = {
         className: 'Learn.tidewatch.DraftScheduler',
         barDraggable: true,
+        barRenderer: ({title, width}) => width < 80 ? title.charAt(0) : title,
         editable: false,
         resizableBars: false,
         rowHeight: 48,
@@ -73,7 +80,7 @@ class DraftScheduler extends Scheduler {
         eventStore: {},
         timeAxis: {
             start: utc(475), end: utc(570), timeZone: 'UTC',
-            tickUnit: 'minute', tickStep: 15, pxPerMinute: 4, snapMinutes: 5
+            tickUnit: 'minute', tickStep: 15, pxPerMinute: 4, snapMinutes: step
         }
     };
 
@@ -97,16 +104,20 @@ Neo.setupClass(DraftScheduler);
 class MainView extends Container {
     static config = {
         className: 'Learn.tidewatch.MainView',
-        height: 330,
+        height: 380,
         layout: {ntype: 'vbox', align: 'stretch'},
         items: [
             {module: Component, reference: 'filed', flex: 'none', text: 'Loading filed booking'},
             {module: DraftScheduler, reference: 'scheduler', flex: 1, listeners: {proposeMove: 'up.stage'}},
             {module: Component, reference: 'status', flex: 'none', role: 'status'},
-            {module: Container, flex: 'none', layout: {ntype: 'vbox', align: 'stretch'}, items: [
-                {module: Button, text: 'Propose 08:35', handler: 'up.proposeWeir'},
-                {module: Button, text: 'File move', handler: 'up.fileMove'},
-                {module: Button, text: 'Advance revision', handler: 'up.advanceRevision'}
+            {
+                module: Select, reference: 'slot', flex: 'none', customizable: false,
+                labelText: 'South Weir start (UTC)', labelPosition: 'top',
+                placeholderText: 'Choose a new time', listeners: {userChange: 'up.onSlotChange'}
+            },
+            {module: Container, flex: 'none', layout: {ntype: 'hbox'}, items: [
+                {module: Button, flex: 1, height: 40, text: 'File move', handler: 'up.fileMove'},
+                {module: Button, flex: 1, height: 40, text: 'Advance revision', handler: 'up.advanceRevision'}
             ]}
         ]
     };
@@ -118,7 +129,7 @@ class MainView extends Container {
     onAfterConstructed() {
         super.onAfterConstructed();
         this.renderCommitted();
-        this.message('Drag a booking, or propose 08:35 without dragging.');
+        this.message('Choose a time or drag a booking.');
     }
 
     renderCommitted() {
@@ -128,10 +139,18 @@ class MainView extends Container {
             startDate: utc(row.start), endDate: utc(row.start + row.duration)
         }));
         const weir = this.rows.find(row => row.id === 'weir');
-        this.getReference('filed').text = 'R' + this.revision + ' · South Weir filed at ' + time(weir.start);
+        this.getReference('filed').text = 'R' + this.revision + ' · South Weir starts at ' + time(weir.start);
+        const options = [];
+        for (let start = opens; start < closes; start += step) {
+            if (!this.validate(weir, {crew: weir.crew, start})) {
+                options.push({id: start, name: time(start)});
+            }
+        }
+        this.getReference('slot').options = options;
     }
 
     message(text) {
+        this.getReference('slot').value = this.draft?.start ?? null;
         this.getReference('status').text = text;
     }
 
@@ -147,7 +166,7 @@ class MainView extends Container {
     validate(row, request) {
         if (!row || row.pinned) return 'That booking is pinned.';
         if (request.crew !== 'heron') return 'Only Heron is qualified for the weir.';
-        if (request.start < 505 || request.start + row.duration > 565) return 'The visit would miss the access window.';
+        if (request.start < opens || request.start + row.duration > closes) return 'The visit would miss the access window.';
         if (this.rows.some(other => other.id !== row.id && other.crew === request.crew &&
             request.start < other.start + other.duration && request.start + row.duration > other.start)) {
             return 'That crew is already booked.';
@@ -156,8 +175,12 @@ class MainView extends Container {
         return '';
     }
 
-    proposeWeir() {
-        this.stage({id: 'weir', crew: 'heron', start: 515});
+    onSlotChange({value}) {
+        if (value === null) {
+            this.draft = null;
+            return this.message('Draft cleared.');
+        }
+        this.stage({id: 'weir', crew: 'heron', start: value});
     }
 
     fileMove() {
@@ -165,7 +188,7 @@ class MainView extends Container {
         if (!draft) return this.message('Propose a move first.');
         if (draft.basedOn !== this.revision) {
             this.draft = null;
-            return this.message('Stale proposal. Review the current watch and make a new draft.');
+            return this.message('Stale proposal from R' + draft.basedOn + '. Choose a new time for R' + this.revision + '.');
         }
         const denial = this.validate(this.rows.find(row => row.id === draft.id), draft);
         if (denial) return this.message(denial);
@@ -186,7 +209,9 @@ class MainView extends Container {
 export default Neo.setupClass(MainView);
 ```
 
-Save the first block as `apps/tidewatch/view/DispatchView.mjs` with the workspace import prefix above. Remove the preview-only `height: 330` config so the view can fill the workspace. For example, the Scheduler import becomes:
+The picker asks `validate` about each five-minute start. South Weir takes 25 minutes and the access window closes at 09:25, so 09:00 fits exactly. Choosing a time sends a numeric minute through `userChange`. A drag calls the same `stage` method. When the draft updates the picker, that programmatic change leaves the original revision intact.
+
+Save the first block as `apps/tidewatch/view/DispatchView.mjs` with the workspace import prefix above. Remove the preview-only `height: 380` config so the view can fill the workspace. For example, the Scheduler import becomes:
 
 ```js
 import Scheduler from '../../../node_modules/neo.mjs/src/scheduler/Container.mjs';
@@ -266,9 +291,9 @@ draft: {
 
 Remove the unused `TextField` import and the `ledger` pane. To make the workspace fit on a phone, use a single tab stack: replace `zones` with `zones: {center: {items: ['draft', 'log']}}`. In `Viewport.mjs`, replace `DispatchView` with `DispatchDock` in the import (including the filename) and in `items`.
 
-Reload. Stage a move in **Dispatch**, switch to **Watch log** and back, and verify that the move is still pending. Filing should advance the revision exactly once.
+Reload. Choose **08:35** in **Dispatch**, switch to **Watch log** and back, and check that the draft still says **08:35** while the filed time is **08:30**. File it once, then try the stale proposal from step 3 above.
 
-On a narrow screen, try the **Propose 08:35** button instead of dragging. For a phone-first app, start with one stack of panes and the actions the operator needs for the selected visit. See [Neo Layouts](../guides/uibuildingblocks/Layouts.md) for sizing and [Responsive App Shells](../guides/uibuildingblocks/ResponsiveAppShells.md) for reflow. A phone-sized view in the same browser session is not a second device; cross-device updates require a shared backend.
+For a phone-first app, start with one stack of panes and the actions the operator needs for the selected visit. See [Neo Layouts](../guides/uibuildingblocks/Layouts.md) for sizing and [Responsive App Shells](../guides/uibuildingblocks/ResponsiveAppShells.md) for reflow. Resizing the browser keeps the same session. Cross-device updates require a shared backend.
 
 ## 3. Add a workspace-owned theme
 

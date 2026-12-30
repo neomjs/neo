@@ -99,6 +99,37 @@ class Model extends Base {
      * @protected
      */
     hasNestedFields = false
+    /**
+     * True once `fields` was inferred from a store's rows, so later rows may add more fields.
+     * @member {Boolean} fieldsInferred=false
+     * @protected
+     */
+    fieldsInferred = false
+
+    /**
+     * @summary Adds untyped fields for keys a store inferred from its rows, keeping existing records on the same class.
+     * A model with declared `fields` is left unchanged.
+     * @param {String[]} names The row keys to add
+     * @protected
+     */
+    addFields(names) {
+        let me = this;
+
+        if (me._fields !== null && !me.fieldsInferred) return;
+
+        let added = names.filter(name => !me.fieldsMap.has(name));
+
+        if (added.length) {
+            let fields = me._fields ? me._fields.slice() : [];
+
+            added.forEach(name => fields.push({name}));
+
+            me.fieldsInferred = true;
+            me._fields        = fields;
+            me.updateFieldsMap(fields);
+            RecordFactory.addFields(me, added)
+        }
+    }
 
     /**
      Triggered after the fields config got changed
@@ -110,6 +141,7 @@ class Model extends Base {
         if (value) {
             let me = this;
 
+            me.fieldsInferred = false;
             me.updateFieldsMap(value);
 
             // Fields can get changed multiple times before the model instance is getting constructed.

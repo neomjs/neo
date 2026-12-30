@@ -46,7 +46,7 @@ class TransactionService extends Base {
          */
         maxLabelChars: 200,
         /**
-         * Max serialized byte size of a single op descriptor (each of `forward` / `reverse`) — a descriptor larger
+         * Max serialized byte size of each op descriptor (forward, reverse and local endpoint) — a descriptor larger
          * than this is rejected (fail-closed: better to drop reversibility for one giant op than blow the heap budget).
          * @member {Number} maxOpPayloadBytes=65536
          */
@@ -63,6 +63,17 @@ class TransactionService extends Base {
          */
         maxStackDepth: 50
     }
+
+    /**
+     * @member {WeakMap} #endpoints Serialized, local property checks keyed by the retained op.
+     * @private
+     */
+    #endpoints = new WeakMap()
+    /**
+     * @member {WeakMap} #replaySources Original transaction for a pending replay, even when a batch name is reused.
+     * @private
+     */
+    #replaySources = new WeakMap()
 
     /**
      * Per-session undo state, keyed by {@link .stackKey}. Each value is `{open: Object|null, committed: Object[],
@@ -232,9 +243,9 @@ class TransactionService extends Base {
 
         entry.open = null;
 
-        if (tx.ops.length === 0) {
+        if (tx.incomplete || tx.ops.length === 0) {
             tx.status = 'aborted';
-            return {ok: false, reason: 'empty-transaction'} // nothing captured — not undoable
+            return {ok: false, reason: tx.incomplete ? 'incomplete-property-capture' : 'empty-transaction'}
         }
 
         tx.status = 'committed';
@@ -248,6 +259,19 @@ class TransactionService extends Base {
         }
 
         return {ok: true, reason: null}
+    }
+
+    /**
+     * @summary Checks that the acknowledgement still belongs to the exact transaction this writer can move.
+     * @param {Object} data Writer identity, cursor direction and transaction returned by peekReplay
+     * @returns {Boolean} Whether the transaction is still at the requested cursor
+     * @protected
+     */
+    isReplayCurrent({action, id, tx}) {
+        let entry = this.sessions.get(TransactionService.stackKey(id)),
+            top   = (action === 'undo' ? entry?.committed : entry?.redo)?.at(-1);
+
+        return !!top && this.#replaySources.get(tx) === top
     }
 
     /**
@@ -266,6 +290,35 @@ class TransactionService extends Base {
     }
 
     /**
+     * @summary Copies only the next transaction, including its local property checks. Archived tool arguments and
+     * public snapshots stay separate from the values adopted by this heap.
+     * @param {Object} data Writer identity and cursor direction
+     * @returns {Object|null} Transaction with operations in replay order
+     * @protected
+     */
+    peekReplay({action, id}) {
+        let me    = this,
+            entry = me.sessions.get(TransactionService.stackKey(id)),
+            undo  = action === 'undo',
+            tx    = (undo ? entry?.committed : entry?.redo)?.at(-1);
+
+        if (!tx) return null;
+
+        let copy = TransactionService.cloneTx(tx);
+
+        for (const [index, op] of tx.ops.entries()) {
+            let endpoint = me.#endpoints.get(op);
+
+            if (endpoint) Object.defineProperty(copy.ops[index], 'endpoint', {value: JSON.parse(endpoint)})
+        }
+
+        if (undo) copy.ops.reverse();
+        me.#replaySources.set(copy, tx);
+
+        return copy
+    }
+
+    /**
      * @summary Record a reverse-op into the session's open transaction — the capture step.
      * The caller invokes this only **after** the forward write is enforcement-granted (so a denied write leaves no
      * reverse record). Fails closed (returns `{ok:false}`, never throws) on: no open transaction; a `txId` mismatch;
@@ -276,6 +329,7 @@ class TransactionService extends Base {
      * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
      * @param {String} params.txId
      * @param {Object} params.op  `{sequenceId, originWriter:{agentId,sessionId}, targetSubtreePath:String[], forward, reverse, label}`
+     * @param {Object} [params.op.endpoint] Bounded, heap-local property values and target identity for guarded replay
      * @returns {{ok: Boolean, reason: (String|null)}}
      */
     record({id, txId, op}) {
@@ -290,7 +344,24 @@ class TransactionService extends Base {
             return {ok: false, reason: 'malformed-op'}
         }
 
-        let {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
+        let result = me.recordOperation(entry.open, op);
+
+        // A named batch cannot promise Undo of the whole edit when a property write could not be captured.
+        if (!result.ok && Object.hasOwn(op, 'endpoint')) entry.open.incomplete = true;
+
+        return result
+    }
+
+    /**
+     * @summary Validates and copies one operation, keeping local replay data outside the archived descriptors.
+     * @param {Object} tx Open transaction
+     * @param {Object} op Operation to record
+     * @returns {Object} Admission result
+     * @protected
+     */
+    recordOperation(tx, op) {
+        let me                                                                     = this,
+            {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
 
         // Every required reverse-record field must be present + well-typed — a malformed descriptor fails closed
         // here, never stored half-formed and never reached by cloneOp / undo downstream.
@@ -305,7 +376,7 @@ class TransactionService extends Base {
             return {ok: false, reason: 'malformed-op'}
         }
 
-        if (entry.open.ops.length >= me.maxOpsPerTransaction) {
+        if (tx.ops.length >= me.maxOpsPerTransaction) {
             return {ok: false, reason: 'max-ops-per-transaction'}
         }
 
@@ -313,23 +384,32 @@ class TransactionService extends Base {
             return {ok: false, reason: 'max-label-length'}
         }
 
-        // BOTH `forward` and `reverse` must be JSON-serializable (the data-not-code guard) + within the payload
-        // bound. A function / cycle / oversized descriptor fails closed — it must never enter the stack OR escape as
-        // an uncaught exception from a downstream `cloneOp`.
-        let forwardJson, reverseJson;
+        let limit = me.maxOpPayloadBytes, endpoint, forwardJson, reverseJson;
 
         try {
             forwardJson = JSON.stringify(forward);
-            reverseJson = JSON.stringify(reverse)
+            reverseJson = JSON.stringify(reverse);
+            if (!forwardJson || !reverseJson) return {ok: false, reason: 'op-not-serializable'};
+            if (forwardJson.length > limit || reverseJson.length > limit) return {ok: false, reason: 'max-op-payload-bytes'};
+
+            if (Object.hasOwn(op, 'endpoint')) {
+                endpoint = JSON.stringify(op.endpoint);
+                if (!op.endpoint || !endpoint || !reverse.args.properties) return {ok: false, reason: 'op-not-serializable'};
+                if (endpoint.length > limit || new TextEncoder().encode(endpoint).length > limit) {
+                    return {ok: false, reason: 'max-op-payload-bytes'}
+                }
+                if (!Neo.isEqual(op.endpoint, JSON.parse(endpoint)) || !Neo.isEqual(forward, JSON.parse(forwardJson))) {
+                    return {ok: false, reason: 'op-not-serializable'}
+                }
+            }
         } catch (e) {
             return {ok: false, reason: 'op-not-serializable'}
         }
 
-        if (forwardJson.length > me.maxOpPayloadBytes || reverseJson.length > me.maxOpPayloadBytes) {
-            return {ok: false, reason: 'max-op-payload-bytes'}
-        }
+        let captured = TransactionService.cloneOp(op);
 
-        entry.open.ops.push(TransactionService.cloneOp(op));
+        if (endpoint) me.#endpoints.set(captured, endpoint);
+        tx.ops.push(captured);
 
         return {ok: true, reason: null}
     }

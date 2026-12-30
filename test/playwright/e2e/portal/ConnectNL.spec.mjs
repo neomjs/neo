@@ -65,6 +65,8 @@ test.describe('Portal Connect', () => {
                 'https://github.com/orgs/neomjs/discussions/new?category=q-a',
                 'https://www.linkedin.com/in/tobiasuhlig/'
             ]);
+            await expect(cardEl).toContainText('Tell us the workflow, its constraints and the question you need to settle.');
+            await expect(cardEl).toContainText('what Neo supports today and what still needs testing.');
             await expect(cardEl).not.toContainText(/[$€£]|\bpric(e|ing)\b/i);
 
             const scroller = root.locator('.portal-services-content-wrapper');

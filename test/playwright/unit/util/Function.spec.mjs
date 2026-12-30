@@ -141,6 +141,21 @@ test.describe('Neo.util.Function', () => {
         expect(resolved.scope).toBe(parent)
     });
 
+    test('resolveCallback does not ask the scope itself for an up. name', () => {
+        const own    = () => 'own',
+              above  = () => 'above',
+              top    = {doThing: above},
+              middle = {parent: top},
+              child  = {doThing: own, parent: middle};
+
+        const resolved = resolveCallback('up.doThing', child);
+        expect(resolved.fn).toBe(above);
+        expect(resolved.scope).toBe(top);
+
+        expect(resolveCallback('up.doThing', {doThing: own, parent: null}).fn).toBeUndefined();
+        expect(resolveCallback('doThing', child).fn).toBe(own)
+    });
+
     test('resolveCallback returns fn undefined without throwing when the up. chain is exhausted', () => {
         const root  = {parent: null},
               child = {parent: root}; // no missingHandler anywhere on the chain

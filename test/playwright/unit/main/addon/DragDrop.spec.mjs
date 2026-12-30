@@ -1544,6 +1544,64 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
         }
     });
 
+    test('scrollContainer uses the configured edge band, and 0 suppresses edge auto-scroll while keeping scroll compensation (#25122)', () => {
+        const
+            el    = {scrollLeft: 0, scrollTop: 0},
+            rect  = {bottom: 458, left: 0, right: 400, top: 0},
+            addon = createAddonContext({
+                clientX               : 200,
+                clientY               : 200,
+                initialScrollLeft     : 0,
+                initialScrollTop      : 0,
+                scrollContainerElement: el,
+                scrollContainerRect   : rect,
+                scrollEdgeGapLeft     : 48,
+                scrollEdgeGapTop      : 48,
+                scrollFactorLeft      : 1,
+                scrollFactorTop       : 1
+            });
+
+        // 30 px downward drag inside the 458 px interior (> 48 px from bottom): no scroll delta
+        expect(DragDrop.prototype.scrollContainer.call(addon, {clientX: 200, clientY: 230}))
+            .toEqual({clientX: 200, clientY: 230});
+        expect(el).toEqual({scrollLeft: 0, scrollTop: 0});
+
+        // Dragging inside the bottom 48 px band still scrolls and adds the scroll delta
+        addon.clientY = 440;
+        expect(DragDrop.prototype.scrollContainer.call(addon, {clientX: 200, clientY: 450}))
+            .toEqual({clientX: 200, clientY: 460});
+        expect(el.scrollTop).toBe(10);
+
+        // Band 0 suppresses edge auto-scroll, but wheel-during-drag compensation still applies
+        Object.assign(addon, {clientX: 200, clientY: 200, scrollEdgeGapLeft: 0, scrollEdgeGapTop: 0});
+        el.scrollTop = 25;
+        expect(DragDrop.prototype.scrollContainer.call(addon, {clientX: 200, clientY: 450}))
+            .toEqual({clientX: 200, clientY: 475});
+        expect(el.scrollTop).toBe(25);
+
+        // Default 250 band still scrolls near the edge
+        Object.assign(addon, {clientX: 200, clientY: 200, scrollEdgeGapLeft: 250, scrollEdgeGapTop: 250});
+        el.scrollTop = 0;
+        DragDrop.prototype.scrollContainer.call(addon, {clientX: 200, clientY: 300});
+        expect(el.scrollTop).toBe(100);
+
+        // Negative and non-finite bands clamp to 0 / fall back to 250
+        Object.assign(addon, {clientX: 200, clientY: 200, scrollEdgeGapLeft: -10, scrollEdgeGapTop: NaN});
+        el.scrollTop = 0;
+        DragDrop.prototype.scrollContainer.call(addon, {clientX: 200, clientY: 300});
+        expect(el.scrollTop, 'non-finite falls back to the 250 default').toBe(100);
+        expect(el.scrollLeft, 'negative clamps to 0 and disables horizontal edge scroll').toBe(0)
+    });
+
+    test('resetDragState restores the default 250 edge band after a gesture (#25122)', () => {
+        const addon = createAddonContext({scrollEdgeGapLeft: 48, scrollEdgeGapTop: 0});
+
+        DragDrop.prototype.resetDragState.call(addon);
+
+        expect(addon.scrollEdgeGapLeft).toBe(250);
+        expect(addon.scrollEdgeGapTop).toBe(250)
+    });
+
     test('onDragMove and setDragProxyElement dispatch applyProxyPosition polymorphically on subclass instances', () => {
         class CustomDragDrop extends DragDrop {
             static config = {

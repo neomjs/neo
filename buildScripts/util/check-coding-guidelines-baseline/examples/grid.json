@@ -135,23 +135,6 @@
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
-  "examples/grid/serverSide/MainContainer.mjs": {
-    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.syncThemeButton"],
-    "method-order": ["MainContainer.describeRequest","MainContainer.destroy","MainContainer.onThemeButtonClick"],
-    "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.items","MainContainer.layout","MainContainer.stateProvider"],
-    "prefer-me-alias": ["MainContainer.destroy","MainContainer.onRequest","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.setBusy"],
-    "static-config-order": ["MainContainer.items"]
-  },
-  "examples/grid/serverSide/MainModel.mjs": {
-    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
-  },
-  "examples/grid/serverSide/MainStore.mjs": {
-    "missing-config-jsdoc": ["MainStore.className","MainStore.model","MainStore.pageSize","MainStore.pipeline","MainStore.remoteFilter","MainStore.remoteSort","MainStore.sorters"],
-    "static-config-order": ["MainStore.pipeline"]
-  },
-  "examples/grid/serverSide/SimulatedConnection.mjs": {
-    "missing-config-jsdoc": ["SimulatedConnection.className"]
-  },
   "examples/grid/streaming/FooterToolbar.mjs": {
     "prefer-me-alias": ["FooterToolbar.onStoreMutate"]
   },

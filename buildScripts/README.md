@@ -95,6 +95,18 @@ and delete an example's recipe once it lands on its state. A recipe cover is dar
 when its recipe goes. The catalog owns IDs and development URLs; each remaining
 recipe supplies its viewport, theme action, feature-state checks and 640×360 CSS region. Captures produce 1280×720
 JPEGs of at most 150,000 bytes.
+
+Some examples ask the visitor to choose before starting Neo. For that first screen, set `data-neo-landing-ready`
+on the single top-level `<main>` once its scheme, choices and handlers are ready. The camera checks that the heading
+and at least one usable button or link are visible in the frame. It records the rendered `color-scheme` as
+`openedScheme` and checks it against the requested dark or light pass. An app with a configured launch theme still
+needs to show that theme. Once Neo starts, only an app theme can satisfy the check.
+
+To capture the choice in a browser with WebMCP, run
+`npm run capture-examples -- --record board-sales-pipeline --webmcp` against the local server. This option enables
+the Chromium feature for a single landing record and checks that the browser offers it. The camera leaves both
+choices untouched. Omit the flag to capture the browser's default behavior.
+
 Each run uses a new empty output directory under `test-results/example-covers/` unless `--output-dir`
 names another empty directory. `report.json` records successful files, checksums and failures;
 `sheet.html` shows the actual covers at 445 px. Failed state/data checks produce no cover.
@@ -500,7 +512,7 @@ npm run resolve-sha -- --scan learn/agentos/decisions
   in the temp folder. `NEO_SHA_BRIDGE_DIR` names a folder which already holds the extracted maps.
 
 ## `npm run server-start`
-**Script:** `node ./buildScripts/util/fileServer.mjs --open`
+**Script:** `node ./buildScripts/util/fileServer.mjs --open --auto-refresh`
 
 Starts the development server: it serves the working directory as files, the way dev mode loads them.
 - Opens the browser on the served root. `-- --open <path>` opens a path under it, `-- --no-open` opens nothing.
@@ -514,9 +526,10 @@ Starts the development server: it serves the working directory as files, the way
 
 ### Live reload in development
 
-Run `npm run server-start -- --auto-refresh`. Saving source in `apps/`, `examples/`, `src/`, or the
+`npm run server-start` refreshes what you have open. Saving source in `apps/`, `examples/`, `src/`, or the
 configured development app mount reloads a ready single-window app on its current route. Rapid
-source saves share one update once the edits settle.
+source saves share one update once the edits settle. All windows of a browser share one connection for
+this, so any number of them can stay open.
 
 When multiple windows use the same App SharedWorker, a source save shows a notice and keeps the
 windows open. The guard also holds navigation while a popup is opening or while Neo is starting.
@@ -529,9 +542,9 @@ theme build. Completed updates under `dist/development/css/` also refresh the st
 the app keeps its current state. A failed theme build leaves the last good styles applied. If the
 server reports that theme watching is unavailable, build the development themes and restart it.
 
-The plain `server-start` command keeps its usual static behavior. Compiled production and ESM pages
-keep their original HTML when served alongside development apps. Use `--no-auto-refresh` to turn the
-development watcher off explicitly.
+Compiled production and ESM pages keep their original HTML when served alongside development apps.
+`npm run server-start -- --no-auto-refresh` serves every page as it is and watches nothing. So does the
+file server when you start it directly, unless you pass `--auto-refresh`.
 
 ## `npm run test`
 **Script:** `playwright test -c test/playwright/playwright.config.mjs`

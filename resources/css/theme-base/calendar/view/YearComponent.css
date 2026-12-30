@@ -13,6 +13,9 @@
     --neo-calendar-year-events-low-background-color: color-mix(in srgb, var(--neo-color-background-selected) 32%, transparent);
     --neo-calendar-year-events-medium-background-color: color-mix(in srgb, var(--neo-color-background-selected) 65%, transparent);
     --neo-calendar-year-events-high-background-color: var(--neo-color-background-selected);
+    --neo-calendar-year-selected-background-color: var(--neo-color-background-selected-strong);
+    --neo-calendar-year-selected-border-color    : var(--neo-color-text-strong);
+    --neo-calendar-year-selected-gap-color       : var(--neo-color-background-surface);
     --neo-calendar-year-today-background-color: var(--neo-color-background-accent);
     --neo-calendar-year-today-color: var(--neo-color-text-on-accent);
     --neo-calendar-year-today-background-color-focus: var(--neo-color-background-accent);

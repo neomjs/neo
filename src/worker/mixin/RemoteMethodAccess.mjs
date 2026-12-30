@@ -317,6 +317,10 @@ class RemoteMethodAccess extends Base {
             replyId: msg.id
         };
 
+        if (data?.code !== undefined) {
+            opts.code = data.code
+        }
+
         if (me.isSharedWorker) {
             me.assignPort(msg, opts);
 

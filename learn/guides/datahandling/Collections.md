@@ -259,10 +259,24 @@ remain separate. `getFilter(property)` keeps its first-match behavior; `getFilte
 unowned filter, and `getFilter(property, 'header-picker')` finds that contribution. Grid and Table inline fields use
 `header-inline`, so multiple views of one Store share their respective inline and picker constraints.
 
-Assign a fresh filter array to replace contributions. Duplicate owned tuples are rejected before the previous filters
-are destroyed. Replacement is authoritative: an omitted contribution is removed. Keep roles stable for a contribution's
-lifetime, and use a new definition when retargeting it. Custom predicate functions and their scopes must outlive the
-Store intent; avoid capturing a transient header or popup. The built-in `typedIncluded` operator needs no UI scope.
+`setFilter()` changes one contribution and leaves the others alone. The filter with the same `property` and `ownerRole`
+takes the given configs; when there is none, it is created. The collection filters once per call, also when several
+configs change, and not at all when nothing changes. `removeFilter()` takes the instance, or the `property` and the
+`ownerRole`, and returns whether there was such a filter:
+
+```javascript readonly
+// On every input of a search field. The first call creates the filter, the next ones change its value.
+store.setFilter({operator: 'like', ownerRole: 'search', property: 'lastname', value: 'smi'});
+
+// When the field is cleared
+store.removeFilter({ownerRole: 'search', property: 'lastname'});
+```
+
+To change several contributions at once, assign a fresh filter array: the collection still filters once. Duplicate owned
+tuples are rejected before the previous filters are destroyed. Replacement is authoritative: an omitted contribution is
+removed. Keep roles stable for a contribution's lifetime, and use a new definition when retargeting it. Custom predicate
+functions and their scopes must outlive the Store intent; avoid capturing a transient header or popup. The built-in
+`typedIncluded` operator needs no UI scope.
 
 ### Typed value counts on a local Store
 

@@ -1,6 +1,7 @@
 import BaseGridContainer from '../../../src/grid/Container.mjs';
 import Button            from '../../../src/button/Base.mjs';
 import FooterToolbar     from './FooterToolbar.mjs';
+import MainModel         from './MainModel.mjs';
 import MainStore         from './MainStore.mjs';
 import NestedCell        from './NestedCell.mjs';
 
@@ -69,7 +70,7 @@ class GridContainer extends BaseGridContainer {
      * @protected
      */
     afterSetAmountColumns(value, oldValue) {
-        let i       = 7,
+        let i       = MainModel.firstMonthColumn,
             columns = [
                 {type: 'index', dataField: 'id', text: '#', width: 60},
                 {cellAlign: 'left', dataField: 'firstname', defaultSortDirection: 'ASC', text: 'Firstname', width: 150},
@@ -92,8 +93,8 @@ class GridContainer extends BaseGridContainer {
             ],
             month;
 
-        for (; i <= value; i++) {
-            month = lastMonth - (value - i);
+        for (; i < value; i++) {
+            month = lastMonth - (value - 1 - i);
             columns.push({dataField: 'number' + i, text: `${monthNames[month % 12]} ${Math.floor(month / 12)}`})
         }
 

@@ -381,6 +381,33 @@
         border-left: 1px solid #ffffff36;
     }
 
+    .docs-hero .landing-scope-note {
+        color: #c6dbff;
+        font: 400 13px/1.55 var(--sans);
+        margin: clamp(16px, 2cqw, 22px) 0 0;
+        max-width: min(49%, 56ch);
+    }
+
+    .docs-hero .landing-scope-note code {
+        background: #ffffff18;
+        border-radius: 4px;
+        color: #e8f3ff;
+        font: 500 11.5px/1.3 var(--mono);
+        padding: 1px 4px;
+    }
+
+    .docs-hero .landing-scope-note a {
+        color: #91d8ff;
+        text-decoration: underline;
+        text-decoration-color: #91d8ff80;
+        text-underline-offset: 2px;
+    }
+
+    .docs-hero .landing-scope-note a:hover code {
+        background: #ffffff2e;
+        color: white;
+    }
+
     .entry-heading {
         margin: 34px 0 20px;
         font-size: 24px;
@@ -466,7 +493,8 @@
     @container (max-width: 830px) {
         .landing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-        .docs-hero p { max-width: 55%; }
+        .docs-hero p,
+        .docs-hero .landing-scope-note { max-width: 55%; }
 
         .hero-plate { width: 50%; right: -2%; }
     }
@@ -483,6 +511,8 @@
         .docs-hero h1 { font-size: clamp(26px, 7cqw, 36px); }
 
         .docs-hero p { max-width: 100%; margin-top: 21px; font-size: 14px; }
+
+        .docs-hero .landing-scope-note { max-width: 100%; margin-top: 16px; font-size: 12.5px; }
 
         .hero-plate {
             width: 46%;
@@ -864,7 +894,7 @@
 
     .docs-class {
         /* On a low window the stage gives up its height before the rows below it do */
-        --stage-height: clamp(180px, 100vh - 560px, 340px);
+        --stage-height: clamp(180px, 100vh - 600px, 340px);
         /* What the component fires stands below its code, inside this height. Whole lines of 20px, and 11px around them */
         --events-height: calc(round(down, var(--stage-height) * .3 - 11px, 20px) + 11px);
 
@@ -896,7 +926,21 @@
 
         .class-more > summary { color: var(--accent); cursor: pointer; font-size: 13.5px; font-weight: 560; }
 
-        .stage-dock { margin-top: 14px; }
+        .class-import { margin-top: 6px; }
+
+        .class-import .md-code-block { display: flex; align-items: center; }
+
+        .class-import .md-code-head { order: 1; background: none; border: 0; padding: 3px; }
+
+        .class-import .md-code-lang { display: none; }
+
+        .class-import pre { flex: 1; padding: 4px 8px; }
+
+        .class-import pre code { font-size: 13px; }
+
+        .class-import small { color: var(--muted); font-size: 12px; }
+
+        .stage-dock { margin-top: 8px; }
 
         /* The first example, running. Its height stands before it has loaded, so nothing below it moves */
         .class-stage {
@@ -951,8 +995,8 @@
                 position: sticky;
                 top: 0;
                 z-index: 1;
-                margin: 4px -13px -14px;
-                padding: 10px 13px 14px;
+                margin: 0 -13px -14px;
+                padding: 8px 13px 14px;
                 background: linear-gradient(to top, transparent, var(--paper) 14px);
             }
 
@@ -1522,6 +1566,11 @@
     }
 
     @container (min-width: 596px) {
+        /* With no code column the event log shares the height budget with the example. */
+        .docs-class .class-stage:has(.stage-events):not(:has(.stage-code)) .stage-body {
+            height: calc(var(--stage-height) - var(--events-height));
+        }
+
         .docs-class .class-stage:has(.stage-code) { grid-template-columns: minmax(0, 1fr) 42%; }
 
         .docs-class .stage-bar { grid-column: 1 / -1; }
@@ -1545,6 +1594,16 @@
         /* Together low enough for the first row of configs to stand on the first screen */
         .docs-class { --stage-height: 154px; --events-height: 27px; }
 
+        .reference-content > .docs-class { padding-top: 10px; }
+
+        .docs-class .extends-line { line-height: 1.4; }
+
+        .docs-class .summary { margin-block: 4px; }
+
+        .docs-class .summary .md-paragraph { font-size: 14px; line-height: 1.4; }
+
+        .docs-class .class-import pre code { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
         .docs-class .events-list { height: calc(100% - 6px); margin-block: 3px; }
 
         /* No room for a second window */
@@ -1562,7 +1621,11 @@
         /* With the code open below the component there is no room left for the rows */
         .docs-class .stage-dock:has(.stage-code[open]) { position: static; }
 
-        .docs-class .filter-line { margin-top: 14px; }
+        .docs-class .filter-line { margin-top: 6px; }
+
+        .docs-class .visibility-options { margin-top: 5px; }
+
+        .docs-class .section-heading { margin-top: 7px; }
 
         /* The links scroll sideways here, as the kinds of members do */
         .docs-class .stage-bar .class-examples {
@@ -1583,7 +1646,7 @@
 
         .docs-class .member-filter-input { font-size: 16px; }
 
-        .docs-class .member-card { grid-template-columns: minmax(0, 1fr); }
+        .docs-class .member-card { grid-template-columns: minmax(0, 1fr); padding-block: 8px; }
 
         /* Name and type share a line where both fit */
         .docs-class .member-card > :first-child {

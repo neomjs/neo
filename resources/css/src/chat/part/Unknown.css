@@ -1,0 +1,71 @@
+.neo-chat-part-unknown {
+    background-color: var(--neo-chat-part-unknown-background-color);
+    border          : var(--neo-chat-part-unknown-border);
+    border-radius   : var(--neo-chat-part-unknown-border-radius);
+    overflow        : hidden;
+
+    .neo-chat-part-unknown-toggle {
+        align-items     : center;
+        background-color: transparent;
+        border          : 0;
+        color           : var(--neo-chat-part-unknown-color);
+        cursor          : pointer;
+        display         : flex;
+        font-family     : inherit;
+        font-size       : var(--neo-chat-part-unknown-font-size);
+        gap             : var(--neo-chat-part-unknown-gap);
+        padding         : var(--neo-chat-part-unknown-padding);
+        text-align      : start;
+        width           : 100%;
+
+        &:hover {
+            background-color: var(--neo-chat-part-unknown-background-color-hover);
+        }
+
+        &:focus-visible {
+            outline       : 2px solid var(--neo-chat-part-unknown-outline-focus);
+            outline-offset: -2px;
+        }
+    }
+
+    .neo-chat-part-unknown-chevron {
+        border-inline-end: 2px solid currentColor;
+        border-block-end : 2px solid currentColor;
+        display          : inline-block;
+        flex-shrink      : 0;
+        height           : 6px;
+        transform        : rotate(-45deg);
+        transition       : transform var(--neo-duration-fast) var(--neo-ease-out);
+        width            : 6px;
+    }
+
+    &.neo-expanded .neo-chat-part-unknown-chevron {
+        transform: rotate(45deg);
+    }
+
+    .neo-chat-part-unknown-label {
+        font-weight: var(--neo-chat-part-unknown-label-font-weight);
+    }
+
+    .neo-chat-part-unknown-hint {
+        color            : var(--neo-chat-part-unknown-hint-color);
+        font-size        : var(--neo-chat-part-unknown-hint-font-size);
+        margin-inline-start: auto;
+    }
+
+    .neo-chat-part-unknown-body {
+        border-block-start: var(--neo-chat-part-unknown-border);
+        font-family       : var(--neo-chat-part-unknown-code-font-family);
+        font-size         : var(--neo-chat-part-unknown-code-font-size);
+        line-height       : 1.45;
+        margin            : 0;
+        overflow-x        : auto;
+        padding           : var(--neo-chat-part-unknown-body-padding);
+
+        > code {
+            background-color: transparent;
+            border          : 0;
+            padding         : 0;
+        }
+    }
+}

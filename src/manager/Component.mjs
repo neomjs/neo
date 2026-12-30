@@ -2,6 +2,9 @@ import Manager   from './Base.mjs';
 import VDomUtil  from '../util/VDom.mjs';
 import VNodeUtil from '../util/VNode.mjs';
 
+// These are meant for the record that a pooled row showed, while hover, focus and scroll belong to the place
+const recordEvents = new Set(['click', 'contextmenu', 'dblclick', 'keydown', 'keyup', 'mousedown', 'mouseup']);
+
 /**
  * @summary The register of all components in the App worker, with lookup by id, by selector and along the tree.
  *
@@ -180,6 +183,21 @@ class Component extends Manager {
         }
 
         return null
+    }
+
+    /**
+     * @summary Leads a DOM event to the row that shows its record now.
+     *
+     * The App worker binds the rows of a pool to other records ahead of the page. An event names the record that the page
+     * showed, and the row knows where that one went, see {@link Neo.grid.Row#followRecord}.
+     * @param {String} eventName
+     * @param {Object} data
+     * @returns {Object} `data` itself unless a row has moved on
+     */
+    followRecord(eventName, data) {
+        let node = recordEvents.has(eventName) && data.path?.find(({data, id}) => data?.recordId && this.get(id)?.followRecord);
+
+        return node ? this.get(node.id).followRecord(data, node.data.recordId) : data
     }
 
     /**

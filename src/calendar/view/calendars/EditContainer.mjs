@@ -154,7 +154,7 @@ class EditContainer extends FormContainer {
                     ...me.colorsListConfig
                 });
 
-                me.items = [{
+                me._items = [{
                     module              : TextField,
                     clearToOriginalValue: true,
                     flex                : 'none',

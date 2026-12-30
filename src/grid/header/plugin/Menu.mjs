@@ -608,28 +608,19 @@ class Menu extends Plugin {
             return
         }
 
-        let store  = me.#store,
-            field  = me.owner.dataField,
-            filter = store.getFilter(field, 'header-picker');
+        let store     = me.#store,
+            ownerRole = 'header-picker',
+            property  = me.owner.dataField;
 
         if (!selection.length) {
-            if (filter) {
-                store.filters = store.filters.filter(item => item !== filter)
-            }
+            store.removeFilter({ownerRole, property})
         } else {
-            let value = selection.map(key => me.#values.get(key));
-
-            if (filter) {
-                filter.value = value
-            } else {
-                store.filters = [...store.filters, {
-                    operator             : 'typedIncluded',
-                    ownerRole            : 'header-picker',
-                    property             : field,
-                    reapplyOnRecordChange: true,
-                    value
-                }]
-            }
+            store.setFilter({
+                ...(!store.getFilter(property, ownerRole) && {operator: 'typedIncluded', reapplyOnRecordChange: true}),
+                ownerRole,
+                property,
+                value: selection.map(key => me.#values.get(key))
+            })
         }
 
         me.refreshOptions()

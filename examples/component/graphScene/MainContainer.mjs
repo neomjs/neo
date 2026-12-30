@@ -1,12 +1,14 @@
 import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import SceneCanvas   from './SceneCanvas.mjs';
+import StateProvider from '../../../src/state/Provider.mjs';
 import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar       from '../../../src/toolbar/Base.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 
 /**
- * @summary A `Neo.canvas.GraphScene` on the canvas worker. Drag to orbit, scroll to zoom. The toolbar sends
+ * @summary A `Neo.canvas.GraphScene` on the canvas worker. Drag to orbit, scroll to zoom, click a node to bring it
+ * and its neighbours forward; Escape or a click on empty ground ends the focus. The toolbar sends
  * a bigger or smaller scene, flies the camera to a labelled node, loses and restores the WebGL context, and
  * reads the renderer's stats: the frame count stays still while nothing changes, and the scene comes back after
  * a restore. "100k clustered" sends a clustered graph of 100k nodes and a million edges, drawn through the level
@@ -16,12 +18,31 @@ import Viewport      from '../../../src/container/Viewport.mjs';
  * @extends Neo.container.Viewport
  */
 class MainContainer extends Viewport {
+    /**
+     * Poster export presets keyed by menu item id.
+     * @member {Object} picturePresets
+     * @static
+     */
+    static picturePresets = {
+        preview: {filename: 'graph-scene-1200x630.png',   height: 630,  width: 1200},
+        '4k'   : {filename: 'graph-scene-3840x2160.png',  height: 2160, width: 3840},
+        a2     : {filename: 'graph-scene-a2-7016x4961.png', height: 4961, width: 7016}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.examples.component.graphScene.MainContainer'
          * @protected
          */
         className: 'Neo.examples.component.graphScene.MainContainer',
+        /**
+         * Escape ends the focus from anywhere on the page.
+         * @member {Object} keys
+         * @reactive
+         */
+        keys: {
+            Escape: 'onKeyEscape'
+        },
         /**
          * @member {Object} layout={ntype: 'vbox', align: 'stretch'}
          */
@@ -60,6 +81,29 @@ class MainContainer extends Viewport {
                 handler  : 'up.onFlyToButton',
                 reference: 'fly-to',
                 text     : 'Fly to #120'
+            }, {
+                module   : Button,
+                reference: 'save-picture',
+                text     : 'Save as picture',
+                menu     : [{
+                    handler: 'up.onSavePicturePreset',
+                    id     : 'preview',
+                    text   : 'Link preview (1,200 × 630)'
+                }, {
+                    handler: 'up.onSavePicturePreset',
+                    id     : '4k',
+                    text   : '4K (3,840 × 2,160)'
+                }, {
+                    handler: 'up.onSavePicturePreset',
+                    id     : 'a2',
+                    text   : 'A2 at 300 dpi (7,016 × 4,961)'
+                }]
+            }, {
+                module   : Component,
+                cls      : ['graph-scene-download'],
+                hidden   : true,
+                reference: 'picture-download',
+                vdom     : {tag: 'a', download: null, href: null}
             }, '->', {
                 module   : Button,
                 handler  : 'up.onLoseContextButton',
@@ -87,10 +131,62 @@ class MainContainer extends Viewport {
             style    : {fontFamily: 'monospace', padding: '4px 8px'},
             text     : 'drag orbits · wheel zooms'
         }, {
+            module   : Component,
+            bind     : {text: ({focused, inFocus}) => focused === null ? 'click a node to bring it and its neighbours forward' : `#${focused} and its neighbours ${inFocus.filter(node => node !== focused).map(node => `#${node}`).join(', ') || '(none)'} · Escape ends the focus`},
+            flex     : 'none',
+            reference: 'focus'
+        }, {
             module   : SceneCanvas,
+            bind     : {focused: 'focused'},
             flex     : 1,
             reference: 'canvas'
-        }]
+        }],
+        /**
+         * The node in focus, which the canvas and the focus line bind, and the nodes the renderer answered in focus.
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: StateProvider,
+            data  : {
+                focused: null,
+                inFocus: []
+            }
+        }
+    }
+
+    /**
+     * Export calls started so far; guards against an older export replacing a newer object URL.
+     * @member {Number} pictureExports=0
+     * @protected
+     */
+    pictureExports = 0
+    /**
+     * Active object URL bound to the download link, revoked on replacement and destroy.
+     * @member {String|null} pictureUrl=null
+     * @protected
+     */
+    pictureUrl = null
+
+    /**
+     * @summary Revokes any active picture object URL before tearing down the viewport.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        if (me.pictureUrl) {
+            URL.revokeObjectURL(me.pictureUrl);
+            me.pictureUrl = null
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Escape ends the focus.
+     */
+    onKeyEscape() {
+        this.setState('focused', null)
     }
 
     /**
@@ -135,6 +231,54 @@ class MainContainer extends Viewport {
      */
     async onRestoreContextButton() {
         await this.getReference('canvas').restoreContext()
+    }
+
+    /**
+     * @summary Renders the selected poster preset on the canvas worker and binds its object URL to the download link.
+     * @param {Object} record Menu item record carrying the preset `id`
+     */
+    async onSavePicturePreset(record) {
+        let me     = this,
+            preset = me.constructor.picturePresets[record?.id];
+
+        if (!preset) {
+            return
+        }
+
+        let exportId = ++me.pictureExports,
+            blob;
+
+        try {
+            blob = await me.getReference('canvas').toBlob({background: null, height: preset.height, width: preset.width})
+        } catch (error) {
+            if (!me.isDestroyed && exportId === me.pictureExports) {
+                let line = me.getReference('stats');
+
+                line.text = `save failed · ${error?.message || error}`
+            }
+
+            return
+        }
+
+        if (me.isDestroyed || exportId !== me.pictureExports) {
+            return
+        }
+
+        let url  = URL.createObjectURL(blob),
+            link = me.getReference('picture-download');
+
+        if (me.pictureUrl) {
+            URL.revokeObjectURL(me.pictureUrl)
+        }
+
+        me.pictureUrl      = url;
+        link.vdom.download = preset.filename;
+        link.vdom.href     = url;
+        link.set({
+            hidden: false,
+            text  : `Download ${preset.filename}`
+        });
+        link.update()
     }
 
     /**
