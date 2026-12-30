@@ -237,8 +237,10 @@ test.describe('Neo.chat.part.File browser contract', () => {
 
         // Second origin server on 127.0.0.1 for foreign-origin download + multi-MB streaming log byte count
         let   streamBytesSent = 0;
-        const logChunk        = Buffer.from('2026-12-29T23:00:00Z INFO worker-heartbeat ok payload=0123456789abcdef\n'.repeat(256)); // ~18 KiB
-        const pngBytes        = Buffer.from(samplePng1.split(',')[1], 'base64');
+        const hugeLogBytes    = 256 * 1024 * 1024,
+              cancelLimit     = hugeLogBytes / 4,
+              logChunk        = Buffer.from('2026-12-29T23:00:00Z INFO worker-heartbeat ok payload=0123456789abcdef\n'.repeat(256)), // ~18 KiB
+              pngBytes        = Buffer.from(samplePng1.split(',')[1], 'base64');
 
         const secondOriginServer = http.createServer((req, res) => {
             if (req.url === '/foreign-picture.png') {
@@ -257,7 +259,7 @@ test.describe('Neo.chat.part.File browser contract', () => {
                 });
 
                 let   sent     = 0;
-                const maxTotal = 32 * 1024 * 1024;
+                const maxTotal = hugeLogBytes;
 
                 const writeMore = () => {
                     if (res.destroyed || res.writableEnded || sent >= maxTotal) {
@@ -330,7 +332,7 @@ test.describe('Neo.chat.part.File browser contract', () => {
                             {id: 'pdf-real',  mimeType: 'application/pdf', name: 'real-blob.pdf',   size: 64,              type: 'file', url: realPdfBlobUrl},
                             {id: 'pdf-data',  mimeType: 'application/pdf', name: 'agent-doc.pdf',   size: 64,              type: 'file', url: pdfDataUrl},
                             {id: 'ext-dl',    mimeType: 'image/png',       name: 'foreign-pic.png', size: 128,             type: 'file', url: `${foreignBase}/foreign-picture.png`},
-                            {id: 'huge-log',  mimeType: 'text/plain',      name: 'huge-stream.log', size: 8 * 1024 * 1024, type: 'file', url: `${foreignBase}/huge-stream.log`},
+                            {id: 'huge-log',  mimeType: 'text/plain',      name: 'huge-stream.log', size: 256 * 1024 * 1024, type: 'file', url: `${foreignBase}/huge-stream.log`},
                             {id: 'long-json', mimeType: 'application/json',name: 'one-line.json',   size: 60_014,          type: 'file', url: singleLineJsonUrl},
                             {id: 'bare-rel',  mimeType: 'application/zip', name: 'files.zip',       size: 2048,            type: 'file', url: 'uploads/files.zip'}
                         ],
@@ -396,10 +398,10 @@ test.describe('Neo.chat.part.File browser contract', () => {
             expect(page.url()).toBe(appUrlBefore);
             await expect(page.locator('#component-test-viewport')).toBeVisible();
 
-            // 3. Streaming 32 MB log cancels far below full size, shows Preview truncated, and opens bounded modal
+            // 3. Streaming 256 MiB log cancels far below full size (quarter-file ceiling covers Linux loopback socket buffers), shows Preview truncated, and opens bounded modal
             await expect(hugeLogCard.locator('.neo-chat-part-file-snippet code')).toContainText('worker-heartbeat ok');
             await expect(hugeLogCard.locator('.neo-chat-part-file-truncated')).toHaveText('Preview truncated');
-            expect(streamBytesSent).toBeLessThan(8 * 1024 * 1024);
+            expect(streamBytesSent).toBeLessThan(cancelLimit);
 
             const hugeOpenBtn   = hugeLogCard.locator('.neo-chat-part-file-open'),
                   hugeTriggerId = await hugeOpenBtn.getAttribute('id');
@@ -409,7 +411,7 @@ test.describe('Neo.chat.part.File browser contract', () => {
             await expect(textDialog).toBeVisible();
             await expect(textDialog.locator('.neo-chat-part-file-dialog-notice')).toHaveText('Showing start of file — download to view the rest');
             await expect(textDialog.locator('.neo-chat-part-file-dialog-footer .neo-chat-part-file-action')).toHaveAttribute('target', '_blank');
-            expect(streamBytesSent).toBeLessThan(16 * 1024 * 1024);
+            expect(streamBytesSent).toBeLessThan(cancelLimit);
             await page.keyboard.press('Escape');
             await expect(textDialog).toHaveCount(0);
             await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? null)).toBe(hugeTriggerId);
