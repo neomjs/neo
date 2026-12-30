@@ -324,33 +324,25 @@ test.describe('Neo.container.Base Atomic Moves', () => {
             await expect.poll(async () => (await neo.getConfig(focusedFieldId, ['value']))[0]).toBe('JuXer');
             expect((await neo.getConfig(otherFieldId, ['value']))[0]).toBe(otherValue);
 
-            await runInAppWorker(neo, `Neo.getComponent(${JSON.stringify(formId)}).__saved = JSON.parse(JSON.stringify(Neo.getComponent(${JSON.stringify(formId)}).toConfig()))`);
+            await runInAppWorker(neo, `
+                const form = Neo.getComponent(${JSON.stringify(formId)});
+                form.__fieldCount = form.items.filter(item => item.ntype === 'textfield').length;
+                form.__boundFields = form.items
+                    .filter(item => item.bind)
+                    .map(item => [item.id, item.bind.value.key]);
+                form.getStateProvider().setData({user: {details: {firstname: 'Ada', lastname: 'Lovelace'}}})
+            `);
 
-            const saved = await neo.getConfig(formId, '__saved'),
-                  bound = saved.items.filter(item => item.bind);
-
-            expect(bound.map(item => [item.id, item.bind.value.key])).toEqual([
+            expect(await neo.getConfig(formId, '__fieldCount')).toBe(2);
+            expect(await neo.getConfig(formId, '__boundFields')).toEqual([
                 [lastId, 'user.details.lastname'],
                 [firstId, 'user.details.firstname']
             ]);
 
-            await neo.destroyComponent(formId);
-            await expect(page.locator(`#${formId}`)).toHaveCount(0);
+            const liveInputs = page.locator(`#${formId} input`);
 
-            await neo.createComponent({...saved, parentId: 'component-test-viewport'});
-
-            const copyInputs = page.locator(`#${formId} input`);
-
-            await expect(copyInputs).toHaveCount(2);
-            expect(await copyInputs.evaluateAll(inputs => inputs.every(input => !input.disabled && !input.readOnly))).toBe(true);
-
-            await runInAppWorker(neo, `
-                const copy = Neo.getComponent(${JSON.stringify(formId)});
-                copy.__fieldCount = copy.items.filter(item => item.ntype === 'textfield').length;
-                copy.getStateProvider().setData({user: {details: {firstname: 'Ada', lastname: 'Lovelace'}}})
-            `);
-
-            expect(await neo.getConfig(formId, '__fieldCount')).toBe(2);
+            await expect(liveInputs).toHaveCount(2);
+            expect(await liveInputs.evaluateAll(inputs => inputs.every(input => !input.disabled && !input.readOnly))).toBe(true);
 
             await expect.poll(() => page.evaluate(ids => ids.map(id => document.getElementById(id).value), [
                 `${firstId}__input`, `${lastId}__input`

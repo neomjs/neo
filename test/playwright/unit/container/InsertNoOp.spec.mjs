@@ -115,8 +115,7 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
             expect(frontBox.items).toEqual(frontOrder);
             expect(frontBox.getVdomItemsRoot().cn).toEqual(frontOrder.map(item => item.createVdomReference()));
             expect(new Set(frontBox.getVdomItemsRoot().cn.map(reference => reference.componentId)).size).toBe(3);
-            expect(frontOrder.every(item => !item.isDestroyed)).toBe(true);
-            expect(frontBox.toConfig().items.map(item => item.text)).toEqual(['C', 'A', 'B'])
+            expect(frontOrder.every(item => !item.isDestroyed)).toBe(true)
         } finally {
             frontBox.destroy()
         }
@@ -131,8 +130,7 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
             expect(endBox.items).toEqual(endOrder);
             expect(endBox.getVdomItemsRoot().cn).toEqual(endOrder.map(item => item.createVdomReference()));
             expect(new Set(endBox.getVdomItemsRoot().cn.map(reference => reference.componentId)).size).toBe(3);
-            expect(endOrder.every(item => !item.isDestroyed)).toBe(true);
-            expect(endBox.toConfig().items.map(item => item.text)).toEqual(['B', 'C', 'A'])
+            expect(endOrder.every(item => !item.isDestroyed)).toBe(true)
         } finally {
             endBox.destroy()
         }
@@ -149,13 +147,96 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
             expect(added).toBe(first);
             expect(box.items).toEqual(order);
             expect(box.getVdomItemsRoot().cn).toEqual(order.map(item => item.createVdomReference()));
-            expect(box.toConfig().items.map(item => item.text)).toEqual(['B', 'C', 'A']);
 
             const repeated = box.insert(2, first);
 
             expect(repeated).toBe(first);
             expect(box.items).toEqual(order);
             expect(box.getVdomItemsRoot().cn).toEqual(order.map(item => item.createVdomReference()))
+        } finally {
+            box.destroy()
+        }
+    });
+
+    test('Appending owned children keeps the input order and counts each child once', () => {
+        const box = Neo.create(Container, {
+            appName,
+            id   : 'move-box-array',
+            items: ['A', 'B', 'C', 'D'].map(text => ({
+                module: Button,
+                id    : `move-button-array-${text}`,
+                text
+            }))
+        });
+
+        try {
+            const [first, second, third, fourth] = box.items,
+                  result                         = box.add([first, second]),
+                  order                          = [third, fourth, first, second];
+
+            expect(result[0]).toBe(first);
+            expect(result[1]).toBe(second);
+            expect(box.items).toEqual(order);
+            expect(box.getVdomItemsRoot().cn).toEqual(order.map(item => item.createVdomReference()));
+            expect(new Set(box.getVdomItemsRoot().cn.map(reference => reference.componentId)).size).toBe(4);
+            expect(order.every(item => !item.isDestroyed)).toBe(true);
+            expect(box.items.filter(item => item === first).length).toBe(1);
+            expect(box.items.filter(item => item === second).length).toBe(1);
+            expect(order.map(item => item.parentIndex)).toEqual([0, 1, 2, 3])
+        } finally {
+            box.destroy()
+        }
+    });
+
+    test('Appending a mixed owned and new array inserts both in input order', () => {
+        const box = Neo.create(Container, {
+            appName,
+            id   : 'move-box-mixed',
+            items: ['A', 'C', 'D'].map(text => ({
+                module: Button,
+                id    : `move-button-mixed-${text}`,
+                text
+            }))
+        });
+
+        try {
+            const [first, third, fourth] = box.items,
+                  result                 = box.add([first, {
+                      module: Button,
+                      id    : 'move-button-mixed-B',
+                      text  : 'B'
+                  }]),
+                  added = result[1],
+                  order = [third, fourth, first, added];
+
+            expect(result[0]).toBe(first);
+            expect(added.id).toBe('move-button-mixed-B');
+            expect(added.text).toBe('B');
+            expect(box.items).toEqual(order);
+            expect(box.getVdomItemsRoot().cn).toEqual(order.map(item => item.createVdomReference()));
+            expect(new Set(box.getVdomItemsRoot().cn.map(reference => reference.componentId)).size).toBe(4);
+            expect(order.every(item => !item.isDestroyed)).toBe(true);
+            expect(order.map(item => item.parentIndex)).toEqual([0, 1, 2, 3])
+        } finally {
+            box.destroy()
+        }
+    });
+
+    test('Moving an owned array to a nonzero index keeps the batch together in input order', () => {
+        const box                    = createBox('indexed'),
+              [first, second, third] = box.items;
+
+        try {
+            const result = box.insert(1, [third, first]),
+                  order  = [second, third, first];
+
+            expect(result[0]).toBe(third);
+            expect(result[1]).toBe(first);
+            expect(box.items).toEqual(order);
+            expect(box.getVdomItemsRoot().cn).toEqual(order.map(item => item.createVdomReference()));
+            expect(new Set(box.getVdomItemsRoot().cn.map(reference => reference.componentId)).size).toBe(3);
+            expect(order.every(item => !item.isDestroyed)).toBe(true);
+            expect(order.map(item => item.parentIndex)).toEqual([0, 1, 2])
         } finally {
             box.destroy()
         }

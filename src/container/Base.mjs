@@ -1078,7 +1078,9 @@ class Container extends Component {
      *
      * An instance already owned by this container moves in place between its old and destination slot once in
      * `items` and the VDOM items root, keeping the instance alive. The current index is a no-op, so `add()`
-     * appends an existing child at the end. A silent call updates both orders and leaves the flush to the caller.
+     * appends an existing child at the end. An array places all its items in input order at the destination,
+     * including owned children already in this container. A silent call updates both orders and leaves the flush
+     * to the caller.
      *
      * A lazy config (`{module: () => import('...')}`) PARKS, exactly as it does at construction:
      * the config itself takes the items slot and a `removeDom` placeholder vnode holds its index
@@ -1096,19 +1098,44 @@ class Container extends Component {
         let me      = this,
             {items} = me,
             isMove  = false,
-            carrier, currentIndex, holders, i, itemParent, itemType, len, parked, returnArray, vdom;
+            carrier, currentIndex, holders, i, itemParent, itemType, len, owned, parked, returnArray, vdom;
 
         if (Array.isArray(item)) {
             i           = 0;
             len         = item.length;
             returnArray = [];
+            owned       = new Map();
 
+            // Owned children leave their old slots first, so the batch lands in input order at `index`.
             for (; i < len; i++) {
-                // insert the array backwards
-                returnArray.unshift(me.insert(index, item[len - 1 - i], true, removeFromPreviousParent))
+                let entry      = item[i],
+                    entryIndex = Neo.typeOf(entry) === 'NeoInstance' && entry.parent === me ? items.indexOf(entry) : -1;
+
+                if (entryIndex > -1) {
+                    owned.set(entry, me.getVdomItemsRoot().cn[entryIndex]);
+                    items.splice(entryIndex, 1);
+                    me.getVdomItemsRoot().cn.splice(entryIndex, 1)
+                }
             }
 
-            item = returnArray
+            for (i = 0; i < len; i++) {
+                let entry       = item[i],
+                    targetIndex = index + returnArray.length;
+
+                if (owned.has(entry)) {
+                    let vdomRef = owned.get(entry);
+
+                    owned.delete(entry);
+                    items.splice(targetIndex, 0, entry);
+                    me.getVdomItemsRoot().cn.splice(targetIndex, 0, vdomRef);
+                    returnArray.push(entry)
+                } else {
+                    returnArray.push(me.insert(targetIndex, entry, true, removeFromPreviousParent))
+                }
+            }
+
+            item = returnArray;
+            me.syncChildIndices()
         } else {
             itemType = Neo.typeOf(item);
 
@@ -1320,26 +1347,14 @@ class Container extends Component {
     moveExistingItem(fromIndex, toIndex) {
         let me      = this,
             {items} = me,
-            item    = items[fromIndex],
-            child, index;
+            item    = items[fromIndex];
 
         if (fromIndex !== toIndex) {
             NeoArray.move(items,                    fromIndex, toIndex);
             NeoArray.move(me.getVdomItemsRoot().cn, fromIndex, toIndex)
         }
 
-        for (index = 0; index < items.length; index++) {
-            child = items[index];
-
-            if (child instanceof Neo.core.Base && child.parentIndex !== index) {
-                child.parentIndex = index
-            }
-        }
-
-        // the next update cycle needs to include direct children
-        if (me.updateDepth !== -1 && me.updateDepth < 2) {
-            me.updateDepth = 2
-        }
+        me.syncChildIndices();
 
         return item
     }
@@ -1615,6 +1630,28 @@ class Container extends Component {
 
         me.moveExistingItem(item2Index, item1Index);
         me.update()
+    }
+
+    /**
+     * @summary Synchronizes `parentIndex` on direct child instances and ensures the next update includes them.
+     * @protected
+     */
+    syncChildIndices() {
+        let me      = this,
+            {items} = me;
+
+        for (let index = 0; index < items.length; index++) {
+            let child = items[index];
+
+            if (child instanceof Neo.core.Base && child.parentIndex !== index) {
+                child.parentIndex = index
+            }
+        }
+
+        // the next update cycle needs to include direct children
+        if (me.updateDepth !== -1 && me.updateDepth < 2) {
+            me.updateDepth = 2
+        }
     }
 
     /**
