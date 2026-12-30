@@ -51,7 +51,7 @@ class Collection extends Base {
          * @member {Neo.collection.Base|null} allItems=null
          * @protected
          */
-        allItems: {[isDescriptor]: true, blueprint: false, value: null},
+        allItems: null,
         /**
          * True to sort the collection items when adding / inserting new ones
          * @member {Boolean} autoSort=true
@@ -62,7 +62,7 @@ class Collection extends Base {
          * @member {Number} count_=0
          * @reactive
          */
-        count_: {[isDescriptor]: true, blueprint: false, value: 0},
+        count_: 0,
         /**
          * Use 'primitive' for default filters, use 'advanced' for filters using a filterBy method
          * which need to iterate over other collection items
@@ -82,7 +82,7 @@ class Collection extends Base {
          * @protected
          * @reactive
          */
-        internalIdMap_: {[isDescriptor]: true, blueprint: false, value: null},
+        internalIdMap_: null,
         /**
          * @member {Object[]|null} items_=null
          * @reactive
@@ -108,19 +108,19 @@ class Collection extends Base {
          * @protected
          * @reactive
          */
-        map_: {[isDescriptor]: true, blueprint: false, value: null},
+        map_: null,
         /**
          * An internal Array of the sort directions for faster access
          * @member {Array} sortDirections=null
          * @protected
          */
-        sortDirections: {[isDescriptor]: true, blueprint: false, value: null},
+        sortDirections: null,
         /**
          * An internal Array of the sort properties for faster access
          * @member {Array} sortProperties=null
          * @protected
          */
-        sortProperties: {[isDescriptor]: true, blueprint: false, value: null},
+        sortProperties: null,
         /**
          * An Array containing Neo.util.Sorter config objects or instances
          * @member {Array} sorters_=[]
@@ -221,7 +221,7 @@ class Collection extends Base {
             for (; i < len; i++) {
                 item = value[i];
 
-                me.assignInternalId?.(item);
+                me.itemFactory?.(item);
 
                 if (item) me.registerItem({item})
             }
@@ -1075,16 +1075,6 @@ class Collection extends Base {
     }
 
     /**
-     * @summary Says the fields if somebody passed some in. A grid writes the ones that its columns ask for.
-     * @param {String[]|null} value
-     * @returns {String[]|null|undefined}
-     * @protected
-     */
-    getAuthoredValueBandingFields(value) {
-        return Object.hasOwn(this.originalConfig || {}, 'valueBandingFields') ? value : undefined
-    }
-
-    /**
      * Returns the object associated to the internalId, or null if there is none.
      * @param {String} internalId
      * @returns {Object|null}
@@ -1773,7 +1763,7 @@ class Collection extends Base {
             for (i=0; i < len; i++) {
                 item = toAddArray[i];
 
-                me.assignInternalId?.(item);
+                me.itemFactory?.(item);
 
                 key  = me.getKey(item);
 

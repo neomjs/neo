@@ -1,11 +1,9 @@
 import BaseList        from '../list/Base.mjs';
-import Blueprint       from '../core/Blueprint.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import DataStore       from '../data/Store.mjs';
 import ListModel       from '../selection/menu/ListModel.mjs';
 import Store           from './Store.mjs';
 import TreeStore       from '../data/TreeStore.mjs';
-import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Floating or inline hierarchical menu list supporting nested items, shared TreeStore sources, and checkable commands.
@@ -34,7 +32,7 @@ class List extends BaseList {
          * Read only. We are storing the currently visible subMenu instance.
          * @member {Neo.menu.List|Neo.menu.Panel|null} activeSubMenu=null
          */
-        activeSubMenu: {[isDescriptor]: true, blueprint: false, value: null},
+        activeSubMenu: null,
         /**
          * Opts this menu into a directional entrance: it fades up while sliding in from the side it
          * spawned on, so a submenu reads as emerging from the item that opened it.
@@ -65,7 +63,7 @@ class List extends BaseList {
          * @member {Boolean} isRoot=true
          * @protected
          */
-        isRoot: {[isDescriptor]: true, blueprint: false, value: true},
+        isRoot: true,
         /**
          * Optionally pass menu.Store data directly. A leaf with `checked: true` or `checked: false`
          * passes its updated record to the handler. Writing `record.checked` also updates an open menu.
@@ -80,7 +78,7 @@ class List extends BaseList {
          * @protected
          * @reactive
          */
-        menuFocus_: {[isDescriptor]: true, blueprint: false, value: false},
+        menuFocus_: false,
         /**
          * Extends the inherited set with the separator, so a rule is excluded from the click delegate
          * and from arrow-key navigation by the same declaration.
@@ -101,13 +99,13 @@ class List extends BaseList {
          * @member {Number} parentIndex=0
          * @protected
          */
-        parentIndex: {[isDescriptor]: true, blueprint: false, value: 0},
+        parentIndex: 0,
         /**
          * Storing a reference to the parent menu in case it exists.
          * @member {Neo.menu.List|Neo.menu.Panel|null} parentMenu=null
          * @protected
          */
-        parentMenu: {[isDescriptor]: true, blueprint: false, value: null},
+        parentMenu: null,
         /**
          * The key of the record whose children this level renders.
          *
@@ -162,7 +160,7 @@ class List extends BaseList {
          * @member {Object} subMenuMap=null
          * @protected
          */
-        subMenuMap: {[isDescriptor]: true, blueprint: false, value: null},
+        subMenuMap: null,
         /**
          * Optional explicit `z-index` override; `null` uses `.neo-floating` (`1000`) and DOM order, while a number cascades `+ 1` per submenu.
          * @member {Number|null} zIndex_=null
@@ -570,27 +568,6 @@ class List extends BaseList {
      */
     getArrowIconId(recordId) {
         return `${this.id}__arrow_icon__${recordId}`
-    }
-
-    /**
-     * @summary The tree store somebody gave, rather than the flat store a level renders from it.
-     * Omits the default flat store when its state matches the `items` that `afterSetItems()` loaded into it.
-     * @param {Neo.menu.Store|Neo.data.TreeStore} value
-     * @returns {Neo.menu.Store|Neo.data.TreeStore|undefined}
-     * @protected
-     */
-    getAuthoredStore(value) {
-        let me = this;
-
-        if (me.sourceStore) {
-            return me.sourceStore
-        }
-
-        if (me.items && value && Blueprint.getChanges(value, {className: Store.config.className, data: me.items}).length === 0) {
-            return undefined
-        }
-
-        return value
     }
 
     /**

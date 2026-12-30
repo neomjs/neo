@@ -129,18 +129,24 @@ class MainContainer extends ConfigurationViewport {
     createExampleComponent() {
         return {
             module : SplitButton,
-            handler: {set: {badgeText: 'Saved'}},
             iconCls: 'fa fa-floppy-disk',
             text   : 'Save',
             ui     : 'secondary',
 
+            handler: data => {
+                console.log('button click =>', data.component.id)
+            },
+
             menu: [{
+                handler: record => console.log('menu item click =>', record.text),
                 iconCls: 'fa fa-copy',
                 text   : 'Save as…'
             }, {
+                handler: record => console.log('menu item click =>', record.text),
                 iconCls: 'fa fa-file-export',
                 text   : 'Export'
             }, {
+                handler: record => console.log('menu item click =>', record.text),
                 iconCls: 'fa fa-print',
                 text   : 'Print'
             }]

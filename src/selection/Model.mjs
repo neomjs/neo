@@ -45,7 +45,6 @@ class Model extends Base {
          */
         items_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'shallow',
             cloneOnGet    : 'none',
             isEqual       : () => false,
@@ -65,14 +64,14 @@ class Model extends Base {
          * @protected
          * @reactive
          */
-        view_: {[isDescriptor]: true, blueprint: false, value: null},
+        view_: null,
         /**
          * The window the registered view renders into. {@link #register} takes it from the view and follows it.
          * @member {Number|String|null} windowId_=null
          * @protected
          * @reactive
          */
-        windowId_: {[isDescriptor]: true, blueprint: false, value: null}
+        windowId_: null
     }
 
     /**

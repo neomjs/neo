@@ -1,7 +1,6 @@
-import List           from './Base.mjs';
-import TreeBuilder    from '../util/vdom/TreeBuilder.mjs';
-import VNodeUtil      from '../util/VNode.mjs';
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import List        from './Base.mjs';
+import TreeBuilder from '../util/vdom/TreeBuilder.mjs';
+import VNodeUtil   from '../util/VNode.mjs';
 
 /**
  * @summary Base class for lists that render component-backed list items.
@@ -35,7 +34,7 @@ class Component extends List {
         /**
          * @member {Neo.component.Base[]|null} items=null
          */
-        items: {[isDescriptor]: true, blueprint: false, value: null},
+        items: null,
         /**
          * Property through which a pooled component receives its current Store record.
          * @member {String} recordProperty='record'

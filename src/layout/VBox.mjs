@@ -34,15 +34,6 @@ class VBox extends Flexbox {
         // Do not apply flex if fixed height
         !item.height && super.applyChildAttributes(item, index)
     }
-
-    /**
-     * @param {Neo.component.Base} item
-     * @returns {Object}
-     * @protected
-     */
-    getItemStyle(item) {
-        return item.height ? {} : super.getItemStyle(item)
-    }
 }
 
 export default Neo.setupClass(VBox);

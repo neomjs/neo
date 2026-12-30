@@ -878,11 +878,8 @@ test.describe('Neo.chat.part.ToolCall', () => {
         }
     });
 
-    test('ADR 0050, ADR 0046, [mergeFrom], and null part safety', () => {
+    test('ADR 0046, [mergeFrom], and null part safety', () => {
         expect(Catalog.getDefinition('neo.chat.part.toolCall.status.failed')).toBeTruthy();
-        expect(ToolCall.configDescriptors.part.blueprint).toBe(false);
-        expect(ToolCall.configDescriptors.record.blueprint).toBe(false);
-        expect(ToolCall.configDescriptors.expanded.blueprint).toBe(false);
 
         const provider = Neo.create(LocaleProvider, {
             catalogs: {
@@ -908,13 +905,6 @@ test.describe('Neo.chat.part.ToolCall', () => {
             expect(instance.cls).toContain('neo-chat-part-tool-call-empty');
             expect(instance.getReference('header').cls).toContain('custom-header-cls');
             expect(instance.getReference('body').cls).toContain('custom-body-cls');
-            expect(instance.getAuthoredItems()).toBeUndefined();
-
-            const blueprint = instance.toConfig();
-            expect(blueprint.part).toBeUndefined();
-            expect(blueprint.record).toBeUndefined();
-            expect(blueprint.expanded).toBeUndefined();
-            expect(blueprint.items).toBeUndefined();
 
             // Live locale switch updates status badge & expanded section headings
             instance.part     = {args: '{"a":1}', id: 'tc-i18n', name: 'run_check', parsedArgs: {a: 1}, status: 'done', type: 'toolCall'};

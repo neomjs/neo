@@ -116,22 +116,6 @@ class Toolbar extends BaseToolbar {
     }
 
     /**
-     * @summary The defaults a tab container gives its tab buttons, without applying them to toolbar actions.
-     * @param {Neo.component.Base} item
-     * @returns {Object|null}
-     * @protected
-     */
-    getSlotDefaults(item) {
-        let me       = this,
-            defaults = super.getSlotDefaults(item),
-            parent   = me.parent;
-
-        return defaults && me.isTabButton(item) && parent?.getTabButtonConfig
-            ? {...defaults, ...parent.getTabButtonConfig({}, item.index), pressed: item.pressed}
-            : defaults
-    }
-
-    /**
      * Returns only semantic tab-header buttons, excluding the action group and spacer.
      * @returns {Neo.tab.header.Button[]}
      */
