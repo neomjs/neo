@@ -139,11 +139,6 @@ class Store extends Collection {
     #pendingLoads = 0;
     /** @member {Neo.data.Model|null} #resolvedModel=null Cached model reference avoiding reactive getter overhead on hot key paths. @private */
     #resolvedModel = null;
-    /**
-     * @member {Object|null} #reviewedAdmission=null Invocation-bound strict admission descriptor consumed by {@link #writeRows}.
-     * @private
-     */
-    #reviewedAdmission = null;
     /** @member {Set<Function>} #streamingReads Read handlers that have received progressive data. @private */
     #streamingReads = new Set();
     /**
@@ -2375,17 +2370,12 @@ class Store extends Collection {
             row ? Object.assign(row.values, values) : rows.set(rowKey, {item, key: rowKey, values: {...values}})
         }
 
-        if (me.#reviewedAdmission && (missing.length || !rows.size)) {
-            throw new Error(`${me.className}: reviewed batch target row is missing`)
-        }
-
         if (rows.size) {
             // a recorded batch reaches the history's observers after its whole publication, rowsChange included
-            let origin         = me.writeOrigin,
-                history        = me.shouldRecordHistory(origin) ? me.history : null,
-                opens          = history && !me.#historySeal && !history.admitting,
-                activeReviewed = me.#reviewedAdmission,
-                written        = false,
+            let origin  = me.writeOrigin,
+                history = me.shouldRecordHistory(origin) ? me.history : null,
+                opens   = history && !me.#historySeal && !history.admitting,
+                written = false,
                 fields;
 
             rows = [...rows.values()];
@@ -2398,10 +2388,6 @@ class Store extends Collection {
                 try {
                     errors  = me.writeRows(rows);
                     written = true;
-
-                    if (activeReviewed) {
-                        activeReviewed.writeErrors = errors
-                    }
 
                     // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
                     fields = [...new Set([...rows.flatMap(({values}) => Object.keys(values)), ...model.calculatedFieldsMap.keys()])];
@@ -2424,29 +2410,6 @@ class Store extends Collection {
         }
 
         return {errors, missing}
-    }
-
-    /**
-     * @summary Runs {@link #updateRows} with invocation-bound strict admission for a reviewed proposal batch.
-     *
-     * Binds `admission` strictly to this invocation's {@link #writeRows} seal so nested or later writes never
-     * inherit strict mode. Throws inside the rollback boundary if any target row goes missing, any proposed value
-     * fails adoption, or `history.recordBatch` fails to record the exact expected step.
-     * @param {Object[]} changes   `[{key, values}]` entries as {@link #updateRows} accepts
-     * @param {Object}   admission `{expectedAdopted, expectedEffective, history, onAdmitted}`
-     * @returns {{errors: Error[], missing: Array}}
-     * @protected
-     */
-    updateRowsReviewed(changes, admission) {
-        let me = this;
-
-        me.#reviewedAdmission = admission;
-
-        try {
-            return me.updateRows(changes)
-        } finally {
-            me.#reviewedAdmission = null
-        }
     }
 
     /**
@@ -2484,32 +2447,26 @@ class Store extends Collection {
      * @protected
      */
     writeRows(rows) {
-        let me       = this, {model} = me, history = me.shouldRecordHistory() ? me.history : null,
-            owner    = me.#historySeal,
-            reviewed = me.#reviewedAdmission,
-            previous = me.#batchRecords,
-            records  = [],
-            raw      = [],
-            before;
+        let me    = this, {model} = me, history = me.shouldRecordHistory() ? me.history : null,
+            owner = me.#historySeal, previous = me.#batchRecords, records = [], raw = [], before;
 
-        me.#historySeal       = null;
-        me.#reviewedAdmission = null;
+        me.#historySeal = null;
         rows.forEach(row => (RecordFactory.isRecord(row.item) ? records : raw).push(row));
         before           = me.captureRowBefore({history, owner, rows});
         me.#batchRecords = new Set(records.map(({item}) => item));
 
         try {
-            return RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
+            return me.finishReviewedWrite(RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
                 let snapshots = [];
 
                 try {
                     raw.forEach(row => me.prepareRawRow(row, snapshots));
-                    me.admitRowBatch({before, history, owner, reviewed, rows})
+                    me.admitRowBatch({before, history, owner, rows})
                 } catch (error) {
                     me.restoreRawRows(snapshots);
                     throw error
                 }
-            })
+            }))
         } finally {
             me.#batchRecords = previous
         }

@@ -11,7 +11,9 @@ const
     explicitNullJournalHistorySymbol = Symbol.for('explicitNullJournalHistory'),
     explicitRecoveryIdSymbol         = Symbol.for('explicitRecoveryId'),
     ownsOfflineJournalSymbol         = Symbol.for('ownsOfflineJournal'),
-    pendingDeltasSymbol              = Symbol.for('pendingDeltas');
+    pendingDeltasSymbol              = Symbol.for('pendingDeltas'),
+    reviewedActiveAdmissions         = new WeakMap(),
+    reviewedAdmissions               = new WeakMap();
 
 /**
  * @summary Opt-in offline delta observation, write-origin scoping, and cold-restart hydration mixin for `Neo.data.Store`.
@@ -123,20 +125,24 @@ class StoreOffline extends Base {
      * back before any delta is queued. Once history admission succeeds, enqueues the committed batch delta
      * immediately before any `recordChange` listener can trigger a successor mutation, preserving commit order.
      *
-     * When `reviewed` is provided (from `Store#updateRowsReviewed`), verifies before leaving the seal that every
-     * expected key and field adopted its proposed value and that `history.recordBatch` returned the exact frozen
-     * step covering precisely the effective edits, invoking `reviewed.onAdmitted(step)` only after both checks pass.
+     * When invoked under `Store#updateRowsReviewed`, verifies before leaving the seal that every expected key
+     * and field adopted its proposed value and that `history.recordBatch` returned the exact frozen step
+     * covering precisely the effective edits, invoking `reviewed.onAdmitted(step)` only after both checks pass.
      * @param {Object}                     data
-     * @param {Object[]|null}              data.before   Pre-write field value maps in `rows` order
-     * @param {Neo.data.StoreHistory|null} data.history  Active history when recording local edits
-     * @param {Function|null}              data.owner    Active history replay seal, if replaying
-     * @param {Object|null}                [data.reviewed] Invocation-bound reviewed-batch strict admission descriptor
-     * @param {Object[]}                   data.rows     `{item, key, values}` entries for the batch
+     * @param {Object[]|null}              data.before  Pre-write field value maps in `rows` order
+     * @param {Neo.data.StoreHistory|null} data.history Active history when recording local edits
+     * @param {Function|null}              data.owner   Active history replay seal, if replaying
+     * @param {Object[]}                   data.rows    `{item, key, values}` entries for the batch
      * @returns {Object|null}
      * @protected
      */
-    admitRowBatch({before, history, owner, reviewed=null, rows}) {
-        let me = this;
+    admitRowBatch({before, history, owner, rows}) {
+        let me       = this,
+            reviewed = reviewedAdmissions.get(me) || null;
+
+        if (reviewed) {
+            reviewedAdmissions.delete(me)
+        }
 
         if (owner) {
             if (reviewed) {
@@ -144,6 +150,13 @@ class StoreOffline extends Base {
             }
 
             owner();
+
+            let active = reviewedActiveAdmissions.get(me);
+
+            if (active) {
+                active.depth++
+            }
+
             return null
         }
 
@@ -158,9 +171,17 @@ class StoreOffline extends Base {
             me.verifyReviewedAdoption(rows, reviewed.expectedAdopted);
             step = history.recordBatch(rows, before);
             me.verifyReviewedStep({expectedEffective: reviewed.expectedEffective, history, step});
+            reviewed.admitted = true;
+            reviewedActiveAdmissions.set(me, {admission: reviewed, depth: 1});
             reviewed.onAdmitted?.(step)
         } else {
-            before && history?.recordBatch(rows, before)
+            before && history?.recordBatch(rows, before);
+
+            let active = reviewedActiveAdmissions.get(me);
+
+            if (active) {
+                active.depth++
+            }
         }
 
         if (before && me.hasDeltaObservers() && me.shouldRecordHistory(origin)) {
@@ -677,6 +698,24 @@ class StoreOffline extends Base {
         });
 
         return me.items
+    }
+
+    /**
+     * @summary Captures post-admission `recordChange` listener errors for the outermost active reviewed write.
+     * @param {Error[]} errors Errors returned by `RecordFactory.applyPreparedFields`
+     * @returns {Error[]}
+     * @protected
+     */
+    finishReviewedWrite(errors) {
+        let me     = this,
+            active = reviewedActiveAdmissions.get(me);
+
+        if (active && --active.depth === 0) {
+            reviewedActiveAdmissions.delete(me);
+            active.admission.writeErrors = errors
+        }
+
+        return errors
     }
 
     /**
@@ -1467,6 +1506,40 @@ class StoreOffline extends Base {
      */
     unregisterDeltaObserver(observer) {
         this[deltaObserversSymbol]?.delete(observer)
+    }
+
+    /**
+     * @summary Runs {@link Neo.data.Store#updateRows} with invocation-bound strict admission for a reviewed batch.
+     *
+     * Binds `admission` strictly to this invocation's adoption seal so nested or later writes never inherit strict
+     * mode. Throws inside the rollback boundary if any target row goes missing, any proposed value fails adoption,
+     * or `history.recordBatch` fails to record the exact expected step.
+     * @param {Object[]} changes   `[{key, values}]` entries as `Store#updateRows` accepts
+     * @param {Object}   admission `{expectedAdopted, expectedEffective, history, onAdmitted}`
+     * @returns {{errors: Error[], missing: Array}}
+     * @protected
+     */
+    updateRowsReviewed(changes, admission) {
+        let me = this;
+
+        if (!changes.length || changes.some(({key}) => me.getRow(key) === undefined)) {
+            throw new Error(`${me.className}: reviewed batch target row is missing`)
+        }
+
+        reviewedAdmissions.set(me, admission);
+
+        try {
+            let result = me.updateRows(changes);
+
+            if (result.missing.length || !admission.admitted) {
+                throw new Error(`${me.className}: reviewed batch target row is missing`)
+            }
+
+            return result
+        } finally {
+            reviewedAdmissions.delete(me);
+            reviewedActiveAdmissions.delete(me)
+        }
     }
 
     /**
