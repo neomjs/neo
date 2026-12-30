@@ -1,6 +1,5 @@
-import ComponentList  from '../list/Component.mjs';
-import RowGeometry    from '../grid/RowGeometry.mjs';
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import ComponentList from '../list/Component.mjs';
+import RowGeometry   from '../grid/RowGeometry.mjs';
 
 /**
  * @summary Variable-height, Store-bound virtualized message list backed by {@link Neo.grid.RowGeometry} and
@@ -64,16 +63,16 @@ class MessageRows extends ComponentList {
         estimatedItemHeight_: 72,
         /**
          * Shared `Set` of expanded part ids passed into pooled row components so disclosure state survives recycling.
-         * @member {Set<String>|null} expandedParts={[isDescriptor]:true,blueprint:false,value:null}
+         * @member {Set<String>|null} expandedParts=null
          */
-        expandedParts: {[isDescriptor]: true, blueprint: false, value: null},
+        expandedParts: null,
         /**
          * True while the list stays pinned to the end and follows a growing or appended message.
          * Turns false on a real upward scroll away from the bottom and true again on reaching the bottom.
-         * @member {Boolean} followEnd_={[isDescriptor]:true,blueprint:false,value:true}
+         * @member {Boolean} followEnd_=true
          * @reactive
          */
-        followEnd_: {[isDescriptor]: true, blueprint: false, value: true},
+        followEnd_: true,
         /**
          * Distance in px from the real bottom edge considered "at the end" for {@link #followEnd_}.
          * @member {Number} followEndThreshold=24
@@ -101,10 +100,10 @@ class MessageRows extends ComponentList {
         scrollable: 'y',
         /**
          * Count of new messages appended while {@link #followEnd_} is false; resets to 0 when returning to the end.
-         * @member {Number} unseenCount_={[isDescriptor]:true,blueprint:false,value:0}
+         * @member {Number} unseenCount_=0
          * @reactive
          */
-        unseenCount_: {[isDescriptor]: true, blueprint: false, value: 0},
+        unseenCount_: 0,
         /**
          * Key message rows by canonical Store record id so scroll anchors and RowGeometry survive record hydration.
          * @member {Boolean} useInternalId=false
@@ -259,7 +258,7 @@ class MessageRows extends ComponentList {
 
         let me = this;
 
-        Object.assign(me, {
+        me.set({
             expandedParts : me.expandedParts ?? new Set(),
             viewportHeight: Number.isFinite(me.height) && me.height > 0 ? me.height : 400,
             viewportWidth : Number.isFinite(me.width)  && me.width  > 0 ? me.width  : 0
@@ -353,7 +352,13 @@ class MessageRows extends ComponentList {
         oldValue && me.#storeMutateListener && oldValue.un(me.#storeMutateListener);
         me.recordSlotMap.clear();
 
-        Object.assign(me, {anchorOffset: 0, anchorRecordId: null, mountedRange: [0, 0], scrollTop: 0, slotRecordIds: []});
+        me.set({
+            anchorOffset  : 0,
+            anchorRecordId: null,
+            mountedRange  : [0, 0],
+            scrollTop     : 0,
+            slotRecordIds : []
+        });
 
         me.#focusedRecordId          = null;
         me.#lastObservedScrollHeight = 0;
@@ -1486,8 +1491,12 @@ class MessageRows extends ComponentList {
             maxTop = me.getMaxScrollTop(),
             target = Math.min(Math.max(0, rowTop), maxTop);
 
-        me.followEnd = index === store.getCount() - 1 && (maxTop - target) <= me.followEndThreshold;
-        Object.assign(me, {anchorOffset: Math.max(0, target - rowTop), anchorRecordId: me.getRecordId(record), scrollTop: target});
+        me.set({
+            anchorOffset  : Math.max(0, target - rowTop),
+            anchorRecordId: me.getRecordId(record),
+            followEnd     : index === store.getCount() - 1 && (maxTop - target) <= me.followEndThreshold,
+            scrollTop     : target
+        });
 
         await me.runProgrammaticScroll(async () => {
             await me.createItems();

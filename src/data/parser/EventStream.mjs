@@ -1,5 +1,4 @@
-import Base           from './Base.mjs';
-import {isDescriptor} from '../../core/ConfigSymbols.mjs';
+import Base from './Base.mjs';
 
 const ASCII_DIGITS_REGEX = /^\d+$/;
 
@@ -50,16 +49,15 @@ class EventStream extends Base {
         json: false,
         /**
          * Last event ID committed at a blank-line event boundary from an `id:` field that did not contain
-         * a `U+0000` NULL character. Excluded from blueprints because it reflects runtime stream state.
-         * @member {String} lastEventId={[isDescriptor]: true, blueprint: false, value: ''}
+         * a `U+0000` NULL character.
+         * @member {String} lastEventId=''
          */
-        lastEventId: {[isDescriptor]: true, blueprint: false, value: ''},
+        lastEventId: '',
         /**
          * Reconnection delay in milliseconds parsed from the most recent valid ASCII-digit `retry:` field.
-         * Excluded from blueprints because it reflects runtime stream state.
-         * @member {Number|null} retry={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Number|null} retry=null
          */
-        retry: {[isDescriptor]: true, blueprint: false, value: null}
+        retry: null
     }
 
     /**

@@ -1,4 +1,3 @@
-import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import PathNormalizer  from './normalizer/Path.mjs';
 import RecordFactory   from './RecordFactory.mjs';
@@ -55,11 +54,6 @@ class TreeStore extends Store {
          * @protected
          */
         ntype: 'tree-store',
-        /**
-         * A tree writes generated ids into the rows it got, so whoever keeps the rows needs the counter as well.
-         * @member {Number} keyPropertyIndex=-1
-         */
-        keyPropertyIndex: {[isDescriptor]: true, blueprint: true, value: -1},
         /**
          * @member {Neo.core.Base[]} mixins=[TreeMutations]
          */
@@ -769,22 +763,6 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Returns all structural nodes, parents before children, including descendants inside closed folders.
-     * @returns {Array}
-     * @protected
-     */
-    getBlueprintRows() {
-        let me    = this,
-            nodes = [];
-
-        for (const root of me.getRawChildren('root')) {
-            me.collectAllDescendants(root, nodes)
-        }
-
-        return nodes
-    }
-
-    /**
      * @summary Returns the direct children of a node, regardless of expansion state.
      *
      * **Why this is not a scan of `items`:** `items` is the Projection Layer — it holds only the
@@ -1126,24 +1104,6 @@ class TreeStore extends Store {
         }
 
         me.count = len
-    }
-
-    /**
-     * @summary Keeps generated ids in saved rows because children reference them in `parentId`.
-     * @returns {Boolean}
-     * @protected
-     */
-    shouldKeepGeneratedIds() {
-        return true
-    }
-
-    /**
-     * @summary Preserves the structural parent-before-child order from {@link #getBlueprintRows} when sorters are active.
-     * @returns {Boolean}
-     * @protected
-     */
-    shouldRestoreGivenOrder() {
-        return false
     }
 
     /**

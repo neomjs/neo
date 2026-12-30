@@ -77,14 +77,6 @@ class Timer extends Component {
     }
 
     /**
-     * @summary The duration as authored, before beforeSetDuration converts it to milliseconds, so a
-     * saved blueprint shows the value which was written, e.g. '20s'.
-     * @member {Number|String|null} authoredDuration=null
-     * @protected
-     */
-    authoredDuration = null
-
-    /**
      * Helper to keep running smooth at minimum cost. Per-instance state: a mutable
      * object in static config would be shared across all Timer instances.
      * @member {Object}      timer={}
@@ -162,8 +154,6 @@ class Timer extends Component {
         let me = this,
             durationType;
 
-        me.authoredDuration = value;
-
         me.updateInputField(value)
 
         if (Neo.isString(value)) {
@@ -199,28 +189,6 @@ class Timer extends Component {
         }
 
         super.destroy(updateParentVdom, silent)
-    }
-
-    /**
-     * @summary The duration as it was authored, before it got converted to milliseconds.
-     * @returns {Number|String|null}
-     * @protected
-     */
-    getAuthoredDuration() {
-        return this.authoredDuration
-    }
-
-    /**
-     * @summary The style without the `--neo-timer-` properties this timer writes itself. One that somebody wrote stays.
-     * @param {Object|null} value
-     * @returns {Object}
-     * @protected
-     */
-    getAuthoredStyle(value) {
-        let written = this.originalConfig?.style || {};
-
-        return super.getAuthoredStyle(Object.fromEntries(Object.entries(value || {}).filter(([name]) =>
-            !name.startsWith('--neo-timer-') || Object.hasOwn(written, name))))
     }
 
     /**

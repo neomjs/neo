@@ -590,28 +590,30 @@ class GridContainer extends BaseContainer {
         } else if (value) {
             me.cellEditingReady = me.importCellEditing().then(module => {
                 let {appName} = me,
+                    plugins   = me.plugins || [],
                     // Enabling twice before the first import settles queues a continuation each. A lookup made
                     // before the import cannot reserve the slot, so admission is decided here: the first
                     // continuation to arrive creates the plugin and every later one only carries the config onto it.
-                    settled = me.getPlugin('grid-cell-editing'),
-                    plugin;
+                    settled   = me.getPlugin('grid-cell-editing');
 
                 if (settled) {
                     settled.disabled = !me.cellEditing;
                     return settled
                 }
 
-                plugin = me.installPlugin({
+                plugins.push({
                     module  : module.default,
                     appName,
                     // The config can have changed again while the import was in flight
                     disabled: !me.cellEditing
                 });
 
+                me.plugins = plugins;
+
                 // The plugin arrives after an import, so rows may have rendered without it
                 me.repaintCells();
 
-                return plugin
+                return me.getPlugin('grid-cell-editing')
             })
         }
     }

@@ -3,14 +3,13 @@ import {expect, test} from '@playwright/test';
 const prefix = '/examples/component/magicmovetext/';
 
 /**
- * @summary Opens the Magic Move Text workbench. A `saved` JSON string replaces only the example's
- * factory, the way WorkbenchRoundTrip.spec.mjs reopens a saved view in a fresh App Worker.
+ * @summary Opens the Magic Move Text workbench, optionally configuring an initial `text` before mount.
  * @param {Object} browser
  * @param {String} baseURL
- * @param {String} [saved]
+ * @param {String} [initialText]
  * @returns {Promise<Object>} The page, its App Worker, the component id and the collected errors
  */
-async function open(browser, baseURL, saved) {
+async function open(browser, baseURL, initialText) {
     const page   = await browser.newPage({baseURL, viewport: {width: 1440, height: 900}}),
           errors = [];
 
@@ -25,11 +24,14 @@ async function open(browser, baseURL, saved) {
 
             return route.fulfill({json: {...await response.json(), useAiClient: false, useSharedWorkers: false}})
         }
-        if (saved && url.pathname === prefix + 'app.mjs' && !url.search) {
+        if (initialText && url.pathname === prefix + 'app.mjs' && !url.search) {
             return route.fulfill({contentType: 'text/javascript', body: `
-                const target = Neo.ns('Neo.examples.component.magicmovetext.MainContainer', true, Neo.overwrites ??= {});
-                target.createExampleComponent = () => JSON.parse(${JSON.stringify(saved)});
-                export const {onStart} = await import('./app.mjs?original');
+                const {onStart} = await import('./app.mjs?original');
+                const orig = Neo.examples.component.magicmovetext.MainContainer.prototype.createExampleComponent;
+                Neo.examples.component.magicmovetext.MainContainer.prototype.createExampleComponent = function() {
+                    return {...orig.call(this), text: ${JSON.stringify(initialText)}}
+                };
+                export {onStart};
             `})
         }
         return route.continue()
@@ -67,17 +69,15 @@ async function settled({app, id, page}, text) {
     return read()
 }
 
-test('MagicMoveText reopens a workbench saved after its first cycle with readable letters', async ({browser, baseURL}) => {
+test('MagicMoveText lays out an initial text configured before mount with readable letters', async ({browser, baseURL}) => {
     const source = await open(browser, baseURL),
-          before = await settled(source, 'Magic Move'),
-          saved  = await source.app.evaluate(id => JSON.stringify(Neo.get(id).toConfig()), source.id);
+          before = await settled(source, 'Magic Move');
 
     await source.page.close();
 
-    expect(JSON.parse(saved)).toMatchObject({text: 'Magic Move'});
     expect(new Set(before.map(([, left]) => left)).size).toBe(10);
 
-    const reopened = await open(browser, baseURL, saved);
+    const reopened = await open(browser, baseURL, 'Magic Move');
 
     try {
         expect(await settled(reopened, 'Magic Move')).toEqual(before);

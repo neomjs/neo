@@ -204,12 +204,11 @@ class File extends Container {
         /**
          * File message part rendered by this component (`{id, type: 'file', name, mimeType, size, url}`).
          * Uses reference equality without cloning so untouched parts skip redraws cleanly.
-         * @member {Object|null} part_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} part_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
         part_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             isEqual       : (a, b) => a === b,
             value         : null
@@ -226,13 +225,9 @@ class File extends Container {
         },
         /**
          * Owning message record reference, used to navigate sibling images in the same message.
-         * @member {Object|null} record={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Object|null} record=null
          */
-        record: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        record: null,
         /**
          * Deep-merged lowercase file extension map classified as plain text / source code (`{ext: true}`).
          * Applications may add entries (e.g. `{swift: true, vue: true}`) without overriding {@link #getCategory}.
@@ -688,15 +683,6 @@ class File extends Container {
             name     : 'unit',
             value
         })
-    }
-
-    /**
-     * @summary Omits internally composed preview/details children from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**

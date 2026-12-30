@@ -105,16 +105,7 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
         expect(button.cls).toContain('custom-jump-btn');
         expect(button.hidden).toBe(true);
         expect(list.expandedParts).toBeInstanceOf(Set);
-        expect(rows.expandedParts).toBe(list.expandedParts);
-
-        // Composite internal children and runtime configs (followEnd_, expandedParts) stay out of toConfig().
-        expect(list.getAuthoredItems()).toBeUndefined();
-
-        let blueprint = list.toConfig();
-
-        expect(blueprint.items).toBeUndefined();
-        expect(blueprint.followEnd).toBeUndefined();
-        expect(blueprint.expandedParts).toBeUndefined()
+        expect(rows.expandedParts).toBe(list.expandedParts)
     });
 
     test('beforeSetStore instantiates config objects and Store classes, owning lifecycle without destroying caller stores', () => {

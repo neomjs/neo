@@ -15,8 +15,7 @@ import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
  *
  * Uses keyed `items` (`list`, `jumpToLatest`, `announcer`) with `[mergeFrom]` child descriptors
  * (`listConfig`, `jumpToLatestConfig`) so subclasses and applications customize children declaratively without
- * overriding `createItems()`. Runtime state (`followEnd_`, `expandedParts`) carries `blueprint: false` and
- * {@link #getAuthoredItems} returns nothing for blueprint serialization. User-facing copy lives in {@link #i18n}.
+ * overriding `createItems()`. User-facing copy lives in {@link #i18n}.
  *
  * @class Neo.chat.MessageList
  * @extends Neo.container.Base
@@ -70,24 +69,16 @@ class MessageList extends Container {
         baseCls: ['neo-chat-message-list'],
         /**
          * Shared `Set` of expanded part ids passed to all pooled rows so expanded cards survive recycling.
-         * @member {Set<String>|null} expandedParts={[isDescriptor]:true,blueprint:false,value:null}
+         * @member {Set<String>|null} expandedParts=null
          */
-        expandedParts: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        expandedParts: null,
         /**
          * Read-only reactive mirror of the inner list's follow-end state. True while the view sits at the end
          * and follows a growing message; turns false on a real scroll upward and true again at the end.
-         * @member {Boolean} followEnd_={[isDescriptor]:true,blueprint:false,value:true}
+         * @member {Boolean} followEnd_=true
          * @reactive
          */
-        followEnd_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : true
-        },
+        followEnd_: true,
         /**
          * Component config or factory for one pooled message row. Not reactive: applied when the inner list is created.
          * Falls back to a plain-text message row when null.
@@ -358,15 +349,6 @@ class MessageList extends Container {
         me.#ownedStore = null;
 
         super.destroy(...args)
-    }
-
-    /**
-     * @summary Returns nothing so composite internal children (`list`, `jumpToLatest`, `announcer`)
-     * stay out of authored blueprint serialization.
-     * @returns {undefined}
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**
