@@ -630,7 +630,11 @@ test.describe('Neo.chat.part.File', () => {
             expect(links[0].href).toBe('http://localhost:8080/apps/popout/assets/report.zip');
 
             cmp.focusElement(cmp.getTriggerId());
-            expect(focusCalls).toEqual([{id: cmp.getTriggerId(), windowId: 'win-2'}])
+            cmp.focusElement(cmp.getTriggerId(), 'file-dialog-1');
+            expect(focusCalls).toEqual([
+                {id: cmp.getTriggerId(), windowId: 'win-2'},
+                {id: cmp.getTriggerId(), restoreFrom: 'file-dialog-1', windowId: 'win-2'}
+            ])
         } finally {
             Neo.main.DomAccess = originalDomAccess
         }

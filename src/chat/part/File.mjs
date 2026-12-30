@@ -516,6 +516,7 @@ class File extends Container {
     closeLargeView(restoreFocus=true) {
         let me       = this,
             dialog   = me.#dialog,
+            dialogId = dialog?.id,
             returnId = me.#dialogReturnFocusId;
 
         me.#dialog              = null;
@@ -526,7 +527,7 @@ class File extends Container {
         }
 
         if (restoreFocus && returnId) {
-            me.focusElement(returnId)
+            me.focusElement(returnId, dialogId)
         }
     }
 
@@ -635,18 +636,25 @@ class File extends Container {
 
     /**
      * @summary Moves DOM focus back to an element in this component's active window.
-     * @param {String} id Target DOM node id
+     * @param {String} id            Target DOM node id
+     * @param {String} [restoreFrom] Departing dialog id to settle before applying focus
      * @protected
      */
-    focusElement(id) {
+    focusElement(id, restoreFrom) {
         if (!id || !Neo.main?.DomAccess?.focus) {
             return
         }
 
-        Neo.main.DomAccess.focus({
+        let payload = {
             id,
             windowId: this.windowId
-        })
+        };
+
+        if (restoreFrom) {
+            payload.restoreFrom = restoreFrom
+        }
+
+        Neo.main.DomAccess.focus(payload)
     }
 
     /**
@@ -1089,11 +1097,12 @@ class File extends Container {
                 windowId      : me.windowId,
                 listeners     : {
                     close: () => {
-                        let targetId = me.#dialogReturnFocusId;
+                        let dialogId = me.#dialog?.id,
+                            targetId = me.#dialogReturnFocusId;
 
                         me.#dialog              = null;
                         me.#dialogReturnFocusId = null;
-                        me.focusElement(targetId)
+                        me.focusElement(targetId, dialogId)
                     }
                 }
             };

@@ -220,6 +220,15 @@ test.describe('Neo.chat.part.File browser contract', () => {
         // Escape closes the large view and returns focus back to the file trigger
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? null)).toBe(triggerId);
+
+        // Opening the image lightbox via Enter on the "Open" button also returns focus to the file on Escape
+        const openButton = page.locator(`#${msgId} .neo-chat-part-file`).nth(0).locator('.neo-chat-part-file-details .neo-chat-part-file-open');
+        await openButton.focus();
+        await page.keyboard.press('Enter');
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
         await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? null)).toBe(triggerId)
     });
 
@@ -392,7 +401,10 @@ test.describe('Neo.chat.part.File browser contract', () => {
             await expect(hugeLogCard.locator('.neo-chat-part-file-truncated')).toHaveText('Preview truncated');
             expect(streamBytesSent).toBeLessThan(8 * 1024 * 1024);
 
-            await hugeLogCard.locator('.neo-chat-part-file-open').click();
+            const hugeOpenBtn   = hugeLogCard.locator('.neo-chat-part-file-open'),
+                  hugeTriggerId = await hugeOpenBtn.getAttribute('id');
+
+            await hugeOpenBtn.click();
             const textDialog = page.locator('.neo-chat-part-file-dialog');
             await expect(textDialog).toBeVisible();
             await expect(textDialog.locator('.neo-chat-part-file-dialog-notice')).toHaveText('Showing start of file — download to view the rest');
@@ -400,6 +412,15 @@ test.describe('Neo.chat.part.File browser contract', () => {
             expect(streamBytesSent).toBeLessThan(16 * 1024 * 1024);
             await page.keyboard.press('Escape');
             await expect(textDialog).toHaveCount(0);
+            await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? null)).toBe(hugeTriggerId);
+
+            // Opening the text large view with Enter on "Open" also returns focus to the file on Escape
+            await hugeOpenBtn.focus();
+            await page.keyboard.press('Enter');
+            await expect(textDialog).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(textDialog).toHaveCount(0);
+            await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? null)).toBe(hugeTriggerId);
 
             // 4. Single-line 60 KB JSON truncates to <= 4000 chars with caption
             const jsonText = await longJsonCard.locator('.neo-chat-part-file-snippet code').textContent();
