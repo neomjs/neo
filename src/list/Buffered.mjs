@@ -1,6 +1,4 @@
 import ComponentList from './Component.mjs';
-import TreeBuilder   from '../util/vdom/TreeBuilder.mjs';
-import VNodeUtil     from '../util/VNode.mjs';
 
 /**
  * @summary A fixed-height, Store-bound component list whose mounted rows stay bounded.
@@ -57,23 +55,6 @@ class Buffered extends ComponentList {
          * @reactive
          */
         bufferRowRange_: 3,
-        /**
-         * Component config or factory for one pooled row. A factory receives
-         * `{component, list, logicalIndex, poolIndex, record}` and must return a config whose module
-         * stays compatible with the component already occupying that slot.
-         * @member {Object|Function|null} itemConfig=null
-         */
-        itemConfig: null,
-        /**
-         * Defaults merged below every first-created pooled component.
-         * @member {Object|null} itemDefaults=null
-         */
-        itemDefaults: null,
-        /**
-         * Property through which a pooled component receives its current Store record.
-         * @member {String} recordProperty='record'
-         */
-        recordProperty: 'record',
         /**
          * Buffered lists own their vertical scroll seat.
          * @member {String} scrollable='y'
@@ -394,7 +375,7 @@ class Buffered extends ComponentList {
             return super.createItemContent(record, logicalIndex, poolIndex)
         }
 
-        let component = me.getPooledComponent(record, logicalIndex, poolIndex);
+        let component = me.getPooledComponent({logicalIndex, poolIndex, record});
 
         return component ? [component.createVdomReference()] : super.createItemContent(record, logicalIndex, poolIndex)
     }
@@ -575,76 +556,6 @@ class Buffered extends ComponentList {
         let me = this;
 
         return Math.max(0, count * me.itemHeight - me.viewportHeight)
-    }
-
-    /**
-     * Creates or reconfigures the component assigned to one physical pool slot.
-     * @param {Object} record
-     * @param {Number} logicalIndex
-     * @param {Number} poolIndex
-     * @returns {Neo.component.Base|null}
-     * @protected
-     */
-    getPooledComponent(record, logicalIndex, poolIndex) {
-        let me        = this,
-            component = me.items?.[poolIndex],
-            config    = typeof me.itemConfig === 'function' ? me.itemConfig({
-                component,
-                list: me,
-                logicalIndex,
-                poolIndex,
-                record
-            }) : me.itemConfig;
-
-        if (!config || Neo.typeOf(config) !== 'Object') {
-            component && me.retirePooledComponents([component]);
-            me.items && delete me.items[poolIndex];
-            return null
-        }
-
-        config = {...config, [me.recordProperty]: record};
-
-        if (component && typeof config.module === 'function' && !(component instanceof config.module)) {
-            me.retirePooledComponents([component]);
-            delete me.items[poolIndex];
-            component = null
-        }
-
-        if (component) {
-            let update = {...config};
-
-            delete update.appName;
-            delete update.className;
-            delete update.id;
-            delete update.module;
-            delete update.ntype;
-            delete update.parentId;
-            delete update.windowId;
-
-            component.lastRecordVersion = record.version;
-            component.set(update, true)
-        } else {
-            me.items ??= [];
-            component = me.items[poolIndex] = Neo.create({
-                ...(me.itemDefaults || {}),
-                ...config,
-                appName : me.appName,
-                id      : me.getComponentId(poolIndex),
-                parentId: me.id,
-                theme   : me.theme,
-                windowId: me.windowId
-            });
-            component.lastRecordVersion = record.version
-        }
-
-        // The list is one component boundary above the pooled item. Include that distance before
-        // adding the item's own nested depth, otherwise mounted child components stop at
-        // `neoIgnore` and keep the record that first occupied their physical slot.
-        me.updateDepth = Math.max(me.updateDepth, 1 + TreeBuilder.getComponentDepth(component));
-        // The re-bind is silent, so a row update merging into this cycle must not make it sparse
-        me.denseUpdate = true;
-
-        return component
     }
 
     /**
@@ -851,26 +762,6 @@ class Buffered extends ComponentList {
     }
 
     /**
-     * @summary Destroys pooled row components and unlinks them from this list's stored vnode in one walk.
-     * An ancestor's sync follows its reference to this list into that vnode, where a destroyed row would throw.
-     * Each row stays as the vnode it last rendered, so the next update removes its node, as in `Neo.grid.Body`.
-     * @param {Neo.component.Base[]} components
-     * @protected
-     */
-    retirePooledComponents(components) {
-        if (!components.length) return;
-
-        let retired = {};
-
-        for (const component of components) {
-            retired[component.id] = component.vnode;
-            component.destroy()
-        }
-
-        this.vnode && VNodeUtil.unlinkRetiredReferences(this.vnode, retired)
-    }
-
-    /**
      * Ensures a logical Store index is mounted, updating both vdom scroll state and painted scroll
      * state before focus/selection delegates to the existing List contracts.
      * @param {Number} index
@@ -953,19 +844,6 @@ class Buffered extends ComponentList {
      */
     toRecordMapKey(recordId) {
         return String(recordId)
-    }
-
-    /**
-     * Destroys component slots beyond the new pool cardinality. Holes stay holes so
-     * `Neo.list.Component#destroy` never calls `destroy()` on an undefined element.
-     * @param {Number} poolSize
-     * @protected
-     */
-    trimComponentPool(poolSize) {
-        let items = this.items || [];
-
-        this.retirePooledComponents(items.slice(poolSize).filter(Boolean));
-        items.length = Math.min(items.length, poolSize)
     }
 
     /**

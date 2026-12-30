@@ -2,6 +2,7 @@ import Button                    from '../button/Base.mjs';
 import Catalog                   from '../localization/Catalog.mjs';
 import Component                 from '../component/Base.mjs';
 import Container                 from '../container/Base.mjs';
+import FilePart                  from './part/File.mjs';
 import InterruptPart             from './part/Interrupt.mjs';
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
 import TextPart                  from './part/Text.mjs';
@@ -193,15 +194,16 @@ class MessageView extends Container {
         layout: 'base',
         /**
          * Maps message part `type` strings to part component configs (`{module, ...}`). Deep-merged so
-         * apps can register custom part types alongside the built-in renderers; unregistered types
-         * fall back to {@link Neo.chat.part.Unknown}.
-         * @member {Object} partModules_={[isDescriptor]: true, merge: 'deep', value: {interrupt: {module: InterruptPart}, text: {module: TextPart}}}
+         * apps can register custom part types alongside the built-in `file`, `interrupt`, and `text` renderers;
+         * unregistered types fall back to {@link Neo.chat.part.Unknown}.
+         * @member {Object} partModules_={[isDescriptor]: true, merge: 'deep', value: {file: {module: FilePart}, interrupt: {module: InterruptPart}, text: {module: TextPart}}}
          * @reactive
          */
         partModules_: {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : {
+                file     : {module: FilePart},
                 interrupt: {module: InterruptPart},
                 text     : {module: TextPart}
             }

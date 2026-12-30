@@ -13,7 +13,7 @@ import TextField                 from '../../form/field/Text.mjs';
 import {isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
 
 const
-    invisibleCharsRE = /[\p{Cf}\p{Zl}\p{Zp}]/gu,
+    invisibleCharsRE = /[^\P{Cf}\u200C\u200D]|[\p{Zl}\p{Zp}]/gu,
     maxTimeoutMs     = 2147483647;
 
 /**
@@ -394,7 +394,8 @@ class Interrupt extends Container {
     }
 
     /**
-     * @summary Escapes invisible Unicode format, line-separator, and paragraph-separator characters as `\u{XXXX}`.
+     * @summary Escapes invisible Unicode format, line-separator, and paragraph-separator characters as `\u{XXXX}`,
+     * preserving `U+200C` (ZWNJ) and `U+200D` (ZWJ) so ligatures and ZWJ emoji render intact.
      * @param {*} text Value to sanitize for visible display
      * @returns {String}
      * @protected

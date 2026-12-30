@@ -645,25 +645,41 @@ test.describe('Neo.chat.part.Interrupt', () => {
         expect(field.value).toBe('User draft in progress')
     });
 
-    test('RA-1 & RA-5: escapes invisible/bidi/line-separator chars, rejects smuggled part.toolCall, and guards missing confirmation message & non-tool_call toolCallId', () => {
-        // 1. Escapes \p{Cf} (RLO \u202E, ZWJ \u200D), \p{Zl} (\u2028), and \p{Zp} (\u2029) while preserving normal Unicode
-        const record = {
-            id   : 'msg-bidi',
-            parts: [{
-                args      : JSON.stringify({file: 'invoice\u202Efdp.exe', note: 'a\u2028b\u2029c\u200Dd'}),
-                id        : 'tc-bidi',
-                name      : 'open\u202Efile',
-                parsedArgs: {file: 'invoice\u202Efdp.exe', note: 'a\u2028b\u2029c\u200Dd'},
-                status    : 'waiting',
-                type      : 'toolCall'
-            }]
-        };
+    test('escapes bidi/invisible/separator chars while preserving ZWNJ/ZWJ scripts & emoji, rejects smuggled part.toolCall, and guards blank confirmation & non-tool_call toolCallId', () => {
+        // 1. Escapes bidi/format/separator controls (\u202E, \u2066, \u200B, \u2028, \u2029, tag chars)
+        // while keeping U+200C (ZWNJ) and U+200D (ZWJ) intact in Persian, Hindi, and emoji
+        const persian = 'می\u200Cخواهید',
+              hindi   = 'क्\u200Dष',
+              emoji   = '👩\u200D💻',
+              record  = {
+                  id   : 'msg-bidi',
+                  parts: [{
+                      args      : JSON.stringify({
+                          file: 'invoice\u202Efdp.exe',
+                          note: 'a\u2028b\u2029c\u200Bd\u2066e\u{E0061}',
+                          persian,
+                          hindi,
+                          emoji
+                      }),
+                      id        : 'tc-bidi',
+                      name      : 'open\u202Efile',
+                      parsedArgs: {
+                          file: 'invoice\u202Efdp.exe',
+                          note: 'a\u2028b\u2029c\u200Bd\u2066e\u{E0061}',
+                          persian,
+                          hindi,
+                          emoji
+                      },
+                      status: 'waiting',
+                      type  : 'toolCall'
+                  }]
+              };
 
         instance = Neo.create(InterruptPart, {
             appName,
             part: {
                 id        : 'int-bidi',
-                message   : 'Open invoice\u202Efdp.exe? Bestätigung 日本語',
+                message   : `Open invoice\u202Efdp.exe? ${persian} ${hindi} ${emoji} Bestätigung 日本語`,
                 reason    : 'tool_call',
                 resolution: null,
                 toolCallId: 'tc-bidi',
@@ -676,10 +692,15 @@ test.describe('Neo.chat.part.Interrupt', () => {
               promptText = instance.getReference('prompt').vdom.cn[1].text;
 
         expect(toolText).toContain('invoice\\u{202e}fdp.exe');
-        expect(toolText).toContain('a\\u{2028}b\\u{2029}c\\u{200d}d');
+        expect(toolText).toContain('a\\u{2028}b\\u{2029}c\\u{200b}d\\u{2066}e\\u{e0061}');
         expect(toolText).toContain('open\\u{202e}file');
         expect(toolText).not.toContain('\u202E');
-        expect(promptText).toBe('Open invoice\\u{202e}fdp.exe? Bestätigung 日本語');
+        expect(toolText).toContain(persian);
+        expect(toolText).toContain(hindi);
+        expect(toolText).toContain(emoji);
+        expect(toolText).not.toContain('\\u{200c}');
+        expect(toolText).not.toContain('\\u{200d}');
+        expect(promptText).toBe(`Open invoice\\u{202e}fdp.exe? ${persian} ${hindi} ${emoji} Bestätigung 日本語`);
 
         // 2. Smuggled part.toolCall without a matching store/record entry is ignored
         instance.part = {
