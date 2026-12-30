@@ -81,6 +81,69 @@
     "class-summary-first": ["ViewportController"],
     "method-jsdoc": ["ViewportController.onFlipItemsButtonClick","ViewportController.onFollowSelectionButtonClick"]
   },
+  "examples/component/hopfFibration/HopfCanvas.mjs": {
+    "no-screaming-snake-case": ["PALETTE_MAP"]
+  },
+  "examples/component/hopfFibration/HopfMath.mjs": {
+    "no-screaming-snake-case": ["HopfMath.DEFAULT_LINK_POINTS","HopfMath.LINK_24CELL","HopfMath.LOXODROME_A","HopfMath.MIN_LINK_CHORD","HopfMath.POLE_EPSILON","HopfMath.R_CLIP","HopfMath.R_CLIP_OPEN","HopfMath.R_CLIP_TORUS","HopfMath.THETA_MAX","HopfMath.THETA_MIN"]
+  },
+  "examples/component/hopfFibration/ViewportController.mjs": {
+    "no-screaming-snake-case": ["ViewportController.POLE_RADIUS_LIMIT"]
+  },
+  "examples/component/hopfFibration/ViewportStateProvider.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_PRESET"]
+  },
+  "examples/component/hopfFibration/canvas/Renderer.mjs": {
+    "no-screaming-snake-case": ["Renderer.MAX_PAINTED_FIBERS"]
+  },
+  "examples/component/hopfFibration/canvas/SpherePlateDraw.mjs": {
+    "no-screaming-snake-case": ["GLOBE_BASIS"]
+  },
+  "examples/component/hyperbolicPants/HyperbolicTiling.mjs": {
+    "no-screaming-snake-case": ["HyperbolicTiling.IDENTITY_MAT","HyperbolicTiling.SEAM_INDICES"]
+  },
+  "examples/component/hyperbolicPants/PantsCanvas.mjs": {
+    "no-screaming-snake-case": ["PALETTE_MAP"]
+  },
+  "examples/component/hyperbolicPants/PantsMath.mjs": {
+    "no-screaming-snake-case": ["PantsMath.CLAMP_MAX","PantsMath.CLAMP_MIN"]
+  },
+  "examples/component/hyperbolicPants/ViewportStateProvider.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_PRESET"]
+  },
+  "examples/component/juliaAtlas/AtlasCoordinator.mjs": {
+    "no-screaming-snake-case": ["BLOCKED_HINT"]
+  },
+  "examples/component/juliaAtlas/JuliaViewport.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_CLASSIFICATION","DEFAULT_LANDMARK"]
+  },
+  "examples/component/juliaAtlas/Viewport.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_CLASSIFICATION","DEFAULT_LANDMARK","ITER_CHOICES","LANDMARK_ITEMS","PALETTE_CHOICES"]
+  },
+  "examples/component/juliaAtlas/ViewportController.mjs": {
+    "no-screaming-snake-case": ["WALK_NOTE"]
+  },
+  "examples/component/juliaAtlas/canvas/AtlasSurface.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_JULIA_VIEW","DEFAULT_MANDELBROT_VIEW","MAX_SCALE","MIN_SCALE","REFINE_ROWS_PER_FRAME","VALID_MODES"]
+  },
+  "examples/component/juliaAtlas/canvas/Renderer.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_LANDMARK"]
+  },
+  "examples/component/kleinianPearls/KleinianCanvas.mjs": {
+    "no-screaming-snake-case": ["PALETTE_MAP"]
+  },
+  "examples/component/kleinianPearls/KleinianMath.mjs": {
+    "no-screaming-snake-case": ["GEN_NAMES"]
+  },
+  "examples/component/kleinianPearls/ViewportStateProvider.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_PRESET"]
+  },
+  "examples/component/kleinianPearls/canvas/ParamPlateDraw.mjs": {
+    "no-screaming-snake-case": ["GRANDMA_LABEL_OFFSETS","MASKIT_CUSPS"]
+  },
+  "examples/component/kleinianPearls/canvas/RiemannPlateDraw.mjs": {
+    "no-screaming-snake-case": ["ISO_LABELS"]
+  },
   "examples/component/magicmovetext/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
@@ -88,7 +151,11 @@
   },
   "examples/component/markdown/MainContainer.mjs": {
     "method-order": ["MainContainer.onMarathonButtonClick"],
+    "no-screaming-snake-case": ["DEMO_SOURCE"],
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/component/modularTorus/ModularSurface.mjs": {
+    "no-screaming-snake-case": ["ModularSurface.CUSP_HEIGHT"]
   },
   "examples/component/multiWindowCoronaGallery/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
@@ -126,6 +193,7 @@
   "examples/component/photoStrip/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onAddPhoto","MainContainer.onConstructed","MainContainer.onFinishUpload","MainContainer.onNextPhoto","MainContainer.onPreviousPhoto"],
     "method-order": ["MainContainer.onAddPhoto","MainContainer.onNextPhoto"],
+    "no-screaming-snake-case": ["INITIAL_PHOTOS","SAMPLE_PHOTO"],
     "prefer-me-alias": ["MainContainer.onConstructed"]
   },
   "examples/component/process/MainContainer.mjs": {

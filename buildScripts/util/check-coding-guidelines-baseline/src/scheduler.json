@@ -1,5 +1,6 @@
 {
   "src/scheduler/Container.mjs": {
-    "max-positional-params": ["Container.commitTimelineEdit","Container.configureEventDragPreview","Container.getResourceEvents","Container.moveEvent","Container.normalizeMoveEventArgs","Container.relayTimelineConfig"]
+    "max-positional-params": ["Container.commitTimelineEdit","Container.configureEventDragPreview","Container.getResourceEvents","Container.moveEvent","Container.normalizeMoveEventArgs","Container.relayTimelineConfig"],
+    "no-screaming-snake-case": ["MS_PER_MINUTE"]
   }
 }

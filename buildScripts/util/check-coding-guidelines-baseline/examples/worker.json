@@ -1,0 +1,77 @@
+{
+  "examples/worker/aetherTunnel/DeskCoordinator.mjs": {
+    "no-screaming-snake-case": ["DESK_ROLES","DeskCoordinator.DESK_ROLES","DeskCoordinator.DESK_ROLES","POPUP_SIZES"]
+  },
+  "examples/worker/aetherTunnel/TelemetryGrid.mjs": {
+    "no-screaming-snake-case": ["OBSTACLE_LABELS"]
+  },
+  "examples/worker/aetherTunnel/canvas/AeroTelemetry.mjs": {
+    "no-screaming-snake-case": ["AIRFOIL_CHORD","AIRFOIL_CX","AIRFOIL_CY","CYLINDER_CX","CYLINDER_CY","CYLINDER_R","PRESSURE_SCALE_CPU","PRESSURE_SCALE_GPU","PROBE_ROI","STALL_SPEED_RATIO","STATION_COUNT"]
+  },
+  "examples/worker/aetherTunnel/canvas/DeskRenderer.mjs": {
+    "no-screaming-snake-case": ["BLIT_H","BLIT_W","CPU_H","CPU_W","DESK_SMOKE_FADE","PROBE_H","PROBE_W","RIBBON_STEP_PX","SIM_H","SIM_W","SMOKE_COLORS"]
+  },
+  "examples/worker/aetherTunnel/canvas/GpuFluidSolver.mjs": {
+    "no-screaming-snake-case": ["DISPLAY_MODES","SAMPLER_UNIFORMS"]
+  },
+  "examples/worker/aetherTunnel/canvas/PolarRenderer.mjs": {
+    "no-screaming-snake-case": ["AOA_MAX","AOA_MIN","CD_MAX","CL_MAX","CL_MIN","STALL_DEG"]
+  },
+  "examples/worker/aetherTunnel/presets.mjs": {
+    "no-screaming-snake-case": ["PRESET_LIST"]
+  },
+  "examples/worker/aetherTunnel/settings.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_SETTINGS"]
+  },
+  "examples/worker/aetherTunnel/urlCodec.mjs": {
+    "no-screaming-snake-case": ["HASH_PREFIX","VALID_KEYS","VALID_MODES","VALID_OBS","VALID_PROFS"]
+  },
+  "examples/worker/gravityDesk/presets.mjs": {
+    "no-screaming-snake-case": ["BODY_LIMIT","MAX_MASS"]
+  },
+  "examples/worker/neonOptics/DeskCoordinator.mjs": {
+    "no-screaming-snake-case": ["DESK_ROLES"]
+  },
+  "examples/worker/neonOptics/DeskWindow.mjs": {
+    "no-screaming-snake-case": ["OFFSET_STEPS","POPUP_ROLES","SPECTRAL_BAND_NODES"]
+  },
+  "examples/worker/neonOptics/OpticsPhysics.mjs": {
+    "no-screaming-snake-case": ["DEG_TO_RAD","GRIN_MAX_STEPS","GRIN_STEP_MM","MAX_BOUNCES","MIN_INTENSITY","OpticsPhysics.BENCH_HEIGHT","OpticsPhysics.BENCH_WIDTH","OpticsPhysics.SPECTRAL_BANDS","REF_LAMBDA_SQ"]
+  },
+  "examples/worker/neonOptics/Viewport.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_STATUS_COMPACT","DEFAULT_STATUS_DESKTOP"]
+  },
+  "examples/worker/neonOptics/canvas/BenchRenderer.mjs": {
+    "no-screaming-snake-case": ["SHADER_SPEC"]
+  },
+  "examples/worker/neonOptics/canvas/DeskSurface.mjs": {
+    "no-screaming-snake-case": ["SHADER_SPEC"]
+  },
+  "examples/worker/resonanceTable/BenchCanvas.mjs": {
+    "no-screaming-snake-case": ["RAD_TO_DEG"]
+  },
+  "examples/worker/resonanceTable/DeskCanvas.mjs": {
+    "no-screaming-snake-case": ["HIT_RADIUS_PX"]
+  },
+  "examples/worker/resonanceTable/DeskCoordinator.mjs": {
+    "no-screaming-snake-case": ["DESK_ROLES","DeskCoordinator.DESK_ROLES","DeskCoordinator.DESK_ROLES","POPUP_SIZE"]
+  },
+  "examples/worker/resonanceTable/DeskWindow.mjs": {
+    "no-screaming-snake-case": ["ROLE_BUTTONS"]
+  },
+  "examples/worker/resonanceTable/Presets.mjs": {
+    "no-screaming-snake-case": ["DEG_TO_RAD","Presets.TANK_HEIGHT","Presets.TANK_WIDTH","TANK_HEIGHT","TANK_WIDTH"]
+  },
+  "examples/worker/resonanceTable/canvas/BenchRenderer.mjs": {
+    "no-screaming-snake-case": ["DEG_TO_RAD","DISPLAY_FS","DISPLAY_VS","HISTORY_LEN","SHAPE_FS","SHAPE_VS"]
+  },
+  "examples/worker/resonanceTable/canvas/DeskRenderer.mjs": {
+    "no-screaming-snake-case": ["DEG_TO_RAD","DISPLAY_FS","DISPLAY_VS"]
+  },
+  "examples/worker/resonanceTable/canvas/WaveSolver.mjs": {
+    "no-screaming-snake-case": ["DEG_TO_RAD","MAX_C_SQ","MAX_EMITTERS","REMAP_FS","SPONGE_CELLS","STEP_FS","STEP_VS","TIME_STEP"]
+  },
+  "examples/worker/resonanceTable/urlCodec.mjs": {
+    "no-screaming-snake-case": ["ALLOWED_KINDS","ALLOWED_VIZ","HASH_PREFIX","MAX_ELEMENTS","TANK_HEIGHT","TANK_WIDTH"]
+  }
+}

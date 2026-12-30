@@ -15,7 +15,8 @@
     "static-config-order": ["SortZone.dragFocusOwner","SortZone.itemStyles","SortZone.ownerStyle"]
   },
   "src/draggable/dashboard/SortZone.mjs": {
-    "method-order": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onDragMove","DashboardSortZone.onTerminalWindowDrop"]
+    "method-order": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onDragMove","DashboardSortZone.onTerminalWindowDrop"],
+    "no-screaming-snake-case": ["CSS_FLEX_BASIS"]
   },
   "src/draggable/grid/header/toolbar/SortZone.mjs": {
     "max-positional-params": ["SortZone.cloneProxyCell"],
