@@ -163,7 +163,7 @@ class CardOperations extends Base {
             me.announce(`${title} added to ${column.title ?? status}, position ${position + 1} of ${slice.length + 1}`)
         }
 
-        me.fire('cardAdd', {action: 'add', index: position, lane, record, status});
+        me.fire('cardAdd', {action: 'add', index: me.getCardPosition(record).index, lane, record, status});
 
         return record
     }
@@ -561,8 +561,8 @@ class CardOperations extends Base {
  * @event cardAdd
  * @param {Object}        data
  * @param {String}        data.action   'add'
- * @param {Number}        data.index    The canonical position among all cards of the column, filter-hidden ones
- *                                      included — not the index among the visible cards
+ * @param {Number}        data.index    The index among the column's visible cards, like `cardMove`'s `to.index`;
+ *                                      -1 when the active filter hides the added card
  * @param {String|null}   data.lane     The swimlane value
  * @param {Object}        data.record   The added record
  * @param {String}        data.status   The column's status

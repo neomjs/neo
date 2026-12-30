@@ -835,4 +835,22 @@ test.describe('Neo.board.CardOperations', () => {
 
         expect(handoffs.length).toBe(0) // the stale handoff must not run for the new session
     });
+
+    test('cardAdd emits the visible index, not the unfiltered position', () => {
+        create();
+        store.filters = [{property: 'title', operator: '!==', value: 'A'}]; // hides a, the first todo card
+
+        board.addCard({status: 'todo', index: 0, fields: {title: 'New'}});
+
+        expect(added[0].index).toBe(0) // visible index: before b, while the unfiltered position is 1
+    });
+
+    test('cardAdd emits -1 when the active filter hides the added card', () => {
+        create();
+        store.filters = [{property: 'title', operator: '===', value: 'A'}]; // only a stays visible
+
+        board.addCard({status: 'todo', fields: {title: 'Hidden'}});
+
+        expect(added[0].index).toBe(-1)
+    });
 });
