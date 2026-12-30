@@ -17,6 +17,7 @@ import LocaleProvider from '../../../../src/localization/Provider.mjs';
 import MessageModel   from '../../../../src/chat/model/Message.mjs';
 import MessagesStore  from '../../../../src/chat/store/Messages.mjs';
 import MessageView    from '../../../../src/chat/MessageView.mjs';
+import ReasoningPart  from '../../../../src/chat/part/Reasoning.mjs';
 import TextPart       from '../../../../src/chat/part/Text.mjs';
 import ToolCallPart   from '../../../../src/chat/part/ToolCall.mjs';
 import UnknownPart    from '../../../../src/chat/part/Unknown.mjs';
@@ -113,7 +114,7 @@ test.describe('Neo.chat.MessageView', () => {
               children       = [...partsContainer.items];
 
         expect(children).toHaveLength(4);
-        expect(children[0]).toBeInstanceOf(UnknownPart);
+        expect(children[0]).toBeInstanceOf(ReasoningPart);
         expect(children[1]).toBeInstanceOf(TextPart);
         expect(children[2]).toBeInstanceOf(ToolCallPart);
         expect(children[3]).toBeInstanceOf(TextPart);
@@ -225,7 +226,7 @@ test.describe('Neo.chat.MessageView', () => {
         expect(view.cls).toContain('neo-chat-role-user');
         expect(view.cls).not.toContain('neo-chat-role-assistant');
 
-        // Swap to mismatched slot types: [Unknown, Text]
+        // Swap to mismatched slot types: [Reasoning, Text]
         const recordC = {
             id   : 'msg-c',
             parts: [
@@ -239,7 +240,7 @@ test.describe('Neo.chat.MessageView', () => {
         view.record = recordC;
 
         expect(partsContainer.items).toHaveLength(2);
-        expect(partsContainer.items[0]).toBeInstanceOf(UnknownPart);
+        expect(partsContainer.items[0]).toBeInstanceOf(ReasoningPart);
         expect(partsContainer.items[1]).toBeInstanceOf(TextPart);
         expect(partsContainer.items[0]).not.toBe(c0);
         expect(partsContainer.items[1]).not.toBe(c1);
