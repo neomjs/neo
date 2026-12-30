@@ -45,6 +45,7 @@
         "check-class-module-scope"             : "node ./buildScripts/util/check-class-module-scope.mjs",
         "check-undeclared-names"               : "node ./buildScripts/util/check-undeclared-names.mjs",
         "check-coding-guidelines"              : "node ./buildScripts/util/check-coding-guidelines.mjs",
+        "check-core-changes"                   : "node ./buildScripts/util/check-core-changes.mjs",
         "check-css-hygiene"                    : "node ./buildScripts/util/check-css-hygiene.mjs",
         "check-css-vendor-prefixes"            : "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
         "check-engine-brain-boundary"          : "node ./buildScripts/util/check-engine-brain-boundary.mjs",

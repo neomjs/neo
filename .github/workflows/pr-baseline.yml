@@ -69,6 +69,7 @@ jobs:
           {"name": "class module scope",        "run": "node ./buildScripts/util/check-class-module-scope.mjs"},
           {"name": "undeclared names",          "run": "node ./buildScripts/util/check-undeclared-names.mjs"},
           {"name": "coding guidelines",         "run": "node ./buildScripts/util/check-coding-guidelines.mjs"},
+          {"name": "core changes",              "run": "npm run check-core-changes -- --base \"$BASE_SHA\" --pr-body-file \"$BODY_FILE\""},
           {"name": "content root derivations",  "run": "node ./buildScripts/util/check-content-root-derivations.mjs"},
           {"name": "engine brain boundary",     "run": "node ./buildScripts/util/check-engine-brain-boundary.mjs"},
           {"name": "fixed sleeps",              "run": "node ./buildScripts/util/check-fixed-sleeps.mjs"},
