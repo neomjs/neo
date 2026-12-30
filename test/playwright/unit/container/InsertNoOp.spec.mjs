@@ -296,6 +296,54 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
         }
     });
 
+    test('Inserting owned and sibling children in one batch keeps both containers aligned', () => {
+        const root = Neo.create(Container, {
+            appName,
+            id   : 'move-box-alternating-root',
+            items: [
+                {
+                    module: Container,
+                    id    : 'move-box-alternating-box',
+                    items : ['A', 'B', 'C', 'D'].map(text => ({
+                        module: Button,
+                        id    : `move-button-alternating-box-${text}`,
+                        text
+                    }))
+                },
+                {
+                    module: Container,
+                    id    : 'move-box-alternating-sibling',
+                    items : ['X', 'Y'].map(text => ({
+                        module: Button,
+                        id    : `move-button-alternating-sibling-${text}`,
+                        text
+                    }))
+                }
+            ]
+        });
+
+        try {
+            const [box, sibling]                 = root.items,
+                  [first, second, third, fourth] = box.items,
+                  siblingFirst                   = sibling.items[0],
+                  siblingSecond                  = sibling.items[1],
+                  result                         = box.insert(0, [first, siblingFirst, second]),
+                  order                          = [first, siblingFirst, second, third, fourth];
+
+            expect(result).toEqual([first, siblingFirst, second]);
+            expect(box.items).toEqual(order);
+            expect(box.getVdomItemsRoot().cn).toEqual(order.map(item => item.createVdomReference()));
+            expect(new Set(box.getVdomItemsRoot().cn.map(reference => reference.componentId)).size).toBe(5);
+            expect(sibling.items).toEqual([siblingSecond]);
+            expect(sibling.getVdomItemsRoot().cn).toEqual([siblingSecond.createVdomReference()]);
+            expect(order.every(item => !item.isDestroyed)).toBe(true);
+            expect(order.map(item => item.parentIndex)).toEqual([0, 1, 2, 3, 4]);
+            expect(siblingFirst.parent).toBe(box)
+        } finally {
+            root.destroy()
+        }
+    });
+
     test('A silent move updates both orders and the caller update draws one copy of each', async () => {
         const box                    = createBox('silent'),
               [first, second, third] = box.items,

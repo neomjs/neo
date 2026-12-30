@@ -1098,38 +1098,35 @@ class Container extends Component {
         let me      = this,
             {items} = me,
             isMove  = false,
-            carrier, currentIndex, holders, i, itemParent, itemType, len, owned, parked, returnArray, vdom;
+            carrier, currentIndex, holders, itemParent, itemType, parked, vdom;
 
         if (Array.isArray(item)) {
+            let vdomRoot    = me.getVdomItemsRoot(),
+                owned       = new Map(),
+                returnArray = [];
+
             // Read the input order once: moving a child mutates the live `items` array it came from.
-            item        = item.slice();
-            i           = 0;
-            len         = item.length;
-            returnArray = [];
-            owned       = new Map();
+            item = item.slice();
 
             // Owned children leave their old slots first, so the batch lands in input order at `index`.
-            for (; i < len; i++) {
-                let entry      = item[i],
-                    entryIndex = Neo.typeOf(entry) === 'NeoInstance' && entry.parent === me ? items.indexOf(entry) : -1;
+            for (let entry of item) {
+                let entryIndex = Neo.typeOf(entry) === 'NeoInstance' && entry.parent === me ? me.items.indexOf(entry) : -1;
 
                 if (entryIndex > -1) {
-                    owned.set(entry, me.getVdomItemsRoot().cn[entryIndex]);
-                    items.splice(entryIndex, 1);
-                    me.getVdomItemsRoot().cn.splice(entryIndex, 1)
+                    owned.set(entry, vdomRoot.cn[entryIndex]);
+                    me.items.splice(entryIndex, 1);
+                    vdomRoot.cn.splice(entryIndex, 1)
                 }
             }
 
-            for (i = 0; i < len; i++) {
-                let entry       = item[i],
-                    targetIndex = index + returnArray.length;
+            for (let entry of item) {
+                let targetIndex = index + returnArray.length,
+                    vdomRef     = owned.get(entry);
 
-                if (owned.has(entry)) {
-                    let vdomRef = owned.get(entry);
-
+                if (vdomRef) {
                     owned.delete(entry);
-                    items.splice(targetIndex, 0, entry);
-                    me.getVdomItemsRoot().cn.splice(targetIndex, 0, vdomRef);
+                    me.items.splice(targetIndex, 0, entry);
+                    vdomRoot.cn.splice(targetIndex, 0, vdomRef);
                     returnArray.push(entry)
                 } else {
                     returnArray.push(me.insert(targetIndex, entry, true, removeFromPreviousParent))
