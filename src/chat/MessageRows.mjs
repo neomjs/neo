@@ -1,7 +1,5 @@
 import ComponentList  from '../list/Component.mjs';
 import RowGeometry    from '../grid/RowGeometry.mjs';
-import TreeBuilder    from '../util/vdom/TreeBuilder.mjs';
-import VNodeUtil      from '../util/VNode.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
@@ -9,21 +7,24 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
  * per-row {@link Neo.main.addon.ResizeObserver} measurement.
  *
  * Mounts only the messages intersecting the viewport plus {@link #bufferRowRange} rows on either side between
- * two `role="presentation"` spacer items. Row heights are measured live via `ResizeObserver` on each mounted
- * physical slot and fed into `RowGeometry` in O(N) `Float64Array` offset passes, while `scrollTop` anchor
- * compensation keeps the top visible message pinned within 1 px across streaming tail growth, prepended history
- * batches whose measured heights differ from the estimate, and viewport width changes.
+ * two `role="presentation"` spacer items. Staying records retain their physical slot and DOM row element across
+ * range shifts so focus, text selection, and nested component state stay pinned to the right message without
+ * `moveNode` churn; only departing slots are recycled with a new monotonic binding stamp in their DOM id.
  *
- * Follow-end state (`followEnd_`) is decided strictly from real browser scroll geometry (`scrollTop`,
- * `scrollHeight`, `clientHeight`) — never from estimated spacer heights — preventing scroll-echo feedback loops.
+ * Row heights are measured live via `ResizeObserver` on each stamped row id and fed into `RowGeometry` in O(N)
+ * `Float64Array` offset passes, while `scrollTop` anchor compensation keeps the top visible message pinned
+ * within 1 px across streaming tail growth, prepended history batches, and viewport width changes.
+ *
+ * Programmatic scroll suppression tracks only in-flight own `scrollTo` RPCs until their reply settles — never
+ * using a time window or distance heuristic — so continuous user wheel scrolling is processed on every frame.
  *
  * @class Neo.chat.MessageRows
  * @extends Neo.list.Component
  */
 class MessageRows extends ComponentList {
     /**
-     * Fires when the scroll position enters the top threshold zone (`scrollTop <= reachStartThreshold`) so a
-     * parent container can prepend older history messages.
+     * Fires when the reader reaches the top threshold zone (`scrollTop <= reachStartThreshold`) by any input
+     * method, or when a short conversation fits inside the viewport, so older history can be loaded above.
      * @event reachStart
      * @param {Object}               data
      * @param {Neo.chat.MessageRows} data.component
@@ -65,22 +66,14 @@ class MessageRows extends ComponentList {
          * Shared `Set` of expanded part ids passed into pooled row components so disclosure state survives recycling.
          * @member {Set<String>|null} expandedParts={[isDescriptor]:true,blueprint:false,value:null}
          */
-        expandedParts: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        expandedParts: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * True while the list stays pinned to the end and follows a growing or appended message.
          * Turns false on a real upward scroll away from the bottom and true again on reaching the bottom.
          * @member {Boolean} followEnd_={[isDescriptor]:true,blueprint:false,value:true}
          * @reactive
          */
-        followEnd_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : true
-        },
+        followEnd_: {[isDescriptor]: true, blueprint: false, value: true},
         /**
          * Distance in px from the real bottom edge considered "at the end" for {@link #followEnd_}.
          * @member {Number} followEndThreshold=24
@@ -91,25 +84,10 @@ class MessageRows extends ComponentList {
          */
         itemCls: 'neo-chat-message-row',
         /**
-         * Component config or factory for one pooled row. Falls back to a plain-text message row when null.
-         * @member {Object|Function|null} itemConfig=null
-         */
-        itemConfig: null,
-        /**
-         * Defaults merged below every first-created pooled row component.
-         * @member {Object|null} itemDefaults=null
-         */
-        itemDefaults: null,
-        /**
          * Distance in px from the top edge that triggers {@link #event:reachStart}.
          * @member {Number} reachStartThreshold=120
          */
         reachStartThreshold: 120,
-        /**
-         * Property through which a pooled component receives its current Store record.
-         * @member {String} recordProperty='record'
-         */
-        recordProperty: 'record',
         /**
          * Exposes the semantic ARIA `log` role while letting {@link Neo.chat.MessageList} control polite
          * finished-message announcements without speaking every streaming token.
@@ -126,11 +104,7 @@ class MessageRows extends ComponentList {
          * @member {Number} unseenCount_={[isDescriptor]:true,blueprint:false,value:0}
          * @reactive
          */
-        unseenCount_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : 0
-        },
+        unseenCount_: {[isDescriptor]: true, blueprint: false, value: 0},
         /**
          * Key message rows by canonical Store record id so scroll anchors and RowGeometry survive record hydration.
          * @member {Boolean} useInternalId=false
@@ -142,7 +116,7 @@ class MessageRows extends ComponentList {
         _vdom: {
             'aria-live'           : 'off',
             cn                    : [],
-            'data-neo-worker-keys': 'ArrowDown ArrowUp End Home PageDown PageUp',
+            'data-neo-worker-keys': 'ArrowDown ArrowUp End Home',
             role                  : 'log',
             tag                   : 'ul'
         }
@@ -185,7 +159,7 @@ class MessageRows extends ComponentList {
      */
     scrollTop = 0
     /**
-     * Physical slot index → current logical record key.
+     * Physical slot index → current logical record key (or `null` if free).
      * @member {Array<String|Number|null>} slotRecordIds=[]
      * @protected
      */
@@ -203,11 +177,17 @@ class MessageRows extends ComponentList {
      */
     viewportWidth = 0
     /**
-     * Latest App-Worker-dispatched `scrollTop` target awaiting browser scroll echo.
-     * @member {Number} #latestProgrammaticTarget=0
+     * Last real DOM `scrollHeight` observed in {@link #onScrollCapture}.
+     * @member {Number} #lastObservedScrollHeight=0
      * @private
      */
-    #latestProgrammaticTarget = 0
+    #lastObservedScrollHeight = 0
+    /**
+     * Last real DOM `scrollTop` observed in {@link #onScrollCapture}.
+     * @member {Number} #lastObservedScrollTop=0
+     * @private
+     */
+    #lastObservedScrollTop = 0
     /**
      * Monotonic stamp preventing stale async rect measurements from clobbering newer geometry passes.
      * @member {Number} #measureSequence=0
@@ -215,49 +195,23 @@ class MessageRows extends ComponentList {
      */
     #measureSequence = 0
     /**
-     * Monotonic assignment stamp across slot rebinds.
+     * Monotonic assignment stamp incremented whenever a physical slot binds a new record.
      * @member {Number} #nextSlotBinding=0
      * @private
      */
     #nextSlotBinding = 0
     /**
-     * Currently registered ResizeObserver DOM target ids (list root + mounted slots).
+     * Currently registered ResizeObserver DOM target ids (list root + active stamped slots).
      * @member {Set<String>} #observedIds
      * @private
      */
     #observedIds = new Set()
     /**
-     * True while an App-Worker-initiated bottom-pinned scroll is awaiting its clamped DOM echo.
-     * @member {Boolean} #programmaticBottomPending=false
+     * Count of in-flight App-Worker-initiated `scrollTo` operations awaiting their main-thread RPC reply.
+     * @member {Number} #pendingScrollTo=0
      * @private
      */
-    #programmaticBottomPending = false
-    /**
-     * Last known `scrollTop` right before a programmatic jump so stale pre-jump scroll echoes can be discarded
-     * without ignoring an immediate genuine user scroll near the new destination.
-     * @member {Number} #preJumpScrollTop=0
-     * @private
-     */
-    #preJumpScrollTop = 0
-    /**
-     * True between starting a programmatic jump/re-anchor and receiving its matching DOM scroll echo.
-     * Prevents spacer-mutation scroll clamping during `await createItems()` from looking like user scrolling.
-     * @member {Boolean} #programmaticInFlight=false
-     * @private
-     */
-    #programmaticInFlight = false
-    /**
-     * Recent programmatic scroll targets awaiting native echo so rapid multi-row compensations never trigger false user-scroll interrupts.
-     * @member {Set<Number>} #programmaticTargets
-     * @private
-     */
-    #programmaticTargets = new Set()
-    /**
-     * Timestamp until which echoes matching {@link ##programmaticTargets} are classified as programmatic.
-     * @member {Number} #programmaticScrollUntil=0
-     * @private
-     */
-    #programmaticScrollUntil = 0
+    #pendingScrollTo = 0
     /**
      * Prevents repeated `reachStart` emissions while resting inside the top threshold zone.
      * @member {Boolean} #reachStartArmed=true
@@ -265,11 +219,23 @@ class MessageRows extends ComponentList {
      */
     #reachStartArmed = true
     /**
-     * Current assignment identity for each mounted physical slot.
+     * Logical index of the row currently carrying roving `tabIndex = 0`, or `-1` when none is mounted.
+     * @member {Number} #rovingTabIndex=-1
+     * @private
+     */
+    #rovingTabIndex = -1
+    /**
+     * Current binding stamp for each physical slot (`poolIndex -> stamp`).
      * @member {Number[]} #slotBindings=[]
      * @private
      */
     #slotBindings = []
+    /**
+     * Current logical Store index for each physical slot (`poolIndex -> logicalIndex`).
+     * @member {Number[]} #slotLogicalIndices=[]
+     * @private
+     */
+    #slotLogicalIndices = []
     /**
      * Store `mutate` listener reference bound for prepend/append classification.
      * @member {Object|null} #storeMutateListener=null
@@ -278,7 +244,7 @@ class MessageRows extends ComponentList {
     #storeMutateListener = null
 
     /**
-     * @summary Initializes {@link #geometry}, {@link #expandedParts}, and DOM resize/keyboard listeners.
+     * @summary Initializes {@link #geometry}, {@link #expandedParts}, and DOM focus/keyboard/resize listeners.
      * @param {Object} config
      */
     construct(config) {
@@ -298,13 +264,11 @@ class MessageRows extends ComponentList {
             store      : me.store
         });
 
-        me.addDomListeners([{
-            keydown: me.onKeyDown,
-            scope  : me
-        }, {
-            resize: me.onResize,
-            scope : me
-        }])
+        me.addDomListeners([
+            {focusin: me.onFocusIn, scope: me},
+            {keydown: me.onKeyDown, scope: me},
+            {resize : me.onResize,  scope: me}
+        ])
     }
 
     /**
@@ -326,10 +290,7 @@ class MessageRows extends ComponentList {
     afterSetEstimatedItemHeight(value, oldValue) {
         let me = this;
 
-        if (me.geometry) {
-            me.geometry.estimate = value
-        }
-
+        if (me.geometry) me.geometry.estimate = value;
         me.isConstructed && me.createItems()
     }
 
@@ -340,9 +301,7 @@ class MessageRows extends ComponentList {
      * @protected
      */
     afterSetFollowEnd(value, oldValue) {
-        if (value && this.unseenCount !== 0) {
-            this.unseenCount = 0
-        }
+        if (value && this.unseenCount !== 0) this.unseenCount = 0
     }
 
     /**
@@ -356,26 +315,28 @@ class MessageRows extends ComponentList {
 
         let me = this;
 
-        if (oldValue !== undefined) {
-            if (value) {
-                if (me.hasNavigator && Neo.main?.addon?.Navigator) {
-                    Neo.main.addon.Navigator.unsubscribe(me.navigator);
-                    me.hasNavigator = false
-                }
+        if (oldValue === undefined) return;
 
-                me.syncSlotObservers();
-
-                if (me.followEnd && me.store?.getCount() > 0) {
-                    me.scrollToEnd()
-                }
-            } else {
-                me.unregisterAllObservers()
+        if (value) {
+            if (me.hasNavigator && Neo.main?.addon?.Navigator) {
+                Neo.main.addon.Navigator.unsubscribe(me.navigator);
+                me.hasNavigator = false
             }
+
+            me.syncSlotObservers();
+
+            if (me.followEnd && me.store?.getCount() > 0) {
+                me.scrollToEnd().then(() => { !me.isDestroyed && me.checkReachStart() })
+            } else {
+                me.checkReachStart()
+            }
+        } else {
+            me.unregisterAllObservers()
         }
     }
 
     /**
-     * @summary Resets geometry, pool mappings, and scroll state when switching Stores (e.g. changing sessions).
+     * @summary Resets geometry, keyed pool mappings, and scroll state when switching Stores (e.g. changing sessions).
      * @param {Neo.data.Store|null} value
      * @param {Neo.data.Store|null} oldValue
      * @protected
@@ -383,45 +344,26 @@ class MessageRows extends ComponentList {
     afterSetStore(value, oldValue) {
         let me = this;
 
-        if (oldValue && me.#storeMutateListener) {
-            oldValue.un(me.#storeMutateListener)
-        }
-
+        oldValue && me.#storeMutateListener && oldValue.un(me.#storeMutateListener);
         me.recordSlotMap.clear();
 
-        Object.assign(me, {
-            anchorOffset  : 0,
-            anchorRecordId: null,
-            mountedRange  : [0, 0],
-            scrollTop     : 0,
-            slotRecordIds : []
-        });
+        Object.assign(me, {anchorOffset: 0, anchorRecordId: null, mountedRange: [0, 0], scrollTop: 0, slotRecordIds: []});
 
-        me.#latestProgrammaticTarget = 0;
+        me.#lastObservedScrollHeight = 0;
+        me.#lastObservedScrollTop    = 0;
         me.#measureSequence++;
-        me.clearProgrammaticScroll();
+        me.#pendingScrollTo          = 0;
         me.#reachStartArmed          = true;
+        me.#rovingTabIndex           = -1;
         me.#slotBindings             = [];
+        me.#slotLogicalIndices       = [];
 
-        if (me.geometry) {
-            me.geometry.store = value
-        }
+        if (me.geometry) me.geometry.store = value;
 
-        if (value) {
-            me.#storeMutateListener = {
-                mutate: me.onStoreMutate,
-                scope : me
-            };
-            value.on(me.#storeMutateListener)
-        } else {
-            me.#storeMutateListener = null
-        }
-
+        me.#storeMutateListener = value ? {mutate: me.onStoreMutate, scope: me} : null;
+        value?.on(me.#storeMutateListener);
         me.unseenCount = 0;
-
-        if (oldValue && value) {
-            me.followEnd = true
-        }
+        if (oldValue && value) me.followEnd = true;
 
         super.afterSetStore(value, oldValue);
 
@@ -433,77 +375,75 @@ class MessageRows extends ComponentList {
     }
 
     /**
-     * @summary Arms programmatic scroll-echo suppression before a jump or re-anchor VDOM update so spacer height
-     * changes during `createItems()` cannot emit a stale scroll event that overrides the destination.
-     * @param {Number}  value
-     * @param {Boolean} [pinToBottom=false]
-     * @protected
-     */
-    armProgrammaticScroll(value, pinToBottom=false) {
-        let me = this;
-
-        if (!me.mounted) {
-            return
-        }
-
-        let target = Math.max(0, Math.round(value));
-
-        if (!me.#programmaticInFlight) {
-            me.#preJumpScrollTop = me.#latestProgrammaticTarget || me.scrollTop
-        }
-
-        me.#latestProgrammaticTarget = target;
-        me.#programmaticInFlight     = true;
-
-        if (pinToBottom) {
-            me.#programmaticBottomPending = true
-        }
-
-        me.#programmaticTargets.add(target);
-
-        if (me.#programmaticTargets.size > 16) {
-            let oldest = me.#programmaticTargets.values().next().value;
-
-            me.#programmaticTargets.delete(oldest)
-        }
-
-        me.#programmaticScrollUntil = Date.now() + 300
-    }
-
-    /**
-     * @summary Maps mounted logical records `[start, start + poolSize)` onto invariant physical slots `[0 .. poolSize - 1]`.
+     * @summary Assigns mounted records with keyed slot stability: staying records keep their existing physical
+     * slot and binding stamp untouched; only departing slots are reused with a fresh monotonic binding stamp.
      * @param {Object}   options
-     * @param {Number}   options.poolSize
      * @param {Object[]} options.records
      * @param {Number}   options.start
      * @returns {Object[]}
      * @protected
      */
-    assignPoolSlots({poolSize, records, start}) {
-        let me          = this,
-            previous    = me.slotRecordIds,
-            bindings    = me.#slotBindings,
-            assignments = records.slice(0, poolSize).map((record, poolIndex) => ({
-                logicalIndex: start + poolIndex,
-                poolIndex,
-                record
-            }));
+    assignPoolSlots({records, start}) {
+        let me        = this,
+            keptByKey = new Map(),
+            nextKeys  = new Set(records.map(r => me.toRecordMapKey(me.getRecordId(r)))),
+            freeSlots = [];
 
-        me.recordSlotMap = new Map();
-        me.slotRecordIds = Array(poolSize).fill(null);
-        bindings.length  = assignments.length;
+        for (let p = 0; p < me.slotRecordIds.length; p++) {
+            let existingId = me.slotRecordIds[p],
+                key        = existingId != null ? me.toRecordMapKey(existingId) : null;
 
-        assignments.forEach(item => {
-            let recordId    = me.getRecordId(item.record),
-                {poolIndex} = item;
+            if (key !== null && nextKeys.has(key)) keptByKey.set(key, p);
+            else freeSlots.push(p)
+        }
 
-            if (!bindings[poolIndex] || previous[poolIndex] !== recordId) {
-                bindings[poolIndex] = ++me.#nextSlotBinding
+        let nextRecordSlotMap  = new Map(),
+            nextSlotRecordIds  = Array(me.slotRecordIds.length).fill(null),
+            nextLogicalIndices = Array(me.slotRecordIds.length).fill(-1),
+            nextFreeIndex      = me.slotRecordIds.length,
+            activeSlots        = new Set(),
+            assignments        = [];
+
+        for (let i = 0; i < records.length; i++) {
+            let record       = records[i],
+                recordId     = me.getRecordId(record),
+                key          = me.toRecordMapKey(recordId),
+                logicalIndex = start + i,
+                reused       = !keptByKey.has(key),
+                poolIndex    = reused ? (freeSlots.length > 0 ? freeSlots.shift() : nextFreeIndex++) : keptByKey.get(key);
+
+            if (reused) me.#slotBindings[poolIndex] = ++me.#nextSlotBinding;
+
+            activeSlots.add(poolIndex);
+            nextRecordSlotMap.set(key, poolIndex);
+            nextSlotRecordIds[poolIndex]  = recordId;
+            nextLogicalIndices[poolIndex] = logicalIndex;
+            assignments.push({logicalIndex, poolIndex, record, reused})
+        }
+
+        if (me.items) {
+            let retired = [];
+
+            for (let p = 0; p < me.items.length; p++) {
+                if (me.items[p] && !activeSlots.has(p)) {
+                    retired.push(me.items[p]);
+                    delete me.items[p]
+                }
             }
 
-            me.recordSlotMap.set(me.toRecordMapKey(recordId), poolIndex);
-            me.slotRecordIds[poolIndex] = recordId
-        });
+            retired.length && me.retirePooledComponents(retired);
+            while (me.items.length > 0 && !me.items[me.items.length - 1]) me.items.pop()
+        }
+
+        while (nextSlotRecordIds.length > 0 && nextSlotRecordIds[nextSlotRecordIds.length - 1] === null) {
+            nextSlotRecordIds.pop();
+            nextLogicalIndices.pop();
+            me.#slotBindings.pop()
+        }
+
+        me.recordSlotMap       = nextRecordSlotMap;
+        me.slotRecordIds       = nextSlotRecordIds;
+        me.#slotLogicalIndices = nextLogicalIndices;
 
         return assignments
     }
@@ -531,7 +471,8 @@ class MessageRows extends ComponentList {
     }
 
     /**
-     * @summary Computes the bounded logical range `[start, endExclusive]` covering the viewport plus buffer.
+     * @summary Computes the bounded logical range `[start, endExclusive]` covering the viewport plus a row- and
+     * pixel-aware buffer runway so fast wheel gestures never expose blank holes even on compact 1-line rows.
      * @param {Number} count
      * @returns {Number[]}
      * @protected
@@ -539,26 +480,27 @@ class MessageRows extends ComponentList {
     calculateMountedRange(count) {
         let me = this;
 
-        if (count === 0) {
-            return [0, 0]
-        }
+        if (count === 0) return [0, 0];
 
-        let geometry     = me.geometry,
-            buffer       = me.bufferRowRange,
-            firstVisible = geometry.indexAt(me.scrollTop),
-            lastVisible  = geometry.indexAt(me.scrollTop + me.viewportHeight),
-            desiredStart = Math.max(0, firstVisible - buffer),
-            desiredEnd   = Math.min(count, lastVisible + 1 + buffer),
-            [start, end] = me.mountedRange,
-            maxPool      = (lastVisible - firstVisible + 1) + 2 * buffer + 2,
-            margin       = Math.min(buffer, 1);
+        let {bufferRowRange: buffer, geometry, scrollTop, viewportHeight} = me,
+            firstVisible                                                  = geometry.indexAt(scrollTop),
+            lastVisible                                                   = geometry.indexAt(scrollTop + viewportHeight),
+            padPx                                                         = buffer > 0 ? Math.max(240, viewportHeight * 0.5) : 0,
+            minPxStart                                                    = padPx > 0 ? geometry.indexAt(Math.max(0, scrollTop - padPx)) : firstVisible,
+            maxPxEnd                                                      = padPx > 0 ? Math.min(count, geometry.indexAt(scrollTop + viewportHeight + padPx) + 1) : lastVisible + 1,
+            desiredStart                                                  = Math.max(0, Math.min(firstVisible - buffer, Math.max(firstVisible - buffer - 6, minPxStart))),
+            desiredEnd                                                    = Math.min(count, Math.max(lastVisible + 1 + buffer, Math.min(lastVisible + 1 + buffer + 6, maxPxEnd))),
+            [start, end]                                                  = me.mountedRange,
+            maxPool                                                       = (desiredEnd - desiredStart) + 4,
+            triggerPx                                                     = buffer > 0 ? Math.max(140, viewportHeight * 0.3) : 0,
+            topGap                                                        = scrollTop - geometry.offsetAt(start),
+            bottomGap                                                     = geometry.offsetAt(end) - (scrollTop + viewportHeight),
+            margin                                                        = Math.min(buffer, Math.max(1, Math.ceil(buffer / 2)));
 
         if (
-            start >= end
-            || end > count
-            || (end - start) > maxPool
-            || (start > 0 && firstVisible < start + margin)
-            || (end < count && lastVisible >= end - margin)
+            start >= end || end > count || (end - start) > maxPool
+            || (start > 0 && (firstVisible < start + margin || topGap < triggerPx))
+            || (end < count && (lastVisible >= end - margin || bottomGap < triggerPx))
         ) {
             return [desiredStart, desiredEnd]
         }
@@ -588,20 +530,31 @@ class MessageRows extends ComponentList {
     }
 
     /**
-     * @summary Clears pending programmatic scroll-echo tracking state.
+     * @summary Emits {@link #event:reachStart} once per top visit (whether reached by scroll, keyboard, or a short
+     * conversation that fits inside the viewport), re-arming once the reader scrolls past {@link #reachStartThreshold}.
      * @protected
      */
-    clearProgrammaticScroll() {
-        let me = this;
+    checkReachStart() {
+        let me    = this,
+            count = me.store?.getCount() || 0;
 
-        me.#programmaticBottomPending = false;
-        me.#programmaticInFlight      = false;
-        me.#programmaticTargets.clear();
-        me.#programmaticScrollUntil   = 0
+        if (count === 0) return;
+
+        let shortConversation = Boolean(me.geometry && me.geometry.totalHeight <= me.viewportHeight);
+
+        if (me.scrollTop <= me.reachStartThreshold || shortConversation) {
+            if (me.#reachStartArmed) {
+                me.#reachStartArmed = false;
+                me.fire('reachStart', {component: me})
+            }
+        } else {
+            me.#reachStartArmed = true
+        }
     }
 
     /**
-     * @summary Rebuilds the bounded mounted row pool between variable-height top and bottom spacers.
+     * @summary Rebuilds the bounded mounted row pool between variable-height top and bottom spacers,
+     * preserving existing slot DOM nodes for staying records.
      * @param {Boolean} [silent=false]
      * @returns {Promise<*>}
      */
@@ -609,59 +562,48 @@ class MessageRows extends ComponentList {
         let me    = this,
             store = me.store;
 
-        if (!store || !me.geometry) {
-            return Promise.resolve()
-        }
+        if (!store || !me.geometry) return Promise.resolve();
 
         let count  = store.getCount(),
             maxTop = me.getMaxScrollTop();
 
-        me.scrollTop = me.followEnd
-            ? maxTop
-            : Math.min(Math.max(0, me.scrollTop), maxTop);
+        me.scrollTop = me.followEnd ? maxTop : Math.min(Math.max(0, me.scrollTop), maxTop);
 
         let range        = me.calculateMountedRange(count),
-            poolSize     = range[1] - range[0],
             records      = [],
             topHeight    = me.geometry.offsetAt(range[0]),
             bottomHeight = Math.max(0, me.geometry.totalHeight - me.geometry.offsetAt(range[1]));
 
-        for (let index = range[0]; index < range[1]; index++) {
-            records.push(store.getAt(index))
-        }
+        for (let index = range[0]; index < range[1]; index++) records.push(store.getAt(index));
 
-        me.trimComponentPool(poolSize);
-
-        let assignments = me.assignPoolSlots({poolSize, records, start: range[0]}),
+        let assignments = me.assignPoolSlots({records, start: range[0]}),
             vdom        = me.getVdomRoot();
 
-        me.mountedRange = range;
-        vdom.cn         = count > 0
+        me.mountedRange    = range;
+        me.#rovingTabIndex = count > 0 ? me.getVisibleFocusIndex() : -1;
+
+        let bounds = count > 0 ? me.getVisibleBounds() : {firstVisible: 0, lastVisible: -1};
+
+        vdom.cn = count > 0
             ? [
                 me.createSpacer('top', topHeight),
-                ...assignments.map(item => me.createPooledItem(item)),
+                ...assignments.map(item => me.createPooledItem({...item, ...bounds})),
                 me.createSpacer('bottom', bottomHeight)
             ]
             : [];
 
-        if (!me.followEnd && me.anchorRecordId === null && count > 0) {
-            me.captureScrollAnchor()
-        }
-
-        if (silent || !me.vnodeInitialized) {
-            return Promise.resolve()
-        }
+        if (!me.followEnd && me.anchorRecordId === null && count > 0) me.captureScrollAnchor();
+        if (silent || !me.vnodeInitialized) return Promise.resolve();
 
         return me.promiseUpdate().then(data => {
             if (me.mounted && !me.isDestroyed) {
                 me.syncSlotObservers();
 
-                let hasUnmeasured = me.slotRecordIds.some(
-                    recordId => recordId !== null && recordId !== undefined && !me.geometry?.hasHeight(recordId)
-                );
+                let hasUnmeasured = me.slotRecordIds.some(id => id != null && !me.geometry?.hasHeight(id));
 
                 hasUnmeasured && me.measureMountedSlotsAndAnchor()
             }
+
             me.fire('createItems');
 
             return data
@@ -669,30 +611,30 @@ class MessageRows extends ComponentList {
     }
 
     /**
-     * @summary Creates one semantic message `<li>` wrapping a physical pool slot.
-     * @param {Object} item `{record, logicalIndex, poolIndex}`
+     * @summary Creates one semantic message `<li>` with a stamped slot id so reused slots become fresh elements
+     * while staying records keep their exact DOM element in place. Offscreen buffer rows carry `inert` unless
+     * focused so pressing Tab enters the visible viewport instead of jumping into hidden top-buffer controls.
+     * @param {Object} item `{firstVisible, lastVisible, logicalIndex, poolIndex, record, reused}`
      * @returns {Object}
      * @protected
      */
-    createPooledItem({record, logicalIndex, poolIndex}) {
+    createPooledItem({firstVisible, lastVisible, logicalIndex, poolIndex, record, reused}) {
         let me          = this,
             recordId    = me.getRecordId(record),
-            content     = me.createRowContent({logicalIndex, poolIndex, record}),
-            activeIndex = Neo.isNumber(me.focusIndex) ? me.focusIndex : me.mountedRange[0],
-            tabIndex    = me.itemsFocusable ? (logicalIndex === activeIndex ? 0 : -1) : undefined;
+            content     = me.createRowContent({logicalIndex, poolIndex, record, reused}),
+            tabIndex    = me.itemsFocusable ? (logicalIndex === me.#rovingTabIndex ? 0 : -1) : undefined,
+            isOffscreen = (logicalIndex < firstVisible || logicalIndex > lastVisible)
+                && logicalIndex !== me.focusIndex
+                && logicalIndex !== me.#rovingTabIndex;
 
         return {
             'aria-posinset': logicalIndex + 1,
             'aria-setsize' : me.store.getCount(),
             cls            : [me.itemCls],
             cn             : Array.isArray(content) ? content : [content],
-            data           : {
-                logicalIndex,
-                poolIndex,
-                recordId,
-                slotBinding: me.#slotBindings[poolIndex]
-            },
-            id  : me.getSlotId(poolIndex),
+            data           : {logicalIndex, poolIndex, recordId, slotBinding: me.#slotBindings[poolIndex]},
+            id             : me.getSlotId(poolIndex),
+            ...(isOffscreen ? {inert: true} : {}),
             role: 'article',
             tabIndex,
             tag : me.itemTagName
@@ -700,30 +642,30 @@ class MessageRows extends ComponentList {
     }
 
     /**
-     * @summary Renders either the pooled component configured by {@link #itemConfig} or a plain-text fallback row.
-     * @param {Object} options
-     * @param {Number} options.logicalIndex
-     * @param {Number} options.poolIndex
-     * @param {Object} options.record
-     * @returns {Object[]|Object|String}
+     * @summary Renders either the pooled component configured by {@link #itemConfig} (without re-binding staying
+     * slots) or a plain-text fallback row whose `<div>` carries a stable stamped id.
+     * @param {Object}  options
+     * @param {Number}  options.logicalIndex
+     * @param {Number}  options.poolIndex
+     * @param {Object}  options.record
+     * @param {Boolean} [options.reused=true]
+     * @returns {Object[]}
      * @protected
      */
-    createRowContent({logicalIndex, poolIndex, record}) {
+    createRowContent({logicalIndex, poolIndex, record, reused=true}) {
         let me = this;
 
         if (!me.itemConfig) {
-            return [{
-                cls : ['neo-chat-message-row-text'],
-                text: me.extractRecordText(record)
-            }]
+            return [{cls: ['neo-chat-message-row-text'], id: `${me.getSlotId(poolIndex)}__text`, text: me.extractRecordText(record)}]
         }
 
-        let component = me.getPooledComponent({logicalIndex, poolIndex, record});
+        let component = !reused && me.items?.[poolIndex]
+            ? me.items[poolIndex]
+            : me.getPooledComponent({extraConfig: {expandedParts: me.expandedParts}, logicalIndex, poolIndex, record});
 
-        return component ? [component.createVdomReference()] : [{
-            cls : ['neo-chat-message-row-text'],
-            text: me.extractRecordText(record)
-        }]
+        return component
+            ? [component.createVdomReference()]
+            : [{cls: ['neo-chat-message-row-text'], id: `${me.getSlotId(poolIndex)}__text`, text: me.extractRecordText(record)}]
     }
 
     /**
@@ -758,10 +700,7 @@ class MessageRows extends ComponentList {
             me.#storeMutateListener = null
         }
 
-        if (me.geometry && !me.geometry.isDestroyed) {
-            me.geometry.destroy()
-        }
-
+        me.geometry && !me.geometry.isDestroyed && me.geometry.destroy();
         me.geometry = null;
 
         super.destroy(...args)
@@ -774,28 +713,49 @@ class MessageRows extends ComponentList {
      * @protected
      */
     extractRecordText(record) {
-        if (!record) {
-            return ''
-        }
+        if (!record) return '';
 
         if (Array.isArray(record.parts)) {
-            return record.parts
-                .filter(part => part && typeof part.text === 'string' && part.text.length > 0)
-                .map(part => part.text)
-                .join('\n')
+            return record.parts.filter(p => p && typeof p.text === 'string' && p.text.length > 0).map(p => p.text).join('\n')
         }
 
-        if (typeof record.text === 'string') {
-            return record.text
-        }
+        if (typeof record.text === 'string') return record.text;
 
         let value = record[this.displayField];
 
-        return value === undefined || value === null ? '' : String(value)
+        return value == null ? '' : String(value)
     }
 
     /**
-     * @summary Mounts, scrolls to, and focuses the message at `index` so keyboard navigation reaches every message.
+     * @summary Focuses the last mounted message without altering the bottom-pinned scroll position (used after
+     * activating "Jump to latest" so focus lands on the last message rather than falling onto `document.body`).
+     * @returns {Boolean}
+     */
+    async focusLastMessage() {
+        let me    = this,
+            count = me.store?.getCount() || 0;
+
+        if (count === 0) return false;
+
+        let index  = count - 1,
+            record = me.store.getAt(index),
+            slot   = record ? me.recordSlotMap.get(me.toRecordMapKey(me.getRecordId(record))) : undefined;
+
+        me._focusIndex = index;
+        await me.syncRovingTabIndex(index);
+        if (me.isDestroyed) return false;
+
+        if (slot !== undefined && me.mounted) {
+            Neo.main.DomAccess.focus({id: me.getSlotId(slot), preventScroll: true, windowId: me.windowId});
+            return true
+        }
+
+        return false
+    }
+
+    /**
+     * @summary Mounts, scrolls to, and focuses the message at `index`, emitting {@link #event:reachStart} when
+     * keyboard navigation reaches the top threshold.
      * @param {Number} index
      * @returns {Promise<Boolean>}
      */
@@ -803,47 +763,41 @@ class MessageRows extends ComponentList {
         let me    = this,
             count = me.store?.getCount() || 0;
 
-        if (!Number.isInteger(index) || index < 0 || index >= count) {
-            return false
-        }
+        if (!Number.isInteger(index) || index < 0 || index >= count) return false;
 
         me._focusIndex = index;
-
         await me.scrollToIndex(index);
+        if (me.isDestroyed) return false;
+
+        await me.syncRovingTabIndex(index);
+        if (me.isDestroyed) return false;
 
         let record = me.store?.getAt(index),
             slot   = record ? me.recordSlotMap.get(me.toRecordMapKey(me.getRecordId(record))) : undefined;
 
         if (slot !== undefined && me.mounted) {
-            let slotId = me.getSlotId(slot);
-
-            Neo.main.DomAccess.focus({id: slotId, windowId: me.windowId})
+            Neo.main.DomAccess.focus({id: me.getSlotId(slot), preventScroll: true, windowId: me.windowId})
         }
+
+        me.checkReachStart();
 
         return slot !== undefined
     }
 
     /**
-     * @summary Returns the logical record key for a slot id, logical id, or event node.
+     * @summary Returns the logical record key for a stamped slot id, logical id, or event node.
      * @param {Object|String} nodeOrId
      * @returns {String|Number|null}
      */
     getItemRecordId(nodeOrId) {
-        if (nodeOrId?.data?.recordId !== undefined) {
-            return nodeOrId.data.recordId
-        }
+        if (nodeOrId?.data?.recordId !== undefined) return nodeOrId.data.recordId;
+        if (typeof nodeOrId !== 'string') return null;
 
-        if (typeof nodeOrId !== 'string') {
-            return null
-        }
+        let me     = this,
+            parsed = me.parseSlotId(nodeOrId);
 
-        let me         = this,
-            slotPrefix = `${me.id}__slot-`;
-
-        if (nodeOrId.startsWith(slotPrefix)) {
-            let value = me.slotRecordIds[Number(nodeOrId.slice(slotPrefix.length))];
-
-            return value === undefined ? null : value
+        if (parsed) {
+            return me.#slotBindings[parsed.poolIndex] === parsed.binding ? (me.slotRecordIds[parsed.poolIndex] ?? null) : null
         }
 
         return super.getItemRecordId(nodeOrId)
@@ -855,89 +809,54 @@ class MessageRows extends ComponentList {
      * @protected
      */
     getMaxScrollTop() {
-        let me = this;
-
-        return Math.max(0, (me.geometry?.totalHeight || 0) - me.viewportHeight)
+        return Math.max(0, (this.geometry?.totalHeight || 0) - this.viewportHeight)
     }
 
     /**
-     * @summary Creates or recycles the pooled component instance assigned to `poolIndex`.
-     * @param {Object} options
-     * @param {Number} options.logicalIndex
-     * @param {Number} options.poolIndex
-     * @param {Object} options.record
-     * @returns {Neo.component.Base|null}
-     * @protected
-     */
-    getPooledComponent({logicalIndex, poolIndex, record}) {
-        let me        = this,
-            component = me.items?.[poolIndex],
-            config    = typeof me.itemConfig === 'function' ? me.itemConfig({
-                component,
-                expandedParts: me.expandedParts,
-                list         : me,
-                logicalIndex,
-                poolIndex,
-                record
-            }) : me.itemConfig;
-
-        if (!config || Neo.typeOf(config) !== 'Object') {
-            component && me.retirePooledComponents([component]);
-            me.items && delete me.items[poolIndex];
-            return null
-        }
-
-        config = {
-            ...config,
-            expandedParts      : me.expandedParts,
-            [me.recordProperty]: record
-        };
-
-        if (component && typeof config.module === 'function' && !(component instanceof config.module)) {
-            me.retirePooledComponents([component]);
-            delete me.items[poolIndex];
-            component = null
-        }
-
-        if (component) {
-            let update = {...config};
-
-            delete update.appName;
-            delete update.className;
-            delete update.id;
-            delete update.module;
-            delete update.ntype;
-            delete update.parentId;
-            delete update.windowId;
-
-            component.set(update, true)
-        } else {
-            me.items ??= [];
-            component = me.items[poolIndex] = Neo.create({
-                ...(me.itemDefaults || {}),
-                ...config,
-                appName : me.appName,
-                id      : me.getComponentId(poolIndex),
-                parentId: me.id,
-                theme   : me.theme,
-                windowId: me.windowId
-            })
-        }
-
-        me.updateDepth = Math.max(me.updateDepth, 1 + TreeBuilder.getComponentDepth(component));
-        me.denseUpdate = true;
-
-        return component
-    }
-
-    /**
-     * @summary Returns the stable DOM id of physical pool slot `poolIndex`.
+     * @summary Returns the binding-stamped DOM id of physical pool slot `poolIndex` (`<id>__slot-<p>-<binding>`).
      * @param {Number} poolIndex
      * @returns {String}
      * @protected
      */
     getSlotId(poolIndex) {
-        return `${this.id}__slot-${poolIndex}`
+        return `${this.id}__slot-${poolIndex}-${this.#slotBindings[poolIndex] || 0}`
+    }
+
+    /**
+     * @summary Returns `{firstVisible, lastVisible}` Store indices intersecting the current viewport.
+     * @returns {{firstVisible: Number, lastVisible: Number}}
+     * @protected
+     */
+    getVisibleBounds() {
+        let me = this;
+
+        return {
+            firstVisible: me.geometry ? me.geometry.indexAt(me.scrollTop) : me.mountedRange[0],
+            lastVisible : me.geometry
+                ? me.geometry.indexAt(me.scrollTop + Math.max(0, me.viewportHeight - 1))
+                : Math.max(0, me.mountedRange[1] - 1)
+        }
+    }
+
+    /**
+     * @summary Resolves an in-view logical row index for roving `tabIndex` and keyboard entry, never returning
+     * an offscreen buffer row (`mountedRange[0]`) or a stale offscreen `focusIndex`.
+     * @returns {Number}
+     * @protected
+     */
+    getVisibleFocusIndex() {
+        let me    = this,
+            count = me.store?.getCount() || 0;
+
+        if (count === 0) return 0;
+
+        let {firstVisible, lastVisible} = me.getVisibleBounds();
+
+        if (Neo.isNumber(me.focusIndex) && me.focusIndex >= firstVisible && me.focusIndex <= lastVisible) {
+            return me.focusIndex
+        }
+
+        return me.followEnd ? count - 1 : Math.min(count - 1, Math.max(0, firstVisible))
     }
 
     /**
@@ -955,23 +874,21 @@ class MessageRows extends ComponentList {
             store    = me.store,
             recordId = me.slotRecordIds[poolIndex];
 
-        if (!store || !me.geometry || recordId === null || recordId === undefined || !Number.isFinite(height) || height <= 0) {
-            return
-        }
+        if (!store || !me.geometry || recordId == null || !Number.isFinite(height) || height <= 0) return;
 
-        let logicalIndex = me.mountedRange[0] + poolIndex,
-            record       = store.getAt(logicalIndex);
+        let logicalIndex = me.#slotLogicalIndices[poolIndex],
+            record       = logicalIndex >= 0 ? store.getAt(logicalIndex) : null;
 
         if (!record || me.toRecordMapKey(me.getRecordId(record)) !== me.toRecordMapKey(recordId)) {
-            return
+            record       = store.get(recordId);
+            logicalIndex = record ? store.indexOf(record) : -1;
+            if (logicalIndex < 0) return;
+            me.#slotLogicalIndices[poolIndex] = logicalIndex
         }
 
-        let oldHeight = me.geometry.heightAt(logicalIndex),
-            delta     = height - oldHeight;
+        let delta = height - me.geometry.heightAt(logicalIndex);
 
-        if (Math.abs(delta) < 0.5) {
-            return
-        }
+        if (Math.abs(delta) < 0.5) return;
 
         me.geometry.setHeights(new Map([[recordId, height]]));
 
@@ -979,10 +896,11 @@ class MessageRows extends ComponentList {
             me.scrollTop = me.getMaxScrollTop();
             me.updateSpacerHeights();
             me.syncDomScrollTop(me.scrollTop, true);
+            me.checkReachStart();
             return
         }
 
-        let anchorRecord = me.anchorRecordId === null ? null : store.get(me.anchorRecordId),
+        let anchorRecord = me.anchorRecordId == null ? null : store.get(me.anchorRecordId),
             anchorIndex  = anchorRecord ? store.indexOf(anchorRecord) : me.geometry.indexAt(me.scrollTop);
 
         if (anchorIndex >= 0 && logicalIndex < anchorIndex) {
@@ -998,8 +916,7 @@ class MessageRows extends ComponentList {
      * @summary Responds to root container viewport height and width changes.
      *
      * On a width change (such as rotating a phone), clears stale old-width measurements in {@link #geometry},
-     * preserves any same-frame measurements already observed at the new width, re-anchors {@link #scrollTop}
-     * to {@link #anchorRecordId}, and rebuilds spacers without losing the reader's position.
+     * re-anchors {@link #scrollTop} to {@link #anchorRecordId}, and re-measures mounted slots cleanly.
      * @param {Number} height
      * @param {Number} width
      * @protected
@@ -1009,33 +926,18 @@ class MessageRows extends ComponentList {
             widthChanged  = Number.isFinite(width) && width > 0 && me.viewportWidth > 0 && Math.abs(width - me.viewportWidth) >= 1,
             heightChanged = Number.isFinite(height) && height > 0 && Math.abs(height - me.viewportHeight) >= 1;
 
-        if (Number.isFinite(height) && height > 0) {
-            me.viewportHeight = height
-        }
-
-        if (Number.isFinite(width) && width > 0) {
-            me.viewportWidth = width
-        }
+        if (Number.isFinite(height) && height > 0) me.viewportHeight = height;
+        if (Number.isFinite(width)  && width  > 0) me.viewportWidth  = width;
 
         if (widthChanged && me.geometry) {
-            if (!me.followEnd && me.anchorRecordId === null) {
-                me.captureScrollAnchor()
-            }
-
+            if (!me.followEnd && me.anchorRecordId === null) me.captureScrollAnchor();
             me.geometry.clearHeights();
+            me.scrollTop = me.followEnd ? me.getMaxScrollTop() : (me.restoreScrollAnchor(), me.scrollTop);
 
-            if (me.followEnd) {
-                me.scrollTop = me.getMaxScrollTop()
-            } else {
-                me.restoreScrollAnchor()
-            }
-
-            me.createItems().then(() => {
-                if (me.mounted && !me.isDestroyed) {
-                    me.measureMountedSlotsAndAnchor()
-                } else {
-                    me.syncDomScrollTop(me.scrollTop, me.followEnd)
-                }
+            me.runProgrammaticScroll(async () => {
+                await me.createItems();
+                if (me.isDestroyed) return;
+                me.mounted ? await me.measureMountedSlotsAndAnchor() : await me.syncDomScrollTop(me.scrollTop, me.followEnd)
             });
             return
         }
@@ -1043,18 +945,20 @@ class MessageRows extends ComponentList {
         if (heightChanged) {
             if (me.followEnd) {
                 me.scrollTop = me.getMaxScrollTop();
-                me.createItems().then(() => {
-                    me.syncDomScrollTop(me.scrollTop, true)
+                me.runProgrammaticScroll(async () => {
+                    await me.createItems();
+                    await me.syncDomScrollTop(me.scrollTop, true);
+                    !me.isDestroyed && me.checkReachStart()
                 })
             } else {
-                me.createItems()
+                me.createItems().then(() => { !me.isDestroyed && me.checkReachStart() })
             }
         }
     }
 
     /**
-     * @summary Reads real bounding rects for all currently mounted slots in one main-thread RPC, updates
-     * {@link #geometry}, and re-pins {@link #scrollTop} to the bottom or {@link #anchorRecordId}.
+     * @summary Reads real bounding rects for all active mounted slots in one main-thread RPC, verifies each
+     * slot's binding stamp before updating {@link #geometry}, and re-pins {@link #scrollTop}.
      * @returns {Promise<void>}
      * @protected
      */
@@ -1062,116 +966,119 @@ class MessageRows extends ComponentList {
         let me    = this,
             store = me.store;
 
-        if (!me.mounted || me.isDestroyed || !store || !me.geometry) {
-            return
-        }
+        if (!me.mounted || me.isDestroyed || !store || !me.geometry) return;
 
         let seq     = ++me.#measureSequence,
-            poolLen = me.mountedRange[1] - me.mountedRange[0];
+            start   = me.mountedRange[0],
+            targets = [];
 
-        if (poolLen <= 0) {
-            me.syncDomScrollTop(me.scrollTop, me.followEnd);
+        for (let p = 0; p < me.slotRecordIds.length; p++) {
+            let recordId = me.slotRecordIds[p];
+
+            recordId != null && targets.push({binding: me.#slotBindings[p], poolIndex: p, recordId, slotId: me.getSlotId(p)})
+        }
+
+        if (targets.length === 0) {
+            await me.syncDomScrollTop(me.scrollTop, me.followEnd);
             return
         }
 
-        let start     = me.mountedRange[0],
-            slotIds   = Array.from({length: poolLen}, (_, i) => me.getSlotId(i)),
-            recordIds = slotIds.map((_, i) => me.slotRecordIds[i]),
-            rects;
+        let rects;
 
         try {
-            rects = await Neo.main.DomAccess.getBoundingClientRect({
-                id      : slotIds,
-                windowId: me.windowId
-            })
+            rects = await Neo.main.DomAccess.getBoundingClientRect({id: targets.map(t => t.slotId), windowId: me.windowId})
         } catch {
             return
         }
 
-        if (me.isDestroyed || !me.mounted || seq !== me.#measureSequence || !me.geometry) {
-            return
-        }
+        if (me.isDestroyed || !me.mounted || seq !== me.#measureSequence || !me.geometry) return;
 
         let measured = new Map();
 
         if (Array.isArray(rects)) {
             for (let i = 0; i < rects.length; i++) {
-                let rect     = rects[i],
-                    recordId = recordIds[i];
+                let rect   = rects[i],
+                    target = targets[i];
 
                 if (
-                    rect
-                    && Number.isFinite(rect.height)
-                    && rect.height > 0
-                    && recordId !== null
-                    && recordId !== undefined
-                    && me.slotRecordIds[i] === recordId
+                    rect && Number.isFinite(rect.height) && rect.height > 0
+                    && me.#slotBindings[target.poolIndex] === target.binding
+                    && me.slotRecordIds[target.poolIndex] === target.recordId
                 ) {
-                    measured.set(recordId, rect.height)
+                    measured.set(target.recordId, rect.height)
                 }
             }
         }
 
-        if (measured.size > 0) {
-            me.geometry.setHeights(measured)
-        }
+        measured.size > 0 && me.geometry.setHeights(measured);
 
         if (me.followEnd) {
             me.scrollTop = me.getMaxScrollTop();
             me.updateSpacerHeights();
-            me.syncDomScrollTop(me.scrollTop, true);
+            await me.syncDomScrollTop(me.scrollTop, true);
+            !me.isDestroyed && me.checkReachStart();
             return
         }
 
-        // Keep anchor pinned cleanly after newly measured rows settle in geometry.
         if (start === me.mountedRange[0]) {
             let oldTop = me.scrollTop;
 
             me.restoreScrollAnchor();
             me.updateSpacerHeights();
-
-            if (Math.abs(me.scrollTop - oldTop) >= 0.5 || me.#programmaticTargets.size > 0) {
-                me.syncDomScrollTop(me.scrollTop, false)
-            }
+            Math.abs(me.scrollTop - oldTop) >= 0.5 && await me.syncDomScrollTop(me.scrollTop, false)
         }
     }
 
     /**
-     * @summary Keyboard navigation across virtualized messages (`ArrowDown`, `ArrowUp`, `Home`, `End`, `PageDown`, `PageUp`).
+     * @summary Tracks live focus entering any mounted message row (via click, Tab, or nested interactive control)
+     * so subsequent keyboard navigation always starts from the reader's active row.
+     * @param {Object} data
+     * @protected
+     */
+    onFocusIn(data) {
+        let me    = this,
+            index = me.resolveLogicalIndexFromPath(data?.path);
+
+        if (index !== null && index !== me.focusIndex) {
+            me._focusIndex = index;
+            me.syncRovingTabIndex(index)
+        }
+    }
+
+    /**
+     * @summary Keyboard navigation across virtualized messages (`ArrowDown`, `ArrowUp`, `Home`, `End`), starting
+     * from the event's row or an in-view row and leaving `PageDown` / `PageUp` to native browser paging.
      * @param {Object} data
      * @protected
      */
     onKeyDown(data) {
         let me    = this,
-            store = me.store,
-            count = store?.getCount() || 0,
+            count = me.store?.getCount() || 0,
             key   = data?.key,
             tag   = data?.path?.[0]?.tagName?.toLowerCase();
 
         if (
-            !count
-            || data?.altKey || data?.ctrlKey || data?.metaKey || data?.shiftKey
+            !count || data?.altKey || data?.ctrlKey || data?.metaKey || data?.shiftKey
             || tag === 'input' || tag === 'select' || tag === 'textarea'
-            || !['ArrowDown', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp'].includes(key)
+            || !['ArrowDown', 'ArrowUp', 'End', 'Home'].includes(key)
         ) {
             return
         }
 
-        let current = Neo.isNumber(me.focusIndex) ? me.focusIndex : me.mountedRange[0],
-            next    = key === 'ArrowDown' ? Math.min(count - 1, current + 1)
-                : key === 'ArrowUp'   ? Math.max(0, current - 1)
-                : key === 'Home'      ? 0
-                : key === 'End'       ? count - 1
-                : key === 'PageDown'  ? Math.min(count - 1, me.geometry.indexAt(me.geometry.offsetAt(current) + me.viewportHeight))
-                : Math.max(0, me.geometry.indexAt(Math.max(0, me.geometry.offsetAt(current) - me.viewportHeight)));
+        let pathIndex = me.resolveLogicalIndexFromPath(data?.path),
+            current   = pathIndex !== null ? pathIndex : me.getVisibleFocusIndex(),
+            next      = key === 'ArrowDown' ? Math.min(count - 1, current + 1)
+                : key === 'ArrowUp'         ? Math.max(0, current - 1)
+                : key === 'Home'            ? 0
+                : count - 1;
 
-        if (next !== current || key === 'Home' || key === 'End') {
-            me.focusMessage(next)
-        }
+        if (next !== current || key === 'Home' || key === 'End') me.focusMessage(next);
+        else if (next === 0 && key === 'ArrowUp') me.checkReachStart()
     }
 
     /**
-     * @summary Routes `ResizeObserver` deliveries between the list root and mounted physical row slots.
+     * @summary Routes `ResizeObserver` deliveries between the list root and active stamped physical row slots,
+     * rejecting stale measurements whose binding stamp no longer matches the current occupant.
      * @param {Object} data
      * @protected
      */
@@ -1181,28 +1088,22 @@ class MessageRows extends ComponentList {
             height = Number(data?.borderBoxSize?.blockSize ?? data?.rect?.height ?? data?.contentRect?.height ?? data?.height),
             width  = Number(data?.borderBoxSize?.inlineSize ?? data?.rect?.width ?? data?.contentRect?.width ?? data?.width);
 
-        if (!id) {
-            return
-        }
+        if (!id) return;
 
         if (id === me.id) {
             me.handleViewportResize(height, width);
             return
         }
 
-        let slotPrefix = `${me.id}__slot-`;
+        let parsed = me.parseSlotId(id);
 
-        if (id.startsWith(slotPrefix)) {
-            let poolIndex = Number(id.slice(slotPrefix.length));
-
-            if (Number.isInteger(poolIndex) && poolIndex >= 0) {
-                me.handleRowResize(poolIndex, height)
-            }
-        }
+        parsed && me.#slotBindings[parsed.poolIndex] === parsed.binding && me.handleRowResize(parsed.poolIndex, height)
     }
 
     /**
      * @summary Handles native scroll events using real browser geometry (`scrollTop`, `scrollHeight`, `clientHeight`).
+     * Ignores only events that arrived before an in-flight own `scrollTo` reply, skips `createItems()` whenever
+     * the mounted range has not changed, and disengages {@link #followEnd_} on any real upward scroll.
      * @param {Object} data
      */
     onScrollCapture(data) {
@@ -1211,68 +1112,35 @@ class MessageRows extends ComponentList {
         let me       = this,
             targetId = data?.target?.id;
 
-        if (targetId !== me.id && targetId !== me.getVdomRoot().id) {
-            return
-        }
+        if ((targetId !== me.id && targetId !== me.getVdomRoot().id) || me.#pendingScrollTo > 0) return;
 
         let realTop            = Math.max(0, Number(data.scrollTop) || 0),
             realHeight         = Number(data.scrollHeight ?? data.target?.scrollHeight),
             realClient         = Number(data.clientHeight ?? data.target?.clientHeight ?? me.viewportHeight),
             hasRealExtents     = Number.isFinite(realHeight) && realHeight > 0 && Number.isFinite(realClient) && realClient > 0,
-            distanceFromBottom = hasRealExtents ? Math.max(0, realHeight - realClient - realTop) : null;
+            distanceFromBottom = hasRealExtents ? Math.max(0, realHeight - realClient - realTop) : null,
+            scrolledUpward     = hasRealExtents
+                && me.#lastObservedScrollHeight > 0
+                && realHeight >= me.#lastObservedScrollHeight
+                && realTop < me.#lastObservedScrollTop - 0.5
+                && distanceFromBottom > 0;
 
-        if (me.#programmaticInFlight && Date.now() <= me.#programmaticScrollUntil) {
-            let matchesLatest = Math.abs(realTop - me.#latestProgrammaticTarget) <= 2,
-                matchesBottom = distanceFromBottom !== null && distanceFromBottom <= me.followEndThreshold
-                    && (me.followEnd || me.#programmaticBottomPending),
-                matchesPreJump = Math.abs(me.#preJumpScrollTop - me.#latestProgrammaticTarget) > me.viewportHeight
-                    && Math.abs(realTop - me.#preJumpScrollTop) <= Math.max(me.viewportHeight * 4, 2000),
-                matchesQueued  = matchesLatest || matchesBottom || matchesPreJump;
-
-            if (!matchesQueued) {
-                for (const target of me.#programmaticTargets) {
-                    if (Math.abs(realTop - target) <= 2) {
-                        matchesQueued = true;
-                        break
-                    }
-                }
-            }
-
-            if (matchesQueued) {
-                if (matchesLatest || (matchesBottom && me.followEnd)) {
-                    me.clearProgrammaticScroll();
-                    me.scrollTop = realTop;
-                    me.createItems()
-                }
-                return
-            }
-
-            // Genuine user scroll away from both the pending targets and the pre-jump region.
-            me.clearProgrammaticScroll()
-        } else if (me.#programmaticInFlight || me.#programmaticTargets.size > 0) {
-            me.clearProgrammaticScroll()
-        }
+        me.#lastObservedScrollTop = realTop;
+        if (hasRealExtents) me.#lastObservedScrollHeight = realHeight;
 
         me.scrollTop = realTop;
 
         if (distanceFromBottom !== null) {
-            me.followEnd = distanceFromBottom <= me.followEndThreshold
+            me.followEnd = scrolledUpward ? false : distanceFromBottom <= me.followEndThreshold
         }
 
-        if (!me.followEnd) {
-            me.captureScrollAnchor()
-        }
+        !me.followEnd && me.captureScrollAnchor();
+        me.checkReachStart();
 
-        if (me.store?.getCount() > 0) {
-            if (realTop <= me.reachStartThreshold && me.#reachStartArmed) {
-                me.#reachStartArmed = false;
-                me.fire('reachStart', {component: me})
-            } else if (realTop > me.reachStartThreshold) {
-                me.#reachStartArmed = true
-            }
-        }
+        let range = me.calculateMountedRange(me.store?.getCount() || 0);
 
-        me.createItems()
+        if (range[0] !== me.mountedRange[0] || range[1] !== me.mountedRange[1]) me.createItems();
+        else me.syncRovingTabIndex()
     }
 
     /**
@@ -1293,19 +1161,22 @@ class MessageRows extends ComponentList {
         if (me.followEnd) {
             me.scrollTop = me.getMaxScrollTop();
 
-            return me.createItems().then(() => {
-                me.syncDomScrollTop(me.scrollTop, true)
+            return me.runProgrammaticScroll(async () => {
+                await me.createItems();
+                await me.syncDomScrollTop(me.scrollTop, true);
+                !me.isDestroyed && me.checkReachStart()
             })
         }
 
-        let restored = me.restoreScrollAnchor();
+        if (me.restoreScrollAnchor()) {
+            return me.runProgrammaticScroll(async () => {
+                await me.createItems();
+                await me.syncDomScrollTop(me.scrollTop, false);
+                me.mounted && !me.isDestroyed && await me.measureMountedSlotsAndAnchor()
+            })
+        }
 
-        return me.createItems().then(() => {
-            if (restored) {
-                me.syncDomScrollTop(me.scrollTop);
-                me.mounted && me.measureMountedSlotsAndAnchor()
-            }
-        })
+        return me.createItems().then(() => { !me.isDestroyed && me.checkReachStart() })
     }
 
     /**
@@ -1318,36 +1189,23 @@ class MessageRows extends ComponentList {
         let me         = this,
             addedItems = data?.addedItems;
 
-        if (!Array.isArray(addedItems) || addedItems.length === 0 || !me.store) {
-            return
-        }
+        if (!Array.isArray(addedItems) || addedItems.length === 0 || !me.store || me.followEnd) return;
 
-        if (me.followEnd) {
-            return
-        }
-
-        let anchorRecord = me.anchorRecordId === null ? null : me.store.get(me.anchorRecordId),
+        let anchorRecord = me.anchorRecordId == null ? null : me.store.get(me.anchorRecordId),
             anchorIndex  = anchorRecord ? me.store.indexOf(anchorRecord) : -1,
             tailAdded    = 0;
 
         for (const item of addedItems) {
-            let idx = me.store.indexOf(item);
-
-            if (anchorIndex < 0 || idx > anchorIndex) {
-                tailAdded++
-            }
+            if (anchorIndex < 0 || me.store.indexOf(item) > anchorIndex) tailAdded++
         }
 
-        if (tailAdded > 0) {
-            me.unseenCount = me.unseenCount + tailAdded
-        } else {
-            // Prepended older history above the anchor: re-arm reachStart for future upward scrolling.
-            me.#reachStartArmed = true
-        }
+        if (tailAdded > 0) me.unseenCount = me.unseenCount + tailAdded;
+        else me.#reachStartArmed = true
     }
 
     /**
-     * @summary Updates only the mounted slot for the changed message without disturbing unmounted rows or scroll anchor.
+     * @summary Updates only the single mounted card or plain-text node for a changed record without redrawing
+     * sibling rows or serializing the entire mounted pool to the VDom worker.
      * @param {Object} data
      * @param {Object} data.record
      */
@@ -1357,23 +1215,37 @@ class MessageRows extends ComponentList {
             record    = data?.record,
             index     = record && store ? store.indexOf(record) : -1,
             recordId  = record ? me.getRecordId(record) : null,
-            poolIndex = recordId === null || recordId === undefined
-                ? undefined
-                : me.recordSlotMap.get(me.toRecordMapKey(recordId));
+            poolIndex = recordId != null ? me.recordSlotMap.get(me.toRecordMapKey(recordId)) : undefined;
 
-        if (poolIndex === undefined || index < me.mountedRange[0] || index >= me.mountedRange[1]) {
+        if (poolIndex === undefined || index < me.mountedRange[0] || index >= me.mountedRange[1]) return;
+
+        let orderIndex = index - me.mountedRange[0],
+            rowNode    = me.getVdomRoot().cn?.[orderIndex + 1];
+
+        if (me.itemConfig && me.items?.[poolIndex]) {
+            let previous  = me.items[poolIndex],
+                component = me.getPooledComponent({
+                    extraConfig : {expandedParts: me.expandedParts},
+                    logicalIndex: index,
+                    poolIndex,
+                    record,
+                    silent      : false
+                });
+
+            if (component === previous) return;
+
+            if (rowNode) {
+                rowNode.cn = component
+                    ? [component.createVdomReference()]
+                    : [{cls: ['neo-chat-message-row-text'], id: `${me.getSlotId(poolIndex)}__text`, text: me.extractRecordText(record)}];
+                me.update()
+            }
+
             return
         }
 
-        let orderIndex = index - me.mountedRange[0],
-            vdom       = me.getVdomRoot();
-
-        if (vdom.cn?.[orderIndex + 1]) {
-            vdom.cn[orderIndex + 1] = me.createPooledItem({
-                logicalIndex: index,
-                poolIndex,
-                record
-            });
+        if (rowNode?.cn?.[0]) {
+            rowNode.cn[0].text = me.extractRecordText(record);
             me.update()
         }
     }
@@ -1382,6 +1254,56 @@ class MessageRows extends ComponentList {
      * @summary Store emits `load` before `sort`; no second rebuild needed.
      */
     onStoreSort() {}
+
+    /**
+     * @summary Parses a binding-stamped slot id (`<id>__slot-<poolIndex>-<binding>`).
+     * @param {String} nodeId
+     * @returns {{binding: Number, poolIndex: Number}|null}
+     * @protected
+     */
+    parseSlotId(nodeId) {
+        let prefix = `${this.id}__slot-`;
+
+        if (typeof nodeId !== 'string' || !nodeId.startsWith(prefix)) return null;
+
+        let rest = nodeId.slice(prefix.length),
+            dash = rest.indexOf('-');
+
+        if (dash <= 0) return null;
+
+        let poolIndex = Number(rest.slice(0, dash)),
+            binding   = Number(rest.slice(dash + 1));
+
+        return Number.isInteger(poolIndex) && poolIndex >= 0 && Number.isInteger(binding) && binding >= 0
+            ? {binding, poolIndex}
+            : null
+    }
+
+    /**
+     * @summary Walks a DOM event path and returns the live Store index of the enclosing mounted message row, or `null`.
+     * @param {Object[]|null} path
+     * @returns {Number|null}
+     * @protected
+     */
+    resolveLogicalIndexFromPath(path) {
+        let me = this;
+
+        if (!Array.isArray(path) || !me.store) return null;
+
+        for (const node of path) {
+            let parsed = me.parseSlotId(node?.id);
+
+            if (parsed && me.#slotBindings[parsed.poolIndex] === parsed.binding) {
+                let recordId = me.slotRecordIds[parsed.poolIndex],
+                    record   = recordId != null ? me.store.get(recordId) : null,
+                    index    = record ? me.store.indexOf(record) : -1;
+
+                if (index >= 0) return index
+            }
+        }
+
+        return null
+    }
 
     /**
      * @summary Repositions {@link #scrollTop} to keep {@link #anchorRecordId} fixed after Store prepends or reflows.
@@ -1394,36 +1316,32 @@ class MessageRows extends ComponentList {
     restoreScrollAnchor() {
         let me     = this,
             oldTop = me.scrollTop,
-            record = me.anchorRecordId === null ? null : me.store?.get(me.anchorRecordId),
+            record = me.anchorRecordId == null ? null : me.store?.get(me.anchorRecordId),
             index  = record ? me.store.indexOf(record) : -1;
 
-        if (index > -1) {
-            me.scrollTop = Math.max(0, me.geometry.offsetAt(index) + me.anchorOffset)
-        } else {
-            me.scrollTop = Math.min(Math.max(0, me.scrollTop), me.getMaxScrollTop())
-        }
+        me.scrollTop = index > -1
+            ? Math.max(0, me.geometry.offsetAt(index) + me.anchorOffset)
+            : Math.min(Math.max(0, me.scrollTop), me.getMaxScrollTop());
 
         return Math.abs(oldTop - me.scrollTop) >= 0.5
     }
 
     /**
-     * @summary Destroys retired pooled row components and unlinks their vnodes safely.
-     * @param {Neo.component.Base[]} components
+     * @summary Executes an async programmatic scroll sequence while suppressing stale pre-reply scroll events.
+     * @param {Function} fn
+     * @returns {Promise<*>}
      * @protected
      */
-    retirePooledComponents(components) {
-        if (!components.length) {
-            return
+    async runProgrammaticScroll(fn) {
+        let me = this;
+
+        me.#pendingScrollTo++;
+
+        try {
+            return await fn()
+        } finally {
+            me.#pendingScrollTo = Math.max(0, me.#pendingScrollTo - 1)
         }
-
-        let retired = {};
-
-        for (const component of components) {
-            retired[component.id] = component.vnode;
-            component.destroy()
-        }
-
-        this.vnode && VNodeUtil.unlinkRetiredReferences(this.vnode, retired)
     }
 
     /**
@@ -1443,13 +1361,16 @@ class MessageRows extends ComponentList {
         }
 
         me.scrollTop = me.getMaxScrollTop();
-        me.armProgrammaticScroll(me.scrollTop, true);
-        await me.createItems();
-        me.syncDomScrollTop(me.scrollTop, true)
+
+        await me.runProgrammaticScroll(async () => {
+            await me.createItems();
+            await me.syncDomScrollTop(me.scrollTop, true)
+        })
     }
 
     /**
-     * @summary Ensures logical row `index` is mounted and scrolled into view.
+     * @summary Ensures logical row `index` is mounted and scrolled into view; messages taller than the viewport
+     * always open at their top edge so the reader can read from line 1 and page down natively.
      * @param {Number} index
      * @returns {Promise<Boolean>}
      */
@@ -1457,29 +1378,22 @@ class MessageRows extends ComponentList {
         let me    = this,
             count = me.store?.getCount() || 0;
 
-        if (!Number.isInteger(index) || index < 0 || index >= count) {
-            return false
-        }
+        if (!Number.isInteger(index) || index < 0 || index >= count) return false;
 
         let rowTop    = me.geometry.offsetAt(index),
-            rowBottom = rowTop + me.geometry.heightAt(index),
+            rowHeight = me.geometry.heightAt(index),
+            rowBottom = rowTop + rowHeight,
             nextTop   = me.scrollTop;
 
-        if (rowTop < me.scrollTop) {
-            nextTop = rowTop
-        } else if (rowBottom > me.scrollTop + me.viewportHeight) {
-            nextTop = Math.max(0, rowBottom - me.viewportHeight)
-        }
+        if (rowHeight >= me.viewportHeight || rowTop < me.scrollTop) nextTop = rowTop;
+        else if (rowBottom > me.scrollTop + me.viewportHeight) nextTop = Math.max(0, rowBottom - me.viewportHeight);
 
         let maxTop = me.getMaxScrollTop();
 
         nextTop = Math.min(Math.max(0, nextTop), maxTop);
 
-        if (index < count - 1 && maxTop - nextTop > me.followEndThreshold) {
-            me.followEnd = false
-        } else if (index === count - 1 && maxTop - nextTop <= me.followEndThreshold) {
-            me.followEnd = true
-        }
+        if (index < count - 1 && maxTop - nextTop > me.followEndThreshold) me.followEnd = false;
+        else if (index === count - 1 && maxTop - nextTop <= me.followEndThreshold) me.followEnd = true;
 
         me.scrollTop = nextTop;
 
@@ -1490,9 +1404,15 @@ class MessageRows extends ComponentList {
             me.anchorOffset   = Math.max(0, nextTop - rowTop)
         }
 
-        me.armProgrammaticScroll(me.scrollTop, me.followEnd);
-        await me.createItems();
-        me.syncDomScrollTop(me.scrollTop, me.followEnd);
+        await me.runProgrammaticScroll(async () => {
+            let range = me.calculateMountedRange(count);
+
+            if (range[0] !== me.mountedRange[0] || range[1] !== me.mountedRange[1] || !me.vnodeInitialized) {
+                await me.createItems()
+            }
+
+            await me.syncDomScrollTop(me.scrollTop, me.followEnd && rowHeight < me.viewportHeight)
+        });
 
         return true
     }
@@ -1506,86 +1426,128 @@ class MessageRows extends ComponentList {
         let me    = this,
             store = me.store;
 
-        if (!store || id === null || id === undefined) {
-            return false
-        }
+        if (!store || id == null) return false;
 
         let record = store.get(id),
             index  = record ? store.indexOf(record) : -1;
 
-        if (index < 0) {
-            return false
-        }
+        if (index < 0) return false;
 
         let rowTop = me.geometry.offsetAt(index),
             maxTop = me.getMaxScrollTop(),
             target = Math.min(Math.max(0, rowTop), maxTop);
 
         me.followEnd = index === store.getCount() - 1 && (maxTop - target) <= me.followEndThreshold;
-        Object.assign(me, {
-            anchorOffset  : Math.max(0, target - rowTop),
-            anchorRecordId: me.getRecordId(record),
-            scrollTop     : target
-        });
+        Object.assign(me, {anchorOffset: Math.max(0, target - rowTop), anchorRecordId: me.getRecordId(record), scrollTop: target});
 
-        me.armProgrammaticScroll(me.scrollTop, me.followEnd);
-        await me.createItems();
-        me.syncDomScrollTop(me.scrollTop, me.followEnd);
+        await me.runProgrammaticScroll(async () => {
+            await me.createItems();
+            await me.syncDomScrollTop(me.scrollTop, me.followEnd)
+        });
 
         return true
     }
 
     /**
-     * @summary Pushes an App-Worker-computed scroll position to the main-thread DOM element with echo tracking.
+     * @summary Pushes an App-Worker-computed scroll position to the main-thread DOM element while tracking the
+     * in-flight RPC until its reply arrives so only stale pre-reply scroll events are suppressed.
      * @param {Number}  [value=this.scrollTop]
      * @param {Boolean} [pinToBottom=false] When true and the last logical row is mounted, overshoots cleanly so
      *                                      native clamping lands on the exact physical bottom pixel.
+     * @returns {Promise<void>}
      * @protected
      */
     syncDomScrollTop(value=this.scrollTop, pinToBottom=false) {
-        let me     = this,
-            count  = me.store?.getCount() || 0,
+        let me = this;
+
+        if (!me.mounted || me.isDestroyed || !me.mountedRange) return Promise.resolve();
+
+        let count  = me.store?.getCount() || 0,
             atTail = pinToBottom && count > 0 && me.mountedRange[1] >= count,
             target = Math.max(0, Math.round(value)),
             domTop = atTail ? target + 100000 : target;
 
-        me.armProgrammaticScroll(target, atTail);
+        me.#pendingScrollTo++;
 
-        if (me.mounted) {
-            Neo.main.DomAccess.scrollTo({
-                direction: 'top',
-                id       : me.id,
-                value    : domTop,
-                windowId : me.windowId
-            })
-        }
+        return Promise.resolve(Neo.main.DomAccess.scrollTo({
+            direction: 'top',
+            id       : me.id,
+            value    : domTop,
+            windowId : me.windowId
+        })).catch(() => {}).finally(() => {
+            me.#pendingScrollTo = Math.max(0, me.#pendingScrollTo - 1)
+        })
     }
 
     /**
-     * @summary Registers the list root and every currently mounted physical slot with `Neo.main.addon.ResizeObserver`,
-     * unregistering any retired slots.
+     * @summary Keeps `tabIndex="0"` on an in-view mounted row and marks offscreen unfocused buffer rows `inert`
+     * without triggering VDOM updates when nothing visible changed.
+     * @param {Number|null} [explicitIndex=null]
+     * @protected
+     */
+    syncRovingTabIndex(explicitIndex=null) {
+        let me    = this,
+            count = me.store?.getCount() || 0;
+
+        if (!me.itemsFocusable || count === 0) return;
+
+        let {firstVisible, lastVisible} = me.getVisibleBounds(),
+            desired                     = explicitIndex !== null ? explicitIndex : me.getVisibleFocusIndex(),
+            cn                          = me.getVdomRoot()?.cn,
+            changed                     = false;
+
+        me.#rovingTabIndex = desired;
+
+        if (Array.isArray(cn)) {
+            for (let i = 1; i < cn.length - 1; i++) {
+                let rowNode  = cn[i],
+                    rowIndex = rowNode?.data?.logicalIndex;
+
+                if (rowIndex !== undefined) {
+                    let nextTab   = rowIndex === desired ? 0 : -1,
+                        nextInert = (rowIndex < firstVisible || rowIndex > lastVisible)
+                            && rowIndex !== me.focusIndex
+                            && rowIndex !== desired;
+
+                    if (rowNode.tabIndex !== nextTab) {
+                        rowNode.tabIndex = nextTab;
+                        changed          = true
+                    }
+
+                    if (nextInert && !rowNode.inert) {
+                        rowNode.inert = true;
+                        changed       = true
+                    } else if (!nextInert && rowNode.inert) {
+                        delete rowNode.inert;
+                        changed = true
+                    }
+                }
+            }
+        }
+
+        return changed && me.vnodeInitialized ? me.promiseUpdate() : Promise.resolve()
+    }
+
+    /**
+     * @summary Registers the list root and every active stamped physical slot with `Neo.main.addon.ResizeObserver`,
+     * unregistering any departed or recycled stamped ids.
      * @returns {Promise<void>}
      * @protected
      */
     async syncSlotObservers() {
         let me = this;
 
-        if (!me.mounted || me.isDestroyed) {
-            return
-        }
+        if (!me.mounted || me.isDestroyed) return;
 
         let {id, windowId} = me,
             ResizeObserver = await Neo.currentWorker?.getAddon?.('ResizeObserver', windowId);
 
-        if (!ResizeObserver || !me.mounted || me.isDestroyed) {
-            return
-        }
+        if (!ResizeObserver || !me.mounted || me.isDestroyed) return;
 
-        let desired = new Set([id]),
-            poolLen = me.mountedRange[1] - me.mountedRange[0];
+        let desired = new Set([id]);
 
-        for (let i = 0; i < poolLen; i++) {
-            desired.add(me.getSlotId(i))
+        for (let p = 0; p < me.slotRecordIds.length; p++) {
+            me.slotRecordIds[p] != null && desired.add(me.getSlotId(p))
         }
 
         for (const observedId of [...me.#observedIds]) {
@@ -1613,27 +1575,13 @@ class MessageRows extends ComponentList {
     }
 
     /**
-     * @summary Destroys pooled component instances beyond `poolSize`.
-     * @param {Number} poolSize
-     * @protected
-     */
-    trimComponentPool(poolSize) {
-        let items = this.items || [];
-
-        this.retirePooledComponents(items.slice(poolSize).filter(Boolean));
-        items.length = Math.min(items.length, poolSize)
-    }
-
-    /**
      * @summary Unregisters the list root and all mounted slot targets from `ResizeObserver`.
      * @protected
      */
     unregisterAllObservers() {
         let me = this;
 
-        if (me.#observedIds.size === 0) {
-            return
-        }
+        if (me.#observedIds.size === 0) return;
 
         let {id, windowId} = me,
             ids            = [...me.#observedIds];
@@ -1641,13 +1589,8 @@ class MessageRows extends ComponentList {
         me.#observedIds.clear();
 
         Neo.currentWorker?.getAddon?.('ResizeObserver', windowId)?.then(ResizeObserver => {
-            if (!ResizeObserver) {
-                return
-            }
-
-            for (const targetId of ids) {
-                ResizeObserver.unregister({componentId: id, id: targetId, windowId})
-            }
+            if (!ResizeObserver) return;
+            for (const targetId of ids) ResizeObserver.unregister({componentId: id, id: targetId, windowId})
         }).catch(() => {})
     }
 
@@ -1660,9 +1603,7 @@ class MessageRows extends ComponentList {
         let me    = this,
             index = Neo.isNumber(value) ? value : me.store?.indexOf(value);
 
-        if (Number.isInteger(index) && index >= 0) {
-            await me.focusMessage(index)
-        }
+        Number.isInteger(index) && index >= 0 && await me.focusMessage(index)
     }
 
     /**
@@ -1670,13 +1611,10 @@ class MessageRows extends ComponentList {
      * @protected
      */
     updateSpacerHeights() {
-        let me   = this,
-            vdom = me.getVdomRoot(),
-            cn   = vdom?.cn;
+        let me = this,
+            cn = me.getVdomRoot()?.cn;
 
-        if (!cn || cn.length < 2 || !me.geometry) {
-            return
-        }
+        if (!cn || cn.length < 2 || !me.geometry) return;
 
         let topHeight    = Math.max(0, Math.round(me.geometry.offsetAt(me.mountedRange[0]))),
             bottomHeight = Math.max(0, Math.round(me.geometry.totalHeight - me.geometry.offsetAt(me.mountedRange[1]))),

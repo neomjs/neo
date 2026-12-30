@@ -1,5 +1,7 @@
 import Base          from '../../../../../src/core/Base.mjs';
+import Button        from '../../../../../src/button/Base.mjs';
 import MessageList   from '../../../../../src/chat/MessageList.mjs';
+import MessageView   from '../../../../../src/chat/MessageView.mjs';
 import MessagesStore from '../../../../../src/chat/store/Messages.mjs';
 import Viewport      from '../../../../../src/container/Viewport.mjs';
 
@@ -39,19 +41,28 @@ class HarnessViewport extends Viewport {
     construct(config) {
         super.construct(config);
 
-        let me    = this,
-            store = Neo.create(MessagesStore, {
-                data: buildMessages(10000)
+        let me     = this,
+            search = Neo.windowConfigs?.[me.windowId]?.url?.search || Neo.config?.url?.search || '',
+            params = new URLSearchParams(search),
+            mode   = params.get('mode') || 'plain',
+            count  = mode === 'short' ? 3 : 10000,
+            store  = Neo.create(MessagesStore, {
+                data: buildMessages(count)
             });
 
         me.messageStore = store;
 
         me.items = [{
+            id    : 'before-list-btn',
+            module: Button,
+            text  : 'Before list'
+        }, {
             height    : 500,
             id        : 'chat-message-list-under-test',
+            itemConfig: mode === 'messageView' ? {module: MessageView} : null,
             listConfig: {
                 bufferRowRange     : 4,
-                estimatedItemHeight: 64,
+                estimatedItemHeight: mode === 'messageView' ? 96 : 64,
                 id                 : 'chat-message-rows-under-test'
             },
             listeners : {

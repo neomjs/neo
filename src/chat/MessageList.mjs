@@ -1,8 +1,11 @@
 import Button                    from '../button/Base.mjs';
 import Catalog                   from '../localization/Catalog.mjs';
+import ClassSystemUtil           from '../util/ClassSystem.mjs';
 import Component                 from '../component/Base.mjs';
 import Container                 from '../container/Base.mjs';
 import MessageRows               from './MessageRows.mjs';
+import MessageView               from './MessageView.mjs';
+import Store                     from '../data/Store.mjs';
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
 
 /**
@@ -172,17 +175,29 @@ class MessageList extends Container {
     }
 
     /**
+     * Message ids already announced to assistive technology so each finished message speaks once.
+     * @member {Set<String>} #announcedIds
+     * @private
+     */
+    #announcedIds = new Set()
+    /**
+     * True from {@link #beforeSetStore} to {@link #afterSetStore} when this list instantiated the incoming store.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
      * Cleanup callbacks returned by `observeConfig` subscriptions on the inner list.
      * @member {Function[]} #configObservers=[]
      * @private
      */
     #configObservers = []
     /**
-     * Message ids already announced to assistive technology so each finished message speaks once.
-     * @member {Set<String>} #announcedIds
+     * Store instance created by this list from a config object or class; destroyed on replacement or teardown.
+     * @member {Neo.data.Store|null} #ownedStore=null
      * @private
      */
-    #announcedIds = new Set()
+    #ownedStore = null
     /**
      * Store listeners tracking newly finished messages for polite screen-reader announcement.
      * @member {Object|null} #storeListeners=null
@@ -252,6 +267,13 @@ class MessageList extends Container {
         if (me.isConstructed && list) {
             list.store = value
         }
+
+        if (oldValue && oldValue === me.#ownedStore && !oldValue.isDestroyed) {
+            oldValue.destroy()
+        }
+
+        me.#ownedStore = me.#buildsStore ? value : null;
+        me.#buildsStore = false
     }
 
     /**
@@ -285,14 +307,32 @@ class MessageList extends Container {
         let announcer = me.getReference('announcer');
 
         if (announcer && !announcer.isDestroyed) {
-            let rolePrefix = record.role ? `${record.role}: ` : '';
+            let roleLabel  = me.getRoleLabel(record.role),
+                rolePrefix = roleLabel ? `${roleLabel}: ` : '';
 
             announcer.text = `${rolePrefix}${text}`
         }
     }
 
     /**
-     * @summary Cleans up config observers and Store announcement listeners before container teardown.
+     * @summary Instantiates a Store config object or class via `ClassSystemUtil`, tracking ownership for teardown.
+     * @param {Neo.data.Store|Object|Function|null} value
+     * @param {Neo.data.Store|null}                 oldValue
+     * @returns {Neo.data.Store|null}
+     * @protected
+     */
+    beforeSetStore(value, oldValue) {
+        this.#buildsStore = Boolean(value) && Neo.typeOf(value) !== 'NeoInstance';
+
+        if (value) {
+            value = ClassSystemUtil.beforeSetInstance(value, Store)
+        }
+
+        return value
+    }
+
+    /**
+     * @summary Cleans up config observers, Store announcement listeners, and any owned Store before teardown.
      * @param {...*} args
      */
     destroy(...args) {
@@ -310,6 +350,12 @@ class MessageList extends Container {
         }
 
         me.#announcedIds.clear();
+
+        if (me.#ownedStore && !me.#ownedStore.isDestroyed) {
+            me.#ownedStore.destroy()
+        }
+
+        me.#ownedStore = null;
 
         super.destroy(...args)
     }
@@ -332,6 +378,22 @@ class MessageList extends Container {
     }
 
     /**
+     * @summary Resolves the localized sender label for a message role using {@link Neo.chat.MessageView} defaults.
+     * @param {String} role
+     * @returns {String}
+     * @protected
+     */
+    getRoleLabel(role) {
+        let key = `neo.chat.messageView.role.${role}`;
+
+        if (Object.hasOwn(MessageView.i18n, key)) {
+            return this.t(key)
+        }
+
+        return role ? Neo.capitalize(String(role)) : ''
+    }
+
+    /**
      * @summary Wires keyed children (`list`, `jumpToLatest`, `announcer`) after `Container#onConstructed` creates them.
      */
     onConstructed() {
@@ -340,11 +402,20 @@ class MessageList extends Container {
     }
 
     /**
-     * @summary Click handler for the "Jump to latest" button.
+     * @summary Click/keyboard handler for the "Jump to latest" button; scrolls to the end and focuses the last message
+     * so hiding the button never strands keyboard focus on `document.body`.
+     * @returns {Promise<void>}
      * @protected
      */
-    onJumpToLatestClick() {
-        this.scrollToEnd()
+    async onJumpToLatestClick() {
+        let list = this.getList();
+
+        if (!list) {
+            return
+        }
+
+        await list.scrollToEnd();
+        await list.focusLastMessage()
     }
 
     /**
