@@ -202,7 +202,9 @@ class OutboxConflicts extends Base {
             return value
         }
 
-        return this.beforeSetEnumValue(value, oldValue, 'conflictPolicy', OutboxConflicts.conflictPolicies)
+        let fallback = oldValue ?? this.constructor.config.conflictPolicy;
+
+        return this.beforeSetEnumValue(value, fallback, 'conflictPolicy', OutboxConflicts.conflictPolicies)
     }
 
     /**
