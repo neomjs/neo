@@ -178,6 +178,8 @@
  "Neo.canvas.Sparkline": "Neo.core.Base",
  "Neo.chat.EventReducer": "Neo.core.Base",
  "Neo.chat.EventReducerSnapshot": "Neo.core.Base",
+ "Neo.chat.MessageList": "Neo.container.Base",
+ "Neo.chat.MessageRows": "Neo.list.Component",
  "Neo.chat.MessageView": "Neo.container.Base",
  "Neo.chat.Session": "Neo.core.Base",
  "Neo.chat.agent.AgUi": "Neo.chat.agent.Base",
