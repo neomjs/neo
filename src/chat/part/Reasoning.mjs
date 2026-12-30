@@ -90,14 +90,10 @@ class Reasoning extends Container {
         /**
          * True reveals the full reasoning Markdown inside {@link #items}'s `body` slot. Runtime disclosure
          * state is owned externally by {@link Neo.chat.MessageView#expandedParts} across row recycling.
-         * @member {Boolean} expanded_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} expanded_=false
          * @reactive
          */
-        expanded_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : false
-        },
+        expanded_: false,
         /**
          * Deep-merged configuration overrides applied to the `header` component slot via `[mergeFrom]`.
          * Not reactive; read when children are created.
@@ -171,12 +167,11 @@ class Reasoning extends Container {
         /**
          * Reasoning message part rendered by this component (`{id, type: 'reasoning', text, startedAt, endedAt}`).
          * Uses reference equality without cloning so untouched parts skip redraws in O(1).
-         * @member {Object|null} part_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} part_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
         part_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             isEqual       : (a, b) => a === b,
             value         : null
@@ -193,13 +188,9 @@ class Reasoning extends Container {
         },
         /**
          * Owning message record reference for context across pooled row recycling.
-         * @member {Object|null} record={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Object|null} record=null
          */
-        record: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        }
+        record: null
     }
 
     /**
@@ -417,15 +408,6 @@ class Reasoning extends Container {
         }
 
         return this.getLabel(part)
-    }
-
-    /**
-     * @summary Omits internally composed header, preview, and lazy body children from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**

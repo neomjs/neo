@@ -507,30 +507,5 @@ test.describe('Neo.chat.part.Reasoning', () => {
         expect(reasoning.expanded).toBe(true);
         expect(reasoning.getReference('body').hidden).toBe(false);
         expect(reasoning.getReference('body').items[0].value).toBe('Checking **record 1** reasoning')
-    });
-
-    test('omits runtime part, record, expanded, and internal items from toConfig() blueprints', () => {
-        const cmp = track(Neo.create(Reasoning, {
-            appName,
-            expanded    : true,
-            headerConfig: {cls: ['authored-header']},
-            part        : {
-                endedAt  : '2026-12-29T10:00:10.000Z',
-                id       : 'r-bp',
-                startedAt: '2026-12-29T10:00:00.000Z',
-                text     : 'Runtime reasoning',
-                type     : 'reasoning'
-            },
-            record: {id: 'msg-bp'}
-        }));
-
-        const blueprint = cmp.toConfig();
-
-        expect(cmp.getAuthoredItems()).toBeUndefined();
-        expect(blueprint.part).toBeUndefined();
-        expect(blueprint.record).toBeUndefined();
-        expect(blueprint.expanded).toBeUndefined();
-        expect(blueprint.items).toBeUndefined();
-        expect(blueprint.headerConfig).toEqual({cls: ['authored-header']})
     })
 });
