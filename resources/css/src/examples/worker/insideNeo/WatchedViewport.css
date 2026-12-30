@@ -1,0 +1,43 @@
+.inside-neo-watched {
+    background: var(--neo-color-background-canvas);
+    color     : var(--neo-color-text-default);
+    height    : 100%;
+    width     : 100%;
+
+    .inside-neo-watched-toolbar {
+        align-items   : center;
+        background    : var(--neo-color-background-surface);
+        border-bottom : 1px solid var(--neo-color-border-default);
+        display       : flex;
+        gap           : 8px;
+        padding       : 8px 12px;
+
+        .inside-neo-watched-brand {
+            display    : flex;
+            align-items: center;
+            gap        : 6px;
+            font-weight: 600;
+        }
+
+        .inside-neo-watched-hint {
+            color    : var(--neo-color-text-muted);
+            flex     : 1;
+            font-size: 12px;
+        }
+
+        @media (max-width: 640px) {
+            .inside-neo-watched-hint {
+                display: none;
+            }
+        }
+    }
+}
+
+.inside-neo-mark-overlay {
+    border       : 2px solid var(--neo-color-text-warning);
+    border-radius: 4px;
+    pointer-events: none;
+    position     : fixed;
+    transition   : top .12s ease-out, left .12s ease-out, width .12s ease-out, height .12s ease-out;
+    z-index      : 9999;
+}

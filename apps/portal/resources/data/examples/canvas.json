@@ -414,5 +414,27 @@
             "dist_prod": "dist/production/examples/component/hopfFibration/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "inside-neo",
+        "family": "canvas",
+        "order": 522,
+        "alsoIn": ["multi-window"],
+        "component": "Canvas Worker & State Provider",
+        "name": "Inside Neo",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Watch a running Calendar from the inside: every component a light, every window a bough, every worker a place",
+        "lookFor": "Open the watcher, hover a light to mark its component in the Calendar, click one to name its class and open its docs page, open a dialog to see its components come and go, or press Open another window to add a bough while you watch.",
+        "keywords": ["workers", "sharedworker", "components", "devtools", "graphscene", "webgl2", "canvas-worker", "multi-window", "calendar", "observability"],
+        "scope": "Allow popups for the watcher and for Open another window. The watcher and the watched app share one browser profile's shared workers.",
+        "image": "devmode/inside-neo-14.jpg",
+        "sourceUrl": "examples/worker/insideNeo",
+        "urls": {
+            "devmode": "examples/worker/insideNeo/index.html",
+            "dist_dev": "dist/development/examples/worker/insideNeo/index.html",
+            "dist_esm": "dist/esm/examples/worker/insideNeo/index.html",
+            "dist_prod": "dist/production/examples/worker/insideNeo/index.html"
+        },
+        "hiddenIn": []
     }
 ]

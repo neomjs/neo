@@ -290,6 +290,8 @@ class VdomLifecycle extends Base {
             if (ack?.inserted === false || ack?.skippedInserts > 0) {
                 throw new Error(`Initial mount insertNode skipped for "${insertId}" (parentId: "${createOpts.parentId}")`)
             }
+
+            Neo.currentWorker?.fire('domUpdate', {componentIds: [me.id], deltaCount: deltas.length, windowId})
         }
 
         afterCreate?.(data);
@@ -698,11 +700,19 @@ class VdomLifecycle extends Base {
             const hasMeta = Object.keys(response.meta || {}).length > 0;
 
             if (!Neo.config.useVdomWorker && me.id && !me.isDestroyed && (response.deltas?.length > 0 || hasMeta)) {
-                await Neo.applyDeltas(windowId, response.deltas || [], hasMeta ? response.meta : undefined);
+                const deltas = response.deltas || [];
+
+                await Neo.applyDeltas(windowId, deltas, hasMeta ? response.meta : undefined);
 
                 if (me.isDestroyed) throw Neo.isDestroyed;
 
-                discardReplacedScopes()
+                discardReplacedScopes();
+
+                Neo.currentWorker?.fire('domUpdate', {
+                    componentIds: [...emittedRoots, ...(absorbedScopes || [])],
+                    deltaCount  : deltas.length,
+                    windowId
+                })
             }
 
             /**

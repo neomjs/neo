@@ -1,0 +1,10 @@
+{
+    "appPath"         : "examples/worker/insideNeo/app.mjs",
+    "basePath"        : "../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": ["DragDrop", "Navigator", "ResizeObserver", "Stylesheet", "WindowPosition"],
+    "themes"          : ["neo-theme-neo-light", "neo-theme-neo-dark"],
+    "useCanvasWorker" : true,
+    "useSharedWorkers": true
+}
