@@ -92,9 +92,7 @@
     "static-config-order": ["Video.autoPlay"]
   },
   "src/component/markdown/Component.mjs": {
-    "max-positional-params": ["MarkdownComponent.rangeEstimate"],
-    "method-order": ["MarkdownComponent.rangeEstimate"],
-    "prefer-me-alias": ["MarkdownComponent.construct"]
+    "max-positional-params": ["MarkdownComponent.rangeEstimate"]
   },
   "src/component/wrapper/AmChart.mjs": {
     "missing-config-jsdoc": ["AmChart.style"],

@@ -38,9 +38,10 @@
  * accessible label. Double-tilde `~~strikethrough~~` renders `<del>`; single-tilde `~text~`
  * deliberately stays plain text so prose like `~5 km` is never struck through.
  *
- * **Security defaults (transcript-grade):** raw HTML lines render as inert text; link and image
+ * **Security defaults (transcript-grade):** raw HTML lines render as inert text; link
  * destinations pass a protocol allowlist (`http`, `https`, `mailto`, fragment, relative) —
- * everything else renders as plain text.
+ * everything else renders as plain text. Images stay inert source text unless the owning
+ * component supplies a `resolveImage(address)` policy callback returning `{url, allowed}`.
  *
  * **Plain-module discipline:** no class lifecycle, no `Neo` globals, no DOM access — importable
  * from the App Worker, the Node unit-test environment, and the Node-side SSR/SSG pipeline alike.
@@ -130,15 +131,43 @@ export default class MarkdownParser {
     #settledEnd = 0;
 
     /**
-     * @param {Object} [config]
-     * @param {String} [config.idPrefix='neo-md'] Unique prefix (typically the owning component
+     * @param {Object}   [config]
+     * @param {Function} [config.getLoadImageLabel] Optional getter returning the localized
+     * "Load image" button label for blocked-origin image placeholders.
+     * @param {String}   [config.idPrefix='neo-md'] Unique prefix (typically the owning component
      * id) namespacing every emitted vdom id.
+     * @param {Function} [config.resolveImage]      Optional image policy callback
+     * `(address) => {url, allowed, host?}|null`. When omitted, images render as inert text.
      */
-    constructor({idPrefix = 'neo-md'} = {}) {
+    constructor({getLoadImageLabel = null, idPrefix = 'neo-md', resolveImage = null} = {}) {
+        /**
+         * @member {Function|null} getLoadImageLabel
+         */
+        this.getLoadImageLabel = getLoadImageLabel;
         /**
          * @member {String} idPrefix
          */
-        this.idPrefix = idPrefix
+        this.idPrefix = idPrefix;
+        /**
+         * @member {Function|null} resolveImage
+         */
+        this.resolveImage = resolveImage
+    }
+
+    /**
+     * Extracts the ASCII host (`url.host`, preserving punycode `xn--…` and explicit ports)
+     * from a resolved image URL for display on blocked-origin placeholders.
+     * @param {String} url Resolved image URL
+     * @returns {String}
+     * @protected
+     * @static
+     */
+    static extractImageHost(url) {
+        try {
+            return new URL(url).host
+        } catch {
+            return ''
+        }
     }
 
     /**
@@ -489,20 +518,70 @@ export default class MarkdownParser {
     }
 
     /**
-     * The virtualization index: one `{id, type, units, open}` entry per block, in render order.
+     * The virtualization index: one `{id, images, open, type, units}` entry per block, in render order.
      * `units` is the block's structural content size (content lines for code/paragraphs/quotes,
      * nested items + inner block lines for lists, rows+header for tables, 1 for headings/breaks)
-     * — the owner maps units to estimated pixel heights. Settled blocks are immutable, so their
-     * `units` are measure-once facts; only the open entries at the end can still change.
+     * and `images` counts rendered images/placeholders — the owner maps both to estimated pixel
+     * heights. Settled blocks are immutable unless rebuilt explicitly via {@link #rebuildBlock} or
+     * {@link #rebuildImageBlocks}; only the open entries at the end can still change.
      * @returns {Object[]}
      */
     get blockMeta() {
         return this.#blocks.map(block => ({
-            id   : block.id,
-            type : block.type,
-            units: block.units,
-            open : block.open
+            id    : block.id,
+            images: block.images,
+            open  : block.open,
+            type  : block.type,
+            units : block.units
         }))
+    }
+
+    /**
+     * True when at least one parsed block contains markdown image syntax.
+     * @returns {Boolean}
+     */
+    get hasImages() {
+        return this.#blocks.some(block => block.hasImageSyntax)
+    }
+
+    /**
+     * @summary Rebuilds one block in place under its existing id without disturbing sibling blocks.
+     *
+     * Used after an explicit "Load image" click so the target block swaps its placeholder for an
+     * `<img>` subtree while every other settled block stays reference-identical.
+     * @param {String} blockId Target block root id
+     * @returns {Object[]} The ordered block vdom array
+     */
+    rebuildBlock(blockId) {
+        let me    = this,
+            index = me.#blocks.findIndex(block => block.id === blockId);
+
+        if (index !== -1) {
+            let current = me.#blocks[index];
+
+            me.#blocks[index] = me.#createBlock(current.raw, current.id)
+        }
+
+        return me.#blocks.map(block => block.vdom)
+    }
+
+    /**
+     * @summary Rebuilds every block containing markdown image syntax in place under its existing id.
+     *
+     * Used when the owning component's image policy (`imageOrigins`), window context, or locale
+     * changes; text-only blocks stay untouched and reference-identical.
+     * @returns {Object[]} The ordered block vdom array
+     */
+    rebuildImageBlocks() {
+        let me = this;
+
+        me.#blocks.forEach((block, index) => {
+            if (block.hasImageSyntax) {
+                me.#blocks[index] = me.#createBlock(block.raw, block.id)
+            }
+        });
+
+        return me.#blocks.map(block => block.vdom)
     }
 
     /**
@@ -627,42 +706,50 @@ export default class MarkdownParser {
     }
 
     /**
-     * Parses one top-level raw block slice into its ledger entry. The optional id reuse serves
-     * exactly one case: an open block growing across appends (same identity, in-place diff).
-     * @param {Object} raw Raw block descriptor from `#segment()`
-     * @param {String|null} [reuseId=null]
-     * @returns {Object} The ledger entry `{id, type, source, open, units, vdom}`
+     * Parses one top-level raw block slice into its ledger entry. Reusing `reuseId` preserves
+     * block identity for growing open tail blocks and targeted image-policy rebuilds
+     * (`rebuildBlock` / `rebuildImageBlocks`).
+     * @param {Object}      raw            Raw block descriptor from `#segment()`
+     * @param {String|null} [reuseId=null] Existing block id to preserve
+     * @returns {Object} The ledger entry `{hasImageSyntax, id, images, level, open, ordered, raw, source, type, units, vdom}`
      * @private
      */
     #createBlock(raw, reuseId = null) {
         const
             me    = this,
             id    = reuseId ?? `${me.idPrefix}__md-${me.#seq++}`,
-            vdom  = me.#renderBlock(raw, id),
+            state = {blockId: id, hasImageSyntax: false, images: 0},
+            vdom  = me.#renderBlock(raw, {id, state}),
             units = MarkdownParser.countBlockUnits(raw);
 
         return {
+            hasImageSyntax: state.hasImageSyntax,
             id,
-            level  : raw.level,
-            open   : raw.open,
-            ordered: raw.ordered,
-            source : raw.source,
-            type   : raw.type,
+            images        : state.images,
+            level         : raw.level,
+            open          : raw.open,
+            ordered       : raw.ordered,
+            raw,
+            source        : raw.source,
+            type          : raw.type,
             units,
             vdom
         }
     }
 
     /**
-     * Inline pass: code spans (atomic), links/images (allowlisted destinations), double-tilde
-     * strikethrough (`~~text~~`), strong, em. Everything outside a token — including raw HTML,
-     * which the engine renders inert via `textContent` — lands in text nodes.
-     * @param {String} content
-     * @param {Function} childId The block-scoped deterministic id dispenser, called with the node's kind
+     * Inline pass: code spans (atomic), links (allowlisted destinations), images (governed by
+     * `resolveImage` when provided, inert text otherwise), double-tilde strikethrough (`~~text~~`),
+     * strong, em. Everything outside a token — including raw HTML, which the engine renders inert
+     * via `textContent` — lands in text nodes.
+     * @param {String}   content         Inline markdown text
+     * @param {Object}   context         Block-scoped inline context
+     * @param {Function} context.childId Deterministic id dispenser called with the node's kind
+     * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
      * @returns {Object[]} vdom `cn` array
      * @private
      */
-    #parseInline(content, childId) {
+    #parseInline(content, {childId, state}) {
         const
             me   = this,
             cn   = [],
@@ -683,9 +770,72 @@ export default class MarkdownParser {
                     {vtype: 'text', id: `${codeId}-t0`, text: codeSpan.trim()}
                 ]})
             } else if (destination !== undefined) {
-                if (!SAFE_DESTINATION.test(destination) || full.startsWith('!')) {
-                    // Disallowed scheme — or an image, which v1 renders as its inert source
-                    // text (image policy ships with the component leaf, not the nucleus).
+                if (full.startsWith('!')) {
+                    state.hasImageSyntax = true;
+
+                    let resolved = me.resolveImage?.(destination);
+
+                    if (!resolved || typeof resolved.url !== 'string' || !resolved.url) {
+                        text(full)
+                    } else if (resolved.allowed) {
+                        const frameId = childId('imgframe');
+
+                        state.images++;
+                        cn.push({
+                            tag: 'span',
+                            id : frameId,
+                            cls: ['neo-md-image-frame'],
+                            cn : [{
+                                tag           : 'img',
+                                id            : `${frameId}-img0`,
+                                alt           : label,
+                                cls           : ['neo-md-image'],
+                                loading       : 'lazy',
+                                referrerpolicy: 'no-referrer',
+                                src           : resolved.url
+                            }]
+                        })
+                    } else {
+                        const
+                            host      = resolved.host ?? MarkdownParser.extractImageHost(resolved.url),
+                            loadLabel = me.getLoadImageLabel?.() || 'Load image',
+                            phId      = childId('imgph'),
+                            phChild   = me.#childIdScope(phId),
+                            altId     = label ? phChild('imgalt') : null,
+                            hostId    = phChild('imghost'),
+                            loadId    = phChild('imgload');
+
+                        state.images++;
+                        cn.push({
+                            tag: 'span',
+                            id : phId,
+                            cls: ['neo-md-image-placeholder'],
+                            cn : [
+                                ...(altId ? [{
+                                    tag: 'span',
+                                    id : altId,
+                                    cls: ['neo-md-image-alt'],
+                                    cn : [{vtype: 'text', id: `${altId}-t0`, text: label}]
+                                }] : []),
+                                {
+                                    tag: 'span',
+                                    id : hostId,
+                                    cls: ['neo-md-image-host'],
+                                    cn : [{vtype: 'text', id: `${hostId}-t0`, text: host}]
+                                },
+                                {
+                                    tag             : 'button',
+                                    id              : loadId,
+                                    cls             : ['neo-md-image-load'],
+                                    'data-block-id' : state.blockId,
+                                    'data-image-url': resolved.url,
+                                    type            : 'button',
+                                    cn              : [{vtype: 'text', id: `${loadId}-t0`, text: loadLabel}]
+                                }
+                            ]
+                        })
+                    }
+                } else if (!SAFE_DESTINATION.test(destination)) {
                     text(full)
                 } else {
                     const linkId = childId('a');
@@ -700,7 +850,7 @@ export default class MarkdownParser {
             } else if (strike !== undefined) {
                 const delId = childId('del');
 
-                cn.push({tag: 'del', id: delId, cn: me.#parseInline(strike, me.#childIdScope(delId))})
+                cn.push({tag: 'del', id: delId, cn: me.#parseInline(strike, {childId: me.#childIdScope(delId), state})})
             } else if (strong !== undefined) {
                 const strongId = childId('strong');
 
@@ -719,16 +869,19 @@ export default class MarkdownParser {
 
     /**
      * Renders one raw block (top-level or nested inside a list item / quote) into VDOM using the
-     * caller-provided `id` and a fresh parent-scoped child dispenser.
-     * @param {Object} raw Raw block descriptor
-     * @param {String} id  Deterministic block id
+     * caller-provided `id`, a fresh parent-scoped child dispenser, and mutable `state`.
+     * @param {Object} raw           Raw block descriptor
+     * @param {Object} context       Render context `{id, state}`
+     * @param {String} context.id    Deterministic block node id
+     * @param {Object} context.state Mutable block state `{blockId, hasImageSyntax, images}`
      * @returns {Object}
      * @private
      */
-    #renderBlock(raw, id) {
+    #renderBlock(raw, {id, state}) {
         const
             me      = this,
-            childId = me.#childIdScope(id);
+            childId = me.#childIdScope(id),
+            inline  = content => me.#parseInline(content, {childId, state});
 
         switch (raw.type) {
             case BLOCK_TYPES.break:
@@ -753,21 +906,21 @@ export default class MarkdownParser {
                     tag: `h${raw.level}`,
                     id,
                     cls: [`neo-h${raw.level}`],
-                    cn : me.#parseInline(raw.lines[0], childId)
+                    cn : inline(raw.lines[0])
                 };
             case BLOCK_TYPES.list:
                 return {
                     tag: raw.ordered ? 'ol' : 'ul',
                     id,
                     ...(raw.ordered && raw.start !== undefined && raw.start !== 1 ? {start: String(raw.start)} : {}),
-                    cn : raw.items.map(item => me.#renderListItem(item, raw.loose, childId))
+                    cn : raw.items.map(item => me.#renderListItem(item, {childId, loose: raw.loose, state}))
                 };
             case BLOCK_TYPES.quote:
                 return {
                     tag: 'blockquote',
                     id,
                     cls: ['neo-md-quote'],
-                    cn : raw.blocks.map(child => me.#renderNestedBlock(child, childId))
+                    cn : raw.blocks.map(child => me.#renderNestedBlock(child, {childId, state}))
                 };
             case BLOCK_TYPES.table: {
                 const
@@ -788,7 +941,7 @@ export default class MarkdownParser {
                             cn : raw.header.map(cell => {
                                 const thId = theadCells('th');
 
-                                return {tag: 'th', id: thId, cn: me.#parseInline(cell, me.#childIdScope(thId))}
+                                return {tag: 'th', id: thId, cn: me.#parseInline(cell, {childId: me.#childIdScope(thId), state})}
                             })
                         }]},
                         {tag: 'tbody', id: tbodyId, cn: raw.rows.map(row => {
@@ -802,7 +955,7 @@ export default class MarkdownParser {
                                 cn : row.map(cell => {
                                     const tdId = trCells('td');
 
-                                    return {tag: 'td', id: tdId, cn: me.#parseInline(cell, me.#childIdScope(tdId))}
+                                    return {tag: 'td', id: tdId, cn: me.#parseInline(cell, {childId: me.#childIdScope(tdId), state})}
                                 })
                             }
                         })}
@@ -813,20 +966,22 @@ export default class MarkdownParser {
                 return {
                     tag: 'p',
                     id,
-                    cn : me.#parseInline(raw.lines.map(line => line.trim()).join(' '), childId)
+                    cn : inline(raw.lines.map(line => line.trim()).join(' '))
                 }
         }
     }
 
     /**
      * Renders a single `<li>` item (tight or loose) with optional GFM task checkbox prefix.
-     * @param {Object}   item    `{blocks}`
-     * @param {Boolean}  loose   True when the enclosing list wraps item paragraphs in `<p>`
-     * @param {Function} childId Enclosing list's child-id dispenser
+     * @param {Object}   item            `{blocks}`
+     * @param {Object}   context         List-item render context `{childId, loose, state}`
+     * @param {Function} context.childId Enclosing list's child-id dispenser
+     * @param {Boolean}  context.loose   True when the enclosing list wraps item paragraphs in `<p>`
+     * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
      * @returns {Object}
      * @private
      */
-    #renderListItem(item, loose, childId) {
+    #renderListItem(item, {childId, loose, state}) {
         const
             me      = this,
             liId    = childId('li'),
@@ -858,7 +1013,7 @@ export default class MarkdownParser {
                     ownChild    = pId ? me.#childIdScope(pId) : liChild,
                     inputId     = checkbox ? ownChild('input') : null,
                     spaceId     = checkbox ? ownChild('t') : null,
-                    inlineNodes = me.#parseInline(text, ownChild);
+                    inlineNodes = me.#parseInline(text, {childId: ownChild, state});
 
                 if (checkbox) {
                     const labelText = MarkdownParser.extractPlainText(inlineNodes).trim(),
@@ -884,7 +1039,7 @@ export default class MarkdownParser {
                     cn.push(...inlineNodes)
                 }
             } else {
-                cn.push(me.#renderNestedBlock(child, liChild))
+                cn.push(me.#renderNestedBlock(child, {childId: liChild, state}))
             }
         });
 
@@ -900,12 +1055,14 @@ export default class MarkdownParser {
      * Renders a child block inside a list item or blockquote, minting its kind-typed id from the
      * enclosing container's `childId` dispenser so streaming re-parses never recycle ids across
      * different node kinds or parents.
-     * @param {Object}   child   Nested raw block descriptor
-     * @param {Function} childId Enclosing container's child-id dispenser
+     * @param {Object}   child           Nested raw block descriptor
+     * @param {Object}   context         Render context `{childId, state}`
+     * @param {Function} context.childId Enclosing container's child-id dispenser
+     * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
      * @returns {Object}
      * @private
      */
-    #renderNestedBlock(child, childId) {
+    #renderNestedBlock(child, {childId, state}) {
         const kind = child.type === BLOCK_TYPES.break     ? 'hr' :
                      child.type === BLOCK_TYPES.code      ? 'pre' :
                      child.type === BLOCK_TYPES.heading   ? HEADING_KINDS[child.level] :
@@ -914,7 +1071,7 @@ export default class MarkdownParser {
                      child.type === BLOCK_TYPES.table     ? 'table' :
                      'p';
 
-        return this.#renderBlock(child, childId(kind))
+        return this.#renderBlock(child, {id: childId(kind), state})
     }
 
     /**
