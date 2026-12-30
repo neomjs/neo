@@ -763,15 +763,15 @@ class Column extends Container {
     }
 
     /**
-     * @summary Re-translates the add button's label after a locale change, unless the column's `addButtonConfig`
-     * supplies its own text
+     * @summary Re-translates the add button's label after a locale change, unless the effective addButtonConfig —
+     * the column's own winning over the board's — supplies its own text
      * @protected
      */
     syncAddButtonText() {
         let me     = this,
             button = me.addButton;
 
-        if (button && !button.isDestroyed && !me.addButtonConfig?.text) {
+        if (button && !button.isDestroyed && !(me.addButtonConfig ?? me.board?.addButtonConfig)?.text) {
             button.set({text: me.t('neo.board.cardOperations.action.add')})
         }
     }

@@ -779,4 +779,36 @@ test.describe('Neo.board.CardOperations', () => {
         let outcome = await Promise.race([promise, Promise.resolve('unsettled')]);
         expect(outcome).toBe(false)
     });
+
+    test('a board-level addButtonConfig text survives a locale switch and a column-level text still wins', () => {
+        Catalog.registerEngineCatalog('de', deCatalog);
+
+        try {
+            create({
+                addButtonConfig: {text: 'Board add'},
+                cardCreation   : true,
+                localeProvider : {locale: 'en'},
+                columns        : [
+                    {status: 'todo',  title: 'To do', addButtonConfig: {text: 'Column add'}},
+                    {status: 'doing', title: 'Doing'},
+                    {status: 'done',  title: 'Done'}
+                ]
+            });
+
+            let todoButton  = addButtonOf(columnOf('todo')),
+                doingButton = addButtonOf(columnOf('doing'));
+
+            expect(todoButton.text).toBe('Column add'); // the column's own wins at creation
+            expect(doingButton.text).toBe('Board add'); // the board's fills the others
+
+            board.getLocaleProvider().locale = 'de';
+
+            expect(todoButton.text).toBe('Column add'); // own text still wins after the switch
+            expect(doingButton.text).toBe('Board add'); // the inherited custom text survives the switch
+
+            board.getLocaleProvider().locale = 'en'
+        } finally {
+            Catalog.clearEngineCatalogs()
+        }
+    });
 });
