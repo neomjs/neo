@@ -53,4 +53,13 @@
         margin             : .5em 0;
         padding-inline     : .8em;
     }
+
+    .neo-md-task-item {
+        list-style: none;
+
+        .neo-md-task-checkbox {
+            margin-inline-end: .4em;
+            vertical-align   : middle;
+        }
+    }
 }
