@@ -177,7 +177,7 @@ test.describe('Neo.chat.EventReducer', () => {
         expect(rec.parts[0].args).toBe('{"query":"neo"}');
         expect(rec.parts[0].parsedArgs).toEqual({query: 'neo'});
         expect(rec.parts[0].status).toBe('running');
-        expect(rec.parts[0].endedAt).toBe(new Date(1770000005000).toISOString());
+        expect(rec.parts[0].endedAt).toBeNull();
 
         // Invalid JSON stays null in parsedArgs while keeping raw args
         reducer.apply([
@@ -1702,5 +1702,48 @@ test.describe('Neo.chat.EventReducer', () => {
         } finally {
             localStore.destroy();
         }
+    });
+
+    test('tool call leaves endedAt null after TOOL_CALL_END and stamps endedAt on RUN_ERROR or TOOL_CALL_RESULT', () => {
+        const t0 = 1770003000000;
+
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'run-dur-err', timestamp: t0},
+            {type: 'TOOL_CALL_START', toolCallId: 'tc-err', toolCallName: 'slow_op', parentMessageId: 'm-dur-err', timestamp: t0},
+            {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-err', delta: '{"timeout":30}'},
+            {type: 'TOOL_CALL_END', toolCallId: 'tc-err', timestamp: t0 + 914}
+        ]);
+
+        const recErr = store.get('m-dur-err');
+        expect(recErr.parts[0].status).toBe('running');
+        expect(recErr.parts[0].endedAt).toBeNull();
+
+        reducer.apply([
+            {type: 'RUN_ERROR', code: 'EFAIL', message: 'Tool timed out', timestamp: t0 + 13000}
+        ]);
+
+        expect(recErr.parts[0].status).toBe('failed');
+        expect(recErr.parts[0].endedAt).toBe(new Date(t0 + 13000).toISOString());
+        expect(Date.parse(recErr.parts[0].endedAt) - Date.parse(recErr.parts[0].startedAt)).toBe(13000);
+
+        // Completed tool call stamps endedAt on TOOL_CALL_RESULT
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'run-dur-ok', timestamp: t0},
+            {type: 'TOOL_CALL_START', toolCallId: 'tc-ok', toolCallName: 'fast_op', parentMessageId: 'm-dur-ok', timestamp: t0},
+            {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-ok', delta: '{}'},
+            {type: 'TOOL_CALL_END', toolCallId: 'tc-ok', timestamp: t0 + 914}
+        ]);
+
+        const recOk = store.get('m-dur-ok');
+        expect(recOk.parts[0].endedAt).toBeNull();
+
+        reducer.apply([
+            {type: 'TOOL_CALL_RESULT', toolCallId: 'tc-ok', content: 'ok', timestamp: t0 + 13000},
+            {type: 'RUN_FINISHED', runId: 'run-dur-ok', timestamp: t0 + 13050}
+        ]);
+
+        expect(recOk.parts[0].status).toBe('done');
+        expect(recOk.parts[0].endedAt).toBe(new Date(t0 + 13000).toISOString());
+        expect(Date.parse(recOk.parts[0].endedAt) - Date.parse(recOk.parts[0].startedAt)).toBe(13000)
     });
 });

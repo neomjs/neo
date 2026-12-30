@@ -912,9 +912,9 @@ class DomEvents extends Base {
      * @param {Event} event
      */
     onScroll(event) {
-        let me = this,
-            {firstTouch, lastTouch} = me,
-            {clientHeight, clientWidth, scrollLeft, scrollTop} = event.target,
+        let me                                                               = this,
+            {firstTouch, lastTouch}                                          = me,
+            {clientHeight, clientWidth, scrollHeight, scrollLeft, scrollTop} = event.target,
             data;
 
         event.preventDefault();
@@ -923,6 +923,7 @@ class DomEvents extends Base {
             ...me.getEventData(event),
             clientHeight,
             clientWidth,
+            scrollHeight,
             scrollLeft,
             scrollTop
         };
