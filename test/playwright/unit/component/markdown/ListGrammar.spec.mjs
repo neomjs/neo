@@ -297,7 +297,7 @@ test.describe('MarkdownParser — AC-2: 10 long texts x 200 random streaming cut
         '### Phase 2\n\n1. Build VDOM\n\n   ```json\n   {"ok": true}\n   ```\n\n2. Verify stability\n   - Zero settled deltas\n   - Deterministic ids\n\n---\n\nAll done.\n'
     ];
 
-    test('ten long texts each cut at 200 random schedules match one-shot structure, text, and kind-stable ids', () => {
+    test('ten long texts each cut at 200 random schedules match one-shot structure, text, and kind/parent-stable ids', () => {
         expect(LONG_DOCUMENTS).toHaveLength(10);
 
         const rng = createRng(25211);
@@ -315,20 +315,31 @@ test.describe('MarkdownParser — AC-2: 10 long texts x 200 random streaming cut
                     cutSet.add(1 + Math.floor(rng() * doc.length))
                 }
 
-                const cuts   = [...cutSet].sort((a, b) => a - b),
-                      parser = new MarkdownParser({idPrefix: 'stream'}),
-                      kinds  = new Map(),
-                      track  = nodes => {
+                const cuts    = [...cutSet].sort((a, b) => a - b),
+                      parser  = new MarkdownParser({idPrefix: 'stream'}),
+                      kinds   = new Map(),
+                      parents = new Map(),
+                      track   = (nodes, parentId = 'root') => {
                           for (const node of nodes) {
-                              const kind     = node.vtype === 'text' ? '#text' : node.tag,
-                                    prevKind = kinds.get(node.id);
+                              const kind       = node.vtype === 'text' ? '#text' : node.tag,
+                                    prevKind   = kinds.get(node.id),
+                                    prevParent = parents.get(node.id);
 
                               if (prevKind !== undefined && prevKind !== kind) {
                                   expect(prevKind, `doc ${docIndex} trial ${trial} id ${node.id}`).toBe(kind)
                               }
 
+                              if (prevParent !== undefined && prevParent !== parentId) {
+                                  expect(prevParent, `doc ${docIndex} trial ${trial} id ${node.id} parent`).toBe(parentId)
+                              }
+
+                              if (parentId !== 'root' && !node.id.startsWith(`${parentId}-`)) {
+                                  expect(node.id, `${node.id} scoped under ${parentId}`).toMatch(new RegExp(`^${parentId}-`))
+                              }
+
                               kinds.set(node.id, kind);
-                              node.cn && track(node.cn)
+                              parents.set(node.id, parentId);
+                              node.cn && track(node.cn, node.id)
                           }
                       };
 
@@ -342,6 +353,86 @@ test.describe('MarkdownParser — AC-2: 10 long texts x 200 random streaming cut
                 expect(structuralShape(blocks), `doc ${docIndex} trial ${trial}`).toEqual(expected)
             }
         })
+    });
+
+    test('char-by-char streaming of task items, tight→loose transitions, strikethrough, and nested lists never reuses an id across parents', () => {
+        const docs = [
+            '- [ ] **Harbour** is open\n- [x] Second item\n',
+            '- one **two** x\n\n- two\n',
+            '- one\n\n- two\n',
+            '- first\n\n  second\n',
+            '- [ ] first **bold** tail\n\n- [x] second\n',
+            '~~**hi** x~~\n',
+            'foo ~~**hi** x~~ bar\n',
+            '- a\n- b\n  - x\n  - y\n\n- c\n',
+            '> - a **b** c\n>\n> - d\n',
+            '| A | B |\n|---|---|\n| ~~**x** y~~ | z |\n'
+        ];
+
+        for (const doc of docs) {
+            const parser  = new MarkdownParser({idPrefix: 'char'}),
+                  kinds   = new Map(),
+                  parents = new Map(),
+                  track   = (nodes, parentId = 'root') => {
+                      for (const node of nodes) {
+                          const kind       = node.vtype === 'text' ? '#text' : node.tag,
+                                prevKind   = kinds.get(node.id),
+                                prevParent = parents.get(node.id);
+
+                          if (prevKind !== undefined && prevKind !== kind) {
+                              expect(prevKind, `${node.id} kind in ${JSON.stringify(doc)}`).toBe(kind)
+                          }
+
+                          if (prevParent !== undefined && prevParent !== parentId) {
+                              expect(prevParent, `${node.id} parent in ${JSON.stringify(doc)}`).toBe(parentId)
+                          }
+
+                          if (parentId !== 'root' && !node.id.startsWith(`${parentId}-`)) {
+                              expect(node.id, `${node.id} prefixed by ${parentId}`).toMatch(new RegExp(`^${parentId}-`))
+                          }
+
+                          kinds.set(node.id, kind);
+                          parents.set(node.id, parentId);
+                          node.cn && track(node.cn, node.id)
+                      }
+                  };
+
+            for (let end = 1; end <= doc.length; end++) {
+                track(parser.update(doc.slice(0, end)))
+            }
+        }
+    });
+
+    test('task checkbox and separator space mint ids before inline parsing and stay stable as inline tokens stream', () => {
+        const parser = new MarkdownParser({idPrefix: 'task-stable'}),
+              steps  = [
+                  '- [ ] *',
+                  '- [ ] **Har',
+                  '- [ ] **Harbour*',
+                  '- [ ] **Harbour**',
+                  '- [ ] **Harbour** is open'
+              ];
+
+        let expectedInputId = null,
+            expectedSpaceId = null;
+
+        for (const source of steps) {
+            const [list]         = parser.update(source),
+                  [li]           = list.cn,
+                  [input, space] = li.cn;
+
+            expect(input.tag).toBe('input');
+            expect(space.vtype).toBe('text');
+            expect(space.text).toBe(' ');
+
+            expectedInputId ??= input.id;
+            expectedSpaceId ??= space.id;
+
+            expect(input.id).toBe(expectedInputId);
+            expect(space.id).toBe(expectedSpaceId);
+            expect(input.id.startsWith(`${li.id}-`)).toBe(true);
+            expect(space.id.startsWith(`${li.id}-`)).toBe(true)
+        }
     });
 });
 

@@ -1,6 +1,7 @@
 import Card            from './Card.mjs';
 import CardEditor      from './CardEditor.mjs';
 import CardItems       from './CardItems.mjs';
+import CardOperations  from './CardOperations.mjs';
 import CardRefusals    from './CardRefusals.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Column          from './Column.mjs';
@@ -151,9 +152,9 @@ class Board extends Container {
          */
         layout: {ntype: 'hbox', align: 'stretch'},
         /**
-         * @member {Neo.core.Base[]} mixins=[CardRefusals]
+         * @member {Neo.core.Base[]} mixins=[CardRefusals, CardOperations]
          */
-        mixins: [CardRefusals],
+        mixins: [CardRefusals, CardOperations],
         /**
          * The record field that ranks a card inside its column
          * @member {String} orderField='order'
@@ -508,10 +509,10 @@ class Board extends Container {
 
     /**
      * @summary The config of a column instance
-     * @param {Object} config `{status, title, wipLimit, collapsed, color, laneValue, locked, maxRenderedCards, overscan, retainOffscreen}`
+     * @param {Object} config `{status, title, wipLimit, collapsed, color, laneValue, locked, maxRenderedCards, overscan, retainOffscreen, addButtonConfig}`
      * @returns {Object}
      */
-    createColumnConfig({status, title, wipLimit=null, collapsed=false, color=null, laneValue=null, locked=false, maxRenderedCards=100, overscan=10, retainOffscreen=null}) {
+    createColumnConfig({status, title, wipLimit=null, collapsed=false, color=null, laneValue=null, locked=false, maxRenderedCards=100, overscan=10, retainOffscreen=null, addButtonConfig=null}) {
         let me = this;
 
         return {
@@ -520,6 +521,7 @@ class Board extends Container {
             // Columns keep their own width and the board scrolls; the hbox would otherwise share the width out
             flex : 'none',
             id   : me.getColumnId(status, laneValue),
+            addButtonConfig,
             collapsed,
             color,
             laneValue,
@@ -553,8 +555,9 @@ class Board extends Container {
     }
 
     /**
-     * @summary Unbinds the store, destroys the selection model, column sort zone, and card editor, and forgets the
-     * cards before the container tears down; a store this board created retires after it
+     * @summary Unbinds the store, closes an open removal question, destroys the selection model, column sort zone,
+     * and card editor, and forgets the cards before the container tears down; a store this board created retires
+     * after it
      * @param {...*} args
      */
     destroy(...args) {
@@ -562,6 +565,7 @@ class Board extends Container {
             {store} = me;
 
         store?.un({filter: me.onStoreLoad, load: me.onStoreLoad, recordChange: me.onStoreRecordChange, scope: me});
+        me.closeConfirmDialog?.();
         me.selectionModel?.destroy();
         me.selectionModel = null;
         me.columnSortZone?.destroy();
@@ -668,7 +672,9 @@ class Board extends Container {
     }
 
     /**
-     * @summary Returns the board's shared {@link Neo.board.CardEditor} instance, creating it lazily on first access
+     * @summary Returns the board's shared {@link Neo.board.CardEditor} instance, creating it lazily on first access.
+     * The editor links back through `parentComponent`, so it resolves the app's language and locale provider
+     * through the board instead of standing outside every tree
      * @returns {Neo.board.CardEditor}
      */
     getCardEditor() {
@@ -676,11 +682,12 @@ class Board extends Container {
 
         if (!me.cardEditor || me.cardEditor.isDestroyed) {
             me.cardEditor = Neo.create(me.cardEditorModule, {
-                appName : me.appName,
-                board   : me,
-                id      : `${me.id}__editor`,
-                theme   : me.theme,
-                windowId: me.windowId,
+                appName        : me.appName,
+                board          : me,
+                id             : `${me.id}__editor`,
+                parentComponent: me,
+                theme          : me.theme,
+                windowId       : me.windowId,
                 ...me.cardEditorConfig
             })
         }
@@ -831,6 +838,24 @@ class Board extends Container {
      */
     getColumnRecords(status, lane=null) {
         return this.#recordsForColumn(this.store, status, lane)
+    }
+
+    /**
+     * @summary The canonical records of a column in order, filter-hidden ones included, optionally without one
+     * record. Both writers rank against this slice: {@link #planMove} for a card that exists, {@link #addCard}
+     * for a new one, so a hidden card never collides with a fresh `order`.
+     * @param {Object} options
+     * @param {String} options.status
+     * @param {String|null} [options.lane=null]
+     * @param {Object|null} [options.excludeRecord=null] A record to leave out, for a writer that replaces it
+     * @returns {Object[]}
+     * @protected
+     */
+    getColumnSlice({status, lane=null, excludeRecord=null}) {
+        let me    = this,
+            slice = me.#recordsForColumn(me.store?.allItems || me.store, status, lane);
+
+        return excludeRecord ? slice.filter(record => record !== excludeRecord) : slice
     }
 
     /**
@@ -1339,7 +1364,7 @@ class Board extends Container {
         }
 
         visible = me.getColumnRecords(status, lane).filter(item => item !== record);
-        slice   = me.#recordsForColumn(me.store.allItems || me.store, status, lane).filter(item => item !== record);
+        slice   = me.getColumnSlice({status, lane, excludeRecord: record});
 
         if (beforeId != null) {
             position = slice.findIndex(item => me.getKey(item) === beforeId)

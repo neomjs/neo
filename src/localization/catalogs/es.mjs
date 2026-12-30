@@ -4,6 +4,7 @@
  */
 export default {
     'neo.board.cardEditor.action.cancel'             : 'Cancelar',
+    'neo.board.cardEditor.action.delete'             : 'Eliminar',
     'neo.board.cardEditor.action.save'               : 'Guardar',
     'neo.board.cardEditor.field.assignees'           : 'Personas asignadas',
     'neo.board.cardEditor.field.color'               : 'Color',
@@ -15,6 +16,12 @@ export default {
     'neo.board.cardEditor.field.tags'                : 'Etiquetas',
     'neo.board.cardEditor.field.title'               : 'Título',
     'neo.board.cardEditor.title'                     : 'Editar tarjeta',
+    'neo.board.cardEditor.title.new'                 : 'Nueva tarjeta',
+    'neo.board.cardOperations.action.add'            : 'Añadir tarjeta',
+    'neo.board.cardOperations.confirmRemove.accept'  : 'Eliminar',
+    'neo.board.cardOperations.confirmRemove.cancel'  : 'Cancelar',
+    'neo.board.cardOperations.confirmRemove.message' : {one: '¿Eliminar {count} tarjeta?', other: '¿Eliminar {count} tarjetas?'},
+    'neo.board.cardOperations.confirmRemove.title'   : 'Eliminar tarjetas',
     'neo.button.themeSwitcher.current'               : 'Tema: {theme}',
     'neo.button.themeSwitcher.switchTo'              : 'Cambiar a {theme}',
     'neo.button.themeSwitcher.theme'                 : 'Tema',

@@ -14,8 +14,9 @@
  * insert-only tail batch (sequential same-parent appends ride the consumer's insertNode batching
  * natively), and growth of the open tail block diffs as in-place `updateVtext` / `updateNode`
  * mutation. Block sequence numbers never recycle — not within a value lifetime and not across
- * resets — so a reset cannot birth two-nodes-one-id across batches. Child ids carry their node's
- * kind, so a tail re-parse cannot hand one node's id to a node of another kind either.
+ * resets — so a reset cannot birth two-nodes-one-id across batches. Child ids are parent-scoped
+ * and carry their node's kind (`${parentId}-${kind}${index}`), so a tail re-parse can hand one
+ * node's id neither to a node of another kind nor to a node under a different parent.
  *
  * **Streaming model:** `update(source)` detects appends (`source.startsWith(previous)`); the
  * settled prefix is reused untouched, and the text after it (the open blocks, and any blank or
@@ -30,8 +31,8 @@
  *
  * **Lists, task items, and strikethrough:** list items follow CommonMark 0.31.2 indentation
  * rules — nested ordered and unordered lists to any depth, plus paragraphs, fenced code blocks,
- * and blockquotes inside list items, all receiving child ids from the enclosing list block's
- * `childId` dispenser so open-list re-parses stay scoped to one block. Loose lists wrap item
+ * and blockquotes inside list items, all receiving parent-scoped child ids from their enclosing
+ * element so open-list re-parses never reuse ids across parents or shift sibling item counters. Loose lists wrap item
  * paragraphs in `<p>` while tight lists inline them directly. GFM task list markers (`[ ]`,
  * `[x]`, `[X]` followed by whitespace) render a disabled `<input type="checkbox">` with an
  * accessible label. Double-tilde `~~strikethrough~~` renders `<del>`; single-tilde `~text~`
@@ -690,6 +691,21 @@ export default class MarkdownParser {
     }
 
     /**
+     * Creates a deterministic child-id dispenser scoped to `parentId`. Encoding the parent id and
+     * child kind into every descendant id (`${parentId}-${kind}${index}`) guarantees by
+     * construction that streaming re-parses never reuse an existing id under a different parent
+     * (e.g. tight `<li>` → loose `<li><p>`, `<p>` → `<del>`, or `<em>` → `<strong>`).
+     * @param {String} parentId Enclosing parent node id
+     * @returns {Function} Child-id dispenser accepting a kind token
+     * @private
+     */
+    #childIdScope(parentId) {
+        let index = 0;
+
+        return kind => `${parentId}-${kind}${index++}`
+    }
+
+    /**
      * Parses one top-level raw block slice into its ledger entry. Reusing `reuseId` preserves
      * block identity for growing open tail blocks and targeted image-policy rebuilds
      * (`rebuildBlock` / `rebuildImageBlocks`).
@@ -699,17 +715,12 @@ export default class MarkdownParser {
      * @private
      */
     #createBlock(raw, reuseId = null) {
-        let me    = this,
-            id    = reuseId ?? `${me.idPrefix}__md-${me.#seq++}`,
-            child = 0,
-            state = {blockId: id, hasImageSyntax: false, images: 0};
-
-        // An id carries its node's kind: a re-parse of the growing tail can shift a position to another kind
-        // (an unclosed `**` turns into `strong`, or a placeholder turns into an `img` frame), and the differ matches by id
         const
-            childId = kind => `${id}-${kind}${child++}`,
-            vdom    = me.#renderBlock(raw, {childId, id, state}),
-            units   = MarkdownParser.countBlockUnits(raw);
+            me    = this,
+            id    = reuseId ?? `${me.idPrefix}__md-${me.#seq++}`,
+            state = {blockId: id, hasImageSyntax: false, images: 0},
+            vdom  = me.#renderBlock(raw, {id, state}),
+            units = MarkdownParser.countBlockUnits(raw);
 
         return {
             hasImageSyntax: state.hasImageSyntax,
@@ -753,8 +764,10 @@ export default class MarkdownParser {
             cursor = match.index + full.length;
 
             if (codeSpan !== undefined) {
-                cn.push({tag: 'code', id: childId('code'), cls: ['neo-md-inline-code'], cn: [
-                    {vtype: 'text', id: childId('t'), text: codeSpan.trim()}
+                const codeId = childId('code');
+
+                cn.push({tag: 'code', id: codeId, cls: ['neo-md-inline-code'], cn: [
+                    {vtype: 'text', id: `${codeId}-t0`, text: codeSpan.trim()}
                 ]})
             } else if (destination !== undefined) {
                 if (full.startsWith('!')) {
@@ -765,14 +778,16 @@ export default class MarkdownParser {
                     if (!resolved || typeof resolved.url !== 'string' || !resolved.url) {
                         text(full)
                     } else if (resolved.allowed) {
+                        const frameId = childId('imgframe');
+
                         state.images++;
                         cn.push({
                             tag: 'span',
-                            id : childId('img-frame'),
+                            id : frameId,
                             cls: ['neo-md-image-frame'],
                             cn : [{
                                 tag           : 'img',
-                                id            : childId('img'),
+                                id            : `${frameId}-img0`,
                                 alt           : label,
                                 cls           : ['neo-md-image'],
                                 loading       : 'lazy',
@@ -781,35 +796,41 @@ export default class MarkdownParser {
                             }]
                         })
                     } else {
-                        let host      = resolved.host ?? MarkdownParser.extractImageHost(resolved.url),
-                            loadLabel = me.getLoadImageLabel?.() || 'Load image';
+                        const
+                            host      = resolved.host ?? MarkdownParser.extractImageHost(resolved.url),
+                            loadLabel = me.getLoadImageLabel?.() || 'Load image',
+                            phId      = childId('imgph'),
+                            phChild   = me.#childIdScope(phId),
+                            altId     = label ? phChild('imgalt') : null,
+                            hostId    = phChild('imghost'),
+                            loadId    = phChild('imgload');
 
                         state.images++;
                         cn.push({
                             tag: 'span',
-                            id : childId('img-ph'),
+                            id : phId,
                             cls: ['neo-md-image-placeholder'],
                             cn : [
-                                ...(label ? [{
+                                ...(altId ? [{
                                     tag: 'span',
-                                    id : childId('img-alt'),
+                                    id : altId,
                                     cls: ['neo-md-image-alt'],
-                                    cn : [{vtype: 'text', id: childId('t'), text: label}]
+                                    cn : [{vtype: 'text', id: `${altId}-t0`, text: label}]
                                 }] : []),
                                 {
                                     tag: 'span',
-                                    id : childId('img-host'),
+                                    id : hostId,
                                     cls: ['neo-md-image-host'],
-                                    cn : [{vtype: 'text', id: childId('t'), text: host}]
+                                    cn : [{vtype: 'text', id: `${hostId}-t0`, text: host}]
                                 },
                                 {
                                     tag             : 'button',
-                                    id              : childId('img-load'),
+                                    id              : loadId,
                                     cls             : ['neo-md-image-load'],
                                     'data-block-id' : state.blockId,
                                     'data-image-url': resolved.url,
                                     type            : 'button',
-                                    cn              : [{vtype: 'text', id: childId('t'), text: loadLabel}]
+                                    cn              : [{vtype: 'text', id: `${loadId}-t0`, text: loadLabel}]
                                 }
                             ]
                         })
@@ -817,19 +838,27 @@ export default class MarkdownParser {
                 } else if (!SAFE_DESTINATION.test(destination)) {
                     text(full)
                 } else {
+                    const linkId = childId('a');
+
                     cn.push({
                         tag : 'a',
-                        id  : childId('a'),
+                        id  : linkId,
                         href: destination,
-                        cn  : [{vtype: 'text', id: childId('t'), text: label || destination}]
+                        cn  : [{vtype: 'text', id: `${linkId}-t0`, text: label || destination}]
                     })
                 }
             } else if (strike !== undefined) {
-                cn.push({tag: 'del', id: childId('del'), cn: me.#parseInline(strike, {childId, state})})
+                const delId = childId('del');
+
+                cn.push({tag: 'del', id: delId, cn: me.#parseInline(strike, {childId: me.#childIdScope(delId), state})})
             } else if (strong !== undefined) {
-                cn.push({tag: 'strong', id: childId('strong'), cn: [{vtype: 'text', id: childId('t'), text: strong}]})
+                const strongId = childId('strong');
+
+                cn.push({tag: 'strong', id: strongId, cn: [{vtype: 'text', id: `${strongId}-t0`, text: strong}]})
             } else if (em !== undefined) {
-                cn.push({tag: 'em', id: childId('em'), cn: [{vtype: 'text', id: childId('t'), text: em}]})
+                const emId = childId('em');
+
+                cn.push({tag: 'em', id: emId, cn: [{vtype: 'text', id: `${emId}-t0`, text: em}]})
             }
         }
 
@@ -840,35 +869,38 @@ export default class MarkdownParser {
 
     /**
      * Renders one raw block (top-level or nested inside a list item / quote) into VDOM using the
-     * caller-provided `id`, block-scoped `childId` dispenser, and mutable `state`.
-     * @param {Object}   raw             Raw block descriptor
-     * @param {Object}   context         Render context `{childId, id, state}`
-     * @param {Function} context.childId Deterministic id dispenser called with the node's kind
-     * @param {String}   context.id      Block node id
-     * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
+     * caller-provided `id`, a fresh parent-scoped child dispenser, and mutable `state`.
+     * @param {Object} raw           Raw block descriptor
+     * @param {Object} context       Render context `{id, state}`
+     * @param {String} context.id    Deterministic block node id
+     * @param {Object} context.state Mutable block state `{blockId, hasImageSyntax, images}`
      * @returns {Object}
      * @private
      */
-    #renderBlock(raw, {childId, id, state}) {
+    #renderBlock(raw, {id, state}) {
         const
-            me     = this,
-            inline = content => me.#parseInline(content, {childId, state});
+            me      = this,
+            childId = me.#childIdScope(id),
+            inline  = content => me.#parseInline(content, {childId, state});
 
         switch (raw.type) {
             case BLOCK_TYPES.break:
                 return {tag: 'hr', id};
-            case BLOCK_TYPES.code:
+            case BLOCK_TYPES.code: {
+                const codeId = childId('code');
+
                 return {
                     tag: 'pre',
                     id,
                     cls: ['neo-md-code'],
                     cn : [{
                         tag: 'code',
-                        id : childId('code'),
+                        id : codeId,
                         ...(raw.lang ? {cls: [`language-${raw.lang}`]} : {}),
-                        cn : [{vtype: 'text', id: childId('t'), text: raw.lines.join('\n')}]
+                        cn : [{vtype: 'text', id: `${codeId}-t0`, text: raw.lines.join('\n')}]
                     }]
-                };
+                }
+            }
             case BLOCK_TYPES.heading:
                 return {
                     tag: `h${raw.level}`,
@@ -890,24 +922,46 @@ export default class MarkdownParser {
                     cls: ['neo-md-quote'],
                     cn : raw.blocks.map(child => me.#renderNestedBlock(child, {childId, state}))
                 };
-            case BLOCK_TYPES.table:
+            case BLOCK_TYPES.table: {
+                const
+                    theadId    = childId('thead'),
+                    theadTrId  = `${theadId}-tr0`,
+                    theadCells = me.#childIdScope(theadTrId),
+                    tbodyId    = childId('tbody'),
+                    tbodyRows  = me.#childIdScope(tbodyId);
+
                 return {
                     tag: 'table',
                     id,
                     cls: ['neo-md-table'],
                     cn : [
-                        {tag: 'thead', id: childId('thead'), cn: [{
+                        {tag: 'thead', id: theadId, cn: [{
                             tag: 'tr',
-                            id : childId('tr'),
-                            cn : raw.header.map(cell => ({tag: 'th', id: childId('th'), cn: inline(cell)}))
+                            id : theadTrId,
+                            cn : raw.header.map(cell => {
+                                const thId = theadCells('th');
+
+                                return {tag: 'th', id: thId, cn: me.#parseInline(cell, {childId: me.#childIdScope(thId), state})}
+                            })
                         }]},
-                        {tag: 'tbody', id: childId('tbody'), cn: raw.rows.map(row => ({
-                            tag: 'tr',
-                            id : childId('tr'),
-                            cn : row.map(cell => ({tag: 'td', id: childId('td'), cn: inline(cell)}))
-                        }))}
+                        {tag: 'tbody', id: tbodyId, cn: raw.rows.map(row => {
+                            const
+                                trId    = tbodyRows('tr'),
+                                trCells = me.#childIdScope(trId);
+
+                            return {
+                                tag: 'tr',
+                                id : trId,
+                                cn : row.map(cell => {
+                                    const tdId = trCells('td');
+
+                                    return {tag: 'td', id: tdId, cn: me.#parseInline(cell, {childId: me.#childIdScope(tdId), state})}
+                                })
+                            }
+                        })}
                     ]
-                };
+                }
+            }
             default:
                 return {
                     tag: 'p',
@@ -921,17 +975,18 @@ export default class MarkdownParser {
      * Renders a single `<li>` item (tight or loose) with optional GFM task checkbox prefix.
      * @param {Object}   item            `{blocks}`
      * @param {Object}   context         List-item render context `{childId, loose, state}`
-     * @param {Function} context.childId Deterministic id dispenser called with the node's kind
-     * @param {Boolean}  context.loose   True when the list wraps item paragraphs in `<p>`
+     * @param {Function} context.childId Enclosing list's child-id dispenser
+     * @param {Boolean}  context.loose   True when the enclosing list wraps item paragraphs in `<p>`
      * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
      * @returns {Object}
      * @private
      */
     #renderListItem(item, {childId, loose, state}) {
         const
-            me   = this,
-            liId = childId('li'),
-            cn   = [];
+            me      = this,
+            liId    = childId('li'),
+            liChild = me.#childIdScope(liId),
+            cn      = [];
 
         let isTask = false;
 
@@ -950,33 +1005,41 @@ export default class MarkdownParser {
                     }
                 }
 
-                const inlineNodes = me.#parseInline(text, {childId, state});
+                // Mint the loose <p> wrapper and task prefix ids before #parseInline so checkbox
+                // and space ids stay stable across inline token growth and tight→loose wrapping
+                // never reuses direct <li> child ids inside <p>.
+                const
+                    pId         = loose ? liChild('p') : null,
+                    ownChild    = pId ? me.#childIdScope(pId) : liChild,
+                    inputId     = checkbox ? ownChild('input') : null,
+                    spaceId     = checkbox ? ownChild('t') : null,
+                    inlineNodes = me.#parseInline(text, {childId: ownChild, state});
 
                 if (checkbox) {
                     const labelText = MarkdownParser.extractPlainText(inlineNodes).trim(),
                           inputNode = {
                               tag     : 'input',
-                              id      : childId('input'),
+                              id      : inputId,
                               cls     : ['neo-md-task-checkbox'],
                               type    : 'checkbox',
                               disabled: true,
                               ...(checkbox.checked ? {checked: true} : {}),
                               ...(labelText ? {'aria-label': labelText} : {})
                           },
-                          prefix = [inputNode, {vtype: 'text', id: childId('t'), text: ' '}];
+                          prefix = [inputNode, {vtype: 'text', id: spaceId, text: ' '}];
 
-                    if (loose) {
-                        cn.push({tag: 'p', id: childId('p'), cn: [...prefix, ...inlineNodes]})
+                    if (pId) {
+                        cn.push({tag: 'p', id: pId, cn: [...prefix, ...inlineNodes]})
                     } else {
                         cn.push(...prefix, ...inlineNodes)
                     }
-                } else if (loose) {
-                    cn.push({tag: 'p', id: childId('p'), cn: inlineNodes})
+                } else if (pId) {
+                    cn.push({tag: 'p', id: pId, cn: inlineNodes})
                 } else {
                     cn.push(...inlineNodes)
                 }
             } else {
-                cn.push(me.#renderNestedBlock(child, {childId, state}))
+                cn.push(me.#renderNestedBlock(child, {childId: liChild, state}))
             }
         });
 
@@ -990,11 +1053,11 @@ export default class MarkdownParser {
 
     /**
      * Renders a child block inside a list item or blockquote, minting its kind-typed id from the
-     * enclosing top-level block's `childId` dispenser so streaming re-parses never recycle ids
-     * across different node kinds.
+     * enclosing container's `childId` dispenser so streaming re-parses never recycle ids across
+     * different node kinds or parents.
      * @param {Object}   child           Nested raw block descriptor
      * @param {Object}   context         Render context `{childId, state}`
-     * @param {Function} context.childId Deterministic id dispenser called with the node's kind
+     * @param {Function} context.childId Enclosing container's child-id dispenser
      * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
      * @returns {Object}
      * @private
@@ -1008,7 +1071,7 @@ export default class MarkdownParser {
                      child.type === BLOCK_TYPES.table     ? 'table' :
                      'p';
 
-        return this.#renderBlock(child, {childId, id: childId(kind), state})
+        return this.#renderBlock(child, {id: childId(kind), state})
     }
 
     /**
