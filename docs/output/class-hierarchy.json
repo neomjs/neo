@@ -130,6 +130,7 @@
  "Neo.board.CardEditor": "Neo.dialog.Base",
  "Neo.board.CardItems": "Neo.core.Base",
  "Neo.board.CardModel": "Neo.data.Model",
+ "Neo.board.CardOperations": "Neo.core.Base",
  "Neo.board.CardRefusals": "Neo.core.Base",
  "Neo.board.Column": "Neo.container.Base",
  "Neo.board.ColumnBody": "Neo.container.Base",
