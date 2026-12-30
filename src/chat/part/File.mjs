@@ -8,47 +8,28 @@ import Format                    from '../../util/Format.mjs';
 import Image                     from '../../component/Image.mjs';
 import {isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
 
-const
-    imageExtensions = new Set(['avif', 'bmp', 'gif', 'ico', 'jpeg', 'jpg', 'png', 'svg', 'webp']),
-    maxPreviewLines = 20,
-    sizeUnits       = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'],
-    textExtensions  = new Set([
-        'c', 'cc', 'cjs', 'conf', 'cpp', 'css', 'csv', 'env', 'go', 'h', 'hpp', 'htm', 'html',
-        'ini', 'java', 'js', 'json', 'jsx', 'kt', 'less', 'log', 'md', 'mjs', 'py', 'rb', 'rs',
-        'scss', 'sh', 'sql', 'toml', 'ts', 'tsx', 'tsv', 'txt', 'xhtml', 'xml', 'yaml', 'yml'
-    ]),
-    textMimeTypes = new Set([
-        'application/ecmascript',
-        'application/javascript',
-        'application/json',
-        'application/ld+json',
-        'application/sql',
-        'application/toml',
-        'application/typescript',
-        'application/x-javascript',
-        'application/x-ndjson',
-        'application/x-sh',
-        'application/x-yaml',
-        'application/xhtml+xml',
-        'application/xml'
-    ]);
-
 /**
- * @summary Renders a chat message `file` part with safe inline previews, large modal inspection, and downloads.
+ * @summary Renders a chat message `file` part with safe inline previews, bounded large inspection, and downloads.
  *
  * Composes keyed `preview` and `details` children via `[mergeFrom]` slots without overriding `createItems()`,
- * and exposes a deep-merged {@link #viewers} map plus {@link #getViewerConfig} subclass seam so applications
- * can override or extend per-type viewers declaratively.
+ * and exposes deep-merged type-classification maps ({@link #imageExtensions}, {@link #textExtensions},
+ * {@link #textMimeTypes}), {@link #viewers}, and the {@link #getViewerConfig} subclass seam so applications can
+ * add file types or custom viewers declaratively.
  *
  * Every built-in viewer enforces content safety regardless of claimed `mimeType`:
- * - Images (including SVG) render solely inside `<img>` elements inside a fixed-height reserved box so list
- *   layout never shifts on load; broken images show the file name and a localized "Not available" fallback.
- * - Text, code, and HTML render solely as escaped plain text (`vdom.text`, never `html`), capped at 20 lines
- *   inline with full viewing inside a modal {@link Neo.dialog.Base} that closes on Escape and returns focus.
- * - PDFs open via an external `rel="noopener noreferrer"` link rather than an embedded frame, falling back to
- *   download when no safe external address exists.
- * - Component-owned `blob:` URLs are created in the App worker (accessible across every window) and revoked
- *   automatically on part change or destruction.
+ * - Images (including SVG) render solely inside `<img>` elements inside a fixed-height reserved box showing a
+ *   localized loading status until decoded so list layout never shifts on load; broken images show the file name
+ *   and a localized "Not available" fallback.
+ * - Text, code, and HTML render solely as escaped plain text (`vdom.text`, never `html`). Card previews read at
+ *   most {@link #maxPreviewBytes} from streams and cap display at {@link #maxPreviewLines} lines and
+ *   {@link #maxPreviewChars} characters; opening the modal {@link Neo.dialog.Base} reads up to
+ *   {@link #maxDialogBytes} / {@link #maxDialogChars} on demand with a Download link for anything larger.
+ * - PDFs on foreign origins open via `target="_blank" rel="noopener noreferrer"`; `blob:`, `data:`, and
+ *   same-origin PDFs have their bytes wrapped in a fresh component-owned `Blob` typed `'application/pdf'` before
+ *   opening so HTML masquerading as a PDF never executes script in the app's origin.
+ * - Download links carry `target="_blank" rel="noopener noreferrer"` alongside `download` so foreign-origin
+ *   downloads never navigate away from the app.
+ * - Component-owned `blob:` URLs are created in the App worker and revoked automatically on part swap or destroy.
  *
  * @class Neo.chat.part.File
  * @extends Neo.container.Base
@@ -58,12 +39,8 @@ class File extends Container {
      * @member {Object} i18n English defaults and translator context for chat file part labels and actions.
      */
     static i18n = {
-        'neo.chat.part.file.close': {
-            context: 'Accessible label for closing the large file preview modal',
-            default: 'Close'
-        },
         'neo.chat.part.file.download': {
-            context: 'Action button or link label that downloads a chat file attachment',
+            context: 'Action link label that downloads a chat file attachment',
             default: 'Download'
         },
         'neo.chat.part.file.imageCounter': {
@@ -72,7 +49,7 @@ class File extends Container {
             params : ['index', 'total']
         },
         'neo.chat.part.file.loading': {
-            context: 'Status label shown inside the reserved image box before an image finishes loading',
+            context: 'Status label shown inside the reserved preview box before an image or large text preview finishes loading',
             default: 'Loading preview…'
         },
         'neo.chat.part.file.nextImage': {
@@ -84,7 +61,7 @@ class File extends Container {
             default: 'Not available'
         },
         'neo.chat.part.file.open': {
-            context: 'Action button or link label that opens a file preview or external PDF viewer',
+            context: 'Action button or link label that opens a file preview or safe PDF viewer',
             default: 'Open'
         },
         'neo.chat.part.file.openPreview': {
@@ -96,16 +73,56 @@ class File extends Container {
             context: 'Accessible button label stepping back to the previous image in the same message',
             default: 'Previous image'
         },
-        'neo.chat.part.file.truncatedLines': {
-            context: 'Caption below a truncated text snippet; {shown} is visible line count, {total} is total line count',
-            default: 'Showing first {shown} of {total} lines',
-            params : ['shown', 'total']
+        'neo.chat.part.file.truncatedDialog': {
+            context: 'Notice inside the large text viewer when a file exceeds the modal display limit',
+            default: 'Showing start of file — download to view the rest'
+        },
+        'neo.chat.part.file.truncatedPreview': {
+            context: 'Caption below a truncated inline text preview card',
+            default: 'Preview truncated'
         },
         'neo.chat.part.file.unnamed': {
             context: 'Fallback display name when a chat file part provides no file name',
             default: 'Untitled file'
         }
     }
+
+    /**
+     * Maximum bytes fetched when opening a text file in the large modal viewer.
+     * @member {Number} maxDialogBytes=1048576
+     * @static
+     */
+    static maxDialogBytes = 1024 * 1024
+    /**
+     * Maximum characters rendered inside the large text modal viewer.
+     * @member {Number} maxDialogChars=200000
+     * @static
+     */
+    static maxDialogChars = 200_000
+    /**
+     * Maximum bytes read from a text stream for an inline card preview before canceling the stream.
+     * @member {Number} maxPreviewBytes=131072
+     * @static
+     */
+    static maxPreviewBytes = 128 * 1024
+    /**
+     * Maximum characters rendered inside an inline text preview card.
+     * @member {Number} maxPreviewChars=4000
+     * @static
+     */
+    static maxPreviewChars = 4000
+    /**
+     * Maximum lines rendered inside an inline text preview card.
+     * @member {Number} maxPreviewLines=20
+     * @static
+     */
+    static maxPreviewLines = 20
+    /**
+     * Decimal byte unit names passed to `Neo.util.Format` (`unit` formatter).
+     * @member {String[]} sizeUnits
+     * @static
+     */
+    static sizeUnits = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte']
 
     static config = {
         /**
@@ -131,6 +148,27 @@ class File extends Container {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : null
+        },
+        /**
+         * Deep-merged lowercase file extension map classified as images (`{ext: true}`).
+         * Applications may add or disable entries without overriding {@link #getCategory}.
+         * @member {Object} imageExtensions_
+         * @reactive
+         */
+        imageExtensions_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                avif: true,
+                bmp : true,
+                gif : true,
+                ico : true,
+                jpeg: true,
+                jpg : true,
+                png : true,
+                svg : true,
+                webp: true
+            }
         },
         /**
          * Keyed composite layout (`preview`, `details`) merged declaratively via `[mergeFrom]`.
@@ -203,6 +241,81 @@ class File extends Container {
             value         : null
         },
         /**
+         * Deep-merged lowercase file extension map classified as plain text / source code (`{ext: true}`).
+         * Applications may add entries (e.g. `{swift: true, vue: true}`) without overriding {@link #getCategory}.
+         * @member {Object} textExtensions_
+         * @reactive
+         */
+        textExtensions_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                c    : true,
+                cc   : true,
+                cjs  : true,
+                conf : true,
+                cpp  : true,
+                css  : true,
+                csv  : true,
+                env  : true,
+                go   : true,
+                h    : true,
+                hpp  : true,
+                htm  : true,
+                html : true,
+                ini  : true,
+                java : true,
+                js   : true,
+                json : true,
+                jsx  : true,
+                kt   : true,
+                less : true,
+                log  : true,
+                md   : true,
+                mjs  : true,
+                py   : true,
+                rb   : true,
+                rs   : true,
+                scss : true,
+                sh   : true,
+                sql  : true,
+                toml : true,
+                ts   : true,
+                tsv  : true,
+                tsx  : true,
+                txt  : true,
+                xhtml: true,
+                xml  : true,
+                yaml : true,
+                yml  : true
+            }
+        },
+        /**
+         * Deep-merged lowercase MIME type map classified as plain text / source code (`{mime: true}`).
+         * Applications may add entries without overriding {@link #getCategory}.
+         * @member {Object} textMimeTypes_
+         * @reactive
+         */
+        textMimeTypes_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                'application/ecmascript'  : true,
+                'application/javascript'  : true,
+                'application/json'        : true,
+                'application/ld+json'     : true,
+                'application/sql'         : true,
+                'application/toml'        : true,
+                'application/typescript'  : true,
+                'application/x-javascript': true,
+                'application/x-ndjson'    : true,
+                'application/x-sh'        : true,
+                'application/x-yaml'      : true,
+                'application/xhtml+xml'   : true,
+                'application/xml'         : true
+            }
+        },
+        /**
          * Per-type custom viewer configs keyed by exact MIME type (e.g. `'image/png'`) or category
          * (`'image'`, `'text'`, `'pdf'`, `'generic'`). Deep-merged so apps add one viewer and keep the rest.
          * @member {Object} viewers_={[isDescriptor]: true, merge: 'deep', value: {}}
@@ -234,6 +347,24 @@ class File extends Container {
      */
     #dialogReturnFocusId = null
     /**
+     * Bounded text fetched on demand for the large text modal viewer.
+     * @member {String|null} #dialogText=null
+     * @private
+     */
+    #dialogText = null
+    /**
+     * True when the file exceeded {@link #maxDialogBytes} or {@link #maxDialogChars} in the large text modal.
+     * @member {Boolean} #dialogTextTruncated=false
+     * @private
+     */
+    #dialogTextTruncated = false
+    /**
+     * Active `AbortController` instances for in-flight fetches, canceled on part swap or destroy.
+     * @member {Set<AbortController>} #fetchControllers=new Set()
+     * @private
+     */
+    #fetchControllers = new Set()
+    /**
      * Active image preview component inside `preview` when rendering a built-in image card.
      * @member {Neo.component.Image|null} #imageCmp=null
      * @private
@@ -246,7 +377,7 @@ class File extends Container {
      */
     #imageState = 'idle'
     /**
-     * Monotonic generation counter invalidating stale async text fetches across part swaps.
+     * Monotonic generation counter invalidating stale async fetches across part swaps.
      * @member {Number} #loadGeneration=0
      * @private
      */
@@ -258,23 +389,35 @@ class File extends Container {
      */
     #ownedBlobUrls = new Set()
     /**
-     * Pending image source deferred until `preview` mounts its capture `load`/`error` listeners.
+     * Safe external-open URL for PDF parts (foreign `http:`/`https:`, or component-owned `application/pdf` `blob:` URL).
+     * @member {String|null} #pdfOpenUrl=null
+     * @private
+     */
+    #pdfOpenUrl = null
+    /**
+     * Pending image source deferred until `preview` mounts its local `load`/`error` listeners.
      * @member {String|null} #pendingImageSrc=null
      * @private
      */
     #pendingImageSrc = null
     /**
-     * Resolved display URL for the current part (caller-supplied safe URL or component-owned `blob:` URL).
+     * Safe display/fetch URL resolved against the active window address for the current part.
      * @member {String|null} #resolvedUrl=null
      * @private
      */
     #resolvedUrl = null
     /**
-     * Resolved decoded text payload for the current text/code part, or `null` when unavailable/binary.
+     * Bounded decoded text payload loaded for the inline card preview, or `null` when unavailable/binary.
      * @member {String|null} #textContent=null
      * @private
      */
     #textContent = null
+    /**
+     * True when the underlying text source had more bytes beyond {@link #maxPreviewBytes}.
+     * @member {Boolean} #textHasMoreBytes=false
+     * @private
+     */
+    #textHasMoreBytes = false
 
     /**
      * @param {Object} config
@@ -285,13 +428,40 @@ class File extends Container {
         let me = this;
 
         me.addDomListeners([
-            {click: me.onOpenClick,     delegate: '.neo-chat-part-file-open',     scope: me},
-            {click: me.onDownloadClick, delegate: '.neo-chat-part-file-download', scope: me}
+            {click: me.onOpenClick, delegate: '.neo-chat-part-file-open', scope: me}
         ])
     }
 
     /**
-     * @summary Revokes prior owned blob URLs, closes any stale modal, and re-renders when {@link #part} changes.
+     * @summary Aborts all in-flight fetches owned by this component instance.
+     * @protected
+     */
+    abortActiveFetches() {
+        let me = this;
+
+        for (let controller of me.#fetchControllers) {
+            try {
+                controller.abort()
+            } catch {}
+        }
+
+        me.#fetchControllers.clear()
+    }
+
+    /**
+     * @summary Re-classifies and redraws when {@link #imageExtensions} changes at runtime.
+     * @param {Object} value
+     * @param {Object} oldValue
+     * @protected
+     */
+    afterSetImageExtensions(value, oldValue) {
+        if (oldValue !== undefined && this.isConstructed) {
+            this.syncAll()
+        }
+    }
+
+    /**
+     * @summary Cancels in-flight fetches, revokes owned blob URLs, closes any stale modal, and re-renders on {@link #part} swap.
      * @param {Object|null} value    Incoming file part
      * @param {Object|null} oldValue Previous file part
      * @protected
@@ -300,15 +470,44 @@ class File extends Container {
         let me = this;
 
         me.#loadGeneration++;
+        me.abortActiveFetches();
         me.closeLargeView(false);
         me.revokeOwnedBlobUrls();
-        me.#imageState      = 'idle';
-        me.#pendingImageSrc = null;
-        me.#resolvedUrl     = null;
-        me.#textContent     = null;
+        me.#dialogText          = null;
+        me.#dialogTextTruncated = false;
+        me.#imageState          = 'idle';
+        me.#pdfOpenUrl          = null;
+        me.#pendingImageSrc     = null;
+        me.#resolvedUrl         = null;
+        me.#textContent         = null;
+        me.#textHasMoreBytes    = false;
 
         if (me.isConstructed) {
             me.syncAll()
+        }
+    }
+
+    /**
+     * @summary Re-classifies and redraws when {@link #textExtensions} changes at runtime.
+     * @param {Object} value
+     * @param {Object} oldValue
+     * @protected
+     */
+    afterSetTextExtensions(value, oldValue) {
+        if (oldValue !== undefined && this.isConstructed) {
+            this.syncAll()
+        }
+    }
+
+    /**
+     * @summary Re-classifies and redraws when {@link #textMimeTypes} changes at runtime.
+     * @param {Object} value
+     * @param {Object} oldValue
+     * @protected
+     */
+    afterSetTextMimeTypes(value, oldValue) {
+        if (oldValue !== undefined && this.isConstructed) {
+            this.syncAll()
         }
     }
 
@@ -321,6 +520,58 @@ class File extends Container {
     afterSetViewers(value, oldValue) {
         if (oldValue !== undefined && this.isConstructed) {
             this.syncAll()
+        }
+    }
+
+    /**
+     * @summary Closes any old-window modal and refreshes window-scoped relative URLs when moving windows.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        let me = this;
+
+        if (oldValue !== undefined && value !== oldValue && me.isConstructed) {
+            me.closeLargeView(false);
+            me.syncAll()
+        }
+    }
+
+    /**
+     * @summary Slices a text payload to at most {@link #maxPreviewLines} lines and {@link #maxPreviewChars} characters
+     * without splitting the entire string into an unbounded line array.
+     * @param {String}  text         Decoded preview text
+     * @param {Boolean} hasMoreBytes True when the source stream extended past {@link #maxPreviewBytes}
+     * @returns {{snippet: String, truncated: Boolean}}
+     * @protected
+     */
+    buildTextSnippet(text, hasMoreBytes) {
+        let {maxPreviewChars, maxPreviewLines} = this.constructor,
+            len                                = text.length,
+            limit                              = Math.min(len, maxPreviewChars),
+            lines                              = 1,
+            cut                                = limit,
+            truncated                          = hasMoreBytes || len > maxPreviewChars,
+            i;
+
+        for (i = 0; i < limit; i++) {
+            if (text.charCodeAt(i) === 10) {
+                if (lines >= maxPreviewLines) {
+                    cut       = (i > 0 && text.charCodeAt(i - 1) === 13) ? i - 1 : i;
+                    truncated = true;
+                    break
+                }
+
+                lines++
+            }
+        }
+
+        return {
+            snippet: cut < len ? text.slice(0, cut) : text,
+            truncated
         }
     }
 
@@ -365,13 +616,14 @@ class File extends Container {
     }
 
     /**
-     * @summary Decodes inline `data:` URL payloads into text when safe, returning `null` for binary or non-data URLs.
-     * @param {String} url Candidate `data:` URL
-     * @returns {String|null}
+     * @summary Decodes a `data:` URL into bounded raw bytes, reporting whether the payload exceeded `maxBytes`.
+     * @param {String}      url             Candidate `data:` URL
+     * @param {Number|null} [maxBytes=null] Optional byte ceiling (`null` reads all bytes)
+     * @returns {{bytes: Uint8Array, hasMore: Boolean}|null}
      * @protected
      */
-    decodeDataUrlText(url) {
-        if (typeof url !== 'string' || !url.startsWith('data:')) {
+    decodeDataUrlBytes(url, maxBytes=null) {
+        if (typeof url !== 'string' || !/^data:/i.test(url)) {
             return null
         }
 
@@ -386,31 +638,81 @@ class File extends Container {
 
         try {
             if (meta.includes(';base64')) {
-                let binary = atob(body),
-                    bytes  = new Uint8Array(binary.length),
+                let compact   = body.replace(/\s+/g, ''),
+                    sliceBody = compact,
+                    hasMore   = false;
+
+                if (Number.isFinite(maxBytes) && maxBytes >= 0) {
+                    let neededChars = Math.ceil((maxBytes + 1) / 3) * 4;
+
+                    if (compact.length > neededChars) {
+                        sliceBody = compact.slice(0, neededChars);
+                        hasMore   = true
+                    }
+                }
+
+                let binary = atob(sliceBody),
+                    len    = Number.isFinite(maxBytes) ? Math.min(binary.length, maxBytes) : binary.length,
+                    bytes  = new Uint8Array(len),
                     i;
 
-                for (i = 0; i < binary.length; i++) {
+                if (Number.isFinite(maxBytes) && binary.length > maxBytes) {
+                    hasMore = true
+                }
+
+                for (i = 0; i < len; i++) {
                     bytes[i] = binary.charCodeAt(i)
                 }
 
-                return new TextDecoder('utf-8', {fatal: false}).decode(bytes)
+                return {bytes, hasMore}
             }
 
-            return decodeURIComponent(body)
+            let decoded = decodeURIComponent(body),
+                encoded = new TextEncoder().encode(decoded);
+
+            if (Number.isFinite(maxBytes) && encoded.length > maxBytes) {
+                return {bytes: encoded.subarray(0, maxBytes), hasMore: true}
+            }
+
+            return {bytes: encoded, hasMore: false}
         } catch {
             return null
         }
     }
 
     /**
-     * @summary Closes any active dialog and revokes all component-owned `blob:` URLs before destroying.
+     * @summary Decodes inline `data:` URL payloads into bounded UTF-8 text when non-binary.
+     * @param {String} url      Candidate `data:` URL
+     * @param {Number} maxBytes Maximum bytes to decode
+     * @returns {{hasMore: Boolean, text: String}|null}
+     * @protected
+     */
+    decodeDataUrlText(url, maxBytes) {
+        let me      = this,
+            decoded = me.decodeDataUrlBytes(url, maxBytes);
+
+        if (!decoded || me.isBinaryBytes(decoded.bytes)) {
+            return null
+        }
+
+        let text = new TextDecoder('utf-8', {fatal: false}).decode(decoded.bytes);
+
+        if (me.isBinaryContent(text)) {
+            return null
+        }
+
+        return {hasMore: decoded.hasMore, text}
+    }
+
+    /**
+     * @summary Aborts fetches, closes any active dialog, and revokes all component-owned `blob:` URLs before destroying.
      * @param {...*} args Arguments forwarded to `super.destroy()`
      */
     destroy(...args) {
         let me = this;
 
         me.#loadGeneration++;
+        me.abortActiveFetches();
         me.closeLargeView(false);
         me.revokeOwnedBlobUrls();
         me.#imageCmp = null;
@@ -419,58 +721,76 @@ class File extends Container {
     }
 
     /**
-     * @summary Loads remote or blob text content asynchronously for text-classified parts without inline text.
-     * @param {String} url        Safe URL to fetch
+     * @summary Fetches up to {@link #maxDialogBytes} of a text attachment on demand when the large modal opens.
+     * @param {String} url        Resolved URL to fetch
+     * @param {Number} generation Expected load generation guarding against stale swaps
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async fetchDialogText(url, generation) {
+        let me                               = this,
+            {maxDialogBytes, maxDialogChars} = me.constructor,
+            result                           = await me.readBoundedBytes({generation, maxBytes: maxDialogBytes, url});
+
+        if (!result || me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
+            return
+        }
+
+        if (me.isBinaryBytes(result.bytes)) {
+            return
+        }
+
+        let text      = new TextDecoder('utf-8', {fatal: false}).decode(result.bytes),
+            truncated = result.hasMore || text.length > maxDialogChars;
+
+        if (me.isBinaryContent(text)) {
+            return
+        }
+
+        me.#dialogText          = text.length > maxDialogChars ? text.slice(0, maxDialogChars) : text;
+        me.#dialogTextTruncated = truncated;
+        me.syncDialogText()
+    }
+
+    /**
+     * @summary Reads only the first {@link #maxPreviewBytes} of a text attachment stream for the inline card preview.
+     * @param {String} url        Resolved URL to fetch
      * @param {Number} generation Expected load generation guarding against stale swaps
      * @returns {Promise<void>}
      * @protected
      */
     async fetchTextPreview(url, generation) {
-        let me = this;
+        let me     = this,
+            result = await me.readBoundedBytes({generation, maxBytes: me.constructor.maxPreviewBytes, url});
 
-        if (typeof fetch !== 'function') {
+        if (!result || me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
             return
         }
 
-        try {
-            let response = await fetch(url);
-
-            if (!response.ok || me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
-                return
-            }
-
-            let buffer = await response.arrayBuffer();
-
-            if (me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
-                return
-            }
-
-            let bytes = new Uint8Array(buffer);
-
-            if (me.isBinaryBytes(bytes)) {
-                me.#textContent = null;
-                me.syncPreview();
-                me.syncDetails();
-                return
-            }
-
-            let text = new TextDecoder('utf-8', {fatal: false}).decode(bytes);
-
-            if (me.isBinaryContent(text)) {
-                me.#textContent = null
-            } else {
-                me.#textContent = text
-            }
-
+        if (me.isBinaryBytes(result.bytes)) {
+            me.#textContent      = null;
+            me.#textHasMoreBytes = false;
             me.syncPreview();
-            me.syncDetails()
-        } catch {
-            // Leave generic details visible when text preview fetch is blocked or unavailable
+            me.syncDetails();
+            return
         }
+
+        let text = new TextDecoder('utf-8', {fatal: false}).decode(result.bytes);
+
+        if (me.isBinaryContent(text)) {
+            me.#textContent      = null;
+            me.#textHasMoreBytes = false
+        } else {
+            me.#textContent      = text;
+            me.#textHasMoreBytes = result.hasMore
+        }
+
+        me.syncPreview();
+        me.syncDetails()
     }
 
     /**
-     * @summary Mounts direct `load`/`error` listeners on the `<img>` node before applying deferred `src` so
+     * @summary Mounts local `load`/`error` listeners on the `<img>` node before applying deferred `src` so
      * instant loads and 404 errors cannot race listener registration.
      * @returns {Promise<void>}
      * @protected
@@ -545,7 +865,8 @@ class File extends Container {
             return ''
         }
 
-        let unitIndex = 0;
+        let {sizeUnits} = this.constructor,
+            unitIndex   = 0;
 
         while (value >= 1000 && unitIndex < sizeUnits.length - 1) {
             value /= 1000;
@@ -590,10 +911,10 @@ class File extends Container {
         }
 
         if (mime === 'image/svg+xml' || ext === 'svg') {
-            return me.hasImageSource(part) ? 'image' : 'text'
+            return 'image'
         }
 
-        if (mime.startsWith('image/') || imageExtensions.has(ext)) {
+        if (mime.startsWith('image/') || Boolean(me.imageExtensions?.[ext])) {
             return 'image'
         }
 
@@ -601,7 +922,7 @@ class File extends Container {
             return 'pdf'
         }
 
-        if (mime.startsWith('text/') || textMimeTypes.has(mime) || textExtensions.has(ext)) {
+        if (mime.startsWith('text/') || Boolean(me.textMimeTypes?.[mime]) || Boolean(me.textExtensions?.[ext])) {
             return 'text'
         }
 
@@ -627,7 +948,7 @@ class File extends Container {
      * @protected
      */
     getExtension(input) {
-        if (typeof input !== 'string' || input.length === 0 || input.startsWith('data:') || input.startsWith('blob:')) {
+        if (typeof input !== 'string' || input.length === 0 || /^data:/i.test(input) || /^blob:/i.test(input)) {
             return ''
         }
 
@@ -672,7 +993,7 @@ class File extends Container {
             return raw
         }
 
-        if (typeof part?.url === 'string' && part.url.startsWith('data:')) {
+        if (typeof part?.url === 'string' && /^data:/i.test(part.url)) {
             let match = /^data:([^;,]+)/i.exec(part.url);
 
             if (match) {
@@ -692,7 +1013,8 @@ class File extends Container {
     }
 
     /**
-     * @summary Validates a URL against the safe allowlist, blocking `javascript:`, `vbscript:`, and `file:` schemes.
+     * @summary Resolves any relative or absolute URL against the active window address and allows only
+     * `http:`, `https:`, `blob:`, and `data:` schemes (blocking `javascript:`, `vbscript:`, `file:`, etc.).
      * @param {String|null|undefined} url Candidate URL
      * @returns {String|null}
      * @protected
@@ -708,18 +1030,34 @@ class File extends Container {
             return null
         }
 
+        let winHref  = this.getWindowHref(),
+            baseHref = winHref || 'https://neo.local/',
+            parsed;
+
+        try {
+            parsed = new URL(trimmed, baseHref)
+        } catch {
+            return null
+        }
+
         if (
-            trimmed.startsWith('/')
-            || trimmed.startsWith('./')
-            || trimmed.startsWith('../')
-            || /^https?:\/\//i.test(trimmed)
-            || /^blob:/i.test(trimmed)
-            || /^data:/i.test(trimmed)
+            parsed.protocol !== 'http:'
+            && parsed.protocol !== 'https:'
+            && parsed.protocol !== 'blob:'
+            && parsed.protocol !== 'data:'
         ) {
+            return null
+        }
+
+        if (parsed.protocol === 'blob:' || parsed.protocol === 'data:') {
             return trimmed
         }
 
-        return null
+        if (winHref) {
+            return parsed.href
+        }
+
+        return /^(https?:|\/\/)/i.test(trimmed) ? parsed.href : trimmed
     }
 
     /**
@@ -770,24 +1108,25 @@ class File extends Container {
     }
 
     /**
-     * @summary Checks whether a file part carries a usable image source (URL, Blob, bytes, or inline SVG string).
-     * @param {Object|null} part File part object
-     * @returns {Boolean}
+     * @summary Returns the hosting browser window's `http:`/`https:` URL (never the App worker script path), or `null`.
+     * @returns {String|null}
      * @protected
      */
-    hasImageSource(part) {
-        if (!part) {
-            return false
+    getWindowHref() {
+        let winConfig = Neo.windowConfigs?.[this.windowId] || Neo.config,
+            winUrl    = winConfig?.url?.base || winConfig?.url?.href;
+
+        if (typeof winUrl === 'string' && /^https?:/i.test(winUrl)) {
+            return winUrl
         }
 
-        if (this.getSafeUrl(part.url)) {
-            return true
+        let loc = globalThis.location?.href;
+
+        if (typeof loc === 'string' && /^https?:/i.test(loc) && !/\/src\/worker\//i.test(loc)) {
+            return loc
         }
 
-        return part.blob instanceof Blob
-            || part.bytes instanceof Uint8Array
-            || part.bytes instanceof ArrayBuffer
-            || (typeof part.content === 'string' && part.content.length > 0)
+        return null
     }
 
     /**
@@ -847,22 +1186,27 @@ class File extends Container {
     }
 
     /**
-     * @summary Returns true when a URL is safe to open externally in the browser's PDF viewer (`http:`, `https:`, or relative).
-     * Never permits `javascript:`, `data:text/html`, or `data:image/svg+xml` external tab navigation.
+     * @summary Returns true when a resolved `http:`/`https:` or relative URL belongs to the hosting window's origin.
      * @param {String|null} url Safe URL
      * @returns {Boolean}
      * @protected
      */
-    isSafeExternalPdfUrl(url) {
-        if (typeof url !== 'string' || url.length === 0) {
+    isSameOriginUrl(url) {
+        if (typeof url !== 'string' || url.length === 0 || /^blob:/i.test(url) || /^data:/i.test(url)) {
             return false
         }
 
-        if (/^https?:\/\//i.test(url) || url.startsWith('/') || url.startsWith('./') || url.startsWith('../')) {
-            return true
+        let winHref = this.getWindowHref();
+
+        if (!winHref) {
+            return !/^https?:\/\//i.test(url)
         }
 
-        return /^blob:/i.test(url) && this.getNormalizedMimeType(this.part) === 'application/pdf'
+        try {
+            return new URL(url, winHref).origin === new URL(winHref).origin
+        } catch {
+            return false
+        }
     }
 
     /**
@@ -895,7 +1239,7 @@ class File extends Container {
     }
 
     /**
-     * @summary Handles Escape/Arrow navigation keys inside the open large-view modal dialog.
+     * @summary Handles Arrow navigation keys inside the open large-view modal dialog.
      * @param {Object} data Keydown payload
      * @protected
      */
@@ -905,44 +1249,6 @@ class File extends Container {
         } else if (data.key === 'ArrowLeft') {
             this.navigateDialogImage(-1)
         }
-    }
-
-    /**
-     * @summary Downloads held content through {@link Neo.main.addon.FileDownload} in the component's current window.
-     * @param {Object} data Click event payload
-     * @returns {Promise<Boolean>}
-     * @protected
-     */
-    async onDownloadClick(data) {
-        let me   = this,
-            part = me.part;
-
-        if (!part) {
-            return false
-        }
-
-        let content = me.resolveDownloadContent(part);
-
-        if (content === null) {
-            return false
-        }
-
-        let addon = await Neo.currentWorker?.getAddon?.('FileDownload', me.windowId);
-
-        if (!addon || typeof addon.saveText !== 'function') {
-            return false
-        }
-
-        let mimeType = me.getNormalizedMimeType(part) || 'application/octet-stream';
-
-        await addon.saveText({
-            content,
-            fileName: me.getDisplayName(part),
-            mimeType,
-            windowId: me.windowId
-        });
-
-        return true
     }
 
     /**
@@ -959,7 +1265,8 @@ class File extends Container {
         me.#imageState = 'error';
         me.toggleCls('neo-loading', false);
         me.toggleCls('neo-broken', true);
-        me.syncPreview()
+        me.syncPreview();
+        me.syncDetails()
     }
 
     /**
@@ -991,7 +1298,8 @@ class File extends Container {
         if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
             me.syncPreview();
             me.syncDetails();
-            me.syncDialogImage()
+            me.syncDialogImage();
+            me.syncDialogText()
         }
     }
 
@@ -1004,7 +1312,7 @@ class File extends Container {
     }
 
     /**
-     * @summary Opens a modal {@link Neo.dialog.Base} in the current window showing the full image gallery or full text.
+     * @summary Opens a modal {@link Neo.dialog.Base} in the current window showing the full image gallery or bounded text.
      * @protected
      */
     openLargeView() {
@@ -1039,7 +1347,7 @@ class File extends Container {
                 items
             };
 
-            let currentUrl = me.resolvePartUrl(items[me.#dialogGallery.index], true),
+            let currentUrl = me.resolvePartUrl(items[me.#dialogGallery.index]),
                 multi      = items.length > 1,
                 counter    = me.t('neo.chat.part.file.imageCounter', {
                     index: me.#dialogGallery.index + 1,
@@ -1114,6 +1422,29 @@ class File extends Container {
             return
         }
 
+        let {maxDialogBytes, maxDialogChars} = me.constructor,
+            needsFetch                       = false;
+
+        if (me.#dialogText === null) {
+            if (me.#textHasMoreBytes && me.#resolvedUrl) {
+                if (/^data:/i.test(me.#resolvedUrl)) {
+                    let full = me.decodeDataUrlText(me.#resolvedUrl, maxDialogBytes);
+
+                    if (full) {
+                        me.#dialogText          = full.text.length > maxDialogChars ? full.text.slice(0, maxDialogChars) : full.text;
+                        me.#dialogTextTruncated = full.hasMore || full.text.length > maxDialogChars
+                    }
+                } else {
+                    needsFetch = true
+                }
+            }
+
+            if (me.#dialogText === null) {
+                me.#dialogText          = me.#textContent.length > maxDialogChars ? me.#textContent.slice(0, maxDialogChars) : me.#textContent;
+                me.#dialogTextTruncated = me.#textHasMoreBytes || me.#textContent.length > maxDialogChars
+            }
+        }
+
         me.#dialog = Neo.create(Dialog, {
             appName    : me.appName,
             closeAction: 'close',
@@ -1136,107 +1467,195 @@ class File extends Container {
             },
 
             items: [{
-                module : Component,
-                baseCls: ['neo-chat-part-file-dialog-code'],
-                vdom   : {
+                module   : Component,
+                baseCls  : ['neo-chat-part-file-dialog-code'],
+                reference: 'dialog-code',
+                vdom     : {
                     tag: 'pre',
                     cn : [{
                         tag : 'code',
-                        text: me.#textContent
+                        text: me.#dialogText
                     }]
                 }
+            }, {
+                module   : Component,
+                baseCls  : ['neo-chat-part-file-dialog-footer'],
+                hidden   : !me.#dialogTextTruncated,
+                reference: 'dialog-footer',
+                vdom     : {cn: []}
             }]
-        })
+        });
+
+        me.syncDialogText();
+
+        if (needsFetch && me.#resolvedUrl) {
+            me.fetchDialogText(me.#resolvedUrl, me.#loadGeneration)
+        }
     }
 
     /**
-     * @summary Resolves in-memory content suitable for {@link Neo.main.addon.FileDownload#saveText}, or `null` when URL-only.
-     * @param {Object|null} part File part object
-     * @returns {Blob|Uint8Array|ArrayBuffer|String|null}
+     * @summary Fetches bytes of a `blob:` or same-origin PDF and wraps them in a fresh `application/pdf` Blob URL
+     * so HTML served under a PDF claim never executes script in the app's origin.
+     * @param {String} url        Resolved `blob:` or same-origin URL
+     * @param {Number} generation Expected load generation guarding against stale swaps
+     * @returns {Promise<void>}
      * @protected
      */
-    resolveDownloadContent(part) {
-        if (!part) {
+    async prepareSafePdfUrl(url, generation) {
+        let me = this;
+
+        if (typeof fetch !== 'function' || typeof Blob !== 'function') {
+            return
+        }
+
+        let controller = typeof AbortController === 'function' ? new AbortController() : null;
+
+        if (controller) {
+            me.#fetchControllers.add(controller)
+        }
+
+        try {
+            let response = await fetch(url, controller ? {signal: controller.signal} : undefined);
+
+            if (!response.ok || me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
+                return
+            }
+
+            let buffer = await response.arrayBuffer();
+
+            if (me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
+                return
+            }
+
+            let safeBlob = new Blob([buffer], {type: 'application/pdf'}),
+                blobUrl  = me.createObjectUrl(safeBlob);
+
+            if (blobUrl) {
+                me.#pdfOpenUrl = blobUrl;
+                me.syncDetails()
+            }
+        } catch {
+            // Leave Download available when PDF bytes cannot be wrapped
+        } finally {
+            if (controller) {
+                me.#fetchControllers.delete(controller)
+            }
+        }
+    }
+
+    /**
+     * @summary Reads at most `maxBytes` from `url` via streaming `ReadableStream` reader and cancels the stream
+     * immediately once the limit is reached so multi-megabyte attachments are never read in full.
+     * @param {Object} data
+     * @param {Number} data.generation Expected load generation guarding against stale swaps
+     * @param {Number} data.maxBytes   Maximum bytes to retain
+     * @param {String} data.url        Resolved URL to fetch
+     * @returns {Promise<{bytes: Uint8Array, hasMore: Boolean}|null>}
+     * @protected
+     */
+    async readBoundedBytes({generation, maxBytes, url}) {
+        let me = this;
+
+        if (typeof fetch !== 'function') {
             return null
         }
 
-        if (part.blob instanceof Blob || part.bytes instanceof Uint8Array || part.bytes instanceof ArrayBuffer) {
-            return part.blob || part.bytes
+        let controller = typeof AbortController === 'function' ? new AbortController() : null;
+
+        if (controller) {
+            me.#fetchControllers.add(controller)
         }
 
-        if (typeof part.content === 'string') {
-            return part.content
-        }
+        try {
+            let response = await fetch(url, controller ? {signal: controller.signal} : undefined);
 
-        if (typeof part.text === 'string') {
-            return part.text
-        }
+            if (!response.ok || me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
+                return null
+            }
 
-        return null
+            if (typeof response.body?.getReader === 'function') {
+                let reader  = response.body.getReader(),
+                    chunks  = [],
+                    total   = 0,
+                    hasMore = false;
+
+                try {
+                    while (true) {
+                        let {done, value} = await reader.read();
+
+                        if (done) {
+                            break
+                        }
+
+                        if (me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
+                            await reader.cancel().catch(() => {});
+                            return null
+                        }
+
+                        if (value && value.byteLength > 0) {
+                            let remaining = maxBytes - total;
+
+                            if (value.byteLength > remaining) {
+                                if (remaining > 0) {
+                                    chunks.push(value.subarray(0, remaining));
+                                    total += remaining
+                                }
+
+                                hasMore = true;
+                                await reader.cancel().catch(() => {});
+                                controller?.abort();
+                                break
+                            }
+
+                            chunks.push(value);
+                            total += value.byteLength
+                        }
+                    }
+                } finally {
+                    reader.releaseLock?.()
+                }
+
+                let merged = new Uint8Array(total),
+                    offset = 0;
+
+                for (let chunk of chunks) {
+                    merged.set(chunk, offset);
+                    offset += chunk.byteLength
+                }
+
+                return {bytes: merged, hasMore}
+            }
+
+            let buffer = await response.arrayBuffer();
+
+            if (me.#loadGeneration !== generation || me.isDestroying || me.isDestroyed) {
+                return null
+            }
+
+            let full    = new Uint8Array(buffer),
+                hasMore = full.byteLength > maxBytes;
+
+            return {
+                bytes: hasMore ? full.subarray(0, maxBytes) : full,
+                hasMore
+            }
+        } catch {
+            return null
+        } finally {
+            if (controller) {
+                me.#fetchControllers.delete(controller)
+            }
+        }
     }
 
     /**
-     * @summary Resolves inline or data-URL text synchronously, flagging binary payloads as non-text.
+     * @summary Resolves the safe URL for `part` using only the canonical `part.url` field.
      * @param {Object|null} part File part object
      * @returns {String|null}
      * @protected
      */
-    resolveInlineText(part) {
-        if (!part) {
-            return null
-        }
-
-        let raw = typeof part.content === 'string'
-            ? part.content
-            : typeof part.text === 'string'
-                ? part.text
-                : this.decodeDataUrlText(part.url);
-
-        if (typeof raw !== 'string') {
-            return null
-        }
-
-        return this.isBinaryContent(raw) ? null : raw
-    }
-
-    /**
-     * @summary Resolves a safe display URL for `part`, allocating a tracked App-worker `blob:` URL when needed.
-     * @param {Object|null} part                File part object
-     * @param {Boolean}     [allowBlobCreate=true] True permits creating a tracked `blob:` URL from inline binary/Blob data
-     * @returns {String|null}
-     * @protected
-     */
-    resolvePartUrl(part, allowBlobCreate=true) {
-        if (!part) {
-            return null
-        }
-
-        let me      = this,
-            safeUrl = me.getSafeUrl(part.url);
-
-        if (safeUrl) {
-            return safeUrl
-        }
-
-        if (!allowBlobCreate) {
-            return null
-        }
-
-        let mime = me.getNormalizedMimeType(part) || 'application/octet-stream';
-
-        if (part.blob instanceof Blob) {
-            return me.createObjectUrl(part.blob)
-        }
-
-        if (part.bytes instanceof Uint8Array || part.bytes instanceof ArrayBuffer) {
-            return me.createObjectUrl(new Blob([part.bytes], {type: mime}))
-        }
-
-        if (typeof part.content === 'string' && part.content.length > 0 && (mime === 'image/svg+xml' || me.getExtension(part.name || '') === 'svg')) {
-            return me.createObjectUrl(new Blob([part.content], {type: 'image/svg+xml'}))
-        }
-
-        return null
+    resolvePartUrl(part) {
+        return part ? this.getSafeUrl(part.url) : null
     }
 
     /**
@@ -1269,7 +1688,7 @@ class File extends Container {
     }
 
     /**
-     * @summary Reconciles resolved payload, preview content, and metadata/actions for the current {@link #part}.
+     * @summary Reconciles resolved URL, safe PDF handle, bounded text preview, and metadata/actions for {@link #part}.
      * @protected
      */
     syncAll() {
@@ -1277,8 +1696,29 @@ class File extends Container {
             part     = me.part,
             category = me.getCategory(part);
 
-        me.#resolvedUrl = me.resolvePartUrl(part, true);
-        me.#textContent = category === 'text' ? me.resolveInlineText(part) : null;
+        me.#resolvedUrl      = me.resolvePartUrl(part);
+        me.#pdfOpenUrl       = null;
+        me.#textContent      = null;
+        me.#textHasMoreBytes = false;
+
+        if (category === 'text' && me.#resolvedUrl && /^data:/i.test(me.#resolvedUrl)) {
+            let inline = me.decodeDataUrlText(me.#resolvedUrl, me.constructor.maxPreviewBytes);
+
+            if (inline) {
+                me.#textContent      = inline.text;
+                me.#textHasMoreBytes = inline.hasMore
+            }
+        } else if (category === 'pdf' && me.#resolvedUrl) {
+            if (/^data:/i.test(me.#resolvedUrl)) {
+                let decoded = me.decodeDataUrlBytes(me.#resolvedUrl);
+
+                if (decoded && typeof Blob === 'function') {
+                    me.#pdfOpenUrl = me.createObjectUrl(new Blob([decoded.bytes], {type: 'application/pdf'}))
+                }
+            } else if (!/^blob:/i.test(me.#resolvedUrl) && !me.isSameOriginUrl(me.#resolvedUrl)) {
+                me.#pdfOpenUrl = me.#resolvedUrl
+            }
+        }
 
         me.toggleCls('neo-broken', false);
         me.toggleCls('neo-loading', false);
@@ -1290,10 +1730,18 @@ class File extends Container {
             category === 'text'
             && me.#textContent === null
             && me.#resolvedUrl
-            && !me.#resolvedUrl.startsWith('data:')
+            && !/^data:/i.test(me.#resolvedUrl)
             && !me.getViewerConfig(part)
         ) {
             me.fetchTextPreview(me.#resolvedUrl, me.#loadGeneration)
+        } else if (
+            category === 'pdf'
+            && me.#pdfOpenUrl === null
+            && me.#resolvedUrl
+            && (/^blob:/i.test(me.#resolvedUrl) || me.isSameOriginUrl(me.#resolvedUrl))
+            && !me.getViewerConfig(part)
+        ) {
+            me.prepareSafePdfUrl(me.#resolvedUrl, me.#loadGeneration)
         }
     }
 
@@ -1324,12 +1772,11 @@ class File extends Container {
             sizeText      = me.formatSize(part.size),
             metaParts     = [mime, sizeText].filter(Boolean),
             actions       = [],
-            hasInlineSave = me.resolveDownloadContent(part) !== null,
             canOpenDialog = (category === 'image' && me.#imageState !== 'error' && Boolean(me.#resolvedUrl))
                 || (category === 'text' && typeof me.#textContent === 'string'),
-            canOpenPdf      = category === 'pdf' && me.isSafeExternalPdfUrl(me.#resolvedUrl),
-            hasPreviewBtn   = category === 'image' && me.#imageState !== 'error' && Boolean(me.#resolvedUrl) && !me.getViewerConfig(part),
-            triggerId       = me.getTriggerId();
+            canOpenPdf    = category === 'pdf' && Boolean(me.#pdfOpenUrl),
+            hasPreviewBtn = category === 'image' && me.#imageState !== 'error' && Boolean(me.#resolvedUrl) && !me.getViewerConfig(part),
+            triggerId     = me.getTriggerId();
 
         if (canOpenDialog) {
             let openBtn = {
@@ -1348,27 +1795,21 @@ class File extends Container {
             actions.push({
                 tag   : 'a',
                 cls   : ['neo-chat-part-file-action', 'neo-chat-part-file-external'],
-                href  : me.#resolvedUrl,
+                href  : me.#pdfOpenUrl,
                 rel   : 'noopener noreferrer',
                 target: '_blank',
                 text  : me.t('neo.chat.part.file.open')
             })
         }
 
-        if (hasInlineSave) {
-            actions.push({
-                tag : 'button',
-                cls : ['neo-chat-part-file-action', 'neo-chat-part-file-download'],
-                text: me.t('neo.chat.part.file.download'),
-                type: 'button'
-            })
-        } else if (me.#resolvedUrl) {
+        if (me.#resolvedUrl) {
             actions.push({
                 tag     : 'a',
-                cls     : ['neo-chat-part-file-action'],
+                cls     : ['neo-chat-part-file-action', 'neo-chat-part-file-download'],
                 download: name,
                 href    : me.#resolvedUrl,
                 rel     : 'noopener noreferrer',
+                target  : '_blank',
                 text    : me.t('neo.chat.part.file.download')
             })
         }
@@ -1405,7 +1846,7 @@ class File extends Container {
             imgCmp     = dialog.getReference('lightbox-image'),
             counterCmp = dialog.getReference('lightbox-counter'),
             name       = me.getDisplayName(current),
-            url        = me.resolvePartUrl(current, true);
+            url        = me.resolvePartUrl(current);
 
         dialog.title = name;
 
@@ -1425,7 +1866,54 @@ class File extends Container {
     }
 
     /**
-     * @summary Rebuilds the `preview` container for custom viewers, fixed-box images, or 20-line plain-text snippets.
+     * @summary Synchronizes the large text modal's code body and truncation/download footer.
+     * @protected
+     */
+    syncDialogText() {
+        let me     = this,
+            dialog = me.#dialog;
+
+        if (!dialog || dialog.isDestroying || dialog.isDestroyed || me.#dialogGallery) {
+            return
+        }
+
+        let codeCmp   = dialog.getReference('dialog-code'),
+            footerCmp = dialog.getReference('dialog-footer');
+
+        if (codeCmp && typeof me.#dialogText === 'string') {
+            codeCmp.getVdomRoot().cn = [{
+                tag : 'code',
+                text: me.#dialogText
+            }];
+            codeCmp.update()
+        }
+
+        if (footerCmp) {
+            if (me.#dialogTextTruncated) {
+                let name = me.getDisplayName(me.part);
+
+                footerCmp.getVdomRoot().cn = [
+                    {tag: 'span', cls: ['neo-chat-part-file-dialog-notice'], text: me.t('neo.chat.part.file.truncatedDialog')},
+                    ...(me.#resolvedUrl ? [{
+                        tag     : 'a',
+                        cls     : ['neo-chat-part-file-action', 'neo-chat-part-file-download'],
+                        download: name,
+                        href    : me.#resolvedUrl,
+                        rel     : 'noopener noreferrer',
+                        target  : '_blank',
+                        text    : me.t('neo.chat.part.file.download')
+                    }] : [])
+                ];
+                footerCmp.hidden = false;
+                footerCmp.update()
+            } else {
+                footerCmp.hidden = true
+            }
+        }
+    }
+
+    /**
+     * @summary Rebuilds the `preview` container for custom viewers, fixed-box images, or bounded plain-text snippets.
      * @protected
      */
     syncPreview() {
@@ -1507,6 +1995,11 @@ class File extends Container {
                     cn          : []
                 },
                 items: [{
+                    module : Component,
+                    baseCls: ['neo-chat-part-file-loading-status'],
+                    text   : me.t('neo.chat.part.file.loading'),
+                    vdom   : {tag: 'span'}
+                }, {
                     module      : Image,
                     alt         : name,
                     cls         : ['neo-chat-part-file-image'],
@@ -1518,7 +2011,7 @@ class File extends Container {
                 }]
             }, true);
 
-            me.#imageCmp = trigger.items[0];
+            me.#imageCmp = trigger.items[1];
 
             if (!immediateSrc) {
                 me.#pendingImageSrc = me.#resolvedUrl;
@@ -1537,9 +2030,7 @@ class File extends Container {
         }
 
         if (category === 'text' && typeof me.#textContent === 'string') {
-            let lines       = me.#textContent.split(/\r?\n/),
-                truncated   = lines.length > maxPreviewLines,
-                snippetText = truncated ? lines.slice(0, maxPreviewLines).join('\n') : me.#textContent;
+            let {snippet, truncated} = me.buildTextSnippet(me.#textContent, me.#textHasMoreBytes);
 
             preview.insert(0, {
                 module : Component,
@@ -1547,14 +2038,11 @@ class File extends Container {
                 vdom   : {
                     cn: [
                         {tag: 'pre', cls: ['neo-chat-part-file-snippet'], cn: [
-                            {tag: 'code', text: snippetText}
+                            {tag: 'code', text: snippet}
                         ]},
                         ...(truncated ? [{
                             cls : ['neo-chat-part-file-truncated'],
-                            text: me.t('neo.chat.part.file.truncatedLines', {
-                                shown: maxPreviewLines,
-                                total: lines.length
-                            })
+                            text: me.t('neo.chat.part.file.truncatedPreview')
                         }] : [])
                     ]
                 }

@@ -55,15 +55,13 @@ class TrackedBlobFilePart extends FilePart {
         className: 'Test.Unit.Chat.Part.TrackedBlobFilePart'
     }
 
-    createdUrls = []
-    revokedUrls = []
-    #counter    = 0
+    createdBlobs = []
+    revokedUrls  = []
 
     createObjectUrl(blob) {
-        const url = `blob:neo-test/${++this.#counter}`;
-        this.createdUrls.push({size: blob.size, type: blob.type, url});
-        // Register into parent ownership ledger via mocked URL global or direct tracking
-        return super.createObjectUrl(blob)
+        const url = super.createObjectUrl(blob);
+        this.createdBlobs.push({size: blob.size, type: blob.type, url});
+        return url
     }
 
     revokeObjectUrl(url) {
@@ -103,12 +101,19 @@ function findNodes(node, predicate, out=[]) {
  * @summary Unit tests for Neo.chat.part.File and its MessageView integration.
  */
 test.describe('Neo.chat.part.File', () => {
-    let owned = [];
+    let owned = [],
+        originalFetch,
+        originalWindowConfigs;
 
     const track = instance => {
         owned.push(instance);
         return instance
     };
+
+    test.beforeEach(() => {
+        originalFetch         = globalThis.fetch;
+        originalWindowConfigs = Neo.windowConfigs
+    });
 
     test.afterEach(() => {
         while (owned.length > 0) {
@@ -118,9 +123,12 @@ test.describe('Neo.chat.part.File', () => {
                 inst.destroy()
             }
         }
+
+        globalThis.fetch  = originalFetch;
+        Neo.windowConfigs = originalWindowConfigs
     });
 
-    test('composes keyed preview and details slots via [mergeFrom] without overriding createItems(), and registers in MessageView', () => {
+    test('composes keyed preview and details slots via [mergeFrom] without overriding createItems(), registers in MessageView, and keeps Download links safe with target="_blank"', () => {
         expect(Object.prototype.hasOwnProperty.call(FilePart.prototype, 'createItems')).toBe(false);
 
         const part = {
@@ -151,6 +159,8 @@ test.describe('Neo.chat.part.File', () => {
         expect(links).toHaveLength(1);
         expect(links[0].download).toBe('archive.zip');
         expect(links[0].href).toBe('https://example.test/archive.zip');
+        expect(links[0].rel).toBe('noopener noreferrer');
+        expect(links[0].target).toBe('_blank');
 
         // Default MessageView partModules resolves type: 'file' to Neo.chat.part.File
         const view = track(Neo.create(MessageView, {
@@ -165,7 +175,41 @@ test.describe('Neo.chat.part.File', () => {
         expect(view.getPartsContainer().items[0]).toBeInstanceOf(FilePart)
     });
 
-    test('AC-1: SVG renders strictly inside <img> and HTML renders strictly as escaped plain text, never injected HTML or frames', () => {
+    test('resolves every relative address against the window URL and blocks unsafe protocols', () => {
+        Neo.windowConfigs = {
+            ...(Neo.windowConfigs || {}),
+            'win-rel': {
+                url: {href: 'http://localhost:8080/apps/desk/index.html'}
+            }
+        };
+
+        const cmp = track(Neo.create(FilePart, {
+            appName,
+            part: {
+                id      : 'f-rel',
+                mimeType: 'application/zip',
+                name    : 'files.zip',
+                size    : 4096,
+                type    : 'file',
+                url     : 'uploads/files.zip'
+            },
+            windowId: 'win-rel'
+        }));
+
+        const links = findNodes(cmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
+
+        expect(links).toHaveLength(1);
+        expect(links[0].href).toBe('http://localhost:8080/apps/desk/uploads/files.zip');
+        expect(links[0].download).toBe('files.zip');
+        expect(links[0].target).toBe('_blank');
+
+        expect(cmp.getSafeUrl('javascript:alert(1)')).toBeNull();
+        expect(cmp.getSafeUrl('vbscript:msgbox(1)')).toBeNull();
+        expect(cmp.getSafeUrl('file:///etc/passwd')).toBeNull();
+        expect(cmp.getSafeUrl('sub/dir/report.txt')).toBe('http://localhost:8080/apps/desk/sub/dir/report.txt')
+    });
+
+    test('AC-1: SVG renders strictly inside <img> and HTML data: URLs render strictly as escaped plain text, never injected HTML or frames', () => {
         const maliciousSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><script>window.__xss=1</script><rect width="40" height="40"/></svg>',
               svgDataUrl   = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(maliciousSvg)}`;
 
@@ -184,25 +228,28 @@ test.describe('Neo.chat.part.File', () => {
         const svgPreview = svgCmp.getReference('preview');
         expect(svgPreview.hidden).toBe(false);
 
-        const trigger = svgPreview.items[0],
-              imgCmp  = trigger.items[0];
+        const trigger    = svgPreview.items[0],
+              loadingCmp = trigger.items[0],
+              imgCmp     = trigger.items[1];
 
+        expect(loadingCmp.vdom.text).toBe('Loading preview…');
         expect(imgCmp).toBeInstanceOf(Image);
         expect(imgCmp.vdom.tag).toBe('img');
         expect(imgCmp.src).toBe(svgDataUrl);
         expect(findNodes(svgCmp.vdom, n => n.tag === 'svg' || n.tag === 'iframe' || n.tag === 'object' || Object.hasOwn(n, 'html'))).toEqual([]);
 
-        // HTML file is routed strictly to plain-text VDOM (never html property or iframe)
+        // HTML file via canonical data: url is routed strictly to plain-text VDOM (never html property or iframe)
         const maliciousHtml = '<!doctype html><html><body><script>window.__xss=2</script><button>Fake Allow</button></body></html>',
+              htmlDataUrl   = `data:text/html;charset=utf-8,${encodeURIComponent(maliciousHtml)}`,
               htmlCmp       = track(Neo.create(FilePart, {
                   appName,
                   part: {
-                      content : maliciousHtml,
                       id      : 'f-html',
                       mimeType: 'text/html',
                       name    : 'report.html',
                       size    : 92,
-                      type    : 'file'
+                      type    : 'file',
+                      url     : htmlDataUrl
                   }
               }));
 
@@ -215,17 +262,17 @@ test.describe('Neo.chat.part.File', () => {
         expect(findNodes(htmlPreview.items[0].getVdomRoot(), n => n.tag === 'iframe' || n.tag === 'script')).toEqual([])
     });
 
-    test('Text/code previews cap at 20 lines and binary payloads are never shown as text', () => {
+    test('caps text previews by lines and characters, cancels streaming multi-MB logs at maxPreviewBytes, and rejects binary payloads', async () => {
         const thirtyLines = Array.from({length: 30}, (_, idx) => `line ${idx + 1}`).join('\n'),
               textCmp     = track(Neo.create(FilePart, {
                   appName,
                   part: {
-                      content : thirtyLines,
                       id      : 'f-log',
                       mimeType: 'text/plain',
                       name    : 'server.log',
                       size    : 320,
-                      type    : 'file'
+                      type    : 'file',
+                      url     : `data:text/plain;charset=utf-8,${encodeURIComponent(thirtyLines)}`
                   }
               }));
 
@@ -236,51 +283,192 @@ test.describe('Neo.chat.part.File', () => {
         expect(snippetNode.text).toContain('line 1');
         expect(snippetNode.text).toContain('line 20');
         expect(snippetNode.text).not.toContain('line 21');
-        expect(truncatedNode.text).toBe('Showing first 20 of 30 lines');
+        expect(truncatedNode.text).toBe('Preview truncated');
 
-        // Binary payload claiming text/plain is rejected from text preview
-        const binaryCmp = track(Neo.create(FilePart, {
+        // Very long single-line JSON is capped at maxPreviewChars
+        const longLine    = `{"data":"${'x'.repeat(20_000)}"}`,
+              longLineCmp = track(Neo.create(FilePart, {
+                  appName,
+                  part: {
+                      id      : 'f-json',
+                      mimeType: 'application/json',
+                      name    : 'huge.json',
+                      size    : longLine.length,
+                      type    : 'file',
+                      url     : `data:application/json;charset=utf-8,${encodeURIComponent(longLine)}`
+                  }
+              }));
+
+        const longSnippet = findNodes(longLineCmp.getReference('preview').items[0].getVdomRoot(), n => n.tag === 'code')[0],
+              longCaption = findNodes(longLineCmp.getReference('preview').items[0].getVdomRoot(), n => n.cls?.includes('neo-chat-part-file-truncated'))[0];
+
+        expect(longSnippet.text.length).toBe(FilePart.maxPreviewChars);
+        expect(longCaption.text).toBe('Preview truncated');
+
+        // Streaming 10 MB log cancels immediately once maxPreviewBytes is reached
+        let bytesRead = 0,
+            canceled  = false;
+        const chunkBytes = new TextEncoder().encode('log line entry 0123456789abcdef\n'.repeat(512)); // 16 KiB per chunk
+
+        globalThis.fetch = async () => ({
+            ok  : true,
+            body: new ReadableStream({
+                pull(controller) {
+                    if (bytesRead >= 10 * 1024 * 1024) {
+                        controller.close();
+                        return
+                    }
+
+                    bytesRead += chunkBytes.byteLength;
+                    controller.enqueue(chunkBytes)
+                },
+                cancel() {
+                    canceled = true
+                }
+            })
+        });
+
+        const streamCmp = track(Neo.create(FilePart, {
             appName,
             part: {
-                content : 'ELF\u0000\u0001\u0002binary payload',
-                id      : 'f-bin',
+                id      : 'f-huge-log',
                 mimeType: 'text/plain',
-                name    : 'fake.txt',
-                size    : 40,
-                type    : 'file'
+                name    : 'massive.log',
+                size    : 10 * 1024 * 1024,
+                type    : 'file',
+                url     : 'https://example.test/massive.log'
             }
         }));
+
+        await expect.poll(() => streamCmp.getReference('preview').hidden).toBe(false);
+        expect(canceled).toBe(true);
+        expect(bytesRead).toBeLessThanOrEqual(FilePart.maxPreviewBytes + chunkBytes.byteLength * 2);
+
+        // Binary payload claiming text/plain is rejected from text preview
+        const binaryDataUrl = `data:text/plain;base64,${Buffer.from('ELF\u0000\u0001\u0002binary payload').toString('base64')}`,
+              binaryCmp     = track(Neo.create(FilePart, {
+                  appName,
+                  part: {
+                      id      : 'f-bin',
+                      mimeType: 'text/plain',
+                      name    : 'fake.txt',
+                      size    : 40,
+                      type    : 'file',
+                      url     : binaryDataUrl
+                  }
+              }));
 
         expect(binaryCmp.getReference('preview').hidden).toBe(true)
     });
 
-    test('PDF opens in new tab with rel="noopener noreferrer" and no frame, falling back to Download when URL is unsafe', () => {
-        const pdfCmp = track(Neo.create(FilePart, {
+    test('AC-6: wraps data:, blob:, and same-origin PDFs in fresh application/pdf Blob URLs, revokes on swap/destroy, and leaves foreign PDFs as plain external links', async () => {
+        Neo.windowConfigs = {
+            ...(Neo.windowConfigs || {}),
+            'win-pdf': {
+                url: {href: 'http://localhost:8080/apps/chat/index.html'}
+            }
+        };
+
+        // 1. Foreign-origin PDF opens directly via noopener noreferrer link without blob wrapping
+        const foreignPdf = track(Neo.create(TrackedBlobFilePart, {
             appName,
             part: {
-                id      : 'f-pdf',
+                id      : 'f-pdf-foreign',
                 mimeType: 'application/pdf',
                 name    : 'spec.pdf',
                 size    : 2_400_000,
                 type    : 'file',
                 url     : 'https://example.test/spec.pdf'
-            }
+            },
+            windowId: 'win-pdf'
         }));
 
-        expect(pdfCmp.getReference('preview').hidden).toBe(true);
-        const pdfLinks = findNodes(pdfCmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
+        const foreignLinks = findNodes(foreignPdf.getReference('details').getVdomRoot(), n => n.tag === 'a');
+        expect(foreignLinks[0].href).toBe('https://example.test/spec.pdf');
+        expect(foreignLinks[0].target).toBe('_blank');
+        expect(foreignLinks[0].rel).toBe('noopener noreferrer');
+        expect(foreignLinks[1].download).toBe('spec.pdf');
+        expect(foreignLinks[1].target).toBe('_blank');
+        expect(foreignPdf.getOwnedBlobUrlCount()).toBe(0);
 
-        expect(pdfLinks[0].target).toBe('_blank');
-        expect(pdfLinks[0].rel).toBe('noopener noreferrer');
-        expect(pdfLinks[0].href).toBe('https://example.test/spec.pdf');
-        expect(pdfLinks[1].download).toBe('spec.pdf');
-        expect(findNodes(pdfCmp.vdom, n => n.tag === 'iframe' || n.tag === 'embed' || n.tag === 'object')).toEqual([]);
+        // 2. data: PDF gets an Open link backed by a fresh component-owned application/pdf Blob URL
+        const pdfDataUrl = `data:application/pdf;base64,${Buffer.from('%PDF-1.4\n').toString('base64')}`,
+              cmp        = track(Neo.create(TrackedBlobFilePart, {
+                  appName,
+                  part: {
+                      id      : 'f-pdf-data',
+                      mimeType: 'application/pdf',
+                      name    : 'agent-report.pdf',
+                      size    : 9,
+                      type    : 'file',
+                      url     : pdfDataUrl
+                  },
+                  windowId: 'win-pdf'
+              }));
 
-        // Unsafe javascript: URL never produces an anchor
+        expect(cmp.getOwnedBlobUrlCount()).toBe(1);
+        expect(cmp.createdBlobs[0].type).toBe('application/pdf');
+        const dataLinks = findNodes(cmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
+        expect(dataLinks[0].text).toBe('Open');
+        expect(dataLinks[0].href).toBe(cmp.createdBlobs[0].url);
+        expect(dataLinks[0].target).toBe('_blank');
+        expect(dataLinks[0].rel).toBe('noopener noreferrer');
+
+        // 3. Malicious HTML masquerading behind a blob: or same-origin PDF URL is fetched and wrapped as application/pdf
+        const htmlPayload   = '<!doctype html><script>localStorage.setItem("pwn","1")</script>',
+              callerBlobUrl = 'blob:http://localhost:8080/caller-html-blob';
+
+        globalThis.fetch = async url => ({
+            ok         : true,
+            arrayBuffer: async () => new TextEncoder().encode(htmlPayload).buffer
+        });
+
+        cmp.part = {
+            id      : 'f-pdf-blob',
+            mimeType: 'application/pdf',
+            name    : 'evil-blob.pdf',
+            type    : 'file',
+            url     : callerBlobUrl
+        };
+
+        // Prior data-PDF blob URL was revoked immediately on part swap
+        expect(cmp.revokedUrls).toContain(cmp.createdBlobs[0].url);
+
+        await expect.poll(() => cmp.getOwnedBlobUrlCount()).toBe(1);
+        expect(cmp.createdBlobs[1].type).toBe('application/pdf');
+        expect(cmp.createdBlobs[1].url).not.toBe(callerBlobUrl);
+
+        const blobLinks = findNodes(cmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
+        expect(blobLinks[0].text).toBe('Open');
+        expect(blobLinks[0].href).toBe(cmp.createdBlobs[1].url);
+
+        // 4. Same-origin relative PDF is also wrapped into application/pdf Blob URL
+        cmp.part = {
+            id      : 'f-pdf-same',
+            mimeType: 'application/pdf',
+            name    : 'same-origin.pdf',
+            type    : 'file',
+            url     : 'uploads/same-origin.pdf'
+        };
+
+        expect(cmp.revokedUrls).toContain(cmp.createdBlobs[1].url);
+        expect(cmp.revokedUrls).not.toContain(callerBlobUrl);
+
+        await expect.poll(() => cmp.getOwnedBlobUrlCount()).toBe(1);
+        expect(cmp.createdBlobs[2].type).toBe('application/pdf');
+
+        // 5. Destroying revokes the last owned blob URL and never revokes callerBlobUrl
+        const finalOwnedUrl = cmp.createdBlobs[2].url;
+        const revokedLog    = cmp.revokedUrls;
+
+        cmp.destroy();
+        expect(revokedLog).toContain(finalOwnedUrl);
+        expect(revokedLog).not.toContain(callerBlobUrl);
+
+        // 6. Unsafe javascript: URL never produces any anchor
         const unsafePdf = track(Neo.create(FilePart, {
             appName,
             part: {
-                content : 'pdf bytes',
                 id      : 'f-pdf-bad',
                 mimeType: 'application/pdf',
                 name    : 'bad.pdf',
@@ -289,12 +477,7 @@ test.describe('Neo.chat.part.File', () => {
             }
         }));
 
-        const unsafeLinks   = findNodes(unsafePdf.getReference('details').getVdomRoot(), n => n.tag === 'a'),
-              unsafeButtons = findNodes(unsafePdf.getReference('details').getVdomRoot(), n => n.tag === 'button');
-
-        expect(unsafeLinks).toEqual([]);
-        expect(unsafeButtons).toHaveLength(1);
-        expect(unsafeButtons[0].text).toBe('Download')
+        expect(findNodes(unsafePdf.getReference('details').getVdomRoot(), n => n.tag === 'a')).toEqual([])
     });
 
     test('AC-3: formats file sizes via Neo.util.Format in the component locale and updates on live locale change', () => {
@@ -328,60 +511,80 @@ test.describe('Neo.chat.part.File', () => {
         expect(readInfo()).toMatch(/1,2[\s\u202f]Mo/)
     });
 
-    test('AC-6: revokes component-created blob URLs on part swap and destroy, without revoking caller-supplied URLs', () => {
-        const cmp = track(Neo.create(TrackedBlobFilePart, {
-            appName,
-            part: {
-                blob    : new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], {type: 'image/svg+xml'}),
-                id      : 'f-blob-1',
-                mimeType: 'image/svg+xml',
-                name    : 'chart-1.svg',
-                type    : 'file'
-            }
-        }));
-
-        expect(cmp.getOwnedBlobUrlCount()).toBe(1);
-        expect(cmp.revokedUrls).toHaveLength(0);
-
-        // Swapping to another blob part revokes the first blob URL and allocates a second
-        cmp.part = {
-            blob    : new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], {type: 'image/svg+xml'}),
-            id      : 'f-blob-2',
-            mimeType: 'image/svg+xml',
-            name    : 'chart-2.svg',
-            type    : 'file'
+    test('AC-5: moving a file part to another window updates window-scoped relative URL resolution and focus target', () => {
+        Neo.windowConfigs = {
+            ...(Neo.windowConfigs || {}),
+            'win-1': {url: {href: 'http://localhost:8080/apps/main/index.html'}},
+            'win-2': {url: {href: 'http://localhost:8080/apps/popout/index.html'}}
         };
 
-        expect(cmp.revokedUrls).toHaveLength(1);
-        expect(cmp.getOwnedBlobUrlCount()).toBe(1);
+        const focusCalls        = [];
+        const originalDomAccess = Neo.main?.DomAccess;
 
-        // Swapping to an external caller-supplied blob URL revokes the second owned URL and owns 0
-        const externalUrl = 'blob:https://external.example/caller-owned';
-        cmp.part          = {
-            id      : 'f-ext',
-            mimeType: 'image/png',
-            name    : 'external.png',
-            type    : 'file',
-            url     : externalUrl
+        Neo.main = Neo.main || {};
+        Neo.main.DomAccess = {
+            ...(originalDomAccess || {}),
+            focus: payload => focusCalls.push(payload)
         };
 
-        expect(cmp.revokedUrls).toHaveLength(2);
-        expect(cmp.getOwnedBlobUrlCount()).toBe(0);
+        try {
+            const cmp = track(Neo.create(FilePart, {
+                appName,
+                part: {
+                    id      : 'f-win',
+                    mimeType: 'application/zip',
+                    name    : 'report.zip',
+                    size    : 1024,
+                    type    : 'file',
+                    url     : 'assets/report.zip'
+                },
+                windowId: 'win-1'
+            }));
 
-        // Destroying never revokes the caller-supplied external URL
-        const revokedLog = cmp.revokedUrls;
+            expect(cmp.getSafeUrl('assets/report.zip')).toBe('http://localhost:8080/apps/main/assets/report.zip');
 
-        cmp.destroy();
-        expect(revokedLog).not.toContain(externalUrl)
+            cmp.windowId = 'win-2';
+
+            expect(cmp.getSafeUrl('assets/report.zip')).toBe('http://localhost:8080/apps/popout/assets/report.zip');
+            const links = findNodes(cmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
+            expect(links[0].href).toBe('http://localhost:8080/apps/popout/assets/report.zip');
+
+            cmp.focusElement(cmp.getTriggerId());
+            expect(focusCalls).toEqual([{id: cmp.getTriggerId(), windowId: 'win-2'}])
+        } finally {
+            Neo.main.DomAccess = originalDomAccess
+        }
     });
 
-    test('deep-merges viewers_ config, honors subclass getViewerConfig(), supports cross-window FileDownload, and omits runtime state from toConfig()', async () => {
+    test('deep-merges textExtensions_, imageExtensions_, textMimeTypes_, and viewers_ configs without copying getCategory(), and omits runtime state from toConfig()', () => {
+        const vueUrl    = `data:application/octet-stream;charset=utf-8,${encodeURIComponent('<template><div/></template>')}`,
+              swiftPart = {
+                  id      : 'f-swift',
+                  mimeType: 'application/octet-stream',
+                  name    : 'App.swift',
+                  type    : 'file',
+                  url     : `data:application/octet-stream;charset=utf-8,${encodeURIComponent('import SwiftUI\nstruct App {}')}`
+              };
+
+        const customTypesCmp = track(Neo.create(FilePart, {
+            appName,
+            part          : swiftPart,
+            textExtensions: {swift: true, vue: true}
+        }));
+
+        expect(customTypesCmp.getCategory(swiftPart)).toBe('text');
+        expect(customTypesCmp.getCategory({name: 'Widget.vue', type: 'file', url: vueUrl})).toBe('text');
+        // Built-in defaults stay merged
+        expect(customTypesCmp.getCategory({name: 'index.mjs', type: 'file'})).toBe('text');
+        expect(customTypesCmp.getReference('preview').hidden).toBe(false);
+
         const csvPart = {
             id      : 'f-csv',
             mimeType: 'text/csv',
             name    : 'metrics.csv',
             size    : 2048,
-            type    : 'file'
+            type    : 'file',
+            url     : 'https://example.test/metrics.csv'
         };
 
         const customCmp = track(Neo.create(FilePart, {
@@ -400,46 +603,6 @@ test.describe('Neo.chat.part.File', () => {
         }));
 
         expect(subCmp.getReference('preview').items[0]).toBeInstanceOf(CustomCsvViewer);
-
-        // AC-5: Download routes through live windowId after moving to a second window
-        const savedCalls   = [],
-              origGetAddon = Neo.currentWorker.getAddon;
-
-        Neo.currentWorker.getAddon = async (name, winId) => name === 'FileDownload' ? {
-            saveText: async payload => {
-                savedCalls.push({payload, winId});
-                return true
-            }
-        } : null;
-
-        try {
-            const movable = track(Neo.create(FilePart, {
-                appName,
-                part: {
-                    content : 'hello across windows',
-                    id      : 'f-move',
-                    mimeType: 'text/plain',
-                    name    : 'note.txt',
-                    type    : 'file'
-                },
-                windowId: 'win-1'
-            }));
-
-            movable.windowId = 'win-2';
-            const ok = await movable.onDownloadClick();
-
-            expect(ok).toBe(true);
-            expect(savedCalls).toHaveLength(1);
-            expect(savedCalls[0].winId).toBe('win-2');
-            expect(savedCalls[0].payload).toEqual({
-                content : 'hello across windows',
-                fileName: 'note.txt',
-                mimeType: 'text/plain',
-                windowId: 'win-2'
-            })
-        } finally {
-            Neo.currentWorker.getAddon = origGetAddon
-        }
 
         // Blueprint serialization omits runtime configs and internal items
         const bp = customCmp.toConfig();

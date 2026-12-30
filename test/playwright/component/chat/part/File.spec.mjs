@@ -1,14 +1,19 @@
+import http           from 'node:http';
 import {test, expect} from '@playwright/test';
 
 const
     samplePng1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADklEQVQI12P4z8DAwMAAABQBAf+x7qIAAAAASUVORK5CYII=',
     samplePng2 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADklEQVQI12Ng+M/AwMDAwAAUAAH/y7r9AAAAAElFTkSuQmCC',
+    samplePdf  = `data:application/pdf;base64,${Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n').toString('base64')}`,
     scriptSvg  = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
         '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80">' +
         '<script>window.__svgScriptExecuted = true;</script>' +
         '<rect width="120" height="80" rx="8" fill="#3b82f6"/>' +
         '<circle cx="60" cy="40" r="22" fill="#f8fafc"/>' +
         '</svg>'
+    )}`,
+    htmlData   = `data:text/html;charset=utf-8,${encodeURIComponent(
+        '<script>window.__htmlScriptExecuted = true;</script><button>Fake Button</button>\nLine 2'
     )}`;
 
 let createdIds = [];
@@ -27,10 +32,10 @@ test.afterEach(async ({page}) => {
 });
 
 test.describe('Neo.chat.part.File browser contract', () => {
-    test('AC-1 & AC-2: SVG with script executes zero scripts, HTML renders as escaped text, reserved image box prevents list shift, and broken image shows Not available', async ({page}) => {
+    test('AC-1 & AC-2: SVG with script executes zero scripts, HTML renders as escaped text, reserved image box shows loading status without layout shift, and broken image shows Not available', async ({page}) => {
         await page.setViewportSize({width: 820, height: 760});
 
-        // Hold a delayed image route to measure height strictly BEFORE the image resolves
+        // Hold a delayed image route to measure height & loading indicator strictly BEFORE bytes resolve
         let releaseDelayedImage;
         const delayedGate = new Promise(resolve => {
             releaseDelayedImage = resolve
@@ -58,7 +63,7 @@ test.describe('Neo.chat.part.File browser contract', () => {
             })
         });
 
-        const msgId = await page.evaluate(async ({svgUrl}) => {
+        const msgId = await page.evaluate(async ({htmlUrl, svgUrl}) => {
             const result = await Neo.worker.App.createNeoInstance({
                 flex      : 'none',
                 importPath: '../chat/MessageView.mjs',
@@ -93,12 +98,12 @@ test.describe('Neo.chat.part.File browser contract', () => {
                             url     : '/broken-preview-test.png'
                         },
                         {
-                            content : '<script>window.__htmlScriptExecuted = true;</script><button>Fake Button</button>\nLine 2',
                             id      : 'f-html',
                             mimeType: 'text/html',
                             name    : 'snippet.html',
                             size    : 512,
-                            type    : 'file'
+                            type    : 'file',
+                            url     : htmlUrl
                         }
                     ],
                     role  : 'assistant',
@@ -108,7 +113,7 @@ test.describe('Neo.chat.part.File browser contract', () => {
 
             if (!result.success) throw new Error(result.error.message);
             return result.id
-        }, {svgUrl: scriptSvg});
+        }, {htmlUrl: htmlData, svgUrl: scriptSvg});
         createdIds.push(msgId);
 
         const cards       = page.locator(`#${msgId} .neo-chat-part-file`),
@@ -120,6 +125,10 @@ test.describe('Neo.chat.part.File browser contract', () => {
         await expect(cards).toHaveCount(4);
         await expect(delayedCard).toBeVisible();
 
+        // Loading status is visibly rendered while image is pending
+        await expect(delayedCard.locator('.neo-chat-part-file-loading-status')).toBeVisible();
+        await expect(delayedCard.locator('.neo-chat-part-file-loading-status')).toHaveText('Loading preview…');
+
         // AC-2: measure height of delayed image card BEFORE image bytes arrive
         const heightBeforeLoad = await delayedCard.evaluate(el => el.getBoundingClientRect().height);
         expect(heightBeforeLoad).toBeGreaterThan(180);
@@ -130,6 +139,8 @@ test.describe('Neo.chat.part.File browser contract', () => {
             const img = el.querySelector('img');
             return Boolean(img && img.complete && img.naturalWidth > 0)
         })).toBe(true);
+
+        await expect(delayedCard.locator('.neo-chat-part-file-loading-status')).toBeHidden();
 
         const heightAfterLoad = await delayedCard.evaluate(el => el.getBoundingClientRect().height);
         expect(Math.abs(heightAfterLoad - heightBeforeLoad)).toBeLessThanOrEqual(0.5);
@@ -210,5 +221,180 @@ test.describe('Neo.chat.part.File browser contract', () => {
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
         await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? null)).toBe(triggerId)
+    });
+
+    test('harmful attachments: HTML behind PDF claim never runs scripts, foreign download preserves app, huge streaming log cancels early, single-line JSON truncates, and bare relative URLs resolve', async ({context, page}) => {
+        await page.setViewportSize({width: 860, height: 760});
+
+        // Second origin server on 127.0.0.1 for foreign-origin download + multi-MB streaming log byte count
+        let   streamBytesSent = 0;
+        const logChunk        = Buffer.from('2026-12-29T23:00:00Z INFO worker-heartbeat ok payload=0123456789abcdef\n'.repeat(256)); // ~18 KiB
+        const pngBytes        = Buffer.from(samplePng1.split(',')[1], 'base64');
+
+        const secondOriginServer = http.createServer((req, res) => {
+            if (req.url === '/foreign-picture.png') {
+                res.writeHead(200, {
+                    'Access-Control-Allow-Origin': '*',
+                    'Content-Type'               : 'image/png'
+                });
+                res.end(pngBytes);
+                return
+            }
+
+            if (req.url === '/huge-stream.log') {
+                res.writeHead(200, {
+                    'Access-Control-Allow-Origin': '*',
+                    'Content-Type'               : 'text/plain; charset=utf-8'
+                });
+
+                let   sent     = 0;
+                const maxTotal = 32 * 1024 * 1024;
+
+                const writeMore = () => {
+                    if (res.destroyed || res.writableEnded || sent >= maxTotal) {
+                        if (!res.destroyed && !res.writableEnded) {
+                            res.end()
+                        }
+                        return
+                    }
+
+                    sent += logChunk.byteLength;
+                    streamBytesSent += logChunk.byteLength;
+
+                    if (res.write(logChunk)) {
+                        setImmediate(writeMore)
+                    } else {
+                        res.once('drain', writeMore)
+                    }
+                };
+
+                writeMore();
+                return
+            }
+
+            res.writeHead(404);
+            res.end('Not found')
+        });
+
+        await new Promise(resolve => secondOriginServer.listen(0, '127.0.0.1', resolve));
+
+        const foreignPort = secondOriginServer.address().port,
+              foreignBase = `http://127.0.0.1:${foreignPort}`;
+
+        try {
+            await page.evaluate(async () => {
+                localStorage.removeItem('neo_pdf_blob_xss');
+
+                await Neo.worker.App.setConfigs({
+                    id    : 'component-test-viewport',
+                    layout: {align: 'stretch', ntype: 'vbox'},
+                    style : {gap: '12px', padding: '16px'},
+                    theme : 'neo-theme-neo-light'
+                })
+            });
+
+            // Create a hostile text/html blob URL inside the page's own origin
+            const evilBlobUrl = await page.evaluate(() => {
+                const html = '<!doctype html><html><body><script>localStorage.setItem("neo_pdf_blob_xss", "ran")</script></body></html>';
+                return URL.createObjectURL(new Blob([html], {type: 'text/html'}))
+            });
+
+            const singleLineJsonUrl = `data:application/json;charset=utf-8,${encodeURIComponent(`{"payload":"${'A'.repeat(60_000)}"}`)}`;
+
+            const msgId = await page.evaluate(async ({evilBlobUrl, foreignBase, pdfDataUrl, singleLineJsonUrl}) => {
+                const result = await Neo.worker.App.createNeoInstance({
+                    flex      : 'none',
+                    importPath: '../chat/MessageView.mjs',
+                    ntype     : 'chat-message-view',
+                    parentId  : 'component-test-viewport',
+                    record    : {
+                        createdAt: '2026-12-29T10:15:00.000Z',
+                        id       : 'msg-harmful-1',
+                        parts    : [
+                            {id: 'pdf-blob',  mimeType: 'application/pdf', name: 'evil-blob.pdf',   size: 120,             type: 'file', url: evilBlobUrl},
+                            {id: 'pdf-same',  mimeType: 'application/pdf', name: 'evil-same.pdf',   size: 280,             type: 'file', url: '/test/playwright/component/apps/empty-viewport/index.html'},
+                            {id: 'pdf-data',  mimeType: 'application/pdf', name: 'agent-doc.pdf',   size: 64,              type: 'file', url: pdfDataUrl},
+                            {id: 'ext-dl',    mimeType: 'image/png',       name: 'foreign-pic.png', size: 128,             type: 'file', url: `${foreignBase}/foreign-picture.png`},
+                            {id: 'huge-log',  mimeType: 'text/plain',      name: 'huge-stream.log', size: 8 * 1024 * 1024, type: 'file', url: `${foreignBase}/huge-stream.log`},
+                            {id: 'long-json', mimeType: 'application/json',name: 'one-line.json',   size: 60_014,          type: 'file', url: singleLineJsonUrl},
+                            {id: 'bare-rel',  mimeType: 'application/zip', name: 'files.zip',       size: 2048,            type: 'file', url: 'uploads/files.zip'}
+                        ],
+                        role  : 'assistant',
+                        status: 'complete'
+                    }
+                });
+
+                if (!result.success) throw new Error(result.error.message);
+                return result.id
+            }, {evilBlobUrl, foreignBase, pdfDataUrl: samplePdf, singleLineJsonUrl});
+            createdIds.push(msgId);
+
+            const cards        = page.locator(`#${msgId} .neo-chat-part-file`),
+                  pdfBlobCard  = cards.nth(0),
+                  pdfSameCard  = cards.nth(1),
+                  pdfDataCard  = cards.nth(2),
+                  foreignCard  = cards.nth(3),
+                  hugeLogCard  = cards.nth(4),
+                  longJsonCard = cards.nth(5),
+                  bareRelCard  = cards.nth(6);
+
+            await expect(cards).toHaveCount(7);
+
+            // 1. blob: PDF, same-origin HTML-behind-PDF-claim, and data: PDF all expose a safe application/pdf blob: Open link & execute ZERO scripts
+            for (const card of [pdfBlobCard, pdfSameCard, pdfDataCard]) {
+                const openLink = card.locator('.neo-chat-part-file-external');
+                await expect(openLink).toBeVisible();
+                const href = await openLink.getAttribute('href');
+                expect(href).toMatch(/^blob:/);
+
+                const wrappedType = await page.evaluate(async url => (await (await fetch(url)).blob()).type, href);
+                expect(wrappedType).toBe('application/pdf');
+
+                const [popup] = await Promise.all([
+                    context.waitForEvent('page'),
+                    openLink.click()
+                ]);
+                await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                await popup.close().catch(() => {})
+            }
+
+            expect(await page.evaluate(() => localStorage.getItem('neo_pdf_blob_xss'))).toBeNull();
+
+            // 2. Cross-origin Download opens a new tab instead of navigating away from the app
+            const appUrlBefore = page.url();
+            const [dlTab]      = await Promise.all([
+                context.waitForEvent('page'),
+                foreignCard.locator('.neo-chat-part-file-download').click()
+            ]);
+            await dlTab.close();
+            expect(page.url()).toBe(appUrlBefore);
+            await expect(page.locator('#component-test-viewport')).toBeVisible();
+
+            // 3. Streaming 32 MB log cancels far below full size, shows Preview truncated, and opens bounded modal
+            await expect(hugeLogCard.locator('.neo-chat-part-file-snippet code')).toContainText('worker-heartbeat ok');
+            await expect(hugeLogCard.locator('.neo-chat-part-file-truncated')).toHaveText('Preview truncated');
+            expect(streamBytesSent).toBeLessThan(8 * 1024 * 1024);
+
+            await hugeLogCard.locator('.neo-chat-part-file-open').click();
+            const textDialog = page.locator('.neo-chat-part-file-dialog');
+            await expect(textDialog).toBeVisible();
+            await expect(textDialog.locator('.neo-chat-part-file-dialog-notice')).toHaveText('Showing start of file — download to view the rest');
+            await expect(textDialog.locator('.neo-chat-part-file-dialog-footer .neo-chat-part-file-action')).toHaveAttribute('target', '_blank');
+            expect(streamBytesSent).toBeLessThan(16 * 1024 * 1024);
+            await page.keyboard.press('Escape');
+            await expect(textDialog).toHaveCount(0);
+
+            // 4. Single-line 60 KB JSON truncates to <= 4000 chars with caption
+            const jsonText = await longJsonCard.locator('.neo-chat-part-file-snippet code').textContent();
+            expect(jsonText.length).toBeLessThanOrEqual(4000);
+            await expect(longJsonCard.locator('.neo-chat-part-file-truncated')).toHaveText('Preview truncated');
+
+            // 5. Bare relative URL ('uploads/files.zip') keeps Download and resolves against page directory
+            const relHref = await bareRelCard.locator('.neo-chat-part-file-download').getAttribute('href');
+            expect(relHref).toContain('/test/playwright/component/apps/empty-viewport/uploads/files.zip');
+            expect(relHref).not.toContain('/src/worker/')
+        } finally {
+            await new Promise(resolve => secondOriginServer.close(resolve))
+        }
     })
 });

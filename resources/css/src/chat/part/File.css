@@ -25,11 +25,36 @@
         height          : var(--neo-chat-part-file-image-height);
         justify-content : center;
         padding         : var(--neo-chat-part-file-image-padding);
+        position        : relative;
         width           : 100%;
 
         &:focus-visible {
             outline       : 2px solid var(--neo-chat-part-file-outline-focus);
             outline-offset: -2px;
+        }
+    }
+
+    .neo-chat-part-file-loading-status {
+        color         : var(--neo-chat-part-file-muted-color);
+        display       : none;
+        font-size     : var(--neo-chat-part-file-meta-font-size);
+        pointer-events: none;
+        position      : absolute;
+    }
+
+    &.neo-loading {
+        .neo-chat-part-file-loading-status {
+            display: inline-flex;
+        }
+
+        .neo-chat-part-file-image {
+            opacity: 0;
+        }
+    }
+
+    &.neo-broken {
+        .neo-chat-part-file-preview {
+            border-block-end-style: dashed;
         }
     }
 
@@ -202,6 +227,40 @@
             background-color: transparent;
             border          : 0;
             padding         : 0;
+        }
+    }
+
+    .neo-chat-part-file-dialog-footer {
+        align-items       : center;
+        border-block-start: var(--neo-chat-part-file-border);
+        display           : flex;
+        flex-wrap         : wrap;
+        gap               : var(--neo-chat-part-file-gap);
+        justify-content   : space-between;
+        padding           : var(--neo-chat-part-file-padding);
+    }
+
+    .neo-chat-part-file-dialog-notice {
+        color    : var(--neo-chat-part-file-muted-color);
+        font-size: var(--neo-chat-part-file-meta-font-size);
+    }
+
+    .neo-chat-part-file-action {
+        align-items     : center;
+        background-color: var(--neo-chat-part-file-action-background-color);
+        border          : var(--neo-chat-part-file-border);
+        border-radius   : var(--neo-chat-part-file-action-border-radius);
+        color           : var(--neo-chat-part-file-color);
+        cursor          : pointer;
+        display         : inline-flex;
+        font-family     : inherit;
+        font-size       : var(--neo-chat-part-file-meta-font-size);
+        font-weight     : var(--neo-chat-part-file-name-font-weight);
+        padding         : var(--neo-chat-part-file-action-padding);
+        text-decoration : none;
+
+        &:hover {
+            background-color: var(--neo-chat-part-file-action-background-color-hover);
         }
     }
 }
