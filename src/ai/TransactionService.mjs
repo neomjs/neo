@@ -1,7 +1,5 @@
 import Base from '../core/Base.mjs';
 
-const textEncoder = new TextEncoder();
-
 /**
  * @summary In-heap, per-session transaction stack — the **active undo authority** for one App-Worker heap.
  *
@@ -72,20 +70,10 @@ class TransactionService extends Base {
      */
     #endpoints = new WeakMap()
     /**
-     * @member {WeakMap} #projections Heap-local projection evidence keyed by the retained op, never archived.
-     * @private
-     */
-    #projections = new WeakMap()
-    /**
      * @member {WeakMap} #replaySources Original transaction for a pending replay, even when a batch name is reused.
      * @private
      */
     #replaySources = new WeakMap()
-    /**
-     * @member {WeakMap} #reservations Pending normalized writes and their capacity slots.
-     * @private
-     */
-    #reservations = new WeakMap()
 
     /**
      * Per-session undo state, keyed by {@link .stackKey}. Each value is `{open: Object|null, committed: Object[],
@@ -169,16 +157,6 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Measures serialized payload size in UTF-8 bytes, not UTF-16 code units.
-     * @param {String} value Serialized JSON
-     * @returns {Number} The encoded byte length
-     * @static
-     */
-    static utf8Bytes(value) {
-        return textEncoder.encode(value).length
-    }
-
-    /**
      * @summary Abort the session's open transaction (`open → aborted`) — the failure / teardown path.
      * A no-op when no transaction is open or the `txId` does not match (idempotent). An aborted transaction is
      * dropped, never undoable, and leaves no reverse record.
@@ -196,13 +174,6 @@ class TransactionService extends Base {
 
         entry.open.status = 'aborted';
         entry.open        = null;
-        entry.pending     = entry.pending.filter(reservation => {
-            if (!reservation.ownsTx && reservation.txId === txId) {
-                reservation.active = false;
-                return false
-            }
-            return true
-        });
 
         return {aborted: true}
     }
@@ -239,49 +210,16 @@ class TransactionService extends Base {
 
         if (!entry) {
             entry = {open: null, committed: [], redo: []};
-            Object.defineProperty(entry, 'pending', {value: [], writable: true});
             this.sessions.set(key, entry)
-        } else if (!entry.pending) {
-            Object.defineProperty(entry, 'pending', {value: [], writable: true})
         }
 
         if (entry.open) {
-            let previousTxId = entry.open.txId;
-
-            entry.open.status = 'aborted'; // a prior open tx never committed — fail-safe abort, don't leak it
-            entry.pending = entry.pending.filter(reservation => {
-                if (!reservation.ownsTx && reservation.txId === previousTxId) {
-                    reservation.active = false;
-                    return false
-                }
-                return true
-            })
+            entry.open.status = 'aborted' // a prior open tx never committed — fail-safe abort, don't leak it
         }
 
         entry.open = {txId, status: 'open', ops: [], metadata: safeMetadata};
 
         return {ok: true, reason: null}
-    }
-
-    /**
-     * @summary Preflights whether an operation fits this writer's active transaction and payload limits without mutating state.
-     * @param {Object} params
-     * @param {Object} params.id `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @param {Object} params.op Candidate operation descriptor (including any local `endpoint`)
-     * @returns {{ok: Boolean, reason: (String|null)}}
-     */
-    canRecord({id, op}) {
-        let me  = this,
-            key = TransactionService.stackKey(id);
-
-        if (!key) {
-            return {ok: false, reason: 'invalid-session-or-tx'}
-        }
-
-        let entry        = me.sessions.get(key),
-            {ok, reason} = me.validateOperation({tx: entry?.open ?? {ops: []}, op});
-
-        return {ok, reason}
     }
 
     /**
@@ -303,10 +241,6 @@ class TransactionService extends Base {
 
         let tx = entry.open;
 
-        if (entry.pending.some(reservation => reservation.active && !reservation.ownsTx && reservation.txId === txId)) {
-            return {ok: false, reason: 'pending-reservation'}
-        }
-
         entry.open = null;
 
         if (tx.incomplete || tx.ops.length === 0) {
@@ -325,70 +259,6 @@ class TransactionService extends Base {
         }
 
         return {ok: true, reason: null}
-    }
-
-    /**
-     * @summary Finalizes a reserved write after its publication validated, requiring a usable history entry.
-     * @param {Object} params
-     * @param {Object} params.reservation Reservation returned by {@link #reserve}
-     * @returns {{ok: Boolean, reason: (String|null), txId: (String|undefined)}}
-     */
-    commitReservation({reservation}) {
-        let me   = this,
-            data = me.#reservations.get(reservation);
-
-        if (!data?.active) {
-            return {ok: false, reason: 'stale-reservation'}
-        }
-
-        // The session entry must still be the live map entry: a sweep detached it, and committing into a
-        // detached stack would report success while no reachable history exists.
-        if (me.sessions.get(TransactionService.stackKey(data.id) ?? '') !== data.entry) {
-            data.active = false;
-            return {ok: false, reason: 'stale-reservation'}
-        }
-
-        let {entry} = data,
-            open    = entry.open;
-
-        data.active = false;
-        entry.pending = entry.pending.filter(item => item !== reservation);
-
-        if (data.ownsTx && open && open.txId !== data.txId) {
-            return {ok: false, reason: 'transaction-conflict'}
-        }
-
-        if (!data.ownsTx && (!open || open.txId !== data.txId)) {
-            return {ok: false, reason: 'no-open-transaction'}
-        }
-
-        if (data.ownsTx && !open) {
-            let begun = me.begin({id: data.id, txId: data.txId});
-
-            if (!begun.ok) {
-                return begun
-            }
-
-            open = entry.open
-        }
-
-        let result = me.recordOperation({tx: open, op: data.op, reserved: true});
-
-        if (!result.ok) {
-            data.ownsTx && me.abort({id: data.id, txId: data.txId});
-            return result
-        }
-
-        if (data.ownsTx) {
-            let committed = me.commit({id: data.id, txId: data.txId});
-
-            if (!committed.ok) {
-                me.abort({id: data.id, txId: data.txId});
-                return committed
-            }
-        }
-
-        return {ok: true, reason: null, txId: data.txId}
     }
 
     /**
@@ -437,74 +307,15 @@ class TransactionService extends Base {
         let copy = TransactionService.cloneTx(tx);
 
         for (const [index, op] of tx.ops.entries()) {
-            let endpoint   = me.#endpoints.get(op),
-                projection = me.#projections.get(op);
+            let endpoint = me.#endpoints.get(op);
 
-            if (endpoint) Object.defineProperty(copy.ops[index], 'endpoint', {value: JSON.parse(endpoint)});
-            if (projection) Object.defineProperty(copy.ops[index], 'projection', {value: projection})
+            if (endpoint) Object.defineProperty(copy.ops[index], 'endpoint', {value: JSON.parse(endpoint)})
         }
 
         if (undo) copy.ops.reverse();
         me.#replaySources.set(copy, tx);
 
         return copy
-    }
-
-    /**
-     * @summary Rebinds heap-local target tokens across one writer's retained sessions after that writer restores a component.
-     *
-     * Only the calling writer's `open`, `committed`, and `redo` endpoints matching `fromTarget` are updated; other
-     * tokens and other writers remain untouched, and exported transaction snapshots never carry these tokens.
-     * @param {Object} params
-     * @param {Object} params.id         `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @param {String} params.fromTarget Previous heap-local instance token
-     * @param {String} params.toTarget   Replacement heap-local instance token
-     * @returns {{rebound: Number}}
-     */
-    rebindTarget({fromTarget, id, toTarget}) {
-        let me      = this,
-            key     = TransactionService.stackKey(id),
-            entry   = key && me.sessions.get(key),
-            rebound = 0;
-
-        if (!entry || typeof fromTarget !== 'string' || !fromTarget || typeof toTarget !== 'string' || !toTarget || fromTarget === toTarget) {
-            return {rebound: 0}
-        }
-
-        let fields = ['target', 'parentTarget', 'beforeTarget', 'afterTarget', 'rootTarget'],
-            txs    = [entry.open, ...entry.committed, ...entry.redo];
-
-        for (let tx of txs) {
-            if (!tx) continue;
-
-            for (let op of tx.ops) {
-                let raw = me.#endpoints.get(op);
-
-                if (!raw) continue;
-
-                let endpoint = JSON.parse(raw),
-                    changed  = false;
-
-                for (let field of fields) {
-                    if (endpoint[field] === fromTarget) {
-                        endpoint[field] = toTarget;
-                        changed         = true
-                    }
-                }
-
-                if (endpoint.grant?.rootTarget === fromTarget) {
-                    endpoint.grant.rootTarget = toTarget;
-                    changed                   = true
-                }
-
-                if (changed) {
-                    me.#endpoints.set(op, JSON.stringify(endpoint));
-                    rebound++
-                }
-            }
-        }
-
-        return {rebound}
     }
 
     /**
@@ -533,8 +344,7 @@ class TransactionService extends Base {
             return {ok: false, reason: 'malformed-op'}
         }
 
-        let pendingCount = entry.pending.filter(reservation => reservation.active && !reservation.ownsTx && reservation.txId === txId).length,
-            result       = me.recordOperation({tx: entry.open, op, pendingCount});
+        let result = me.recordOperation(entry.open, op);
 
         // A named batch cannot promise Undo of the whole edit when a property write could not be captured.
         if (!result.ok && Object.hasOwn(op, 'endpoint')) entry.open.incomplete = true;
@@ -544,26 +354,61 @@ class TransactionService extends Base {
 
     /**
      * @summary Validates and copies one operation, keeping local replay data outside the archived descriptors.
-     * @param {Object} params
-     * @param {Object} params.tx Open transaction
-     * @param {Object} params.op Operation to record
-     * @param {Boolean} [params.reserved=false] True when capacity was already reserved
-     * @param {Number} [params.pendingCount=0] Other pending operations sharing the transaction slot
+     * @param {Object} tx Open transaction
+     * @param {Object} op Operation to record
      * @returns {Object} Admission result
      * @protected
      */
-    recordOperation({tx, op, reserved=false, pendingCount=0}) {
-        let me         = this,
-            validation = me.validateOperation({tx, op, pendingCount, ignoreCapacity: reserved});
+    recordOperation(tx, op) {
+        let me                                                                     = this,
+            {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
 
-        if (!validation.ok) {
-            return validation
+        // Every required reverse-record field must be present + well-typed — a malformed descriptor fails closed
+        // here, never stored half-formed and never reached by cloneOp / undo downstream.
+        if (typeof sequenceId !== 'string' || sequenceId === ''                               ||
+            !originWriter ||
+            typeof originWriter.agentId   !== 'string' || originWriter.agentId   === ''        ||
+            typeof originWriter.sessionId !== 'string' || originWriter.sessionId === ''        ||
+            !Array.isArray(targetSubtreePath) || targetSubtreePath.length === 0                ||
+            !targetSubtreePath.every(segment => typeof segment === 'string' && segment !== '') ||
+            forward === undefined || reverse === undefined                                     ||
+            typeof label !== 'string' || label === '') {
+            return {ok: false, reason: 'malformed-op'}
+        }
+
+        if (tx.ops.length >= me.maxOpsPerTransaction) {
+            return {ok: false, reason: 'max-ops-per-transaction'}
+        }
+
+        if (label.length > me.maxLabelChars) {
+            return {ok: false, reason: 'max-label-length'}
+        }
+
+        let limit = me.maxOpPayloadBytes, endpoint, forwardJson, reverseJson;
+
+        try {
+            forwardJson = JSON.stringify(forward);
+            reverseJson = JSON.stringify(reverse);
+            if (!forwardJson || !reverseJson) return {ok: false, reason: 'op-not-serializable'};
+            if (forwardJson.length > limit || reverseJson.length > limit) return {ok: false, reason: 'max-op-payload-bytes'};
+
+            if (Object.hasOwn(op, 'endpoint')) {
+                endpoint = JSON.stringify(op.endpoint);
+                if (!op.endpoint || !endpoint || !reverse.args.properties) return {ok: false, reason: 'op-not-serializable'};
+                if (endpoint.length > limit || new TextEncoder().encode(endpoint).length > limit) {
+                    return {ok: false, reason: 'max-op-payload-bytes'}
+                }
+                if (!Neo.isEqual(op.endpoint, JSON.parse(endpoint)) || !Neo.isEqual(forward, JSON.parse(forwardJson))) {
+                    return {ok: false, reason: 'op-not-serializable'}
+                }
+            }
+        } catch (e) {
+            return {ok: false, reason: 'op-not-serializable'}
         }
 
         let captured = TransactionService.cloneOp(op);
 
-        if (validation.endpoint !== undefined) me.#endpoints.set(captured, validation.endpoint);
-        if (validation.projection) me.#projections.set(captured, validation.projection);
+        if (endpoint) me.#endpoints.set(captured, endpoint);
         tx.ops.push(captured);
 
         return {ok: true, reason: null}
@@ -598,109 +443,6 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Releases an unused reservation and its capacity slot without touching transaction history.
-     * @param {Object} params
-     * @param {Object} params.reservation Reservation returned by {@link #reserve}
-     * @returns {{released: Boolean}}
-     */
-    releaseReservation({reservation}) {
-        let data = this.#reservations.get(reservation);
-
-        if (!data?.active) {
-            return {released: false}
-        }
-
-        data.active = false;
-        data.entry.pending = data.entry.pending.filter(item => item !== reservation);
-
-        return {released: true}
-    }
-
-    /**
-     * @summary Reserves operation capacity before a normalized write is published.
-     * The endpoint can be absent during this preflight; {@link #revalidateReservation} checks the adopted endpoint
-     * before publication. Pending reservations count against the same op cap but stay out of public snapshots.
-     * @param {Object} params
-     * @param {Object} params.id Writer identity
-     * @param {String} params.txId Transaction id to use when no named batch is open
-     * @param {Object} params.op Operation to reserve
-     * @returns {{ok: Boolean, reason: (String|null), reservation: (Object|undefined)}}
-     */
-    reserve({id, txId, op}) {
-        let me  = this,
-            key = TransactionService.stackKey(id);
-
-        if (!key || typeof txId !== 'string' || txId === '' || !op || typeof op !== 'object') {
-            return {ok: false, reason: 'invalid-session-or-tx'}
-        }
-
-        let entry = me.sessions.get(key);
-
-        if (!entry) {
-            entry = {open: null, committed: [], redo: []};
-            Object.defineProperty(entry, 'pending', {value: [], writable: true});
-            me.sessions.set(key, entry)
-        } else if (!entry.pending) {
-            Object.defineProperty(entry, 'pending', {value: [], writable: true})
-        }
-
-        let open         = entry.open,
-            ownsTx       = !open,
-            activeTxId   = open?.txId ?? txId,
-            pendingCount = entry.pending.filter(reservation => reservation.active &&
-                reservation.txId === activeTxId && reservation.ownsTx === ownsTx).length,
-            validation = me.validateOperation({tx: open ?? {ops: []}, op, pendingCount});
-
-        if (!validation.ok) {
-            return validation
-        }
-
-        let reservation = {
-            active: true,
-            entry,
-            id    : {agentId: id.agentId, sessionId: id.sessionId},
-            op,
-            ownsTx,
-            txId  : activeTxId
-        };
-
-        entry.pending.push(reservation);
-        me.#reservations.set(reservation, reservation);
-
-        return {ok: true, reason: null, reservation}
-    }
-
-    /**
-     * @summary Revalidates the adopted operation while retaining its reserved capacity slot.
-     * @param {Object} params
-     * @param {Object} params.reservation Reservation returned by {@link #reserve}
-     * @param {Object} params.op Normalized operation including its adopted endpoint
-     * @returns {{ok: Boolean, reason: (String|null)}}
-     */
-    revalidateReservation({reservation, op}) {
-        let me   = this,
-            data = me.#reservations.get(reservation);
-
-        if (!data?.active) {
-            return {ok: false, reason: 'stale-reservation'}
-        }
-
-        let open = data.entry.open;
-
-        if (!data.ownsTx && (!open || open.txId !== data.txId)) {
-            return {ok: false, reason: 'no-open-transaction'}
-        }
-
-        let validation = me.validateOperation({tx: data.ownsTx ? {ops: []} : open, op, ignoreCapacity: true});
-
-        if (validation.ok) {
-            data.op = op
-        }
-
-        return validation
-    }
-
-    /**
      * @summary A deep snapshot of a session's undo state (introspection / testing).
      * Every returned transaction + op is a copy, so a caller cannot mutate the live stack through the result.
      * @param {Object} params
@@ -722,9 +464,8 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Sweep a writer's entire undo state on disconnect / worker-restart — aborts any open transaction,
-     * kills every pending reservation (a detached entry must never commit) and retires the session's stack.
-     * The transaction-side counterpart to `WriteGuard.releaseAgent` (the caller runs
+     * @summary Sweep a writer's entire undo state on disconnect / worker-restart — aborts any open transaction and
+     * retires the session's stack. The transaction-side counterpart to `WriteGuard.releaseAgent` (the caller runs
      * both on an `agent_disconnected` frame, so the lock + transaction lifecycles cannot diverge silently). Fails
      * closed on an incomplete identity (sweeps nothing — never clears the whole table).
      * @param {Object} params
@@ -732,23 +473,13 @@ class TransactionService extends Base {
      * @returns {{swept: Boolean}}
      */
     sweep({id}) {
-        let me  = this,
-            key = TransactionService.stackKey(id);
+        let key = TransactionService.stackKey(id);
 
-        if (!key || !me.sessions.has(key)) {
+        if (!key || !this.sessions.has(key)) {
             return {swept: false}
         }
 
-        let entry = me.sessions.get(key);
-
-        // Pending reservations hold this entry; a sweep must kill them so a detached entry can never commit
-        // into unreachable history.
-        entry.pending.forEach(reservation => {
-            reservation.active = false
-        });
-        entry.pending.length = 0;
-
-        me.sessions.delete(key);
+        this.sessions.delete(key);
 
         return {swept: true}
     }
@@ -773,13 +504,6 @@ class TransactionService extends Base {
 
         entry.open.status = 'timedOut';
         entry.open        = null;
-        entry.pending     = entry.pending.filter(reservation => {
-            if (!reservation.ownsTx && reservation.txId === txId) {
-                reservation.active = false;
-                return false
-            }
-            return true
-        });
 
         return {timedOut: true}
     }
@@ -807,89 +531,6 @@ class TransactionService extends Base {
         entry.redo.push(tx); // retain the undone transaction so `redo` can re-apply it (Slice-2)
 
         return {txId: tx.txId, reverseOps: tx.ops.map(TransactionService.cloneOp).reverse()}
-    }
-
-    /**
-     * @summary Validates one operation without changing transaction state.
-     * @param {Object} params
-     * @param {Object} params.tx Open transaction or an empty capacity probe
-     * @param {Object} params.op Operation to validate
-     * @param {Boolean} [params.ignoreCapacity=false] True when a reservation already owns the slot
-     * @param {Number} [params.pendingCount=0] Pending operations sharing the transaction slot
-     * @returns {{ok: Boolean, reason: (String|null), endpoint: (String|undefined), projection: (Object|undefined)}}
-     * @protected
-     */
-    validateOperation({tx, op, ignoreCapacity=false, pendingCount=0}) {
-        let me = this;
-
-        if (!op || typeof op !== 'object') {
-            return {ok: false, reason: 'malformed-op'}
-        }
-
-        let {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
-
-        if (typeof sequenceId !== 'string' || sequenceId === ''                               ||
-            !originWriter ||
-            typeof originWriter.agentId   !== 'string' || originWriter.agentId   === ''        ||
-            typeof originWriter.sessionId !== 'string' || originWriter.sessionId === ''        ||
-            !Array.isArray(targetSubtreePath) || targetSubtreePath.length === 0                ||
-            !targetSubtreePath.every(segment => typeof segment === 'string' && segment !== '') ||
-            forward === undefined || reverse === undefined                                     ||
-            typeof label !== 'string' || label === '') {
-            return {ok: false, reason: 'malformed-op'}
-        }
-
-        if (!ignoreCapacity && tx.ops.length + pendingCount >= me.maxOpsPerTransaction) {
-            return {ok: false, reason: 'max-ops-per-transaction'}
-        }
-
-        if (label.length > me.maxLabelChars) {
-            return {ok: false, reason: 'max-label-length'}
-        }
-
-        let limit = me.maxOpPayloadBytes,
-            endpoint, forwardJson, reverseJson,
-            projection = op.projection ?? op.endpoint?.projection;
-
-        try {
-            forwardJson = JSON.stringify(forward);
-            reverseJson = JSON.stringify(reverse);
-
-            if (!forwardJson || !reverseJson) return {ok: false, reason: 'op-not-serializable'};
-            if (TransactionService.utf8Bytes(forwardJson) > limit || TransactionService.utf8Bytes(reverseJson) > limit) {
-                return {ok: false, reason: 'max-op-payload-bytes'}
-            }
-
-            if (Object.hasOwn(op, 'endpoint')) {
-                let isStructural = op.endpoint?.kind === 'structural',
-                    rawEndpoint  = op.endpoint;
-
-                if (rawEndpoint?.projection) {
-                    rawEndpoint = {...rawEndpoint};
-                    delete rawEndpoint.projection
-                }
-
-                endpoint = JSON.stringify(rawEndpoint);
-
-                if (!rawEndpoint || typeof rawEndpoint !== 'object' || !endpoint || (!isStructural && !reverse?.args?.properties)) {
-                    return {ok: false, reason: 'op-not-serializable'}
-                }
-
-                if (TransactionService.utf8Bytes(endpoint) > limit) {
-                    return {ok: false, reason: 'max-op-payload-bytes'}
-                }
-
-                if (!Neo.isEqual(rawEndpoint, JSON.parse(endpoint)) ||
-                    !Neo.isEqual(forward, JSON.parse(forwardJson)) ||
-                    (isStructural && !Neo.isEqual(reverse, JSON.parse(reverseJson)))) {
-                    return {ok: false, reason: 'op-not-serializable'}
-                }
-            }
-        } catch {
-            return {ok: false, reason: 'op-not-serializable'}
-        }
-
-        return {ok: true, reason: null, endpoint, projection}
     }
 }
 
