@@ -204,5 +204,128 @@ test.describe('Neo.component.markdown.Component — browser image security & lay
 
         // Userinfo address produced zero requests and zero <img>
         expect(userinfoHits).toEqual([])
+    });
+
+    test('AC-1 & AC-5: standalone streamed image without leading text reaches a usable Load image placeholder and loads cleanly on click (top-of-doc and after blank line)', async ({page}) => {
+        const serverRequests = [];
+
+        const foreignServer = http.createServer((req, res) => {
+            serverRequests.push({
+                referer: req.headers.referer ?? null,
+                url    : req.url
+            });
+
+            res.writeHead(200, {
+                'Access-Control-Allow-Origin': '*',
+                'Cache-Control'              : 'no-store',
+                'Content-Type'               : 'image/png'
+            });
+            res.end(samplePngBytes)
+        });
+
+        await new Promise(resolve => foreignServer.listen(0, '127.0.0.1', resolve));
+
+        const foreignPort = foreignServer.address().port,
+              foreignHost = `127.0.0.1:${foreignPort}`,
+              foreignBase = `http://${foreignHost}`;
+
+        try {
+            // Case A: bare standalone image as the only content (no leading text sibling)
+            const topHalf = `![Harbour](${foreignBase}/harbour-top`,
+                  topId   = await page.evaluate(async ({value}) => {
+                      const result = await Neo.worker.App.createNeoInstance({
+                          importPath: '../component/markdown/Component.mjs',
+                          ntype     : 'markdown-vdom',
+                          parentId  : 'component-test-viewport',
+                          value,
+                          virtualize: false
+                      });
+
+                      if (!result.success) {
+                          throw new Error(result.error.message)
+                      }
+
+                      return result.id
+                  }, {value: topHalf});
+            createdIds.push(topId);
+
+            const topRoot = page.locator(`#${topId}`);
+            await expect(topRoot).toContainText(topHalf);
+            await expect(topRoot.locator('.neo-md-image-placeholder')).toHaveCount(0);
+            expect(serverRequests).toEqual([]);
+
+            await page.evaluate(async ({id, value}) => {
+                await Neo.worker.App.setConfigs({id, value})
+            }, {id: topId, value: `${topHalf}.png)`});
+
+            const topBtn = topRoot.locator('.neo-md-image-load');
+            await expect(topRoot.locator('.neo-md-image-placeholder')).toHaveCount(1);
+            await expect(topBtn).toHaveText('Load image');
+            await expect(topRoot.locator('.neo-md-image-alt')).toHaveText('Harbour');
+            await expect(topRoot.locator('.neo-md-image-host')).toHaveText(foreignHost);
+            // Incomplete source text must not remain orphaned beside the placeholder
+            await expect(topRoot).not.toContainText('![Harbour](');
+            expect(serverRequests).toEqual([]);
+
+            await topBtn.click();
+
+            const topImg = topRoot.locator('img');
+            await expect(topImg).toHaveCount(1);
+            await expect.poll(async () => topImg.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
+            await expect(topImg).toHaveAttribute('src', `${foreignBase}/harbour-top.png`);
+            await expect(topImg).toHaveAttribute('alt', 'Harbour');
+            await expect(topImg).toHaveAttribute('referrerpolicy', 'no-referrer');
+            await expect(topRoot.locator('.neo-md-image-placeholder')).toHaveCount(0);
+
+            // Case B: standalone streamed image after an intro paragraph and blank line
+            const introHalf = `Harbour report follows.\n\n![Harbour after blank](${foreignBase}/harbour-after-blank`,
+                  introId   = await page.evaluate(async ({value}) => {
+                      const result = await Neo.worker.App.createNeoInstance({
+                          importPath: '../component/markdown/Component.mjs',
+                          ntype     : 'markdown-vdom',
+                          parentId  : 'component-test-viewport',
+                          value,
+                          virtualize: false
+                      });
+
+                      if (!result.success) {
+                          throw new Error(result.error.message)
+                      }
+
+                      return result.id
+                  }, {value: introHalf});
+            createdIds.push(introId);
+
+            const introRoot = page.locator(`#${introId}`);
+            await expect(introRoot.locator('p').nth(0)).toHaveText('Harbour report follows.');
+            await expect(introRoot.locator('p').nth(1)).toHaveText(`![Harbour after blank](${foreignBase}/harbour-after-blank`);
+            await expect(introRoot.locator('.neo-md-image-placeholder')).toHaveCount(0);
+
+            await page.evaluate(async ({id, value}) => {
+                await Neo.worker.App.setConfigs({id, value})
+            }, {id: introId, value: `${introHalf}.png)`});
+
+            const introBtn = introRoot.locator('.neo-md-image-load');
+            await expect(introRoot.locator('p').nth(0)).toHaveText('Harbour report follows.');
+            await expect(introRoot.locator('.neo-md-image-placeholder')).toHaveCount(1);
+            await expect(introBtn).toHaveText('Load image');
+            await expect(introRoot).not.toContainText('![Harbour after blank](');
+
+            await introBtn.click();
+
+            const introImg = introRoot.locator('img');
+            await expect(introImg).toHaveCount(1);
+            await expect.poll(async () => introImg.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
+            await expect(introImg).toHaveAttribute('src', `${foreignBase}/harbour-after-blank.png`);
+            await expect(introRoot.locator('p').nth(0)).toHaveText('Harbour report follows.');
+            await expect(introRoot.locator('.neo-md-image-placeholder')).toHaveCount(0);
+
+            expect(serverRequests).toEqual([
+                {referer: null, url: '/harbour-top.png'},
+                {referer: null, url: '/harbour-after-blank.png'}
+            ])
+        } finally {
+            await new Promise(resolve => foreignServer.close(resolve))
+        }
     })
 });
