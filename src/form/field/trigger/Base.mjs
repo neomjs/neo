@@ -47,8 +47,8 @@ class Base extends Component {
          */
         iconCls_: null,
         /**
-         * @member {Boolean} isHovered={[isDescriptor]: true, blueprint: false, value: false}
-         * @reactive
+         * @member {Boolean} isHovered=false
+         * @protected
          */
         isHovered: {[isDescriptor]: true, blueprint: false, value: false},
         /**
@@ -259,27 +259,18 @@ class Base extends Component {
     }
 
     /**
-     * @summary The style somebody chose, without the `display` that `hidden` writes back and forth.
+     * @summary The style somebody chose, without what the engine writes there: what the inherited style cleanup
+     * already strips, plus the `display` that `hidden` writes back and forth.
      * @param {Object|null} value
      * @returns {Object}
      * @protected
      */
     getAuthoredStyle(value) {
-        let display = value?.display;
-
-        if (display === 'none' || display === 'inherit') {
-            let written = this.originalConfig?.style?.display;
-
-            if (display === written) {
-                return {...value, display}
-            }
-
-            let {["display"]: _, ...rest} = value || {};
-
-            return rest
-        }
-
-        return value
+        return this.withoutEngineStyles({
+            engine: {display: this._hidden ? 'none' : 'inherit'},
+            key   : 'style',
+            value : super.getAuthoredStyle(value)
+        })
     }
 
     /**
@@ -288,9 +279,7 @@ class Base extends Component {
      * @protected
      */
     getStateCls() {
-        let cls = this.iconCls?.split(' ') || [];
-
-        return cls.filter(name => !name.startsWith('neo-'))
+        return [...super.getStateCls(), ...this._iconCls?.split(/\s+/).filter(Boolean) || []]
     }
 
     /**

@@ -347,12 +347,6 @@ class Text extends Field {
     #generatedClearTriggers = new WeakSet()
 
     /**
-     * @member {WeakSet<Neo.form.field.trigger.Base>} #installedTriggers
-     * @summary Identifies the triggers this field created itself, so an authored replacement can take the id back.
-     */
-    #installedTriggers = new WeakSet()
-
-    /**
      * @param {Object} config
      */
     construct(config) {
@@ -1183,11 +1177,9 @@ class Text extends Field {
                     id   : me.getTriggerId(item.prototype.type),
                     field: me,
                     windowId
-                });
-
-                me.#installedTriggers.add(value[index])
+                })
             } else if (!(item instanceof BaseTrigger)) {
-                if (!item.module && !item.ntype) {
+                if (!item.module && !item.ntype && !item.className) {
                     item.ntype = 'trigger'
                 }
 
@@ -1196,22 +1188,16 @@ class Text extends Field {
                 }
 
                 // A saved field carries `className`, not `module`: a rebuilt trigger keeps the id the class
-                // path hands out. While a trigger of the same type the field installed itself still stands,
-                // an authored replacement takes a fresh id: the config comparison works over ids, so the
-                // replacement must not look like the value it replaces.
-                if (item.className) {
-                    let type            = Neo.ns(item.className, false)?.prototype?.type ?? item.className.split('.').pop().toLowerCase(),
-                        deterministicId = me.getTriggerId(type),
-                        standing        = Neo.getComponent(deterministicId);
+                // path hands out, and a subclass keeps the ntype its class registers, so the rebuilt trigger
+                // answers getTrigger() by its own type. The id is deterministic from the trigger type, and
+                // only lands while no trigger of that id stands: a trigger somebody supplied over a made one
+                // takes a fresh id, so the config comparison sees the replacement.
+                if (item.className && !item.id) {
+                    let cls             = item.module || Neo.ns(item.className, false),
+                        type            = item.type || (cls?.prototype?.type ?? item.className.split('.').pop().toLowerCase()),
+                        deterministicId = me.getTriggerId(type);
 
-                    if (standing && !me.#installedTriggers.has(standing)) {
-                        value[index] = standing;
-                        return
-                    }
-
-                    if (standing) {
-                        standing.destroy(false, true)
-                    } else {
+                    if (!Neo.getComponent(deterministicId)) {
                         item.id = deterministicId
                     }
                 }
@@ -1313,7 +1299,7 @@ class Text extends Field {
      */
     getAuthoredLabelCls(value) {
         let me      = this,
-            written = (me.originalConfig?.labelCls || me.constructor.config.labelCls_ || []).flat();
+            written = [me.originalConfig?.labelCls, me.constructor.config.labelCls].flat();
 
         return value?.filter(name => written.includes(name) || !me.labelBaseCls.includes(name))
     }
@@ -1326,7 +1312,7 @@ class Text extends Field {
      */
     getAuthoredSubLabelCls(value) {
         let me      = this,
-            written = (me.originalConfig?.subLabelCls || me.constructor.config.subLabelCls_ || []).flat();
+            written = [me.originalConfig?.subLabelCls, me.constructor.config.subLabelCls].flat();
 
         return value?.filter(name => written.includes(name) || !me.subLabelBaseCls.includes(name))
     }
@@ -1347,9 +1333,7 @@ class Text extends Field {
      * @protected
      */
     getStateCls() {
-        let {labelPosition} = this;
-
-        return labelPosition ? [`label-${labelPosition}`] : []
+        return [...super.getStateCls(), ...this.getStaticConfig('labelPositions').map(name => `label-${name}`)]
     }
 
     /**

@@ -1190,23 +1190,27 @@ class Number extends Text {
     updateTriggers() {
         let me                                = this,
             {triggerPosition, useSpinButtons} = me, // first: reading a config which set() has not applied yet runs this method
-            triggers                          = me.triggers || [];
+            triggers                          = me.triggers || [],
+            installed                         = [];
 
         if (useSpinButtons) {
             if (triggerPosition === 'right') {
                 if (!me.hasTrigger('spinupdown')) {
-                    triggers.push(SpinUpDownTrigger)
+                    triggers.push(SpinUpDownTrigger);
+                    installed.push('spinupdown')
                 }
 
                 me.removeTrigger('spindown', true, triggers);
                 me.removeTrigger('spinup', true, triggers)
             } else {
                 if (!me.hasTrigger('spindown')) {
-                    triggers.push(SpinDownTrigger)
+                    triggers.push(SpinDownTrigger);
+                    installed.push('spindown')
                 }
 
                 if (!me.hasTrigger('spinup')) {
-                    triggers.push(SpinUpTrigger)
+                    triggers.push(SpinUpTrigger);
+                    installed.push('spinup')
                 }
 
                 me.removeTrigger('spinupdown', true, triggers)
@@ -1219,11 +1223,10 @@ class Number extends Text {
 
         me.triggers = triggers;
 
-        // The assignment instantiates the trigger configs: registration reads the live instances.
-        for (const trigger of me.triggers) {
-            if (['spinup', 'spindown', 'spinupdown'].includes(trigger.type)) {
-                me.#generatedSpinTriggers.add(trigger)
-            }
+        // The assignment instantiates the pushed classes: registration reads the live instances of the
+        // arrows this call installed, so a spin trigger somebody supplied stays in the blueprint.
+        for (const type of installed) {
+            me.#generatedSpinTriggers.add(me.getTrigger(type))
         }
     }
 

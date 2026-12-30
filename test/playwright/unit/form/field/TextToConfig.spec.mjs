@@ -18,9 +18,8 @@ setup({
 
 import {expect, test}  from '@playwright/test';
 import Neo             from '../../../../../src/Neo.mjs';
-import * as core       from '../../../../../src/core/_export.mjs';
-import InstanceManager from '../../../../../src/manager/Instance.mjs';
 import NumberField     from '../../../../../src/form/field/Number.mjs';
+import SpinUpDown      from '../../../../../src/form/field/trigger/SpinUpDown.mjs';
 import TextField       from '../../../../../src/form/field/Text.mjs';
 import TriggerBase     from '../../../../../src/form/field/trigger/Base.mjs';
 import CopyToClipboard from '../../../../../src/form/field/trigger/CopyToClipboard.mjs';
@@ -28,7 +27,7 @@ import CopyToClipboard from '../../../../../src/form/field/trigger/CopyToClipboa
 /**
  * @summary A saved text field says its label and value, not its inner parts.
  */
-test.describe('Saved text field config (#25339)', () => {
+test.describe('Saved text field config', () => {
     let fields = [],
         addedDomEventsStub;
 
@@ -62,14 +61,17 @@ test.describe('Saved text field config (#25339)', () => {
         fields = []
     });
 
-    test('a plain field says only what somebody wrote', () => {
-        const field = create({module: TextField, labelText: 'Name', value: 'x'});
+    test('a plain field says only what somebody wrote, and nothing is unrepresentable', () => {
+        const field   = create({module: TextField, labelText: 'Name', value: 'x'}),
+              missing = [],
+              data    = field.toConfig({missing});
 
-        expect(save(field)).toEqual({className: TextField.config.className, labelText: 'Name', value: 'x'});
-        expect(save(field).missing ?? [], 'nothing is unrepresentable here').toEqual([])
+        expect(JSON.parse(JSON.stringify(data))).toEqual({className: TextField.config.className, labelText: 'Name', value: 'x'});
+        expect(missing, 'the AC-1 falsifier reads the array the call mutates').toEqual([]);
+        expect(data).not.toHaveProperty('missing')
     });
 
-    test('a number field with triggerPosition sides says that and no triggers', () => {
+    test('a number field with triggerPosition sides says that and no triggers, and its arrows count', () => {
         const field = create({module: NumberField, triggerPosition: 'sides', value: 3});
         const data  = save(field);
 
@@ -79,13 +81,33 @@ test.describe('Saved text field config (#25339)', () => {
         const rebuilt = create({...data, appName});
 
         expect(rebuilt.triggers.filter(trigger => ['spinup', 'spindown'].includes(trigger.type)).map(trigger => trigger.type), 'both arrows stand on their sides').toEqual(['spindown', 'spinup']);
-        expect(rebuilt.toConfig({missing: []}).triggers, 'the save still says no triggers').toBeUndefined()
+        expect(rebuilt.toConfig({missing: []}).triggers, 'the save still says no triggers').toBeUndefined();
+
+        rebuilt.getTrigger('spinup').onTriggerClick({});
+        expect(rebuilt.value, 'the up arrow counts').toBe(4);
+
+        rebuilt.getTrigger('spindown').onTriggerClick({});
+        expect(rebuilt.value, 'the down arrow counts').toBe(3)
     });
 
-    test('a trigger somebody added comes back once, with its handler and id', () => {
-        const star = {module: TriggerBase, iconCls: 'fa fa-star', handler: 'onStar', type: 'custom'};
+    test('a spin trigger somebody supplied survives the save', () => {
+        const field = create({module: NumberField, value: 5, triggers: [{module: SpinUpDown, weight: 99}]});
+        const data  = save(field);
 
-        for (const variant of [{...star}, {...star, ntype: 'trigger'}]) {
+        expect(data.triggers, 'only the authored arrow is in the save').toHaveLength(1);
+        expect(data.triggers[0].className).toBe(SpinUpDown.config.className);
+        expect(data.triggers[0].weight).toBe(99);
+
+        const rebuilt = create({...data, appName});
+
+        expect(rebuilt.getTrigger('spinupdown')?.weight).toBe(99)
+    });
+
+    test('a trigger somebody added comes back once, with its handler, as a module and as an ntype', () => {
+        for (const variant of [
+            {module: TriggerBase, iconCls: 'fa fa-star', handler: 'onStar', type: 'custom'},
+            {ntype: 'trigger', iconCls: 'fa fa-star', handler: 'onStar', type: 'custom'}
+        ]) {
             const field = create({module: TextField, labelText: 'Name', value: 'x', triggers: [variant]});
             const data  = save(field);
 
@@ -97,11 +119,30 @@ test.describe('Saved text field config (#25339)', () => {
             const kept    = rebuilt.triggers.filter(trigger => trigger.type === 'custom');
 
             expect(kept, 'the own trigger stands again').toHaveLength(1);
-            expect(kept[0].id, 'the id follows the field, not a generated one').toBe(rebuilt.id + '-trigger-base')
+            expect(kept[0].handler).toBe('onStar');
+
+            if (variant.module) {
+                expect(kept[0].id, 'the id follows the trigger type').toBe(rebuilt.id + '-trigger-custom')
+            }
         }
     });
 
-    test('a copy button comes back without hidden and shows up on hover', () => {
+    test('two distinct custom triggers stay distinct through a save', () => {
+        const field = create({module: TextField, labelText: 'Name', value: 'x', triggers: [
+            {module: TriggerBase, type: 'star', handler: 'onStar', iconCls: 'fa fa-star'},
+            {module: TriggerBase, type: 'bell', handler: 'onBell', iconCls: 'fa fa-bell'}
+        ]});
+        const data = save(field);
+
+        expect(data.triggers.map(trigger => trigger.handler), 'nothing collapses into one').toEqual(['onStar', 'onBell']);
+
+        const rebuilt = create({...data, appName});
+
+        expect(rebuilt.getTrigger('star').handler).toBe('onStar');
+        expect(rebuilt.getTrigger('bell').handler).toBe('onBell')
+    });
+
+    test('a copy button keeps its ntype, comes back without hidden, and answers the pointer', () => {
         const field = create({module: TextField, labelText: 'Name', value: 'x', triggers: [
             {module: CopyToClipboard}
         ]});
@@ -113,13 +154,20 @@ test.describe('Saved text field config (#25339)', () => {
         const rebuilt = create({...data, appName});
         const copy    = rebuilt.triggers.find(trigger => trigger.type === 'copyToClipboard');
 
-        expect(copy.hidden, 'hidden while the pointer is away').toBe(true)
+        expect(copy.ntype, 'the subclass ntype survives the round trip').toBe('trigger-copytoclipboard');
+        expect(copy.hidden, 'hidden while the pointer is away').toBe(true);
+
+        copy.onMouseEnter();
+        expect(copy.hidden, 'shows up when the pointer is over the field').toBe(false);
+
+        copy.onMouseLeave();
+        expect(copy.hidden, 'hides again when the pointer leaves').toBe(true)
     });
 
     test('a rebuilt field takes a new value and a new label position', () => {
-        const field   = create({module: TextField, labelText: 'Name', value: 'x'});
-        const data    = save(field);
-        const rebuilt = create({...data, appName});
+        const field   = create({module: TextField, labelText: 'Name', value: 'x'}),
+              data    = save(field),
+              rebuilt = create({...data, appName});
 
         rebuilt.value = 'y';
         expect(rebuilt.inputValue, 'the input shows the new value').toBe('y');
