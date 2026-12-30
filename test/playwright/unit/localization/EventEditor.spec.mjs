@@ -1,6 +1,9 @@
-import {setup}        from '../../setup.mjs';
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
+import fs                             from 'node:fs';
+import path                           from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {setup}                        from '../../setup.mjs';
+import {test, expect}                 from '@playwright/test';
+import Neo                            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
 import Catalog     from '../../../../src/localization/Catalog.mjs';
@@ -11,25 +14,46 @@ import EventEditor from '../../../../src/timeline/EventEditor.mjs';
 import Scheduler   from '../../../../src/scheduler/Container.mjs';
 import BarEditMenu from '../../../../src/timeline/BarEditMenu.mjs';
 import TimeAxis    from '../../../../src/timeline/TimeAxis.mjs';
-import '../../../../src/board/CardEditor.mjs';
-import '../../../../src/button/ThemeSwitcher.mjs';
-import '../../../../src/calendar/view/MainContainer.mjs';
-import '../../../../src/chat/MessageView.mjs';
-import '../../../../src/chat/part/File.mjs';
-import '../../../../src/chat/part/Reasoning.mjs';
-import '../../../../src/chat/part/ToolCall.mjs';
-import '../../../../src/chat/part/Unknown.mjs';
-import '../../../../src/date/RangeSelector.mjs';
-import '../../../../src/gantt/HeaderMenu.mjs';
-import '../../../../src/grid/SearchToolbar.mjs';
-import '../../../../src/menu/ThemePicker.mjs';
-import '../../../../src/menu/ThemeSwitcher.mjs';
-import '../../../../src/toolbar/Paging.mjs';
 
-const appName = 'TimelineEditorLocalizationTest';
+const
+    appName     = 'TimelineEditorLocalizationTest',
+    srcDir      = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../src'),
+    catalogFile = path.join(srcDir, 'localization', 'Catalog.mjs');
+
+/**
+ * Recursively discovers every Engine source module registering i18n defaults so catalog completeness
+ * stays deterministic regardless of Playwright worker ordering and needs no per-class import list.
+ * @param {String} dir
+ * @param {String[]} [results=[]]
+ * @returns {String[]}
+ */
+function findLocalizedEngineModules(dir, results=[]) {
+    for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+        const fullPath = path.join(dir, entry.name);
+
+        if (entry.isDirectory()) {
+            findLocalizedEngineModules(fullPath, results)
+        } else if (entry.name.endsWith('.mjs') && fullPath !== catalogFile) {
+            if (fs.readFileSync(fullPath, 'utf8').includes('Catalog.registerDefaults(')) {
+                results.push(fullPath)
+            }
+        }
+    }
+
+    return results
+}
+
+const localizedModules = findLocalizedEngineModules(srcDir).sort();
+
 setup({
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false},
     neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApiRenderer: false}
+});
+
+test.beforeAll(async () => {
+    for (const filePath of localizedModules) {
+        await import(pathToFileURL(filePath).href)
+    }
 });
 
 test.beforeEach(() => {
@@ -61,6 +85,8 @@ function labels(editor) {
 }
 
 test('bundled German, Spanish and French catalogs cover every registered Engine key with its placeholders', () => {
+    expect(localizedModules.length).toBeGreaterThan(0);
+
     const
         manifest     = Catalog.getManifest(),
         placeholders = value => [...new Set(Object.values(typeof value === 'string' ? {value} : value)
