@@ -214,6 +214,13 @@ class CardEditor extends Dialog {
      */
     focusHandoff = false
     /**
+     * Bumped on every open. A delete handoff listener captures the generation it was registered in and applies
+     * only while it still matches, so a reopen during the animated hide — which lands on show without firing
+     * hide — cannot leave a stale handoff armed for the next session
+     * @member {Number} openGeneration=0
+     */
+    openGeneration = 0
+    /**
      * The inner form container
      * @member {Neo.form.Container|null} form=null
      */
@@ -501,12 +508,14 @@ class CardEditor extends Dialog {
                 return null
             }
 
-            let focusedRecord = board.selectionModel?.getFocusedRecord?.() ?? null;
+            let focusedRecord = board.selectionModel?.getFocusedRecord?.() ?? null,
+                generation    = me.openGeneration;
 
             // The removal already moved the board's focused card to a neighbour. Once the editor has fully hidden —
-            // the fade-out done, the page free — hand the focus to that card, with this editor as the origin
+            // the fade-out done, the page free — hand the focus back for this session only: a reopen during the
+            // animated hide lands on show without firing hide, and must not leave a stale handoff armed
             me.on('hide', {
-                fn  : () => board.focusAddedCard(focusedRecord, me.id).catch(() => {}),
+                fn  : () => generation === me.openGeneration && me.handDeleteFocusBack({board, record, focusedRecord}),
                 once: true
             });
 
@@ -882,6 +891,35 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary Hands the focus back after the editor hid following a delete. To the board's focused card — the
+     * neighbour the removal already moved it to — through {@link Neo.board.CardOperations#focusAddedCard}; when
+     * no survivor is left anywhere, to the emptied column's add button when it is visible, else to the board
+     * itself. The editor's id is the restoreFrom origin, so the engine applies the handoff only because the
+     * focus departed from the hiding editor.
+     * @param {Object} options
+     * @param {Neo.board.Container} options.board
+     * @param {Object} options.record The removed record
+     * @param {Object|null} options.focusedRecord The board's focused record after the removal
+     * @protected
+     */
+    handDeleteFocusBack({board, record, focusedRecord}) {
+        let me = this;
+
+        if (focusedRecord) {
+            board.focusAddedCard(focusedRecord, me.id).catch(() => {})
+        } else {
+            let column = board.getColumn(record[board.statusField || 'status'], board.laneField ? record[board.laneField] : null),
+                button = column?.addButton;
+
+            if (button && !button.isDestroyed && !button.hidden) {
+                button.focus({id: button.id, restoreFrom: me.id})
+            } else {
+                board.focus({children: true, id: board.id, restoreFrom: me.id})
+            }
+        }
+    }
+
+    /**
      * @summary Compares two form-level values for equality
      * @param {*} a
      * @param {*} b
@@ -982,7 +1020,9 @@ class CardEditor extends Dialog {
     openForCard(card, record=card?.record) {
         let me = this;
 
-        me.draft = null;
+        me.draft         = null;
+        me.focusHandoff  = false;
+        me.openGeneration++;
 
         me.set({
             animateTargetId: card?.id || null,
@@ -1010,6 +1050,9 @@ class CardEditor extends Dialog {
      */
     openForDraft(draft, {lane=null, status}={}) {
         let me = this;
+
+        me.focusHandoff = false;
+        me.openGeneration++;
 
         me.set({
             animateTargetId: null,

@@ -811,4 +811,28 @@ test.describe('Neo.board.CardOperations', () => {
             Catalog.clearEngineCatalogs()
         }
     });
+
+    test('a delete handoff from a previous open session does not fire after a reopen', async () => {
+        create({cardRemoval: true});
+
+        let editor   = board.getCardEditor(),
+            handoffs = [];
+
+        board.confirmRemove  = () => Promise.resolve(true);
+        board.focusAddedCard = (record, restoreFrom) => {
+            handoffs.push([record?.id ?? null, restoreFrom]);
+            return Promise.resolve(null)
+        };
+
+        board.openCardEditor('a');
+        editor.hide = () => {}; // no hide event: simulates a reopen during the animated hide (landing switches to show)
+
+        await editor.deleteCard(); // registers the once handoff listener, then hides without firing the event
+
+        board.openCardEditor('b'); // reopen: a new session begins
+        editor.fire('hide', {id: editor.id}); // the stale once listener fires on the next hide
+        await Promise.resolve();
+
+        expect(handoffs.length).toBe(0) // the stale handoff must not run for the new session
+    });
 });

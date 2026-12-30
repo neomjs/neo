@@ -144,6 +144,34 @@ test.describe('Board, card editor example: adding and removing cards with the op
         expect(errors).toEqual([])
     });
 
+    test('deleting the last visible card from the editor hands focus to the add button', async ({page}) => {
+        const {card, editor, errors, read} = await open(page),
+              {id}                         = await read(),
+              addButton                    = page.locator(`[id="${id}__col__applied__add"]`);
+
+        // Filter the store down to one visible card: the deletion leaves no survivor anywhere
+        await page.workers().find(worker => worker.url().includes('worker/App')).evaluate(() => {
+            const board = [...globalThis.Neo.manager.Instance.items.values()].find(instance => instance.className === 'Neo.board.Container');
+
+            board.store.filters = [{property: 'id', operator: '===', value: 'c-01'}]
+        });
+
+        await card('c-01').locator('.neo-board-card-menu-button').click();
+        await expect(editor).toBeVisible();
+
+        await editor.locator('.neo-board-card-editor-delete').click();
+
+        const dialog = page.locator('.neo-dialog').filter({hasText: 'Remove cards'});
+        await expect(dialog).toBeVisible();
+        await dialog.locator('[id*="__confirm-remove-"][id$="__accept"]').click();
+        await expect(dialog).toBeHidden();
+        await expect(editor).toBeHidden();
+
+        expect((await read()).keys).not.toContain('c-01');
+        await expect(addButton).toBeFocused(); // no survivor: the emptied column's add button takes the focus
+        expect(errors).toEqual([])
+    });
+
     test('the Delete key removes the focused card after the dialog, and Cancel keeps it', async ({page}) => {
         const {card, errors, read} = await open(page),
               before               = await read();
