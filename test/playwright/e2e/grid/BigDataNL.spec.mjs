@@ -151,4 +151,136 @@ test.describe('Desktop: Neural Link Baseline Validation (Grid BigData)', () => {
             return gridBox.x + gridBox.width <= panelBox.x
         }).toBe(true)
     });
+
+    test('uses full-width overlay at <=760px and preserves 235px reservation at >=761px in LTR and RTL', async ({page}) => {
+        await page.goto('/examples/grid/bigData/index.html');
+
+        const main   = page.locator('.neo-examples-bigdata-maincontainer'),
+              grid   = main.locator('> .neo-grid-container'),
+              button = page.locator('.controls-container-button'),
+              panel  = page.locator('.neo-examples-bigdata-controls-container');
+
+        await expect(page.locator('.neo-examples-bigdata-title')).toBeVisible({timeout: 30000});
+
+        // 760px LTR: full-width overlay preserves Grid width underneath
+        await page.setViewportSize({width: 760, height: 844});
+        const closedWidth760 = (await grid.boundingBox()).width;
+
+        await button.click();
+        await expect(panel).toHaveClass(/neo-expanded/);
+        await expect.poll(async () => {
+            const [gridBox, panelBox] = [await grid.boundingBox(), await panel.boundingBox()];
+            return Math.abs(gridBox.width - closedWidth760) <= 2 && panelBox.width >= 750 && panelBox.x <= 5
+        }).toBe(true);
+
+        // 761px LTR: panel reserves 235px beside the Grid
+        await page.setViewportSize({width: 761, height: 844});
+        await expect.poll(async () => {
+            const [gridBox, panelBox] = [await grid.boundingBox(), await panel.boundingBox()];
+            return gridBox.x + gridBox.width <= panelBox.x
+        }).toBe(true);
+
+        // 760px RTL: toggle remains reachable at inline-end (left side in RTL) and overlay spans full width
+        await page.evaluate(() => {
+            document.documentElement.dir = 'rtl';
+            document.body.classList.add('neo-rtl')
+        });
+        await page.setViewportSize({width: 760, height: 844});
+        await expect.poll(async () => {
+            const [btnBox, panelBox] = [await button.boundingBox(), await panel.boundingBox()];
+            return btnBox.x >= 0 && btnBox.x < 80 && panelBox.width >= 750
+        }).toBe(true)
+    });
+
+    test('supports mobile workflow (320x640 and 390x844), grid tap after close, and resize across breakpoint', async ({page}) => {
+        for (const [width, height] of [[320, 640], [390, 844]]) {
+            await page.setViewportSize({width, height});
+            await page.goto('/examples/grid/bigData/index.html');
+
+            const button = page.locator('.controls-container-button'),
+                  panel  = page.locator('.neo-examples-bigdata-controls-container'),
+                  footer = page.locator('.neo-examples-bigdata-footer');
+
+            await expect(footer).toContainText('20,000 rows × 50 columns = 1,000,000 cells', {timeout: 30000});
+
+            await button.click();
+            await expect(panel).toHaveClass(/neo-expanded/);
+
+            // Change Amount Rows to 1000
+            const rowsCombo = panel.locator('.neo-combobox', {hasText: 'Amount Rows'});
+            await rowsCombo.locator('.neo-field-trigger').click();
+            await page.locator('.neo-list-item', {hasText: /^1000$/}).click();
+            await expect(footer).toContainText('1,000 rows × 50 columns = 50,000 cells');
+
+            // Close via toggle and verify no horizontal overflow
+            await button.click();
+            await expect(panel).not.toHaveClass(/neo-expanded/);
+
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+            expect(overflow).toBeLessThanOrEqual(1);
+
+            // Real click/tap on a visible grid cell must select its row (no invisible overlay blocking taps)
+            const firstRow = page.locator('.neo-grid-body .neo-grid-row').first();
+            await firstRow.locator('.neo-grid-cell').first().click();
+            await expect(firstRow).toHaveClass(/neo-selected/);
+
+            // Reopen and verify setting persisted; resize to 1024x768 while open preserves Grid & switches to side reservation
+            await button.click();
+            await expect(panel).toHaveClass(/neo-expanded/);
+            await expect(rowsCombo.getByRole('combobox')).toHaveValue('1000');
+
+            if (width === 390) {
+                await page.setViewportSize({width: 1024, height: 768});
+                const grid = page.locator('.neo-examples-bigdata-maincontainer > .neo-grid-container');
+                await expect.poll(async () => {
+                    const [gridBox, panelBox] = [await grid.boundingBox(), await panel.boundingBox()];
+                    return gridBox.x + gridBox.width <= panelBox.x
+                }).toBe(true)
+            }
+        }
+    });
+
+    test('manages ARIA, inertness, keyboard Escape, focus return, and rapid toggles', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto('/examples/grid/bigData/index.html');
+
+        const main    = page.locator('.neo-examples-bigdata-maincontainer'),
+              button  = page.locator('.controls-container-button'),
+              panel   = page.locator('.neo-examples-bigdata-controls-container'),
+              content = panel.locator('.neo-examples-bigdata-controls-container-content');
+
+        await expect(button).toHaveAttribute('aria-expanded', 'false', {timeout: 30000});
+        await expect(button).toHaveAttribute('aria-controls', /.+/);
+        await expect(content).toHaveAttribute('inert', 'true');
+
+        // Tabbing past the closed toggle must not enter collapsed Settings controls
+        await button.focus();
+        await expect(button).toBeFocused();
+        await page.keyboard.press('Tab');
+        expect(await content.evaluate(el => el.contains(document.activeElement))).toBe(false);
+
+        // Open via keyboard Enter -> aria-expanded="true", inert removed
+        await button.focus();
+        await page.keyboard.press('Enter');
+        await expect(panel).toHaveClass(/neo-expanded/);
+        await expect(button).toHaveAttribute('aria-expanded', 'true');
+        await expect(content).not.toHaveAttribute('inert', 'true');
+
+        // Tab into Settings and press Escape -> closes and returns focus to toggle
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Escape');
+        await expect(panel).not.toHaveClass(/neo-expanded/);
+        await expect(main).not.toHaveClass(/neo-controls-expanded/);
+        await expect(button).toHaveAttribute('aria-expanded', 'false');
+        await expect(content).toHaveAttribute('inert', 'true');
+        await expect(button).toBeFocused();
+
+        // Rapid double-toggle leaves deterministic collapsed state
+        await button.click();
+        await button.click();
+        await expect(panel).not.toHaveClass(/neo-expanded/);
+        await expect(main).not.toHaveClass(/neo-controls-expanded/);
+        await expect(button).toHaveAttribute('aria-expanded', 'false')
+    });
 });

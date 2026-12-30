@@ -5,6 +5,10 @@
     /* The open Settings panel overlays the inline-end edge */
     &.neo-controls-expanded {
         padding-inline-end: calc(235px + 1rem);
+
+        @media (max-width: 760px) {
+            padding-inline-end: 1rem;
+        }
     }
 
     .neo-examples-bigdata-header {

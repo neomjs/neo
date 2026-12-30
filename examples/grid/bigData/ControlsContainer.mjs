@@ -37,17 +37,30 @@ class ControlsContainer extends Container {
          */
         cls: ['neo-examples-bigdata-controls-container'],
         /**
+         * Controls whether the Settings panel is expanded.
+         * @member {Boolean} expanded_=false
+         * @reactive
+         */
+        expanded_: false,
+        /**
          * @member {Object[]} items
          */
         items: [{
-            ntype  : 'button',
-            cls    : ['controls-container-button'],
-            handler: 'up.onControlsToggleButtonClick',
-            iconCls: 'fas fa-bars'
+            ntype    : 'button',
+            cls      : ['controls-container-button'],
+            handler  : 'up.onControlsToggleButtonClick',
+            iconCls  : 'fas fa-bars',
+            reference: 'controls-toggle-button',
+            vdom     : {
+                'aria-expanded': 'false',
+                'aria-label'   : 'Toggle Settings'
+            }
         }, {
             module        : TabContainer,
             cls           : ['neo-examples-bigdata-controls-container-content'],
             dragResortable: true,
+            reference     : 'content',
+            vdom          : {inert: true},
 
             headerToolbar: {
                 sortZoneConfig: {
@@ -191,6 +204,13 @@ class ControlsContainer extends Container {
             }]
         }],
         /**
+         * @member {Object} keys={Escape:'onKeyDownEscape'}
+         * @reactive
+         */
+        keys: {
+            Escape: 'onKeyDownEscape'
+        },
+        /**
          * @member {Object} layout={ntype:'vbox'}
          * @reactive
          */
@@ -209,6 +229,20 @@ class ControlsContainer extends Container {
 
     get grid() {
         return this.parent.getItem('grid')
+    }
+
+    /**
+     * @summary Synchronizes panel classes, parent reservation class, toggle ARIA state, content inertness, and focus.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetExpanded(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed) {
+            me.syncExpandedState(value, oldValue)
+        }
     }
 
     /**
@@ -264,22 +298,10 @@ class ControlsContainer extends Container {
     }
 
     /**
-     * @summary Slides the panel in or out. Once it is in, the view pads its right edge (`neo-controls-expanded`),
-     * so the header and the grid make room for it.
-     * @param {Object} data
+     * @summary Toggles the authoritative `expanded` state for the Settings panel.
      */
-    async onControlsToggleButtonClick(data) {
-        let me     = this,
-            button = data.component;
-
-        // Custom flag to track the state
-        button.expanded = !button.expanded;
-
-        me.toggleCls('neo-expanded');
-
-        await me.timeout(button.expanded ? 250 : 0);
-
-        me.parent.toggleCls('neo-controls-expanded')
+    onControlsToggleButtonClick() {
+        this.expanded = !this.expanded
     }
 
     onConstructed() {
@@ -295,6 +317,7 @@ class ControlsContainer extends Container {
             me.observeConfig(me.parent, 'theme', () => me.syncThemeRadios())
         }
 
+        me.syncExpandedState(me.expanded, false);
         me.syncThemeRadios();
 
         grid.on('columnMenuChange', me.onGridColumnMenuChange, me)
@@ -339,10 +362,66 @@ class ControlsContainer extends Container {
     }
 
     /**
+     * @summary Collapses the Settings panel on Escape and returns focus to the toggle button.
+     */
+    onKeyDownEscape() {
+        let me = this;
+
+        if (me.expanded) {
+            me.expanded = false;
+            me.getReference('controls-toggle-button')?.focus()
+        }
+    }
+
+    /**
      * @param {Object} data
      */
     onSelectionModelChange(data) {
         this.grid.view.selectionModel = data.component.selectionModel
+    }
+
+    /**
+     * @summary Applies the expanded state to CSS classes, ARIA attributes, content `inert`, and focus restoration.
+     * @param {Boolean} expanded
+     * @param {Boolean} wasExpanded
+     * @protected
+     */
+    syncExpandedState(expanded, wasExpanded) {
+        let me           = this,
+            content      = me.getReference('content'),
+            toggleButton = me.getReference('controls-toggle-button'),
+            shouldReturn = Boolean(wasExpanded && !expanded && content?.containsFocus);
+
+        if (me.isDestroyed || me.isDestroying) {
+            return
+        }
+
+        me.toggleCls('neo-expanded', expanded);
+        me.parent?.toggleCls('neo-controls-expanded', expanded);
+
+        if (toggleButton) {
+            toggleButton.vdom['aria-expanded'] = String(expanded);
+
+            if (content?.id) {
+                toggleButton.vdom['aria-controls'] = content.id
+            }
+
+            toggleButton.update()
+        }
+
+        if (content) {
+            if (expanded) {
+                delete content.vdom.inert
+            } else {
+                content.vdom.inert = true
+            }
+
+            content.update()
+        }
+
+        if (shouldReturn) {
+            toggleButton?.focus()
+        }
     }
 }
 
