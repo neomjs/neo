@@ -78,7 +78,7 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
         created = []
     });
 
-    test('renders keyed children, supports [mergeFrom] customization, and omits runtime configs from toConfig()', () => {
+    test('renders keyed children and supports [mergeFrom] customization', () => {
         let store = Neo.create(MessagesStore, {
             data: createMessages(5)
         });

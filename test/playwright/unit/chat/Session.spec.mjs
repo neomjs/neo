@@ -170,7 +170,7 @@ function assertValidAgUiRunInput(input, {allowState=false}={}) {
 }
 
 /**
- * @summary Unit tests for Neo.chat.Session covering conversation orchestration, interrupts, tool calls, and blueprint hygiene.
+ * @summary Unit tests for Neo.chat.Session covering conversation orchestration, interrupts, and tool calls.
  */
 test.describe('Neo.chat.Session', () => {
     let sessions = [];
@@ -717,7 +717,7 @@ test.describe('Neo.chat.Session', () => {
         }
     });
 
-    test('AC-7: destroy() cleans up owned resources, preserves external ones, and toConfig() enforces ADR 0050 hygiene', async () => {
+    test('AC-7: destroy() cleans up owned resources and preserves external ones', async () => {
         // 1. Owned agent (via config) + session-created default store
         const gate         = createDeferred(),
               ownedSession = Neo.create(Session, {

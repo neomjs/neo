@@ -640,7 +640,7 @@ test.describe('Neo.chat.part.File', () => {
         }
     });
 
-    test('deep-merges textExtensions_, imageExtensions_, textMimeTypes_, and viewers_ configs without copying getCategory(), and omits runtime state from toConfig()', async () => {
+    test('deep-merges textExtensions_, imageExtensions_, textMimeTypes_, and viewers_ configs without copying getCategory()', async () => {
         const vueUrl    = `data:application/octet-stream;charset=utf-8,${encodeURIComponent('<template><div/></template>')}`,
               swiftPart = {
                   id      : 'f-swift',
