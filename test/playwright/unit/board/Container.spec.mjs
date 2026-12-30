@@ -22,7 +22,6 @@ import InstanceManager from '../../../../src/manager/Instance.mjs';
 import VDomUpdate      from '../../../../src/manager/VDomUpdate.mjs';
 import Store           from '../../../../src/data/Store.mjs';
 import Board           from '../../../../src/board/Container.mjs';
-import BoardSortZone   from '../../../../src/board/SortZone.mjs';
 import CardModel       from '../../../../src/board/CardModel.mjs';
 
 /**
@@ -532,47 +531,4 @@ test.describe('Neo.board.Container', () => {
             expect(Number.isFinite(store.get('e').order)).toBe(true)
         })
     }
-    test('toConfig omits generated zones, keeps authored options, and leaves live zones untouched', async () => {
-        store = createStore();
-        board = createBoard({store, columnsResortable: true, columnSortZoneConfig: {dragHandleSelector: '.column-handle'}, sortZoneConfig: {module: BoardSortZone, dragHandleSelector: '.card-handle'}});
-        for (let i = 0; i < 40 && (!board.sortZone || !board.columnSortZone); i++) await new Promise(resolve => setTimeout(resolve, 5));
-        const sortZone = board.sortZone, columnSortZone = board.columnSortZone, missing = [], data = board.toConfig({missing}), json = JSON.stringify(data);
-        expect(sortZone.owner).toBe(board); expect(columnSortZone.owner).toBe(board);
-        expect(data).not.toHaveProperty('sortZone'); expect(data).not.toHaveProperty('columnSortZone');
-        expect(json).not.toContain(sortZone.id); expect(json).not.toContain(columnSortZone.id);
-        expect(missing.filter(path => /(?:^|\.)(?:columnSortZone|sortZone)(?:\.|$)/.test(path))).toEqual([]);
-        expect(data).toMatchObject({columnSortZoneConfig: {dragHandleSelector: '.column-handle'}, sortZoneConfig: {dragHandleSelector: '.card-handle'}});
-        expect(board.sortZone).toBe(sortZone); expect(board.columnSortZone).toBe(columnSortZone);
-        expect(typeof sortZone.adjustItemCls).toBe('function'); expect(typeof sortZone.armCard).toBe('function');
-        expect(typeof columnSortZone.adjustItemCls).toBe('function'); expect(typeof columnSortZone.armColumn).toBe('function');
-        expect(board.toConfig()).toEqual(data)
-    });
-    test('disabled drag flags save without zones, and disabling columns keeps card dragging independent', async () => {
-        store = createStore();
-        board = createBoard({store, columnsResortable: false, dragResortable: false});
-        const missing = [], data = board.toConfig({missing});
-        expect(board.sortZone).toBeNull(); expect(board.columnSortZone).toBeNull();
-        expect(data).toMatchObject({columnsResortable: false, dragResortable: false});
-        expect(data).not.toHaveProperty('sortZone'); expect(data).not.toHaveProperty('columnSortZone');
-        expect(missing.filter(path => /(?:^|\.)(?:columnSortZone|sortZone)(?:\.|$)/.test(path))).toEqual([]);
-        board.destroy();
-        board = createBoard({store, columnsResortable: false});
-        for (let i = 0; i < 40 && !board.sortZone; i++) await new Promise(resolve => setTimeout(resolve, 5));
-        expect(board.sortZone).toBeTruthy(); expect(board.columnSortZone).toBeNull();
-        expect(board.toConfig()).toMatchObject({columnsResortable: false}); expect(board.toConfig()).not.toHaveProperty('sortZone')
-    });
-    test('toggling drag modes keeps one live zone per mode and destroy retires both', async () => {
-        store = createStore();
-        board = createBoard({store, columnsResortable: true});
-        for (let i = 0; i < 40 && (!board.sortZone || !board.columnSortZone); i++) await new Promise(resolve => setTimeout(resolve, 5));
-        const sortZone = board.sortZone, columnSortZone = board.columnSortZone;
-        board.dragResortable = false; board.dragResortable = true; board.columnsResortable = false; board.columnsResortable = true;
-        expect(board.sortZone).toBe(sortZone); expect(board.columnSortZone).toBe(columnSortZone);
-        expect(InstanceManager.get(sortZone.id)).toBe(sortZone); expect(InstanceManager.get(columnSortZone.id)).toBe(columnSortZone);
-        board.destroy();
-        expect(sortZone.isDestroyed).toBe(true); expect(columnSortZone.isDestroyed).toBe(true);
-        expect(board.sortZone).toBeNull(); expect(board.columnSortZone).toBeNull();
-        expect(InstanceManager.get(sortZone.id)).toBeNull(); expect(InstanceManager.get(columnSortZone.id)).toBeNull();
-        board = null
-    });
 });

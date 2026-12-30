@@ -318,11 +318,12 @@ a String refuses it and is the message.
     module       : Board,
     wipPolicy    : 'block',
     cardValidator: ({record, from, to}) =>
-        to.status !== 'done' || record.progress === 100 || 'Finish the card first'
+        to?.status !== 'done' || record.progress === 100 || 'Finish the card first'
 }
 ```
 
-`from` and `to` are `{status, lane, index}`, and `records` holds every card of the same drop. The board asks before the
+`from` and `to` are `{status, lane, index}` — an add has `from: null` and a removal has `to: null`, so read the
+ends with `?.` — and `records` holds every card of the same drop. The board asks before the
 write, on every path: drag, keyboard, card editor and `moveCard()`. While a card is dragged, it also asks to mark the
 column that would refuse it, so the validator must only answer and never write.
 
@@ -335,6 +336,38 @@ A refused move writes nothing. The board announces the message and fires `cardRe
 
 `editable: false` takes the user's writes away: no drag, no move keys, no rename and no Save in the card editor. It can
 change at runtime. `moveCard()` called from code still runs, so a board can show live data that only the app moves.
+
+## 5a. Adding and Removing Cards
+
+`addCard({status, lane, index, fields})` creates one card: it builds the row through the overridable
+`createCardData()` (which makes the key), ranks the `order` against all cards of the column — hidden ones
+included — at `index`, or appended, and puts that order inside the row, so one `store.add` carries the whole card.
+It asks `refuseCardEdit()` before anything is written, announces the add, fires `cardAdd` once and returns the
+record. An unknown column returns `null`, a key that exists already is refused, and when the store's filter hides
+the new card, the announcement says so. The writer never moves the focus: after Save in the editor the focus lands
+on the new card (a sliced column scrolls it into view first).
+
+`removeCard(records)` removes one record or several in one `store.remove`. It resolves records, cards and keys —
+card ids are not resolved — and ignores unknown keys. A neighbour takes the focus only when the focused card goes,
+and the removal is announced and `cardRemove` fires after the store change.
+Both writers ask `refuseCardEdit()` first — with `action: 'add'` and `from: null`, and `action: 'remove'` and
+`to: null` — so a `cardValidator` can refuse them; a refusal writes nothing, announces the message, fires
+`cardRefused` and returns `{status: 'refused', message}`. Like `moveCard()`, both still run from code when
+`editable` is `false`.
+
+A board whose key field is numeric overrides `createCardData()`: the default generated key (`card-1`, `card-2`, …)
+does not fit an `Int` field.
+
+Two opt-in configs add the user controls, both `false` by default so existing boards look as before:
+
+- `cardCreation: true` puts an add button below every column body (restyle it with `addButtonConfig`). The button
+  opens the shared card editor on a draft for that column's status and lane. The draft never enters the store:
+  Save calls `addCard()`, Cancel and Escape add nothing.
+- `cardRemoval: true` adds a Delete button to the editor footer and binds the `Delete` and `Backspace` keys for the
+  focused card or the selection. Both ask the overridable `confirmRemove(records)` first; the default builds the
+  board's own confirmation dialog.
+
+A board with `editable: false` hides both controls and ignores the keys.
 
 ## 6. What a Card Shows
 

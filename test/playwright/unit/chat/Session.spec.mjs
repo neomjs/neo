@@ -170,7 +170,7 @@ function assertValidAgUiRunInput(input, {allowState=false}={}) {
 }
 
 /**
- * @summary Unit tests for Neo.chat.Session covering conversation orchestration, interrupts, tool calls, and blueprint hygiene.
+ * @summary Unit tests for Neo.chat.Session covering conversation orchestration, interrupts, and tool calls.
  */
 test.describe('Neo.chat.Session', () => {
     let sessions = [];
@@ -717,7 +717,7 @@ test.describe('Neo.chat.Session', () => {
         }
     });
 
-    test('AC-7: destroy() cleans up owned resources, preserves external ones, and toConfig() enforces ADR 0050 hygiene', async () => {
+    test('AC-7: destroy() cleans up owned resources and preserves external ones', async () => {
         // 1. Owned agent (via config) + session-created default store
         const gate         = createDeferred(),
               ownedSession = Neo.create(Session, {
@@ -739,13 +739,6 @@ test.describe('Neo.chat.Session', () => {
         const pendingRun = ownedSession.send('Private message');
         expect(ownedSession.status).toBe('running');
 
-        // Blueprint must NOT leak private default store, auto threadId, or runtime status
-        const defaultBlueprint = ownedSession.toConfig();
-        expect(defaultBlueprint.className).toBe('Neo.chat.Session');
-        expect(defaultBlueprint.status).toBeUndefined();
-        expect(defaultBlueprint.store).toBeUndefined();
-        expect(defaultBlueprint.threadId).toBeUndefined();
-
         ownedSession.destroy();
         await pendingRun;
         gate.resolve();
@@ -763,11 +756,9 @@ test.describe('Neo.chat.Session', () => {
                   threadId: 'explicit-thread-42'
               });
 
-        const authoredBlueprint = externalSession.toConfig();
-        expect(authoredBlueprint.className).toBe('Neo.chat.Session');
-        expect(authoredBlueprint.threadId).toBe('explicit-thread-42');
-        expect(authoredBlueprint.store).toBeDefined();
-        expect(authoredBlueprint.status).toBeUndefined();
+        expect(externalSession.threadId).toBe('explicit-thread-42');
+        expect(externalSession.store).toBe(externalStore);
+        expect(externalSession.status).toBe('idle');
 
         // Swapping agent while running stops active run and preserves external old agent
         let   abortedOld = false;

@@ -5,7 +5,6 @@ import NeoArray        from '../util/Array.mjs';
 import StringUtil      from '../util/String.mjs';
 import TreeModel       from '../selection/TreeModel.mjs';
 import VDomUtil        from "../util/VDom.mjs";
-import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary A hierarchical list component supporting nested folders, expansion, and sticky headers.
@@ -69,7 +68,7 @@ class Tree extends Base {
         /**
          * @member {Neo.draggable.tree.SortZone|null} sortZone=null
          */
-        sortZone: {[isDescriptor]: true, blueprint: false, value: null},
+        sortZone: null,
         /**
          * @member {Object} dragZoneConfig=null
          */

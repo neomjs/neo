@@ -24,7 +24,7 @@ import {resolveServiceMethod} from '../../../../../src/ai/client/resolveServiceM
  */
 const WIRE_METHODS = [
     'abort_transaction', 'begin_transaction', 'call_method', 'capture_perspective', 'check_namespace',
-    'close_window', 'commit_transaction', 'create_instance', 'diff_dock_topology', 'drive_drag',
+    'close_window', 'commit_transaction', 'create_component', 'create_instance', 'diff_dock_topology', 'drive_drag',
     'execute_dock_operation', 'find_instances', 'focus_window', 'get_component_tree', 'get_computed_styles',
     'get_dock_topology',
     'get_dom_event_listeners', 'get_dom_event_summary', 'get_dom_rect', 'get_drag_state', 'get_drag_trace',
@@ -32,7 +32,7 @@ const WIRE_METHODS = [
     'get_route_history', 'get_vdom_tree', 'get_vdom_vnode', 'get_vnode_tree', 'highlight_component',
     'inspect_class', 'inspect_state_provider', 'inspect_store', 'list_perspectives', 'list_stores',
     'list_transactions', 'modify_state_provider', 'observe_motion', 'open_component_window', 'patch_code',
-    'position_window', 'query_component', 'query_vdom', 'redo', 'reload_page', 'replay_transaction',
+    'position_window', 'query_component', 'query_vdom', 'redo', 'reload_page', 'remove_component', 'replay_transaction',
     'restore_perspective', 'save_transaction', 'set_instance_properties', 'set_neo_config', 'set_route',
     'simulate_event', 'undo', 'verify_component_consistency'
 ];

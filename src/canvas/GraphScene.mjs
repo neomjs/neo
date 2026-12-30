@@ -93,6 +93,12 @@ void main() {
  * position. The drawing buffer follows the size message's `devicePixelRatio`. A lost context keeps the scene and
  * draws it again once the context is restored.
  *
+ * A drag with the secondary or the middle button, or with Shift and the primary one, pans (`panButtons`): what
+ * was grabbed, a node, a cluster's centroid or the empty ground, stays under the pointer. The browser's context menu
+ * belongs to the main thread, so a host opts in there: `'data-neo-secondary-drag': 'true'` on its canvas node keeps
+ * the menu closed after a secondary drag that moved, and leaves it to a click that did not. Where the browser opens
+ * the menu on the press, before any movement, the menu wins and the other two gestures pan.
+ *
  * A scene that carries `clusters` draws through a foveated level of detail (`lod`): far away, one centroid per
  * cluster and one bundle line per connected cluster pair; closer, every node with the bundles; near, also the
  * own edges of the clusters nearest the camera's target. The edges are uploaded once, grouped by cluster, so a level
@@ -208,6 +214,12 @@ class GraphScene extends Base {
          */
         orbitSpeed: 0.006,
         /**
+         * @summary Button masks for pan, and whether Shift with the primary button pans. A browser may open its
+         * native context menu before a secondary drag moves; Shift-primary and middle-button drags remain available.
+         * @member {Object} panButtons={buttons: 6, shiftPrimary: true}
+         */
+        panButtons: {buttons: 6, shiftPrimary: true},
+        /**
          * How far from a node's projected centre `pick` still answers, in CSS pixels.
          * @member {Number} pickRadius=14
          */
@@ -221,6 +233,7 @@ class GraphScene extends Base {
             app: [
                 'clearGraph',
                 'flyTo',
+                'frameScene',
                 'getStats',
                 'initGraph',
                 'pause',
@@ -711,6 +724,40 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary A point's depth in front of the camera, in scene units: the camera's distance at its target.
+     * @param {Float32Array} M Column-major model-view-projection
+     * @param {Number[]} point `[x, y, z]`
+     * @returns {Number}
+     */
+    static clipDepth(M, [x, y, z]) {
+        return M[3] * x + M[7] * y + M[11] * z + M[15]
+    }
+
+    /**
+     * @summary The target after dragging the target's depth plane by CSS pixels.
+     * @param {Object} options
+     * @param {Number} options.aspect Picture width over height
+     * @param {Object} options.camera Orbit camera before the move
+     * @param {Number} options.dx Horizontal movement in CSS pixels
+     * @param {Number} options.dy Vertical movement in CSS pixels
+     * @param {Number} options.fov Vertical field of view in radians
+     * @param {Number} options.height Picture height in CSS pixels
+     * @param {Number} options.width Picture width in CSS pixels
+     * @returns {Number[]} New orbit target
+     */
+    static panTarget({aspect, camera, dx, dy, fov, height, width}) {
+        if (!(width > 0 && height > 0)) return [...camera.target];
+
+        let {pitch, target, yaw} = camera,
+            span                 = 2 * camera.dist * Math.tan(fov / 2),
+            u                    = -dx / width * aspect * span,
+            v                    = dy / height * span,
+            cy                   = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+
+        return [target[0] + u * cy + v * sy * sp, target[1] + v * cp, target[2] + u * sy - v * cy * sp]
+    }
+
+    /**
      * @summary The column-major model-view-projection of an orbit camera: yaw and pitch around a target at
      * a distance, over a perspective with the given vertical field of view.
      * @param {Object}   camera
@@ -1043,6 +1090,12 @@ class GraphScene extends Base {
      */
     fittedDistance = 3
     /**
+     * @summary The point of the world the current pan holds under the pointer, `null` without a pan.
+     * @member {Number[]|null} panAnchor=null
+     * @protected
+     */
+    panAnchor = null
+    /**
      * The flight under way, or `null`: where it starts and ends (`{dist, target}` each), its duration in
      * milliseconds, and when its first frame drew.
      * @member {Object|null} flightPlan=null
@@ -1312,7 +1365,7 @@ class GraphScene extends Base {
 
         me.set({
             contextLost: false, drawnLabels: [], flightPlan: null, focus: null, focusDims: null, focusPlan: null,
-            focusShare : 1, focused: null, frames: 0, labelProgram: null, program: null, restores: 0, scene: null, view: null
+            focusShare : 1, focused: null, frames: 0, labelProgram: null, panAnchor: null, program: null, restores: 0, scene: null, view: null
         })
     }
 
@@ -1343,6 +1396,23 @@ class GraphScene extends Base {
             to   : {dist: fittedDistance * Math.min(zoom.max, Math.max(zoom.min, distance)), target: [positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]]}
         };
 
+        camera.touched = true;
+        duration > 0 || me.stepFlight();
+        me.requestFrame()
+    }
+
+    /**
+     * @summary Eases back to the fitted view of the current scene.
+     * @param {Object} [data]
+     * @param {Number} [data.duration=this.flight.duration] Milliseconds; zero lands immediately
+     */
+    frameScene({duration = this.flight.duration} = {}) {
+        let me = this, {camera, fittedDistance, scene, sphere} = me;
+
+        if (!scene) return;
+
+        me.flightPlan = {duration, from: {dist: camera.dist, target: [...camera.target]}, start: null,
+            to: {dist: fittedDistance, target: [...sphere.center]}};
         camera.touched = true;
         duration > 0 || me.stepFlight();
         me.requestFrame()
@@ -1447,6 +1517,56 @@ class GraphScene extends Base {
         }
 
         return this.constructor.nearShare({fade: nearStyle.fade, near: lod.near, ratio: camera.dist / fittedDistance})
+    }
+
+    /**
+     * @summary The point of the world under a canvas position, for a pan to hold there. It lies at the depth of the
+     * node there, or of the cluster centroid at the far level: the nearest within `pickRadius`, as a click picks it, else
+     * the topmost whose drawn disc reaches the position. On empty ground it lies on the target's depth plane.
+     * @param {Object} data
+     * @param {Number} data.x Canvas-relative, CSS pixels
+     * @param {Number} data.y
+     * @returns {Number[]} `[x, y, z]`
+     * @protected
+     */
+    grabPoint({x, y}) {
+        let me                   = this,
+            {camera, fov, scene} = me,
+            {css, height, width} = me.picture,
+            far                  = me.getLodLevel() === 'far',
+            {positions, sizes}   = (far ? {positions: scene.lod.centroids, sizes: scene.lod.sizes} : scene) ?? {positions: []},
+            floor                = far ? 0 : me.nearFloor(),
+            scale                = me.pointScale(),
+            M                    = me.matrix(false),
+            px                   = x + (css.x ?? 0),
+            py                   = y + (css.y ?? 0),
+            picked               = false,
+            reach                = me.pickRadius,
+            hit                  = {depth: camera.dist, point: [css.width / 2, css.height / 2], target: camera.target};
+
+        for (let i = 0; i < positions.length / 3; i++) {
+            let target = [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]],
+                depth  = me.constructor.clipDepth(M, target);
+
+            // nothing nearer than the near plane is drawn
+            if (depth > camera.dist / 100) {
+                let point    = me.constructor.project(M, ...target, css.width, css.height),
+                    distance = Math.hypot(point[0] - px, point[1] - py),
+                    size     = me.constructor.pointSize({depth: depth / camera.dist, floor, scale, size: sizes[i]}) * css.width / width;
+
+                // the frame draws without a depth test, so the last disc covering the pointer is the one on top
+                if (distance <= reach) {
+                    picked = true;
+                    reach  = distance;
+                    hit    = {depth, point, target}
+                } else if (!picked && distance <= size / 2) {
+                    hit = {depth, point, target}
+                }
+            }
+        }
+
+        return me.constructor.panTarget({aspect: width / height, camera: {...camera, dist: hit.depth, target: hit.target},
+            dx: hit.point[0] - px, dy: hit.point[1] - py, fov, height: css.height, width: css.width})
     }
 
     /**
@@ -1681,6 +1801,36 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Moves the target so the grabbed point projects to a canvas position. It measures from where that point
+     * is now, so a flight or a wheel step in between cannot let it slip; one that left the view is grabbed anew.
+     * @param {Object} position `{x, y}`, canvas-relative, CSS pixels
+     * @param {Object} from `{x, y}` before this move
+     * @protected
+     */
+    panTo({x, y}, from) {
+        let me                   = this,
+            {camera, fov}        = me,
+            {css, height, width} = me.picture,
+            M                    = me.matrix(false);
+
+        if (!(me.constructor.clipDepth(M, me.panAnchor) > camera.dist / 100)) {
+            me.panAnchor = me.grabPoint(from)
+        }
+
+        let point = me.constructor.project(M, ...me.panAnchor, css.width, css.height);
+
+        camera.target = me.constructor.panTarget({
+            aspect: width / height,
+            camera: {...camera, dist: me.constructor.clipDepth(M, me.panAnchor)},
+            dx    : x + (css.x ?? 0) - point[0],
+            dy    : y + (css.y ?? 0) - point[1],
+            fov,
+            height: css.height,
+            width : css.width
+        })
+    }
+
+    /**
      * @summary The node under a canvas position: the nearest whose projected centre lies within
      * `pickRadius`, against the current camera, so a hover answers right after an orbit. At the far level
      * no node is drawn, so none answers.
@@ -1853,6 +2003,9 @@ class GraphScene extends Base {
         me.scene  = Object.keys(content).length ? me.normalizeScene(content) : null;
         me.sphere = me.constructor.boundingSphere(me.scene?.positions ?? new Float32Array(0));
 
+        // a pan under way holds a point of the scene that left; its next move grabs one of this scene
+        me.panAnchor = null;
+
         me.applyFocus(false);
         me.upload();
         me.fit();
@@ -1892,18 +2045,37 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Pointer reports orbit the camera while a primary press from this canvas is held; the base keeps the state.
+     * @summary Pointer reports pan or orbit while a press from this canvas is held; the base keeps the state.
      * @param {Object} data
      */
     updateMouseState(data) {
-        let me = this, {camera, mouse, orbitSpeed} = me;
+        let me = this, {camera, mouse, orbitSpeed, panButtons} = me;
 
         super.updateMouseState(data);
 
-        if (!data.leave && (mouse.pressedButtons & 1) && (mouse.dx || mouse.dy)) {
+        let css = me.canvasSize && me.picture.css,
+            pan = !data.leave && ((mouse.pressedButtons & panButtons.buttons) ||
+            (panButtons.shiftPrimary && mouse.shiftKey && (mouse.pressedButtons & 1)));
+
+        // a press grabs where it is; a gesture that turns into a pan grabs where the pointer came from
+        let from = {x: mouse.x - (data.down ? 0 : mouse.dx), y: mouse.y - (data.down ? 0 : mouse.dy)};
+
+        if (!pan) {
+            me.panAnchor = null
+        } else if (css?.width > 0 && css?.height > 0) {
+            me.panAnchor ??= me.grabPoint(from)
+        }
+
+        if (!data.leave && !data.down && !data.up && (mouse.dx || mouse.dy) && (pan || (mouse.pressedButtons & 1))) {
+            if (pan) {
+                if (!(css?.width > 0 && css?.height > 0)) return;
+
+                me.panTo(mouse, from)
+            } else {
+                camera.yaw   += mouse.dx * orbitSpeed;
+                camera.pitch  = Math.min(1.45, Math.max(-1.45, camera.pitch + mouse.dy * orbitSpeed))
+            }
             me.flightPlan  = null;
-            camera.yaw    += mouse.dx * orbitSpeed;
-            camera.pitch   = Math.min(1.45, Math.max(-1.45, camera.pitch + mouse.dy * orbitSpeed));
             camera.touched = true;
             me.requestFrame()
         }

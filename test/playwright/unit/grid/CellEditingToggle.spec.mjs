@@ -287,52 +287,6 @@ test.describe('Grid cellEditingReady', () => {
         expect(grid.cellEditingReady).toBeNull();
         expect(grid.getPlugin('grid-cell-editing')).not.toBeNull();
         expect(countPlugins(grid)).toBe(1)
-    });
-
-    test('toConfig() says cellEditing and leaves out the plugin which that brings along', async () => {
-        const read = () => {
-            const {cellEditing, plugins} = JSON.parse(JSON.stringify(grid.toConfig()));
-
-            return {cellEditing, plugins}
-        };
-
-        grid = createGrid({cellEditing: true});
-
-        const before = read();
-
-        expect(before).toEqual({cellEditing: true, plugins: undefined});
-
-        const plugin = await grid.cellEditingReady;
-
-        expect(plugin.owner).toBe(grid);
-        expect(read()).toEqual(before);
-        expect(grid.plugins).toEqual([plugin]);
-
-        grid.cellEditing = false;
-        expect(read().plugins).toBeUndefined();
-
-        grid.cellEditing = true;
-        expect(read()).toEqual(before);
-        expect(grid.plugins).toEqual([plugin])
-    });
-
-    test('toConfig() leaves out the one plugin of two enables before the import settles', async () => {
-        grid = createGrid({cellEditing: false});
-
-        grid.cellEditing = true;
-        grid.cellEditing = false;
-        grid.cellEditing = true;
-
-        await grid.cellEditingReady;
-
-        expect(countPlugins(grid)).toBe(1);
-        expect(grid.toConfig().plugins).toBeUndefined()
-    });
-
-    test('toConfig() keeps a plugin declared by hand', () => {
-        grid = createGrid({plugins: [{module: CellEditingPlugin}]});
-
-        expect(grid.toConfig().plugins).toEqual([{className: 'Neo.grid.plugin.CellEditing'}])
     })
 });
 

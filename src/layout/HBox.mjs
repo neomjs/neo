@@ -34,15 +34,6 @@ class HBox extends Flexbox {
         // Do not apply flex if fixed width
         !item.width && super.applyChildAttributes(item, index)
     }
-
-    /**
-     * @param {Neo.component.Base} item
-     * @returns {Object}
-     * @protected
-     */
-    getItemStyle(item) {
-        return item.width ? {} : super.getItemStyle(item)
-    }
 }
 
 export default Neo.setupClass(HBox);
