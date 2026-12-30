@@ -1,0 +1,12 @@
+/* Chat MessageList, every theme: semantic role bindings. */
+[class*="neo-theme-"] {
+    --neo-chat-jump-button-background-color     : var(--neo-color-background-surface);
+    --neo-chat-jump-button-border-color         : var(--neo-color-border-default);
+    --neo-chat-jump-button-color                : var(--neo-color-text-default);
+    --neo-chat-jump-button-shadow               : var(--neo-elevation-2);
+    --neo-chat-message-list-background-color    : var(--neo-color-background-surface);
+    --neo-chat-message-list-color               : var(--neo-color-text-default);
+    --neo-chat-message-row-focus-outline        : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
+    --neo-chat-message-row-focus-outline-offset : var(--neo-focus-ring-offset);
+    --neo-chat-message-row-padding              : var(--neo-space-2) var(--neo-space-3);
+}
