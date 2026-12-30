@@ -1,6 +1,7 @@
 import Card            from './Card.mjs';
 import CardEditor      from './CardEditor.mjs';
 import CardItems       from './CardItems.mjs';
+import CardOperations  from './CardOperations.mjs';
 import CardRefusals    from './CardRefusals.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Column          from './Column.mjs';
@@ -152,9 +153,9 @@ class Board extends Container {
          */
         layout: {ntype: 'hbox', align: 'stretch'},
         /**
-         * @member {Neo.core.Base[]} mixins=[CardRefusals]
+         * @member {Neo.core.Base[]} mixins=[CardRefusals, CardOperations]
          */
-        mixins: [CardRefusals],
+        mixins: [CardRefusals, CardOperations],
         /**
          * The record field that ranks a card inside its column
          * @member {String} orderField='order'

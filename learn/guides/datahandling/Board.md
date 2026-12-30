@@ -336,6 +336,31 @@ A refused move writes nothing. The board announces the message and fires `cardRe
 `editable: false` takes the user's writes away: no drag, no move keys, no rename and no Save in the card editor. It can
 change at runtime. `moveCard()` called from code still runs, so a board can show live data that only the app moves.
 
+## 5a. Adding and Removing Cards
+
+`addCard({status, lane, index, fields})` creates one card: it builds the row through the overridable
+`createCardData()` (which makes the key), ranks the `order` against the column's visible cards — at `index`, or
+appended — and puts that order inside the row, so one `store.add` carries the whole card. It announces the add,
+fires `cardAdd` once, focuses the new card (a sliced column scrolls it into view first) and returns the record.
+An unknown column returns `null`. When the store's filter hides the new card, the announcement says so.
+
+`removeCard(records)` removes one record or several in one `store.remove`, ignores unknown keys, moves focus to a
+neighbour, announces and fires `cardRemove`. Both writers ask `refuseCardEdit()` first — with `action: 'add'` and
+`action: 'remove'` — so a `cardValidator` can refuse them; a refusal writes nothing, announces the message, fires
+`cardRefused` and returns `{status: 'refused', message}`. Like `moveCard()`, both still run from code when
+`editable` is `false`.
+
+Two opt-in configs add the user controls, both `false` by default so existing boards look as before:
+
+- `cardCreation: true` puts an add button below every column body (restyle it with `addButtonConfig`). The button
+  opens the shared card editor on a draft for that column's status and lane. The draft never enters the store:
+  Save calls `addCard()`, Cancel and Escape add nothing.
+- `cardRemoval: true` adds a Delete button to the editor footer and binds the `Delete` and `Backspace` keys for the
+  focused card or the selection. Both ask the overridable `confirmRemove(records)` first; the default builds the
+  board's own confirmation dialog.
+
+A board with `editable: false` hides both controls and ignores the keys.
+
 ## 6. What a Card Shows
 
 `cardItems` lists what every card renders, in order. The default is

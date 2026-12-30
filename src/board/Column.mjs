@@ -1,7 +1,9 @@
-import Component  from '../component/Base.mjs';
-import Container  from '../container/Base.mjs';
-import NeoArray   from '../util/Array.mjs';
-import ColumnBody from './ColumnBody.mjs';
+import Button                    from '../button/Base.mjs';
+import Component                 from '../component/Base.mjs';
+import Container                 from '../container/Base.mjs';
+import NeoArray                  from '../util/Array.mjs';
+import ColumnBody                from './ColumnBody.mjs';
+import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary One column of a board: a header with the count and the WIP limit, over a body that holds the cards.
@@ -33,6 +35,17 @@ class Column extends Container {
          * @member {String[]|null} acceptsFrom=null
          */
         acceptsFrom: null,
+        /**
+         * Config overrides merged into the column's add button ({@link #createAddButton}), which the board's
+         * `addButtonConfig` pushes down. Set it on the column to restyle one column's button.
+         * @member {Object|null} addButtonConfig_=null
+         * @reactive
+         */
+        addButtonConfig_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
         /**
          * @member {String[]} baseCls=['neo-board-column']
          * @protected
@@ -167,6 +180,8 @@ class Column extends Container {
     navigationGeneration = 0
     /** @member {Object|null} lockNode=null Stable lock glyph VDOM node appended to the header when `locked` is true. */
     lockNode = null
+    /** @member {Neo.button.Base|null} addButton=null The add button below the body, created lazily by {@link #syncAddButton}. */
+    addButton = null
     /** @member {Object|null} shownNode=null Stable badge node with the cell's own count, in the header while it differs from the total. */
     shownNode = null
 
@@ -199,6 +214,20 @@ class Column extends Container {
             delegate: '.neo-board-column-collapse',
             scope   : this
         })
+    }
+
+    /**
+     * @summary Applies a changed `addButtonConfig` to the existing add button
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetAddButtonConfig(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.addButton && !me.addButton.isDestroyed) {
+            me.addButton.set(value)
+        }
     }
 
     /**
@@ -356,6 +385,29 @@ class Column extends Container {
         let me = this;
 
         me.setWindowStart((scrollTop + height / 2) / me.averageCardHeight - me.windowCapacity / 2)
+    }
+
+    /**
+     * @summary Builds the add button below the body and appends it as the third item, after the header and body
+     * indices. The board's `cardCreation` and `editable` decide its visibility ({@link #syncAddButton}), and the
+     * board's `addButtonConfig` restyles it through `addButtonConfig`.
+     * @returns {Neo.button.Base}
+     * @protected
+     */
+    createAddButton() {
+        let me    = this,
+            board = me.board;
+
+        return me.add({
+            module     : Button,
+            [mergeFrom]: 'addButtonConfig',
+            cls        : ['neo-board-column-add'],
+            flex       : 'none',
+            handler    : () => board?.openCardCreator({lane: me.laneValue, status: me.status}),
+            hidden     : true,
+            id         : `${me.id}__add`,
+            text       : board?.t('neo.board.cardOperations.action.add') ?? 'Add card'
+        })
     }
 
     /**
@@ -658,7 +710,32 @@ class Column extends Container {
         me.updateHeader();
         me.color     && me.applyColor();
         me.collapsed && me.applyCollapsed();
-        me.locked    && me.applyLocked()
+        me.locked    && me.applyLocked();
+        me.syncAddButton()
+    }
+
+    /**
+     * @summary Shows the add button below the body while the board's `cardCreation` is true and the board is
+     * editable, and hides it otherwise. Creates the button lazily on the first enable, so a board without
+     * `cardCreation` never instantiates one.
+     * @protected
+     */
+    syncAddButton() {
+        let me     = this,
+            board  = me.board,
+            enable = board?.cardCreation === true && board?.editable !== false,
+            button = me.addButton;
+
+        if (!enable) {
+            button && !button.isDestroyed && button.set({hidden: true});
+            return
+        }
+
+        if (!button || button.isDestroyed) {
+            button = me.addButton = me.createAddButton()
+        }
+
+        button.set({hidden: false})
     }
 
     /**

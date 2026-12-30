@@ -68,7 +68,8 @@ class CardRefusals extends Base {
         });
 
         me.toggleCls('neo-board-readonly', !value);
-        me.cardEditor?.syncEditable()
+        me.cardEditor?.syncEditable();
+        me.syncCardControls?.()
     }
 
     /**

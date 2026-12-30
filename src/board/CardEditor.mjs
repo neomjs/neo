@@ -49,6 +49,7 @@ class CardEditor extends Dialog {
      */
     static i18n = {
         'neo.board.cardEditor.action.cancel'    : {context: 'Discard the card edit and close the editor', default: 'Cancel'},
+        'neo.board.cardEditor.action.delete'    : {context: 'Remove the card after the board confirms', default: 'Delete'},
         'neo.board.cardEditor.action.save'      : {context: 'Save the card edit and close the editor', default: 'Save'},
         'neo.board.cardEditor.field.assignees'  : {context: 'Label of the field listing the people assigned to the card', default: 'Assignees'},
         'neo.board.cardEditor.field.color'      : {context: 'Label of the card color field', default: 'Color'},
@@ -59,7 +60,8 @@ class CardEditor extends Dialog {
         'neo.board.cardEditor.field.status'     : {context: 'Label of the board column (status) the card sits in', default: 'Status'},
         'neo.board.cardEditor.field.tags'       : {context: 'Label of the card tags field', default: 'Tags'},
         'neo.board.cardEditor.field.title'      : {context: 'Label of the card title field', default: 'Title'},
-        'neo.board.cardEditor.title'            : {context: 'Default dialog title of the card editor', default: 'Edit card'}
+        'neo.board.cardEditor.title'            : {context: 'Default dialog title of the card editor', default: 'Edit card'},
+        'neo.board.cardEditor.title.new'        : {context: 'Dialog title of the card editor when it creates a card', default: 'New card'}
     }
 
     static config = {
@@ -193,10 +195,17 @@ class CardEditor extends Dialog {
      */
     fieldMap = new Map()
     /**
-     * The footer toolbar holding Cancel and Save buttons
+     * The footer toolbar holding Delete, Cancel and Save buttons
      * @member {Neo.toolbar.Base|null} footerToolbar=null
      */
     footerToolbar = null
+
+    /**
+     * The draft row while the editor creates a card; null in edit mode. A draft never enters the store —
+     * saving routes through `board.addCard`, Cancel and Escape discard it
+     * @member {Object|null} draft=null
+     */
+    draft = null
     /**
      * The inner form container
      * @member {Neo.form.Container|null} form=null
@@ -351,6 +360,12 @@ class CardEditor extends Dialog {
     cancel() {
         let me = this;
 
+        if (me.draft) {
+            me.draft = null;
+            me.hide();
+            return
+        }
+
         me.record && me.syncFormFields(me.record);
         if (me.board && me.record) {
             me.card = me.board.getCard(me.record)
@@ -400,6 +415,14 @@ class CardEditor extends Dialog {
                 id          : `${me.id}__save`,
                 text        : me.t('neo.board.cardEditor.action.save')
             }, {
+                module      : Button,
+                cls         : ['neo-board-card-editor-delete'],
+                handler     : 'onDeleteButtonClick',
+                handlerScope: me,
+                hidden      : true,
+                id          : `${me.id}__delete`,
+                text        : me.t('neo.board.cardEditor.action.delete')
+            }, {
                 module: Component,
                 cls   : ['neo-board-card-editor-refusal'],
                 flex  : 1,
@@ -443,6 +466,38 @@ class CardEditor extends Dialog {
         }
 
         return me.labelOnTop(config)
+    }
+
+    /**
+     * @summary Asks the board's `confirmRemove` and, when confirmed, removes the edited card through
+     * `board.removeCard`. The footer's Delete button calls this; it does nothing in create mode, without
+     * `cardRemoval`, or on a read-only board. A refused removal keeps the editor open with the reason.
+     * @returns {Promise<Object[]|null>|null}
+     */
+    deleteCard() {
+        let me              = this,
+            {board, record} = me;
+
+        if (!board || !record || me.draft || board.cardRemoval !== true || board.editable === false) {
+            return null
+        }
+
+        return board.confirmRemove([record]).then(confirmed => {
+            if (!confirmed) {
+                return null
+            }
+
+            let result = board.removeCard([record]);
+
+            if (board.isRefusal(result, record)) {
+                me.showRefusal(result.message);
+                return null
+            }
+
+            me.hide();
+
+            return result
+        })
     }
 
     /**
@@ -861,6 +916,14 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary Delete button handler: asks the board's `confirmRemove`, then removes the card
+     * @param {Object} data
+     */
+    onDeleteButtonClick(data) {
+        this.deleteCard()
+    }
+
+    /**
      * @summary Escape key handler: cancels without writing
      */
     onKeyDownEscape() {
@@ -893,12 +956,45 @@ class CardEditor extends Dialog {
     openForCard(card, record=card?.record) {
         let me = this;
 
+        me.draft = null;
+
         me.set({
             animateTargetId: card?.id || null,
             card           : card     || null
         });
         me.record = record || null;
+        me.refreshLocalizedStrings();
         me.syncFormFields(me.record);
+        me.syncEditable();
+        me.showRefusal(null);
+        me.show();
+
+        return me
+    }
+
+    /**
+     * @summary Binds the editor to a draft row and shows it in create mode. The draft never enters the store:
+     * saving routes through `board.addCard`, and Cancel or Escape discard it. The dialog titles itself with the
+     * create string and hides the Delete button.
+     * @param {Object} draft The plain row from `board.createCardData`
+     * @param {Object} [options={}]
+     * @param {String|null} [options.lane=null] The draft's swimlane value
+     * @param {String} [options.status] The draft's column status
+     * @returns {Neo.board.CardEditor}
+     */
+    openForDraft(draft, {lane=null, status}={}) {
+        let me = this;
+
+        me.set({
+            animateTargetId: null,
+            card           : null
+        });
+
+        me.draft  = draft;
+        me.record = draft;
+
+        me.refreshLocalizedStrings();
+        me.syncFormFields(draft);
         me.syncEditable();
         me.showRefusal(null);
         me.show();
@@ -947,10 +1043,13 @@ class CardEditor extends Dialog {
      * draft survives a locale switch.
      */
     refreshLocalizedStrings() {
-        let me                         = this,
-            labels                     = {},
-            updates                    = {fieldLabels: labels},
-            [cancelButton, saveButton] = me.footerToolbar?.items || [];
+        let me           = this,
+            labels       = {},
+            updates      = {fieldLabels: labels},
+            footerItems  = me.footerToolbar?.items || [],
+            cancelButton = footerItems.find(item => item.id === `${me.id}__cancel`),
+            deleteButton = footerItems.find(item => item.id === `${me.id}__delete`),
+            saveButton   = footerItems.find(item => item.id === `${me.id}__save`);
 
         ['assignees', 'color', 'description', 'dueDate', 'lane', 'progress', 'status', 'tags', 'title'].forEach(name => {
             if (!me.customFieldLabels.has(name)) {
@@ -959,7 +1058,7 @@ class CardEditor extends Dialog {
         });
 
         if (!me.hasCustomTitle) {
-            updates.title = me.t('neo.board.cardEditor.title')
+            updates.title = me.t(me.draft ? 'neo.board.cardEditor.title.new' : 'neo.board.cardEditor.title')
         }
 
         me.applyingLocalizedStrings = true;
@@ -970,6 +1069,7 @@ class CardEditor extends Dialog {
         }
 
         cancelButton && (cancelButton.text = me.t('neo.board.cardEditor.action.cancel'));
+        deleteButton && (deleteButton.text = me.t('neo.board.cardEditor.action.delete'));
         saveButton   && (saveButton.text   = me.t('neo.board.cardEditor.action.save'))
     }
 
@@ -993,6 +1093,10 @@ class CardEditor extends Dialog {
 
         if (board?.editable === false) {
             return null
+        }
+
+        if (me.draft) {
+            return me.saveDraft()
         }
 
         if (current !== record) {
@@ -1053,6 +1157,44 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary Saves the create-mode draft through `board.addCard`: one store change, ranked and announced by the
+     * board. A refused or unresolvable add keeps the editor open with the reason; a saved draft clears and hides.
+     * @returns {Object|null} The committed changes, or null when nothing was written
+     * @protected
+     */
+    saveDraft() {
+        let me                     = this,
+            {board, record: draft} = me,
+            changes                = me.getChanges(),
+            laneField              = board?.laneField || null,
+            statusField            = board?.statusField || 'status',
+            lane                   = laneField ? (Object.hasOwn(changes, laneField) ? changes[laneField] : (draft[laneField] ?? null)) : null,
+            status                 = Object.hasOwn(changes, statusField) ? changes[statusField] : draft[statusField],
+            result;
+
+        if (!board) {
+            return null
+        }
+
+        result = board.addCard({fields: changes, lane, status});
+
+        if (result == null) {
+            me.showRefusal('The column is gone, so nothing was saved');
+            return null
+        }
+
+        if (board.isRefusal(result, draft)) {
+            me.showRefusal(result.message);
+            return null
+        }
+
+        me.draft = null;
+        me.hide();
+
+        return changes
+    }
+
+    /**
      * @summary Sets the value of form field `name`; a CheckBox is checked for a truthy value
      * @param {String} name
      * @param {*} value
@@ -1077,13 +1219,18 @@ class CardEditor extends Dialog {
     }
 
     /**
-     * @summary Shows the Save button only while the board is editable
+     * @summary Shows the Save button only while the board is editable, and the Delete button only while the board
+     * is editable, `cardRemoval` is on and the editor is not creating a card
      */
     syncEditable() {
-        let me         = this,
-            saveButton = me.footerToolbar?.items?.find(item => item.id === `${me.id}__save`);
+        let me           = this,
+            footerItems  = me.footerToolbar?.items || [],
+            deleteButton = footerItems.find(item => item.id === `${me.id}__delete`),
+            saveButton   = footerItems.find(item => item.id === `${me.id}__save`),
+            editable     = me.board?.editable !== false;
 
-        saveButton && (saveButton.hidden = me.board?.editable === false)
+        saveButton   && (saveButton.hidden   = !editable);
+        deleteButton && (deleteButton.hidden = !editable || me.board?.cardRemoval !== true || Boolean(me.draft))
     }
 
     /**

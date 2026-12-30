@@ -639,6 +639,34 @@ class SelectionModel extends BaseModel {
     }
 
     /**
+     * @summary Removes the selection, or the focused card when nothing is selected (`Delete`, `Backspace`), after
+     * the board's `confirmRemove` agreed. Does nothing without `cardRemoval`, on a read-only board, or when the
+     * key stroke belongs to an input or another control inside the board.
+     * @param {Object} [data]
+     */
+    onKeyDownDelete(data) {
+        let me     = this,
+            {view} = me,
+            records;
+
+        if (me.isNonCardNavigationTarget(data) || !view || view.cardRemoval !== true || view.editable === false) {
+            return
+        }
+
+        records = me.items.length
+            ? me.items.map(key => view.getSourceRecord(key)).filter(Boolean)
+            : [me.getFocusedRecord()].filter(Boolean);
+
+        if (!records.length) {
+            return
+        }
+
+        view.confirmRemove(records).then(confirmed => {
+            confirmed && view.removeCard(records)
+        })
+    }
+
+    /**
      * @summary Navigates down within the column, or delegates to `Ctrl+Down` / `Shift+Down` when modifiers are held.
      * @param {Object} [data]
      * @returns {Promise<Neo.board.Card|Object|null>}
@@ -874,6 +902,8 @@ class SelectionModel extends BaseModel {
             {fn: 'onKeyDownCtrlLeft',  key: 'Ctrl+Left',  scope: id},
             {fn: 'onKeyDownCtrlRight', key: 'Ctrl+Right', scope: id},
             {fn: 'onKeyDownCtrlUp',    key: 'Ctrl+Up',    scope: id},
+            {fn: 'onKeyDownDelete',    key: 'Delete',     scope: id},
+            {fn: 'onKeyDownDelete',    key: 'Backspace',  scope: id},
             {fn: 'onKeyDownDown',      key: 'Down',       scope: id},
             {fn: 'onKeyDownEnd',       key: 'End',        scope: id},
             {fn: 'onKeyDownEnter',     key: 'Enter',      scope: id},
@@ -1141,6 +1171,8 @@ class SelectionModel extends BaseModel {
             {fn: 'onKeyDownCtrlLeft',  key: 'Ctrl+Left',  scope: id},
             {fn: 'onKeyDownCtrlRight', key: 'Ctrl+Right', scope: id},
             {fn: 'onKeyDownCtrlUp',    key: 'Ctrl+Up',    scope: id},
+            {fn: 'onKeyDownDelete',    key: 'Delete',     scope: id},
+            {fn: 'onKeyDownDelete',    key: 'Backspace',  scope: id},
             {fn: 'onKeyDownDown',      key: 'Down',       scope: id},
             {fn: 'onKeyDownEnd',       key: 'End',        scope: id},
             {fn: 'onKeyDownEnter',     key: 'Enter',      scope: id},
