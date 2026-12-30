@@ -1229,6 +1229,8 @@ class CardEditor extends Dialog {
     /**
      * @summary Saves the create-mode draft through `board.addCard`: one store change, ranked and announced by the
      * board. A refused or unresolvable add keeps the editor open with the reason; a saved draft clears and hides.
+     * A draft key another record took while the editor was open is left out of the fields, so the board generates a
+     * fresh one — a key the user typed themselves still refuses.
      * @returns {Object|null} The committed changes, or null when nothing was written
      * @protected
      */
@@ -1236,6 +1238,8 @@ class CardEditor extends Dialog {
         let me                     = this,
             {board, record: draft} = me,
             changes                = me.getChanges(),
+            fields                 = {...draft, ...changes},
+            keyProperty            = board?.store?.keyProperty ?? 'id',
             laneField              = board?.laneField || null,
             statusField            = board?.statusField || 'status',
             lane                   = laneField ? (Object.hasOwn(changes, laneField) ? changes[laneField] : (draft[laneField] ?? null)) : null,
@@ -1246,7 +1250,13 @@ class CardEditor extends Dialog {
             return null
         }
 
-        result = board.addCard({fields: {...draft, ...changes}, lane, status});
+        // Another record took the draft's key while the editor was open: leave the key out, so createCardData()
+        // generates a fresh one — unless the user typed the key themselves, whose intent must not be overridden
+        if (!Object.hasOwn(changes, keyProperty) && board.getSourceRecord(board.getKey(draft))) {
+            delete fields[keyProperty]
+        }
+
+        result = board.addCard({fields, lane, status});
 
         if (result == null) {
             me.showRefusal('The column is gone, so nothing was saved');

@@ -731,6 +731,42 @@ test.describe('Neo.board.CardOperations', () => {
         expect(store.get('custom-2')).toBeNull() // the save generated no second key
     });
 
+    test('Save regenerates the draft key when another record took it while the editor was open', () => {
+        create({cardCreation: true});
+
+        let editor   = board.openCardCreator({status: 'todo'}),
+            draftKey = editor.record.id;
+
+        // Another writer takes the draft's key before the Save — a second board on the same store, or a server push
+        store.add({id: draftKey, title: 'Other', status: 'todo', order: 5000});
+
+        editor.setFieldValue('title', 'Mine');
+        editor.save();
+
+        expect(added.length).toBe(1);
+
+        let record = added[0].record;
+        expect(record.id).not.toBe(draftKey); // a fresh key, not the taken one
+        expect(record.title).toBe('Mine');
+        expect(store.get(draftKey).title).toBe('Other') // the other record keeps its key
+    });
+
+    test('Save still refuses a taken key the user entered themselves', () => {
+        create({cardCreation: true});
+
+        let editor = board.openCardCreator({status: 'todo'});
+
+        store.add({id: 'taken-key', title: 'Other', status: 'todo', order: 5000});
+
+        // A key field the user typed into themselves: their intent must not be silently overridden
+        editor.getChanges = () => ({id: 'taken-key', title: 'Mine'});
+
+        editor.save();
+
+        expect(added.length).toBe(0);
+        expect(store.get('taken-key').title).toBe('Other')
+    });
+
     test('a batch removal in reverse board order keeps focus on the right neighbour', async () => {
         create({}, [
             {id: 'a', title: 'A', status: 'todo',  order: 1000},
