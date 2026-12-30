@@ -222,6 +222,60 @@ test.describe('Neo.container.Base (Insert No-Op)', () => {
         }
     });
 
+    test('Inserting a sibling live items array keeps input order and empties the source', () => {
+        const root = Neo.create(Container, {
+            appName,
+            id   : 'move-box-live-root',
+            items: [
+                {
+                    module: Container,
+                    id    : 'move-box-live-source',
+                    items : ['A', 'B', 'C', 'D'].map(text => ({
+                        module: Button,
+                        id    : `move-button-live-${text}`,
+                        text
+                    }))
+                },
+                {
+                    module: Container,
+                    id    : 'move-box-live-target',
+                    items : ['X', 'Y'].map(text => ({
+                        module: Button,
+                        id    : `move-button-live-${text}`,
+                        text
+                    }))
+                }
+            ]
+        });
+
+        try {
+            const [source, target] = root.items,
+                  originals        = [...source.items],
+                  [first, second]  = target.items;
+
+            expect(originals.map(item => item.text)).toEqual(['A', 'B', 'C', 'D']);
+
+            const result = target.insert(1, source.items),
+                  order  = [first, ...originals, second];
+
+            expect(result.length).toBe(4);
+            originals.forEach((item, index) => {
+                expect(result[index]).toBe(item);
+                expect(item.parent).toBe(target);
+                expect(target.items.filter(entry => entry === item).length).toBe(1)
+            });
+            expect(source.items).toEqual([]);
+            expect(source.getVdomItemsRoot().cn).toEqual([]);
+            expect(target.items).toEqual(order);
+            expect(target.getVdomItemsRoot().cn).toEqual(order.map(item => item.createVdomReference()));
+            expect(new Set(target.getVdomItemsRoot().cn.map(reference => reference.componentId)).size).toBe(6);
+            expect(order.every(item => !item.isDestroyed)).toBe(true);
+            expect(order.map(item => item.parentIndex)).toEqual([0, 1, 2, 3, 4, 5])
+        } finally {
+            root.destroy()
+        }
+    });
+
     test('Moving an owned array to a nonzero index keeps the batch together in input order', () => {
         const box                    = createBox('indexed'),
               [first, second, third] = box.items;

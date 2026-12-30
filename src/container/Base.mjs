@@ -1101,6 +1101,8 @@ class Container extends Component {
             carrier, currentIndex, holders, i, itemParent, itemType, len, owned, parked, returnArray, vdom;
 
         if (Array.isArray(item)) {
+            // Read the input order once: moving a child mutates the live `items` array it came from.
+            item        = item.slice();
             i           = 0;
             len         = item.length;
             returnArray = [];
