@@ -118,6 +118,7 @@ class MessageRows extends ComponentList {
             cn                    : [],
             'data-neo-worker-keys': 'ArrowDown ArrowUp End Home',
             role                  : 'log',
+            tabIndex              : -1,
             tag                   : 'ul'
         }
     }
@@ -176,6 +177,12 @@ class MessageRows extends ComponentList {
      * @protected
      */
     viewportWidth = 0
+    /**
+     * Normalized record key of the message row currently holding live DOM focus (including nested controls), or `null`.
+     * @member {String|null} #focusedRecordId=null
+     * @private
+     */
+    #focusedRecordId = null
     /**
      * Last real DOM `scrollHeight` observed in {@link #onScrollCapture}.
      * @member {Number} #lastObservedScrollHeight=0
@@ -265,7 +272,6 @@ class MessageRows extends ComponentList {
         });
 
         me.addDomListeners([
-            {focusin: me.onFocusIn, scope: me},
             {keydown: me.onKeyDown, scope: me},
             {resize : me.onResize,  scope: me}
         ])
@@ -349,6 +355,7 @@ class MessageRows extends ComponentList {
 
         Object.assign(me, {anchorOffset: 0, anchorRecordId: null, mountedRange: [0, 0], scrollTop: 0, slotRecordIds: []});
 
+        me.#focusedRecordId          = null;
         me.#lastObservedScrollHeight = 0;
         me.#lastObservedScrollTop    = 0;
         me.#measureSequence++;
@@ -579,6 +586,14 @@ class MessageRows extends ComponentList {
         let assignments = me.assignPoolSlots({records, start: range[0]}),
             vdom        = me.getVdomRoot();
 
+        if (me.#focusedRecordId !== null && !me.recordSlotMap.has(me.#focusedRecordId)) {
+            me.#focusedRecordId = null;
+
+            if (!silent && me.mounted && me.vnodeInitialized) {
+                Neo.main.DomAccess.focus({id: me.id, preventScroll: true, windowId: me.windowId})
+            }
+        }
+
         me.mountedRange    = range;
         me.#rovingTabIndex = count > 0 ? me.getVisibleFocusIndex() : -1;
 
@@ -621,10 +636,11 @@ class MessageRows extends ComponentList {
     createPooledItem({firstVisible, lastVisible, logicalIndex, poolIndex, record, reused}) {
         let me          = this,
             recordId    = me.getRecordId(record),
+            recordKey   = me.toRecordMapKey(recordId),
             content     = me.createRowContent({logicalIndex, poolIndex, record, reused}),
             tabIndex    = me.itemsFocusable ? (logicalIndex === me.#rovingTabIndex ? 0 : -1) : undefined,
             isOffscreen = (logicalIndex < firstVisible || logicalIndex > lastVisible)
-                && logicalIndex !== me.focusIndex
+                && recordKey !== me.#focusedRecordId
                 && logicalIndex !== me.#rovingTabIndex;
 
         return {
@@ -895,6 +911,7 @@ class MessageRows extends ComponentList {
         if (me.followEnd) {
             me.scrollTop = me.getMaxScrollTop();
             me.updateSpacerHeights();
+            me.syncRovingTabIndex();
             me.syncDomScrollTop(me.scrollTop, true);
             me.checkReachStart();
             return
@@ -906,9 +923,11 @@ class MessageRows extends ComponentList {
         if (anchorIndex >= 0 && logicalIndex < anchorIndex) {
             me.scrollTop = Math.max(0, me.scrollTop + delta);
             me.updateSpacerHeights();
+            me.syncRovingTabIndex();
             me.syncDomScrollTop(me.scrollTop)
         } else {
-            me.updateSpacerHeights()
+            me.updateSpacerHeights();
+            me.syncRovingTabIndex()
         }
     }
 
@@ -1015,6 +1034,7 @@ class MessageRows extends ComponentList {
         if (me.followEnd) {
             me.scrollTop = me.getMaxScrollTop();
             me.updateSpacerHeights();
+            me.syncRovingTabIndex();
             await me.syncDomScrollTop(me.scrollTop, true);
             !me.isDestroyed && me.checkReachStart();
             return
@@ -1025,24 +1045,37 @@ class MessageRows extends ComponentList {
 
             me.restoreScrollAnchor();
             me.updateSpacerHeights();
+            me.syncRovingTabIndex();
             Math.abs(me.scrollTop - oldTop) >= 0.5 && await me.syncDomScrollTop(me.scrollTop, false)
         }
     }
 
     /**
-     * @summary Tracks live focus entering any mounted message row (via click, Tab, or nested interactive control)
-     * so subsequent keyboard navigation always starts from the reader's active row.
+     * @summary Tracks the record key of the message currently holding live DOM focus (including nested controls
+     * inside pooled `MessageView` cards) via `Neo.manager.Focus`, clearing it when focus leaves the list.
      * @param {Object} data
      * @protected
      */
-    onFocusIn(data) {
-        let me    = this,
-            index = me.resolveLogicalIndexFromPath(data?.path);
+    onFocusChange(data) {
+        let me       = this,
+            recordId = me.resolveRecordIdFromPath(data?.path),
+            nextKey  = recordId != null ? me.toRecordMapKey(recordId) : null,
+            changed  = nextKey !== me.#focusedRecordId;
 
-        if (index !== null && index !== me.focusIndex) {
-            me._focusIndex = index;
-            me.syncRovingTabIndex(index)
+        me.#focusedRecordId = nextKey;
+
+        if (recordId != null) {
+            let record = me.store?.get(recordId),
+                index  = record ? me.store.indexOf(record) : -1;
+
+            if (index >= 0) {
+                me._focusIndex = index;
+                me.syncRovingTabIndex(index);
+                return
+            }
         }
+
+        changed && me.syncRovingTabIndex()
     }
 
     /**
@@ -1286,19 +1319,35 @@ class MessageRows extends ComponentList {
      * @protected
      */
     resolveLogicalIndexFromPath(path) {
+        let me       = this,
+            recordId = me.resolveRecordIdFromPath(path);
+
+        if (recordId == null || !me.store) return null;
+
+        let record = me.store.get(recordId),
+            index  = record ? me.store.indexOf(record) : -1;
+
+        return index >= 0 ? index : null
+    }
+
+    /**
+     * @summary Walks a DOM event path and returns the live Store record id of the enclosing mounted message row, or `null`.
+     * @param {Object[]|null} path
+     * @returns {String|Number|null}
+     * @protected
+     */
+    resolveRecordIdFromPath(path) {
         let me = this;
 
-        if (!Array.isArray(path) || !me.store) return null;
+        if (!Array.isArray(path)) return null;
 
         for (const node of path) {
             let parsed = me.parseSlotId(node?.id);
 
             if (parsed && me.#slotBindings[parsed.poolIndex] === parsed.binding) {
-                let recordId = me.slotRecordIds[parsed.poolIndex],
-                    record   = recordId != null ? me.store.get(recordId) : null,
-                    index    = record ? me.store.indexOf(record) : -1;
+                let recordId = me.slotRecordIds[parsed.poolIndex];
 
-                if (index >= 0) return index
+                if (recordId != null) return recordId
             }
         }
 
@@ -1504,9 +1553,10 @@ class MessageRows extends ComponentList {
                     rowIndex = rowNode?.data?.logicalIndex;
 
                 if (rowIndex !== undefined) {
-                    let nextTab   = rowIndex === desired ? 0 : -1,
+                    let rowKey    = rowNode?.data?.recordId != null ? me.toRecordMapKey(rowNode.data.recordId) : null,
+                        nextTab   = rowIndex === desired ? 0 : -1,
                         nextInert = (rowIndex < firstVisible || rowIndex > lastVisible)
-                            && rowIndex !== me.focusIndex
+                            && rowKey !== me.#focusedRecordId
                             && rowIndex !== desired;
 
                     if (rowNode.tabIndex !== nextTab) {

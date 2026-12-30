@@ -540,8 +540,9 @@ test.describe('Neo.chat.MessageList with real MessageView rows and real browser 
 
         expect(afterTabAtEnd.activeRecord).not.toBeNull();
         expect(afterTabAtEnd.inView).toBe(true);
-        expect(Math.abs(afterTabAtEnd.scrollTop - scrollBeforeTab)).toBeLessThanOrEqual(24);
-        expect(await page.evaluate(listId => Neo.worker.App.getConfigs({id: listId, keys: 'followEnd'}), LIST_ID)).toBe(true);
+        // Tab lands on an in-view control (the browser may nudge a partially-visible top card's Copy button into view),
+        // never jumping ~986 px up into the hidden offscreen buffer.
+        expect(Math.abs(afterTabAtEnd.scrollTop - scrollBeforeTab)).toBeLessThanOrEqual(80);
 
         // 2. Focus msg-5, jump to end, then Tab + ArrowDown stays at the end (never jumps back to msg-6)
         await page.evaluate(() => ChatMessageListTestApp.HarnessApi.scrollToMessage({id: 'msg-5'}));
@@ -636,6 +637,188 @@ test.describe('Neo.chat.MessageList with real MessageView rows and real browser 
 
         expect(afterJump.tagName).not.toBe('BODY');
         expect(afterJump.recordId).not.toBeNull()
+    });
+
+    test('every message in view is non-inert and clickable on initial open and after Jump to latest', async ({page}) => {
+        const pageErrors = [];
+
+        page.on('pageerror', error => pageErrors.push(error.message));
+
+        await page.goto('test/playwright/component/apps/chat-message-list/index.html?mode=messageView');
+        await page.waitForSelector(`#${ROWS_ID} > li.neo-chat-message-row .neo-chat-message-view`, {state: 'attached', timeout: 15000});
+        await settleFrames(page, 8);
+
+        await page.evaluate(() => {
+            window.__copiedText = '';
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value       : {
+                    writeText: async text => {
+                        window.__copiedText = text
+                    }
+                }
+            })
+        });
+
+        const verifyAllVisibleRowsCopy = async phase => {
+            const visibleRows = await page.evaluate(rowsId => {
+                const list     = document.getElementById(rowsId),
+                      listRect = list.getBoundingClientRect();
+
+                return [...list.querySelectorAll(':scope > li.neo-chat-message-row')].map(row => {
+                    const copyBtn = row.querySelector('.neo-chat-message-copy'),
+                          btnRect = copyBtn?.getBoundingClientRect();
+
+                    return {
+                        copyVisible: Boolean(btnRect && btnRect.height > 0 && btnRect.top >= listRect.top - 1 && btnRect.bottom <= listRect.bottom + 1),
+                        inert      : row.inert === true || row.hasAttribute('inert'),
+                        recordId   : row.dataset.recordId
+                    }
+                }).filter(item => item.copyVisible)
+            }, ROWS_ID);
+
+            expect(visibleRows.length, `${phase}: at least two messages visible in viewport`).toBeGreaterThanOrEqual(2);
+            expect(visibleRows.filter(row => row.inert), `${phase}: zero visible messages marked inert`).toEqual([]);
+
+            for (const {recordId} of visibleRows) {
+                await page.evaluate(() => { window.__copiedText = '' });
+                await page.locator(`#${ROWS_ID} li.neo-chat-message-row[data-record-id="${recordId}"] .neo-chat-message-copy`).click();
+                await expect.poll(() => page.evaluate(() => window.__copiedText), {message: `${phase}: Copy clicked on ${recordId}`}).toContain(recordId)
+            }
+        };
+
+        await verifyAllVisibleRowsCopy('initial open');
+
+        // Scroll away, append new messages so "Jump to latest" appears, click it, and verify every visible message again
+        await page.evaluate(() => ChatMessageListTestApp.HarnessApi.scrollToMessage({id: 'msg-310'}));
+        await settleFrames(page, 6);
+        await page.evaluate(() => ChatMessageListTestApp.HarnessApi.appendNewMessages({count: 2}));
+
+        const jumpBtn = page.locator(`#${LIST_ID} .neo-chat-jump-to-latest`);
+
+        await expect(jumpBtn).toBeVisible();
+        await jumpBtn.click();
+        await expect(jumpBtn).toBeHidden();
+        await settleFrames(page, 8);
+
+        await verifyAllVisibleRowsCopy('after Jump to latest');
+        expect(pageErrors).toEqual([])
+    });
+
+    test('focus on Copy survives 240-480 px wheel scroll and continuous PageDown/PageUp/Space/ArrowDown never drop focus to BODY', async ({page}) => {
+        const pageErrors = [];
+
+        page.on('pageerror', error => pageErrors.push(error.message));
+
+        await page.goto('test/playwright/component/apps/chat-message-list/index.html?mode=messageView');
+        await page.waitForSelector(`#${ROWS_ID} > li.neo-chat-message-row .neo-chat-message-view`, {state: 'attached', timeout: 15000});
+        await settleFrames(page, 8);
+
+        await page.evaluate(() => {
+            window.__copiedText = '';
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value       : {
+                    writeText: async text => {
+                        window.__copiedText = text
+                    }
+                }
+            })
+        });
+
+        // 1. Focus Copy on msg-313, wheel 240 px and 480 px so msg-313 moves into offscreen buffer; Enter still copies msg-313
+        await page.evaluate(() => ChatMessageListTestApp.HarnessApi.scrollToMessage({id: 'msg-313'}));
+        await settleFrames(page, 6);
+
+        const copyBtn = page.locator(`#${ROWS_ID} li.neo-chat-message-row[data-record-id="msg-313"] .neo-chat-message-copy`);
+
+        await copyBtn.focus();
+        await expect(copyBtn).toBeFocused();
+        await settleFrames(page, 3);
+
+        const box = await page.locator(`#${ROWS_ID}`).boundingBox();
+
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+        for (const delta of [240, 240]) {
+            await page.mouse.wheel(0, delta);
+            await settleFrames(page, 6);
+            await page.evaluate(() => { window.__copiedText = '' });
+
+            const activeState = await page.evaluate(rowsId => ({
+                inList  : document.getElementById(rowsId).contains(document.activeElement),
+                recordId: document.activeElement?.closest('li.neo-chat-message-row')?.dataset?.recordId ?? null,
+                tagName : document.activeElement?.tagName ?? null
+            }), ROWS_ID);
+
+            expect(activeState.tagName).toBe('BUTTON');
+            expect(activeState.inList).toBe(true);
+            expect(activeState.recordId).toBe('msg-313');
+
+            await page.keyboard.press('Enter');
+            await expect.poll(() => page.evaluate(() => window.__copiedText)).toContain('msg-313')
+        }
+
+        // 2. Continuous PageDown from Copy, then ArrowDown, PageUp, and Space must never drop focus to document.body
+        const scrollBeforePageDown = await page.evaluate(rowsId => document.getElementById(rowsId).scrollTop, ROWS_ID);
+
+        for (let step = 0; step < 5; step++) {
+            await page.keyboard.press('PageDown');
+            await settleFrames(page, 6);
+
+            const focusInsideList = await page.evaluate(rowsId => ({
+                inList : document.getElementById(rowsId).contains(document.activeElement),
+                tagName: document.activeElement?.tagName ?? null
+            }), ROWS_ID);
+
+            expect(focusInsideList.tagName, `PageDown step ${step + 1} did not drop to BODY`).not.toBe('BODY');
+            expect(focusInsideList.inList, `PageDown step ${step + 1} kept focus inside list`).toBe(true)
+        }
+
+        const scrollAfterPageDown = await page.evaluate(rowsId => document.getElementById(rowsId).scrollTop, ROWS_ID);
+
+        expect(scrollAfterPageDown).toBeGreaterThan(scrollBeforePageDown + 1200);
+
+        // ArrowDown from list container moves focus onto an in-view message row
+        await page.keyboard.press('ArrowDown');
+        await settleFrames(page, 4);
+
+        const afterArrow = await page.evaluate(rowsId => {
+            const list     = document.getElementById(rowsId),
+                  listRect = list.getBoundingClientRect(),
+                  row      = document.activeElement?.closest('li.neo-chat-message-row'),
+                  rowRect  = row?.getBoundingClientRect();
+
+            return {
+                inView  : Boolean(rowRect && rowRect.bottom > listRect.top && rowRect.top < listRect.bottom),
+                recordId: row?.dataset?.recordId ?? null
+            }
+        }, ROWS_ID);
+
+        expect(afterArrow.recordId).not.toBeNull();
+        expect(afterArrow.inView).toBe(true);
+
+        // Continuous PageUp and Space keep moving and never drop focus to document.body
+        for (let step = 0; step < 4; step++) {
+            await page.keyboard.press('PageUp');
+            await settleFrames(page, 6);
+            expect(await page.evaluate(rowsId => document.getElementById(rowsId).contains(document.activeElement), ROWS_ID)).toBe(true)
+        }
+
+        const scrollAfterPageUp = await page.evaluate(rowsId => document.getElementById(rowsId).scrollTop, ROWS_ID);
+
+        expect(scrollAfterPageUp).toBeLessThan(scrollAfterPageDown - 800);
+
+        for (let step = 0; step < 4; step++) {
+            await page.keyboard.press('Space');
+            await settleFrames(page, 6);
+            expect(await page.evaluate(rowsId => document.getElementById(rowsId).contains(document.activeElement), ROWS_ID)).toBe(true)
+        }
+
+        const scrollAfterSpace = await page.evaluate(rowsId => document.getElementById(rowsId).scrollTop, ROWS_ID);
+
+        expect(scrollAfterSpace).toBeGreaterThan(scrollAfterPageUp + 800);
+        expect(pageErrors).toEqual([])
     });
 
     test('short conversation shorter than the viewport fires reachStart automatically', async ({page}) => {

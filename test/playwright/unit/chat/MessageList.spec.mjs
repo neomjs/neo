@@ -506,5 +506,65 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
 
         expect(list.getReference('jumpToLatest').text).toBe('Zum Neuesten springen (2 neu)');
         expect(list.getList().vdom['aria-label']).toBe('Nachrichtenverlauf')
+    });
+
+    test('onFocusChange tracks focused nested controls, spares them from inert, and moves focus to list root on slot eviction', async () => {
+        let store = Neo.create(MessagesStore, {data: createMessages(60)});
+        created.push(store);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height: 240,
+            store
+        });
+        created.push(list);
+
+        let rows         = list.getList(),
+            focusedCalls = [],
+            origFocus    = Neo.main?.DomAccess?.focus;
+
+        rows.mounted       = true;
+        rows.promiseUpdate = () => Promise.resolve();
+
+        if (!Neo.main) Neo.main = {};
+        if (!Neo.main.DomAccess) Neo.main.DomAccess = {};
+        Neo.main.DomAccess.focus = opts => {
+            focusedCalls.push(opts);
+            return Promise.resolve()
+        };
+
+        try {
+            await rows.scrollToMessage('msg-10');
+
+            let slot10   = rows.recordSlotMap.get('msg-10'),
+                slotId10 = rows.getSlotId(slot10);
+
+            // Simulate Neo.manager.Focus reporting focus on a nested Copy button inside msg-10
+            rows.onFocusChange({path: [{id: 'nested-copy-btn'}, {id: slotId10}, {id: rows.id}]});
+
+            // Scroll 200 px down so msg-10 sits in the offscreen buffer while still mounted -> spared from inert
+            rows.scrollTop = rows.geometry.offsetAt(13);
+            await rows.syncRovingTabIndex();
+
+            let row10Node = rows.getVdomRoot().cn.find(node => node?.data?.recordId === 'msg-10');
+
+            expect(row10Node).toBeTruthy();
+            expect(row10Node.inert).toBeUndefined();
+
+            // Jump far away so msg-10 leaves the mounted pool -> focus moves to list root with preventScroll
+            rows.vnodeInitialized = true;
+            rows.scrollTop        = rows.geometry.offsetAt(50);
+            await rows.createItems();
+
+            expect(focusedCalls.some(call => call.id === rows.id && call.preventScroll === true)).toBe(true);
+
+            // Focus leaving the list clears tracked focused record
+            rows.onFocusChange({oldPath: [{id: rows.id}]});
+            await rows.syncRovingTabIndex();
+            expect(rows.vdom.tabIndex).toBe(-1)
+        } finally {
+            if (origFocus) Neo.main.DomAccess.focus = origFocus;
+            else delete Neo.main.DomAccess.focus
+        }
     })
 });
