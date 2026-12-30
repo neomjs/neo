@@ -1,9 +1,15 @@
-import {test, expect}                          from '@playwright/test';
-import {execFile}                              from 'node:child_process';
-import http                                    from 'node:http';
-import path                                    from 'node:path';
-import {promisify}                             from 'node:util';
-import verifyLiveSeoSurface, {countHtmlH1Tags} from '../../../../../../buildScripts/docs/seo/verifyLive.mjs';
+import {test, expect} from '@playwright/test';
+import {execFile}     from 'node:child_process';
+import fs             from 'node:fs/promises';
+import http           from 'node:http';
+import os             from 'node:os';
+import path           from 'node:path';
+import {promisify}    from 'node:util';
+import verifyLiveSeoSurface, {
+    countHtmlH1Tags,
+    formatReleaseClockLine,
+    readReleaseClocks
+} from '../../../../../../buildScripts/docs/seo/verifyLive.mjs';
 
 const execFileAsync = promisify(execFile);
 const CLI_PATH      = path.resolve(process.cwd(), 'buildScripts/docs/seo/verifyLive.mjs');
@@ -341,5 +347,378 @@ test.describe('buildScripts/docs/seo/verifyLive.mjs (#20999)', () => {
         expect(countHtmlH1Tags(html)).toBe(1);
         expect(countHtmlH1Tags('<h1>One</h1><h1>Two</h1>')).toBe(2);
         expect(countHtmlH1Tags('<div>No heading</div>')).toBe(0);
+    });
+});
+
+/**
+ * @summary Verifies `readReleaseClocks()` and `--release <version>` CLI freshness reporting for people and crawlers.
+ */
+test.describe('buildScripts/docs/seo/verifyLive.mjs readReleaseClocks (#25495)', () => {
+    const ORIGIN       = 'https://neomjs.com';
+    const NOTES_BASE   = 'resources/content/release-notes/';
+    const RELEASE_PATH = 'chunk-2/v14.3.0.md';
+    const CONFIG_URL   = `${ORIGIN}/apps/portal/neo-config.json`;
+    const RELEASES_URL = `${ORIGIN}/apps/portal/resources/data/releases.json`;
+    const PEOPLE_URL   = `${ORIGIN}/${NOTES_BASE}${RELEASE_PATH}`;
+    const CRAWLER_URL  = `${ORIGIN}/news/releases/14.3.0`;
+    const PEOPLE_LM    = 'Tue, 29 Dec 2026 07:16:27 GMT';
+    const CRAWLER_LM   = 'Sat, 26 Dec 2026 21:02:52 GMT';
+
+    const makeNote = ({
+        credit    = 'Thanks to @alice.',
+        desc      = 'A short release summary.',
+        extraH2   = '',
+        headings  = ['## Highlights', '## Fixes'],
+        linkHref  = 'https://neomjs.com/dist/production/examples/grid/bigData/index.html',
+        paragraph = 'Updated runtime paragraph.',
+        title     = 'Neo.mjs v14.3.0 Release Notes'
+    }={}) => [
+        '---',
+        `tagName: "14.3.0"`,
+        `name: "${title}"`,
+        `description: "${desc}"`,
+        'publishedAt: "2026-12-26T02:55:13Z"',
+        '---',
+        `# ${title}`,
+        '',
+        headings[0],
+        '',
+        `${paragraph} See [the grid](${linkHref}).`,
+        '',
+        ...(extraH2 ? [`## ${extraH2}`, '', 'Extra section body.', ''] : []),
+        headings[1],
+        '',
+        credit,
+        ''
+    ].join('\n');
+
+    const makeCrawlerHtml = ({
+        credit      = 'Thanks to @alice.',
+        desc        = 'A short release summary.',
+        extraH2     = '',
+        headings    = ['Highlights', 'Fixes'],
+        includeArt  = true,
+        linkHref    = '/examples/grid/bigData/index.html',
+        paragraph   = 'Updated runtime paragraph.',
+        title       = 'Neo.mjs v14.3.0 Release Notes'
+    }={}) => {
+        const body = includeArt
+            ? [
+                '<article class="neo-markdown-component" id="neo-markdown-1">',
+                '<details><summary>Frontmatter</summary><table class="neo-frontmatter-table"><tbody><tr><td>tagName</td><td>14.3.0</td></tr></tbody></table></details>',
+                `<h1 class="neo-h1" data-record-id="1">${title}</h1>`,
+                `<h2 class="neo-h2" data-record-id="2">${headings[0]}</h2>`,
+                `<p>${paragraph} See <a href="${linkHref}">the grid</a>.</p>`,
+                ...(extraH2 ? [`<h2 class="neo-h2" data-record-id="3">${extraH2}</h2><p>Extra section body.</p>`] : []),
+                `<h2 class="neo-h2" data-record-id="4">${headings[1]}</h2>`,
+                `<p>${credit}</p>`,
+                '</article>'
+            ].join('\n')
+            : '<main><div>SPA shell without rendered article</div></main>';
+
+        return `<!DOCTYPE html><html><head><title>${title}</title><meta name="description" content="${desc}"></head><body>${body}</body></html>`;
+    };
+
+    const makeResponse = (body, {contentType='text/plain; charset=utf-8', lastModified=null, status=200}={}) => {
+        const headers = new Headers({'content-type': contentType});
+        if (lastModified) {
+            headers.set('last-modified', lastModified);
+        }
+        return new Response(body, {headers, status});
+    };
+
+    const makeFetch = routes => async (url, init) => {
+        if (url === CONFIG_URL && !(CONFIG_URL in routes)) {
+            return makeResponse(JSON.stringify({releaseNotesBasePath: NOTES_BASE}), {
+                contentType: 'application/json; charset=utf-8'
+            });
+        }
+        const handler = routes[url];
+        if (!handler) {
+            return makeResponse('Not Found', {status: 404});
+        }
+        return typeof handler === 'function' ? handler(url, init) : handler;
+    };
+
+    const releasesJson = () => makeResponse(JSON.stringify([{id: '14.3.0', path: RELEASE_PATH}]), {
+        contentType: 'application/json; charset=utf-8'
+    });
+
+    test('reports both current with Last-Modified timestamps and minutesAfterChange', async () => {
+        const wanted = makeNote();
+        const result = await readReleaseClocks({
+            baseUrl  : ORIGIN,
+            changedAt: '2026-12-29T07:04:27Z',
+            fetchFn  : makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(wanted, {contentType: 'text/markdown; charset=utf-8', lastModified: PEOPLE_LM}),
+                [CRAWLER_URL] : makeResponse(makeCrawlerHtml(), {contentType: 'text/html; charset=utf-8', lastModified: 'Tue, 29 Dec 2026 07:19:27 GMT'})
+            }),
+            version: '14.3.0',
+            wanted
+        });
+
+        expect(result).toEqual({
+            people: {
+                lastModified      : '2026-12-29T07:16:27Z',
+                minutesAfterChange: 12,
+                missing           : null,
+                state             : 'current'
+            },
+            crawlers: {
+                lastModified      : '2026-12-29T07:19:27Z',
+                minutesAfterChange: 15,
+                missing           : null,
+                state             : 'current'
+            }
+        });
+        expect(formatReleaseClockLine('people', result.people))
+            .toBe('people    current   since 2026-12-29T07:16:27Z   (0 h 12 min after the change)');
+    });
+
+    test('reports people current and crawlers old naming the first missing heading', async () => {
+        const wanted = makeNote({extraH2: 'Three new chapters'});
+        const result = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(wanted, {contentType: 'text/markdown; charset=utf-8', lastModified: PEOPLE_LM}),
+                [CRAWLER_URL] : makeResponse(makeCrawlerHtml(), {contentType: 'text/html; charset=utf-8', lastModified: CRAWLER_LM})
+            }),
+            version: 'v14.3.0',
+            wanted
+        });
+
+        expect(result.people.state).toBe('current');
+        expect(result.crawlers).toEqual({
+            lastModified      : '2026-12-26T21:02:52Z',
+            minutesAfterChange: null,
+            missing           : 'Three new chapters',
+            state             : 'old'
+        });
+        expect(formatReleaseClockLine('crawlers', result.crawlers))
+            .toBe('crawlers  old       from  2026-12-26T21:02:52Z   (lacks "Three new chapters")');
+    });
+
+    test('flags stale crawler content even when title, description, and headings are identical', async () => {
+        const revised = makeNote({
+            credit   : 'Thanks to @bob and @alice.',
+            paragraph: 'Corrected paragraph after release.'
+        });
+        const staleHtml = makeCrawlerHtml({
+            credit   : 'Thanks to @alice.',
+            paragraph: 'Original paragraph before correction.'
+        });
+
+        // Prose/credit change under identical headings (even with a newer Last-Modified)
+        const proseResult = await readReleaseClocks({
+            baseUrl  : ORIGIN,
+            changedAt: '2026-12-29T07:00:00Z',
+            fetchFn  : makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(revised, {contentType: 'text/markdown; charset=utf-8', lastModified: PEOPLE_LM}),
+                [CRAWLER_URL] : makeResponse(staleHtml, {contentType: 'text/html; charset=utf-8', lastModified: 'Wed, 30 Dec 2026 09:00:00 GMT'})
+            }),
+            version: '14.3.0',
+            wanted : revised
+        });
+        expect(proseResult.crawlers.state).toBe('old');
+        expect(proseResult.crawlers.missing).toContain('Corrected paragraph after release.');
+
+        // Changed link destination under identical visible text
+        const changedLink = makeNote({linkHref: 'https://neomjs.com/examples/grid/bigData/new.html'});
+        const linkResult  = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(changedLink, {contentType: 'text/markdown; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(makeCrawlerHtml(), {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted : changedLink
+        });
+        expect(linkResult.crawlers.state).toBe('old');
+        expect(linkResult.crawlers.missing).toBe('/examples/grid/bigData/new.html');
+
+        // Reordered sections with the exact same heading set
+        const reordered = makeNote({headings: ['## Fixes', '## Highlights']});
+        const orderRes  = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(reordered, {contentType: 'text/markdown; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(makeCrawlerHtml(), {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted : reordered
+        });
+        expect(orderRes.crawlers.state).toBe('old');
+        expect(orderRes.crawlers.missing).toBe('Fixes');
+    });
+
+    test('matches headings containing inline code, links, and ampersands', async () => {
+        const wanted = [
+            '---',
+            'tagName: "14.3.0"',
+            'name: "Neo.mjs v14.3.0 Release Notes"',
+            '---',
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '## Using `Neo.Base` & [Stores](https://neomjs.com/docs)',
+            '',
+            'Body text.'
+        ].join('\n');
+
+        const crawlerHtml = [
+            '<!DOCTYPE html><html><head><title>Neo.mjs v14.3.0 Release Notes</title></head><body>',
+            '<article>',
+            '<h1 class="neo-h1">Neo.mjs v14.3.0 Release Notes</h1>',
+            '<h2 class="neo-h2">Using <code>Neo.Base</code> &amp; <a href="/docs">Stores</a></h2>',
+            '<p>Body text.</p>',
+            '</article></body></html>'
+        ].join('\n');
+
+        const result = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(wanted, {contentType: 'text/markdown; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(crawlerHtml, {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted
+        });
+
+        expect(result.people).toEqual({
+            lastModified      : null,
+            minutesAfterChange: null,
+            missing           : null,
+            state             : 'current'
+        });
+        expect(result.crawlers).toEqual({
+            lastModified      : null,
+            minutesAfterChange: null,
+            missing           : null,
+            state             : 'current'
+        });
+        expect(formatReleaseClockLine('people', result.people)).toBe('people    current');
+    });
+
+    test('distinguishes missing (404 / SPA fallback) from unknown (timeout / missing article)', async () => {
+        const wanted = makeNote();
+
+        const missingRes = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse('<!DOCTYPE html><html><body>SPA fallback</body></html>', {contentType: 'text/html; charset=utf-8', status: 200}),
+                [CRAWLER_URL] : makeResponse('Not Found', {contentType: 'text/plain; charset=utf-8', status: 404})
+            }),
+            version: '14.3.0',
+            wanted
+        });
+        expect(missingRes.people.state).toBe('missing');
+        expect(missingRes.crawlers.state).toBe('missing');
+
+        const timeoutRes = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: async () => {
+                throw new Error('The operation was aborted due to timeout');
+            },
+            version: '14.3.0',
+            wanted
+        });
+        expect(timeoutRes.people.state).toBe('unknown');
+        expect(timeoutRes.crawlers.state).toBe('unknown');
+        expect(timeoutRes.people.state).not.toBe('old');
+        expect(timeoutRes.crawlers.state).not.toBe('old');
+
+        const noArticleRes = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(wanted, {contentType: 'text/markdown; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(makeCrawlerHtml({includeArt: false}), {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted
+        });
+        expect(noArticleRes.people.state).toBe('current');
+        expect(noArticleRes.crawlers.state).toBe('unknown');
+
+        await expect(readReleaseClocks({baseUrl: ORIGIN, fetchFn: makeFetch({}), version: '../secret', wanted}))
+            .rejects.toThrow(/valid release version/);
+    });
+
+    test('runs --release CLI against a local HTTP server with --wanted-file and --json', async () => {
+        const wanted      = makeNote({linkHref: '/examples/grid/bigData/index.html'});
+        const staleHtml   = makeCrawlerHtml({paragraph: 'Stale paragraph.'});
+        let   crawlerBody = makeCrawlerHtml();
+        const tmpDir      = await fs.mkdtemp(path.join(os.tmpdir(), 'neo-release-clocks-'));
+        const wantedFile  = path.join(tmpDir, 'v14.3.0.md');
+        await fs.writeFile(wantedFile, wanted, 'utf8');
+
+        const server = http.createServer((req, res) => {
+            if (req.url === '/apps/portal/neo-config.json') {
+                res.writeHead(200, {'Content-Type': 'application/json; charset=utf-8'});
+                res.end(JSON.stringify({releaseNotesBasePath: NOTES_BASE}));
+                return;
+            }
+            if (req.url === '/apps/portal/resources/data/releases.json') {
+                res.writeHead(200, {'Content-Type': 'application/json; charset=utf-8'});
+                res.end(JSON.stringify([{id: '14.3.0', path: RELEASE_PATH}]));
+                return;
+            }
+            if (req.url === `/${NOTES_BASE}${RELEASE_PATH}`) {
+                res.writeHead(200, {'Content-Type': 'text/markdown; charset=utf-8', 'Last-Modified': PEOPLE_LM});
+                res.end(wanted);
+                return;
+            }
+            if (req.url === '/news/releases/14.3.0') {
+                res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Last-Modified': CRAWLER_LM});
+                res.end(crawlerBody);
+                return;
+            }
+            res.writeHead(404);
+            res.end('Not Found');
+        });
+
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        const localBase = `http://127.0.0.1:${server.address().port}`;
+
+        try {
+            const {stdout: okOut} = await execFileAsync(process.execPath, [
+                CLI_PATH,
+                '--base-url', localBase,
+                '--release', '14.3.0',
+                '--wanted-file', wantedFile
+            ]);
+            expect(okOut.trim().split('\n')).toEqual([
+                'people    current   since 2026-12-29T07:16:27Z',
+                'crawlers  current   since 2026-12-26T21:02:52Z'
+            ]);
+
+            crawlerBody = staleHtml;
+            let failedErr;
+            try {
+                await execFileAsync(process.execPath, [
+                    CLI_PATH,
+                    '--base-url', localBase,
+                    '--release', '14.3.0',
+                    '--wanted-file', wantedFile,
+                    '--json'
+                ]);
+            } catch (error) {
+                failedErr = error;
+            }
+            expect(failedErr?.code).toBe(1);
+            const report = JSON.parse(failedErr.stdout);
+            expect(report.people.state).toBe('current');
+            expect(report.crawlers.state).toBe('old');
+            expect(report.crawlers.missing).toContain('Updated runtime paragraph.');
+        } finally {
+            await new Promise(resolve => server.close(resolve));
+            await fs.rm(tmpDir, {force: true, recursive: true});
+        }
     });
 });
