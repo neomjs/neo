@@ -1809,4 +1809,46 @@ test.describe('Neo.chat.Session', () => {
             partialAgent.destroy();
         }
     });
+
+    test('stopping a running tool call records the stop timestamp instead of the TOOL_CALL_END timestamp', async () => {
+        const t0    = Date.now() - 13000,
+              gate  = createDeferred(),
+              agent = Neo.create(MockAgent, {
+                  handler: async (input, {onEvents}) => {
+                      onEvents([
+                          {runId: input.runId, timestamp: t0, type: 'RUN_STARTED'},
+                          {parentMessageId: 'a-stop-dur', timestamp: t0, toolCallId: 'tc-stop-dur', toolCallName: 'long_op', type: 'TOOL_CALL_START'},
+                          {delta: '{"step":1}', toolCallId: 'tc-stop-dur', type: 'TOOL_CALL_ARGS'},
+                          {timestamp: t0 + 914, toolCallId: 'tc-stop-dur', type: 'TOOL_CALL_END'}
+                      ]);
+                      await gate.promise
+                  }
+              }),
+              session = track(Neo.create(Session, {agent}));
+
+        try {
+            const runPromise = session.send('Run long tool');
+            const partBefore = session.store.get('a-stop-dur').parts[0];
+
+            expect(partBefore.status).toBe('running');
+            expect(partBefore.endedAt).toBeNull();
+
+            const stopBeforeMs = Date.now();
+            session.stop();
+            const stopAfterMs = Date.now();
+            await runPromise;
+
+            const partAfter = session.store.get('a-stop-dur').parts[0],
+                  endedMs   = Date.parse(partAfter.endedAt);
+
+            expect(partAfter.status).toBe('stopped');
+            expect(endedMs).toBeGreaterThanOrEqual(stopBeforeMs - 10);
+            expect(endedMs).toBeLessThanOrEqual(stopAfterMs + 10);
+            expect(endedMs - Date.parse(partAfter.startedAt)).toBeGreaterThanOrEqual(12000)
+        } finally {
+            gate.resolve();
+            session.destroy();
+            agent.destroy()
+        }
+    });
 });

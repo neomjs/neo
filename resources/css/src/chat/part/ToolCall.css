@@ -6,6 +6,8 @@
     color           : var(--neo-chat-part-tool-call-color);
     display         : flex;
     flex-direction  : column;
+    max-width       : 100%;
+    min-width       : 0;
     overflow        : hidden;
 
     &.neo-chat-part-tool-call-status-failed {
@@ -22,6 +24,7 @@
         align-items     : center;
         background-color: transparent;
         border          : 0;
+        box-sizing      : border-box;
         color           : var(--neo-chat-part-tool-call-color);
         cursor          : pointer;
         display         : flex;
@@ -30,6 +33,8 @@
         font-size       : var(--neo-chat-part-tool-call-font-size);
         gap             : var(--neo-chat-part-tool-call-header-gap);
         line-height     : 1.4;
+        min-width       : 0;
+        overflow        : hidden;
         padding         : var(--neo-chat-part-tool-call-header-padding);
         text-align      : start;
         width           : 100%;
@@ -60,16 +65,20 @@
     }
 
     .neo-chat-part-tool-call-name {
-        color      : var(--neo-chat-part-tool-call-name-color);
-        flex-shrink: 0;
-        font-family: var(--neo-chat-part-tool-call-mono-font-family);
-        font-size  : var(--neo-chat-part-tool-call-name-font-size);
-        font-weight: var(--neo-chat-part-tool-call-name-font-weight);
+        color        : var(--neo-chat-part-tool-call-name-color);
+        flex         : 0 1 auto;
+        font-family  : var(--neo-chat-part-tool-call-mono-font-family);
+        font-size    : var(--neo-chat-part-tool-call-name-font-size);
+        font-weight  : var(--neo-chat-part-tool-call-name-font-weight);
+        min-width    : 0;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
     }
 
     .neo-chat-part-tool-call-summary {
         color        : var(--neo-chat-part-tool-call-summary-color);
-        flex         : 1 1 auto;
+        flex         : 1 100 auto;
         font-size    : var(--neo-chat-part-tool-call-summary-font-size);
         min-width    : 0;
         overflow     : hidden;
@@ -84,10 +93,12 @@
         font-size           : var(--neo-chat-part-tool-call-meta-font-size);
         font-variant-numeric: tabular-nums;
         margin-inline-start : auto;
+        white-space         : nowrap;
     }
 
     .neo-chat-part-tool-call-status {
         flex-shrink: 0;
+        white-space: nowrap;
 
         &:first-of-type {
             margin-inline-start: auto;

@@ -389,6 +389,191 @@ test.describe('Neo.chat.part.ToolCall browser contract', () => {
         await expect(msgLocator.locator('.neo-chat-part-tool-call-duration')).toHaveText('1.4s')
     });
 
+    test('360 px mobile viewport keeps duration and status badge inside card bounds for long MCP tool names', async ({page}) => {
+        await page.setViewportSize({width: 360, height: 640});
+
+        await page.evaluate(async () => {
+            await Neo.worker.App.setConfigs({
+                id    : 'component-test-viewport',
+                layout: {align: 'stretch', ntype: 'vbox'},
+                style : {gap: '12px', padding: '16px'},
+                theme : 'neo-theme-neo-light'
+            })
+        });
+
+        await expect.poll(() => page.workers().some(worker => worker.url().includes('/worker/App'))).toBe(true);
+        const appWorker = page.workers().find(worker => worker.url().includes('/worker/App'));
+
+        const ids = await appWorker.evaluate(async () => {
+            const [{default: MessageView}, {default: ToolCall}] = await Promise.all([
+                import('../../src/chat/MessageView.mjs'),
+                import('../../src/chat/part/ToolCall.mjs')
+            ]);
+
+            const vp = Neo.getComponent('component-test-viewport');
+
+            const standalone = vp.add({
+                module: ToolCall,
+                flex  : 'none',
+                part  : {
+                    args      : '{"query":"agent memory graph"}',
+                    endedAt   : '2026-12-29T10:00:02.400Z',
+                    id        : 'tc-mobile-1',
+                    name      : 'mcp__neo-mjs-memory-core__query_raw_memories',
+                    parsedArgs: {query: 'agent memory graph'},
+                    startedAt : '2026-12-29T10:00:00.000Z',
+                    status    : 'done',
+                    type      : 'toolCall'
+                }
+            });
+
+            const msg = vp.add({
+                module: MessageView,
+                flex  : 'none',
+                record: {
+                    id   : 'msg-mobile-1',
+                    parts: [{
+                        endedAt  : null,
+                        id       : 'tc-mobile-2',
+                        name     : 'mcp__neo-mjs-memory-core__query_raw_memories',
+                        startedAt: new Date(Date.now() - 4000).toISOString(),
+                        status   : 'running',
+                        type     : 'toolCall'
+                    }],
+                    role  : 'assistant',
+                    status: 'streaming'
+                }
+            });
+
+            await vp.promiseUpdate();
+
+            return {
+                msgCardId   : msg.getPartsContainer().items[0].id,
+                msgId       : msg.id,
+                standaloneId: standalone.id
+            }
+        });
+        createdIds.push(ids.standaloneId, ids.msgId);
+
+        for (const cardId of [ids.standaloneId, ids.msgCardId]) {
+            await expect(page.locator(`#${cardId} .neo-chat-part-tool-call-status`)).toBeVisible();
+
+            const geom = await page.evaluate(id => {
+                const card     = document.getElementById(id),
+                      nameEl   = card.querySelector('.neo-chat-part-tool-call-name'),
+                      durEl    = card.querySelector('.neo-chat-part-tool-call-duration'),
+                      badgeEl  = card.querySelector('.neo-chat-part-tool-call-status'),
+                      cardRect = card.getBoundingClientRect(),
+                      durRect  = durEl.getBoundingClientRect(),
+                      badRect  = badgeEl.getBoundingClientRect();
+
+                return {
+                    badgeRight   : badRect.right,
+                    badgeWidth   : badRect.width,
+                    cardRight    : cardRect.right,
+                    durationRight: durRect.right,
+                    durationWidth: durRect.width,
+                    nameOverflow : getComputedStyle(nameEl).textOverflow
+                }
+            }, cardId);
+
+            expect(Math.ceil(geom.cardRight)).toBeLessThanOrEqual(360);
+            expect(geom.badgeWidth).toBeGreaterThan(0);
+            expect(geom.durationWidth).toBeGreaterThan(0);
+            expect(Math.ceil(geom.badgeRight)).toBeLessThanOrEqual(Math.ceil(geom.cardRight));
+            expect(Math.ceil(geom.durationRight)).toBeLessThanOrEqual(Math.ceil(geom.cardRight));
+            expect(geom.nameOverflow).toBe('ellipsis')
+        }
+    });
+
+    test('running accessible button name stays stable across timer ticks and prototype-property tool names open cleanly', async ({page}) => {
+        await page.setViewportSize({width: 820, height: 720});
+
+        const pageErrors = [];
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.evaluate(async () => {
+            await Neo.worker.App.setConfigs({
+                id    : 'component-test-viewport',
+                layout: {align: 'stretch', ntype: 'vbox'},
+                style : {gap: '12px', padding: '20px'},
+                theme : 'neo-theme-neo-light'
+            })
+        });
+
+        await expect.poll(() => page.workers().some(worker => worker.url().includes('/worker/App'))).toBe(true);
+        const appWorker = page.workers().find(worker => worker.url().includes('/worker/App'));
+
+        const ids = await appWorker.evaluate(async () => {
+            const {default: ToolCall} = await import('../../src/chat/part/ToolCall.mjs'),
+                  vp                  = Neo.getComponent('component-test-viewport');
+
+            const liveCard = vp.add({
+                module: ToolCall,
+                flex  : 'none',
+                part  : {
+                    args      : '{"file":"src/chat/part/ToolCall.mjs"}',
+                    endedAt   : null,
+                    id        : 'tc-acc-name',
+                    name      : 'read_file',
+                    parsedArgs: {file: 'src/chat/part/ToolCall.mjs'},
+                    startedAt : new Date(Date.now() - 1200).toISOString(),
+                    status    : 'running',
+                    type      : 'toolCall'
+                }
+            });
+
+            const protoCards = ['constructor', 'valueOf', '__proto__'].map(protoName => vp.add({
+                module: ToolCall,
+                flex  : 'none',
+                part  : {
+                    args      : '{"ok":true}',
+                    endedAt   : '2026-12-29T10:00:01.000Z',
+                    id        : `tc-browser-${protoName}`,
+                    name      : protoName,
+                    parsedArgs: {ok: true},
+                    result    : `rendered ${protoName}`,
+                    startedAt : '2026-12-29T10:00:00.000Z',
+                    status    : 'done',
+                    type      : 'toolCall'
+                }
+            }));
+
+            await vp.promiseUpdate();
+            return {
+                liveId  : liveCard.id,
+                protoIds: protoCards.map(c => c.id)
+            }
+        });
+        createdIds.push(ids.liveId, ...ids.protoIds);
+
+        const liveToggle   = page.locator(`#${ids.liveId} .neo-chat-part-tool-call-toggle`),
+              liveDuration = page.locator(`#${ids.liveId} .neo-chat-part-tool-call-duration`);
+
+        await expect(liveDuration).toHaveAttribute('aria-hidden', 'true');
+        await expect(liveToggle).toHaveAccessibleName('read_file src/chat/part/ToolCall.mjs Running');
+
+        const firstDurationText = await liveDuration.textContent();
+
+        // Wait for the live elapsed timer to advance visibly while accessible name stays identical
+        await expect.poll(async () => await liveDuration.textContent(), {timeout: 4000}).not.toBe(firstDurationText);
+        await expect(liveDuration).toHaveAttribute('aria-hidden', 'true');
+        await expect(liveToggle).toHaveAccessibleName('read_file src/chat/part/ToolCall.mjs Running');
+
+        // Prototype-property tool names open cleanly with zero errors and keep part.id intact
+        const protoNames = ['constructor', 'valueOf', '__proto__'];
+        for (let i = 0; i < protoNames.length; i++) {
+            const card = page.locator(`#${ids.protoIds[i]}`);
+            await card.locator('.neo-chat-part-tool-call-toggle').click();
+            await expect(card.locator('.neo-chat-part-tool-call-body')).toBeVisible();
+            await expect(card.locator('.neo-chat-part-tool-call-result-pre')).toContainText(`rendered ${protoNames[i]}`)
+        }
+
+        const partIds = await appWorker.evaluate(cardIds => cardIds.map(id => Neo.getComponent(id).part.id), ids.protoIds);
+        expect(partIds).toEqual(['tc-browser-constructor', 'tc-browser-valueOf', 'tc-browser-__proto__']);
+        expect(pageErrors).toEqual([])
+    });
+
     for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         test(`${theme}: all 6 states, expanded custom grid renderer, and failed auto-open meet >= 4.5:1 WCAG AA contrast`, async ({page}) => {
             await page.setViewportSize({width: 920, height: 980});

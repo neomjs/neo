@@ -651,16 +651,15 @@ class MessageView extends Container {
             return
         }
 
-        let slot     = me.#slotState.get(data.component),
-            expanded = data.expanded ?? data.value,
-            partKey  = slot?.partKey ?? me.getPartKey({
+        let slot    = me.#slotState.get(data.component),
+            partKey = slot?.partKey ?? me.getPartKey({
                 index : me.getPartsContainer()?.indexOf(data.component) ?? 0,
                 part  : data.part,
                 record: data.record ?? me.record
             });
 
         if (partKey) {
-            if (expanded) {
+            if (data.expanded) {
                 me.expandedParts.add(partKey)
             } else {
                 me.expandedParts.delete(partKey)
@@ -749,8 +748,8 @@ class MessageView extends Container {
 
                 if (configChanged) {
                     nextConfig        = Neo.clone(config, true, true);
-                    nextConfig.part   = part;
                     nextConfig.record = record;
+                    nextConfig.part   = part;
 
                     if (hasAutoOpened && nextConfig.autoOpenedParts === undefined) {
                         nextConfig.autoOpenedParts = autoOpenedParts

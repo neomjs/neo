@@ -108,7 +108,8 @@ test.describe('Neo.chat.part.ToolCall', () => {
 
     test.afterEach(() => {
         instance?.destroy();
-        instance = null
+        instance = null;
+        ToolCall.announcedStates.clear()
     });
 
     test('renders all 6 lifecycle states with distinct non-color glyphs, labels, and single AT announcements per transition', () => {
@@ -291,7 +292,7 @@ test.describe('Neo.chat.part.ToolCall', () => {
         expect(codeText).toContain('00200 ');
         expect(codeText).not.toContain('00201 ');
         expect(noticeText).toContain('200');
-        expect(noticeText).toContain('54,800');
+        expect(noticeText).toContain((54800).toLocaleString());
         expect(noticeText).toContain('MB');
 
         // Also test a 5 MB single-line string (no newlines) — char-capped in < 50 ms
@@ -343,7 +344,7 @@ test.describe('Neo.chat.part.ToolCall', () => {
         }
     });
 
-    test('renders untrusted markup via text exclusively (zero html injection in VDOM)', () => {
+    test('renders untrusted markup via text exclusively and resists prototype-property tool names', () => {
         const xss = '<img src=x onerror="window.__xss=1"><script>alert(1)</script>';
 
         instance = Neo.create(ToolCall, {
@@ -369,7 +370,39 @@ test.describe('Neo.chat.part.ToolCall', () => {
         expect(resultInfo.hasHtml).toBe(false);
         expect(headerInfo.text).toContain(xss);
         expect(argsInfo.text).toContain(xss);
-        expect(resultInfo.text).toContain(xss)
+        expect(resultInfo.text).toContain(xss);
+
+        // Prototype-chain tool names never resolve Object.prototype properties, never throw,
+        // preserve part.id intact, and fall back to the default result preview
+        for (const protoName of ['constructor', 'valueOf', '__proto__']) {
+            const part = {
+                args      : '{"ok":true}',
+                id        : `tc-proto-${protoName}`,
+                name      : protoName,
+                parsedArgs: {ok: true},
+                result    : `safe result for ${protoName}`,
+                status    : 'done',
+                type      : 'toolCall'
+            };
+
+            instance.part     = part;
+            instance.expanded = true;
+
+            expect(part.id).toBe(`tc-proto-${protoName}`);
+            const preview = instance.getReference('result-slot').items[0];
+            expect(preview).toBeTruthy();
+            expect(inspectVdom(preview.vdom).text).toContain(`safe result for ${protoName}`)
+        }
+
+        // Custom renderer factory returning an object with id/reference must not mutate caller object
+        const callerConfig = {id: 'keep-caller-id', module: CustomRowsRenderer, reference: 'keep-ref', rows: [1, 2, 3]};
+        instance.renderers = {safe_factory: () => callerConfig};
+        instance.part      = {id: 'tc-factory-no-mutate', name: 'safe_factory', result: '[]', status: 'done', type: 'toolCall'};
+
+        expect(callerConfig.id).toBe('keep-caller-id');
+        expect(callerConfig.reference).toBe('keep-ref');
+        expect(instance.getReference('result-slot').items[0]).toBeInstanceOf(CustomRowsRenderer);
+        expect(instance.getReference('result-slot').items[0].id).not.toBe('keep-caller-id')
     });
 
     test('summarize supports function, controller method name, and default shortened first text argument', () => {
@@ -483,13 +516,14 @@ test.describe('Neo.chat.part.ToolCall', () => {
         expect(resultSlot.items[0].vdom.cn[0].cn[0].text).toBe('plain output')
     });
 
-    test('elapsed timer gates strictly on active status (ignoring EventReducer endedAt while running), freezes on terminal, and cleans up on destroy()', () => {
+    test('elapsed timer ticks while running with null endedAt, keeps accessible button name stable across ticks, freezes on terminal, and cleans up on destroy()', () => {
         const origSetInterval   = globalThis.setInterval,
               origClearInterval = globalThis.clearInterval,
               activeTimers      = new Map();
 
         let nextTimerId = 1000,
-            clearCalls  = 0;
+            clearCalls  = 0,
+            nowMs       = Date.parse('2026-12-29T10:00:03.200Z');
 
         globalThis.setInterval = (fn, delay) => {
             const id = nextTimerId++;
@@ -502,51 +536,96 @@ test.describe('Neo.chat.part.ToolCall', () => {
             }
         };
 
-        try {
-            const startedAt = new Date(Date.now() - 3200).toISOString();
+        /**
+         * Computes accessible text of a VDOM subtree by omitting nodes with `aria-hidden="true"` or `removeDom: true`.
+         * @param {Object|null} node
+         * @returns {String}
+         */
+        const accessibleText = node => {
+            if (!node || typeof node !== 'object' || node.removeDom || node['aria-hidden'] === 'true') {
+                return ''
+            }
+            if (node.componentId) {
+                const cmp = Neo.getComponent(node.componentId);
+                return cmp && !cmp.hidden ? accessibleText(cmp.vdom) : ''
+            }
+            const parts = [];
+            if (typeof node.text === 'string' && node.text.trim()) parts.push(node.text.trim());
+            if (Array.isArray(node.cn)) {
+                for (const child of node.cn) {
+                    const t = accessibleText(child);
+                    if (t) parts.push(t)
+                }
+            }
+            return parts.join(' ')
+        };
 
-            // EventReducer#onToolCallEnd sets endedAt while status is still 'running'
+        try {
+            const startedAt = '2026-12-29T10:00:00.000Z';
+
             instance = Neo.create(ToolCall, {
                 appName,
                 part: {
-                    endedAt: new Date(Date.now() - 3000).toISOString(),
-                    id     : 'tc-run',
-                    name   : 'slow_query',
+                    args      : '{"path":"src/chat/part/ToolCall.mjs"}',
+                    endedAt   : null,
+                    id        : 'tc-run',
+                    name      : 'read_file',
+                    parsedArgs: {path: 'src/chat/part/ToolCall.mjs'},
                     startedAt,
-                    status : 'running',
-                    type   : 'toolCall'
+                    status    : 'running',
+                    type      : 'toolCall'
                 }
             });
+            instance.getNow = () => nowMs;
+            instance.syncDuration();
 
-            // Live 1-second timer MUST be active while status === 'running' despite endedAt being set
+            const header   = instance.getReference('header'),
+                  duration = instance.getReference('duration');
+
+            // Live 1-second timer is active while running with null endedAt
             expect(activeTimers.size).toBe(1);
             expect([...activeTimers.values()][0].delay).toBe(1000);
-            expect(instance.getReference('duration').text).toMatch(/^\d+s$/);
+            expect(duration.text).toBe('3s');
+            expect(duration.vdom['aria-hidden']).toBe('true');
 
-            // Transition to terminal 'done' freezes strictly at endedAt - startedAt and clears timer
+            const nameBeforeTick = accessibleText(header.vdom);
+            expect(nameBeforeTick).toBe('read_file src/chat/part/ToolCall.mjs Running');
+
+            // Advance 3 timer ticks: visible duration ticks 4s -> 5s -> 6s, accessible name stays identical
+            const tickFn = [...activeTimers.values()][0].fn;
+            for (const expectedSec of ['4s', '5s', '6s']) {
+                nowMs += 1000;
+                tickFn();
+                expect(duration.text).toBe(expectedSec);
+                expect(duration.vdom['aria-hidden']).toBe('true');
+                expect(accessibleText(header.vdom)).toBe(nameBeforeTick)
+            }
+
+            // Transition to terminal 'done' freezes strictly at endedAt - startedAt, clears timer,
+            // and removes aria-hidden so final duration is exposed in the accessible name
             instance.part = {
-                endedAt  : '2026-12-29T10:00:01.380Z',
-                id       : 'tc-run',
-                name     : 'slow_query',
-                startedAt: '2026-12-29T10:00:00.000Z',
-                status   : 'done',
-                type     : 'toolCall'
+                ...instance.part,
+                endedAt: '2026-12-29T10:00:01.380Z',
+                status : 'done'
             };
 
             expect(activeTimers.size).toBe(0);
             expect(clearCalls).toBe(1);
-            expect(instance.getReference('duration').text).toBe('1.4s');
+            expect(duration.text).toBe('1.4s');
+            expect(duration.vdom['aria-hidden']).toBeUndefined();
+            expect(accessibleText(header.vdom)).toBe('read_file src/chat/part/ToolCall.mjs 1.4s Done');
 
             // Recycled row swap to another active call starts fresh timer, destroy() clears it deterministically
             instance.part = {
                 endedAt  : null,
                 id       : 'tc-run-2',
                 name     : 'second_query',
-                startedAt: new Date(Date.now() - 5000).toISOString(),
+                startedAt: '2026-12-29T10:00:01.000Z',
                 status   : 'streaming',
                 type     : 'toolCall'
             };
             expect(activeTimers.size).toBe(1);
+            expect(duration.vdom['aria-hidden']).toBe('true');
 
             instance.destroy();
             instance = null;
@@ -555,6 +634,146 @@ test.describe('Neo.chat.part.ToolCall', () => {
         } finally {
             globalThis.setInterval   = origSetInterval;
             globalThis.clearInterval = origClearInterval
+        }
+    });
+
+    test('row-recycling across part types does not re-announce running tool call on return, and announces subsequent done/failed once', () => {
+        const runningPart = {
+                  endedAt  : null,
+                  id       : 'tc-recycle-live',
+                  name     : 'read_file',
+                  startedAt: '2026-12-29T10:00:00.000Z',
+                  status   : 'running',
+                  type     : 'toolCall'
+              },
+              toolMsg = {
+                  id    : 'msg-tool-running',
+                  parts : [runningPart],
+                  role  : 'assistant',
+                  status: 'streaming'
+              },
+              textMsg = {
+                  id    : 'msg-text-only',
+                  parts : [{id: 't-only', text: 'Interim plain text message', type: 'text'}],
+                  role  : 'assistant',
+                  status: 'complete'
+              };
+
+        instance = Neo.create(MessageView, {appName, record: toolMsg});
+
+        const firstTool = instance.getPartsContainer().items[0];
+        expect(firstTool).toBeInstanceOf(ToolCall);
+        expect(firstTool.getReference('live-region').text).toBe('read_file: Running');
+
+        // Swap row to text part (destroys ToolCall) and back to the same running toolCall 3 times
+        let currentTool = firstTool;
+        for (let cycle = 0; cycle < 3; cycle++) {
+            const prevTool = currentTool;
+            instance.record = textMsg;
+            expect(prevTool.isDestroyed).toBe(true);
+
+            instance.record = toolMsg;
+            currentTool     = instance.getPartsContainer().items[0];
+            expect(currentTool).toBeInstanceOf(ToolCall);
+            expect(currentTool).not.toBe(prevTool);
+            expect(currentTool.getReference('live-region').text || '').toBe('')
+        }
+
+        // Subsequent genuine transition running -> done announces exactly once
+        const liveRegion = currentTool.getReference('live-region'),
+              origUpdate = liveRegion.update.bind(liveRegion),
+              emitted    = [];
+
+        liveRegion.update = (...args) => {
+            emitted.push(liveRegion.text);
+            return origUpdate(...args)
+        };
+
+        const doneMsg = {
+            ...toolMsg,
+            parts : [{...runningPart, endedAt: '2026-12-29T10:00:05.000Z', status: 'done'}],
+            status: 'complete'
+        };
+
+        instance.record = doneMsg;
+        expect(liveRegion.text).toBe('read_file: Done');
+        expect(emitted).toEqual(['read_file: Done']);
+
+        // Recycling the completed part again emits zero duplicate announcements
+        instance.record = textMsg;
+        instance.record = doneMsg;
+        expect(instance.getPartsContainer().items[0].getReference('live-region').text || '').toBe('')
+    });
+
+    test('failed and stopped runs after TOOL_CALL_END render true execution duration instead of argument-streaming time', () => {
+        const t0      = 1770004000000,
+              store   = Neo.create(MessagesStore, {}),
+              reducer = Neo.create(EventReducer, {store});
+
+        try {
+            reducer.apply([
+                {type: 'RUN_STARTED', runId: 'run-fail-dur', timestamp: t0},
+                {type: 'TOOL_CALL_START', toolCallId: 'tc-fail-13s', toolCallName: 'run_tests', parentMessageId: 'm-fail-13s', timestamp: t0},
+                {type: 'TOOL_CALL_ARGS', toolCallId: 'tc-fail-13s', delta: '{"suite":"unit"}'},
+                {type: 'TOOL_CALL_END', toolCallId: 'tc-fail-13s', timestamp: t0 + 914},
+                {type: 'RUN_ERROR', code: 'ETIMEOUT', message: 'Timed out', timestamp: t0 + 13000}
+            ]);
+
+            const failedPart = store.get('m-fail-13s').parts[0];
+            expect(failedPart.status).toBe('failed');
+            expect(failedPart.endedAt).toBe(new Date(t0 + 13000).toISOString());
+
+            instance = Neo.create(ToolCall, {appName, part: failedPart});
+            expect(instance.getReference('duration').text).toBe('13s');
+
+            // Stopped call also renders true stop duration
+            instance.part = {
+                ...failedPart,
+                endedAt: new Date(t0 + 13000).toISOString(),
+                id     : 'tc-stop-13s',
+                status : 'stopped'
+            };
+            expect(instance.getReference('duration').text).toBe('13s')
+        } finally {
+            instance?.destroy();
+            instance = null;
+            reducer.destroy();
+            store.destroy()
+        }
+    });
+
+    test('truncation reports UTF-8 byte length for multi-byte text and respects LocaleProvider formatting', () => {
+        const greek    = 'α'.repeat(2000),
+              provider = Neo.create(LocaleProvider, {locale: 'de'});
+
+        try {
+            instance = Neo.create(ToolCall, {
+                appName,
+                expanded      : true,
+                localeProvider: provider,
+                maxResultChars: 1000,
+                part          : {
+                    id    : 'tc-utf8',
+                    name  : 'read_greek',
+                    result: greek,
+                    status: 'done',
+                    type  : 'toolCall'
+                }
+            });
+
+            // 1,000 remaining 'α' characters occupy 2,000 UTF-8 bytes (2.0 KB), not 1,000 B
+            const info = instance.truncateText(greek, {maxChars: 1000});
+            expect(info.truncated).toBe(true);
+            expect(info.shownChars).toBe(1000);
+            expect(info.remainingBytes).toBe(2000);
+
+            const noticeText = instance.getReference('result-slot').items[0].vdom.cn[1].text;
+            expect(noticeText).toContain('2.0 KB');
+            expect(noticeText).toContain((1000).toLocaleString('de'))
+        } finally {
+            instance?.destroy();
+            instance = null;
+            provider.destroy()
         }
     });
 
@@ -586,7 +805,7 @@ test.describe('Neo.chat.part.ToolCall', () => {
             expect(toolParts.map(item => item.expanded)).toEqual([false, false, false]);
             expect(expandedParts.size).toBe(0);
 
-            // Track expandedChange payload contract ({component, expanded, value})
+            // Track expandedChange payload contract ({component, expanded, part, record})
             const expandedEvents = [];
             toolParts[1].on('expandedChange', data => expandedEvents.push(data));
 
@@ -602,8 +821,10 @@ test.describe('Neo.chat.part.ToolCall', () => {
             expect(expandedEvents[0]).toMatchObject({
                 component: toolParts[1],
                 expanded : true,
-                value    : true
+                part     : toolParts[1].part,
+                record   : store.get('msg-tools-1')
             });
+            expect(Object.hasOwn(expandedEvents[0], 'value')).toBe(false);
             expect(expandedParts.has(JSON.stringify(['msg-tools-1', 'tc-metrics']))).toBe(true);
 
             // Frozen durations match exact endedAt - startedAt from tool-calls.jsonl

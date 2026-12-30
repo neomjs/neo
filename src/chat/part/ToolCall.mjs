@@ -18,12 +18,25 @@ import {resolveCallback}         from '../../util/Function.mjs';
  */
 class ToolCall extends Container {
     /**
-     * Statuses that tick the 1s live elapsed timer regardless of `part.endedAt`.
+     * Statuses that tick the 1s live elapsed timer while `part.endedAt` is unset.
      * @member {Set<String>} activeStatuses
      * @protected
      * @static
      */
     static activeStatuses = new Set(['running', 'streaming'])
+    /**
+     * Bounded per-part ledger of last announced statuses across pooled row recycling.
+     * @member {Map<String, String>} announcedStates
+     * @static
+     */
+    static announcedStates = new Map()
+    /**
+     * Shared UTF-8 encoder for byte-accurate truncation notices.
+     * @member {TextEncoder} textEncoder
+     * @protected
+     * @static
+     */
+    static textEncoder = new TextEncoder()
     /**
      * @member {Object} i18n English defaults and translator context.
      */
@@ -227,7 +240,7 @@ class ToolCall extends Container {
 
         me.toggleCls('neo-expanded', expanded);
         if (me.isConstructed) me.syncExpandedState();
-        if (oldValue !== undefined) me.fire('expandedChange', {component: me, expanded, part: me.part, record: me.record, value: expanded})
+        if (oldValue !== undefined) me.fire('expandedChange', {component: me, expanded, part: me.part, record: me.record})
     }
 
     /**
@@ -349,10 +362,12 @@ class ToolCall extends Container {
             nodes = [{cls: ['neo-chat-part-tool-call-pre', 'neo-chat-part-tool-call-result-pre'], tag: 'pre', cn: [{tag: 'code', text: info.text}]}];
 
         if (info.truncated) {
-            let remainingBytes = me.formatBytes(info.remainingBytes),
+            let locale         = me.getLocaleProvider?.()?.getLocale?.() || undefined,
+                fmt            = n => n.toLocaleString(locale),
+                remainingBytes = me.formatBytes(info.remainingBytes),
                 text           = info.charCapped
-                    ? me.t('neo.chat.part.toolCall.truncatedChars', {remainingBytes, shownChars: info.shownChars.toLocaleString('en-US')})
-                    : me.t('neo.chat.part.toolCall.truncatedLines', {remainingBytes, remainingLines: `${info.remainingLines.toLocaleString('en-US')}${info.scanCapped ? '+' : ''}`, shownLines: info.shownLines.toLocaleString('en-US')});
+                    ? me.t('neo.chat.part.toolCall.truncatedChars', {remainingBytes, shownChars: fmt(info.shownChars)})
+                    : me.t('neo.chat.part.toolCall.truncatedLines', {remainingBytes, remainingLines: `${fmt(info.remainingLines)}${info.scanCapped ? '+' : ''}`, shownLines: fmt(info.shownLines)});
             nodes.push({cls: ['neo-chat-part-tool-call-truncation'], text})
         }
 
@@ -495,13 +510,41 @@ class ToolCall extends Container {
     }
 
     /**
-     * @summary Computes the collision-free `(recordId, partId)` JSON key for auto-open and AT status tracking.
+     * @summary Computes the collision-free `(recordId, partId)` JSON key for auto-open tracking.
      * @param {Object|null} part
      * @returns {String}
      * @protected
      */
     getAutoOpenKey(part) {
         return JSON.stringify([String(this.record?.id ?? ''), String(part?.id ?? part?.toolCallId ?? part?.name ?? '')])
+    }
+
+    /**
+     * @summary Builds a stable per-message/part composite identity key shared across pooled row swaps.
+     * @param {Object|null} part
+     * @returns {String|null}
+     * @protected
+     */
+    getIdentityKey(part) {
+        if (!part) return null;
+
+        let recordId = this.record?.id ?? null,
+            partId   = part.id ?? part.toolCallId ?? null;
+
+        if (recordId === null && partId === null) {
+            return JSON.stringify([this.id, part.name ?? null, part.startedAt ?? null])
+        }
+
+        return JSON.stringify([recordId, partId])
+    }
+
+    /**
+     * @summary Returns current epoch milliseconds; override in subclasses or tests for deterministic clocks.
+     * @returns {Number}
+     * @protected
+     */
+    getNow() {
+        return Date.now()
     }
 
     /**
@@ -532,16 +575,22 @@ class ToolCall extends Container {
      * @protected
      */
     getResultConfig(part) {
-        let me    = this,
-            entry = part?.name ? me.renderers?.[part.name] : null,
-            config, targetClass;
+        let me        = this,
+            name      = typeof part?.name === 'string' ? part.name : '',
+            renderers = me.renderers,
+            entry     = name && renderers && Object.hasOwn(renderers, name) ? renderers[name] : null,
+            config, rawConfig, targetClass;
 
         if (!entry) return null;
 
         if (typeof entry === 'function') {
             if (!entry.isClass) {
-                config = entry(part, me);
-                return Neo.isObject(config) ? config : null
+                rawConfig = entry(part, me);
+                if (!Neo.isObject(rawConfig)) return null;
+                config = {...rawConfig};
+                delete config.id;
+                delete config.reference;
+                return config
             }
             config      = {module: entry};
             targetClass = entry
@@ -674,6 +723,25 @@ class ToolCall extends Container {
     }
 
     /**
+     * @summary Records a part's announced lifecycle status into the bounded static ledger.
+     * @param {String} key    Composite identity key
+     * @param {String} status Lifecycle status
+     * @protected
+     */
+    recordAnnouncement(key, status) {
+        let {announcedStates} = this.constructor;
+
+        announcedStates.delete(key);
+        announcedStates.set(key, status);
+
+        if (announcedStates.size > 500) {
+            let oldest = announcedStates.keys().next().value;
+
+            announcedStates.delete(oldest)
+        }
+    }
+
+    /**
      * @summary Synchronizes arguments and result sections once the lazy body exists.
      * @param {Boolean} [forceResult=false]
      * @protected
@@ -698,6 +766,7 @@ class ToolCall extends Container {
 
     /**
      * @summary Updates the header elapsed duration readout from `startedAt`/`endedAt` and active `status`.
+     * Keeps ticking seconds visually rendered while hiding them from the toggle button's accessible name.
      * @protected
      */
     syncDuration() {
@@ -705,25 +774,45 @@ class ToolCall extends Container {
             durationCmp = me.getReference('duration'),
             {part}      = me,
             startedMs   = part ? me.parseTimestamp(part.startedAt) : null,
-            isLive      = Boolean(part && ToolCall.activeStatuses.has(part.status)),
-            endMs       = startedMs !== null ? (isLive ? Date.now() : me.parseTimestamp(part.endedAt)) : null;
+            endedMs     = part ? me.parseTimestamp(part.endedAt)   : null,
+            isLive      = Boolean(part && endedMs === null && ToolCall.activeStatuses.has(part.status)),
+            endMs       = startedMs !== null ? (endedMs ?? (isLive ? me.getNow() : null)) : null;
 
         if (!durationCmp) return;
 
-        durationCmp.set(endMs === null
-            ? {hidden: true,  text: ''}
-            : {hidden: false, text: me.formatDuration(Math.max(0, endMs - startedMs), isLive)}
-        )
+        let hidden      = endMs === null,
+            text        = hidden ? '' : me.formatDuration(Math.max(0, endMs - startedMs), isLive),
+            ariaHidden  = isLive ? 'true' : undefined,
+            ariaChanged = durationCmp.vdom['aria-hidden'] !== ariaHidden;
+
+        if (ariaChanged) {
+            if (ariaHidden) {
+                durationCmp.vdom['aria-hidden'] = ariaHidden
+            } else {
+                delete durationCmp.vdom['aria-hidden']
+            }
+        }
+
+        if (durationCmp.hidden !== hidden || durationCmp.text !== text) {
+            durationCmp.set({hidden, text})
+        } else if (ariaChanged) {
+            durationCmp.update()
+        }
     }
 
     /**
-     * @summary Starts or stops the 1s live elapsed interval gated strictly on active status.
+     * @summary Starts or stops the 1s live elapsed interval while the call is active and `endedAt` is unset.
      * @protected
      */
     syncElapsedTimer() {
         let me         = this,
             {part}     = me,
-            shouldTick = Boolean(part && ToolCall.activeStatuses.has(part.status) && me.parseTimestamp(part.startedAt) !== null);
+            shouldTick = Boolean(
+                part &&
+                ToolCall.activeStatuses.has(part.status) &&
+                me.parseTimestamp(part.startedAt) !== null &&
+                me.parseTimestamp(part.endedAt) === null
+            );
 
         me.syncDuration();
 
@@ -743,7 +832,8 @@ class ToolCall extends Container {
                 } else {
                     me.syncDuration()
                 }
-            }, 1000)
+            }, 1000);
+            me.#elapsedIntervalId?.unref?.()
         }
     }
 
@@ -818,17 +908,30 @@ class ToolCall extends Container {
         }
 
         if (liveRegion) {
-            let partKey = part ? me.getAutoOpenKey(part) : null,
-                swapped = me.#lastAnnouncedPartKey !== null && partKey !== me.#lastAnnouncedPartKey;
+            let identity     = part ? me.getIdentityKey(part) : null,
+                ledger       = me.constructor.announcedStates,
+                prevRecorded = identity ? ledger.get(identity) : undefined,
+                active       = Boolean(status && ToolCall.activeStatuses.has(status)),
+                swapped      = me.#lastAnnouncedPartKey !== null && identity !== me.#lastAnnouncedPartKey;
 
-            if (!part || !status || swapped) {
-                me.#lastAnnouncedPartKey = part && status ? partKey : null;
-                me.#lastAnnouncedStatus  = part && status ? status  : null;
+            if (!part || !status) {
+                me.#lastAnnouncedPartKey = null;
+                me.#lastAnnouncedStatus  = null;
                 liveRegion.text          = ''
-            } else if (me.#lastAnnouncedPartKey !== partKey || me.#lastAnnouncedStatus !== status) {
-                me.#lastAnnouncedPartKey = partKey;
+            } else if (prevRecorded === status) {
+                me.#lastAnnouncedPartKey = identity;
                 me.#lastAnnouncedStatus  = status;
+                if (swapped) liveRegion.text = ''
+            } else if (prevRecorded !== undefined || active) {
+                me.#lastAnnouncedPartKey = identity;
+                me.#lastAnnouncedStatus  = status;
+                me.recordAnnouncement(identity, status);
                 liveRegion.text          = me.t('neo.chat.part.toolCall.announcement', {name, status: statusLabel})
+            } else {
+                me.#lastAnnouncedPartKey = identity;
+                me.#lastAnnouncedStatus  = status;
+                me.recordAnnouncement(identity, status);
+                liveRegion.text          = ''
             }
         }
     }
@@ -976,7 +1079,7 @@ class ToolCall extends Container {
 
         return {
             charCapped,
-            remainingBytes: len - cutoff,
+            remainingBytes: ToolCall.textEncoder.encode(text.slice(cutoff)).byteLength,
             remainingLines,
             scanCapped,
             shownChars    : cutoff,
@@ -1005,7 +1108,6 @@ class ToolCall extends Container {
  * @param {Boolean}                data.expanded
  * @param {Object|null}            data.part
  * @param {Object|null}            data.record
- * @param {Boolean}                data.value
  */
 
 Catalog.registerDefaults(ToolCall.i18n, 'Neo.chat.part.ToolCall');
