@@ -44,7 +44,7 @@ class SceneCanvas extends SharedCanvas {
          * @member {Object} _vdom
          */
         _vdom:
-        {tag: 'canvas', tabIndex: 0}
+        {tag: 'canvas', tabIndex: 0, 'data-neo-secondary-drag': 'true'}
     }
 
     /**
@@ -78,6 +78,7 @@ class SceneCanvas extends SharedCanvas {
         // non-passive so the page does not scroll while the scene zooms
         me.addDomListeners([{
             click     : me.onClick,
+            dblclick  : me.onDoubleClick,
             mousedown : me.onMouseDown,
             mouseleave: me.onMouseLeave,
             mousemove : {fn: me.onMouseMove, local: true},
@@ -181,6 +182,22 @@ class SceneCanvas extends SharedCanvas {
         let index = await me.renderer.pick({...position, windowId: me.windowId});
 
         me.isDestroyed || me.setState('focused', index < 0 ? null : index)
+    }
+
+    /**
+     * @summary A double-click on empty ground returns to the fitted scene.
+     * @param {Object} data
+     */
+    async onDoubleClick(data) {
+        let me = this, position = me.getPointerPosition(data);
+
+        if (!me.isCanvasReady || !position) return;
+
+        let index = await me.renderer.pick({...position, windowId: me.windowId});
+
+        if (!me.isDestroyed && index < 0) {
+            me.renderer.frameScene({windowId: me.windowId})
+        }
     }
 
     /**

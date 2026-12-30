@@ -238,6 +238,172 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         expect(label.y).toBeCloseTo(box.height / 2, 0)
     });
 
+    test('a shift drag carries the centred label and a double-click on empty ground restores the fit', async ({page}) => {
+        const initial = await sizedSceneDrawn(page), box = await page.locator('canvas').boundingBox();
+
+        await page.getByRole('button', {name: 'Fly to #120'}).click();
+        const before = await statsWhen(page, stats => !stats.flying && stats.labels.drawn.some(label => label.index === 120), 'the flight lands');
+        const label  = before.labels.drawn.find(item => item.index === 120);
+
+        await page.mouse.move(box.x + label.x, box.y + label.y);
+        await page.keyboard.down('Shift');
+        await page.mouse.down();
+        await page.mouse.move(box.x + label.x + 200, box.y + label.y, {steps: 8});
+        await page.mouse.up();
+        await page.keyboard.up('Shift');
+
+        const moved = await statsWhen(page, stats => stats.frames > before.frames && !stats.owed &&
+            stats.labels.drawn.some(item => item.index === 120), 'the pan draws');
+        expect(moved.labels.drawn.find(item => item.index === 120).x - label.x).toBeCloseTo(200, 0);
+
+        await page.mouse.dblclick(box.x + 8, box.y + 8);
+        const restored = await statsWhen(page, stats => !stats.flying && stats.frames > moved.frames &&
+            Math.abs(stats.camera.dist - initial.camera.dist) < 0.001, 'the fitted view returns');
+        expect(restored.camera.target).toEqual(initial.camera.target)
+    });
+
+    test('a labelled node away from the target follows a Shift pan', async ({page}) => {
+        const before = await sizedSceneDrawn(page), box = await page.locator('canvas').boundingBox(),
+            label    = before.labels.drawn.find(item => item.index === 0);
+
+        expect(label).toBeTruthy();
+        await page.mouse.move(box.x + label.x, box.y + label.y);
+        await page.keyboard.down('Shift');
+        await page.mouse.down();
+        await page.mouse.move(box.x + label.x + 80, box.y + label.y, {steps: 8});
+        await page.mouse.up();
+        await page.keyboard.up('Shift');
+        const after = await statsWhen(page, stats => stats.frames > before.frames && !stats.owed &&
+            stats.labels.drawn.some(item => item.index === 0), 'the pan draws');
+
+        expect(after.labels.drawn.find(item => item.index === 0).x - label.x).toBeCloseTo(80, 0)
+    });
+
+    test('a double-click on a node does not restore the fitted view', async ({page}) => {
+        const initial = await sizedSceneDrawn(page), box = await page.locator('canvas').boundingBox();
+
+        await page.getByRole('button', {name: 'Fly to #120'}).click();
+        const landed = await statsWhen(page, stats => !stats.flying && stats.camera.touched &&
+            stats.labels.drawn.some(label => label.index === 120), 'the flight lands');
+        expect(landed.camera.dist).not.toBe(initial.camera.dist);
+        const worker = page.workers().find(item => item.url().includes('/worker/App')),
+            canvasId = await page.locator('canvas').getAttribute('id');
+        await worker.evaluate(id => {
+            const renderer = Neo.get(id).renderer, pick = renderer.pick.bind(renderer);
+            self.graphPicksCompleted = 0;
+            renderer.pick = async (...args) => {
+                const result = await pick(...args);
+                setTimeout(() => self.graphPicksCompleted++, 0);
+                return result
+            }
+        }, canvasId);
+        await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+        await expect.poll(() => worker.evaluate(() => self.graphPicksCompleted),
+            {message: 'both clicks and the double-click finish their picks'}).toBe(3);
+
+        const after = await readStats(page);
+
+        expect(after.camera.dist).toBeCloseTo(landed.camera.dist, 4);
+        expect(after.flying).toBe(false)
+    });
+
+    test('a press outside the canvas cannot pan it', async ({page}) => {
+        const before = await sizedSceneDrawn(page), box = await page.locator('canvas').boundingBox();
+
+        await page.mouse.move(box.x - 5, box.y + box.height / 2);
+        await page.keyboard.down('Shift');
+        await page.mouse.down();
+        await page.mouse.move(box.x + 100, box.y + box.height / 2, {steps: 8});
+        const worker = page.workers().find(item => item.url().includes('/worker/Canvas'));
+        await expect.poll(() => worker.evaluate(() => Neo.examples.component.graphScene.Renderer.mouse.x),
+            {message: 'the held move reaches the canvas worker'}).toBeCloseTo(100, 0);
+        await page.mouse.up();
+        await page.keyboard.up('Shift');
+
+        const after = await readStats(page);
+
+        expect(after.camera.target).toEqual(before.camera.target);
+        expect(after.camera.yaw).toBe(before.camera.yaw)
+    });
+
+    test('a secondary click leaves the browser context menu event uncancelled', async ({page}, testInfo) => {
+        await sizedSceneDrawn(page);
+        const canvas = page.locator('canvas'), box = await canvas.boundingBox();
+
+        await canvas.evaluate(node => {
+            window.graphContextEvents = [];
+            for (const type of ['mousedown', 'mousemove', 'mouseup', 'contextmenu']) {
+                node.addEventListener(type, event => window.graphContextEvents.push(event))
+            }
+        });
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {button: 'right'});
+
+        const events = await page.evaluate(() => window.graphContextEvents.map(event => ({type: event.type,
+            trusted: event.isTrusted, prevented: event.defaultPrevented, button: event.button})));
+
+        expect(events.filter(event => event.type === 'contextmenu')).toEqual([
+            {type: 'contextmenu', trusted: true, prevented: false, button: 2}
+        ]);
+
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => {window.graphContextEvents = []});
+        await page.mouse.down({button: 'right'});
+        const beforeMove = await page.evaluate(() => window.graphContextEvents.map(event => ({type: event.type,
+            trusted: event.isTrusted, prevented: event.defaultPrevented, button: event.button})));
+
+        await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, {steps: 4});
+        await page.mouse.up({button: 'right'});
+        const drag = await page.evaluate(() => window.graphContextEvents.map(event => ({type: event.type,
+            trusted: event.isTrusted, prevented: event.defaultPrevented, button: event.button})));
+
+        await testInfo.attach('context-events.json', {
+            body: JSON.stringify({click: events, beforeMove, drag}, null, 2), contentType: 'application/json'
+        })
+    });
+
+    test('a delayed context menu is cancelled only after a secondary drag', async ({page}) => {
+        await sizedSceneDrawn(page);
+
+        const results = await page.locator('canvas').evaluate(node => {
+            const send = (type, x, buttons) => node.dispatchEvent(new MouseEvent(type, {
+                bubbles: true, cancelable: true, button: type === 'mousemove' ? 0 : 2, buttons, clientX: x, clientY: 100
+            }));
+
+            send('mousedown', 100, 2);
+            send('mouseup', 100, 0);
+            const clickAllowed = send('contextmenu', 100, 0);
+
+            send('mousedown', 100, 2);
+            send('mousemove', 140, 2);
+            send('mouseup', 140, 0);
+            const dragAllowed = send('contextmenu', 140, 0);
+
+            send('mousedown', 100, 2);
+            send('mousemove', 103, 2);
+            send('mouseup', 103, 0);
+            const jitterAllowed = send('contextmenu', 103, 0);
+
+            // the primary button joins the drag, which then ends outside the canvas
+            send('mousedown', 100, 2);
+            send('mousemove', 140, 2);
+            node.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0, buttons: 3, clientX: 140, clientY: 100}));
+            node.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, button: 0, buttons: 2, clientX: 140, clientY: 100}));
+            const outside = type => document.body.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, button: 2}));
+            outside('mouseup');
+            const outsideAllowed = outside('contextmenu');
+
+            // a later click elsewhere has its menu again
+            outside('mousedown');
+            outside('mouseup');
+            const laterAllowed = outside('contextmenu');
+
+            return {clickAllowed, dragAllowed, jitterAllowed, laterAllowed, outsideAllowed}
+        });
+
+        expect(results).toEqual({clickAllowed: true, dragAllowed: false, jitterAllowed: true, laterAllowed: true, outsideAllowed: false})
+    });
+
     test('the wheel brings the near look: the nodes nearest the target are named once each, beside the labels, over the floor', async ({page}) => {
         const drawn = await sizedSceneDrawn(page);
 
