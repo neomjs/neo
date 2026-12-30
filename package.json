@@ -146,7 +146,7 @@
         "fs-extra"                     : "^11.4.1",
         "gray-matter"                  : "^4.0.3",
         "highlight.js"                 : "^11.12.0",
-        "html-minifier-terser"         : "^7.2.0",
+        "html-minifier-terser"         : "^8.0.0",
         "husky"                        : "^9.1.7",
         "inquirer"                     : "^16.0.0",
         "js-yaml"                      : "^5.4.3",
