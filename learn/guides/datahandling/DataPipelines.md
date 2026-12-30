@@ -16,6 +16,7 @@ A Data Pipeline in Neo.mjs is essentially an assembly line. Raw bytes or request
 The Connection is the gateway to the outside world. Its **only** job is transport. It handles the low-level protocols, network handshakes, and returning the raw payload.
 
 *   `Neo.data.connection.Fetch`: Wraps the modern browser `fetch` API.
+*   `Neo.data.connection.IndexedDB`: Persists keyed records in browser IndexedDB object stores across App and Data workers.
 *   `Neo.data.connection.Xhr`: Wraps the legacy `XMLHttpRequest` API.
 *   `Neo.data.connection.WebSocket`: Handles persistent, bidirectional socket connections.
 *   `Neo.data.connection.Stream`: A specialized transport that returns a raw `ReadableStream` (byte pipe), useful for chunked data.

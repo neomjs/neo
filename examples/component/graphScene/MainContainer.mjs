@@ -18,6 +18,17 @@ import Viewport      from '../../../src/container/Viewport.mjs';
  * @extends Neo.container.Viewport
  */
 class MainContainer extends Viewport {
+    /**
+     * Poster export presets keyed by menu item id.
+     * @member {Object} picturePresets
+     * @static
+     */
+    static picturePresets = {
+        preview: {filename: 'graph-scene-1200x630.png',   height: 630,  width: 1200},
+        '4k'   : {filename: 'graph-scene-3840x2160.png',  height: 2160, width: 3840},
+        a2     : {filename: 'graph-scene-a2-7016x4961.png', height: 4961, width: 7016}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.examples.component.graphScene.MainContainer'
@@ -70,6 +81,29 @@ class MainContainer extends Viewport {
                 handler  : 'up.onFlyToButton',
                 reference: 'fly-to',
                 text     : 'Fly to #120'
+            }, {
+                module   : Button,
+                reference: 'save-picture',
+                text     : 'Save as picture',
+                menu     : [{
+                    handler: 'up.onSavePicturePreset',
+                    id     : 'preview',
+                    text   : 'Link preview (1,200 × 630)'
+                }, {
+                    handler: 'up.onSavePicturePreset',
+                    id     : '4k',
+                    text   : '4K (3,840 × 2,160)'
+                }, {
+                    handler: 'up.onSavePicturePreset',
+                    id     : 'a2',
+                    text   : 'A2 at 300 dpi (7,016 × 4,961)'
+                }]
+            }, {
+                module   : Component,
+                cls      : ['graph-scene-download'],
+                hidden   : true,
+                reference: 'picture-download',
+                vdom     : {tag: 'a', download: null, href: null}
             }, '->', {
                 module   : Button,
                 handler  : 'up.onLoseContextButton',
@@ -121,6 +155,34 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * Export calls started so far; guards against an older export replacing a newer object URL.
+     * @member {Number} pictureExports=0
+     * @protected
+     */
+    pictureExports = 0
+    /**
+     * Active object URL bound to the download link, revoked on replacement and destroy.
+     * @member {String|null} pictureUrl=null
+     * @protected
+     */
+    pictureUrl = null
+
+    /**
+     * @summary Revokes any active picture object URL before tearing down the viewport.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        if (me.pictureUrl) {
+            URL.revokeObjectURL(me.pictureUrl);
+            me.pictureUrl = null
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
      * @summary Escape ends the focus.
      */
     onKeyEscape() {
@@ -169,6 +231,54 @@ class MainContainer extends Viewport {
      */
     async onRestoreContextButton() {
         await this.getReference('canvas').restoreContext()
+    }
+
+    /**
+     * @summary Renders the selected poster preset on the canvas worker and binds its object URL to the download link.
+     * @param {Object} record Menu item record carrying the preset `id`
+     */
+    async onSavePicturePreset(record) {
+        let me     = this,
+            preset = me.constructor.picturePresets[record?.id];
+
+        if (!preset) {
+            return
+        }
+
+        let exportId = ++me.pictureExports,
+            blob;
+
+        try {
+            blob = await me.getReference('canvas').toBlob({background: null, height: preset.height, width: preset.width})
+        } catch (error) {
+            if (!me.isDestroyed && exportId === me.pictureExports) {
+                let line = me.getReference('stats');
+
+                line.text = `save failed · ${error?.message || error}`
+            }
+
+            return
+        }
+
+        if (me.isDestroyed || exportId !== me.pictureExports) {
+            return
+        }
+
+        let url  = URL.createObjectURL(blob),
+            link = me.getReference('picture-download');
+
+        if (me.pictureUrl) {
+            URL.revokeObjectURL(me.pictureUrl)
+        }
+
+        me.pictureUrl      = url;
+        link.vdom.download = preset.filename;
+        link.vdom.href     = url;
+        link.set({
+            hidden: false,
+            text  : `Download ${preset.filename}`
+        });
+        link.update()
     }
 
     /**

@@ -51,7 +51,7 @@ class Collection extends Base {
          * @member {Neo.collection.Base|null} allItems=null
          * @protected
          */
-        allItems: {[isDescriptor]: true, blueprint: false, value: null},
+        allItems: null,
         /**
          * True to sort the collection items when adding / inserting new ones
          * @member {Boolean} autoSort=true
@@ -62,7 +62,7 @@ class Collection extends Base {
          * @member {Number} count_=0
          * @reactive
          */
-        count_: {[isDescriptor]: true, blueprint: false, value: 0},
+        count_: 0,
         /**
          * Use 'primitive' for default filters, use 'advanced' for filters using a filterBy method
          * which need to iterate over other collection items
@@ -82,7 +82,7 @@ class Collection extends Base {
          * @protected
          * @reactive
          */
-        internalIdMap_: {[isDescriptor]: true, blueprint: false, value: null},
+        internalIdMap_: null,
         /**
          * @member {Object[]|null} items_=null
          * @reactive
@@ -108,19 +108,19 @@ class Collection extends Base {
          * @protected
          * @reactive
          */
-        map_: {[isDescriptor]: true, blueprint: false, value: null},
+        map_: null,
         /**
          * An internal Array of the sort directions for faster access
          * @member {Array} sortDirections=null
          * @protected
          */
-        sortDirections: {[isDescriptor]: true, blueprint: false, value: null},
+        sortDirections: null,
         /**
          * An internal Array of the sort properties for faster access
          * @member {Array} sortProperties=null
          * @protected
          */
-        sortProperties: {[isDescriptor]: true, blueprint: false, value: null},
+        sortProperties: null,
         /**
          * An Array containing Neo.util.Sorter config objects or instances
          * @member {Array} sorters_=[]
@@ -221,7 +221,7 @@ class Collection extends Base {
             for (; i < len; i++) {
                 item = value[i];
 
-                me.assignInternalId?.(item);
+                me.itemFactory?.(item);
 
                 if (item) me.registerItem({item})
             }
@@ -1075,16 +1075,6 @@ class Collection extends Base {
     }
 
     /**
-     * @summary Says the fields if somebody passed some in. A grid writes the ones that its columns ask for.
-     * @param {String[]|null} value
-     * @returns {String[]|null|undefined}
-     * @protected
-     */
-    getAuthoredValueBandingFields(value) {
-        return Object.hasOwn(this.originalConfig || {}, 'valueBandingFields') ? value : undefined
-    }
-
-    /**
      * Returns the object associated to the internalId, or null if there is none.
      * @param {String} internalId
      * @returns {Object|null}
@@ -1508,12 +1498,75 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Removes and destroys one filter, and leaves the others alone.
+     * @example store.removeFilter({ownerRole: 'search', property: 'lastname'})
+     * @param {Neo.collection.Filter|Object|null} filter An instance, or the `property` and `ownerRole` which identify it
+     * @returns {Boolean} false when there is no such filter
+     */
+    removeFilter(filter) {
+        if (!filter) return false;
+
+        let me        = this,
+            {filters} = me,
+            match     = filter instanceof Filter ? filter : me.getFilter(filter.property, filter.ownerRole ?? null),
+            found     = filters.includes(match);
+
+        if (found) me.filters = filters.filter(item => item !== match);
+        return found
+    }
+
+    /**
      * Reverses the items array in place.
      * Intended for collections without sorters.
      * @returns {Array} items
      */
     reverse() {
         return this._items.reverse()
+    }
+
+    /**
+     * @summary Creates or changes the one filter which `property` and `ownerRole` identify, and leaves the others alone.
+     *
+     * An existing instance takes the other configs. The collection filters once, or not at all when nothing changes.
+     * If a setter throws, the instance stays as it was. A new filter has to pass {@link #beforeSetFilters}.
+     * `className` and `module` select the class of a new filter, and have to name a filter class in every call.
+     * @example store.setFilter({operator: 'like', ownerRole: 'search', property: 'lastname', value: 'smi'})
+     * @param {Object} config The configs of the filter; without a `property`, the default of its class identifies it
+     * @returns {Neo.collection.Filter}
+     */
+    setFilter(config) {
+        let me                              = this,
+            {className, module, ...changes} = config,
+            cls                             = module || (className ? Neo.ns(className) : Filter),
+            {ownerRole=null, property=cls?.config?.property} = config,
+            filter                                           = me.getFilter(property, ownerRole);
+
+        // beforeSetFilters() creates the filter, and is also the one which refuses a wrong class
+        if (!filter || cls !== Filter && !Filter.isPrototypeOf(cls)) {
+            me.filters = [...me.filters, config];
+            return me.getFilter(property, ownerRole)
+        }
+
+        let {isUpdating} = filter,
+            entries      = Object.entries(changes).filter(([key, value]) => value !== undefined && !Neo.isEqual(value, filter[key])),
+            previous     = entries.map(([key]) => [key, filter[key]]);
+
+        filter.isUpdating = true;
+        try {
+            filter.set(Object.fromEntries(entries))
+        } catch (error) {
+            filter.set(Object.fromEntries(previous));
+            throw error
+        } finally {
+            // The setter of the flag filters the collection, which is only needed after a change
+            if (previous.some(([key, value]) => !Neo.isEqual(value, filter[key]))) {
+                filter.isUpdating = isUpdating
+            } else {
+                filter._isUpdating = isUpdating
+            }
+        }
+
+        return filter
     }
 
     /**
@@ -1710,7 +1763,7 @@ class Collection extends Base {
             for (i=0; i < len; i++) {
                 item = toAddArray[i];
 
-                me.assignInternalId?.(item);
+                me.itemFactory?.(item);
 
                 key  = me.getKey(item);
 

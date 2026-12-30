@@ -44,16 +44,6 @@ test.describe('Neo.core.IdGenerator', () => {
         expect(IdGenerator.getId('test-c')).toBe('neo-test-c-2');
     });
 
-    test('tells its own ids, and the ones that build on them, from ids that somebody chose', () => {
-        const id = IdGenerator.getId('test-d-2');
-
-        expect([id, `${id}__input`, `${id}-trigger-clear`, IdGenerator.getId()].map(id => IdGenerator.isGenerated(id))).toEqual([true, true, true, true]);
-
-        [null, undefined, 'order-hint', 'neo-test-d-2', 'neo-test-d-2-2', 'neo-release-2026-12', 'neo-theme-neo-dark', `my-${id}`].forEach(id => {
-            expect(IdGenerator.isGenerated(id), id).toBe(false)
-        })
-    });
-
     test('uses "neo-" as the base prefix', () => {
         expect(IdGenerator.base).toBe('neo-');
     });

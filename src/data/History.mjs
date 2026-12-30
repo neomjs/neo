@@ -93,6 +93,22 @@ class History extends Base {
     }
 
     /**
+     * @summary Zero-based index of the current retained row, or `-1` when empty.
+     * @member {Number} cursor
+     */
+    get cursor() {
+        return this.#history?.cursor ?? -1
+    }
+
+    /**
+     * @summary Monotonic admitted row sequence counter, or `0` when empty.
+     * @member {Number} sequence
+     */
+    get sequence() {
+        return this.#history?.sequence ?? 0
+    }
+
+    /**
      * @summary Creates the owned history, bounded by `depth`. An invalid bound throws before this owner registers,
      * as the owned history's own construction does.
      * @param {Object} config

@@ -591,10 +591,10 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * @summary An arrow on the View is leave-edit intent, including while the editor is suspended. The selection
+     * @summary A navigation key on the View is leave-edit intent, including while the editor is suspended. The selection
      * model calls this before moving: a valid draft commits and anchors navigation at its cell; an invalid draft
      * reappears and vetoes navigation.
-     * Arrows arriving from a field or picker retain their own meaning.
+     * Keys arriving from a field or picker retain their own meaning.
      * @param {Object} data
      * @returns {Boolean} true permits the selection model's existing navigation
      * @protected

@@ -320,25 +320,14 @@ class Button extends BaseButton {
     changeFilterOperator(data) {
         let me             = this,
             tableContainer = me.up('table-container'),
-            store          = tableContainer?.store,
-            operator       = data.value,
-            filter;
+            store          = tableContainer?.store;
 
-        if (store) {
-            filter = store.getFilter(me.dataField, 'header-inline');
-
-            if (!filter) {
-                store.filters = [...store.filters, {
-                    ...me.filterConfig,
-                    property : me.dataField,
-                    value    : null,
-                    operator,
-                    ownerRole: 'header-inline'
-                }]
-            } else {
-                filter.operator = operator
-            }
-        }
+        store?.setFilter({
+            ...(!store.getFilter(me.dataField, 'header-inline') && {...me.filterConfig, value: null}),
+            operator : data.value,
+            ownerRole: 'header-inline',
+            property : me.dataField
+        })
     }
 
     /**
@@ -350,12 +339,11 @@ class Button extends BaseButton {
             tableContainer = me.up('table-container'),
             store          = tableContainer?.store,
             {value}        = data,
-            field, filter, model;
+            field, model;
 
         if (store) {
-            filter = store.getFilter(me.dataField, 'header-inline');
-            model  = store.model;
-            field  = model && model.getField(me.dataField);
+            model = store.model;
+            field = model && model.getField(me.dataField);
 
             if (value && field?.type?.toLowerCase() === 'date') {
                 value = new Date(value)
@@ -365,17 +353,12 @@ class Button extends BaseButton {
                 value = value[me.filterField.displayField]
             }
 
-            if (!filter) {
-                store.filters = [...store.filters, {
-                    operator: 'like',
-                    ...me.filterConfig,
-                    property : me.dataField,
-                    value,
-                    ownerRole: 'header-inline'
-                }]
-            } else {
-                filter.value = value
-            }
+            store.setFilter({
+                ...(!store.getFilter(me.dataField, 'header-inline') && {operator: 'like', ...me.filterConfig}),
+                ownerRole: 'header-inline',
+                property : me.dataField,
+                value
+            })
         }
     }
 

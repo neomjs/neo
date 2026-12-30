@@ -597,6 +597,38 @@ test.describe('Neo.canvas.GraphScene — the renderer without a GL context', () 
         expect(renderer.canvasSize, 'the size waits for the restore').toMatchObject({width: 100, height: 50})
     });
 
+    test('a pan on a zero-sized canvas leaves the camera usable after resize', () => {
+        renderer.context = createContext(400, 200);
+        renderer.setScene({positions: [0, 0, 0], windowId: 'window-1'});
+        renderer.canvasSize = {width: 0, height: 0};
+        const initial = renderer.camera.target.slice();
+
+        renderer.updateMouseState({x: 10, y: 10, button: 1, buttons: 4, down: true});
+        renderer.updateMouseState({x: 30, y: 20, buttons: 4});
+        expect(renderer.camera.target).toEqual(initial);
+
+        renderer.canvasSize = {width: 400, height: 200};
+        renderer.updateMouseState({x: 50, y: 30, buttons: 4});
+        expect(renderer.camera.target.every(Number.isFinite)).toBe(true);
+        expect(renderer.camera.target).not.toEqual(initial)
+    });
+
+    test('invalid pan dimensions preserve the target and a non-finite anchor is replaced', () => {
+        renderer.context = createContext(400, 200);
+        renderer.setScene({positions: [0, 0, 0], windowId: 'window-1'});
+        const target = renderer.camera.target.slice();
+        for (const [width, height] of [[0, 200], [400, 0], [-1, 200], [400, NaN]]) {
+            expect(GraphScene.panTarget({camera: renderer.camera, width, height})).toEqual(target)
+        }
+
+        renderer.canvasSize = {width: 400, height: 200};
+        renderer.updateMouseState({x: 10, y: 10, button: 1, buttons: 4, down: true});
+        renderer.panAnchor = [NaN, NaN, NaN];
+        renderer.updateMouseState({x: 30, y: 20, buttons: 4});
+        expect(renderer.camera.target.every(Number.isFinite)).toBe(true);
+        expect(renderer.camera.target).not.toEqual(target)
+    });
+
     test('held pointer moves orbit only for a primary press on this canvas and stop after up, leave, or buttons 0', () => {
         renderer.context = createContext(400, 200);
         renderer.setScene({positions: [0, 0, 0,  2, 1, 0], windowId: 'window-1'});

@@ -1,0 +1,23 @@
+/* Chat reasoning part disclosure card, every theme. */
+[class*="neo-theme-"] {
+    --neo-chat-part-reasoning-background-color      : var(--neo-color-background-surface);
+    --neo-chat-part-reasoning-background-color-hover: var(--neo-color-background-neutral-hover);
+    --neo-chat-part-reasoning-body-color            : var(--neo-color-text-default);
+    --neo-chat-part-reasoning-body-padding          : var(--neo-space-2) var(--neo-space-3);
+    --neo-chat-part-reasoning-border                : var(--neo-border-width-thin) solid var(--neo-color-border-subtle);
+    --neo-chat-part-reasoning-border-radius         : var(--neo-radius-medium);
+    --neo-chat-part-reasoning-color                 : var(--neo-color-text-muted);
+    --neo-chat-part-reasoning-color-active          : var(--neo-color-text-default);
+    --neo-chat-part-reasoning-fade-duration         : 1.8s;
+    --neo-chat-part-reasoning-font-size             : var(--neo-font-size-small);
+    --neo-chat-part-reasoning-gap                   : var(--neo-space-2);
+    --neo-chat-part-reasoning-label-font-weight     : var(--neo-font-weight-semibold);
+    --neo-chat-part-reasoning-line-height           : 1.35;
+    --neo-chat-part-reasoning-outline-focus         : var(--neo-color-focus-ring);
+    --neo-chat-part-reasoning-padding               : var(--neo-space-2) var(--neo-space-3);
+    --neo-chat-part-reasoning-preview-color         : var(--neo-color-text-muted);
+    --neo-chat-part-reasoning-preview-font-size     : var(--neo-font-size-caption);
+    --neo-chat-part-reasoning-preview-height        : 1.75rem;
+    --neo-chat-part-reasoning-preview-line-height   : 1.25rem;
+    --neo-chat-part-reasoning-preview-padding       : 0 var(--neo-space-3) var(--neo-space-2);
+}

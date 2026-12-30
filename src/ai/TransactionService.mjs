@@ -1,7 +1,5 @@
 import Base from '../core/Base.mjs';
 
-const textEncoder = new TextEncoder();
-
 /**
  * @summary In-heap, per-session transaction stack — the **active undo authority** for one App-Worker heap.
  *
@@ -225,27 +223,6 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Preflights whether an operation fits this writer's active transaction and payload limits without mutating state.
-     * @param {Object} params
-     * @param {Object} params.id `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @param {Object} params.op Candidate operation descriptor (including any local `endpoint`)
-     * @returns {{ok: Boolean, reason: (String|null)}}
-     */
-    canRecord({id, op}) {
-        let me  = this,
-            key = TransactionService.stackKey(id);
-
-        if (!key) {
-            return {ok: false, reason: 'invalid-session-or-tx'}
-        }
-
-        let entry        = me.sessions.get(key),
-            {ok, reason} = me.validateOperation(entry?.open ?? {ops: []}, op);
-
-        return {ok, reason}
-    }
-
-    /**
      * @summary Commit the session's open transaction — `open → committed`.
      * The committed transaction joins the undo stack (newest last); if that pushes the stack past
      * {@link maxStackDepth}, the **oldest** committed transaction is evicted (no longer undoable). A commit with no
@@ -342,63 +319,6 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Rebinds heap-local target tokens across one writer's retained sessions after that writer restores a component.
-     *
-     * Only the calling writer's `open`, `committed`, and `redo` endpoints matching `fromTarget` are updated; other
-     * tokens and other writers remain untouched, and exported transaction snapshots never carry these tokens.
-     * @param {Object} params
-     * @param {Object} params.id         `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @param {String} params.fromTarget Previous heap-local instance token
-     * @param {String} params.toTarget   Replacement heap-local instance token
-     * @returns {{rebound: Number}}
-     */
-    rebindTarget({fromTarget, id, toTarget}) {
-        let me      = this,
-            key     = TransactionService.stackKey(id),
-            entry   = key && me.sessions.get(key),
-            rebound = 0;
-
-        if (!entry || typeof fromTarget !== 'string' || !fromTarget || typeof toTarget !== 'string' || !toTarget || fromTarget === toTarget) {
-            return {rebound: 0}
-        }
-
-        let fields = ['target', 'parentTarget', 'beforeTarget', 'afterTarget', 'rootTarget'],
-            txs    = [entry.open, ...entry.committed, ...entry.redo];
-
-        for (let tx of txs) {
-            if (!tx) continue;
-
-            for (let op of tx.ops) {
-                let raw = me.#endpoints.get(op);
-
-                if (!raw) continue;
-
-                let endpoint = JSON.parse(raw),
-                    changed  = false;
-
-                for (let field of fields) {
-                    if (endpoint[field] === fromTarget) {
-                        endpoint[field] = toTarget;
-                        changed         = true
-                    }
-                }
-
-                if (endpoint.grant?.rootTarget === fromTarget) {
-                    endpoint.grant.rootTarget = toTarget;
-                    changed                   = true
-                }
-
-                if (changed) {
-                    me.#endpoints.set(op, JSON.stringify(endpoint));
-                    rebound++
-                }
-            }
-        }
-
-        return {rebound}
-    }
-
-    /**
      * @summary Record a reverse-op into the session's open transaction — the capture step.
      * The caller invokes this only **after** the forward write is enforcement-granted (so a denied write leaves no
      * reverse record). Fails closed (returns `{ok:false}`, never throws) on: no open transaction; a `txId` mismatch;
@@ -440,11 +360,50 @@ class TransactionService extends Base {
      * @protected
      */
     recordOperation(tx, op) {
-        let me                     = this,
-            {endpoint, ok, reason} = me.validateOperation(tx, op);
+        let me                                                                     = this,
+            {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
 
-        if (!ok) {
-            return {ok, reason}
+        // Every required reverse-record field must be present + well-typed — a malformed descriptor fails closed
+        // here, never stored half-formed and never reached by cloneOp / undo downstream.
+        if (typeof sequenceId !== 'string' || sequenceId === ''                               ||
+            !originWriter ||
+            typeof originWriter.agentId   !== 'string' || originWriter.agentId   === ''        ||
+            typeof originWriter.sessionId !== 'string' || originWriter.sessionId === ''        ||
+            !Array.isArray(targetSubtreePath) || targetSubtreePath.length === 0                ||
+            !targetSubtreePath.every(segment => typeof segment === 'string' && segment !== '') ||
+            forward === undefined || reverse === undefined                                     ||
+            typeof label !== 'string' || label === '') {
+            return {ok: false, reason: 'malformed-op'}
+        }
+
+        if (tx.ops.length >= me.maxOpsPerTransaction) {
+            return {ok: false, reason: 'max-ops-per-transaction'}
+        }
+
+        if (label.length > me.maxLabelChars) {
+            return {ok: false, reason: 'max-label-length'}
+        }
+
+        let limit = me.maxOpPayloadBytes, endpoint, forwardJson, reverseJson;
+
+        try {
+            forwardJson = JSON.stringify(forward);
+            reverseJson = JSON.stringify(reverse);
+            if (!forwardJson || !reverseJson) return {ok: false, reason: 'op-not-serializable'};
+            if ([forwardJson, reverseJson].some(json => json.length > limit || new TextEncoder().encode(json).length > limit)) return {ok: false, reason: 'max-op-payload-bytes'};
+
+            if (Object.hasOwn(op, 'endpoint')) {
+                endpoint = JSON.stringify(op.endpoint);
+                if (!op.endpoint || !endpoint || !reverse.args.properties) return {ok: false, reason: 'op-not-serializable'};
+                if (endpoint.length > limit || new TextEncoder().encode(endpoint).length > limit) {
+                    return {ok: false, reason: 'max-op-payload-bytes'}
+                }
+                if (!Neo.isEqual(op.endpoint, JSON.parse(endpoint)) || !Neo.isEqual(forward, JSON.parse(forwardJson))) {
+                    return {ok: false, reason: 'op-not-serializable'}
+                }
+            }
+        } catch (e) {
+            return {ok: false, reason: 'op-not-serializable'}
         }
 
         let captured = TransactionService.cloneOp(op);
@@ -481,6 +440,22 @@ class TransactionService extends Base {
         entry.committed.push(tx); // restored to the undo stack — undoable again (the undo↔redo cycle)
 
         return {txId: tx.txId, forwardOps: tx.ops.map(TransactionService.cloneOp)}
+    }
+
+    /**
+     * @summary Discard a permanently expired top entry without transferring it to the opposite branch.
+     * @param {Object} data        Replay request
+     * @param {String} data.action Undo or redo
+     * @param {Object} data.id     Current writer pair
+     * @param {Object} data.tx     Snapshot returned by peekReplay
+     * @returns {Boolean}
+     */
+    retireReplay({action, id, tx}) {
+        if (!['undo', 'redo'].includes(action) || !this.isReplayCurrent({action, id, tx})) return false;
+
+        let entry = this.sessions.get(TransactionService.stackKey(id));
+        (action === 'undo' ? entry.committed : entry.redo).pop();
+        return true
     }
 
     /**
@@ -572,83 +547,6 @@ class TransactionService extends Base {
         entry.redo.push(tx); // retain the undone transaction so `redo` can re-apply it (Slice-2)
 
         return {txId: tx.txId, reverseOps: tx.ops.map(TransactionService.cloneOp).reverse()}
-    }
-
-    /**
-     * @summary Validates one operation against required fields, op-count cap, label cap, and exact UTF-8 byte limits.
-     * @param {Object} tx Open or prospective transaction carrying `ops`
-     * @param {Object} op Operation descriptor to validate
-     * @returns {{endpoint: (String|undefined), ok: Boolean, reason: (String|null)}}
-     * @protected
-     */
-    validateOperation(tx, op) {
-        let me = this;
-
-        if (!op || typeof op !== 'object') {
-            return {ok: false, reason: 'malformed-op'}
-        }
-
-        let {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
-
-        if (typeof sequenceId !== 'string' || sequenceId === ''                               ||
-            !originWriter ||
-            typeof originWriter.agentId   !== 'string' || originWriter.agentId   === ''        ||
-            typeof originWriter.sessionId !== 'string' || originWriter.sessionId === ''        ||
-            !Array.isArray(targetSubtreePath) || targetSubtreePath.length === 0                ||
-            !targetSubtreePath.every(segment => typeof segment === 'string' && segment !== '') ||
-            forward === undefined || reverse === undefined                                     ||
-            typeof label !== 'string' || label === '') {
-            return {ok: false, reason: 'malformed-op'}
-        }
-
-        if (tx.ops.length >= me.maxOpsPerTransaction) {
-            return {ok: false, reason: 'max-ops-per-transaction'}
-        }
-
-        if (label.length > me.maxLabelChars) {
-            return {ok: false, reason: 'max-label-length'}
-        }
-
-        let limit   = me.maxOpPayloadBytes,
-            exceeds = str => str.length > limit || textEncoder.encode(str).length > limit,
-            endpoint, forwardJson, reverseJson;
-
-        try {
-            forwardJson = JSON.stringify(forward);
-            reverseJson = JSON.stringify(reverse);
-
-            if (!forwardJson || !reverseJson) {
-                return {ok: false, reason: 'op-not-serializable'}
-            }
-
-            if (exceeds(forwardJson) || exceeds(reverseJson)) {
-                return {ok: false, reason: 'max-op-payload-bytes'}
-            }
-
-            if (Object.hasOwn(op, 'endpoint')) {
-                let isStructural = op.endpoint?.kind === 'structural';
-
-                endpoint = JSON.stringify(op.endpoint);
-
-                if (!op.endpoint || typeof op.endpoint !== 'object' || !endpoint || (!isStructural && !reverse?.args?.properties)) {
-                    return {ok: false, reason: 'op-not-serializable'}
-                }
-
-                if (exceeds(endpoint)) {
-                    return {ok: false, reason: 'max-op-payload-bytes'}
-                }
-
-                if (!Neo.isEqual(op.endpoint, JSON.parse(endpoint)) ||
-                    !Neo.isEqual(forward, JSON.parse(forwardJson)) ||
-                    (isStructural && !Neo.isEqual(reverse, JSON.parse(reverseJson)))) {
-                    return {ok: false, reason: 'op-not-serializable'}
-                }
-            }
-        } catch {
-            return {ok: false, reason: 'op-not-serializable'}
-        }
-
-        return {endpoint, ok: true, reason: null}
     }
 }
 

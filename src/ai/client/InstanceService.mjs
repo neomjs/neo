@@ -1,13 +1,6 @@
 import Action              from '../../manager/Action.mjs';
 import Service             from './Service.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
-import {
-    executeReversibleAction,
-    getPropertyEndpoint,
-    getReplayConflict,
-    getReplayValue,
-    replayLegacyCursor
-}                          from './replayState.mjs';
 
 /**
  * @summary JSON-RPC service creating JSON-addressable Neo instances and replaying undo/redo records across dock and non-dock sessions.
@@ -39,37 +32,6 @@ class InstanceService extends Service {
         'commit_transaction',
         'list_transactions'
     ]
-
-    /**
-     * @summary The most findings a `create_instance` answer lists before the rest are cut.
-     * @member {Number} maxCreateFindings=20
-     * @protected
-     * @static
-     */
-    static maxCreateFindings = 20
-
-    /**
-     * @summary Config keys whose plain-object value is a config tree for a created instance even without `ntype` or `className`.
-     * @member {Set<String>} createNestedConfigKeys
-     * @protected
-     * @static
-     */
-    static createNestedConfigKeys = new Set([
-        'body',
-        'controller',
-        'filters',
-        'footerToolbar',
-        'headerToolbar',
-        'layout',
-        'localeProvider',
-        'model',
-        'searchToolbar',
-        'selectionModel',
-        'sorters',
-        'stateProvider',
-        'store',
-        'view'
-    ])
 
     static config = {
         /**
@@ -496,132 +458,6 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Collects findings for a sent array config whose created value holds nested instances.
-     * @param {Object} params
-     * @param {Neo.core.Base} params.actual The created instance holding the array config.
-     * @param {*} params.actualValue The created value for the array config.
-     * @param {Object[]} params.findings The collected findings.
-     * @param {String} params.key The config key holding the array.
-     * @param {String} params.keyPath The path of the array config.
-     * @param {Object[]} params.sent The sent array.
-     * @protected
-     */
-    collectCreateArrayFindings({actual, actualValue, findings, key, keyPath, sent}) {
-        let me          = this,
-            actualItems = Array.isArray(actualValue)
-                ? actualValue
-                : Neo.typeOf(actualValue) === 'NeoInstance' && Array.isArray(actualValue.items)
-                    ? actualValue.items
-                    : null,
-            entries     = key === 'columns'
-                ? me.flattenCreateColumns(sent, keyPath)
-                : sent.map((config, index) => ({config, path: `${keyPath}[${index}]`}));
-
-        if (key === 'items') {
-            actualItems = actual?.getCardContainer?.()?.items ||
-                me.getCreateBodyContainer({instance: actual})?.items || actualItems
-        }
-
-        let pairs = me.pairCreateArrayItems({entries, actualItems, key}) || null;
-
-        pairs?.forEach(({entry, actualItem}) => {
-            let extraClasses = key === 'columns' ? [Neo.ns('Neo.grid.header.Button', false)] : [];
-
-            me.collectCreateFindings({
-                sent  : entry.config,
-                actual: actualItem,
-                extraClasses,
-                path  : entry.path,
-                findings
-            })
-        })
-    }
-
-    /**
-     * @summary Collects the config findings of a sent `create_instance` tree against the created instance.
-     * @param {Object} params
-     * @param {Object} params.sent The sent config object at this node.
-     * @param {Neo.core.Base} params.actual The created instance at this node.
-     * @param {Function[]} [params.extraClasses=[]] Additional classes whose configs belong to this node.
-     * @param {String} params.path The path of this node inside the sent config.
-     * @param {Object[]} params.findings The collected findings.
-     * @protected
-     */
-    collectCreateFindings({sent, actual, extraClasses=[], path, findings}) {
-        let me = this;
-
-        if (!sent || typeof sent !== 'object' || Array.isArray(sent)) {
-            return
-        }
-
-        let unknown = new Set(actual.getUnknownFields()),
-            parent  = actual.parent;
-
-        [...parent?.getChildConfigKeys?.() || [], ...parent?.layout?.getChildConfigKeys?.() || []]
-            .forEach(key => unknown.delete(key));
-
-        extraClasses.forEach(extra => extra && unknown.forEach(key => {
-            (key in extra.prototype || Object.hasOwn(extra.config, key)) && unknown.delete(key)
-        }));
-
-        Object.entries(sent).forEach(([key, value]) => {
-            if (key === 'className' || key === 'ntype' || key === 'module') {
-                return
-            }
-
-            let keyPath = path ? `${path}.${key}` : key;
-
-            if (unknown.has(key)) {
-                let nearest = me.getCreateNearestName({cls: actual.constructor, extraClasses, key});
-
-                findings.push({type: 'unknown', path: keyPath, ...(nearest && {nearest})});
-                return
-            }
-
-            let actualValue = me.getCreateActualValue({instance: actual, key}),
-                scalar      = me.getCreateScalar(actualValue);
-
-            if (scalar.isScalar) {
-                let sentScalar = value === null || ['boolean', 'number', 'string'].includes(typeof value);
-
-                if (!sentScalar || scalar.value !== (value ?? null)) {
-                    findings.push({type: 'actual', path: keyPath, value: scalar.value})
-                }
-            }
-
-            if (!value || typeof value !== 'object') {
-                return
-            }
-
-            if (Array.isArray(value)) {
-                me.collectCreateArrayFindings({actual, actualValue, findings, key, keyPath, sent: value})
-            } else if (Neo.typeOf(actualValue) === 'NeoInstance') {
-                if (me.shouldRecurseCreateConfig({actualValue, key, sent: value})) {
-                    me.collectCreateFindings({
-                        sent  : value,
-                        actual: actualValue,
-                        path  : keyPath,
-                        findings
-                    })
-                }
-            } else if (Array.isArray(actualValue) && actualValue.some(item => Neo.typeOf(item) === 'NeoInstance')) {
-                Object.entries(value).forEach(([ref, item], index) => {
-                    let actualItem = actualValue.find(candidate => candidate?.reference === ref) || actualValue[index];
-
-                    if (item && typeof item === 'object' && !Array.isArray(item) && Neo.typeOf(actualItem) === 'NeoInstance') {
-                        me.collectCreateFindings({
-                            sent  : item,
-                            actual: actualItem,
-                            path  : `${keyPath}.${ref}`,
-                            findings
-                        })
-                    }
-                })
-            }
-        })
-    }
-
-    /**
      * Commits the requester's open named transaction — the `commit_transaction` Neural Link tool. Closes the batch
      * {@link #beginTransaction} opened (`open → committed`), so its accumulated mutations become a single undoable unit
      * on the stack and the redo branch is cleared (a fresh committed mutation diverges history). The symmetric close of
@@ -676,8 +512,7 @@ class InstanceService extends Service {
      * @param {String} [params.ntype]
      * @param {String} [params.parentId]
      * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object} `{id, className, parentId?, unknown?, actual?, total?}` — `unknown` and `actual` name what the
-     * created tree left different from what was sent, and `total` counts them when more than {@link #maxCreateFindings} exist.
+     * @returns {Object} `{id, className, parentId?}`
      */
     createInstance({className, config={}, ntype, parentId}, context) {
         let
@@ -747,11 +582,6 @@ class InstanceService extends Service {
                 result.parentId = parentId
             }
 
-            Object.assign(result, me.getCreateDeviations({
-                sent    : reverseConfig,
-                instance: attachedInstance
-            }));
-
             me.finishWritable(acquisition);
 
             return result
@@ -807,16 +637,6 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Executes one runtime-authorized reversible component action and captures its guarded inverse.
-     * @param {Object} data Action invocation context, resolved target, verb, and writer
-     * @returns {{reversible: Boolean, value: Object}}
-     * @protected
-     */
-    executeReversibleAction(data) {
-        return executeReversibleAction({...data, service: this, targets: this.#propertyTargets})
-    }
-
-    /**
      * Finds instances matching a selector.
      * @param {Object} params
      * @param {Object} params.selector
@@ -842,168 +662,6 @@ class InstanceService extends Service {
         });
 
         return {instances}
-    }
-
-    /**
-     * @summary Flattens sent grid column configs, keeping the path of each leaf column.
-     * @param {Object[]} columns The sent column configs.
-     * @param {String} path The path of the columns array.
-     * @returns {Object[]} `{config, path}` entries for the leaf columns.
-     * @protected
-     */
-    flattenCreateColumns(columns, path) {
-        return columns.flatMap((entry, index) => {
-            let entryPath = `${path}[${index}]`;
-
-            return entry && Array.isArray(entry.columns)
-                ? this.flattenCreateColumns(entry.columns, `${entryPath}.columns`)
-                : [{config: entry, path: entryPath}]
-        })
-    }
-
-    /**
-     * @summary Reads the value a created instance holds for a sent config, without invoking a lazy getter.
-     * @param {Object} params
-     * @param {Neo.core.Base} params.instance The created instance.
-     * @param {String} params.key The sent config name.
-     * @returns {*} The stored value.
-     * @protected
-     */
-    getCreateActualValue({instance, key}) {
-        return instance.isConfig(key) && `_${key}` in instance ? instance[`_${key}`] : instance[key]
-    }
-
-    /**
-     * @summary Finds the body container that is a direct child of a created panel with headers.
-     * @param {Object} params
-     * @param {Neo.core.Base} params.instance The created instance.
-     * @returns {Neo.core.Base|null} The direct `bodyContainer` child, or `null` when there is none.
-     * @protected
-     */
-    getCreateBodyContainer({instance}) {
-        return instance?.hasHeaders?.() ? instance?.items?.find?.(item => item?.reference === 'bodyContainer') ?? null : null
-    }
-
-    /**
-     * @summary Names what a `create_instance` tree left different from what was sent, so an agent learns it from the answer.
-     * @param {Object} params
-     * @param {Object} params.sent The sent config tree.
-     * @param {Neo.core.Base} params.instance The created instance.
-     * @returns {Object} Empty when everything stands as sent. Otherwise `unknown`, the paths the class does not know
-     * (with `nearest` when one config is obvious), and `actual`, the scalar that stands under each path in place of
-     * what was sent. When more than {@link #maxCreateFindings} findings exist, the answer lists the first ones and
-     * carries `total` with the full count.
-     * @protected
-     */
-    getCreateDeviations({sent, instance}) {
-        let findings = [],
-            max      = this.constructor.maxCreateFindings;
-
-        try {
-            this.collectCreateFindings({
-                sent,
-                actual: instance,
-                path  : '',
-                findings
-            })
-        } catch {
-            // A getter that fails while reading the created tree must not turn a successful create into a failure.
-            return {}
-        }
-
-        if (findings.length === 0) return {};
-
-        let total   = findings.length,
-            listed  = findings.slice(0, max),
-            unknown = [],
-            actual  = {};
-
-        listed.forEach(finding => {
-            if (finding.type === 'unknown') {
-                unknown.push(finding.nearest ? {path: finding.path, nearest: finding.nearest} : finding.path)
-            } else {
-                actual[finding.path] = finding.value
-            }
-        });
-
-        return {
-            ...(Object.keys(actual).length > 0 && {actual}),
-            ...(total > max && {total}),
-            ...(unknown.length > 0 && {unknown})
-        }
-    }
-
-    /**
-     * @summary Finds the one config name of a class that is an obvious correction for an unknown name.
-     * @param {Object} params
-     * @param {Function} params.cls The created instance's class.
-     * @param {Function[]} [params.extraClasses=[]] Additional classes whose configs belong to the same node.
-     * @param {String} params.key The unknown sent name.
-     * @returns {String|null} The nearest config name, or `null` when none is obvious.
-     * @protected
-     */
-    getCreateNearestName({cls, extraClasses=[], key}) {
-        let me       = this,
-            names    = new Set(Object.keys(cls.config || {})),
-            lowerKey = key.toLowerCase(),
-            best     = null,
-            bestDist = Infinity,
-            tied     = false;
-
-        extraClasses.forEach(extra => extra && Object.keys(extra.config || {}).forEach(name => names.add(name)));
-
-        names.forEach(name => {
-            if (['className', 'module', 'ntype'].includes(name) || name.startsWith('_')) {
-                return
-            }
-
-            let dist = me.getEditDistance(lowerKey, name.toLowerCase());
-
-            if (dist < bestDist) {
-                best     = name;
-                bestDist = dist;
-                tied     = false
-            } else if (dist === bestDist) {
-                tied = true
-            }
-        });
-
-        return best && !tied && bestDist <= (key.length <= 4 ? 1 : 2) ? best : null
-    }
-
-    /**
-     * @summary Returns a scalar value for the answer, or marks a non-scalar as not reportable.
-     * @param {*} value The value that stands.
-     * @returns {Object} `{isScalar: Boolean, value?: *}`.
-     * @protected
-     */
-    getCreateScalar(value) {
-        return value === undefined || value === null || ['boolean', 'string'].includes(typeof value) || Number.isFinite(value)
-            ? {isScalar: true, value: value ?? null}
-            : {isScalar: false}
-    }
-
-    /**
-     * @summary Computes the Levenshtein edit distance between two names.
-     * @param {String} a First name.
-     * @param {String} b Second name.
-     * @returns {Number}
-     * @protected
-     */
-    getEditDistance(a, b) {
-        let prev = Array.from({length: b.length + 1}, (_, index) => index);
-
-        for (let i = 1; i <= a.length; i++) {
-            let current = [i];
-
-            for (let j = 1; j <= b.length; j++) {
-                current[j] = Math.min(prev[j] + 1, current[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-            }
-
-            prev = current
-        }
-
-        return prev[b.length]
     }
 
     /**
@@ -1037,30 +695,123 @@ class InstanceService extends Service {
      * @protected
      */
     getPropertyEndpoint(instance, properties) {
-        return getPropertyEndpoint(this.#propertyTargets, instance, properties)
+        let targets = this.#propertyTargets,
+            values  = {};
+
+        if (!targets.has(instance)) targets.set(instance, Neo.getId('property-target'));
+
+        for (const key of Object.keys(properties)) {
+            values[key] = this.getReplayValue(instance, key)
+        }
+
+        return {target: targets.get(instance), values}
     }
 
     /**
-     * @summary Checks a replay before its first dispatch across property and structural endpoints.
-     * @param {Object[]} ops    Operations in replay order
+     * @summary Checks a replay before its first dispatch. Repeated edits must join at each intermediate value,
+     * while only the first encounter of a property in replay order reads the live target.
+     * @param {Object[]} ops Operations in replay order
      * @param {String}   action Undo or redo
-     * @returns {String|null} The conflicting target or reason, without disclosing private values
+     * @returns {String|null} The conflicting target and property, without disclosing either value
      * @protected
      */
     getReplayConflict(ops, action) {
-        return getReplayConflict({action, ops, targets: this.#propertyTargets})
+        let me        = this,
+            projected = new Map(),
+            targets   = me.#propertyTargets,
+            undo      = action === 'undo';
+
+        for (const {endpoint, forward, reverse} of ops) {
+            if (!endpoint) continue;
+
+            let {id, properties} = forward.args,
+                instance         = Neo.get(id),
+                after            = endpoint.values,
+                before           = reverse.args.properties,
+                values           = projected.get(id) ?? new Map();
+
+            projected.set(id, values);
+
+            for (const key of Object.keys(properties)) {
+                // Unknown names were reported to the writer. Undo leaves their values alone.
+                let original = Object.hasOwn(before, key) ? before[key] : after[key],
+                    expected = undo ? after[key] : original;
+
+                if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
+                    !Object.hasOwn(after, key) ||
+                    !me.replayValuesEqual({
+                        expected,
+                        instance,
+                        key,
+                        live: values.has(key) ? values.get(key) : me.getReplayValue(instance, key)
+                    })) {
+                    return `stale-property: ${id}.${key}`
+                }
+
+                values.set(key, undo ? original : after[key])
+            }
+        }
+
+        return null
     }
 
     /**
-     * @summary Reads the live endpoint at capture and replay. Collections adopt child instances whose generated
-     * ids and listeners change on every recreation. Compare the options the collection can reconstruct.
+     * @summary Reads the live endpoint at capture and replay. Flat Stores return their live unfiltered
+     * population (records and raw Turbo rows without hydrating) rather than the stale assigned `data`
+     * array; collections compare the filter/sorter options they can reconstruct.
      * @param {Neo.core.Base} instance Target of the write
      * @param {String}        key      Property being checked
-     * @returns {*} The property value or its ordered collection descriptors
+     * @returns {*} The property value, live flat Store rows, or ordered collection descriptors
      * @protected
      */
     getReplayValue(instance, key) {
-        return getReplayValue(instance, key)
+        let me = this;
+
+        if (key === 'data' && me.isFlatStore(instance)) {
+            let dataSymbol    = Symbol.for('data'),
+                RecordFactory = Neo.data?.RecordFactory,
+                items         = (instance.allItems || instance)._items || [],
+                model         = instance.autoInitRecords !== false ? instance.model : null,
+                rows          = [];
+
+            for (const item of items) {
+                if (RecordFactory ? RecordFactory.isRecord(item) : Boolean(item?.isRecord)) {
+                    rows.push(me.normalizeReplayRowValue(item[dataSymbol], {model}))
+                } else if (item && typeof item === 'object') {
+                    let own = RecordFactory ? RecordFactory.restoreOwnValues({...item}) : {...item};
+
+                    rows.push(me.normalizeReplayRowValue(own))
+                } else {
+                    rows.push(item)
+                }
+            }
+
+            return rows
+        }
+
+        let value = instance[key];
+
+        if (!Array.isArray(value) || key !== 'filters' && key !== 'sorters') return value;
+
+        let cls    = key === 'filters' ? Neo.collection?.Filter : Neo.collection?.Sorter,
+            result = [];
+
+        for (const item of value) {
+            if (!cls || item?.constructor !== cls) return value;
+
+            let config = {};
+
+            for (const name of Object.keys(cls.config)) {
+                if (!Object.hasOwn(Neo.core.Base.config, name) &&
+                    !['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'].includes(name)) {
+                    config[name] = item[name]
+                }
+            }
+
+            result.push(config)
+        }
+
+        return result
     }
 
     /**
@@ -1127,6 +878,42 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Returns whether `instance` is a flat `Neo.data.Store` rather than a `TreeStore`.
+     * @param {*} instance Candidate instance
+     * @returns {Boolean}
+     * @protected
+     */
+    isFlatStore(instance) {
+        let Store     = Neo.data?.Store,
+            TreeStore = Neo.data?.TreeStore;
+
+        return Boolean(Store && instance instanceof Store && !(TreeStore && instance instanceof TreeStore))
+    }
+
+    /**
+     * @summary Orders rows stably by `keyProperty` when an active sorter owns the Store's display sequence.
+     * @param {Object[]} rows        Rows to order
+     * @param {String}   keyProperty Field holding each row's key
+     * @returns {Object[]} New array ordered by key
+     * @protected
+     */
+    keyOrderedRows(rows, keyProperty) {
+        let indexed = rows.map((row, index) => [row, index]);
+
+        indexed.sort((pairA, pairB) => {
+            let keyA = pairA[0]?.[keyProperty],
+                keyB = pairB[0]?.[keyProperty];
+
+            if (Neo.isEqual(keyA, keyB)) return pairA[1] - pairB[1];
+            if (keyA === undefined || keyA === null) return 1;
+            if (keyB === undefined || keyB === null) return -1;
+            return keyA < keyB ? -1 : 1
+        });
+
+        return indexed.map(pair => pair[0])
+    }
+
+    /**
      * Lists the requester's transaction history — the `list_transactions` Neural Link tool (read-only audit view).
      *
      * A non-consuming projection of the writer's undo state ({@link Neo.ai.TransactionService#stackOf}): the
@@ -1182,55 +969,115 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Refuses stale property or structural endpoints before dispatch and replays under the current caller.
-     * A refusal names the conflicting target and leaves both cursor branches available.
+     * @summary Refuses stale property endpoints before dispatch and replays under the current caller.
+     * A refusal names the changed property and leaves both cursor branches available.
      * @param {String} action undo or redo.
      * @param {Object|null} context Current caller identity
      * @returns {Promise<Object>} The cursor outcome or a refusal with its reason
      */
     async moveLegacyCursor(action, context) {
-        return replayLegacyCursor({action, context, service: this, targets: this.#propertyTargets})
+        let me      = this,
+            flag    = action === 'undo' ? 'undone' : 'redone',
+            service = me.client?.transactionService;
+        if (!me.transactionOwner(context)) return {[flag]: false, reason: 'no-writer-identity'};
+        if (!service) return {[flag]: false, reason: 'no-transaction-service'};
+        let id = {agentId: context.agentId, sessionId: context.sessionId},
+            tx = service.peekReplay({action, id});
+        if (!tx) return {[flag]: false, reason: `nothing-to-${action}`};
+        let {ops} = tx, direction = action === 'undo' ? 'reverse' : 'forward';
+        try {
+            let reason = me.getReplayConflict(ops, action);
+
+            if (reason) return {[flag]: false, reason};
+
+            for (const op of ops) {
+                // A previous dispatch awaited its acknowledgement. Recheck before writing the next target.
+                if (op !== ops[0] && (reason = me.getReplayConflict([op], action))) {
+                    return {[flag]: false, reason}
+                }
+
+                let result = await me.client.handleRequest(op[direction].tool, op[direction].args, {...context, undoReplay: true});
+                if (!service.isReplayCurrent({action, id, tx})) return {[flag]: false, reason: 'stale-transaction'};
+                if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
+                    throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
+                }
+            }
+
+            // A setter or observer may have changed a replayed value during publication.
+            reason = me.getReplayConflict(ops.reverse(), action === 'undo' ? 'redo' : 'undo');
+            if (reason) return {[flag]: false, reason}
+        } catch (error) {
+            return {[flag]: false, reason: `${action}-denied: ${error.message}`}
+        }
+        let {txId} = service[action]({id});
+        return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
     }
 
     /**
-     * @summary Pairs sent array entries with the instances made from them, or `null` when the created array was rebuilt.
-     * @param {Object} params
-     * @param {Object[]} params.entries The sent entries with their paths.
-     * @param {Neo.core.Base[]|null} params.actualItems The created array items.
-     * @param {String} params.key The config key holding the array.
-     * @returns {Object[]|null} `{entry, actualItem}` pairs, or `null` when the created array does not match.
+     * @summary Clones plain row values for replay snapshots and converts valid `Date` values to ISO strings
+     * only on declared `Date` fields that eager Record parsing reconstructs losslessly.
+     *
+     * On untyped, non-`Date`, custom-converted, mapped, length-bounded, or raw Turbo rows, `Date` instances
+     * pass through unchanged so capture declines lossy inverses and replay comparison distinguishes a live
+     * `Date` from an equal ISO string. Non-plain values, `BigInt`, `NaN`, invalid dates, and cyclic references
+     * also pass through so stale comparisons detect edits and JSON capture fails closed.
+     * @param {*}       value                Field or nested value to normalize
+     * @param {Object}  [options]
+     * @param {Object}  [options.model=null] Active `Neo.data.Model` when eager Record parsing restores `Date` fields
+     * @param {String}  [options.path='']    Dotted field path within the row (`null` inside arrays)
+     * @param {WeakSet} [options.seen]       Active object ancestors guarding against cyclic plain objects
+     * @returns {*}
      * @protected
      */
-    pairCreateArrayItems({entries, actualItems, key}) {
-        if (!Array.isArray(actualItems) || actualItems.length !== entries.length) {
-            return null
-        }
+    normalizeReplayRowValue(value, {model=null, path='', seen=new WeakSet()}={}) {
+        if (value instanceof Date) {
+            let field = path && model?.getField?.(path);
 
-        let pairs = [];
-
-        for (let i = 0; i < entries.length; i++) {
-            let {config}   = entries[i],
-                actualItem = actualItems[i];
-
-            if (!config || typeof config !== 'object' || Array.isArray(config) ||
-                Neo.typeOf(actualItem) !== 'NeoInstance') {
-                return null
+            if (!Number.isNaN(value.getTime()) && field?.type?.toLowerCase() === 'date' &&
+                !field.calculate && !field.convert && !field.mapping &&
+                !Object.hasOwn(field, 'maxLength') && !Object.hasOwn(field, 'minLength')) {
+                return value.toISOString()
             }
 
-            if (key !== 'columns') {
-                let matches = config.ntype
-                    ? actualItem.ntype === config.ntype
-                    : config.className
-                        ? actualItem.className === config.className
-                        : false;
-
-                if (!matches) return null
-            }
-
-            pairs.push({entry: entries[i], actualItem})
+            return value
         }
 
-        return pairs
+        if (!value || typeof value !== 'object') {
+            return value
+        }
+
+        if (seen.has(value)) {
+            return value
+        }
+
+        let me = this;
+
+        if (Array.isArray(value)) {
+            seen.add(value);
+            let result = value.map(item => me.normalizeReplayRowValue(item, {model, path: null, seen}));
+            seen.delete(value);
+            return result
+        }
+
+        let prototype = Object.getPrototypeOf(value);
+
+        if (prototype && prototype !== Object.prototype) {
+            return value
+        }
+
+        seen.add(value);
+
+        let copy = {};
+
+        for (const [key, item] of Object.entries(value)) {
+            let nextPath = path === null ? null : (path ? `${path}.${key}` : key);
+
+            copy[key] = me.normalizeReplayRowValue(item, {model, path: nextPath, seen})
+        }
+
+        seen.delete(value);
+
+        return copy
     }
 
     /**
@@ -1475,6 +1322,37 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Compares a live replay value against its captured endpoint.
+     *
+     * While a flat Store holds an active sorter, the projection owns row sequence so populations compare
+     * in stable key order; without a sorter, row sequence is data and an external reorder counts as stale.
+     * @param {Object}             data
+     * @param {*}                  data.expected Captured endpoint value
+     * @param {Neo.core.Base|null} data.instance Target of the read
+     * @param {String}             data.key      Property being compared
+     * @param {*}                  data.live     Current value on the instance
+     * @returns {Boolean}
+     * @protected
+     */
+    replayValuesEqual({expected, instance, key, live}) {
+        let me = this;
+
+        if (Neo.isEqual(live, expected)) {
+            return true
+        }
+
+        if (key === 'data' && me.isFlatStore(instance) && Array.isArray(live) && Array.isArray(expected)) {
+            let keyProperty = instance.getKeyProperty?.();
+
+            if (keyProperty && instance.sorters?.length) {
+                return Neo.isEqual(me.keyOrderedRows(live, keyProperty), me.keyOrderedRows(expected, keyProperty))
+            }
+        }
+
+        return false
+    }
+
+    /**
      * Returns a data-only snapshot of one committed transaction for Brain-side archive persistence.
      * The archive writer may only save its own current writer stack: provenance is preserved on the snapshot, but
      * the lookup remains keyed to the Bridge-stamped writer pair.
@@ -1538,7 +1416,7 @@ class InstanceService extends Service {
             throw new Error(`Instance not found: ${id}`)
         }
 
-        Action.assertCanInstall({config: properties, host: instance, writer: context?.actionWriter || 'agent'});
+        Action.assertCanInstall({config: properties, host: instance, writer: 'agent'});
         let acquisition = me.assertWritable(context, id);
 
         let mutationStarted = false;
@@ -1558,9 +1436,23 @@ class InstanceService extends Service {
 
             if (undoOp) {
                 try {
-                    undoOp.endpoint = me.getPropertyEndpoint(instance, properties)
+                    undoOp.endpoint = me.getPropertyEndpoint(instance, properties);
+
+                    if (me.isFlatStore(instance) && Object.hasOwn(properties, 'data')) {
+                        let adopted  = undoOp.endpoint.values.data,
+                            detached = JSON.parse(JSON.stringify(adopted));
+
+                        if (!Neo.isEqual(adopted, detached)) {
+                            throw new Error('unrepresentable')
+                        }
+
+                        undoOp.forward = {
+                            ...undoOp.forward,
+                            args: {...undoOp.forward.args, properties: {...properties, data: detached}}
+                        }
+                    }
                 } catch {
-                    // A getter that fails after adoption must not turn a successful write into a failed one.
+                    // A getter or adopted population that cannot round-trip must fail capture closed without breaking the write.
                     undoOp.endpoint = null
                 }
             }
@@ -1572,27 +1464,6 @@ class InstanceService extends Service {
             me.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
             throw error
         }
-    }
-
-    /**
-     * @summary Tells whether a sent plain object is a config tree for the instance it became.
-     * @param {Object} params
-     * @param {Neo.core.Base} params.actualValue The created instance.
-     * @param {String} params.key The config key holding the object.
-     * @param {Object} params.sent The sent object.
-     * @returns {Boolean}
-     * @protected
-     */
-    shouldRecurseCreateConfig({actualValue, key, sent}) {
-        if (!sent || typeof sent !== 'object' || Array.isArray(sent)) {
-            return false
-        }
-
-        if (Object.hasOwn(sent, 'ntype') || Object.hasOwn(sent, 'className')) {
-            return true
-        }
-
-        return this.constructor.createNestedConfigKeys.has(key)
     }
 
     /**

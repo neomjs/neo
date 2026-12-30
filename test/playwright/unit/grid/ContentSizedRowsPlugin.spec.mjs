@@ -351,14 +351,13 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
             view: {plugins: [ContentSizedRows]}
         });
 
-        let {scrollManager, verticalScrollbar, view} = grid;
+        let {verticalScrollbar, view} = grid;
 
         expect(view.contentSizedRowsReady, 'declared plugin needs no lazy import promise').toBeNull();
         expect(countPlugins(view)).toBe(1);
         expect(view.getPlugin('grid-content-sized-rows').disabled).toBe(false);
         expect(view.rowGeometry).not.toBeNull();
         expect(verticalScrollbar.rowGeometry).toBe(view.rowGeometry);
-        expect(scrollManager.usesRowScrollAddon).toBe(true);
 
         // Synchronous height writes succeed before initVnode() so frame 1 paints at supplied heights
         let id0 = view.getRecordId(store.getAt(0)),

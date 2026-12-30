@@ -285,18 +285,17 @@ class ThemeSwitcher extends List {
         let store    = this.store,
             query    = ownerRole === 'theme-query',
             property = query ? null : 'id',
-            filter   = store.getFilter(property, ownerRole),
-            config;
+            config   = {ownerRole, property, value};
 
-        if (filter) {
-            filter.value = value
-        } else if (query ? value : value !== 'all') {
-            config = query
+        if (!store.getFilter(property, ownerRole)) {
+            if (query ? !value : value === 'all') return;
+
+            Object.assign(config, query
                 ? {fields: ['id', 'text'], module: SearchFilter}
-                : {filterBy: ({item, value}) => value !== 'all' && declaredScheme(item.id) !== value};
-
-            store.filters = [...store.filters, {...config, ownerRole, property, value}]
+                : {filterBy: ({item, value}) => value !== 'all' && declaredScheme(item.id) !== value})
         }
+
+        store.setFilter(config)
     }
 
     /**

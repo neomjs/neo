@@ -155,11 +155,12 @@ class WorkshopColumn extends Column {
      * while appending the custom WIP stepper beside the title and the non-colour overload callout when exceeded.
      */
     updateHeader() {
-        let me                         = this,
-            {collapsed, count, header} = me,
-            wipLimit                   = me.wipLimit,
-            exceeded                   = me.isWipExceeded,
-            label                      = me.title ?? me.status ?? '';
+        let me                  = this,
+            {collapsed, header} = me,
+            count               = me.statusTotal ?? me.count,
+            wipLimit            = me.wipLimit,
+            exceeded            = me.isWipExceeded,
+            label               = me.title ?? me.status ?? '';
 
         if (!header) {
             return

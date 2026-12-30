@@ -1,0 +1,18 @@
+/* Fallback chat part disclosure card, every theme. */
+[class*="neo-theme-"] {
+    --neo-chat-part-unknown-background-color      : var(--neo-color-background-surface);
+    --neo-chat-part-unknown-background-color-hover: var(--neo-color-background-neutral-hover);
+    --neo-chat-part-unknown-body-padding          : var(--neo-space-2) var(--neo-space-3);
+    --neo-chat-part-unknown-border                : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-chat-part-unknown-border-radius         : var(--neo-radius-medium);
+    --neo-chat-part-unknown-code-font-family      : var(--neo-font-family-mono);
+    --neo-chat-part-unknown-code-font-size        : var(--neo-font-size-code);
+    --neo-chat-part-unknown-color                 : var(--neo-color-text-default);
+    --neo-chat-part-unknown-font-size             : var(--neo-font-size-small);
+    --neo-chat-part-unknown-gap                   : var(--neo-space-2);
+    --neo-chat-part-unknown-hint-color            : var(--neo-color-text-muted);
+    --neo-chat-part-unknown-hint-font-size        : var(--neo-font-size-caption);
+    --neo-chat-part-unknown-label-font-weight     : var(--neo-font-weight-semibold);
+    --neo-chat-part-unknown-outline-focus         : var(--neo-color-focus-ring);
+    --neo-chat-part-unknown-padding               : var(--neo-space-2) var(--neo-space-3);
+}

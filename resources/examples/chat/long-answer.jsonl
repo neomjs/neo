@@ -1,0 +1,38 @@
+{"type":"RUN_STARTED","threadId":"thread-long-answer","runId":"run-long-answer","timestamp":1770001000000}
+{"type":"REASONING_START","messageId":"reason-long-1","timestamp":1770001000120}
+{"type":"REASONING_MESSAGE_START","messageId":"reason-long-1","role":"reasoning","timestamp":1770001000120}
+{"type":"REASONING_MESSAGE_CONTENT","messageId":"reason-long-1","delta":"Outline how batch coalescing keeps the main thread responsive: ","timestamp":1770001000240}
+{"type":"REASONING_MESSAGE_CONTENT","messageId":"reason-long-1","delta":"give a concise overview, include a runnable JavaScript snippet, and finish with a comparison table.","timestamp":1770001000380}
+{"type":"REASONING_MESSAGE_END","messageId":"reason-long-1","timestamp":1770001000520}
+{"type":"REASONING_END","messageId":"reason-long-1","timestamp":1770001000520}
+{"type":"TEXT_MESSAGE_START","messageId":"msg-long-1","role":"assistant","timestamp":1770001000680}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"Coalescing streaming deltas into frame-aligned batches avoids redundant layout work ","timestamp":1770001000740}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"while keeping perceived latency low.\n\n","timestamp":1770001000830}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"### 1. Queue and Flush Pattern\n\n","timestamp":1770001001120}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"Buffer incoming chunks inside a plain array and drain them once per tick:\n\n","timestamp":1770001001210}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"```javascript\n","timestamp":1770001001480}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"class BatchQueue {\n","timestamp":1770001001540}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"    pending = [];\n","timestamp":1770001001610}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"    scheduled = false;\n\n","timestamp":1770001001680}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"    push(event, onFlush) {\n","timestamp":1770001001760}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"        this.pending.push(event);\n","timestamp":1770001001830}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"        if (!this.scheduled) {\n","timestamp":1770001001910}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"            this.scheduled = true;\n","timestamp":1770001001980}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"            queueMicrotask(() => {\n","timestamp":1770001002060}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"                let batch = this.pending;\n","timestamp":1770001002140}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"                this.pending = [];\n","timestamp":1770001002210}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"                this.scheduled = false;\n","timestamp":1770001002290}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"                onFlush(batch);\n","timestamp":1770001002360}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"            });\n","timestamp":1770001002420}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"        }\n","timestamp":1770001002480}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"    }\n","timestamp":1770001002530}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"}\n```\n\n","timestamp":1770001002600}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"### 2. Delivery Trade-Offs\n\n","timestamp":1770001002940}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"| Strategy | Commits / 100 deltas | Visual smoothness | Backpressure |\n","timestamp":1770001003040}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"| --- | --- | --- | --- |\n","timestamp":1770001003110}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"| Per-event | 100 | Jitter under load | Low |\n","timestamp":1770001003200}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"| Microtask batch | 1-4 | Smooth burst catch-up | Medium |\n","timestamp":1770001003310}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"| Clock-paced batch | 1 per wake | Exact real-time cadence | High |\n\n","timestamp":1770001003430}
+{"type":"TEXT_MESSAGE_CONTENT","messageId":"msg-long-1","delta":"Clock-paced batching ensures a throttled background tab catches up in one single ordered commit.","timestamp":1770001003640}
+{"type":"TEXT_MESSAGE_END","messageId":"msg-long-1","metadata":{"model":"demo-replay","tokens":{"completion":184,"prompt":62,"total":246}},"timestamp":1770001003720}
+{"type":"RUN_FINISHED","threadId":"thread-long-answer","runId":"run-long-answer","timestamp":1770001003780}

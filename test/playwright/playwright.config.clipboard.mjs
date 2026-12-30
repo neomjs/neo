@@ -36,7 +36,7 @@ export default defineConfig({
     },
 
     webServer: {
-        command            : `node ./e2e/globalSetup.mjs && npm run server-start -- --port ${PORT} --no-open`,
+        command            : `node ./e2e/globalSetup.mjs && npm run server-start -- --port ${PORT} --no-open --no-auto-refresh`,
         url                : `http://localhost:${PORT}`,
         reuseExistingServer: false
     },

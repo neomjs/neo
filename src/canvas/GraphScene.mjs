@@ -1,4 +1,5 @@
-import Base from './Base.mjs';
+import Base               from './Base.mjs';
+import {exportPosterBlob} from '../util/canvas/PosterExport.mjs';
 
 const hasRaf = typeof requestAnimationFrame === 'function';
 
@@ -242,6 +243,7 @@ class GraphScene extends Base {
                 'setScene',
                 'setTheme',
                 'setView',
+                'toBlob',
                 'updateMouseState',
                 'updateSize',
                 'whenDrawn'
@@ -744,6 +746,8 @@ class GraphScene extends Base {
      * @returns {Number[]} New orbit target
      */
     static panTarget({aspect, camera, dx, dy, fov, height, width}) {
+        if (!(width > 0 && height > 0)) return [...camera.target];
+
         let {pitch, target, yaw} = camera,
             span                 = 2 * camera.dist * Math.tan(fov / 2),
             u                    = -dx / width * aspect * span,
@@ -1156,6 +1160,13 @@ class GraphScene extends Base {
      */
     scene = null
     /**
+     * Monotonic generation incremented whenever uploaded GPU geometry or focus buffers change or dispose,
+     * allowing async offscreen exports to detect superseding scene/focus updates across worker yields.
+     * @member {Number} sceneGeneration=0
+     * @protected
+     */
+    sceneGeneration = 0
+    /**
      * The bounding sphere of the current scene.
      * @member {Object} sphere={center: [0, 0, 0], radius: 1}
      */
@@ -1274,6 +1285,7 @@ class GraphScene extends Base {
         }
 
         me.focused = focused;
+        me.sceneGeneration++;
 
         // a scene never focused needs no pairs: its vertex array reads `0, 0`
         if (!scene || !focusDims && !focused?.length) {
@@ -1281,8 +1293,7 @@ class GraphScene extends Base {
             return
         }
 
-        let
-            count = scene.count,
+        let count = scene.count,
             dims  = new Float32Array(count * 2),
             eases = ease && me.focusStyle.duration > 0,
             kept  = focusDims?.length === count * 2;
@@ -1802,7 +1813,7 @@ class GraphScene extends Base {
             {css, height, width} = me.picture,
             M                    = me.matrix(false);
 
-        if (me.constructor.clipDepth(M, me.panAnchor) <= camera.dist / 100) {
+        if (!(me.constructor.clipDepth(M, me.panAnchor) > camera.dist / 100)) {
             me.panAnchor = me.grabPoint(from)
         }
 
@@ -2017,6 +2028,23 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Remote entry: renders the scene at the requested pixel dimensions as an image Blob without
+     * altering the visible canvas, camera, or live WebGL state.
+     * @param {Object} [options={}]
+     * @param {String|null} [options.background=null] CSS background colour, or `null` for transparent ground
+     * @param {Number} options.height Output height in pixels
+     * @param {Number} [options.quality] Encoder quality for lossy formats
+     * @param {Object|null} [options.tileOrigin=null] Optional `{x, y}` tile grid offset in pixels
+     * @param {Number|null} [options.tileSize=null] Optional tile edge length cap in pixels
+     * @param {String} [options.type='image/png'] Output MIME type
+     * @param {Number} options.width Output width in pixels
+     * @returns {Promise<Blob>}
+     */
+    toBlob(options = {}) {
+        return exportPosterBlob(this, options)
+    }
+
+    /**
      * @summary Pointer reports pan or orbit while a press from this canvas is held; the base keeps the state.
      * @param {Object} data
      */
@@ -2025,7 +2053,8 @@ class GraphScene extends Base {
 
         super.updateMouseState(data);
 
-        let pan = !data.leave && ((mouse.pressedButtons & panButtons.buttons) ||
+        let css = me.canvasSize && me.picture.css,
+            pan = !data.leave && ((mouse.pressedButtons & panButtons.buttons) ||
             (panButtons.shiftPrimary && mouse.shiftKey && (mouse.pressedButtons & 1)));
 
         // a press grabs where it is; a gesture that turns into a pan grabs where the pointer came from
@@ -2033,13 +2062,13 @@ class GraphScene extends Base {
 
         if (!pan) {
             me.panAnchor = null
-        } else if (me.canvasSize) {
+        } else if (css?.width > 0 && css?.height > 0) {
             me.panAnchor ??= me.grabPoint(from)
         }
 
         if (!data.leave && !data.down && !data.up && (mouse.dx || mouse.dy) && (pan || (mouse.pressedButtons & 1))) {
             if (pan) {
-                if (!me.canvasSize) return;
+                if (!(css?.width > 0 && css?.height > 0)) return;
 
                 me.panTo(mouse, from)
             } else {
@@ -2078,8 +2107,7 @@ class GraphScene extends Base {
         me.canvasSize = size;
 
         if (gl && !me.contextLost) {
-            let
-                ratio  = size.devicePixelRatio || 1,
+            let ratio  = size.devicePixelRatio || 1,
                 width  = Math.max(1, Math.floor(size.width  * ratio)),
                 height = Math.max(1, Math.floor(size.height * ratio));
 
@@ -2141,8 +2169,7 @@ class GraphScene extends Base {
      * @protected
      */
     compile(shaders = SHADERS, uniforms = ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uMvp', 'uRound', 'uScale']) {
-        let
-            me     = this,
+        let me     = this,
             {gl}   = me,
             shader = (type, source) => {
                 let id = gl.createShader(type);
@@ -2188,7 +2215,8 @@ class GraphScene extends Base {
             [surfaces.bundles, surfaces.edges, ...surfaces.paths].forEach(index => index && gl.deleteBuffer(index.buffer))
         }
 
-        this.surfaces = null
+        this.surfaces = null;
+        this.sceneGeneration++
     }
 
     /**
@@ -2371,8 +2399,7 @@ class GraphScene extends Base {
      * @protected
      */
     frameLabels() {
-        let
-            me               = this,
+        let me               = this,
             {camera, scene}  = me,
             {height, width}  = me.picture,
             {gap, lift, max} = me.labelStyle,
@@ -2392,8 +2419,7 @@ class GraphScene extends Base {
             names            = [];
 
         if (atlas) {
-            let
-                {nodes, texts} = scene.labels,
+            let {nodes, texts} = scene.labels,
                 points         = me.constructor.labelAnchors({lod: level === 'far' ? scene.lod : null, nodes, positions: scene.positions}),
                 anchors        = Array.from(nodes, (node, label) => atlas.origins[label] ? at(points.subarray(label * 3, label * 3 + 3)) : null),
                 radii          = floor > 0 ? Array.from(nodes, (node, label) => floor / Math.max(depthOf(points.subarray(label * 3, label * 3 + 3)), 0.1) / 2) : null,
@@ -2479,8 +2505,7 @@ class GraphScene extends Base {
      * @protected
      */
     matrix(crop = true) {
-        let
-            me     = this,
+        let me     = this,
             full   = me.picture,
             aspect = me.gl || me.view ? full.width / full.height : 1,
             M      = me.constructor.orbitMatrix(me.camera, aspect, me.fov);
@@ -2580,8 +2605,7 @@ class GraphScene extends Base {
             return
         }
 
-        let
-            {beadsPerLeg, beadSize}    = sceneStyle,
+        let {beadsPerLeg, beadSize}    = sceneStyle,
             {colors, paths, positions} = scene,
             beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
             beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
@@ -2710,8 +2734,7 @@ class GraphScene extends Base {
      * @protected
      */
     uploadNames() {
-        let
-            me      = this,
+        let me      = this,
             {gl}    = me,
             cell    = me.nameCell(),
             limit   = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)),

@@ -62,7 +62,7 @@ export default defineConfig({
     },
 
     webServer: {
-        command: `npm run server-start -- --port ${PORT} --no-open`,
+        command: `npm run server-start -- --port ${PORT} --no-open --no-auto-refresh`,
         url    : `http://localhost:${PORT}`,
         // NEVER reuse: a design-authority suite must render ITS OWN checkout — an already-
         // listening server from a foreign clone satisfies the readiness URL and silently

@@ -21,15 +21,6 @@ class BodyContainer extends Container {
     }
 
     /**
-     * @summary The names the owning tab container reads from the config of its cards.
-     * @returns {String[]}
-     * @protected
-     */
-    getChildConfigKeys() {
-        return this.parent?.getChildConfigKeys?.() || []
-    }
-
-    /**
      * When adding an existing tab into a different container, it will get automatically from the closest parent.
      * In this case, we also want to remove the tab.header.Button from the tab.header.Toolbar.
      * Use case: SharedCovid.view.MainContainerController

@@ -419,7 +419,7 @@ class SearchToolbar extends Toolbar {
         let me = this;
 
         if (me.store && me.isOwnedFilter(filter)) {
-            me.store.filters = me.store.filters.filter(item => item !== filter)
+            me.store.removeFilter(filter)
         }
     }
 
@@ -698,21 +698,14 @@ class SearchToolbar extends Toolbar {
             return {status: 'refused', reason}
         }
 
-        let settings = {fields, fieldText, ...changes};
-
-        settings.fields = fields;
-
-        if (filter) {
-            filter.set(settings)
-        } else {
-            store.filters = [...(store.filters || []), {
-                module   : SearchFilter,
-                ownerRole: 'grid-search',
-                property : null,
-                value    : '',
-                ...settings
-            }]
-        }
+        store.setFilter({
+            ...(!filter && {value: ''}),
+            fieldText,
+            ...changes,
+            fields,
+            module   : SearchFilter,
+            ownerRole: 'grid-search'
+        });
 
         me.syncFromStore();
         return {status: 'written'}

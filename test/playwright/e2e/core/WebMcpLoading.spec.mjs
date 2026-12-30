@@ -76,7 +76,7 @@ async function expectAgreement(page, totals) {
  * The existing sales board normally asks for a developer socket. Turn that independent option off in every arm.
  */
 test.describe('WebMCP cold boot', () => {
-    for (const [label, mode] of [['omitted'], ['off', false], ['unknown', 'all'], ['write unavailable', 'write'], ['API unavailable', 'read']]) {
+    for (const [label, mode] of [['omitted'], ['off', false], ['unknown', 'all'], ['write API unavailable', 'write'], ['API unavailable', 'read']]) {
         test(label, async ({context, page}) => {
             const requests = [];
             context.on('request', request => {
@@ -86,7 +86,7 @@ test.describe('WebMCP cold boot', () => {
             });
             page.on('websocket', socket => requests.push(socket.url()));
 
-            if (mode === 'read') {
+            if (['read', 'write'].includes(mode)) {
                 await page.addInitScript(() => Object.defineProperty(document, 'modelContext', {value: undefined}))
             }
             await page.route('**/examples/board/salesPipeline/neo-config.json', async route => {
@@ -110,6 +110,18 @@ test.describe('WebMCP cold boot', () => {
     }
 });
 
+test('write without app authorization exposes only readers', async ({page}) => {
+    const sockets = [];
+    page.on('websocket', socket => sockets.push(socket.url()));
+    await page.route('**/examples/board/salesPipeline/neo-config.json', async route => {
+        const response = await route.fetch();
+        await route.fulfill({response, json: {...await response.json(), useAiClient: false, useSharedWorkers: false, webMcp: 'write'}})
+    });
+    await page.goto('/examples/board/salesPipeline/index.html');
+    await expect(page.locator('.sales-pipeline-advance')).toBeVisible();
+    await expect.poll(() => toolNames(page)).toEqual(readers);
+    expect(sockets).toEqual([])
+});
 test('a visit closed during the first reader import stays closed until the document returns', async ({context, page}) => {
     const
         release = Promise.withResolvers(),

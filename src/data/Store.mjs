@@ -1,14 +1,14 @@
-import {internalId, isDescriptor} from '../core/ConfigSymbols.mjs';
-import ClassSystemUtil            from '../util/ClassSystem.mjs';
-import Collection                 from '../collection/Base.mjs';
-import Filter                     from '../collection/Filter.mjs';
-import Model                      from './Model.mjs';
-import Observable                 from '../core/Observable.mjs';
-import Pipeline                   from './Pipeline.mjs';
-import RecordFactory              from './RecordFactory.mjs';
-import SearchFilter               from '../collection/SearchFilter.mjs';
-import StoreBlueprint             from './StoreBlueprint.mjs';
-import StoreManager               from '../manager/Store.mjs';
+import {internalId}    from '../core/ConfigSymbols.mjs';
+import ClassSystemUtil from '../util/ClassSystem.mjs';
+import Collection      from '../collection/Base.mjs';
+import Filter          from '../collection/Filter.mjs';
+import Model           from './Model.mjs';
+import Observable      from '../core/Observable.mjs';
+import Pipeline        from './Pipeline.mjs';
+import RecordFactory   from './RecordFactory.mjs';
+import SearchFilter    from '../collection/SearchFilter.mjs';
+import StoreManager    from '../manager/Store.mjs';
+import StoreOffline    from './StoreOffline.mjs';
 
 const
     emptyRecord          = Object.freeze({}),
@@ -240,11 +240,11 @@ class Store extends Collection {
          * True once the store has loaded or adopted a loaded source snapshot.
          * @member {Boolean} isLoaded=false
          */
-        isLoaded: {[isDescriptor]: true, blueprint: false, value: false},
+        isLoaded: false,
         /**
          * @member {Boolean} isLoading=false
          */
-        isLoading: {[isDescriptor]: true, blueprint: false, value: false},
+        isLoading: false,
         /**
          * True while any load() invocation is pending. Consumers observe this state; Store owns its writes.
          * Unlike isLoading, first progressive data does not clear it, and local data edits do not set it.
@@ -252,28 +252,18 @@ class Store extends Collection {
          * @readonly
          * @reactive
          */
-        isLoadPending_: {[isDescriptor]: true, blueprint: false, value: false},
+        isLoadPending_: false,
         /**
          * True while an active Pipeline read has delivered progressive data. Store owns this state in either
          * execution realm; later chunks preserve the current view, and settlement releases only that read.
          * @member {Boolean} isStreaming=false
          * @readonly
          */
-        isStreaming: {[isDescriptor]: true, blueprint: false, value: false},
+        isStreaming: false,
         /**
-         * The records of {@link #data_}
-         * @member {Object[]|null} items=null
+         * @member {Neo.core.Base[]} mixins=[StoreOffline]
          */
-        items: {[isDescriptor]: true, blueprint: false, value: null},
-        /**
-         * `data` keeps its rows as they came, so the generated ids stay out of it, and so does their counter.
-         * @member {Number} keyPropertyIndex=-1
-         */
-        keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
-        /**
-         * @member {Neo.core.Base[]} mixins=[StoreBlueprint]
-         */
-        mixins: [StoreBlueprint],
+        mixins: [StoreOffline],
         /**
          * The schema of this store's records. For small, inline data a store may omit it: the fields are then
          * inferred from the keys of its rows, untyped, so values pass through as they are. Declare a model to get
@@ -328,7 +318,7 @@ class Store extends Collection {
          * Local stores without a data source expose their row count via `count`.
          * @member {Number} totalCount=0
          */
-        totalCount: {[isDescriptor]: true, blueprint: false, value: 0},
+        totalCount: 0,
         /**
          * True to track internalIds in a separate map for O(1) lookup
          * @member {Boolean} trackInternalId=true
@@ -352,9 +342,14 @@ class Store extends Collection {
      * @param {Object} config
      */
     construct(config) {
+        let me = this;
+
+        config = config || {};
+        config.itemFactory = me.assignInternalId.bind(me);
+
         super.construct(config);
 
-        let me = this;
+        me.initOfflineJournal();
 
         me.on({
             mutate: me.onCollectionMutate,
@@ -432,7 +427,7 @@ class Store extends Collection {
             let batch = {items};
 
             for (let row of items) {
-                if (me.getKey(row) == null) me.markGeneratedKey(row, row[me.keyProperty] = me.getNextKey(batch))
+                if (me.getKey(row) == null) row[me.keyProperty] = me.getNextKey(batch)
             }
 
             me.chunkingTotal = me.count + items.length;
@@ -498,16 +493,18 @@ class Store extends Collection {
     afterSetData(value, oldValue) {
         let me = this;
 
-        if (me.configsApplied && value) {
-            me.isLoading = true;
+        if (me.configsApplied) {
+            if (value) {
+                me.isLoading = true;
 
-            if (oldValue || me.holdsRecords()) {
-                me.clear()
+                if (oldValue || me.holdsRecords()) {
+                    me.clear()
+                }
+
+                me.isLoading = false;
+
+                me.add(value, me.autoInitRecords)
             }
-
-            me.isLoading = false;
-
-            me.add(value, me.autoInitRecords)
         }
     }
 
@@ -533,7 +530,8 @@ class Store extends Collection {
      * @protected
      */
     afterSetHistory(value, oldValue) {
-        oldValue?.destroy()
+        oldValue?.destroy();
+        this.syncOfflineJournalHistory(value, oldValue)
     }
 
     /**
@@ -655,7 +653,7 @@ class Store extends Collection {
     }
 
     /**
-     * Identity Provider Hook. {@link Neo.collection.Base} calls it for each item that it takes in.
+     * Identity Provider Hook.
      * Assigns a stable, globally unique 'internalId' to items (Records or Raw Objects).
      * This ensures DOM stability and security by decoupling the DOM ID from the data ID.
      * @param {Object} item
@@ -837,6 +835,7 @@ class Store extends Collection {
             model    = me.#ownsModel ? me.model : null,
             pipeline = me.pipeline;
 
+        me.destroyOfflineJournal();
         me.history?.destroy();
 
         if (pipeline && !pipeline.isDestroyed) {
@@ -905,14 +904,16 @@ class Store extends Collection {
 
         // Keep allItems a pure in-memory mirror: no duplicate population, history, transport, or model.storeId clobber.
         Object.assign(config, {
-            api       : null,
-            autoLoad  : false,
-            data      : null,
-            history   : null,
-            isAllItems: true,
-            model     : me.model,
-            pipeline  : null,
-            url       : null
+            api                 : null,
+            autoLoad            : false,
+            data                : null,
+            history             : null,
+            isAllItems          : true,
+            model               : me.model,
+            offlineJournal      : null,
+            offlineJournalConfig: null,
+            pipeline            : null,
+            url                 : null
         });
 
         let allItems = super.createAllItems(config);
@@ -947,10 +948,10 @@ class Store extends Collection {
                 i           = 0,
                 len         = config.length,
                 simpleKey   = !hasMapping && !keyProperty.includes('.') && me.getKey === Store.prototype.getKey && me.modelOf === Store.prototype.modelOf,
-                batch, generatedKey, item, keys;
+                batch, item, keys;
 
             for (; i < len; i++) {
-                item = config[i]; generatedKey = undefined;
+                item = config[i];
 
                 if (!RecordFactory.isRecord(item)) {
                     if (item && !hasAutoKey && (keys ? keys[i] : me.getKey(item)) == null && (!hasMapping || Neo.nsWithArrays(keyField.mapping, false, item) == null)) {
@@ -959,11 +960,11 @@ class Store extends Collection {
                             batch = me.map.size || me.allItems || me.holdsRecords() || keys.some(key => key != null)
                                 ? {keys: new Set(keys)} : null
                         }
-                        item = {...item, [keyProperty]: generatedKey = me.getNextKey(batch)}
+                        item = {...item, [keyProperty]: me.getNextKey(batch)}
                     }
 
                     infer && me.inferFields(item);
-                    config[i] = me.markGeneratedKey(RecordFactory.createRecord(me.modelOf(item), item), generatedKey)
+                    config[i] = RecordFactory.createRecord(me.modelOf(item), item)
                 }
             }
         }
@@ -1204,7 +1205,10 @@ class Store extends Collection {
      * @returns {String} e.g. 'neo-record-1'
      */
     getInternalId(item) {
-        this.assignInternalId(item);
+        if (!item[internalId]) {
+            item[internalId] = Neo.getId('record')
+        }
+
         return item[internalId]
     }
 
@@ -1521,6 +1525,8 @@ class Store extends Collection {
 
             if (me.isDestroyed) throw Neo.isDestroyed;
 
+            let wasLoaded = me.isLoaded;
+
             me.isLoading = true;
 
             let receivedData = false;
@@ -1590,33 +1596,46 @@ class Store extends Collection {
                 if (me.isDestroyed) throw Neo.isDestroyed;
 
                 if (response != null) {
-                    let {items, totalCount} = me.readResponse(response);
+                    let {items, totalCount} = me.readResponse(response),
+                        // Parser data events have already committed progressive rows. Empty data events do not
+                        // suppress the final bulk response, which can still carry the fetched rows.
+                        commitRows          = () => Array.isArray(items) && items.length > 0 && !receivedData && me.addLoadedItems(items, append),
+                        localHydrate        = me.offlineJournal
+                            ? await me.trap(me.hydrateFromOfflineJournal({append, commitRows, receivedData, response, totalCount, wasLoaded}))
+                            : null;
 
-                    // Parser data events have already committed progressive rows. Empty data events do not
-                    // suppress the final bulk response, which can still carry the fetched rows.
-                    if (Array.isArray(items) && items.length > 0 && !receivedData) {
-                        me.addLoadedItems(items, append);
-                    }
+                    if (me.isDestroyed) throw Neo.isDestroyed;
+                    !localHydrate && commitRows();
 
                     me.set({
                         isLoaded  : true,
                         isLoading : false, // Ensure it's false at the end
-                        totalCount: totalCount || me.count
+                        totalCount: totalCount || (localHydrate ? (me.allItems || me).count : me.count)
                     });
                     me.fire('load', {
                         isLoading    : false,
                         items        : me.items,
                         postChunkLoad: append || receivedData,
-                        total        : me.totalCount
+                        total        : me.totalCount,
+                        ...(localHydrate ? {localHydrate} : {})
                     });
                     return me.items;
+                } else if (me.offlineJournal) {
+                    return await me.trap(me.finalizeFailedOfflineLoad({
+                        append, loadError: new Error(`${me.className}: pipeline read returned null`), receivedData, wasLoaded
+                    }))
                 } else {
                     me.isLoading = false;
                     return null;
                 }
             } catch (e) {
-                if (!me.isDestroyed) me.isLoading = false;
-                throw me.isDestroyed ? Neo.isDestroyed : e
+                if (me.isDestroyed || e === Neo.isDestroyed) throw Neo.isDestroyed;
+                if (me.offlineJournal) {
+                    release();
+                    return await me.trap(me.finalizeFailedOfflineLoad({append, loadError: e, receivedData, wasLoaded}))
+                }
+                me.isLoading = false;
+                throw e
             } finally {
                 release();
             }
@@ -2029,15 +2048,15 @@ class Store extends Collection {
             Neo.logError(error)
         }
 
+        !isBatch && data.prepared !== true && me.notifyRecordDelta({defer: true, fields: data.fields, origin, record: data.record});
+
         try {
             me.#reapply(refilter, resort);
-
-            let event = isBatch ? {...data, isBatch, origin} : {...data, origin};
-
-            Object.defineProperty(event, 'index', {enumerable: true, get: () => me.indexOf(data.record)});
+            let event = Object.defineProperty(isBatch ? {...data, isBatch, origin} : {...data, origin}, 'index', {enumerable: true, get: () => me.indexOf(data.record)});
             me.fire('recordChange', event)
         } finally {
-            opens && history.deliver()
+            opens && history.deliver();
+            !isBatch && data.prepared !== true && me.flushPendingDeltas(true)
         }
     }
 
@@ -2129,45 +2148,6 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Runs synchronous mutations under an explicit write origin on the owning Store and restores the prior
-     * origin afterwards.
-     *
-     * Marks `recordChange`, `rowsChange`, and record-observer publications emitted during `fn` with `origin`.
-     * Non-local origins (`'history'`, `'hydrate'`, `'sync'`) suppress recording new {@link #history} undo steps
-     * while preserving reactive view and observer notifications. Must be called on the owning Store rather than an
-     * internal `allItems` projection mirror. Throws if `this.isAllItems` is true, `origin` is invalid, or `fn` returns
-     * a Promise/thenable so an async boundary can never leak a store-wide write origin or start deferred work.
-     * @param {String}   origin One of `'local'`, `'history'`, `'hydrate'`, or `'sync'`
-     * @param {Function} fn     Synchronous callback whose writes run under `origin`
-     * @returns {*} The synchronous return value of `fn`
-     */
-    runWithWriteOrigin(origin, fn) {
-        let me = this, previous = me.writeOrigin, result;
-
-        if (me.isAllItems) throw new TypeError(`${me.className}: runWithWriteOrigin must be called on the owning Store, not its allItems projection`);
-        if (!me.constructor.validWriteOrigins.has(origin)) throw new TypeError(`${me.className}: invalid writeOrigin "${origin}"`);
-        if (typeof fn !== 'function') throw new TypeError(`${me.className}: runWithWriteOrigin expects a synchronous function`);
-
-        me.writeOrigin = origin;
-
-        try {
-            result = fn();
-            if (result && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function') {
-                // Only native Promises need unhandled-rejection suppression; Promise.resolve() invokes a custom thenable's .then().
-                if (result instanceof Promise) {
-                    try {
-                        Promise.prototype.then.call(result, undefined, () => {})
-                    } catch {}
-                }
-                throw new TypeError(`${me.className}: runWithWriteOrigin callback must be synchronous`)
-            }
-            return result
-        } finally {
-            me.writeOrigin = previous
-        }
-    }
-
-    /**
      * @summary Checks current opt-in and exact population identity, excluding stale retained records.
      * Given the changed fields, only a filter that reads one reapplies: its `fields`, else its `property`, while a
      * `filterBy` without `fields` may read any. A batch passes no record: its rows are ones the store holds.
@@ -2201,16 +2181,6 @@ class Store extends Collection {
         // a filtered flat store sorts only the rows its filters keep; any other store every row it holds
         let key = me.getKey(record);
         return (me.allItems ? me.map.get(key) : me.getRow(key)) === record
-    }
-
-    /**
-     * @summary Returns true when the given write origin should record undo/redo steps in {@link #history}.
-     * @param {String} [origin=this.writeOrigin] Active write origin
-     * @returns {Boolean}
-     * @protected
-     */
-    shouldRecordHistory(origin=this.writeOrigin) {
-        return origin === 'local'
     }
 
     /**
@@ -2410,6 +2380,7 @@ class Store extends Collection {
 
             rows = [...rows.values()];
             opens && history.admit();
+            me.beginDeltaScope();
 
             try {
                 me.#rowBatchDepth++;
@@ -2433,7 +2404,8 @@ class Store extends Collection {
 
                 me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin})
             } finally {
-                opens && (written ? history.deliver() : history.revert())
+                opens && (written ? history.deliver() : history.revert());
+                me.flushPendingDeltas(true)
             }
         }
 
@@ -2475,24 +2447,12 @@ class Store extends Collection {
      * @protected
      */
     writeRows(rows) {
-        let me       = this,
-            {model}  = me,
-            history  = me.shouldRecordHistory() ? me.history : null,
-            owner    = me.#historySeal,
-            previous = me.#batchRecords,
-            records  = [],
-            raw      = [],
-            before;
+        let me    = this, {model} = me, history = me.shouldRecordHistory() ? me.history : null,
+            owner = me.#historySeal, previous = me.#batchRecords, records = [], raw = [], before;
 
         me.#historySeal = null;
-
         rows.forEach(row => (RecordFactory.isRecord(row.item) ? records : raw).push(row));
-
-        // the values the rows hold before anything is written; a replay records nothing, its row has them
-        if (history && !owner) {
-            before = rows.map(({item, values}) => history.readValues(item, Object.keys(values)))
-        }
-
+        before           = me.captureRowBefore({history, owner, rows});
         me.#batchRecords = new Set(records.map(({item}) => item));
 
         try {
@@ -2501,7 +2461,7 @@ class Store extends Collection {
 
                 try {
                     raw.forEach(row => me.prepareRawRow(row, snapshots));
-                    owner ? owner() : before && history.recordBatch(rows, before)
+                    me.admitRowBatch({before, history, owner, rows})
                 } catch (error) {
                     me.restoreRawRows(snapshots);
                     throw error
@@ -2889,6 +2849,7 @@ class Store extends Collection {
  * @param {Boolean}     [data.isLoading]     True while more chunks of a stream follow
  * @param {Boolean}     [data.isMutation]    True when `data`, `add()`, `insert()` or `remove()` changed the items
  * @param {Boolean}     [data.isSort]        True when only the order changed
+ * @param {Object}      [data.localHydrate]  Offline journal hydration summary when `offlineJournal` is configured
  * @param {Boolean}     [data.postChunkLoad] True when this continues an earlier `load`; a grid keeps its scroll place
  * @param {Number|null} [data.total]         All items to expect, when known
  */

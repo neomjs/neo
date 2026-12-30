@@ -147,6 +147,11 @@ class BoardSortZone extends SortZone {
     /** @member {Object|null} pendingColumnMove=null Latest pointer sample received during a column transition. */
     pendingColumnMove = null
     /**
+     * The column that would refuse the dragged cards at their current slot, marked while they are over it
+     * @member {Neo.board.Column|null} refusedColumn=null
+     */
+    refusedColumn = null
+    /**
      * The column the drag started in
      * @member {Neo.board.Column|null} startColumn=null
      */
@@ -318,6 +323,7 @@ class BoardSortZone extends SortZone {
             }
 
             if (!current()) return;
+            me.syncRefusedColumn();
             me.traceEvent({t: rewindow ? 'window' : 'column', i: index, start: column.windowStart, status: column.status, ...(me.owner?.laneField ? {lane: column.laneValue ?? null} : {})});
 
             previous && previous !== column && !previous.isDestroyed && previous.applyBodyScroll()
@@ -662,6 +668,23 @@ class BoardSortZone extends SortZone {
     }
 
     /**
+     * @summary The dragged records the board still holds, in board order; a single card needs no search.
+     * @param {Object[]|null} records
+     * @param {Object} dragRecord
+     * @returns {Object[]}
+     * @protected
+     */
+    getLiveRecords(records, dragRecord) {
+        if (!(records?.length > 1)) {
+            return [dragRecord]
+        }
+
+        let dragged = new Set(records);
+
+        return this.getBoardRecords(record => dragged.has(record))
+    }
+
+    /**
      * @summary Whether a windowed column's window holds still under the drag: the column the drag started in, whose
      * body owns the dragged card, and the column it sorts in now. The sort snapshots that body's cards, and the card's
      * moved node is a child its tree does not know, so a re-projection would break the one and apply index-addressed
@@ -683,6 +706,14 @@ class BoardSortZone extends SortZone {
      */
     isItemRootDragTarget(item) {
         return !!item?.record && this.owner.getCard(item.record) === item
+    }
+
+    /**
+     * @summary Cards drag on the board's `dragResortable`, unless `editable: false` makes the board read-only.
+     * @returns {Boolean}
+     */
+    isResortable() {
+        return super.isResortable() && this.owner.editable
     }
 
     /**
@@ -726,7 +757,10 @@ class BoardSortZone extends SortZone {
         if (column !== me.activeColumn) {
             await me.runColumnEntry(column, data)
         } else if (me.itemRects) {
-            await super.onDragMove(data)
+            let index = me.currentIndex;
+
+            await super.onDragMove(data);
+            index !== me.currentIndex && me.dragComponent && me.syncRefusedColumn()
         }
     }
 
@@ -742,7 +776,7 @@ class BoardSortZone extends SortZone {
             {owner} = me,
             boardRect, card, cardRects, column, columns, dragRecords, rectMap, rects, renderedCards, scroll, trace;
 
-        if (!owner.dragResortable) {
+        if (!me.isResortable()) {
             return
         }
 
@@ -933,7 +967,7 @@ class BoardSortZone extends SortZone {
             card                                           = me.dragComponent,
             index                                          = me.currentIndex,
             records                                        = me.dragRecords || me.getSelectedDragRecords(dragRecord),
-            commit;
+            commit, liveRecords, refusal;
 
         await me.timeout(10);
 
@@ -943,6 +977,7 @@ class BoardSortZone extends SortZone {
         }
 
         me.restoreColumn();
+        me.setRefusedColumn(null);
         card.isDestroyed || card.set({
             cls         : card.cls.filter(item => item !== 'neo-board-card-slot'),
             wrapperStyle: {...card.wrapperStyle, visibility: null}
@@ -953,9 +988,20 @@ class BoardSortZone extends SortZone {
         !card.isDestroyed && !startColumn.isDestroyed && await me.returnCardNode();
 
         // After the last await, so the store these checks read is the one the write sees
-        commit = activeColumn && activeColumn === releaseColumn && !activeColumn.isDestroyed &&
+        commit = owner.editable && activeColumn && activeColumn === releaseColumn && !activeColumn.isDestroyed &&
             owner.getColumn(activeColumn.status, activeColumn.laneValue) === activeColumn ?
             me.resolveDrop({...anchor, column: activeColumn, record: dragRecord}) : null;
+
+        if (commit) {
+            // Read before the first write moves anything: the board's own records, so a replaced one drops out
+            liveRecords = me.getLiveRecords(records, dragRecord);
+            refusal     = owner.getMoveRefusal(commit, liveRecords);
+
+            if (refusal) {
+                commit = null;
+                owner.reportRefusal(refusal)
+            }
+        }
 
         if (!commit && me.dragProxy && !me.dragProxy.isDestroyed) {
             me.dragProxy.toggleCls('neo-board-stack-reverse', true)
@@ -990,9 +1036,6 @@ class BoardSortZone extends SortZone {
         if (commit) {
             if (records.length > 1) {
                 let
-                    dragged        = new Set(records),
-                    // Read before the first write moves anything: the board's own records, so a replaced one drops out
-                    liveRecords    = me.getBoardRecords(record => dragged.has(record)),
                     fromColumns    = new Set(),
                     movedRecords   = [],
                     targetColumn   = owner.getColumn(commit.status, commit.lane),
@@ -1006,7 +1049,8 @@ class BoardSortZone extends SortZone {
                     col && fromColumns.add(col)
                 });
 
-                owner.isNormalizing = true;
+                owner.admittedRecords = new Set(liveRecords);
+                owner.isNormalizing   = true;
 
                 try {
                     let lead = owner.moveCard(commit);
@@ -1034,7 +1078,8 @@ class BoardSortZone extends SortZone {
                         )
                     }
                 } finally {
-                    owner.isNormalizing = wasNormalizing
+                    owner.admittedRecords = null;
+                    owner.isNormalizing   = wasNormalizing
                 }
 
                 targetColumn && !targetColumn.isDestroyed && owner.reconcileColumn(targetColumn);
@@ -1042,6 +1087,8 @@ class BoardSortZone extends SortZone {
                 fromColumns.forEach(col => {
                     col !== targetColumn && !col.isDestroyed && owner.reconcileColumn(col)
                 });
+
+                owner.syncStatusTotals();
 
                 if (movedRecords.length) {
                     owner.fire('cardsMove', {
@@ -1051,7 +1098,13 @@ class BoardSortZone extends SortZone {
                     })
                 }
             } else {
-                owner.moveCard(commit)
+                owner.admittedRecords = new Set(liveRecords);
+
+                try {
+                    owner.moveCard(commit)
+                } finally {
+                    owner.admittedRecords = null
+                }
             }
         }
 
@@ -1300,6 +1353,22 @@ class BoardSortZone extends SortZone {
     }
 
     /**
+     * @summary Moves the refusal mark (`neo-board-column-refused`) to `column`, or removes it
+     * @param {Neo.board.Column|null} column
+     * @protected
+     */
+    setRefusedColumn(column) {
+        let me       = this,
+            previous = me.refusedColumn;
+
+        if (previous !== column) {
+            me.refusedColumn = column;
+            previous && !previous.isDestroyed && previous.toggleCls('neo-board-column-refused', false);
+            column?.toggleCls('neo-board-column-refused', true)
+        }
+    }
+
+    /**
      * @summary Swaps two cards' places in one flight ({@link #openCardsUpdate})
      * @param {Number} index1 The first card's index
      * @param {Number} index2 The second card's index
@@ -1309,6 +1378,22 @@ class BoardSortZone extends SortZone {
 
         me.activeColumn && !me.activeColumn.isDestroyed && me.openCardsUpdate(me.activeColumn);
         super.switchItems(index1, index2)
+    }
+
+    /**
+     * @summary Asks the board about a drop at the current slot, as the drop itself will, and marks the column that
+     * would refuse it.
+     * @protected
+     */
+    syncRefusedColumn() {
+        let me                                = this,
+            {activeColumn, dragRecord, owner} = me,
+            move                              = activeColumn && dragRecord
+                ? me.resolveDrop({...me.getDropAnchor(), column: activeColumn, record: dragRecord})
+                : null,
+            refused                           = Boolean(move && owner.getMoveRefusal(move, me.getLiveRecords(me.dragRecords, dragRecord)));
+
+        me.setRefusedColumn(refused ? activeColumn : null)
     }
 
     /**

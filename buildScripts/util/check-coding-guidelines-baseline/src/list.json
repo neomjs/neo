@@ -3,7 +3,7 @@
     "max-positional-params": ["List.createItem","List.createItemContent"]
   },
   "src/list/Buffered.mjs": {
-    "max-positional-params": ["Buffered.assignPoolSlots","Buffered.createItemContent","Buffered.getPooledComponent"]
+    "max-positional-params": ["Buffered.assignPoolSlots","Buffered.createItemContent"]
   },
   "src/list/ValuePicker.mjs": {
     "max-positional-params": ["ValuePicker.createItemContent"]

@@ -257,6 +257,15 @@ class SceneCanvas extends SharedCanvas {
     startLodLap(seconds = 5) {
         return this.renderer.startLodLap({seconds, windowId: this.windowId})
     }
+
+    /**
+     * @summary Renders the current scene as an image Blob at the requested pixel dimensions on the canvas worker.
+     * @param {Object} [options={}]
+     * @returns {Promise<Blob>}
+     */
+    toBlob(options = {}) {
+        return this.renderer.toBlob({...options, windowId: this.windowId})
+    }
 }
 
 export default Neo.setupClass(SceneCanvas);

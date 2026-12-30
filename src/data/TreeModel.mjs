@@ -28,8 +28,7 @@ class TreeModel extends Model {
         fields: [{
             name        : 'childCount',
             type        : 'Integer',
-            defaultValue: 0,
-            blueprint   : false
+            defaultValue: 0
         }, {
             name        : 'collapsed',
             type        : 'Boolean',
@@ -37,13 +36,11 @@ class TreeModel extends Model {
         }, {
             name        : 'depth',
             type        : 'Integer',
-            defaultValue: 0,
-            blueprint   : false
+            defaultValue: 0
         }, {
             name        : 'hasError',
             type        : 'Boolean',
-            defaultValue: false,
-            blueprint   : false
+            defaultValue: false
         }, {
             name        : 'isLeaf',
             type        : 'Boolean',
@@ -51,8 +48,7 @@ class TreeModel extends Model {
         }, {
             name        : 'isLoading',
             type        : 'Boolean',
-            defaultValue: false,
-            blueprint   : false
+            defaultValue: false
         }, {
             name    : 'parentId',
             nullable: true
@@ -69,13 +65,11 @@ class TreeModel extends Model {
              */
             name        : 'siblingCount',
             type        : 'Integer',
-            defaultValue: 1,
-            blueprint   : false
+            defaultValue: 1
         }, {
             name        : 'siblingIndex',
             type        : 'Integer',
-            defaultValue: 1,
-            blueprint   : false
+            defaultValue: 1
         }]
     }
 }

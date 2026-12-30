@@ -35,6 +35,10 @@
         width      : 1px;
     }
 
+    &.neo-board-readonly .neo-board-card {
+        cursor: default;
+    }
+
     &.neo-dragproxy {
         background: transparent;
         overflow  : visible;
