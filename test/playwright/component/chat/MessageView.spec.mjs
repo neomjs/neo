@@ -141,10 +141,10 @@ test.describe('Neo.chat.MessageView browser contract', () => {
                         },
                         {
                             args  : '{"env":"berlin-prod"}',
-                            id    : 'tc-deploy-1',
+                            id    : 'cw-deploy-1',
                             name  : 'verify_release',
                             status: 'done',
-                            type  : 'toolCall'
+                            type  : 'customWidget'
                         }
                     ],
                     role  : 'assistant',
@@ -199,7 +199,7 @@ test.describe('Neo.chat.MessageView browser contract', () => {
               jsonBody  = assistantRoot.locator('.neo-chat-part-unknown-body');
 
         await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
-        await expect(toggleBtn).toContainText('toolCall');
+        await expect(toggleBtn).toContainText('customWidget');
         await expect(jsonBody).toHaveCount(0);
 
         await toggleBtn.click();
@@ -280,10 +280,10 @@ test.describe('Neo.chat.MessageView browser contract', () => {
                                 type: 'text'
                             },
                             {
-                                id    : 'tc-search',
+                                id    : 'cw-search',
                                 name  : 'search_docs',
                                 status: 'done',
-                                type  : 'toolCall'
+                                type  : 'customWidget'
                             }
                         ],
                         role  : 'assistant',

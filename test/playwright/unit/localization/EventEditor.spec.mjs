@@ -16,6 +16,7 @@ import '../../../../src/button/ThemeSwitcher.mjs';
 import '../../../../src/calendar/view/MainContainer.mjs';
 import '../../../../src/chat/MessageView.mjs';
 import '../../../../src/chat/part/File.mjs';
+import '../../../../src/chat/part/ToolCall.mjs';
 import '../../../../src/chat/part/Unknown.mjs';
 import '../../../../src/date/RangeSelector.mjs';
 import '../../../../src/gantt/HeaderMenu.mjs';
