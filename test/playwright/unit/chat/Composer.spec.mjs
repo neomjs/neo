@@ -101,9 +101,22 @@ test.describe('Neo.chat.Composer', () => {
         expect(Composer.configDescriptors.running.blueprint).toBe(false);
         expect(ComposerFiles.configDescriptors.files.blueprint).toBe(false);
 
+        // Contract Ledger reactivity: draft, running, sendOnEnter are reactive; files and child *Config are construction-time only
+        expect(typeof Object.getOwnPropertyDescriptor(Composer.prototype, 'draft')?.set).toBe('function');
+        expect(typeof Object.getOwnPropertyDescriptor(Composer.prototype, 'running')?.set).toBe('function');
+        expect(typeof Object.getOwnPropertyDescriptor(Composer.prototype, 'sendOnEnter')?.set).toBe('function');
+        expect(Object.getOwnPropertyDescriptor(Composer.prototype, 'files')?.set).toBeUndefined();
+        expect(Object.getOwnPropertyDescriptor(Composer.prototype, 'fieldConfig')?.set).toBeUndefined();
+        expect(Object.getOwnPropertyDescriptor(Composer.prototype, 'filesConfig')?.set).toBeUndefined();
+        expect(Object.getOwnPropertyDescriptor(Composer.prototype, 'sendConfig')?.set).toBeUndefined();
+
         const field    = composer.getField(),
               filesCmp = composer.getFilesComponent(),
               sendBtn  = composer.getSendButton();
+
+        expect(composer.files).toBe(true);
+        expect(filesCmp.hidden).toBe(false);
+        expect(composer.cls).not.toContain('neo-chat-composer-no-files');
 
         expect(field.autoGrow).toBe(true);
         expect(field.hideLabel).toBe(true);
@@ -144,14 +157,18 @@ test.describe('Neo.chat.Composer', () => {
         expect(composer.canSend()).toBe(true);
         expect(composer.getSendButton().disabled).toBe(false);
 
-        // Listener refusing send via abort = true keeps text and files intact
-        const refuser = data => { data.abort = true };
+        // Listener refusing send via abort = true keeps text and exact File identity intact without firing draftChange
+        const draftChanges = [],
+              refuser      = data => { data.abort = true };
+        composer.on('draftChange', data => draftChanges.push(data.draft));
         composer.on('send', refuser);
         expect(composer.submit()).toBe(false);
+        expect(composer.getText()).toBe('   \n  ');
         expect(composer.getFiles()).toEqual([file]);
         expect(composer.getFiles()[0]).toBe(file);
+        expect(draftChanges).toEqual([]);
 
-        // Accepted send delivers exact File reference and clears composer
+        // Accepted send delivers exact File reference, clears composer, and emits empty draftChange
         composer.un('send', refuser);
         expect(composer.submit()).toBe(true);
         expect(events.at(-1).text).toBe('   \n  ');
@@ -159,7 +176,103 @@ test.describe('Neo.chat.Composer', () => {
         expect(events.at(-1).files[0]).toBe(file);
         expect(composer.getText()).toBe('');
         expect(composer.getFiles()).toEqual([]);
-        expect(composer.getSendButton().disabled).toBe(true)
+        expect(composer.getSendButton().disabled).toBe(true);
+        expect(draftChanges).toEqual([{files: [], text: ''}])
+    });
+
+    test('protects a replacement draft installed synchronously by a send listener and keeps draftChange consistent', () => {
+        const createdUrls = [],
+              revokedUrls = [],
+              oldCreate   = URL.createObjectURL,
+              oldRevoke   = URL.revokeObjectURL;
+
+        URL.createObjectURL = f => {
+            const url = `blob:ra1-test/${f.name}`;
+            createdUrls.push(url);
+            return url
+        };
+        URL.revokeObjectURL = url => {
+            revokedUrls.push(url)
+        };
+
+        try {
+            const composer     = createComposer(),
+                  sentFile     = new File(['a'], 'first.png', {type: 'image/png'}),
+                  nextFile     = new File(['b'], 'replacement.png', {type: 'image/png'}),
+                  draftChanges = [],
+                  sentPayloads = [];
+
+            composer.draft = {files: [sentFile], text: 'A'};
+            composer.on('draftChange', data => draftChanges.push(data.draft));
+            composer.on('send', payload => {
+                sentPayloads.push(payload);
+                composer.set({
+                    draft: {
+                        files: [nextFile],
+                        text : 'B'
+                    }
+                })
+            });
+
+            expect(composer.submit()).toBe(true);
+            expect(sentPayloads).toHaveLength(1);
+            expect(sentPayloads[0].text).toBe('A');
+            expect(sentPayloads[0].files[0]).toBe(sentFile);
+
+            // Replacement draft text, exact File identity, preview URL, and last draftChange survive submit()
+            expect(composer.draft.text).toBe('B');
+            expect(composer.draft.files).toEqual([nextFile]);
+            expect(composer.draft.files[0]).toBe(nextFile);
+            expect(composer.getFilesComponent().previewUrls.get(nextFile)).toBe('blob:ra1-test/replacement.png');
+            expect(createdUrls).toEqual(['blob:ra1-test/first.png', 'blob:ra1-test/replacement.png']);
+            expect(revokedUrls).toEqual(['blob:ra1-test/first.png']);
+            expect(draftChanges).toHaveLength(1);
+            expect(draftChanges[0].text).toBe('B');
+            expect(draftChanges[0].files[0]).toBe(nextFile)
+        } finally {
+            URL.createObjectURL = oldCreate;
+            URL.revokeObjectURL = oldRevoke
+        }
+    });
+
+    test('keeps draftChange consistent with composer.draft across trailing-space edits and clear()', () => {
+        const composer = createComposer(),
+              field    = composer.getField(),
+              inputId  = field.getInputElId(),
+              file     = new File(['hello'], 'doc.txt', {type: 'text/plain'}),
+              changes  = [];
+
+        composer.on('draftChange', data => changes.push(data.draft));
+
+        // Simulate DOM input bubble order: field.onInputValueChange (trims) -> composer.onFieldInput (raw)
+        field.onInputValueChange({value: 'Hello'});
+        composer.onFieldInput({target: {id: inputId}, value: 'Hello'});
+        expect(composer.draft).toEqual({files: [], text: 'Hello'});
+        expect(changes.at(-1)).toEqual(composer.draft);
+
+        // Appending a trailing space leaves field.value trimmed ('Hello'), yet draftChange must reflect 'Hello '
+        field.onInputValueChange({value: 'Hello '});
+        composer.onFieldInput({target: {id: inputId}, value: 'Hello '});
+        expect(composer.draft).toEqual({files: [], text: 'Hello '});
+        expect(changes.at(-1)).toEqual({files: [], text: 'Hello '});
+
+        // Removing the trailing space emits draftChange back to 'Hello'
+        field.onInputValueChange({value: 'Hello'});
+        composer.onFieldInput({target: {id: inputId}, value: 'Hello'});
+        expect(composer.draft).toEqual({files: [], text: 'Hello'});
+        expect(changes.at(-1)).toEqual({files: [], text: 'Hello'});
+
+        // clear() on a populated draft (text + files) emits empty draftChange matching composer.draft
+        composer.addFiles([file]);
+        const countBeforeClear = changes.length;
+        composer.clear();
+        expect(composer.draft).toEqual({files: [], text: ''});
+        expect(changes).toHaveLength(countBeforeClear + 1);
+        expect(changes.at(-1)).toEqual({files: [], text: ''});
+
+        // clear() on an already-empty draft does not spam duplicate draftChange events
+        composer.clear();
+        expect(changes).toHaveLength(countBeforeClear + 1)
     });
 
     test('switches drafts back and forth preserving exact text and File references without Neo.clone mangling', () => {
@@ -199,7 +312,7 @@ test.describe('Neo.chat.Composer', () => {
         expect(changes.length).toBeGreaterThanOrEqual(4)
     });
 
-    test('honors IME composition, Shift+Enter, sendOnEnter modes, and coarse-pointer touch fallback', () => {
+    test('honors IME composition, Shift+Enter, sendOnEnter modes, and touch / touch-laptop fallback', () => {
         Neo.main.DomEvents ??= {};
 
         const registered   = [],
@@ -213,6 +326,9 @@ test.describe('Neo.chat.Composer', () => {
         Neo.main.DomEvents.unregisterPreventDefaultKeys = data => unregistered.push(data);
 
         try {
+            Neo.config.hasMouseEvents = true;
+            Neo.config.hasTouchEvents = false;
+
             const composer = createComposer({windowId: 1}),
                   inputId  = composer.getField().getInputElId(),
                   sent     = [];
@@ -263,15 +379,22 @@ test.describe('Neo.chat.Composer', () => {
             composer.destroy();
             expect(unregistered.at(-1)).toEqual({id: inputId, windowId: 1});
 
-            // Coarse-pointer touch device defaults sendOnEnter to false, while explicit true still wins
-            Neo.config.hasTouchEvents = true;
+            // 1. Mouse-only: defaults to true
+            Neo.config.hasMouseEvents = true;
+            Neo.config.hasTouchEvents = false;
+            expect(createComposer().sendOnEnter).toBe(true);
+
+            // 2. Touch-only: defaults to false, explicit true wins
             Neo.config.hasMouseEvents = false;
+            Neo.config.hasTouchEvents = true;
+            expect(createComposer().sendOnEnter).toBe(false);
+            expect(createComposer({sendOnEnter: true}).sendOnEnter).toBe(true);
 
-            const touchDefault  = createComposer();
-            const touchExplicit = createComposer({sendOnEnter: true});
-
-            expect(touchDefault.sendOnEnter).toBe(false);
-            expect(touchExplicit.sendOnEnter).toBe(true)
+            // 3. Touch-laptop (both true): defaults to false, explicit true still wins
+            Neo.config.hasMouseEvents = true;
+            Neo.config.hasTouchEvents = true;
+            expect(createComposer().sendOnEnter).toBe(false);
+            expect(createComposer({sendOnEnter: true}).sendOnEnter).toBe(true)
         } finally {
             Neo.main.DomEvents.registerPreventDefaultKeys   = oldReg;
             Neo.main.DomEvents.unregisterPreventDefaultKeys = oldUnreg;
@@ -287,14 +410,16 @@ test.describe('Neo.chat.Composer', () => {
         expect(composer.getFilesComponent().hidden).toBe(true);
         expect(composer.cls).toContain('neo-chat-composer-no-files');
 
-        // Pasted/dropped files are ignored while files is false
+        // Pasted/dropped/draft files are ignored while files is false
         const ignored = new File(['x'], 'ignored.txt', {type: 'text/plain'});
         composer.onPaste({files: [ignored]});
         composer.onDrop({files: [ignored]});
+        composer.addFiles([ignored]);
         expect(composer.getFiles()).toEqual([]);
 
         // Running switches button to enabled Stop and emits stop without clearing draft
-        composer.draft = {files: [], text: 'Next question'};
+        composer.draft = {files: [ignored], text: 'Next question'};
+        expect(composer.getFiles()).toEqual([]);
         composer.on('stop', data => stops.push(data.component));
         composer.running = true;
 
@@ -391,5 +516,20 @@ test.describe('Neo.chat.Composer', () => {
             URL.createObjectURL = oldCreate;
             URL.revokeObjectURL = oldRevoke
         }
+    });
+
+    test('trimmed field change echo after untrimmed input preserves trailing space in draft and draftChange', () => {
+        const composer = createComposer(),
+              inputId  = composer.getField().getInputElId(),
+              events   = [];
+
+        composer.on('draftChange', data => events.push(data.draft.text));
+
+        // Paste/type "Hello " into empty field: raw input arrives untrimmed, followed by Text#onInputValueChange trimmed change
+        composer.onFieldInput({target: {id: inputId}, value: 'Hello '});
+        composer.onFieldChange({value: 'Hello'});
+
+        expect(composer.draft.text).toBe('Hello ');
+        expect(events).toEqual(['Hello '])
     });
 });

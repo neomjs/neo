@@ -74,10 +74,10 @@ class Composer extends Container {
         },
         /**
          * Deep-merged configuration overrides applied to the `field` slot (`Neo.form.field.TextArea`) via `[mergeFrom]`.
-         * @member {Object} fieldConfig_
-         * @reactive
+         * Construction-time config read when the child slot is created.
+         * @member {Object} fieldConfig
          */
-        fieldConfig_: {
+        fieldConfig: {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : {
@@ -89,17 +89,17 @@ class Composer extends Container {
             }
         },
         /**
-         * True enables picking, pasting, and dropping files; `false` hides the `files` slot and ignores file input.
-         * @member {Boolean} files_=true
-         * @reactive
+         * Construction-time flag read when the composer is built. `true` enables picking, pasting, and dropping files;
+         * `false` hides the `files` slot and ignores file input.
+         * @member {Boolean} files=true
          */
-        files_: true,
+        files: true,
         /**
          * Deep-merged configuration overrides applied to the `files` slot (`Neo.chat.ComposerFiles`) via `[mergeFrom]`.
-         * @member {Object} filesConfig_
-         * @reactive
+         * Construction-time config read when the child slot is created.
+         * @member {Object} filesConfig
          */
-        filesConfig_: {
+        filesConfig: {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : {
@@ -155,10 +155,10 @@ class Composer extends Container {
         },
         /**
          * Deep-merged configuration overrides applied to the `send` slot (`Neo.button.Base`) via `[mergeFrom]`.
-         * @member {Object} sendConfig_
-         * @reactive
+         * Construction-time config read when the child slot is created.
+         * @member {Object} sendConfig
          */
-        sendConfig_: {
+        sendConfig: {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : {
@@ -171,13 +171,20 @@ class Composer extends Container {
         /**
          * When `true`, unmodified `Enter` sends and `Shift+Enter` inserts a newline.
          * When `false`, `Ctrl+Enter` or `Meta+Enter` sends and `Enter` inserts a newline.
-         * Defaults to `true` on fine-pointer devices and `false` on coarse-pointer / touch-only devices.
+         * Defaults to `true`, or `false` on touch devices (`Neo.config.hasTouchEvents`, including touch laptops).
          * @member {Boolean} sendOnEnter_=true
          * @reactive
          */
         sendOnEnter_: true
     }
 
+    /**
+     * Monotonic draft mutation counter used by {@link #submit} to detect a synchronous replacement draft
+     * installed inside a `send` listener so it is not cleared afterward.
+     * @member {Number} #draftVersion=0
+     * @private
+     */
+    #draftVersion = 0
     /**
      * Tracks nested `dragenter` / `dragleave` depth for dropzone highlighting.
      * @member {Number} dragDepth=0
@@ -213,13 +220,24 @@ class Composer extends Container {
      * @param {Object} config
      */
     construct(config) {
-        if (config?.sendOnEnter === undefined && this.isCoarsePointerDevice()) {
-            config = {...config, sendOnEnter: false}
+        let me         = this,
+            nextConfig = config ? {...config} : {};
+
+        if (nextConfig.sendOnEnter === undefined && me.isTouchDevice()) {
+            nextConfig.sendOnEnter = false
         }
 
-        super.construct(config);
+        // Non-reactive *Config entries are assigned in Base#setFields before Base#mergeConfig runs,
+        // so deep-merge caller overrides onto class defaults here before [mergeFrom] consumes them.
+        for (const key of ['fieldConfig', 'filesConfig', 'sendConfig']) {
+            if (nextConfig[key]) {
+                nextConfig[key] = Neo.mergeConfig(me.constructor.config[key], nextConfig[key], 'deep')
+            } else if (me.constructor !== Composer && me.constructor.config[key]) {
+                nextConfig[key] = Neo.clone(me.constructor.config[key], true)
+            }
+        }
 
-        let me = this;
+        super.construct(nextConfig);
 
         me.addDomListeners([
             {dragenter: me.onDragEnter,    scope: me},
@@ -263,25 +281,7 @@ class Composer extends Container {
         me.applyDraft(value);
 
         if (oldValue !== undefined) {
-            me.fire('draftChange', {
-                component: me,
-                draft    : me.draft
-            })
-        }
-    }
-
-    /**
-     * @summary Shows or hides the attachment slot when {@link #files} toggles.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetFiles(value, oldValue) {
-        let me = this;
-
-        if (me.isConstructed) {
-            me.syncFilesSlot();
-            me.syncSendButton()
+            me.fireDraftChange()
         }
     }
 
@@ -361,8 +361,9 @@ class Composer extends Container {
             field    = me.getField(),
             filesCmp = me.getFilesComponent(),
             nextText = draft?.text ?? '',
-            nextList = Array.isArray(draft?.files) ? draft.files : [];
+            nextList = me.files && Array.isArray(draft?.files) ? draft.files : [];
 
+        me.#draftVersion++;
         me.isSyncingDraft = true;
 
         try {
@@ -434,10 +435,17 @@ class Composer extends Container {
     }
 
     /**
-     * @summary Clears both the message text and all attached files.
+     * @summary Clears both the message text and all attached files, emitting `draftChange` when non-empty.
      */
     clear() {
-        this.applyDraft({files: [], text: ''})
+        let me = this;
+
+        if (me.getText().length === 0 && me.getFiles().length === 0) {
+            return
+        }
+
+        me.applyDraft({files: [], text: ''});
+        me.fireDraftChange()
     }
 
     /**
@@ -454,6 +462,19 @@ class Composer extends Container {
         filesCmp?.un?.('filesChange', me.onFilesChange, me);
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Emits `draftChange` with the current `{text, files}` draft snapshot.
+     * @protected
+     */
+    fireDraftChange() {
+        let me = this;
+
+        me.fire('draftChange', {
+            component: me,
+            draft    : me.draft
+        })
     }
 
     /**
@@ -548,27 +569,17 @@ class Composer extends Container {
      * @returns {String}
      */
     getText() {
-        let me    = this,
-            field = me.getField();
-
-        if (!field) {
-            return me.rawText
-        }
-
-        if (typeof me.rawText === 'string' && me.rawText.trim() === (field.value ?? '')) {
-            return me.rawText
-        }
-
-        return field.value ?? ''
+        return this.rawText
     }
 
     /**
-     * @summary Returns true when the runtime environment indicates a coarse-pointer / touch-only device.
+     * @summary Returns true when the runtime environment supports touch events (`Neo.config.hasTouchEvents`),
+     * including touch laptops.
      * @returns {Boolean}
      * @protected
      */
-    isCoarsePointerDevice() {
-        return Neo.config.hasTouchEvents === true && Neo.config.hasMouseEvents === false
+    isTouchDevice() {
+        return Neo.config.hasTouchEvents === true
     }
 
     /**
@@ -587,6 +598,8 @@ class Composer extends Container {
 
         if (me._draft) {
             me.applyDraft(me._draft)
+        } else if (typeof field?.value === 'string') {
+            me.rawText = field.value
         }
 
         me.syncLabels();
@@ -671,18 +684,16 @@ class Composer extends Container {
         let nextValue = typeof data?.value === 'string' ? data.value : '';
 
         if (me.rawText.trim() !== nextValue) {
-            me.rawText = nextValue
+            me.rawText = nextValue;
+            me.#draftVersion++;
+            me.syncSendButton();
+            me.fireDraftChange()
         }
-
-        me.syncSendButton();
-        me.fire('draftChange', {
-            component: me,
-            draft    : me.draft
-        })
     }
 
     /**
-     * @summary Captures untrimmed text from DOM `input` events on the message `<textarea>` so drafts preserve whitespace.
+     * @summary Captures untrimmed text from DOM `input` events on the message `<textarea>` so drafts and `draftChange`
+     * preserve trailing spaces and whitespace-only edits.
      * @param {Object} data Native input event payload
      * @protected
      */
@@ -690,12 +701,18 @@ class Composer extends Container {
         let me    = this,
             field = me.getField();
 
-        if (!field || data?.target?.id !== field.getInputElId()) {
+        if (me.isSyncingDraft || !field || data?.target?.id !== field.getInputElId()) {
             return
         }
 
-        me.rawText = typeof data.value === 'string' ? data.value : '';
-        me.syncSendButton()
+        let nextText = typeof data.value === 'string' ? data.value : '';
+
+        if (me.rawText !== nextText) {
+            me.rawText = nextText;
+            me.#draftVersion++;
+            me.syncSendButton();
+            me.fireDraftChange()
+        }
     }
 
     /**
@@ -736,11 +753,9 @@ class Composer extends Container {
             return
         }
 
+        me.#draftVersion++;
         me.syncSendButton();
-        me.fire('draftChange', {
-            component: me,
-            draft    : me.draft
-        })
+        me.fireDraftChange()
     }
 
     /**
@@ -807,8 +822,9 @@ class Composer extends Container {
 
     /**
      * @summary Fires `send` with {@link #getPayload} when not {@link #running} and {@link #canSend} is true.
-     * Keeps the draft intact if a listener sets `data.abort = true`; otherwise clears text and files.
-     * @returns {Boolean} True when the message was sent and cleared, false when blocked or aborted
+     * Keeps the draft intact if a listener sets `data.abort = true`, preserves any replacement draft installed
+     * synchronously by a `send` listener, and clears text and files otherwise.
+     * @returns {Boolean} True when the message was sent, false when blocked or aborted
      */
     submit() {
         let me = this;
@@ -817,11 +833,12 @@ class Composer extends Container {
             return false
         }
 
-        let payload = {
-            ...me.getPayload(),
-            abort    : false,
-            component: me
-        };
+        let version = me.#draftVersion,
+            payload = {
+                ...me.getPayload(),
+                abort    : false,
+                component: me
+            };
 
         me.fire('send', payload);
 
@@ -829,7 +846,10 @@ class Composer extends Container {
             return false
         }
 
-        me.clear();
+        if (!me.isDestroying && !me.isDestroyed && me.#draftVersion === version) {
+            me.clear()
+        }
+
         return true
     }
 

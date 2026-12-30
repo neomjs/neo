@@ -156,15 +156,28 @@ test.describe('Neo.chat.Composer browser contract', () => {
 
             el.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true, data: '日本語'}));
 
+            // Safari can fire compositionend BEFORE the confirming Enter keydown (isComposing: false, keyCode: 229)
+            const safariPostEndImeEnter = new KeyboardEvent('keydown', {
+                bubbles    : true,
+                cancelable : true,
+                isComposing: false,
+                key        : 'Enter',
+                keyCode    : 229
+            });
+            Object.defineProperty(safariPostEndImeEnter, 'keyCode', {value: 229});
+            el.dispatchEvent(safariPostEndImeEnter);
+
             return {
-                composingPrevented: composingEnter.defaultPrevented,
-                legacyPrevented   : legacyImeEnter.defaultPrevented
+                composingPrevented    : composingEnter.defaultPrevented,
+                legacyPrevented       : legacyImeEnter.defaultPrevented,
+                safariPostEndPrevented: safariPostEndImeEnter.defaultPrevented
             }
         });
 
         expect(syntheticResults).toEqual({
-            composingPrevented: false,
-            legacyPrevented   : false
+            composingPrevented    : false,
+            legacyPrevented       : false,
+            safariPostEndPrevented: false
         });
         expect(await appWorker.evaluate(() => globalThis.__composerSent)).toEqual([]);
 
@@ -461,6 +474,52 @@ test.describe('Neo.chat.Composer browser contract', () => {
         await sendBtn.click();
         await expect.poll(() => appWorker.evaluate(() => globalThis.__stopCount)).toBe(1);
         await expect(textarea).toHaveValue('Ready to review')
+    });
+
+    test('keeps draftChange consistent with trailing spaces and clear(), and hides the files slot when files: false', async ({page}) => {
+        const {appWorker, id} = await mountComposer(page, {files: false, width: 520});
+
+        await appWorker.evaluate(targetId => {
+            const cmp = Neo.getComponent(targetId);
+            globalThis.__draftEvents = [];
+            cmp.on('draftChange', data => {
+                globalThis.__draftEvents.push({fileCount: data.draft.files.length, text: data.draft.text})
+            })
+        }, id);
+
+        const root     = page.locator(`#${id}`),
+              textarea = root.locator('textarea.neo-textfield-input'),
+              sendBtn  = root.locator('.neo-chat-composer-send');
+
+        // files: false hides the attachment slot from the DOM at construction time
+        await expect(root).toHaveClass(/neo-chat-composer-no-files/);
+        await expect(root.locator('.neo-chat-composer-files')).toHaveCount(0);
+
+        // Typing 'Hello' then a trailing space emits draftChange matching composer.draft
+        await textarea.click();
+        await page.keyboard.type('Hello');
+        await expect.poll(() => appWorker.evaluate(targetId => ({
+            draft: Neo.getComponent(targetId).draft.text,
+            last : globalThis.__draftEvents.at(-1)?.text
+        }), id)).toEqual({draft: 'Hello', last: 'Hello'});
+
+        await page.keyboard.type(' ');
+        await expect.poll(() => appWorker.evaluate(targetId => ({
+            draft: Neo.getComponent(targetId).draft.text,
+            last : globalThis.__draftEvents.at(-1)?.text
+        }), id)).toEqual({draft: 'Hello ', last: 'Hello '});
+
+        // clear() empties DOM and emits draftChange matching empty draft
+        await appWorker.evaluate(targetId => {
+            Neo.getComponent(targetId).clear()
+        }, id);
+
+        await expect(textarea).toHaveValue('');
+        await expect(sendBtn).toBeDisabled();
+        await expect.poll(() => appWorker.evaluate(targetId => ({
+            draft: Neo.getComponent(targetId).draft.text,
+            last : globalThis.__draftEvents.at(-1)?.text
+        }), id)).toEqual({draft: '', last: ''})
     });
 
     for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
