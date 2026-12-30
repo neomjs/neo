@@ -73,4 +73,103 @@ test.describe('Neural Link - redo (e2e)', () => {
         }).toBe(true);
         await expect(page.locator(`.neo-button:has-text("${label}")`)).toBeVisible({ timeout: 10000 });
     });
+
+    test('restores an undone create_component: create -> undo -> redo -> back in the live tree + DOM', async ({ page, neuralLink }) => {
+        await page.goto('/examples/button/base/index.html');
+        await expect(page.locator('.neo-button').first()).toBeVisible({ timeout: 30000 });
+
+        const app = await neuralLink.connectToApp('Neo.examples.button.base');
+        expect(app.sessionId).toBeTruthy();
+
+        const pick = res => res?.[0]?.id ?? res?.components?.[0]?.id ?? res?.instances?.[0]?.id ?? res?.id ?? null;
+
+        let containerId = pick(await app.findInstances({ ntype: 'viewport' }, ['id']));
+
+        if (!containerId) {
+            containerId = pick(await app.findInstances({ ntype: 'container' }, ['id']));
+        }
+
+        expect(containerId, 'could not resolve a target container id for the create').toBeTruthy();
+
+        const label = `NL-redo-create-component-${Date.now()}`;
+
+        // create_component → present in the tree + DOM
+        await app.createComponent(containerId, { ntype: 'button', text: label });
+
+        await expect.poll(async () => JSON.stringify(await app.getComponentTree()).includes(label), {
+            message: 'the created component should appear before undo', timeout: 15000
+        }).toBe(true);
+        await expect(page.locator(`.neo-button:has-text("${label}")`)).toBeVisible({ timeout: 10000 });
+
+        // undo → gone from the tree + DOM
+        const undoResult = await app.undo();
+        expect(undoResult.undone, `undo returned: ${JSON.stringify(undoResult)}`).toBe(true);
+
+        await expect.poll(async () => JSON.stringify(await app.getComponentTree()).includes(label), {
+            message: 'the component should be gone from the tree after undo', timeout: 15000
+        }).toBe(false);
+        await expect(page.locator(`.neo-button:has-text("${label}")`)).toHaveCount(0);
+
+        // redo → restored to the tree + DOM
+        const redoResult = await app.redo();
+        expect(redoResult.redone, `redo returned: ${JSON.stringify(redoResult)}`).toBe(true);
+
+        await expect.poll(async () => JSON.stringify(await app.getComponentTree()).includes(label), {
+            message: 'the component should be restored to the tree after redo', timeout: 15000
+        }).toBe(true);
+        await expect(page.locator(`.neo-button:has-text("${label}")`)).toBeVisible({ timeout: 10000 });
+    });
+
+    test('redoes an undone remove_component: create -> remove -> undo -> redo -> gone again', async ({ page, neuralLink }) => {
+        await page.goto('/examples/button/base/index.html');
+        await expect(page.locator('.neo-button').first()).toBeVisible({ timeout: 30000 });
+
+        const app = await neuralLink.connectToApp('Neo.examples.button.base');
+        expect(app.sessionId).toBeTruthy();
+
+        const pick = res => res?.[0]?.id ?? res?.components?.[0]?.id ?? res?.instances?.[0]?.id ?? res?.id ?? null;
+
+        let containerId = pick(await app.findInstances({ ntype: 'viewport' }, ['id']));
+
+        if (!containerId) {
+            containerId = pick(await app.findInstances({ ntype: 'container' }, ['id']));
+        }
+
+        expect(containerId, 'could not resolve a target container id for the create').toBeTruthy();
+
+        const
+            probeId = `nl-redo-remove-component-${Date.now()}`,
+            label   = `NL-redo-remove-${Date.now()}`;
+
+        await app.createComponent(containerId, { ntype: 'button', id: probeId, text: label });
+        await expect.poll(async () => JSON.stringify(await app.getComponentTree()).includes(probeId), {
+            message: 'the probe should appear before removal', timeout: 15000
+        }).toBe(true);
+        await expect(page.locator(`#${probeId}`)).toBeVisible({ timeout: 10000 });
+
+        // remove_component → gone from the tree + DOM
+        await app.removeComponent(probeId);
+        await expect.poll(async () => JSON.stringify(await app.getComponentTree()).includes(probeId), {
+            message: 'the probe should be gone from the tree after removal', timeout: 15000
+        }).toBe(false);
+        await expect(page.locator(`#${probeId}`)).toHaveCount(0);
+
+        // undo → restored to the tree + DOM
+        const undoResult = await app.undo();
+        expect(undoResult.undone, `undo returned: ${JSON.stringify(undoResult)}`).toBe(true);
+
+        await expect.poll(async () => JSON.stringify(await app.getComponentTree()).includes(probeId), {
+            message: 'the removed component should be restored to the tree after undo', timeout: 15000
+        }).toBe(true);
+        await expect(page.locator(`#${probeId}`)).toBeVisible({ timeout: 10000 });
+
+        // redo → removed again
+        const redoResult = await app.redo();
+        expect(redoResult.redone, `redo returned: ${JSON.stringify(redoResult)}`).toBe(true);
+
+        await expect.poll(async () => JSON.stringify(await app.getComponentTree()).includes(probeId), {
+            message: 'the component should be gone from the tree again after redo', timeout: 15000
+        }).toBe(false);
+        await expect(page.locator(`#${probeId}`)).toHaveCount(0);
+    });
 });

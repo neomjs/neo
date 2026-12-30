@@ -63,7 +63,7 @@ test('a document can close during the first App worker import or registration', 
             async unregister({visitId}) {removed.push(visitId)}
         };
 
-        for (const mode of [undefined, false, 'write', true, 'invalid']) {
+        for (const mode of [undefined, false, true, 'invalid']) {
             config.webMcp = mode;
             await send('open')
         }
@@ -118,9 +118,15 @@ test('a document can close during the first App worker import or registration', 
         const outstanding = invoke('list_stores');
         await send('close', {visitId});
         assert((await outstanding).error);
-        assert.deepEqual(removed, [first.visitId, visitId]);
+        assert.deepEqual(removed, [first.visitId]);
         assert.equal(client.webMcpVisits.size, 0);
+        assert.equal(Neo.ai.client.BrowserWriter, undefined);
+        config.webMcp = 'write';
+        await send('open');
+        assert.equal(registered.at(-1).tools.length, 4);
+        assert(client.webMcpVisits.get(windowId).writer.sessionId !== live.writer.sessionId);
         root.destroy();
+        assert.equal(client.webMcpVisits.size, 0);
         console.log('retired')
     `;
 

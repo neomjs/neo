@@ -3,7 +3,6 @@ import ColorsStore    from '../store/Colors.mjs';
 import DateUtil       from '../../../src/util/Date.mjs';
 import EventsStore    from '../store/Events.mjs';
 import StateProvider  from '../../../src/state/Provider.mjs';
-import {isDescriptor} from '../../../src/core/ConfigSymbols.mjs';
 
 const todayDate = new Date();
 
@@ -39,7 +38,7 @@ class MainContainerStateProvider extends StateProvider {
              */
             activeView: 'week',
             /**
-             * The currently active date inside all views. A new calendar also takes the day as a `yyyy-mm-dd` text.
+             * The currently active date inside all views
              * @member {Date} data.currentDate=new Date()
              */
             currentDate: todayDate,
@@ -130,12 +129,7 @@ class MainContainerStateProvider extends StateProvider {
              * @returns {Intl.DateTimeFormat}
              */
             timeFormatter: data => (data.locale && data.timeFormat) ? new Intl.DateTimeFormat(data.locale, data.timeFormat) : null
-        },
-        /**
-         * {@link #construct} builds them from the configs of the component, which say their rows
-         * @member {Object|null} stores={[isDescriptor]: true, blueprint: false, value: null}
-         */
-        stores: {[isDescriptor]: true, blueprint: false, value: null}
+        }
     }
 
     /**
@@ -205,16 +199,11 @@ class MainContainerStateProvider extends StateProvider {
     construct(config) {
         super.construct(config);
 
-        let me            = this,
-            {component}   = me,
-            {currentDate} = me.data;
+        let me          = this,
+            {component} = me;
 
         if (component?.activeView) {
             me.setData({activeView: component.activeView})
-        }
-
-        if (Neo.isString(currentDate)) {
-            me.setData({currentDate: DateUtil.toLocalNoon(currentDate)})
         }
 
         /**
@@ -246,50 +235,6 @@ class MainContainerStateProvider extends StateProvider {
                 ...component.eventStoreConfig
             }
         }
-    }
-
-    /**
-     * @summary The state that differs from the `data` of the class, nested keys included.
-     *
-     * The day is a `yyyy-mm-dd` text. The one that the class started with stays out, so a calendar that nobody moved
-     * opens on the day it is opened. So does `activeView`, which is a config of the component.
-     * @param {Object|null} value
-     * @param {String}      [path='']
-     * @returns {Object}
-     * @protected
-     */
-    getAuthoredData(value, path='') {
-        let me       = this,
-            data     = super.getAuthoredData(value, path),
-            defaults = me.constructor.config.data;
-
-        if (path) {
-            defaults = Neo.ns(path, false, defaults)
-        } else {
-            delete data.activeView;
-
-            [data, defaults] = [data, defaults].map(state => ({
-                ...state,
-                currentDate: DateUtil.convertToyyyymmdd(DateUtil.toLocalNoon(state.currentDate))
-            }))
-        }
-
-        return Object.fromEntries(Object.entries(data).filter(([key, item]) => {
-            let initial = defaults?.[key];
-
-            // A nested object arrives with its changes alone, so an empty one has none
-            return !Neo.isEqual(item, Neo.isObject(item) && Neo.isObject(initial) ? {} : initial)
-        }))
-    }
-
-    /**
-     * @summary The defaults without `data`, since {@link #getAuthoredData} says only what differs from the class.
-     * @param {Object} [config]
-     * @returns {Object}
-     * @protected
-     */
-    getBlueprintBaseline(config) {
-        return super.getBlueprintBaseline({data: null, ...config})
     }
 }
 

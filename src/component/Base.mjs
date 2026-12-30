@@ -107,11 +107,11 @@ class Component extends Abstract {
          * It is App-Worker state. It is set when the worker handles the focusin, and cleared
          * {@link Neo.manager.Focus#maxFocusInOutGap} after a focusout that no focusin makes a move, so a read in the
          * same tick as a gesture sees the state before it.
-         * @member {Boolean} containsFocus_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} containsFocus_=false
          * @protected
          * @reactive
          */
-        containsFocus_: {[isDescriptor]: true, blueprint: false, value: false},
+        containsFocus_: false,
         /**
          * Assign a component controller to this component (pass an imported module or the string based class name)
          * @member {Neo.controller.Component|String} controller_=null
@@ -125,9 +125,9 @@ class Component extends Abstract {
          */
         droppable_: false,
         /**
-         * @member {Neo.draggable.DropZone|null} dropZone={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.draggable.DropZone|null} dropZone=null
          */
-        dropZone: {[isDescriptor]: true, blueprint: false, value: null},
+        dropZone: null,
         /**
          * @member {Object} dropZoneConfig=null
          */
@@ -157,10 +157,10 @@ class Component extends Abstract {
         focusReturnPreventScroll: false,
         /**
          * Internal flag which will get set to true on mount
-         * @member {Boolean} hasBeenMounted={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} hasBeenMounted=false
          * @protected
          */
-        hasBeenMounted: {[isDescriptor]: true, blueprint: false, value: false},
+        hasBeenMounted: false,
         /**
          * Shortcut for style.height, defaults to px
          * @member {Number|String|null} height_=null
@@ -370,10 +370,10 @@ class Component extends Abstract {
         },
         /**
          * The vdom markup for this component.
-         * @member {VDomNodeConfig} _vdom={[isDescriptor]: true, blueprint: false, value: {}}
+         * @member {VDomNodeConfig} _vdom={}
          * @protected
          */
-        _vdom: {[isDescriptor]: true, blueprint: false, value: {}}
+        _vdom: {}
     }
 
     /**
@@ -416,13 +416,13 @@ class Component extends Abstract {
 
     /** @member {Object|null} #tooltipSetupToken=null @private */
     #tooltipSetupToken = null
-    /**
-     * The plugins which another config of this component brought along, see {@link #installPlugin}.
-     * @member {WeakSet<Neo.plugin.Base>} #installedPlugins=new WeakSet()
-     * @private
-     */
-    #installedPlugins = new WeakSet()
 
+    /**
+     * Whether a container item declares its theme. Other component owners manage their own propagation.
+     * @member {Boolean|null} ownsTheme=null
+     * @protected
+     */
+    ownsTheme = null
     /**
      * Distinguishes a parent update from an application's theme assignment.
      * @member {Boolean} #applyingParentTheme=false
@@ -1765,17 +1765,6 @@ class Component extends Abstract {
     }
 
     /**
-     * @summary The plugins somebody wrote. One that came with another config, see {@link #installPlugin}, stays out,
-     * since that config brings it along again.
-     * @param {Neo.plugin.Base[]|null} value
-     * @returns {Neo.plugin.Base[]|null}
-     * @protected
-     */
-    getAuthoredPlugins(value) {
-        return value?.filter(plugin => !this.#installedPlugins.has(plugin)) ?? null
-    }
-
-    /**
      * Override this method to add dynamic values into this.cls
      * @returns {String[]}
      */
@@ -2019,25 +2008,6 @@ class Component extends Abstract {
      */
     init() {
         this.autoInitVnode && this.initVnode()
-    }
-
-    /**
-     * @summary Adds the plugin that another config of this component asks for, such as `animate` of a list.
-     *
-     * The component remembers the instance, not its class, so {@link #getAuthoredPlugins} can tell it from a plugin of
-     * the same class which somebody wrote into `plugins`. The caller decides whether the plugin is still wanted.
-     * @param {Object} config
-     * @returns {Neo.plugin.Base}
-     * @protected
-     */
-    installPlugin(config) {
-        let me     = this,
-            plugin = ClassSystemUtil.beforeSetInstance(config, null, {owner: me});
-
-        me.#installedPlugins.add(plugin);
-        me.plugins = [...me.plugins || [], plugin];
-
-        return plugin
     }
 
     /**

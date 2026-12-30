@@ -1,5 +1,4 @@
-import Base           from '../core/Base.mjs';
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import Base from '../core/Base.mjs';
 
 /**
  * @summary Abstract base class for component plugins attached via `component.Base#plugins`.
@@ -23,20 +22,20 @@ class Plugin extends Base {
          */
         ntype: 'plugin',
         /**
-         * @member {String|null} appName_={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {String|null} appName_=null
          * @reactive
          */
-        appName_: {[isDescriptor]: true, blueprint: false, value: null},
+        appName_: null,
         /**
-         * @member {Neo.component.Base|null} owner={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.component.Base} owner=null
          * @protected
          */
-        owner: {[isDescriptor]: true, blueprint: false, value: null},
+        owner: null,
         /**
-         * @member {Number|null} windowId_={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Number|null} windowId_=null
          * @reactive
          */
-        windowId_: {[isDescriptor]: true, blueprint: false, value: null}
+        windowId_: null
     }
 
     /**

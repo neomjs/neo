@@ -66,10 +66,10 @@ class Provider extends Base {
         },
         /**
          * Owning component when instantiated through `component.localeProvider`.
-         * @member {Neo.component.Base|null} component={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Neo.component.Base|null} component=null
          * @protected
          */
-        component: {[isDescriptor]: true, blueprint: false, value: null},
+        component: null,
         /**
          * Optional callback receiving structured localization diagnostics in both development and production.
          * @member {Function|null} diagnosticHandler=null
@@ -91,15 +91,15 @@ class Provider extends Base {
         locale_: null,
         /**
          * Optional parent locale provider for explicit multi-window companion sharing or scoped overrides.
-         * @member {Neo.localization.Provider|null} parent_={[isDescriptor]: true, blueprint: 'reference', value: null}
+         * @member {Neo.localization.Provider|null} parent_=null
          * @reactive
          */
-        parent_: {[isDescriptor]: true, blueprint: 'reference', value: null},
+        parent_: null,
         /**
          * Window identifier mirrored from the owning component.
-         * @member {String|Number|null} windowId={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {String|Number|null} windowId=null
          */
-        windowId: {[isDescriptor]: true, blueprint: false, value: null}
+        windowId: null
     }
 
     /**
@@ -452,16 +452,6 @@ class Provider extends Base {
             rawValue         : resolution.value,
             warnedSet        : me.#warnedDiagnostics
         })
-    }
-
-    /**
-     * @summary The `lang` and `dir` this provider has written into a component. Values somebody chose are not in it.
-     * @param {Neo.component.Abstract} component
-     * @returns {{dir: (String|null), lang: (String|null)}|null}
-     * @protected
-     */
-    getAppliedAttributes(component) {
-        return this.#appliedAttributes.get(component) || null
     }
 
     /**

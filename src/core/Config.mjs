@@ -32,27 +32,6 @@ class Config {
      */
     #subscribers = {}
     /**
-     * How many notification deferral windows are open on this config. While above zero, `set()` updates
-     * the value without notifying subscribers; the outermost close publishes one coalesced notification
-     * or discards the window silently.
-     * @member {Number} #notifyDepth=0
-     * @private
-     */
-    #notifyDepth = 0
-    /**
-     * The value the outermost open deferral window started with, snapshotted so the close comparison sees
-     * the membership and order the window opened with even when arrays were mutated in place.
-     * @member {*} #deferOldValue
-     * @private
-     */
-    #deferOldValue
-    /**
-     * Whether a deferral window captured an opening snapshot on this config.
-     * @member {Boolean} #deferActive=false
-     * @private
-     */
-    #deferActive = false
-    /**
      * The internal value of the config property.
      * @member {*} #value
      * @private
@@ -109,8 +88,6 @@ class Config {
     /**
      * Initializes the `Config` instance using a descriptor object.
      * Extracts `clone`, `cloneOnGet`, `isEqual` and `merge` from the descriptor, storing `merge` as `mergeStrategy`.
-     * A descriptor may also hold `blueprint`, for {@link Neo.core.Base#toConfig}: `false` when the runtime owns this config,
-     * `'reference'` when it names an instance that exists already, which data cannot say.
      * The internal `#value` is NOT set by this method.
      * @param {Object}           descriptor                      - The descriptor object for the config.
      * @param {String}          [descriptor.clone='deep']        - The clone strategy for set. Supported values: 'deep', 'shallow', 'none'.
@@ -168,52 +145,6 @@ class Config {
     }
 
     /**
-     * Holds back subscriber notifications while a deferral window is open. The outermost open snapshots
-     * the current value, so the close can compare the validated final value against it and publish one
-     * coalesced notification — or none at all, when the window is discarded. Arrays are snapshotted
-     * shallowly: splice mutates them in place, and the close comparison must see the membership and
-     * order the window opened with, not the shared reference.
-     * @param {Number} [count=1] How many nested windows to open
-     */
-    pauseNotify(count=1) {
-        let me = this;
-
-        if (me.#notifyDepth === 0) {
-            let value = me.#value;
-
-            me.#deferOldValue = Array.isArray(value) ? value.slice() : value instanceof Date ? new Date(value) : value;
-            me.#deferActive   = true
-        }
-
-        me.#notifyDepth += count
-    }
-
-    /**
-     * Closes one deferral window. The outermost close either publishes one coalesced notification —
-     * the final value against the value the window opened with — or discards the window silently, so a
-     * refused write never notifies readers of its speculative intermediate states.
-     * @param {Object} [options]
-     * @param {Boolean} [options.publish=true] True to notify subscribers of the net change, false to discard
-     * @param {Number}  [options.count=1]     How many nested windows to close
-     */
-    resumeNotify({publish=true, count=1}={}) {
-        let me = this;
-
-        me.#notifyDepth = Math.max(0, me.#notifyDepth - count);
-
-        if (me.#notifyDepth === 0 && me.#deferActive) {
-            let oldValue = me.#deferOldValue;
-
-            me.#deferActive  = false;
-            me.#deferOldValue = undefined;
-
-            if (publish && !me.isEqual(me.#value, oldValue)) {
-                me.notify(me.#value, oldValue)
-            }
-        }
-    }
-
-    /**
      * Sets a new value for the config property.
      * This method performs an equality check using `this.isEqual` before updating the value.
      * If the value has changed, it updates `#value` and notifies all subscribers.
@@ -230,13 +161,6 @@ class Config {
         // The setter automatically uses the configured equality check
         if (!me.isEqual(newValue, oldValue)) {
             me.#value = newValue;
-
-            // Inside a deferral window the change is held back: the window owner decides at the close
-            // whether readers see the validated final value or nothing at all.
-            if (me.#notifyDepth > 0) {
-                return true
-            }
-
             me.notify(newValue, oldValue);
             return true
         }

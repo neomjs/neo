@@ -400,20 +400,24 @@ class Client extends Base {
         if (msg.phase === 'open') {
             let config = Neo.windowConfigs?.[windowId];
 
-            if (config?.webMcp !== 'read' || !Neo.ai.client.BrowserTools) return;
+            if (!['read', 'write'].includes(config?.webMcp) || !Neo.ai.client.BrowserTools) return;
             if (visit) me.retireWebMcp(visit);
             me.browserTools ??= Neo.create(Neo.ai.client.BrowserTools, {client: me});
             visit = {
                 config, port, windowId,
+                mode   : config.webMcp,
                 visitId: generateUUID(),
                 writer : {agentId: 'browser', sessionId: generateUUID()}
             };
             visits.set(windowId, visit);
+            me.browserTools.writer?.onVisit(visit);
             return me.registerWebMcp(visit)
         }
         if (!visit || visit.port !== port) return;
 
         if (msg.phase === 'close' && (!msg.visitId || msg.visitId === visit.visitId)) {
+            // Main already unregistered. A redundant worker message evicts a cached document.
+            visit.ready = false;
             me.retireWebMcp(visit);
             return
         }
@@ -433,7 +437,7 @@ class Client extends Base {
             worker                              = Neo.currentWorker;
 
         return this.webMcpVisits.get(windowId) === visit && Neo.windowConfigs?.[windowId] === config &&
-            config.webMcp === 'read' && (!worker.isSharedWorker || port && worker.isCurrentPort(port, {windowId})) &&
+            config.webMcp === visit.mode && (!worker.isSharedWorker || port && worker.isCurrentPort(port, {windowId})) &&
             !!app && Neo.apps[windowId] === app && !app.isDestroying && !app.isDestroyed &&
             !!root && app.mainView === root && !root.isDestroying && !root.isDestroyed &&
             Object.values(Neo.appsByName).flat().filter(item => item.windowId === windowId).length === 1
@@ -697,7 +701,10 @@ class Client extends Base {
             await visit.root.mountedPromise;
 
             if (!me.isWebMcpCurrent(visit)) return;
-            visit.ready = await Neo.main.addon.WebMcp.register({windowId, visitId, tools: me.browserTools.getTools()})
+            if (visit.mode === 'write') {
+                visit.unwatch = me.observeConfig(visit.root, 'isDestroying', () => me.retireWebMcp(visit))
+            }
+            visit.ready = await Neo.main.addon.WebMcp.register({windowId, visitId, tools: me.browserTools.getTools(visit)})
         } finally {
             if (!visit.ready || !me.isWebMcpCurrent(visit)) me.retireWebMcp(visit)
         }
@@ -714,6 +721,8 @@ class Client extends Base {
 
         if (me.webMcpVisits.get(windowId) === visit) {
             me.webMcpVisits.delete(windowId);
+            visit.unwatch?.();
+            me.browserTools?.writer?.release(visit);
             me.handleAgentDisconnected(visit.writer)
         }
 

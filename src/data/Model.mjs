@@ -48,9 +48,8 @@ class Model extends Base {
          */
         ntype: 'model',
         /**
-         * Field definitions (`{name, type, mapping, defaultValue, calculate, convert, blueprint, ...}`).
+         * Field definitions (`{name, type, mapping, defaultValue, calculate, convert, ...}`).
          * `mapping` supports dot and `[index]` array segments (`items[0].name`, `tags[1]`), preserves falsy leaves (`0`, `false`, `''`), and yields `undefined` when absent so `defaultValue` applies.
-         * `blueprint: false` keeps the field out of saved rows.
          * @member {Object[]|null} fields_
          * @reactive
          */
@@ -68,7 +67,7 @@ class Model extends Base {
          * @member {String|null} storeId=null
          * @protected
          */
-        storeId: {[isDescriptor]: true, blueprint: false, value: null},
+        storeId: null,
         /**
          * Set this config to true in case you want to track modified fields.
          * Be aware that this will double the amount of data inside each record,
@@ -161,16 +160,6 @@ class Model extends Base {
     destroy() {
         RecordFactory.releaseRecordClass(this);
         super.destroy()
-    }
-
-    /**
-     * @summary The fields somebody declared. Inferred fields are left out, so a saved model infers again from its rows.
-     * @param {Object[]|null} value
-     * @returns {Object[]|null|undefined}
-     * @protected
-     */
-    getAuthoredFields(value) {
-        return this.fieldsInferred ? undefined : value
     }
 
     /**

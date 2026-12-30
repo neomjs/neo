@@ -167,34 +167,24 @@ test.describe('Neo.data.Store without a model keeps the fields of its data (#252
     });
 
     for (const autoInitRecords of [true, false]) {
-        test(`an unedited JSON round trip keeps inferring later keys (eager=${autoInitRecords})`, async () => {
-            const original = create({autoInitRecords, data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]});
-            await original.ready();
+        test(`adding later records keeps inferring new keys (eager=${autoInitRecords})`, async () => {
+            const store = create({autoInitRecords, data: [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}]});
+            await store.ready();
 
-            const missing = [],
-                  saved   = JSON.stringify(original.toConfig({missing})),
-                  copy    = create(JSON.parse(saved));
-            await copy.ready();
+            store.add({id: 3, name: 'Gamma', done: true});
 
-            expect(missing).toEqual([]);
-            expect(JSON.parse(saved).model).toBeUndefined();
+            const third  = store.get(3),
+                  events = [];
 
-            for (const store of [original, copy]) {
-                store.add({id: 3, name: 'Gamma', done: true});
+            store.on('recordChange', data => events.push(data.fields.map(field => field.name)));
 
-                const third  = store.get(3),
-                      events = [];
+            expect(third.done).toBe(true);
+            expect(third.toJSON()).toEqual({id: 3, name: 'Gamma', done: true});
 
-                store.on('recordChange', data => events.push(data.fields.map(field => field.name)));
+            third.set({done: false});
 
-                expect(third.done).toBe(true);
-                expect(third.toJSON()).toEqual({id: 3, name: 'Gamma', done: true});
-
-                third.set({done: false});
-
-                expect(third.done).toBe(false);
-                expect(events).toEqual([['done']])
-            }
+            expect(third.done).toBe(false);
+            expect(events).toEqual([['done']])
         })
     }
 

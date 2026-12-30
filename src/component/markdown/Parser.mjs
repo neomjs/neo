@@ -21,10 +21,21 @@
  * settled prefix is reused untouched, and the text after it (the open blocks, and any blank or
  * indented start of the last line) re-parses with the appended slice. The last line has not
  * ended, so a paragraph, list, quote or table that stops at it or runs into it stays open: that
- * line can still become a delimiter row, a continuation or another block. Any non-append change
- * resets the ledger and re-parses fully with fresh ids. ATX headings only — setext underlines are
- * deliberately unsupported because they retro-promote an already-settled paragraph, which breaks
- * the settled-prefix invariant streaming depends on.
+ * line can still become a delimiter row, a continuation or another block. Lists also stay open
+ * past blank lines until a complete non-list block follows, because CommonMark lets a later item
+ * or indented block turn an earlier tight list loose. Any non-append change resets the ledger
+ * and re-parses fully with fresh ids. ATX headings only — setext underlines are deliberately
+ * unsupported because they retro-promote an already-settled paragraph, which breaks the
+ * settled-prefix invariant streaming depends on.
+ *
+ * **Lists, task items, and strikethrough:** list items follow CommonMark 0.31.2 indentation
+ * rules — nested ordered and unordered lists to any depth, plus paragraphs, fenced code blocks,
+ * and blockquotes inside list items, all receiving child ids from the enclosing list block's
+ * `childId` dispenser so open-list re-parses stay scoped to one block. Loose lists wrap item
+ * paragraphs in `<p>` while tight lists inline them directly. GFM task list markers (`[ ]`,
+ * `[x]`, `[X]` followed by whitespace) render a disabled `<input type="checkbox">` with an
+ * accessible label. Double-tilde `~~strikethrough~~` renders `<del>`; single-tilde `~text~`
+ * deliberately stays plain text so prose like `~5 km` is never struck through.
  *
  * **Security defaults (transcript-grade):** raw HTML lines render as inert text; link
  * destinations pass a protocol allowlist (`http`, `https`, `mailto`, fragment, relative) —
@@ -60,26 +71,27 @@ export const BLOCK_TYPES = Object.freeze({
 export const SAFE_DESTINATION = /^(?:https?:|mailto:)[^\s]*$|^[^\s:]*$|^#/;
 
 const
-    REGEX_BLANK      = /^[ \t]*$/,
+    HEADING_KINDS = ['', 'ha', 'hb', 'hc', 'hd', 'he', 'hf'],
+    REGEX_BLANK   = /^[ \t]*$/,
     // Checked BEFORE list items: `- - -` is a thematic break, not a list.
-    REGEX_BREAK      = /^[ \t]*([-_*])[ \t]*(?:\1[ \t]*){2,}$/,
-    REGEX_FENCE_OPEN = /^(`{3,}|~{3,})[ \t]*([\w-]*)[ \t]*$/,
+    REGEX_BREAK      = /^[ \t]{0,3}([-_*])[ \t]*(?:\1[ \t]*){2,}$/,
+    REGEX_FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([\w-]*)[ \t]*$/,
     REGEX_HEADING    = /^(#{1,6})[ \t]+(.*)$/,
-    REGEX_OL_ITEM    = /^[ \t]{0,3}(\d{1,9})[.)][ \t]+(.*)$/,
     REGEX_QUOTE      = /^[ \t]{0,3}>[ \t]?(.*)$/,
-    REGEX_UL_ITEM    = /^[ \t]{0,3}[-*+][ \t]+(.*)$/;
+    REGEX_TASK       = /^\[([ xX])\][ \t]+([\s\S]*)$/;
 
 /**
  * Inline tokenizer order matters: code spans are atomic (their interior is protected from
- * every other pass), links capture before emphasis so labels can contain it, strong before
- * em so `**` is not consumed as two `*`.
+ * every other pass), links capture before emphasis so labels can contain it, double-tilde
+ * strikethrough (`~~text~~`, never single `~` or triple `~~~`) and strong before em so `**`
+ * is not consumed as two `*`.
  *
  * A link destination keeps one level of balanced parentheses, so a Wikipedia-style
  * `[Foo (bar)](https://…/wiki/Foo_(bar))` closes at the `)` that follows its own `(bar)`
  * instead of at the first `)` it meets.
  * @type {RegExp}
  */
-const REGEX_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+const REGEX_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|(?<!~)~~(?!~)([^\s~](?:[^~]|(?<!~)~(?!~))*?[^\s~]|[^\s~])~~(?!~)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
 
 /**
  * @summary The per-component streaming markdown parser with a stable-id block ledger.
@@ -158,6 +170,123 @@ export default class MarkdownParser {
     }
 
     /**
+     * Computes structural size units for virtualization height estimates: content lines for code /
+     * paragraphs / quotes, rows + header for tables, recursive item + inner block units for lists,
+     * and 1 for headings / breaks / empty items.
+     * @param {Object} raw
+     * @returns {Number}
+     * @protected
+     * @static
+     */
+    static countBlockUnits(raw) {
+        switch (raw.type) {
+            case BLOCK_TYPES.list:
+                return raw.items.reduce((sum, item) => {
+                    if (item.blocks.length === 0) {
+                        return sum + 1
+                    }
+
+                    return sum + item.blocks.reduce((inner, block) => inner + MarkdownParser.countBlockUnits(block), 0)
+                }, 0);
+            case BLOCK_TYPES.quote:
+                return Math.max(raw.lines.length, 1);
+            case BLOCK_TYPES.table:
+                return raw.rows.length + 1;
+            case BLOCK_TYPES.code:
+            case BLOCK_TYPES.paragraph:
+                return Math.max(raw.lines.length, 1);
+            default:
+                return 1
+        }
+    }
+
+    /**
+     * True when the trailing block of `blocks` is an open paragraph (or a list whose trailing
+     * descendant is a paragraph), allowing CommonMark lazy continuation lines.
+     * @param {Object[]} blocks
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static endsWithParagraph(blocks) {
+        const last = blocks.at(-1);
+
+        if (!last) {
+            return false
+        }
+
+        if (last.type === BLOCK_TYPES.paragraph) {
+            return true
+        }
+
+        if (last.type === BLOCK_TYPES.list) {
+            const lastItem = last.items.at(-1);
+
+            return Boolean(lastItem && MarkdownParser.endsWithParagraph(lastItem.blocks))
+        }
+
+        return false
+    }
+
+    /**
+     * Extracts concatenated plain text from a VDOM node list (used for accessible task checkbox labels).
+     * @param {Object[]} nodes
+     * @returns {String}
+     * @protected
+     * @static
+     */
+    static extractPlainText(nodes) {
+        let out = '';
+
+        for (const node of nodes) {
+            if (node.vtype === 'text') {
+                out += node.text
+            } else if (node.cn) {
+                out += MarkdownParser.extractPlainText(node.cn)
+            }
+        }
+
+        return out
+    }
+
+    /**
+     * Checks whether `candidate` closes a fenced code block opened with `fenceChar` of length `fenceLen`
+     * (up to 3 leading spaces, at least `fenceLen` matching characters, optional trailing spaces/tabs only).
+     * @param {String} candidate
+     * @param {String} fenceChar
+     * @param {Number} fenceLen
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isClosingFence(candidate, fenceChar, fenceLen) {
+        let pos     = 0,
+            leading = 0;
+
+        while (pos < candidate.length && candidate[pos] === ' ' && leading < 3) {
+            pos++;
+            leading++
+        }
+
+        let count = 0;
+
+        while (pos < candidate.length && candidate[pos] === fenceChar) {
+            pos++;
+            count++
+        }
+
+        if (count < fenceLen) {
+            return false
+        }
+
+        while (pos < candidate.length && (candidate[pos] === ' ' || candidate[pos] === '\t')) {
+            pos++
+        }
+
+        return pos === candidate.length
+    }
+
+    /**
      * A GFM table delimiter row: at least two `:?---:?` cells separated by pipes.
      * The two-column floor keeps prose containing a stray `|` unambiguous.
      * @param {String} line Candidate markdown table delimiter line
@@ -176,6 +305,163 @@ export default class MarkdownParser {
     }
 
     /**
+     * Measures leading indentation in columns (spaces = 1, tabs advance to the next 4-column tab stop).
+     * @param {String} line
+     * @returns {{columns: Number, index: Number}}
+     * @protected
+     * @static
+     */
+    static measureIndent(line) {
+        let columns = 0,
+            index   = 0;
+
+        while (index < line.length) {
+            const ch = line[index];
+
+            if (ch === ' ') {
+                columns++;
+                index++
+            } else if (ch === '\t') {
+                columns += 4 - (columns % 4);
+                index++
+            } else {
+                break
+            }
+        }
+
+        return {columns, index}
+    }
+
+    /**
+     * Parses a CommonMark 0.31.2 list item marker at the start of `line` (at most 3 leading columns,
+     * never a thematic break). Returns null when the line does not start a list item.
+     * @param {String} line
+     * @returns {Object|null}
+     * @protected
+     * @static
+     */
+    static parseListMarker(line) {
+        if (REGEX_BREAK.test(line)) {
+            return null
+        }
+
+        const {columns: indent, index} = MarkdownParser.measureIndent(line);
+
+        if (indent > 3 || index >= line.length) {
+            return null
+        }
+
+        let ordered   = false,
+            marker    = null,
+            markerEnd = index,
+            start     = 1;
+
+        const ch = line[index];
+
+        if (ch === '-' || ch === '*' || ch === '+') {
+            marker    = ch;
+            markerEnd = index + 1
+        } else if (ch >= '0' && ch <= '9') {
+            let digitsEnd = index;
+
+            while (digitsEnd < line.length && line[digitsEnd] >= '0' && line[digitsEnd] <= '9') {
+                digitsEnd++
+            }
+
+            const digitCount = digitsEnd - index;
+
+            if (digitCount < 1 || digitCount > 9 || digitsEnd >= line.length) {
+                return null
+            }
+
+            const delim = line[digitsEnd];
+
+            if (delim !== '.' && delim !== ')') {
+                return null
+            }
+
+            ordered   = true;
+            marker    = delim;
+            start     = Number(line.slice(index, digitsEnd));
+            markerEnd = digitsEnd + 1
+        } else {
+            return null
+        }
+
+        const markerWidth = markerEnd - index;
+
+        // End of line right after marker → empty list item (e.g. `-` or `1.`)
+        if (markerEnd === line.length) {
+            return {
+                canInterruptParagraph: false,
+                contentIndent        : indent + markerWidth + 1,
+                emptyFirstLine       : true,
+                indent,
+                marker,
+                ordered,
+                rest                 : '',
+                start
+            }
+        }
+
+        // Must be followed by at least one space or tab
+        if (line[markerEnd] !== ' ' && line[markerEnd] !== '\t') {
+            return null
+        }
+
+        // Count whitespace columns after marker starting from column `indent + markerWidth`
+        let afterCols = 0,
+            pos       = markerEnd,
+            col       = indent + markerWidth;
+
+        while (pos < line.length) {
+            if (line[pos] === ' ') {
+                afterCols++;
+                col++;
+                pos++
+            } else if (line[pos] === '\t') {
+                const tabWidth = 4 - (col % 4);
+
+                afterCols += tabWidth;
+                col       += tabWidth;
+                pos++
+            } else {
+                break
+            }
+        }
+
+        // Only whitespace after marker → blank first line (CommonMark Examples 279, 282)
+        if (pos === line.length) {
+            return {
+                canInterruptParagraph: false,
+                contentIndent        : indent + markerWidth + 1,
+                emptyFirstLine       : true,
+                indent,
+                marker,
+                ordered,
+                rest                 : '',
+                start
+            }
+        }
+
+        // CommonMark §5.2: 1..4 spaces advance contentIndent; 5+ spaces treat only 1 space as marker padding
+        const padding       = afterCols <= 4 ? afterCols : 1,
+              contentIndent = indent + markerWidth + padding,
+              rest          = afterCols <= 4 ? line.slice(pos) : MarkdownParser.stripIndent(line.slice(markerEnd), 1);
+
+        return {
+            canInterruptParagraph: !ordered || start === 1,
+            contentIndent,
+            emptyFirstLine       : false,
+            indent,
+            marker,
+            ordered,
+            rest,
+            start
+        }
+    }
+
+    /**
      * Splits a table row into trimmed cell strings (outer pipes optional).
      * @param {String} line Markdown table row line
      * @returns {String[]}
@@ -184,6 +470,42 @@ export default class MarkdownParser {
      */
     static splitTableRow(line) {
         return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim())
+    }
+
+    /**
+     * Strips up to `targetColumns` leading indentation columns from `line`, expanding a split tab into
+     * the remaining spaces so inner indentation stays aligned.
+     * @param {String} line
+     * @param {Number} targetColumns
+     * @returns {String}
+     * @protected
+     * @static
+     */
+    static stripIndent(line, targetColumns) {
+        let columns = 0,
+            index   = 0;
+
+        while (index < line.length && columns < targetColumns) {
+            const ch = line[index];
+
+            if (ch === ' ') {
+                columns++;
+                index++
+            } else if (ch === '\t') {
+                const tabWidth = 4 - (columns % 4);
+
+                if (columns + tabWidth > targetColumns) {
+                    return ' '.repeat(columns + tabWidth - targetColumns) + line.slice(index + 1)
+                }
+
+                columns += tabWidth;
+                index++
+            } else {
+                break
+            }
+        }
+
+        return line.slice(index)
     }
 
     /**
@@ -197,9 +519,10 @@ export default class MarkdownParser {
     /**
      * The virtualization index: one `{id, images, open, type, units}` entry per block, in render order.
      * `units` is the block's structural content size (content lines for code/paragraphs/quotes,
-     * items for lists, rows+header for tables, 1 for headings/breaks) and `images` counts rendered
-     * images/placeholders — the owner maps both to estimated pixel heights. Settled blocks are
-     * immutable unless rebuilt explicitly via {@link #rebuildBlock} or {@link #rebuildImageBlocks}.
+     * nested items + inner block lines for lists, rows+header for tables, 1 for headings/breaks)
+     * and `images` counts rendered images/placeholders — the owner maps both to estimated pixel
+     * heights. Settled blocks are immutable unless rebuilt explicitly via {@link #rebuildBlock} or
+     * {@link #rebuildImageBlocks}; only the open entries at the end can still change.
      * @returns {Object[]}
      */
     get blockMeta() {
@@ -324,21 +647,55 @@ export default class MarkdownParser {
         const {blocks, settledEnd} = me.#segment(source.slice(me.#settledEnd));
 
         blocks.forEach((raw, index) => {
-            // A block that turns into another type (a paragraph into a table) cannot change in place: its
-            // children would take the ids of the old ones, so it becomes a new block under a fresh id
-            me.#blocks.push(me.#createBlock(raw, raw.type === open[index]?.type ? open[index].id : null))
+            const prev = open[index];
+
+            // A block that turns into another kind (paragraph → table, ul → ol, h1 → h2) cannot
+            // change in place: its children would take the ids of the old ones, so it becomes a
+            // new block under a fresh id.
+            const reuseId = prev                      &&
+                            raw.type === prev.type    &&
+                            raw.level === prev.level  &&
+                            raw.ordered === prev.ordered
+                ? prev.id
+                : null;
+
+            me.#blocks.push(me.#createBlock(raw, reuseId))
         });
 
         me.#settledEnd += settledEnd
     }
 
     /**
-     * Parses one raw block slice into its ledger entry. Reusing `reuseId` preserves block identity
-     * for growing open tail blocks and targeted image-policy rebuilds (`rebuildBlock` /
-     * `rebuildImageBlocks`).
-     * @param {Object}      raw            `{type, lines, lang, open, source}` from the segmenter
+     * True when `line` opens a block that can interrupt an open paragraph (used for both paragraph
+     * termination and CommonMark lazy-continuation boundaries). Table headers are deliberately
+     * absent so a streamed table promotes from its open paragraph when the delimiter row arrives.
+     * @param {String} line
+     * @returns {Boolean}
+     * @private
+     */
+    #canInterruptParagraph(line) {
+        if (
+            REGEX_BLANK.test(line)      ||
+            REGEX_FENCE_OPEN.test(line) ||
+            REGEX_HEADING.test(line)    ||
+            REGEX_BREAK.test(line)      ||
+            REGEX_QUOTE.test(line)
+        ) {
+            return true
+        }
+
+        const marker = MarkdownParser.parseListMarker(line);
+
+        return Boolean(marker && marker.canInterruptParagraph)
+    }
+
+    /**
+     * Parses one top-level raw block slice into its ledger entry. Reusing `reuseId` preserves
+     * block identity for growing open tail blocks and targeted image-policy rebuilds
+     * (`rebuildBlock` / `rebuildImageBlocks`).
+     * @param {Object}      raw            Raw block descriptor from `#segment()`
      * @param {String|null} [reuseId=null] Existing block id to preserve
-     * @returns {Object} The ledger entry `{hasImageSyntax, id, images, open, raw, source, type, units, vdom}`
+     * @returns {Object} The ledger entry `{hasImageSyntax, id, images, level, open, ordered, raw, source, type, units, vdom}`
      * @private
      */
     #createBlock(raw, reuseId = null) {
@@ -349,94 +706,18 @@ export default class MarkdownParser {
 
         // An id carries its node's kind: a re-parse of the growing tail can shift a position to another kind
         // (an unclosed `**` turns into `strong`, or a placeholder turns into an `img` frame), and the differ matches by id
-        let childId = kind => `${id}-${kind}${child++}`,
-            inline  = content => me.#parseInline(content, {childId, state}),
-            vdom;
-
-        switch (raw.type) {
-            case BLOCK_TYPES.break:
-                vdom = {tag: 'hr', id};
-                break
-            case BLOCK_TYPES.code:
-                vdom = {
-                    tag: 'pre',
-                    id,
-                    cls: ['neo-md-code'],
-                    cn : [{
-                        tag: 'code',
-                        id : childId('code'),
-                        ...(raw.lang ? {cls: [`language-${raw.lang}`]} : {}),
-                        cn : [{vtype: 'text', id: childId('t'), text: raw.lines.join('\n')}]
-                    }]
-                };
-                break
-            case BLOCK_TYPES.heading:
-                vdom = {
-                    tag: `h${raw.level}`,
-                    id,
-                    cls: [`neo-h${raw.level}`],
-                    cn : inline(raw.lines[0])
-                };
-                break
-            case BLOCK_TYPES.list:
-                vdom = {
-                    tag: raw.ordered ? 'ol' : 'ul',
-                    id,
-                    ...(raw.ordered && raw.start !== undefined ? {start: String(raw.start)} : {}),
-                    cn : raw.items.map(item => ({
-                        tag: 'li',
-                        id : childId('li'),
-                        cn : inline(item)
-                    }))
-                };
-                break
-            case BLOCK_TYPES.quote:
-                vdom = {
-                    tag: 'blockquote',
-                    id,
-                    cls: ['neo-md-quote'],
-                    cn : inline(raw.lines.join(' '))
-                };
-                break
-            case BLOCK_TYPES.table:
-                vdom = {
-                    tag: 'table',
-                    id,
-                    cls: ['neo-md-table'],
-                    cn : [
-                        {tag: 'thead', id: childId('thead'), cn: [{
-                            tag: 'tr',
-                            id : childId('tr'),
-                            cn : raw.header.map(cell => ({tag: 'th', id: childId('th'), cn: inline(cell)}))
-                        }]},
-                        {tag: 'tbody', id: childId('tbody'), cn: raw.rows.map(row => ({
-                            tag: 'tr',
-                            id : childId('tr'),
-                            cn : row.map(cell => ({tag: 'td', id: childId('td'), cn: inline(cell)}))
-                        }))}
-                    ]
-                };
-                break
-            default:
-                vdom = {
-                    tag: 'p',
-                    id,
-                    cn : inline(raw.lines.join(' '))
-                }
-        }
-
-        // Structural size units for virtualization estimates: content lines for code /
-        // paragraphs / quotes, items for lists, rows + header for tables, 1 for the rest.
-        let units = raw.type === BLOCK_TYPES.list  ? raw.items.length :
-                    raw.type === BLOCK_TYPES.table ? raw.rows.length + 1 :
-                    raw.lines                      ? Math.max(raw.lines.length, 1) :
-                    1;
+        const
+            childId = kind => `${id}-${kind}${child++}`,
+            vdom    = me.#renderBlock(raw, {childId, id, state}),
+            units   = MarkdownParser.countBlockUnits(raw);
 
         return {
             hasImageSyntax: state.hasImageSyntax,
             id,
             images        : state.images,
+            level         : raw.level,
             open          : raw.open,
+            ordered       : raw.ordered,
             raw,
             source        : raw.source,
             type          : raw.type,
@@ -447,8 +728,9 @@ export default class MarkdownParser {
 
     /**
      * Inline pass: code spans (atomic), links (allowlisted destinations), images (governed by
-     * `resolveImage` when provided, inert text otherwise), strong, em. Everything outside a token
-     * — including raw HTML, which the engine renders inert via `textContent` — lands in text nodes.
+     * `resolveImage` when provided, inert text otherwise), double-tilde strikethrough (`~~text~~`),
+     * strong, em. Everything outside a token — including raw HTML, which the engine renders inert
+     * via `textContent` — lands in text nodes.
      * @param {String}   content         Inline markdown text
      * @param {Object}   context         Block-scoped inline context
      * @param {Function} context.childId Deterministic id dispenser called with the node's kind
@@ -457,13 +739,15 @@ export default class MarkdownParser {
      * @private
      */
     #parseInline(content, {childId, state}) {
-        let me     = this,
-            cn     = [],
-            text   = value => value && cn.push({vtype: 'text', id: childId('t'), text: value}),
-            cursor = 0;
+        const
+            me   = this,
+            cn   = [],
+            text = value => value && cn.push({vtype: 'text', id: childId('t'), text: value});
+
+        let cursor = 0;
 
         for (const match of content.matchAll(REGEX_INLINE)) {
-            let [full, , codeSpan, label, destination, strong, em] = match;
+            const [full, , codeSpan, label, destination, strike, strong, em] = match;
 
             text(content.slice(cursor, match.index));
             cursor = match.index + full.length;
@@ -540,6 +824,8 @@ export default class MarkdownParser {
                         cn  : [{vtype: 'text', id: childId('t'), text: label || destination}]
                     })
                 }
+            } else if (strike !== undefined) {
+                cn.push({tag: 'del', id: childId('del'), cn: me.#parseInline(strike, {childId, state})})
             } else if (strong !== undefined) {
                 cn.push({tag: 'strong', id: childId('strong'), cn: [{vtype: 'text', id: childId('t'), text: strong}]})
             } else if (em !== undefined) {
@@ -553,39 +839,243 @@ export default class MarkdownParser {
     }
 
     /**
-     * Line-based block segmentation. Fences consume everything until their closing marker —
-     * or the end of input, which leaves them `open` (the streaming state the next append
+     * Renders one raw block (top-level or nested inside a list item / quote) into VDOM using the
+     * caller-provided `id`, block-scoped `childId` dispenser, and mutable `state`.
+     * @param {Object}   raw             Raw block descriptor
+     * @param {Object}   context         Render context `{childId, id, state}`
+     * @param {Function} context.childId Deterministic id dispenser called with the node's kind
+     * @param {String}   context.id      Block node id
+     * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
+     * @returns {Object}
+     * @private
+     */
+    #renderBlock(raw, {childId, id, state}) {
+        const
+            me     = this,
+            inline = content => me.#parseInline(content, {childId, state});
+
+        switch (raw.type) {
+            case BLOCK_TYPES.break:
+                return {tag: 'hr', id};
+            case BLOCK_TYPES.code:
+                return {
+                    tag: 'pre',
+                    id,
+                    cls: ['neo-md-code'],
+                    cn : [{
+                        tag: 'code',
+                        id : childId('code'),
+                        ...(raw.lang ? {cls: [`language-${raw.lang}`]} : {}),
+                        cn : [{vtype: 'text', id: childId('t'), text: raw.lines.join('\n')}]
+                    }]
+                };
+            case BLOCK_TYPES.heading:
+                return {
+                    tag: `h${raw.level}`,
+                    id,
+                    cls: [`neo-h${raw.level}`],
+                    cn : inline(raw.lines[0])
+                };
+            case BLOCK_TYPES.list:
+                return {
+                    tag: raw.ordered ? 'ol' : 'ul',
+                    id,
+                    ...(raw.ordered && raw.start !== undefined && raw.start !== 1 ? {start: String(raw.start)} : {}),
+                    cn : raw.items.map(item => me.#renderListItem(item, {childId, loose: raw.loose, state}))
+                };
+            case BLOCK_TYPES.quote:
+                return {
+                    tag: 'blockquote',
+                    id,
+                    cls: ['neo-md-quote'],
+                    cn : raw.blocks.map(child => me.#renderNestedBlock(child, {childId, state}))
+                };
+            case BLOCK_TYPES.table:
+                return {
+                    tag: 'table',
+                    id,
+                    cls: ['neo-md-table'],
+                    cn : [
+                        {tag: 'thead', id: childId('thead'), cn: [{
+                            tag: 'tr',
+                            id : childId('tr'),
+                            cn : raw.header.map(cell => ({tag: 'th', id: childId('th'), cn: inline(cell)}))
+                        }]},
+                        {tag: 'tbody', id: childId('tbody'), cn: raw.rows.map(row => ({
+                            tag: 'tr',
+                            id : childId('tr'),
+                            cn : row.map(cell => ({tag: 'td', id: childId('td'), cn: inline(cell)}))
+                        }))}
+                    ]
+                };
+            default:
+                return {
+                    tag: 'p',
+                    id,
+                    cn : inline(raw.lines.map(line => line.trim()).join(' '))
+                }
+        }
+    }
+
+    /**
+     * Renders a single `<li>` item (tight or loose) with optional GFM task checkbox prefix.
+     * @param {Object}   item            `{blocks}`
+     * @param {Object}   context         List-item render context `{childId, loose, state}`
+     * @param {Function} context.childId Deterministic id dispenser called with the node's kind
+     * @param {Boolean}  context.loose   True when the list wraps item paragraphs in `<p>`
+     * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
+     * @returns {Object}
+     * @private
+     */
+    #renderListItem(item, {childId, loose, state}) {
+        const
+            me   = this,
+            liId = childId('li'),
+            cn   = [];
+
+        let isTask = false;
+
+        item.blocks.forEach((child, blockIndex) => {
+            if (child.type === BLOCK_TYPES.paragraph) {
+                let text     = child.lines.map(line => line.trim()).join(' '),
+                    checkbox = null;
+
+                if (blockIndex === 0) {
+                    const taskMatch = text.match(REGEX_TASK);
+
+                    if (taskMatch) {
+                        isTask   = true;
+                        text     = taskMatch[2];
+                        checkbox = {checked: taskMatch[1].toLowerCase() === 'x'}
+                    }
+                }
+
+                const inlineNodes = me.#parseInline(text, {childId, state});
+
+                if (checkbox) {
+                    const labelText = MarkdownParser.extractPlainText(inlineNodes).trim(),
+                          inputNode = {
+                              tag     : 'input',
+                              id      : childId('input'),
+                              cls     : ['neo-md-task-checkbox'],
+                              type    : 'checkbox',
+                              disabled: true,
+                              ...(checkbox.checked ? {checked: true} : {}),
+                              ...(labelText ? {'aria-label': labelText} : {})
+                          },
+                          prefix = [inputNode, {vtype: 'text', id: childId('t'), text: ' '}];
+
+                    if (loose) {
+                        cn.push({tag: 'p', id: childId('p'), cn: [...prefix, ...inlineNodes]})
+                    } else {
+                        cn.push(...prefix, ...inlineNodes)
+                    }
+                } else if (loose) {
+                    cn.push({tag: 'p', id: childId('p'), cn: inlineNodes})
+                } else {
+                    cn.push(...inlineNodes)
+                }
+            } else {
+                cn.push(me.#renderNestedBlock(child, {childId, state}))
+            }
+        });
+
+        return {
+            tag: 'li',
+            id : liId,
+            ...(isTask ? {cls: ['neo-md-task-item']} : {}),
+            cn
+        }
+    }
+
+    /**
+     * Renders a child block inside a list item or blockquote, minting its kind-typed id from the
+     * enclosing top-level block's `childId` dispenser so streaming re-parses never recycle ids
+     * across different node kinds.
+     * @param {Object}   child           Nested raw block descriptor
+     * @param {Object}   context         Render context `{childId, state}`
+     * @param {Function} context.childId Deterministic id dispenser called with the node's kind
+     * @param {Object}   context.state   Mutable block state `{blockId, hasImageSyntax, images}`
+     * @returns {Object}
+     * @private
+     */
+    #renderNestedBlock(child, {childId, state}) {
+        const kind = child.type === BLOCK_TYPES.break     ? 'hr' :
+                     child.type === BLOCK_TYPES.code      ? 'pre' :
+                     child.type === BLOCK_TYPES.heading   ? HEADING_KINDS[child.level] :
+                     child.type === BLOCK_TYPES.list      ? (child.ordered ? 'ol' : 'ul') :
+                     child.type === BLOCK_TYPES.quote     ? 'blockquote' :
+                     child.type === BLOCK_TYPES.table     ? 'table' :
+                     'p';
+
+        return this.#renderBlock(child, {childId, id: childId(kind), state})
+    }
+
+    /**
+     * Line-based top-level block segmentation. Fences consume everything until their closing
+     * marker — or the end of input, which leaves them `open` (the streaming state the next append
      * continues); a heading or break is open while its line has not ended.
      *
      * The last line has not ended: after a final newline it is the empty string of a line that
-     * has not arrived, and any other last line can still grow. A paragraph, list, quote or table
-     * that stops at it or runs into it is `open`, because that line can still turn into a row, a
-     * continuation or a terminator.
+     * has not arrived, and any other last line can still grow. A paragraph, quote or table that
+     * stops at it or runs into it is `open`, and a list stays `open` past blank lines until a
+     * complete non-list block follows it.
      * @param {String} source
-     * @returns {{blocks: Object[], settledEnd: Number}} raw blocks `{type, lines, level?, lang?, open, source}`,
-     * and the offset where the text after the last settled block starts
+     * @returns {{blocks: Object[], settledEnd: Number}} raw blocks and settled prefix byte offset
      * @private
      */
     #segment(source) {
         const
+            lines             = source.split('\n'),
+            {blocks, settled} = this.#segmentBlocks(lines, true);
+
+        // A settled block ends before the last line, so a newline follows its text
+        return {blocks, settledEnd: settled && lines.slice(0, settled).join('\n').length + 1}
+    }
+
+    /**
+     * Recursive block segmenter shared by top-level source, list item bodies, and blockquotes.
+     * Tracks whether a blank line appeared directly between two sibling blocks (CommonMark §5.3
+     * looseness condition) and, at top level, the streaming `open` / `settled` boundaries.
+     * @param {String[]} lines
+     * @param {Boolean} [isTopLevel=false]
+     * @returns {{blocks: Object[], hasDirectBlankBetweenBlocks: Boolean, settled: Number}}
+     * @private
+     */
+    #segmentBlocks(lines, isTopLevel = false) {
+        const
+            me         = this,
             blocks     = [],
-            lines      = source.split('\n'),
             reachesEnd = end => end >= lines.length - 1,
             sourceOf   = (start, end) => lines.slice(start, reachesEnd(end) ? lines.length : end).join('\n');
 
-        let index   = 0,
-            settled = 0; // the line after the last settled block
+        let index                       = 0,
+            settled                     = 0,
+            sawBlankSinceLastBlock      = false,
+            hasDirectBlankBetweenBlocks = false;
 
         // Every branch has moved `index` past its block when it pushes
         const push = block => {
+            if (blocks.length > 0 && sawBlankSinceLastBlock) {
+                hasDirectBlankBetweenBlocks = true
+            }
+
+            sawBlankSinceLastBlock = false;
             blocks.push(block);
-            block.open || (settled = index)
+
+            if (isTopLevel && !block.open) {
+                settled = index
+            }
         };
 
         while (index < lines.length) {
             const line = lines[index];
 
             if (REGEX_BLANK.test(line)) {
+                if (blocks.length > 0) {
+                    sawBlankSinceLastBlock = true
+                }
+
                 index++;
                 continue
             }
@@ -594,43 +1084,25 @@ export default class MarkdownParser {
 
             if (fence) {
                 const
-                    marker    = fence[1],
-                    fenceChar = marker[0],
-                    fenceLen  = marker.length,
-                    // A closing fence is marker characters ONLY (at least as many as the opener,
-                    // same character, no info string) — `\`\`\`js` inside a fence must NOT close it.
-                    isClosing = candidate => {
-                        let pos = 0;
-
-                        while (pos < candidate.length && candidate[pos] === fenceChar) {
-                            pos++
-                        }
-
-                        if (pos < fenceLen) {
-                            return false
-                        }
-
-                        while (pos < candidate.length && (candidate[pos] === ' ' || candidate[pos] === '\t')) {
-                            pos++
-                        }
-
-                        return pos === candidate.length
-                    },
-                    start     = index,
-                    content   = [];
+                    fenceIndent = MarkdownParser.measureIndent(line).columns,
+                    marker      = fence[1],
+                    fenceChar   = marker[0],
+                    fenceLen    = marker.length,
+                    start       = index,
+                    content     = [];
 
                 let closed = false;
 
                 index++;
 
                 while (index < lines.length) {
-                    if (isClosing(lines[index])) {
+                    if (MarkdownParser.isClosingFence(lines[index], fenceChar, fenceLen)) {
                         closed = true;
                         index++;
                         break
                     }
 
-                    content.push(lines[index]);
+                    content.push(fenceIndent > 0 ? MarkdownParser.stripIndent(lines[index], fenceIndent) : lines[index]);
                     index++
                 }
 
@@ -639,8 +1111,8 @@ export default class MarkdownParser {
                     lines: content,
                     lang : fence[2] || null,
                     // A closing marker on the unfinished last line can still grow into content
-                    open  : !closed || index >= lines.length,
-                    source: lines.slice(start, index).join('\n')
+                    open  : isTopLevel && (!closed || index >= lines.length),
+                    source: isTopLevel ? lines.slice(start, index).join('\n') : ''
                 });
                 continue
             }
@@ -652,10 +1124,10 @@ export default class MarkdownParser {
 
                 push({
                     type  : BLOCK_TYPES.heading,
-                    lines : [heading[2].trim()],
+                    lines : [(heading[2] ?? '').trim()],
                     level : heading[1].length,
-                    open  : index >= lines.length,
-                    source: line
+                    open  : isTopLevel && index >= lines.length,
+                    source: isTopLevel ? line : ''
                 });
                 continue
             }
@@ -663,47 +1135,152 @@ export default class MarkdownParser {
             if (REGEX_BREAK.test(line)) {
                 index++;
 
-                push({type: BLOCK_TYPES.break, open: index >= lines.length, source: line});
+                push({
+                    type  : BLOCK_TYPES.break,
+                    open  : isTopLevel && index >= lines.length,
+                    source: isTopLevel ? line : ''
+                });
                 continue
             }
 
-            const listMatch = line.match(REGEX_UL_ITEM) ? 'ul' : line.match(REGEX_OL_ITEM) ? 'ol' : null;
+            const firstListMarker = MarkdownParser.parseListMarker(line);
 
-            if (listMatch) {
+            if (firstListMarker) {
                 const
-                    ordered = listMatch === 'ol',
-                    itemRe  = ordered ? REGEX_OL_ITEM : REGEX_UL_ITEM,
-                    start   = index,
-                    items   = [];
-                let startNumber = 1;
+                    start      = index,
+                    listMarker = firstListMarker.marker,
+                    ordered    = firstListMarker.ordered,
+                    startNum   = firstListMarker.start,
+                    items      = [];
+
+                let loose        = false,
+                    nextNonBlank = lines.length;
 
                 while (index < lines.length) {
-                    const current = lines[index],
-                          item    = current.match(itemRe);
+                    const blankStart = index;
 
-                    if (item) {
-                        if (ordered && items.length === 0) {
-                            startNumber = Number(item[1])
-                        }
+                    let scan = index;
 
-                        items.push(item[ordered ? 2 : 1].trim())
-                    } else if (items.length > 0 && !this.#opensBlock(current)) {
-                        // Soft-wrapped continuation of the previous item.
-                        items[items.length - 1] += ' ' + current.trim()
-                    } else {
+                    while (scan < lines.length && REGEX_BLANK.test(lines[scan])) {
+                        scan++
+                    }
+
+                    const hadBlank = scan > blankStart;
+
+                    if (scan >= lines.length) {
+                        nextNonBlank = scan;
+                        index        = blankStart;
                         break
                     }
 
-                    index++
+                    const marker = MarkdownParser.parseListMarker(lines[scan]);
+
+                    if (!marker || marker.marker !== listMarker) {
+                        nextNonBlank = scan;
+                        index        = blankStart;
+                        break
+                    }
+
+                    if (hadBlank && items.length > 0) {
+                        loose = true
+                    }
+
+                    index = scan;
+
+                    const
+                        contentIndent = marker.contentIndent,
+                        itemLines     = [];
+
+                    if (marker.emptyFirstLine) {
+                        index++;
+
+                        // CommonMark §5.2: a list item can begin with at most one blank line (Example 280).
+                        if (index < lines.length && !REGEX_BLANK.test(lines[index])) {
+                            const {columns} = MarkdownParser.measureIndent(lines[index]);
+
+                            if (columns >= contentIndent) {
+                                itemLines.push(MarkdownParser.stripIndent(lines[index], contentIndent));
+                                index++
+                            } else {
+                                items.push({blocks: []});
+                                continue
+                            }
+                        } else {
+                            items.push({blocks: []});
+                            continue
+                        }
+                    } else {
+                        itemLines.push(marker.rest);
+                        index++
+                    }
+
+                    while (index < lines.length) {
+                        if (REGEX_BLANK.test(lines[index])) {
+                            const blankRunStart = index;
+
+                            let next = index;
+
+                            while (next < lines.length && REGEX_BLANK.test(lines[next])) {
+                                next++
+                            }
+
+                            if (next < lines.length && MarkdownParser.measureIndent(lines[next]).columns >= contentIndent) {
+                                for (let b = blankRunStart; b < next; b++) {
+                                    itemLines.push('')
+                                }
+
+                                itemLines.push(MarkdownParser.stripIndent(lines[next], contentIndent));
+                                index = next + 1;
+                                continue
+                            }
+
+                            index = blankRunStart;
+                            break
+                        }
+
+                        const {columns} = MarkdownParser.measureIndent(lines[index]);
+
+                        if (columns >= contentIndent) {
+                            itemLines.push(MarkdownParser.stripIndent(lines[index], contentIndent));
+                            index++;
+                            continue
+                        }
+
+                        // CommonMark lazy continuation: an unindented line immediately following an
+                        // item's open paragraph continues it unless it opens a list item or block.
+                        if (
+                            itemLines.length > 0                              &&
+                            !REGEX_BLANK.test(itemLines.at(-1))               &&
+                            !MarkdownParser.parseListMarker(lines[index])     &&
+                            !me.#canInterruptParagraph(lines[index])          &&
+                            MarkdownParser.endsWithParagraph(me.#segmentBlocks(itemLines, false).blocks)
+                        ) {
+                            itemLines[itemLines.length - 1] += ' ' + lines[index].trimStart();
+                            index++;
+                            continue
+                        }
+
+                        break
+                    }
+
+                    const parsedItem = me.#segmentBlocks(itemLines, false);
+
+                    if (parsedItem.hasDirectBlankBetweenBlocks) {
+                        loose = true
+                    }
+
+                    items.push({blocks: parsedItem.blocks})
                 }
 
                 push({
                     type  : BLOCK_TYPES.list,
                     items,
+                    loose,
                     ordered,
-                    ...(ordered && startNumber !== 1 ? {start: startNumber} : {}),
-                    open  : reachesEnd(index),
-                    source: sourceOf(start, index)
+                    ...(ordered && startNum !== 1 ? {start: startNum} : {}),
+                    // A list stays open past blank lines until a complete non-list line follows
+                    open  : isTopLevel && reachesEnd(nextNonBlank),
+                    source: isTopLevel ? sourceOf(start, index) : ''
                 });
                 continue
             }
@@ -718,11 +1295,14 @@ export default class MarkdownParser {
                     index++
                 }
 
+                const parsedQuote = me.#segmentBlocks(content, false);
+
                 push({
                     type  : BLOCK_TYPES.quote,
+                    blocks: parsedQuote.blocks,
                     lines : content,
-                    open  : reachesEnd(index),
-                    source: sourceOf(start, index)
+                    open  : isTopLevel && reachesEnd(index),
+                    source: isTopLevel ? sourceOf(start, index) : ''
                 });
                 continue
             }
@@ -751,17 +1331,19 @@ export default class MarkdownParser {
                     type  : BLOCK_TYPES.table,
                     header,
                     rows,
-                    open  : reachesEnd(index),
-                    source: sourceOf(start, index)
+                    open  : isTopLevel && reachesEnd(index),
+                    source: isTopLevel ? sourceOf(start, index) : ''
                 });
                 continue
             }
 
             const
                 start   = index,
-                content = [];
+                content = [line];
 
-            while (index < lines.length && !this.#opensBlock(lines[index])) {
+            index++;
+
+            while (index < lines.length && !me.#canInterruptParagraph(lines[index])) {
                 content.push(lines[index]);
                 index++
             }
@@ -771,33 +1353,11 @@ export default class MarkdownParser {
                 lines: content,
                 // A paragraph is only "settled" once a terminator (blank line / next block
                 // opener) exists after it — the trailing paragraph stays open for appends.
-                open  : reachesEnd(index),
-                source: sourceOf(start, index)
+                open  : isTopLevel && reachesEnd(index),
+                source: isTopLevel ? sourceOf(start, index) : ''
             })
         }
 
-        // A settled block ends before the last line, so a newline follows its text
-        return {blocks, settledEnd: settled && lines.slice(0, settled).join('\n').length + 1}
-    }
-
-    /**
-     * True when a line opens a non-paragraph block — the paragraph terminator and the
-     * list-continuation boundary share this single definition. Table headers are deliberately
-     * absent: a `|`-containing line is paragraph text until its delimiter row exists, which is
-     * what lets a streamed table promote from the open tail paragraph when the delimiter
-     * arrives in a later chunk.
-     * @param {String} line
-     * @returns {Boolean}
-     * @private
-     */
-    #opensBlock(line) {
-        return REGEX_BLANK.test(line)      ||
-            REGEX_FENCE_OPEN.test(line)    ||
-            REGEX_HEADING.test(line)       ||
-            REGEX_BREAK.test(line)         ||
-            REGEX_UL_ITEM.test(line)       ||
-            REGEX_OL_ITEM.test(line)       ||
-            REGEX_QUOTE.test(line)
+        return {blocks, hasDirectBlankBetweenBlocks, settled}
     }
 }
-

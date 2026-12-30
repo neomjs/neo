@@ -89,9 +89,9 @@ class ToolCall extends Container {
         ntype: 'chat-part-tool-call',
         /**
          * Shared set of `(recordId, partId)` keys already auto-opened on failure; defaults to an instance-private Set.
-         * @member {Set<String>|null} autoOpenedParts={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Set<String>|null} autoOpenedParts=null
          */
-        autoOpenedParts: {[isDescriptor]: true, blueprint: false, value: null},
+        autoOpenedParts: null,
         /**
          * @member {String[]} baseCls=['neo-chat-part-tool-call','neo-container']
          */
@@ -103,10 +103,10 @@ class ToolCall extends Container {
         bodyConfig: {[isDescriptor]: true, merge: 'deep', value: null},
         /**
          * True reveals the lazily created arguments and result body beneath the header button.
-         * @member {Boolean} expanded_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} expanded_=false
          * @reactive
          */
-        expanded_: {[isDescriptor]: true, blueprint: false, value: false},
+        expanded_: false,
         /**
          * Deep-merged overrides applied to the `header` disclosure button via `[mergeFrom]`.
          * @member {Object|null} headerConfig={[isDescriptor]: true, merge: 'deep', value: null}
@@ -184,16 +184,16 @@ class ToolCall extends Container {
         maxSummaryLength: 80,
         /**
          * Tool call part rendered by this card (reference equality, no clone). `null` renders a minimal safe card.
-         * @member {Object|null} part_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} part_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
-        part_: {[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null},
+        part_: {[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null},
         /**
          * Owning message record reference for context and collision-free auto-open tracking.
-         * @member {Object|null} record_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} record_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
-        record_: {[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null},
+        record_: {[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null},
         /**
          * Per-tool custom result renderers keyed by `part.name` (config object, Neo class, or `(part, cmp) => config`).
          * @member {Object} renderers_={[isDescriptor]: true, merge: 'deep', value: {}}
@@ -402,6 +402,33 @@ class ToolCall extends Container {
     }
 
     /**
+     * @summary Counts hidden UTF-8 bytes without allocating an encoded copy of the result.
+     * ASCII contributes one byte per character. From the first other character, advance by the
+     * encoder's consumed code units so a surrogate pair never straddles two writes.
+     * @param {String} text
+     * @returns {Number}
+     * @protected
+     */
+    countResultBytes(text) {
+        let offset = text.search(/[\u0080-\uFFFF]/);
+
+        if (offset === -1) return text.length;
+
+        let buffer  = new Uint8Array(Math.min(32768, (text.length - offset) * 3)),
+            bytes   = offset,
+            encoder = this.constructor.textEncoder;
+
+        while (offset < text.length) {
+            let {read, written} = encoder.encodeInto(text.slice(offset, offset + buffer.length), buffer);
+
+            offset += read;
+            bytes  += written
+        }
+
+        return bytes
+    }
+
+    /**
      * @summary Clears any active elapsed timer before destroying the component.
      * @param {...*} args
      */
@@ -498,15 +525,6 @@ class ToolCall extends Container {
             try { return JSON.stringify(value, null, 2) } catch {}
         }
         return String(value)
-    }
-
-    /**
-     * @summary Omits internally built header, live region, and body children from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**
@@ -1025,8 +1043,9 @@ class ToolCall extends Container {
      * @protected
      */
     truncateText(text, options={}) {
-        let maxLines   = options.maxLines ?? this.maxResultLines,
-            maxChars   = options.maxChars ?? this.maxResultChars,
+        let me         = this,
+            maxLines   = options.maxLines ?? me.maxResultLines,
+            maxChars   = options.maxChars ?? me.maxResultChars,
             len        = text.length,
             limit      = Math.min(len, maxChars),
             lines      = 0,
@@ -1079,7 +1098,7 @@ class ToolCall extends Container {
 
         return {
             charCapped,
-            remainingBytes: ToolCall.textEncoder.encode(text.slice(cutoff)).byteLength,
+            remainingBytes: me.countResultBytes(text.slice(cutoff)),
             remainingLines,
             scanCapped,
             shownChars    : cutoff,

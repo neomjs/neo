@@ -229,14 +229,13 @@ test.describe('Neo.vdom.Helper Advanced (Node.js)', () => {
 
         output = VdomHelper.update({vdom, vnode}); deltas = output.deltas; vnode = output.vnode;
 
-        expect(deltas.length).toBe(13);
+        expect(deltas.length).toBe(12);
         expect(deltas).toEqual([
             {action: 'moveNode',   id: 'neo-event-1__time',  index: 0, parentId: 'neo-event-1'},
             {action: 'moveNode',   id: 'neo-event-1__title', index: 1, parentId: 'neo-event-1'},
             {action: 'moveNode',   id: 'neo-event-2',        index: 3, parentId: 'neo-column-1'},
             {                      id: 'neo-event-2',        cls: {add: ['foo2']}},
             {action: 'insertNode',                           index: 4, parentId: 'neo-column-1', outerHTML: expect.any(String)},
-            {action: 'moveNode',   id: 'neo-event-4',        index: 5, parentId: 'neo-column-1'},
             {action: 'moveNode',   id: 'neo-event-4__time',  index: 0, parentId: 'neo-event-4'},
             {action: 'moveNode',   id: 'neo-event-4__title', index: 1, parentId: 'neo-event-4'},
             {                      id: 'neo-event-4__title', innerHTML: 'Event 4'},
