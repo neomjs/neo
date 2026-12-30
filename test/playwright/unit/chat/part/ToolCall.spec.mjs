@@ -756,6 +756,7 @@ test.describe('Neo.chat.part.ToolCall', () => {
                 return bytes
             },
             encodeInto(text, buffer) {
+                expect(text.length).toBeLessThanOrEqual(buffer.length);
                 sizes.push(buffer.byteLength);
                 return encoder.encodeInto(text, buffer)
             }

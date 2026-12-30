@@ -419,7 +419,7 @@ class ToolCall extends Container {
             encoder = this.constructor.textEncoder;
 
         while (offset < text.length) {
-            let {read, written} = encoder.encodeInto(text.slice(offset), buffer);
+            let {read, written} = encoder.encodeInto(text.slice(offset, offset + buffer.length), buffer);
 
             offset += read;
             bytes  += written
