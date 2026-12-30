@@ -192,7 +192,8 @@ class Container extends Component {
     #isInternalItemsWrite = false
 
     /**
-     * Inserts an item or array of items at the last index
+     * Inserts an item or array of items at the last index. An instance this container already owns moves to the
+     * end instead of being added a second time.
      * @param {Object|Array} item
      * @param {Boolean} [silent=false]
      * @param {Boolean} [removeFromPreviousParent=true]
@@ -1075,6 +1076,12 @@ class Container extends Component {
      * 4. The `DeltaUpdates` system detects the existing DOM node and moves it physically, preserving
      *    DOM state such as focus, input values, and iframe content.
      *
+     * An instance already owned by this container moves in place between its old and destination slot once in
+     * `items` and the VDOM items root, keeping the instance alive. The current index is a no-op, so `add()`
+     * appends an existing child at the end. An array places all its items in input order at the destination,
+     * including owned children already in this container. A silent call updates both orders and leaves the flush
+     * to the caller.
+     *
      * A lazy config (`{module: () => import('...')}`) PARKS, exactly as it does at construction:
      * the config itself takes the items slot and a `removeDom` placeholder vnode holds its index
      * in the vdom, so a card layout can replace both with the loaded instance. A card layout loads a
@@ -1091,30 +1098,72 @@ class Container extends Component {
         let me      = this,
             {items} = me,
             isMove  = false,
-            carrier, holders, i, itemParent, itemType, len, parked, returnArray, vdom;
+            carrier, currentIndex, holders, itemParent, itemType, parked, vdom;
 
         if (Array.isArray(item)) {
-            i           = 0;
-            len         = item.length;
-            returnArray = [];
+            let vdomRoot    = me.getVdomItemsRoot(),
+                owned       = new Map(),
+                returnArray = [];
 
-            for (; i < len; i++) {
-                // insert the array backwards
-                returnArray.unshift(me.insert(index, item[len - 1 - i], true, removeFromPreviousParent))
+            // Read the input order once: moving a child mutates the live `items` array it came from.
+            item = item.slice();
+
+            // Owned children leave their old slots first, so the batch lands in input order at `index`.
+            for (let entry of item) {
+                let entryIndex = Neo.typeOf(entry) === 'NeoInstance' && entry.parent === me ? me.items.indexOf(entry) : -1;
+
+                if (entryIndex > -1) {
+                    owned.set(entry, vdomRoot.cn[entryIndex]);
+                    me.items.splice(entryIndex, 1);
+                    vdomRoot.cn.splice(entryIndex, 1)
+                }
             }
 
-            item = returnArray
+            for (let entry of item) {
+                let targetIndex = index + returnArray.length,
+                    vdomRef     = owned.get(entry);
+
+                if (vdomRef) {
+                    owned.delete(entry);
+                    me.items.splice(targetIndex, 0, entry);
+                    vdomRoot.cn.splice(targetIndex, 0, vdomRef);
+                    returnArray.push(entry)
+                } else {
+                    returnArray.push(me.insert(targetIndex, entry, true, removeFromPreviousParent))
+                }
+            }
+
+            item = returnArray;
+            me.syncChildIndices()
         } else {
             itemType = Neo.typeOf(item);
 
             if (itemType === 'NeoInstance') {
                 itemParent = item.parent;
 
-                if (itemParent === me && items.indexOf(item) === index) {
-                    return item
-                }
+                if (itemParent === me) {
+                    currentIndex = items.indexOf(item);
 
-                if (itemParent && itemParent !== me && removeFromPreviousParent) {
+                    if (currentIndex === index) {
+                        return item
+                    }
+
+                    if (currentIndex > -1) {
+                        me.moveExistingItem(currentIndex, index);
+                        index = me.items.indexOf(item);
+
+                        if (!silent) {
+                            carrier             = VDomUpdate.getMoveCarrier(me);
+                            carrier.updateDepth = -1;
+
+                            carrier.promiseUpdate().then(() => {
+                                me.fire('insert', {index, item})
+                            })
+                        }
+
+                        return item
+                    }
+                } else if (itemParent && removeFromPreviousParent) {
                     holders = [itemParent, ...itemParent.getParents()];
 
                     if (itemParent.windowId === me.windowId && [me, ...me.getParents()].some(parent => holders.includes(parent))) {
@@ -1282,6 +1331,31 @@ class Container extends Component {
         }
 
         return config
+    }
+
+    /**
+     * @summary Moves an existing direct child to another slot inside `items` and the VDOM items root.
+     *
+     * The child instance, its VDOM reference and its state stay intact while the sibling slots shift around it.
+     * No update is scheduled, so callers keep the move inside their own update cycle.
+     * @param {Number} fromIndex Current slot of the child
+     * @param {Number} toIndex   Destination slot of the child
+     * @returns {Neo.component.Base|Object} The moved child
+     * @protected
+     */
+    moveExistingItem(fromIndex, toIndex) {
+        let me      = this,
+            {items} = me,
+            item    = items[fromIndex];
+
+        if (fromIndex !== toIndex) {
+            NeoArray.move(items,                    fromIndex, toIndex);
+            NeoArray.move(me.getVdomItemsRoot().cn, fromIndex, toIndex)
+        }
+
+        me.syncChildIndices();
+
+        return item
     }
 
     /**
@@ -1553,13 +1627,30 @@ class Container extends Component {
             item1Index = Neo.isNumber(item1id) ? item1id : me.indexOf(item1id),
             item2Index = Neo.isNumber(item2id) ? item2id : me.indexOf(item2id);
 
-        NeoArray.move(me.items,                 item2Index, item1Index);
-        NeoArray.move(me.getVdomItemsRoot().cn, item2Index, item1Index);
+        me.moveExistingItem(item2Index, item1Index);
+        me.update()
+    }
+
+    /**
+     * @summary Synchronizes `parentIndex` on direct child instances and ensures the next update includes them.
+     * @protected
+     */
+    syncChildIndices() {
+        let me      = this,
+            {items} = me;
+
+        for (let index = 0; index < items.length; index++) {
+            let child = items[index];
+
+            if (child instanceof Neo.core.Base && child.parentIndex !== index) {
+                child.parentIndex = index
+            }
+        }
 
         // the next update cycle needs to include direct children
-        me.updateDepth = 2;
-
-        me.update()
+        if (me.updateDepth !== -1 && me.updateDepth < 2) {
+            me.updateDepth = 2
+        }
     }
 
     /**
