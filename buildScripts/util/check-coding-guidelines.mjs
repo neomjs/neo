@@ -17,8 +17,8 @@ import {
     scopeBinding,
     visit
 } from '../docs/parser/index.mjs';
-import {checkMemberDoc, hasReactiveTag}                              from './codingGuidelinesJsdoc.mjs';
-import isEntryModule                                                 from './isEntryModule.mjs';
+import {checkMemberDoc, hasReactiveTag} from './codingGuidelinesJsdoc.mjs';
+import isEntryModule                    from './isEntryModule.mjs';
 
 const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
       BASELINE_DIR = 'buildScripts/util/check-coding-guidelines-baseline',
@@ -624,7 +624,7 @@ function collectBindingIdentifiers(pattern, out) {
 }
 
 /**
- * @summary Reports every Neo-owned `SCREAMING_SNAKE_CASE` declaration, parameter, import binding, class member, `this` field assignment, re-export specifier, or unquoted object key.
+ * @summary Reports every Neo-owned `SCREAMING_SNAKE_CASE` declaration, parameter, import binding, class member, `this`/`me` field assignment, re-export specifier, or unquoted object key.
  * @param {Object}   ast
  * @param {String}   file
  * @param {Map}      classes
@@ -632,8 +632,9 @@ function collectBindingIdentifiers(pattern, out) {
  * @param {Object[]} findings
  */
 function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) {
-    const classStack = [],
-          report     = (name, node, owner = null) => {
+    const classStack    = [],
+          importedNames = new Set(),
+          report        = (name, node, owner = null) => {
               if (!name || !screamingSnakePattern.test(name)) return;
               findings.push({file, rule: 'no-screaming-snake-case', name: owner ? owner + '.' + name : name, line: node.loc.start.line})
           },
@@ -641,10 +642,98 @@ function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) 
               const ids = [];
               collectBindingIdentifiers(pattern, ids);
               for (const id of ids) report(id.name, id)
+          },
+          hasMeMutation = scopeNode => {
+              let mutated = false;
+              visit(scopeNode, child => {
+                  if (mutated) return false;
+                  if (child.type === 'AssignmentExpression' && bindingNames(child.left).includes('me') ||
+                      child.type === 'UpdateExpression' && child.argument?.name === 'me') {
+                      mutated = true;
+                      return false
+                  }
+              });
+              return mutated
           };
 
-    function walk(node) {
+    function walkStatements(statements, scopeNode, meIsInstance, meOwner) {
+        let blockMe      = meIsInstance,
+            blockMeOwner = meOwner,
+            mutated;
+
+        for (const stmt of statements) {
+            if (stmt?.type === 'VariableDeclaration') {
+                for (const decl of stmt.declarations) {
+                    reportPattern(decl.id);
+                    walk(decl.init, blockMe, blockMeOwner);
+                    if (bindingNames(decl.id).includes('me')) {
+                        mutated ??= hasMeMutation(scopeNode);
+                        blockMe      = !mutated && decl.id.type === 'Identifier' && decl.init?.type === 'ThisExpression';
+                        blockMeOwner = blockMe ? classStack.at(-1) ?? null : null
+                    }
+                }
+                continue
+            }
+            walk(stmt, blockMe, blockMeOwner)
+        }
+    }
+
+    function walk(node, meIsInstance = false, meOwner = null) {
         if (!node || typeof node !== 'object') return;
+        if (node.type === 'Program' || node.type === 'BlockStatement' || node.type === 'StaticBlock') {
+            walkStatements(node.body, node, meIsInstance, meOwner);
+            return
+        }
+        if (node.type === 'SwitchStatement') {
+            walk(node.discriminant, meIsInstance, meOwner);
+            for (const branch of node.cases) {
+                walk(branch.test, meIsInstance, meOwner);
+                walkStatements(branch.consequent, node, meIsInstance, meOwner)
+            }
+            return
+        }
+        if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
+            if (node.id) report(node.id.name, node.id);
+            for (const param of node.params) reportPattern(param);
+            const shadowsMe = node.id?.name === 'me' || node.params.flatMap(bindingNames).includes('me'),
+                  nextMe    = shadowsMe ? false : meIsInstance,
+                  nextOwner = shadowsMe ? null : meOwner;
+            for (const param of node.params) walk(param, nextMe, nextOwner);
+            walk(node.body, nextMe, nextOwner);
+            return
+        }
+        if (node.type === 'CatchClause') {
+            if (node.param) reportPattern(node.param);
+            const shadowsMe = bindingNames(node.param).includes('me');
+            walk(node.body, shadowsMe ? false : meIsInstance, shadowsMe ? null : meOwner);
+            return
+        }
+        if (/^For(In|Of)Statement$/.test(node.type) && node.left?.type === 'VariableDeclaration') {
+            const names = node.left.declarations.flatMap(decl => bindingNames(decl.id));
+            for (const decl of node.left.declarations) {
+                reportPattern(decl.id);
+                walk(decl.init, meIsInstance, meOwner)
+            }
+            walk(node.right, meIsInstance, meOwner);
+            const shadowsMe = names.includes('me');
+            walk(node.body, shadowsMe ? false : meIsInstance, shadowsMe ? null : meOwner);
+            return
+        }
+        if (node.type === 'ForStatement' && node.init?.type === 'VariableDeclaration') {
+            const names = node.init.declarations.flatMap(decl => bindingNames(decl.id));
+            for (const decl of node.init.declarations) {
+                reportPattern(decl.id);
+                walk(decl.init, meIsInstance, meOwner)
+            }
+            const shadowsMe = names.includes('me'),
+                  nextMe    = shadowsMe ? false : meIsInstance,
+                  nextOwner = shadowsMe ? null : meOwner;
+            walk(node.test, nextMe, nextOwner);
+            walk(node.update, nextMe, nextOwner);
+            walk(node.body, nextMe, nextOwner);
+            return
+        }
+
         const isClass = node.type === 'ClassDeclaration' || node.type === 'ClassExpression';
         if (isClass) {
             if (node.id) report(node.id.name, node.id);
@@ -655,16 +744,12 @@ function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) 
                     report(spec.local?.name, spec.local)
                 } else if (spec.type === 'ImportSpecifier') {
                     const imported = spec.imported?.name ?? spec.imported?.value;
-                    if (spec.local?.name !== imported) report(spec.local?.name, spec.local)
+                    if (spec.local?.name !== imported) report(spec.local?.name, spec.local);
+                    else if (spec.local?.name) importedNames.add(spec.local.name)
                 }
             }
         } else if (node.type === 'VariableDeclarator') {
             reportPattern(node.id)
-        } else if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
-            if (node.id) report(node.id.name, node.id);
-            for (const param of node.params) reportPattern(param)
-        } else if (node.type === 'CatchClause' && node.param) {
-            reportPattern(node.param)
         } else if ((node.type === 'PropertyDefinition' || node.type === 'MethodDefinition') && !node.computed) {
             const owner = classStack.at(-1);
             if (node.key.type === 'Identifier') {
@@ -675,8 +760,9 @@ function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) 
             }
         } else if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression' &&
             !node.left.computed && node.left.property.type === 'Identifier' &&
-            node.left.object.type === 'ThisExpression') {
-            report(node.left.property.name, node.left.property, classStack.at(-1))
+            isSelfReceiver(node.left.object, meIsInstance)) {
+            const owner = node.left.object.type === 'ThisExpression' ? classStack.at(-1) : meOwner;
+            report(node.left.property.name, node.left.property, owner)
         } else if (node.type === 'ObjectExpression') {
             for (const prop of node.properties) {
                 if (prop.type === 'Property' && !prop.computed && prop.key.type === 'Identifier') {
@@ -686,7 +772,7 @@ function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) 
         } else if (node.type === 'ExportNamedDeclaration' && Array.isArray(node.specifiers)) {
             for (const spec of node.specifiers) {
                 if (spec.type === 'ExportSpecifier' && spec.exported?.type === 'Identifier' &&
-                    (node.source !== null || spec.local?.name !== spec.exported.name)) {
+                    (node.source !== null || spec.local?.name !== spec.exported.name || importedNames.has(spec.local?.name))) {
                     report(spec.exported.name, spec.exported)
                 }
             }
@@ -694,7 +780,7 @@ function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) 
             report(node.exported.name, node.exported)
         }
 
-        forEachChild(node, walk);
+        forEachChild(node, child => walk(child, meIsInstance, meOwner));
         if (isClass) classStack.pop()
     }
 

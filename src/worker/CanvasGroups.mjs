@@ -1,17 +1,17 @@
-import Base from '../core/Base.mjs';
+import Base           from '../core/Base.mjs';
 import {generateUUID} from '../util/UUID.mjs';
 
 /**
  * @summary The sessionStorage key a window keeps its canvas group id under.
  * @type {String}
  */
-export const CANVAS_GROUP_STORAGE_KEY = 'neo-canvas-group';
+export const canvasGroupStorageKey = 'neo-canvas-group';
 
 /**
  * @summary The name prefix of a canvas SharedWorker; the group id follows it.
  * @type {String}
  */
-export const CANVAS_WORKER_NAME_PREFIX = 'neomjs-canvas-worker-';
+export const canvasWorkerNamePrefix = 'neomjs-canvas-worker-';
 
 /**
  * @summary The app worker's view of canvas window groups: which window belongs to which group, each group's
@@ -70,7 +70,7 @@ class CanvasGroups extends Base {
      * @returns {String|null} The group id, or `null` for a worker not named per group
      */
     static groupFromWorkerName(name) {
-        return name?.startsWith(CANVAS_WORKER_NAME_PREFIX) ? name.slice(CANVAS_WORKER_NAME_PREFIX.length) || null : null
+        return name?.startsWith(canvasWorkerNamePrefix) ? name.slice(canvasWorkerNamePrefix.length) || null : null
     }
 
     /**

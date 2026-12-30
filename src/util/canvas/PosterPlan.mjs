@@ -5,44 +5,44 @@
  */
 
 const
-    DEFAULT_MULTI_TILE_SIZE = 1024,
-    INV_ALPHA               = Float32Array.from({length: 256}, (item, alpha) => alpha ? 255 / alpha : 0);
+    defaultMultiTileSize = 1024,
+    invAlpha             = Float32Array.from({length: 256}, (item, alpha) => alpha ? 255 / alpha : 0);
 
 /**
  * Policy ceiling for poster pixel area (64M px, comfortably covering A2 at 300 dpi: 7,016 x 4,961).
  * @type {Number}
  */
-export const MAX_PIXELS = 67_108_864;
+export const maxPixels = 67_108_864;
 
 /**
  * Policy ceiling for poster width or height in pixels.
  * @type {Number}
  */
-export const MAX_SIDE = 16_384;
+export const maxSide = 16_384;
 
 /**
  * Maximum WebGL framebuffer tile edge length in pixels (including any point-bleed padding).
  * @type {Number}
  */
-export const MAX_TILE_SIZE = 2048;
+export const maxTileSize = 2048;
 
 /**
  * Maximum point-bleed padding per side before promoting point rendering to zero-pad instanced billboards.
  * @type {Number}
  */
-export const MAX_TILE_PADDING = 256;
+export const maxTilePadding = 256;
 
 /**
  * Maximum tile count permitted in a single export so public tile options keep worker responsiveness bounded.
  * @type {Number}
  */
-export const MAX_TILES = 1024;
+export const maxTiles = 1024;
 
 /**
  * Minimum public tile edge length in pixels.
  * @type {Number}
  */
-export const MIN_TILE_SIZE = 64;
+export const minTileSize = 64;
 
 /**
  * @summary Attaches a stable machine-readable code and optional structured metadata onto an `Error`.
@@ -73,16 +73,16 @@ export function createPosterError(message, code, details = null) {
  * @param {Number} options.width Requested positive width
  * @returns {{height: Number, width: Number}}
  */
-export function computeMaxWorkingSize({height, maxPixels = MAX_PIXELS, maxSide = MAX_SIDE, width}) {
-    if (maxSide < 1 || maxPixels < 1 || !Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+export function computeMaxWorkingSize({height, maxPixels: pixelLimit = maxPixels, maxSide: sideLimit = maxSide, width}) {
+    if (sideLimit < 1 || pixelLimit < 1 || !Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
         return {height: 0, width: 0}
     }
 
-    let scale = Math.min(1, maxSide / width, maxSide / height, Math.sqrt(maxPixels / (width * height))),
-        w     = Math.max(1, Math.min(Math.floor(maxSide), Math.floor(width  * scale))),
-        h     = Math.max(1, Math.min(Math.floor(maxSide), Math.floor(height * scale)));
+    let scale = Math.min(1, sideLimit / width, sideLimit / height, Math.sqrt(pixelLimit / (width * height))),
+        w     = Math.max(1, Math.min(Math.floor(sideLimit), Math.floor(width  * scale))),
+        h     = Math.max(1, Math.min(Math.floor(sideLimit), Math.floor(height * scale)));
 
-    while (w * h > maxPixels && (w > 1 || h > 1)) {
+    while (w * h > pixelLimit && (w > 1 || h > 1)) {
         if (w >= h && w > 1) {
             w--
         } else if (h > 1) {
@@ -90,7 +90,7 @@ export function computeMaxWorkingSize({height, maxPixels = MAX_PIXELS, maxSide =
         }
     }
 
-    return w * h <= maxPixels ? {height: h, width: w} : {height: 0, width: 0}
+    return w * h <= pixelLimit ? {height: h, width: w} : {height: 0, width: 0}
 }
 
 /**
@@ -107,7 +107,7 @@ export function computeMaxWorkingSize({height, maxPixels = MAX_PIXELS, maxSide =
  * @throws {Error} when dimensions are not positive integers or exceed the working limit
  */
 export function validateDimensions({
-    className = 'Neo.canvas.GraphScene', deviceMaxSide = null, height, maxPixels = MAX_PIXELS, maxSide = MAX_SIDE, width
+    className = 'Neo.canvas.GraphScene', deviceMaxSide = null, height, maxPixels: pixelLimit = maxPixels, maxSide: sideLimit = maxSide, width
 }) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
         throw createPosterError(
@@ -116,20 +116,20 @@ export function validateDimensions({
         )
     }
 
-    let effectiveMaxSide = deviceMaxSide != null ? Math.min(maxSide, deviceMaxSide) : maxSide;
+    let effectiveMaxSide = deviceMaxSide != null ? Math.min(sideLimit, deviceMaxSide) : sideLimit;
 
-    if (width > effectiveMaxSide || height > effectiveMaxSide || width * height > maxPixels) {
-        let largest = computeMaxWorkingSize({height, maxPixels, maxSide: effectiveMaxSide, width}),
-            reason  = deviceMaxSide != null && deviceMaxSide < maxSide
-                ? `device limit (max side ${deviceMaxSide} px, policy ceiling ${maxSide} px / ${maxPixels} px)`
-                : `policy ceiling (max side ${maxSide} px, max area ${maxPixels} px)`;
+    if (width > effectiveMaxSide || height > effectiveMaxSide || width * height > pixelLimit) {
+        let largest = computeMaxWorkingSize({height, maxPixels: pixelLimit, maxSide: effectiveMaxSide, width}),
+            reason  = deviceMaxSide != null && deviceMaxSide < sideLimit
+                ? `device limit (max side ${deviceMaxSide} px, policy ceiling ${sideLimit} px / ${pixelLimit} px)`
+                : `policy ceiling (max side ${sideLimit} px, max area ${pixelLimit} px)`;
 
         throw createPosterError(
             `${className}: requested poster ${width}x${height} exceeds ${reason}; largest working size is ${largest.width}x${largest.height}`,
             'POSTER_SIZE_EXCEEDED',
             {
                 maxWorkingSize: largest,
-                policyLimit   : {maxPixels, maxSide}
+                policyLimit   : {maxPixels: pixelLimit, maxSide: sideLimit}
             }
         )
     }
@@ -148,12 +148,12 @@ export function validateDimensions({
  * @throws {Error} when tile options are non-finite, malformed, or outside `[minTileSize, maxTileSize]`
  */
 export function validateTileOptions({
-    className = 'Neo.canvas.GraphScene', maxTileSize = MAX_TILE_SIZE, minTileSize = MIN_TILE_SIZE, tileOrigin = null, tileSize = null
+    className = 'Neo.canvas.GraphScene', maxTileSize: maxTileLimit = maxTileSize, minTileSize: minTileLimit = minTileSize, tileOrigin = null, tileSize = null
 } = {}) {
     if (tileSize !== null && tileSize !== undefined) {
-        if (!Number.isInteger(tileSize) || tileSize < minTileSize || tileSize > maxTileSize) {
+        if (!Number.isInteger(tileSize) || tileSize < minTileLimit || tileSize > maxTileLimit) {
             throw createPosterError(
-                `${className}: tileSize must be an integer between ${minTileSize} and ${maxTileSize}, got ${tileSize}`,
+                `${className}: tileSize must be an integer between ${minTileLimit} and ${maxTileLimit}, got ${tileSize}`,
                 'POSTER_INVALID_TILE_OPTIONS'
             )
         }
@@ -193,9 +193,9 @@ export function validateTileOptions({
  * @returns {{maxTileInner: Number, pad: Number, tileCap: Number, useBillboards: Boolean}}
  */
 export function resolveTilePadding({largestPoint, maxFboDim, singleTile, useBillboards}) {
-    let tileCap = Math.min(MAX_TILE_SIZE, Math.floor(maxFboDim));
+    let tileCap = Math.min(maxTileSize, Math.floor(maxFboDim));
 
-    if (tileCap < MIN_TILE_SIZE) {
+    if (tileCap < minTileSize) {
         return {maxTileInner: tileCap, pad: 0, tileCap, useBillboards}
     }
 
@@ -204,7 +204,7 @@ export function resolveTilePadding({largestPoint, maxFboDim, singleTile, useBill
     }
 
     let neededPad  = Math.ceil(largestPoint / 2) + 4,
-        allowedPad = Math.min(MAX_TILE_PADDING, Math.floor((tileCap - MIN_TILE_SIZE) / 2));
+        allowedPad = Math.min(maxTilePadding, Math.floor((tileCap - minTileSize) / 2));
 
     if (neededPad > allowedPad) {
         return {maxTileInner: tileCap, pad: 0, tileCap, useBillboards: true}
@@ -232,7 +232,7 @@ export function resolveTilePadding({largestPoint, maxFboDim, singleTile, useBill
  * @returns {{step: Number, tiles: Array<{height: Number, width: Number, x: Number, y: Number}>}}
  */
 export function planTiles({
-    className = 'Neo.canvas.GraphScene', height, maxTiles = MAX_TILES, maxTileSize = MAX_TILE_SIZE, tileOrigin = null, tileSize = null, width
+    className = 'Neo.canvas.GraphScene', height, maxTiles: tileLimit = maxTiles, maxTileSize: maxTileLimit = maxTileSize, tileOrigin = null, tileSize = null, width
 }) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
         throw createPosterError(
@@ -243,14 +243,14 @@ export function planTiles({
 
     validateTileOptions({className, tileOrigin, tileSize});
 
-    if (!Number.isFinite(maxTileSize) || maxTileSize < 1) {
+    if (!Number.isFinite(maxTileLimit) || maxTileLimit < 1) {
         throw createPosterError(
-            `${className}: maxTileSize must be a positive finite number, got ${maxTileSize}`,
+            `${className}: maxTileSize must be a positive finite number, got ${maxTileLimit}`,
             'POSTER_INVALID_TILE_OPTIONS'
         )
     }
 
-    let cap   = Math.max(1, Math.min(MAX_TILE_SIZE, Math.floor(maxTileSize))),
+    let cap   = Math.max(1, Math.min(maxTileSize, Math.floor(maxTileLimit))),
         shift = tileOrigin && ((tileOrigin.x ?? 0) !== 0 || (tileOrigin.y ?? 0) !== 0),
         step;
 
@@ -259,7 +259,7 @@ export function planTiles({
     } else if (!shift && width <= cap && height <= cap) {
         step = cap
     } else {
-        step = Math.min(cap, DEFAULT_MULTI_TILE_SIZE)
+        step = Math.min(cap, defaultMultiTileSize)
     }
 
     let ox = shift ? ((Math.floor(tileOrigin.x ?? 0) % step) + step) % step : 0,
@@ -277,11 +277,11 @@ export function planTiles({
 
     let totalTiles = xs.length * ys.length;
 
-    if (totalTiles > maxTiles) {
+    if (totalTiles > tileLimit) {
         throw createPosterError(
-            `${className}: poster ${width}x${height} with tileSize ${step} requires ${totalTiles} tiles (max ${maxTiles}); increase tileSize up to ${cap}`,
+            `${className}: poster ${width}x${height} with tileSize ${step} requires ${totalTiles} tiles (max ${tileLimit}); increase tileSize up to ${cap}`,
             'POSTER_TOO_MANY_TILES',
-            {maxTiles, tileCount: totalTiles, tileSize: step}
+            {maxTiles: tileLimit, tileCount: totalTiles, tileSize: step}
         )
     }
 
@@ -358,8 +358,8 @@ export function probeMaxAllocatableSize({canAllocate, height, width}) {
  * @returns {Number} Largest working square tile side in pixels, or `0` if none completed
  */
 export function probeMaxFramebufferTileSize({fbo, gl, maxCandidate, tex}) {
-    let low  = MIN_TILE_SIZE,
-        high = Math.min(MAX_TILE_SIZE, Math.floor(maxCandidate)),
+    let low  = minTileSize,
+        high = Math.min(maxTileSize, Math.floor(maxCandidate)),
         best = 0;
 
     if (high < low) {
@@ -425,7 +425,7 @@ export function compositeTile({background = null, dest, destOffset = 0, destStri
                     dest[d + 2] = pixels[s + 2];
                     dest[d + 3] = 255
                 } else {
-                    let inv = INV_ALPHA[a];
+                    let inv = invAlpha[a];
 
                     dest[d]     = Math.min(255, Math.round(pixels[s]     * inv));
                     dest[d + 1] = Math.min(255, Math.round(pixels[s + 1] * inv));

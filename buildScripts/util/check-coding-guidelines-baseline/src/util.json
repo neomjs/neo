@@ -14,8 +14,7 @@
     "prefer-me-alias": ["HighlightJs.load"]
   },
   "src/util/HighlightJsLineNumbers.mjs": {
-    "method-order": ["HighlightJsLineNumbers.addLineNumbers"],
-    "no-screaming-snake-case": ["HighlightJsLineNumbers.CODE_BLOCK_NAME","HighlightJsLineNumbers.DATA_ATTR_NAME","HighlightJsLineNumbers.LINE_NAME","HighlightJsLineNumbers.NUMBERS_BLOCK_NAME","HighlightJsLineNumbers.NUMBER_LINE_NAME","HighlightJsLineNumbers.TABLE_NAME"]
+    "method-order": ["HighlightJsLineNumbers.addLineNumbers"]
   },
   "src/util/KeyNavigation.mjs": {
     "method-jsdoc": ["KeyNavigation.add"],
@@ -24,20 +23,11 @@
   "src/util/Matrix.mjs": {
     "method-jsdoc": ["Matrix.e","Matrix.x"]
   },
-  "src/util/Route.mjs": {
-    "no-screaming-snake-case": ["DISALLOWED_QUERY_KEYS","STATIC_ASSET_EXTENSIONS"]
-  },
-  "src/util/Theme.mjs": {
-    "no-screaming-snake-case": ["DENSITY_CLASSES","ROLE_CATEGORIES","THEME_SCOPE_CLASS"]
-  },
   "src/util/VDom.mjs": {
     "max-positional-params": ["VDom.find","VDom.getFlags","VDom.getParentNodes","VDom.insertAfterNode","VDom.insertBeforeNode","VDom.insertNode","VDom.replaceVdomChild","VDom.syncVdomState"]
   },
   "src/util/VNode.mjs": {
     "max-positional-params": ["VNode.find","VNode.replaceChildVnode"]
-  },
-  "src/util/canvas/PosterPlan.mjs": {
-    "no-screaming-snake-case": ["DEFAULT_MULTI_TILE_SIZE","INV_ALPHA","MAX_PIXELS","MAX_SIDE","MAX_TILES","MAX_TILE_PADDING","MAX_TILE_SIZE","MIN_TILE_SIZE"]
   },
   "src/util/vdom/TreeBuilder.mjs": {
     "max-positional-params": ["TreeBuilder.#buildTree","TreeBuilder.getVdomTree","TreeBuilder.getVnodeTree"],

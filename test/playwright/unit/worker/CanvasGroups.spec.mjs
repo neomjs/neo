@@ -2,10 +2,10 @@ import {setup} from '../../setup.mjs';
 
 setup({appConfig: {name: 'WorkerCanvasGroupsTest'}});
 
-import {test, expect}                            from '@playwright/test';
-import Neo                                       from '../../../../src/Neo.mjs';
-import * as core                                 from '../../../../src/core/_export.mjs';
-import CanvasGroups, {CANVAS_WORKER_NAME_PREFIX} from '../../../../src/worker/CanvasGroups.mjs';
+import {test, expect}                         from '@playwright/test';
+import Neo                                    from '../../../../src/Neo.mjs';
+import * as core                              from '../../../../src/core/_export.mjs';
+import CanvasGroups, {canvasWorkerNamePrefix} from '../../../../src/worker/CanvasGroups.mjs';
 
 /**
  * @summary Settles a promise into `{value}` or `{error}` without letting a rejection escape the arm.
@@ -60,7 +60,7 @@ test.describe('Neo.worker.CanvasGroups', () => {
         }
 
         test('the worker name carries the group, and only a per-group name yields one', () => {
-            expect(CanvasGroups.groupFromWorkerName(`${CANVAS_WORKER_NAME_PREFIX}g1`)).toBe('g1');
+            expect(CanvasGroups.groupFromWorkerName(`${canvasWorkerNamePrefix}g1`)).toBe('g1');
             expect(CanvasGroups.groupFromWorkerName('neomjs-canvas-worker')).toBeNull();
             expect(CanvasGroups.groupFromWorkerName(undefined)).toBeNull()
         });
