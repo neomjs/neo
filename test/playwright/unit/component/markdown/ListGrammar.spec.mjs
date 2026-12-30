@@ -435,6 +435,25 @@ test.describe('MarkdownParser — AC-3, AC-4 & units: settled stability, accessi
         expect(inputs[3]['aria-label']).toBe('Nested unchecked')
     });
 
+    test('CommonMark §4.5: fenced code block strips opening-fence indentation inside a list item and at top level', () => {
+        const parser = new MarkdownParser({idPrefix: 'fence-indent'});
+
+        // Four-space indented fence under a 2-space bullet (2 cols from list + 2 cols from opening fence)
+        const listBlocks = parser.update('- Install it:\n    ```python\n    import os\n      def run():\n        return os.name\n    ```');
+        const listCode   = findNodes(listBlocks, node => node.tag === 'code');
+
+        expect(listCode).toHaveLength(1);
+        expect(listCode[0].cls).toEqual(['language-python']);
+        expect(listCode[0].cn[0].text).toBe('import os\n  def run():\n    return os.name');
+
+        // CommonMark Examples 131-132: top-level indented fences strip up to the opening fence indent
+        const topBlocks = parser.update('   ```\n   aaa\n    aaa\n  aaa\n   ```');
+        const topCode   = findNodes(topBlocks, node => node.tag === 'code');
+
+        expect(topCode).toHaveLength(1);
+        expect(topCode[0].cn[0].text).toBe('aaa\n aaa\naaa')
+    });
+
     test('blockMeta units count nested items and lines of blocks inside list items', () => {
         const parser = new MarkdownParser({idPrefix: 'units'});
 

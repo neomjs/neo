@@ -83,4 +83,47 @@ test.describe('Neo.component.markdown.Component — nested lists, task checkboxe
         await expect(root.locator('li pre.neo-md-code code.language-js')).toContainText('const ok = true;');
         await expect(root.locator('li blockquote.neo-md-quote p')).toHaveText('Quoted note inside item')
     });
+
+    test('top-level single-line blockquote stays compact with zero outer child margins under content-visibility: auto', async ({page}) => {
+        const cmpId = await page.evaluate(async () => {
+            const result = await Neo.worker.App.createNeoInstance({
+                importPath: '../component/markdown/Component.mjs',
+                ntype     : 'markdown-vdom',
+                parentId  : 'component-test-viewport',
+                value     : '> One line of a quote.',
+                virtualize: false
+            });
+
+            if (!result.success) {
+                throw new Error(result.error)
+            }
+
+            return result.id
+        });
+
+        createdIds.push(cmpId);
+
+        const root  = page.locator(`#${cmpId}`),
+              quote = root.locator('blockquote.neo-md-quote'),
+              para  = quote.locator('> p');
+
+        await expect(quote).toBeVisible();
+        await expect(para).toHaveText('One line of a quote.');
+
+        const metrics = await quote.evaluate(el => {
+            const child      = el.firstElementChild,
+                  quoteRect  = el.getBoundingClientRect(),
+                  childStyle = getComputedStyle(child);
+
+            return {
+                height      : quoteRect.height,
+                marginTop   : parseFloat(childStyle.marginTop),
+                marginBottom: parseFloat(childStyle.marginBottom)
+            }
+        });
+
+        expect(metrics.marginTop).toBe(0);
+        expect(metrics.marginBottom).toBe(0);
+        expect(metrics.height).toBeLessThan(30)
+    });
 });

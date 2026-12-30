@@ -936,11 +936,12 @@ export default class MarkdownParser {
 
             if (fence) {
                 const
-                    marker    = fence[1],
-                    fenceChar = marker[0],
-                    fenceLen  = marker.length,
-                    start     = index,
-                    content   = [];
+                    fenceIndent = MarkdownParser.measureIndent(line).columns,
+                    marker      = fence[1],
+                    fenceChar   = marker[0],
+                    fenceLen    = marker.length,
+                    start       = index,
+                    content     = [];
 
                 let closed = false;
 
@@ -953,7 +954,7 @@ export default class MarkdownParser {
                         break
                     }
 
-                    content.push(lines[index]);
+                    content.push(fenceIndent > 0 ? MarkdownParser.stripIndent(lines[index], fenceIndent) : lines[index]);
                     index++
                 }
 
