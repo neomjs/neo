@@ -304,7 +304,8 @@ class StoreProposal extends Base {
                         committedStep = step;
                         me.consumeCommitted()
                     },
-                    writeErrors: null
+                    verifyPrerequisites: (rows, before) => me.verifyReviewedPrerequisites({before, plan, rows, store}),
+                    writeErrors        : null
                 },
                 commitErrors  = [];
 
@@ -586,12 +587,14 @@ class StoreProposal extends Base {
      * @protected
      */
     buildReviewedCommitPlan(store) {
-        let me                = this,
-            keyProperty       = store.getKeyProperty(),
-            model             = store.model,
-            changes           = [],
-            expectedAdopted   = new Map(),
-            expectedEffective = new Map();
+        let me                  = this,
+            keyProperty         = store.getKeyProperty(),
+            model               = store.model,
+            changes             = [],
+            expectedAdopted     = new Map(),
+            expectedDepends     = new Map(),
+            expectedEffective   = new Map(),
+            expectedMemberships = new Map();
 
         if (!model) {
             return {ok: false, reason: 'store-ineligible'}
@@ -628,6 +631,7 @@ class StoreProposal extends Base {
 
             let rowValues     = {},
                 adoptedFields = new Map(),
+                depFields     = new Map(),
                 effFields     = new Map();
 
             for (const spec of target.values) {
@@ -652,8 +656,11 @@ class StoreProposal extends Base {
                     return {ok: false, reason: 'conflict'}
                 }
 
-                if (spec.depends.some(dep => !Object.is(liveValues[dep.field], dep.base))) {
-                    return {ok: false, reason: 'conflict'}
+                for (const dep of spec.depends) {
+                    if (!Object.is(liveValues[dep.field], dep.base)) {
+                        return {ok: false, reason: 'conflict'}
+                    }
+                    depFields.set(dep.field, dep.base)
                 }
 
                 rowValues[spec.field] = spec.proposed;
@@ -666,6 +673,8 @@ class StoreProposal extends Base {
 
             changes.push({key: target.key, values: rowValues});
             expectedAdopted.set(target.key, adoptedFields);
+            expectedMemberships.set(target.key, target.membership);
+            depFields.size && expectedDepends.set(target.key, depFields);
 
             if (effFields.size) {
                 expectedEffective.set(target.key, effFields)
@@ -679,7 +688,9 @@ class StoreProposal extends Base {
         return {
             changes,
             expectedAdopted,
+            expectedDepends,
             expectedEffective,
+            expectedMemberships,
             ok: true
         }
     }
@@ -1609,6 +1620,39 @@ class StoreProposal extends Base {
         if (store.isPipelinePushProjectionUncertain() || store.isPopulationIncomplete()) {
             throw new TypeError('StoreProposal requires a complete local Store population')
         }
+    }
+
+    /**
+     * @summary Rechecks live membership, pre-write base values, and dependency fields inside the write seal.
+     * @param {Object} data
+     * @param {Object[]} data.before Pre-write field maps in `rows` order
+     * @param {Object} data.plan Commit plan built by {@link #buildReviewedCommitPlan}
+     * @param {Object[]} data.rows `{item, key, values}` entries being admitted
+     * @param {Neo.data.Store} data.store Owning Store
+     * @protected
+     */
+    verifyReviewedPrerequisites({before, plan, rows, store}) {
+        let me = this;
+
+        if (me.#status === 'closed' || me.isDestroyed || me.isDestroying || store.isDestroyed || store.isDestroying) {
+            throw new Error(`${me.className}: proposal or store closed before write admission`)
+        }
+
+        rows.forEach(({item, key}, index) => {
+            let membership = plan.expectedMemberships.get(key);
+
+            if (!membership || !store.hasMembership(key, membership) || store.getRow(key) !== item) {
+                throw new Error(`${me.className}: target row identity changed before write: ${key}`)
+            }
+
+            for (const [field, {base}] of plan.expectedEffective.get(key) || []) {
+                if (!Object.is(before[index]?.[field], base)) throw new Error(`${me.className}: target row base changed before write: ${key}.${field}`)
+            }
+
+            for (const [depField, depBase] of plan.expectedDepends.get(key) || []) {
+                if (!Object.is(me.readFieldValue(item, depField), depBase)) throw new Error(`${me.className}: target row dependency changed before write: ${key}.${depField}`)
+            }
+        })
     }
 }
 

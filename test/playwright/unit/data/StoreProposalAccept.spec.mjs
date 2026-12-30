@@ -785,5 +785,295 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
         shallowStore.updateRows([{key: 'west', values: {title: 'Evicts Prior'}}]);
         expect(shallowStore.history.isNextUndo(shallowRes.step)).toBe(false);
         shallowStore.destroy()
+    });
+
+    test('RA-1: binds reviewed admission to its exact invocation, preserves nested writes, and rejects same-key replacement', () => {
+        class NestedWriteStore extends Store {
+            static config = {
+                className: 'Test.StoreProposalAccept.NestedWriteStore'
+            }
+
+            didNested = false;
+            nestedError = null;
+
+            writeRows(rows) {
+                let me = this;
+
+                if (!me.didNested) {
+                    me.didNested = true;
+
+                    try {
+                        me.updateRows([{key: 'south', values: {title: 'Nested Title'}}])
+                    } catch (error) {
+                        me.nestedError = error
+                    }
+                }
+
+                return super.writeRows(rows)
+            }
+        }
+
+        NestedWriteStore = Neo.setupClass(NestedWriteStore);
+
+        let store = Neo.create(NestedWriteStore, {
+            autoInitRecords: false,
+            data           : [
+                {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+            ],
+            history: {module: StoreHistory},
+            model  : AcceptDealModel
+        });
+
+        store.get('north'); // hydrate A, keep B raw
+
+        let proposal = Neo.create(StoreProposal, {
+                store,
+                changes: [
+                    {key: 'north', values: {owner: 'Lee'}},
+                    {key: 'south', values: {owner: 'Lee'}}
+                ]
+            }),
+            res      = proposal.accept();
+
+        expect(store.nestedError).toBeNull();
+        expect(res.status).toBe('committed');
+        expect(res.step).toBeTruthy();
+        expect(readOwner(store, 'north')).toBe('Lee');
+        expect(readOwner(store, 'south')).toBe('Lee');
+        expect(readTitle(store, 'south')).toBe('Nested Title');
+        expect(store.history.isNextUndo(res.step)).toBe(true);
+        expect(store.history.undo().status).toBe('committed');
+        expect(readOwner(store, 'north')).toBe('Kai');
+        expect(readOwner(store, 'south')).toBe('Kai');
+        expect(readTitle(store, 'south')).toBe('Nested Title');
+        store.destroy();
+
+        class ReplaceOnUpdateStore extends Store {
+            static config = {
+                className: 'Test.StoreProposalAccept.ReplaceOnUpdateStore'
+            }
+
+            didReplace = false;
+
+            updateRows(changes) {
+                let me = this;
+
+                if (!me.didReplace) {
+                    me.didReplace = true;
+                    me.remove(me.getRow('south'));
+                    me.add({amount: 9001, id: 'south', owner: 'Kai', title: 'South'})
+                }
+
+                return super.updateRows(changes)
+            }
+        }
+
+        ReplaceOnUpdateStore = Neo.setupClass(ReplaceOnUpdateStore);
+
+        let replaceStore = Neo.create(ReplaceOnUpdateStore, {
+                autoInitRecords: false,
+                data           : [
+                    {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                    {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+                ],
+                history: {module: StoreHistory},
+                model  : AcceptDealModel
+            }),
+            replaceNotif = 0;
+
+        replaceStore.get('north');
+        replaceStore.on('rowsChange', () => replaceNotif++);
+
+        let replaceProp = Neo.create(StoreProposal, {
+                store  : replaceStore,
+                changes: [
+                    {key: 'north', values: {owner: 'Lee'}},
+                    {key: 'south', values: {owner: 'Lee'}}
+                ]
+            }),
+            replaceRes  = replaceProp.accept();
+
+        expect(replaceRes.status).toBe('refused');
+        expect(replaceRes.reason).toBe('admission-failed');
+        expect(replaceProp.inspect().status).toBe('conflict');
+        expect(readOwner(replaceStore, 'north')).toBe('Kai');
+        expect(readOwner(replaceStore, 'south')).toBe('Kai');
+        expect(replaceNotif).toBe(0);
+        expect(replaceStore.history.canUndo).toBe(false);
+        replaceStore.destroy()
+    });
+
+    test('RA-2: seal failures roll back edits, deltas, history, and keep proposal open; publication errors still commit', () => {
+        class ThrowDeltaStore extends Store {
+            static config = {
+                className: 'Test.StoreProposalAccept.ThrowDeltaStore'
+            }
+
+            failMode = 'delta';
+
+            admitRowBatch(data) {
+                let result = super.admitRowBatch(data);
+
+                if (this.failMode === 'afterAdmit') {
+                    throw new Error('subclass post-admit boom')
+                }
+
+                return result
+            }
+
+            buildDeltaRecords(edits) {
+                if (this.failMode === 'delta') {
+                    throw new Error('buildDeltaRecords boom')
+                }
+
+                return super.buildDeltaRecords(edits)
+            }
+        }
+
+        ThrowDeltaStore = Neo.setupClass(ThrowDeltaStore);
+
+        for (const mode of ['delta', 'afterAdmit']) {
+            let store = Neo.create(ThrowDeltaStore, {
+                    autoInitRecords: false,
+                    data           : [
+                        {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                        {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+                    ],
+                    failMode: mode,
+                    history : {module: StoreHistory},
+                    model   : AcceptDealModel
+                }),
+                deltas = [],
+                notifs = 0;
+
+            store.get('north');
+            store.registerDeltaObserver(delta => deltas.push(delta));
+            store.on('rowsChange', () => notifs++);
+
+            let proposal = Neo.create(StoreProposal, {
+                    store,
+                    changes: [
+                        {key: 'north', values: {owner: 'Lee'}},
+                        {key: 'south', values: {owner: 'Lee'}}
+                    ]
+                }),
+                res      = proposal.accept();
+
+            expect(res.status).toBe('refused');
+            expect(res.reason).toBe('admission-failed');
+            expect(proposal.inspect().status).toBe('ready');
+            expect(readOwner(store, 'north')).toBe('Kai');
+            expect(readOwner(store, 'south')).toBe('Kai');
+            expect(deltas).toEqual([]);
+            expect(notifs).toBe(0);
+            expect(store.history.canUndo).toBe(false);
+            expect(store.history.sequence).toBe(0);
+
+            // Once seal succeeds, a throwing rowsChange listener still reports committed with the error.
+            store.failMode = 'none';
+            store.on('rowsChange', () => {
+                throw new Error('rowsChange post-seal boom')
+            });
+
+            let okRes = proposal.accept();
+
+            expect(okRes.status).toBe('committed');
+            expect(okRes.step).toBeTruthy();
+            expect(okRes.errors?.map(e => e.message)).toEqual(['rowsChange post-seal boom']);
+            expect(proposal.inspect().status).toBe('closed');
+            expect(readOwner(store, 'north')).toBe('Lee');
+            expect(readOwner(store, 'south')).toBe('Lee');
+            expect(deltas.length).toBe(1);
+            expect(store.history.isNextUndo(okRes.step)).toBe(true);
+            store.destroy()
+        }
+    });
+
+    test('RA-3: requires a fresh step append and rejects a reused top step even with identical values', () => {
+        class ReuseStepHistory extends StoreHistory {
+            static config = {
+                className: 'Test.StoreProposalAccept.ReuseStepHistory'
+            }
+
+            reuseStep = null;
+
+            recordBatch(rows, before) {
+                if (this.reuseStep) {
+                    return this.reuseStep
+                }
+
+                return super.recordBatch(rows, before)
+            }
+        }
+
+        ReuseStepHistory = Neo.setupClass(ReuseStepHistory);
+
+        let store = Neo.create(Store, {
+            autoInitRecords: false,
+            data           : [
+                {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+            ],
+            history: {module: ReuseStepHistory},
+            model  : AcceptDealModel
+        });
+
+        store.get('north');
+
+        let firstProp = Neo.create(StoreProposal, {
+                store,
+                changes: [
+                    {key: 'north', values: {owner: 'Lee'}},
+                    {key: 'south', values: {owner: 'Lee'}}
+                ]
+            }),
+            firstRes  = firstProp.accept();
+
+        expect(firstRes.status).toBe('committed');
+        expect(store.history.sequence).toBe(1);
+
+        // Restore Kai under sync origin and replace B before constructing the second proposal.
+        store.runWithWriteOrigin('sync', () => {
+            store.updateRows([
+                {key: 'north', values: {owner: 'Kai'}},
+                {key: 'south', values: {owner: 'Kai'}}
+            ])
+        });
+        store.remove(store.getRow('south'));
+        store.add({amount: 9001, id: 'south', owner: 'Kai', title: 'South'});
+
+        // Returning the prior top step without appending must be rejected and rolled back.
+        store.history.reuseStep = firstRes.step;
+
+        let secondProp = Neo.create(StoreProposal, {
+                store,
+                changes: [
+                    {key: 'north', values: {owner: 'Lee'}},
+                    {key: 'south', values: {owner: 'Lee'}}
+                ]
+            }),
+            secondRes  = secondProp.accept();
+
+        expect(secondRes.status).toBe('refused');
+        expect(secondRes.reason).toBe('admission-failed');
+        expect(secondProp.inspect().status).toBe('ready');
+        expect(readOwner(store, 'north')).toBe('Kai');
+        expect(readOwner(store, 'south')).toBe('Kai');
+        expect(store.history.sequence).toBe(1);
+
+        // Allowing a fresh append succeeds, advances sequence, and Undo restores Kai cleanly.
+        store.history.reuseStep = null;
+
+        let freshRes = secondProp.accept();
+
+        expect(freshRes.status).toBe('committed');
+        expect(freshRes.step).not.toBe(firstRes.step);
+        expect(store.history.sequence).toBe(2);
+        expect(store.history.isNextUndo(freshRes.step)).toBe(true);
+        expect(store.history.undo().status).toBe('committed');
+        expect(readOwner(store, 'north')).toBe('Kai');
+        expect(readOwner(store, 'south')).toBe('Kai');
+        store.destroy()
     })
 });

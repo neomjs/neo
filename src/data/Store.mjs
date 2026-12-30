@@ -2461,9 +2461,9 @@ class Store extends Collection {
 
                 try {
                     raw.forEach(row => me.prepareRawRow(row, snapshots));
-                    me.admitRowBatch({before, history, owner, rows})
+                    me.finalizeRowBatch(me.admitRowBatch({before, history, owner, rows}))
                 } catch (error) {
-                    me.restoreRawRows(snapshots);
+                    me.rollbackRowBatch(snapshots);
                     throw error
                 }
             }))

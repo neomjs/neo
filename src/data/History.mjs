@@ -134,10 +134,11 @@ class History extends Base {
         let me = this;
 
         me.#admission ??= {
-            canRedo   : me.canRedo,
-            canUndo   : me.canUndo,
-            checkpoint: me.#history.captureState(),
-            events    : []
+            appendedStep: null,
+            canRedo     : me.canRedo,
+            canUndo     : me.canUndo,
+            checkpoint  : me.#history.captureState(),
+            events      : []
         }
     }
 
@@ -187,6 +188,7 @@ class History extends Base {
 
         try {
             retained = me.#history.append(row);
+            me.#admission.appendedStep = retained;
             me.queueChange('append', retained);
             onAdmitted?.(retained)
         } catch (error) {
@@ -391,6 +393,7 @@ class History extends Base {
             && typeof step === 'object'
             && !me.#applying
             && me.#admission !== null
+            && me.#admission.appendedStep === step
             && me.#history?.peek('undo') === step
         )
     }
