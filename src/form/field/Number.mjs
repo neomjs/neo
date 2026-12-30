@@ -112,8 +112,8 @@ class Number extends Text {
         minValue_: 0,
         /**
          * The amount a spin button adds or removes, and the distance between two valid numbers counted from `minValue`,
-         * so 0 makes every number invalid
-         * @member {Number} stepSize_=1
+         * so 0 makes every number invalid. Set to `null` to accept any finite decimal without a step grid.
+         * @member {Number|null} stepSize_=1
          * @reactive
          */
         stepSize_: 1,
@@ -270,9 +270,9 @@ class Number extends Text {
         let me  = this,
             val = me.value;
 
-        !me.useLocalizedFormat && me.changeInputElKey('step', value);
+        !me.useLocalizedFormat && me.changeInputElKey('step', value === null ? 'any' : value);
 
-        me.stepSizeDigits = Math.max(0, -me.parseDecimal(value).exponent);
+        me.stepSizeDigits = value === null ? null : Math.max(0, -me.parseDecimal(value).exponent);
 
         if (val !== null && Neo.isNumber(val) && Neo.isNumber(value) && value > 0) { // snap to the closest valid value
             let snapped = me.snapToStepGrid(val, value);
@@ -329,7 +329,7 @@ class Number extends Text {
             me.changeInputElKey('inputmode', null);
             me.changeInputElKey('min',       me.minValue);
             me.changeInputElKey('max',       me.maxValue);
-            me.changeInputElKey('step',      me.stepSize);
+            me.changeInputElKey('step',      me.stepSize === null ? 'any' : me.stepSize);
             me.syncLocalizedInputValue()
         }
     }
@@ -479,11 +479,15 @@ class Number extends Text {
             {minValue, stepSize} = me,
             base, baseDec, minExponent, scaledBase, scaledStep, scaledValue, stepDec, valueDec;
 
-        if (
-            !Neo.isNumber(value)    || !globalThis.Number.isFinite(value)    ||
-            !Neo.isNumber(stepSize) || !globalThis.Number.isFinite(stepSize) ||
-            stepSize <= 0
-        ) {
+        if (!Neo.isNumber(value) || !globalThis.Number.isFinite(value)) {
+            return false
+        }
+
+        if (stepSize === null) {
+            return true
+        }
+
+        if (!Neo.isNumber(stepSize) || !globalThis.Number.isFinite(stepSize) || stepSize <= 0) {
             return false
         }
 
@@ -797,7 +801,7 @@ class Number extends Text {
         }
 
         if (value !== null) {
-            value = me.stepSizeDigits > 0 ? parseFloat(value) : parseInt(value);
+            value = me.stepSizeDigits === 0 ? parseInt(value) : parseFloat(value);
 
             if (Neo.isNumber(me.minValue)) {
                 value = Math.max(me.minValue, value)
@@ -883,9 +887,14 @@ class Number extends Text {
             return
         }
 
-        let {stepSize} = me,
-            oldValue   = Neo.isNumber(me.value) ? me.value : me.minValue,
-            value      = (oldValue - stepSize) < me.minValue ? me.largestGridValue() : (oldValue - stepSize),
+        let {stepSize} = me;
+
+        if (!Neo.isNumber(stepSize) || stepSize <= 0) {
+            return
+        }
+
+        let oldValue = Neo.isNumber(me.value) ? me.value : me.minValue,
+            value    = (oldValue - stepSize) < me.minValue ? me.largestGridValue() : (oldValue - stepSize),
             nextValue;
 
         if (me.excludedValues) {
@@ -923,9 +932,14 @@ class Number extends Text {
             return
         }
 
-        let {stepSize} = me,
-            oldValue   = Neo.isNumber(me.value) ? me.value : me.maxValue,
-            value      = (oldValue + stepSize) > me.maxValue ? me.minValue : (oldValue + stepSize),
+        let {stepSize} = me;
+
+        if (!Neo.isNumber(stepSize) || stepSize <= 0) {
+            return
+        }
+
+        let oldValue = Neo.isNumber(me.value) ? me.value : me.maxValue,
+            value    = (oldValue + stepSize) > me.maxValue ? me.minValue : (oldValue + stepSize),
             nextValue;
 
         if (me.excludedValues) {

@@ -53,6 +53,7 @@ export default {
     'neo.chat.part.interrupt.json.invalid'                  : 'Introduce un JSON válido.',
     'neo.chat.part.interrupt.json.label'                    : 'Respuesta JSON',
     'neo.chat.part.interrupt.json.placeholder'              : 'Introduce un JSON válido…',
+    'neo.chat.part.interrupt.missingMessage'                : 'Confirmación solicitada sin mensaje. Solo está disponible No.',
     'neo.chat.part.interrupt.missingTool'                   : 'No se encontró la llamada de herramienta referenciada ({id}) en este mensaje. Solo está disponible Denegar.',
     'neo.chat.part.interrupt.missingToolUnnamed'            : 'No se encontró la llamada de herramienta referenciada en este mensaje. Solo está disponible Denegar.',
     'neo.chat.part.interrupt.resolution.allowedConversation': 'Permitido en esta conversación',

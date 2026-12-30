@@ -14,6 +14,9 @@
     --neo-chat-part-interrupt-expired-background-color      : var(--neo-color-background-danger-subtle);
     --neo-chat-part-interrupt-expired-border-color          : var(--neo-color-border-danger);
     --neo-chat-part-interrupt-expired-heading-color         : var(--neo-color-text-danger);
+    --neo-chat-part-interrupt-field-description-color       : var(--neo-color-text-muted);
+    --neo-chat-part-interrupt-field-description-font-size   : var(--neo-font-size-caption);
+    --neo-chat-part-interrupt-field-gap                     : var(--neo-space-1);
     --neo-chat-part-interrupt-form-gap                      : var(--neo-space-3);
     --neo-chat-part-interrupt-gap                           : var(--neo-space-3);
     --neo-chat-part-interrupt-heading-color                 : var(--neo-color-text-warning);

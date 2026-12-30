@@ -117,14 +117,17 @@
     }
 
     .neo-chat-part-interrupt-tool-args {
-        color      : var(--neo-chat-part-interrupt-color);
-        font-family: var(--neo-chat-part-interrupt-code-font-family);
-        font-size  : var(--neo-chat-part-interrupt-code-font-size);
-        line-height: 1.45;
-        margin     : 0;
-        max-width  : 100%;
-        overflow-x : auto;
-        padding    : var(--neo-chat-part-interrupt-tool-body-padding);
+        box-sizing   : border-box;
+        color        : var(--neo-chat-part-interrupt-color);
+        font-family  : var(--neo-chat-part-interrupt-code-font-family);
+        font-size    : var(--neo-chat-part-interrupt-code-font-size);
+        line-height  : 1.45;
+        margin       : 0;
+        max-width    : 100%;
+        overflow-wrap: anywhere;
+        padding      : var(--neo-chat-part-interrupt-tool-body-padding);
+        white-space  : pre-wrap;
+        word-break   : break-word;
 
         > code {
             background-color: transparent;
@@ -162,6 +165,31 @@
         }
     }
 
+    .neo-chat-part-interrupt-field-group {
+        background-color: transparent;
+        display         : flex;
+        flex-direction  : column;
+        gap             : var(--neo-chat-part-interrupt-field-gap);
+        max-width       : 100%;
+        min-width       : 0;
+
+        > * {
+            margin-bottom: 0;
+            max-width    : 100%;
+            min-width    : 0;
+            width        : 100%;
+        }
+    }
+
+    .neo-chat-part-interrupt-field-description {
+        color        : var(--neo-chat-part-interrupt-field-description-color);
+        font-size    : var(--neo-chat-part-interrupt-field-description-font-size);
+        line-height  : 1.4;
+        margin       : 0;
+        overflow-wrap: anywhere;
+        white-space  : pre-wrap;
+    }
+
     .neo-chat-part-interrupt-json-field .neo-textfield-input {
         font-family: var(--neo-chat-part-interrupt-code-font-family);
         font-size  : var(--neo-chat-part-interrupt-code-font-size);
@@ -193,16 +221,19 @@
     }
 
     .neo-chat-part-interrupt-resolution-detail {
-        border-block-start: var(--neo-chat-part-interrupt-resolution-border);
-        color             : var(--neo-chat-part-interrupt-color);
-        flex              : 1 0 100%;
-        font-family       : var(--neo-chat-part-interrupt-code-font-family);
-        font-size         : var(--neo-chat-part-interrupt-code-font-size);
-        line-height       : 1.45;
-        margin            : 0;
-        max-width         : 100%;
-        overflow-x        : auto;
+        border-block-start : var(--neo-chat-part-interrupt-resolution-border);
+        box-sizing         : border-box;
+        color              : var(--neo-chat-part-interrupt-color);
+        flex               : 1 0 100%;
+        font-family        : var(--neo-chat-part-interrupt-code-font-family);
+        font-size          : var(--neo-chat-part-interrupt-code-font-size);
+        line-height        : 1.45;
+        margin             : 0;
+        max-width          : 100%;
+        overflow-wrap      : anywhere;
         padding-block-start: var(--neo-chat-part-interrupt-resolution-detail-gap);
+        white-space        : pre-wrap;
+        word-break         : break-word;
 
         > code {
             background-color: transparent;

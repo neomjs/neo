@@ -53,6 +53,7 @@ export default {
     'neo.chat.part.interrupt.json.invalid'                  : 'Gültiges JSON eingeben.',
     'neo.chat.part.interrupt.json.label'                    : 'JSON-Antwort',
     'neo.chat.part.interrupt.json.placeholder'              : 'Gültiges JSON eingeben…',
+    'neo.chat.part.interrupt.missingMessage'                : 'Bestätigung ohne Nachricht angefordert. Nur Nein ist verfügbar.',
     'neo.chat.part.interrupt.missingTool'                   : 'Der referenzierte Werkzeugaufruf ({id}) wurde in dieser Nachricht nicht gefunden. Nur Ablehnen ist verfügbar.',
     'neo.chat.part.interrupt.missingToolUnnamed'            : 'Der referenzierte Werkzeugaufruf wurde in dieser Nachricht nicht gefunden. Nur Ablehnen ist verfügbar.',
     'neo.chat.part.interrupt.resolution.allowedConversation': 'Für diese Unterhaltung erlaubt',

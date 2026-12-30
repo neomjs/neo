@@ -1005,5 +1005,29 @@ test.describe('Neo.form.field.Number', () => {
                 expect(localeField.getInputEl().value).toBe('2,5E-20');
             }
         });
+
+        test('stepSize: null accepts unconstrained finite decimals without rounding or truncating on blur', () => {
+            const field = createField({
+                maxValue      : null,
+                minValue      : null,
+                stepSize      : null,
+                useSpinButtons: false
+            });
+
+            expect(field.getInputEl().step).toBe('any');
+            expect(field.fitsStepSize(0.125)).toBe(true);
+            expect(field.fitsStepSize(-3.14159265)).toBe(true);
+            expect(field.fitsStepSize(Number.NaN)).toBe(false);
+            expect(field.fitsStepSize(Number.POSITIVE_INFINITY)).toBe(false);
+
+            field.value = '0.125';
+            expect(field.value).toBe(0.125);
+            expect(field.isValid()).toBe(true);
+            expect(field.validate(false)).toBe(true);
+
+            field.onFocusLeave({oldPath: []});
+            expect(field.value).toBe(0.125);
+            expect(field.getSubmitValue()).toBe(0.125);
+        });
     });
 });

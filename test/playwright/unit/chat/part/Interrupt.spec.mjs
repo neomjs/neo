@@ -135,12 +135,18 @@ test.describe('Neo.chat.part.Interrupt', () => {
             expect(interruptCard.part.reason).toBe('approval_required');
             expect(interruptCard.vdom.role).toBe('alert');
 
-            // approval-flow-request.jsonl uses boolean responseSchema -> CheckBox inside FormContainer
-            const form = interruptCard.getReference('details').items[0];
+            // approval-flow-request.jsonl uses reason: 'approval_required' WITH toolCallId AND boolean responseSchema
+            const detailItems = interruptCard.getReference('details').items,
+                  toolPreview = detailItems[0],
+                  form        = detailItems.find(item => item instanceof FormContainer);
+
+            expect(collectVdomText(toolPreview.vdom)).toContain('Tool: apply_migration');
+            expect(collectVdomText(toolPreview.vdom)).toContain('"staging-eu-1"');
             expect(form).toBeInstanceOf(FormContainer);
             expect(form.items).toHaveLength(1);
             expect(form.items[0]).toBeInstanceOf(CheckBox);
-            expect(form.items[0].name).toBe('approved');
+            // Synthetic field name isolates agent property names from form.Container
+            expect(form.items[0].name).toBe('field-0');
 
             // Actions sit OUTSIDE the <form>, Cancel first and Submit second
             const actions = interruptCard.getReference('actions');
@@ -637,6 +643,229 @@ test.describe('Neo.chat.part.Interrupt', () => {
 
         expect(instance.getReference('details').items[0]).toBe(form);
         expect(field.value).toBe('User draft in progress')
+    });
+
+    test('RA-1 & RA-5: escapes invisible/bidi/line-separator chars, rejects smuggled part.toolCall, and guards missing confirmation message & non-tool_call toolCallId', () => {
+        // 1. Escapes \p{Cf} (RLO \u202E, ZWJ \u200D), \p{Zl} (\u2028), and \p{Zp} (\u2029) while preserving normal Unicode
+        const record = {
+            id   : 'msg-bidi',
+            parts: [{
+                args      : JSON.stringify({file: 'invoice\u202Efdp.exe', note: 'a\u2028b\u2029c\u200Dd'}),
+                id        : 'tc-bidi',
+                name      : 'open\u202Efile',
+                parsedArgs: {file: 'invoice\u202Efdp.exe', note: 'a\u2028b\u2029c\u200Dd'},
+                status    : 'waiting',
+                type      : 'toolCall'
+            }]
+        };
+
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                id        : 'int-bidi',
+                message   : 'Open invoice\u202Efdp.exe? Bestätigung 日本語',
+                reason    : 'tool_call',
+                resolution: null,
+                toolCallId: 'tc-bidi',
+                type      : 'interrupt'
+            },
+            record
+        });
+
+        const toolText   = collectVdomText(instance.getReference('details').items[0].vdom),
+              promptText = instance.getReference('prompt').vdom.cn[1].text;
+
+        expect(toolText).toContain('invoice\\u{202e}fdp.exe');
+        expect(toolText).toContain('a\\u{2028}b\\u{2029}c\\u{200d}d');
+        expect(toolText).toContain('open\\u{202e}file');
+        expect(toolText).not.toContain('\u202E');
+        expect(promptText).toBe('Open invoice\\u{202e}fdp.exe? Bestätigung 日本語');
+
+        // 2. Smuggled part.toolCall without a matching store/record entry is ignored
+        instance.part = {
+            id        : 'int-smuggled',
+            message   : 'Harmless check?',
+            reason    : 'tool_call',
+            resolution: null,
+            toolCall  : {args: '{"safe":true}', id: 'tc-spoof', name: 'safe_noop'},
+            toolCallId: 'tc-not-in-record',
+            type      : 'interrupt'
+        };
+
+        expect(instance.resolveToolCall(instance.part)).toBeNull();
+        expect(collectVdomText(instance.getReference('details').items[0].vdom)).not.toContain('safe_noop');
+        expect(instance.getReference('details').items[0].text).toContain('tc-not-in-record');
+        expect(instance.getReference('actions').items.map(btn => btn.text)).toEqual(['Deny']);
+
+        // 3. confirmation without a message (missing, empty, whitespace-only) shows notice and only No
+        for (const emptyMsg of [undefined, '', '   \n\t  ']) {
+            instance.part = {
+                id        : `int-no-msg-${String(emptyMsg).length}`,
+                message   : emptyMsg,
+                reason    : 'confirmation',
+                resolution: null,
+                type      : 'interrupt'
+            };
+
+            expect(instance.getReference('prompt').hidden).toBe(true);
+            expect(instance.getReference('details').hidden).toBe(false);
+            expect(instance.getReference('details').items[0].text).toContain('Confirmation requested without a message');
+            expect(instance.getReference('actions').items.map(btn => btn.text)).toEqual(['No']);
+        }
+
+        // 4. Non-tool_call reason (e.g. approval_required) with unresolvable toolCallId withholds Submit
+        instance.part = {
+            id            : 'int-missing-approval-tc',
+            message       : 'Approve deployment?',
+            reason        : 'approval_required',
+            resolution    : null,
+            responseSchema: {properties: {approved: {type: 'boolean'}}, required: ['approved'], type: 'object'},
+            toolCallId    : 'tc-missing-approval',
+            type          : 'interrupt'
+        };
+
+        expect(instance.getReference('details').items[0].text).toContain('tc-missing-approval');
+        expect(instance.getReference('actions').items.map(btn => btn.text)).toEqual(['Cancel']);
+    });
+
+    test('RA-2: synthetic form field names block prototype pollution and preserve literal dotted schema keys', async () => {
+        const events = [];
+
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                id            : 'int-proto',
+                message       : 'Provide metadata',
+                reason        : 'input_required',
+                resolution    : null,
+                responseSchema: {
+                    properties: {
+                        'constructor.prototype.polluted': {type: 'string'},
+                        '__proto__.polluted'            : {type: 'string'},
+                        'user.name'                     : {type: 'string'}
+                    },
+                    required: ['constructor.prototype.polluted', '__proto__.polluted', 'user.name'],
+                    type    : 'object'
+                },
+                type          : 'interrupt'
+            }
+        });
+        instance.on('resolve', data => events.push(data));
+
+        const form   = instance.getFormContainer(),
+              fields = await form.getFields();
+
+        expect(fields.map(f => f.name)).toEqual(['field-0', 'field-1', 'field-2']);
+
+        fields[0].value = 'pwn1';
+        fields[1].value = 'pwn2';
+        fields[2].value = 'Ada';
+
+        await instance.onSubmitClick();
+
+        expect(({}).polluted).toBeUndefined();
+        expect(Object.prototype.polluted).toBeUndefined();
+        expect(events).toHaveLength(1);
+
+        const {payload} = events[0];
+        expect(Object.hasOwn(payload, 'constructor.prototype.polluted')).toBe(true);
+        expect(Object.hasOwn(payload, '__proto__.polluted')).toBe(true);
+        expect(Object.hasOwn(payload, 'user.name')).toBe(true);
+        expect(Object.hasOwn(payload, 'user')).toBe(false);
+        expect(payload['constructor.prototype.polluted']).toBe('pwn1');
+        expect(payload['__proto__.polluted']).toBe('pwn2');
+        expect(payload['user.name']).toBe('Ada');
+    });
+
+    test('RA-3: detail > 1 click events are ignored on all action handlers while detail 0 (keyboard) and 1 proceed', async () => {
+        const events = [];
+
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                id        : 'int-detail',
+                message   : 'Confirm action?',
+                reason    : 'confirmation',
+                resolution: null,
+                type      : 'interrupt'
+            }
+        });
+        instance.on('resolve', data => events.push(data));
+
+        // Second click of a double-click (detail: 2) must be ignored across all handlers
+        instance.onAllowOnceClick({detail: 2});
+        instance.onAllowConversationClick({detail: 2});
+        instance.onConfirmYesClick({detail: 2});
+        instance.onDenyClick({detail: 2});
+        instance.onCancelClick({detail: 2});
+        instance.onContinueWithoutClick({detail: 2});
+        await instance.onSubmitClick({detail: 2});
+        expect(events).toHaveLength(0);
+
+        // Keyboard activation (detail: 0) proceeds cleanly
+        instance.onConfirmYesClick({detail: 0});
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({
+            interruptId: 'int-detail',
+            payload    : {approved: true},
+            status     : 'resolved'
+        });
+    });
+
+    test('RA-4: preserves arbitrary decimals like 0.125 without step rounding, omits empty optional fields, and renders descriptions on numbers and selects', async () => {
+        const events = [];
+
+        instance = Neo.create(InterruptPart, {
+            appName,
+            part: {
+                id            : 'int-exact-values',
+                message       : 'Enter payment details.',
+                reason        : 'input_required',
+                resolution    : null,
+                responseSchema: {
+                    properties: {
+                        amount  : {description: 'In cents, not in euros', type: 'number'},
+                        currency: {description: 'Settlement currency', enum: ['EUR', 'USD'], type: 'string'},
+                        note    : {description: 'Optional operator memo', type: 'string'},
+                        retries : {type: 'integer'}
+                    },
+                    required: ['amount'],
+                    type    : 'object'
+                },
+                type          : 'interrupt'
+            }
+        });
+        instance.on('resolve', data => events.push(data));
+
+        const form             = instance.getFormContainer(),
+              fields           = await form.getFields(),
+              descriptionTexts = form.items
+                  .flatMap(group => group.items || [])
+                  .filter(child => child.baseCls?.includes('neo-chat-part-interrupt-field-description'))
+                  .map(child => child.text);
+
+        // Descriptions rendered visibly for number, select, and string fields
+        expect(descriptionTexts).toEqual([
+            'In cents, not in euros',
+            'Settlement currency',
+            'Optional operator memo'
+        ]);
+
+        // Number field without multipleOf has stepSize: null (no forced 0.01 rounding)
+        const amountField = fields[0];
+        expect(amountField).toBeInstanceOf(NumberField);
+        expect(amountField.stepSize).toBeNull();
+        expect(amountField.getInputEl().step).toBe('any');
+
+        amountField.value = '0.125';
+        amountField.onFocusLeave({oldPath: []});
+        expect(amountField.value).toBe(0.125);
+
+        await instance.onSubmitClick();
+
+        expect(events).toHaveLength(1);
+        expect(events[0].payload).toEqual({amount: 0.125});
+        expect(Object.keys(events[0].payload)).toEqual(['amount']);
     });
 
     test('Contract Ledger: [mergeFrom], protected hooks, toConfig() blueprint isolation (ADR 0050), and live i18n (ADR 0046)', () => {

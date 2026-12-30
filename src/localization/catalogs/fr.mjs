@@ -53,6 +53,7 @@ export default {
     'neo.chat.part.interrupt.json.invalid'                  : 'Saisissez un JSON valide.',
     'neo.chat.part.interrupt.json.label'                    : 'Réponse JSON',
     'neo.chat.part.interrupt.json.placeholder'              : 'Saisissez un JSON valide…',
+    'neo.chat.part.interrupt.missingMessage'                : 'Confirmation demandée sans message. Seul Non est disponible.',
     'neo.chat.part.interrupt.missingTool'                   : 'L\'appel d\'outil référencé ({id}) est introuvable dans ce message. Seul Refuser est disponible.',
     'neo.chat.part.interrupt.missingToolUnnamed'            : 'L\'appel d\'outil référencé est introuvable dans ce message. Seul Refuser est disponible.',
     'neo.chat.part.interrupt.resolution.allowedConversation': 'Autorisé pour cette conversation',

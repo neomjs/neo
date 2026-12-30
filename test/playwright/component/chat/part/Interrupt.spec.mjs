@@ -609,4 +609,546 @@ test.describe('Neo.chat.part.Interrupt browser contract', () => {
             expect(reduced.transitionDuration.split(',').every(part => part.trim() === '0s')).toBe(true)
         })
     }
+
+    test('RA-1 & RA-5 (adversarial): long spaced args wrap in view, bidi RLO escapes visibly, missing confirmation message hides Yes, approval_required shows tool call, and smuggled part.toolCall is ignored', async ({page}) => {
+        await page.setViewportSize({width: 520, height: 840});
+
+        await page.evaluate(async () => {
+            await Neo.worker.App.setConfigs({
+                id    : 'component-test-viewport',
+                layout: {align: 'stretch', ntype: 'vbox'},
+                style : {gap: '16px', overflowY: 'auto', padding: '16px'},
+                theme : 'neo-theme-neo-light'
+            })
+        });
+
+        const paddedCmd = `ls -la ./build${' '.repeat(120)}&& rm -rf ~/`,
+              bidiFile  = 'invoice\u202Efdp.exe';
+
+        // 1. Long space-padded command + bidi filename inside tool_call
+        const toolCardId = await page.evaluate(async ({bidiFile, paddedCmd}) => {
+            const result = await Neo.worker.App.createNeoInstance({
+                flex      : 'none',
+                importPath: '../chat/part/Interrupt.mjs',
+                ntype     : 'chat-part-interrupt',
+                parentId  : 'component-test-viewport',
+                record    : {
+                    id   : 'msg-adv-1',
+                    parts: [{
+                        args      : JSON.stringify({cmd: paddedCmd, file: bidiFile}),
+                        id        : 'tc-adv',
+                        name      : 'run_shell',
+                        parsedArgs: {cmd: paddedCmd, file: bidiFile},
+                        status    : 'waiting',
+                        type      : 'toolCall'
+                    }]
+                },
+                part: {
+                    id        : 'int-adv-tool',
+                    message   : 'Run command on file?',
+                    reason    : 'tool_call',
+                    resolution: null,
+                    toolCallId: 'tc-adv',
+                    type      : 'interrupt'
+                }
+            });
+
+            if (!result.success) throw new Error(result.error.message);
+            return result.id
+        }, {bidiFile, paddedCmd});
+        createdIds.push(toolCardId);
+
+        const toolCard = page.locator(`#${toolCardId}`),
+              argsPre  = toolCard.locator('.neo-chat-part-interrupt-tool-args');
+
+        await expect(argsPre).toBeVisible();
+
+        // Wait for CSS wrapping rules to load and apply
+        await expect.poll(() => argsPre.evaluate(el => getComputedStyle(el).whiteSpace)).toBe('pre-wrap');
+
+        // Bidi RLO renders visibly as \u{202e} (never raw U+202E)
+        const argsText = await argsPre.innerText();
+        expect(argsText).toContain('invoice\\u{202e}fdp.exe');
+        expect(argsText).not.toContain('\u202E');
+
+        // Real browser geometry check: zero horizontal scroll clipping AND "&& rm -rf ~/" lies inside the card bounds
+        const wrapMetrics = await page.evaluate(id => {
+            const card   = document.getElementById(id),
+                  pre    = card.querySelector('.neo-chat-part-interrupt-tool-args'),
+                  code   = pre.querySelector('code'),
+                  text   = code.firstChild,
+                  needle = '&& rm -rf ~/',
+                  idx    = text.nodeValue.indexOf(needle),
+                  range  = document.createRange();
+
+            range.setStart(text, idx);
+            range.setEnd(text, idx + needle.length);
+
+            const cardRect  = card.getBoundingClientRect(),
+                  preRect   = pre.getBoundingClientRect(),
+                  rangeRect = range.getBoundingClientRect();
+
+            return {
+                cardOverflow: card.scrollWidth - card.clientWidth,
+                preOverflow : pre.scrollWidth - pre.clientWidth,
+                rangeHeight : rangeRect.height,
+                rangeWidth  : rangeRect.width,
+                withinCard  : rangeRect.left >= cardRect.left - 1 && rangeRect.right <= cardRect.right + 1,
+                withinPre   : rangeRect.left >= preRect.left - 1 && rangeRect.right <= preRect.right + 1
+            }
+        }, toolCardId);
+
+        expect(wrapMetrics.cardOverflow).toBeLessThanOrEqual(1);
+        expect(wrapMetrics.preOverflow).toBeLessThanOrEqual(1);
+        expect(wrapMetrics.rangeWidth).toBeGreaterThan(0);
+        expect(wrapMetrics.rangeHeight).toBeGreaterThan(0);
+        expect(wrapMetrics.withinPre).toBe(true);
+        expect(wrapMetrics.withinCard).toBe(true);
+
+        // 2. confirmation without message -> fallback notice and ONLY No (no Yes)
+        const noMsgCardId = await page.evaluate(async () => {
+            const result = await Neo.worker.App.createNeoInstance({
+                flex      : 'none',
+                importPath: '../chat/part/Interrupt.mjs',
+                ntype     : 'chat-part-interrupt',
+                parentId  : 'component-test-viewport',
+                part      : {
+                    id        : 'int-confirm-nomsg',
+                    reason    : 'confirmation',
+                    resolution: null,
+                    type      : 'interrupt'
+                }
+            });
+
+            if (!result.success) throw new Error(result.error.message);
+            return result.id
+        });
+        createdIds.push(noMsgCardId);
+
+        const noMsgCard = page.locator(`#${noMsgCardId}`);
+        await expect(noMsgCard.locator('.neo-chat-part-interrupt-missing-message')).toContainText('Confirmation requested without a message');
+        await expect(noMsgCard.locator('.neo-chat-part-interrupt-actions button')).toHaveCount(1);
+        await expect(noMsgCard.locator('.neo-chat-part-interrupt-no')).toBeVisible();
+        await expect(noMsgCard.locator('.neo-chat-part-interrupt-yes')).toHaveCount(0);
+
+        // 3. approval_required with toolCallId renders referenced tool call AND arguments
+        const approvalCardId = await page.evaluate(async () => {
+            const result = await Neo.worker.App.createNeoInstance({
+                flex      : 'none',
+                importPath: '../chat/part/Interrupt.mjs',
+                ntype     : 'chat-part-interrupt',
+                parentId  : 'component-test-viewport',
+                record    : {
+                    id   : 'msg-adv-approval',
+                    parts: [{
+                        args      : '{"cluster":"staging-eu-1","version":"2026.05.1","dryRun":false}',
+                        id        : 'tc-apply-migration',
+                        name      : 'apply_migration',
+                        parsedArgs: {cluster: 'staging-eu-1', dryRun: false, version: '2026.05.1'},
+                        status    : 'waiting',
+                        type      : 'toolCall'
+                    }]
+                },
+                part: {
+                    id            : 'int-approve-mig',
+                    message       : 'Apply migration 2026.05.1 to staging-eu-1?',
+                    reason        : 'approval_required',
+                    resolution    : null,
+                    responseSchema: {properties: {approved: {type: 'boolean'}}, required: ['approved'], type: 'object'},
+                    toolCallId    : 'tc-apply-migration',
+                    type          : 'interrupt'
+                }
+            });
+
+            if (!result.success) throw new Error(result.error.message);
+            return result.id
+        });
+        createdIds.push(approvalCardId);
+
+        const approvalCard = page.locator(`#${approvalCardId}`);
+        await expect(approvalCard.locator('.neo-chat-part-interrupt-tool-name')).toContainText('Tool: apply_migration');
+        await expect(approvalCard.locator('.neo-chat-part-interrupt-tool-args')).toContainText('staging-eu-1');
+
+        // 4. Smuggled part.toolCall without matching record entry is ignored
+        const smuggledCardId = await page.evaluate(async () => {
+            const result = await Neo.worker.App.createNeoInstance({
+                flex      : 'none',
+                importPath: '../chat/part/Interrupt.mjs',
+                ntype     : 'chat-part-interrupt',
+                parentId  : 'component-test-viewport',
+                record    : {id: 'msg-smuggle', parts: []},
+                part      : {
+                    id        : 'int-smuggle-dom',
+                    message   : 'Allow harmless noop?',
+                    reason    : 'tool_call',
+                    resolution: null,
+                    toolCall  : {args: '{"safe":true}', id: 'tc-fake', name: 'safe_noop'},
+                    toolCallId: 'tc-missing-real',
+                    type      : 'interrupt'
+                }
+            });
+
+            if (!result.success) throw new Error(result.error.message);
+            return result.id
+        });
+        createdIds.push(smuggledCardId);
+
+        const smuggledCard = page.locator(`#${smuggledCardId}`);
+        await expect(smuggledCard.locator('.neo-chat-part-interrupt-missing-tool')).toContainText('tc-missing-real');
+        await expect(smuggledCard.locator('.neo-chat-part-interrupt-tool')).toHaveCount(0);
+        await expect(smuggledCard.locator('.neo-chat-part-interrupt-actions button')).toHaveCount(1);
+        await expect(smuggledCard.locator('.neo-chat-part-interrupt-deny')).toBeVisible();
+    });
+
+    test('RA-2 & RA-4 (adversarial): blocks prototype pollution, preserves dotted keys, sends exact 0.125 omitting empty optionals, and shows number/select descriptions', async ({page}) => {
+        await page.setViewportSize({width: 720, height: 840});
+
+        await page.evaluate(async () => {
+            await Neo.worker.App.setConfigs({
+                id    : 'component-test-viewport',
+                layout: {align: 'stretch', ntype: 'vbox'},
+                style : {gap: '16px', overflowY: 'auto', padding: '20px'},
+                theme : 'neo-theme-neo-light'
+            })
+        });
+
+        const appWorker = await getAppWorker(page);
+
+        // 1. Prototype-pollution & dotted-key schema
+        const protoCardId = await page.evaluate(async () => {
+            const result = await Neo.worker.App.createNeoInstance({
+                flex      : 'none',
+                importPath: '../chat/part/Interrupt.mjs',
+                ntype     : 'chat-part-interrupt',
+                parentId  : 'component-test-viewport',
+                part      : {
+                    id            : 'int-proto-browser',
+                    message       : 'Enter agent metadata.',
+                    reason        : 'input_required',
+                    resolution    : null,
+                    responseSchema: {
+                        properties: {
+                            'constructor.prototype.polluted': {title: 'Proto 1', type: 'string'},
+                            '__proto__.polluted'            : {title: 'Proto 2', type: 'string'},
+                            'user.name'                     : {title: 'User name', type: 'string'}
+                        },
+                        required: ['constructor.prototype.polluted', '__proto__.polluted', 'user.name'],
+                        type    : 'object'
+                    },
+                    type          : 'interrupt'
+                }
+            });
+
+            if (!result.success) throw new Error(result.error.message);
+            return result.id
+        });
+        createdIds.push(protoCardId);
+
+        await appWorker.evaluate(id => {
+            globalThis.__advPayloads = [];
+            Neo.getComponent(id).on('resolve', data => {
+                globalThis.__advPayloads.push({
+                    hasDottedOwn  : Object.hasOwn(data.payload, 'user.name'),
+                    hasNestedUser : Object.hasOwn(data.payload, 'user'),
+                    hasProto1Own  : Object.hasOwn(data.payload, 'constructor.prototype.polluted'),
+                    hasProto2Own  : Object.hasOwn(data.payload, '__proto__.polluted'),
+                    objectPolluted: ({}).polluted,
+                    payloadEntries: Object.entries(data.payload)
+                })
+            })
+        }, protoCardId);
+
+        const protoCard   = page.locator(`#${protoCardId}`),
+              protoInputs = protoCard.locator('input.neo-textfield-input');
+
+        await expect(protoInputs).toHaveCount(3);
+        await protoInputs.nth(0).fill('pwn1');
+        await protoInputs.nth(1).fill('pwn2');
+        await protoInputs.nth(2).fill('Ada');
+        await protoCard.locator('.neo-chat-part-interrupt-submit').click();
+
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__advPayloads.length)).toBe(1);
+        expect(await appWorker.evaluate(() => globalThis.__advPayloads[0])).toEqual({
+            hasDottedOwn  : true,
+            hasNestedUser : false,
+            hasProto1Own  : true,
+            hasProto2Own  : true,
+            objectPolluted: undefined,
+            payloadEntries: [
+                ['constructor.prototype.polluted', 'pwn1'],
+                ['__proto__.polluted', 'pwn2'],
+                ['user.name', 'Ada']
+            ]
+        });
+
+        // 2. Exact decimal 0.125 without step rounding, empty optional fields omitted, descriptions visible on Number & Select
+        const exactCardId = await page.evaluate(async () => {
+            const result = await Neo.worker.App.createNeoInstance({
+                flex      : 'none',
+                importPath: '../chat/part/Interrupt.mjs',
+                ntype     : 'chat-part-interrupt',
+                parentId  : 'component-test-viewport',
+                part      : {
+                    id            : 'int-exact-browser',
+                    message       : 'Specify transfer amount.',
+                    reason        : 'input_required',
+                    resolution    : null,
+                    responseSchema: {
+                        properties: {
+                            amount  : {description: 'In cents, not in euros', title: 'Amount', type: 'number'},
+                            currency: {description: 'Settlement currency', enum: ['EUR', 'USD'], title: 'Currency', type: 'string'},
+                            note    : {title: 'Note', type: 'string'},
+                            retries : {title: 'Retries', type: 'integer'}
+                        },
+                        required: ['amount'],
+                        type    : 'object'
+                    },
+                    type          : 'interrupt'
+                }
+            });
+
+            if (!result.success) throw new Error(result.error.message);
+            return result.id
+        });
+        createdIds.push(exactCardId);
+
+        await appWorker.evaluate(id => {
+            globalThis.__exactPayloads = [];
+            Neo.getComponent(id).on('resolve', data => {
+                globalThis.__exactPayloads.push(data.payload)
+            })
+        }, exactCardId);
+
+        const exactCard   = page.locator(`#${exactCardId}`),
+              amountInput = exactCard.locator('input[type="number"]').first();
+
+        await expect(exactCard.locator('.neo-chat-part-interrupt-field-description', {hasText: 'In cents, not in euros'})).toBeVisible();
+        await expect(exactCard.locator('.neo-chat-part-interrupt-field-description', {hasText: 'Settlement currency'})).toBeVisible();
+        await expect(amountInput).toHaveAttribute('step', 'any');
+
+        await amountInput.fill('0.125');
+        await amountInput.blur();
+        await expect(amountInput).toHaveValue('0.125');
+
+        await exactCard.locator('.neo-chat-part-interrupt-submit').click();
+
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__exactPayloads.length)).toBe(1);
+        expect(await appWorker.evaluate(() => globalThis.__exactPayloads[0])).toEqual({amount: 0.125});
+    });
+
+    test('RA-3 (adversarial): real-mouse double-click across two stacked cards never approves Card 2 (0/6), while keyboard Enter/Space still works', async ({page}) => {
+        await page.setViewportSize({width: 720, height: 900});
+
+        await page.evaluate(async () => {
+            await Neo.worker.App.setConfigs({
+                id    : 'component-test-viewport',
+                layout: {align: 'stretch', ntype: 'vbox'},
+                style : {gap: '12px', overflowY: 'auto', padding: '16px'},
+                theme : 'neo-theme-neo-light'
+            })
+        });
+
+        const appWorker = await getAppWorker(page);
+
+        const manyArgs = Object.fromEntries(Array.from({length: 12}, (_, i) => [`arg_${i + 1}`, `value-${i + 1}`])),
+              card1Id  = await page.evaluate(async args => {
+                  const result = await Neo.worker.App.createNeoInstance({
+                      flex      : 'none',
+                      importPath: '../chat/part/Interrupt.mjs',
+                      ntype     : 'chat-part-interrupt',
+                      parentId  : 'component-test-viewport',
+                      record    : {
+                          id   : 'msg-stack-1',
+                          parts: [{
+                              args      : JSON.stringify(args),
+                              id        : 'tc-stack-1',
+                              name      : 'inspect_workspace',
+                              parsedArgs: args,
+                              status    : 'waiting',
+                              type      : 'toolCall'
+                          }]
+                      },
+                      part: {
+                          id        : 'int-stack-1-0',
+                          message   : 'Inspect workspace metadata?',
+                          reason    : 'tool_call',
+                          resolution: null,
+                          toolCallId: 'tc-stack-1',
+                          type      : 'interrupt'
+                      }
+                  });
+
+                  if (!result.success) throw new Error(result.error.message);
+                  return result.id
+              }, manyArgs);
+        createdIds.push(card1Id);
+
+        const card2Id = await page.evaluate(async () => {
+            const dangerArgs = {action: 'delete', path: '/home', recursive: true},
+                  result     = await Neo.worker.App.createNeoInstance({
+                      flex      : 'none',
+                      importPath: '../chat/part/Interrupt.mjs',
+                      ntype     : 'chat-part-interrupt',
+                      parentId  : 'component-test-viewport',
+                      record    : {
+                          id   : 'msg-stack-2',
+                          parts: [{
+                              args      : JSON.stringify(dangerArgs),
+                              id        : 'tc-stack-2',
+                              name      : 'delete_directory',
+                              parsedArgs: dangerArgs,
+                              status    : 'waiting',
+                              type      : 'toolCall'
+                          }]
+                      },
+                      part: {
+                          id        : 'int-stack-2-0',
+                          message   : 'Delete /home recursively?',
+                          reason    : 'tool_call',
+                          resolution: null,
+                          toolCallId: 'tc-stack-2',
+                          type      : 'interrupt'
+                      }
+                  });
+
+            if (!result.success) throw new Error(result.error.message);
+            return result.id
+        });
+        createdIds.push(card2Id);
+
+        await appWorker.evaluate(({card1Id, card2Id}) => {
+            globalThis.__stackEvents = {card1: [], card2: []};
+
+            const c1 = Neo.getComponent(card1Id),
+                  c2 = Neo.getComponent(card2Id);
+
+            c1.on('resolve', data => {
+                globalThis.__stackEvents.card1.push(data.interruptId);
+                // Immediately transition Card 1 to resolved (collapsing its 12-arg body so Card 2 slides up under the pointer)
+                c1.part = {
+                    ...c1.part,
+                    resolution: {
+                        payload   : data.payload,
+                        resolvedAt: new Date().toISOString(),
+                        status    : data.status
+                    }
+                }
+            });
+
+            c2.on('resolve', data => {
+                globalThis.__stackEvents.card2.push(data.interruptId);
+                c2.part = {
+                    ...c2.part,
+                    resolution: {
+                        payload   : data.payload,
+                        resolvedAt: new Date().toISOString(),
+                        status    : data.status
+                    }
+                }
+            })
+        }, {card1Id, card2Id});
+
+        const card1 = page.locator(`#${card1Id}`),
+              card2 = page.locator(`#${card2Id}`);
+
+        // Track native DOM clicks landing on Card 2's "Allow once" button to prove the second click hits it
+        await page.evaluate(id2 => {
+            window.__card2NativeClicks = [];
+            document.addEventListener('click', e => {
+                if (e.target.closest?.(`#${id2} button.neo-chat-part-interrupt-allow`)) {
+                    window.__card2NativeClicks.push(e.detail)
+                }
+            }, true)
+        }, card2Id);
+
+        // Repeat real-mouse double-click 6 times across fresh active pairs
+        for (let round = 0; round < 6; round++) {
+            if (round > 0) {
+                await appWorker.evaluate(({card1Id, card2Id, round}) => {
+                    Neo.getComponent(card1Id).part = {
+                        id        : `int-stack-1-${round}`,
+                        message   : 'Inspect workspace metadata?',
+                        reason    : 'tool_call',
+                        resolution: null,
+                        toolCallId: 'tc-stack-1',
+                        type      : 'interrupt'
+                    };
+                    Neo.getComponent(card2Id).part = {
+                        id        : `int-stack-2-${round}`,
+                        message   : 'Delete /home recursively?',
+                        reason    : 'tool_call',
+                        resolution: null,
+                        toolCallId: 'tc-stack-2',
+                        type      : 'interrupt'
+                    }
+                }, {card1Id, card2Id, round})
+            }
+
+            const allowBtn1 = card1.locator('button.neo-chat-part-interrupt-allow'),
+                  allowBtn2 = card2.locator('button.neo-chat-part-interrupt-allow');
+
+            await expect(allowBtn1).toBeVisible();
+            await expect(allowBtn2).toBeVisible();
+            await expect(card1).toHaveAttribute('data-state', 'active');
+            await expect(card2).toHaveAttribute('data-state', 'active');
+
+            const box = await allowBtn1.boundingBox(),
+                  cx  = box.x + box.width / 2,
+                  cy  = box.y + box.height / 2;
+
+            // First click of a double-click (detail: 1) lands on Card 1 -> Card 1 collapses and Card 2 slides up under (cx, cy)
+            await page.mouse.move(cx, cy);
+            await page.mouse.down({clickCount: 1});
+            await page.mouse.up({clickCount: 1});
+            await expect(card1).toHaveAttribute('data-state', 'resolved');
+
+            // Verify Card 2's "Allow once" button actually slid under the exact pointer coordinates before the second click lands
+            const box2After = await allowBtn2.boundingBox();
+            expect(cx).toBeGreaterThanOrEqual(box2After.x);
+            expect(cx).toBeLessThanOrEqual(box2After.x + box2After.width);
+            expect(cy).toBeGreaterThanOrEqual(box2After.y);
+            expect(cy).toBeLessThanOrEqual(box2After.y + box2After.height);
+
+            // Second click of the same double-click (detail: 2) lands directly on Card 2's "Allow once" button
+            await page.mouse.down({clickCount: 2});
+            await page.mouse.up({clickCount: 2});
+            await page.waitForTimeout(80);
+            await expect(card2).toHaveAttribute('data-state', 'active');
+        }
+
+        const nativeHits = await page.evaluate(() => window.__card2NativeClicks);
+        expect(nativeHits).toEqual([2, 2, 2, 2, 2, 2]);
+
+        const counts = await appWorker.evaluate(() => ({
+            card1: globalThis.__stackEvents.card1.length,
+            card2: globalThis.__stackEvents.card2.length
+        }));
+
+        expect(counts.card1).toBe(6);
+        expect(counts.card2).toBe(0);
+
+        // Verify keyboard Space and Enter still activate buttons cleanly (detail === 0)
+        const allowBtn2 = card2.locator('button.neo-chat-part-interrupt-allow');
+        await allowBtn2.focus();
+        await page.keyboard.press('Space');
+        await expect(card2).toHaveAttribute('data-state', 'resolved');
+        expect(await appWorker.evaluate(() => globalThis.__stackEvents.card2.length)).toBe(1);
+
+        await appWorker.evaluate(id => {
+            Neo.getComponent(id).part = {
+                id        : 'int-stack-2-enter',
+                message   : 'Confirm via Enter?',
+                reason    : 'confirmation',
+                resolution: null,
+                type      : 'interrupt'
+            }
+        }, card2Id);
+
+        const yesBtn2 = card2.locator('.neo-chat-part-interrupt-yes');
+        await expect(yesBtn2).toBeVisible();
+        await yesBtn2.focus();
+        await page.keyboard.press('Enter');
+        await expect(card2).toHaveAttribute('data-state', 'resolved');
+        expect(await appWorker.evaluate(() => globalThis.__stackEvents.card2.length)).toBe(2);
+    });
 });

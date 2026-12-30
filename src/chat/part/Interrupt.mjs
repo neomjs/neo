@@ -1,3 +1,4 @@
+import BaseField                 from '../../form/field/Base.mjs';
 import Button                    from '../../button/Base.mjs';
 import Catalog                   from '../../localization/Catalog.mjs';
 import CheckBox                  from '../../form/field/CheckBox.mjs';
@@ -11,7 +12,9 @@ import TextArea                  from '../../form/field/TextArea.mjs';
 import TextField                 from '../../form/field/Text.mjs';
 import {isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
 
-const maxTimeoutMs = 2147483647;
+const
+    invisibleCharsRE = /[\p{Cf}\p{Zl}\p{Zp}]/gu,
+    maxTimeoutMs     = 2147483647;
 
 /**
  * @summary Renders a chat interrupt card for tool approvals, confirmations, and structured or free-text user input.
@@ -51,6 +54,7 @@ class Interrupt extends Container {
         'neo.chat.part.interrupt.json.invalid'                  : {context: 'Inline validation error when a complex-schema JSON response fails to parse', default: 'Enter valid JSON.'},
         'neo.chat.part.interrupt.json.label'                    : {context: 'Field label for the JSON fallback textarea used by complex response schemas', default: 'JSON response'},
         'neo.chat.part.interrupt.json.placeholder'              : {context: 'Placeholder example inside the JSON fallback textarea', default: 'Enter valid JSON…'},
+        'neo.chat.part.interrupt.missingMessage'                : {context: 'Warning when a confirmation interrupt has no message; only No is shown', default: 'Confirmation requested without a message. Only No is available.'},
         'neo.chat.part.interrupt.missingTool'                   : {context: 'Warning when a tool_call interrupt references a missing toolCallId; {id} is the ID', default: 'The referenced tool call ({id}) could not be found in this message. Only Deny is available.', params: ['id']},
         'neo.chat.part.interrupt.missingToolUnnamed'            : {context: 'Warning when a tool_call interrupt has no resolvable tool call', default: 'The referenced tool call could not be found in this message. Only Deny is available.'},
         'neo.chat.part.interrupt.resolution.allowedConversation': {context: 'Resolution label after approving a tool call for the conversation', default: 'Allowed for this conversation'},
@@ -154,6 +158,13 @@ class Interrupt extends Container {
     #lastToolCall = undefined
     /** @member {String|null} #lockedInterruptId=null */
     #lockedInterruptId = null
+    /**
+     * Ordered mapping from synthetic form field names (`field-0`, `field-1`, ...) back to original
+     * `responseSchema.properties` keys so untrusted agent property names never reach `form.Container`.
+     * @member {Array<{fieldName: String, prop: Object, propKey: String, required: Boolean}>|null} schemaFields=null
+     * @protected
+     */
+    schemaFields = null
 
     /**
      * @summary Resets any stale single-resolve lock for a different interrupt and reconciles card state.
@@ -169,7 +180,7 @@ class Interrupt extends Container {
     }
 
     /**
-     * @summary Re-syncs a `tool_call` card only when the referenced tool call inside `record.parts` changed.
+     * @summary Re-syncs a card referencing a tool call only when that tool call inside `record.parts` changed.
      * @param {Object|null} value    Incoming message record
      * @param {Object|null} oldValue Previous message record
      * @protected
@@ -177,62 +188,73 @@ class Interrupt extends Container {
     afterSetRecord(value, oldValue) {
         let me = this;
 
-        if (me.isConstructed && me.part?.reason === 'tool_call' && me.resolveToolCall(me.part) !== me.#lastToolCall) {
+        if (me.isConstructed && me.hasToolCallRef(me.part) && me.resolveToolCall(me.part) !== me.#lastToolCall) {
             me.syncState(true)
         }
     }
 
     /**
-     * @summary Builds one Neo form field config from a simple JSON Schema property descriptor.
-     * @param {Object}  data          Field descriptor payload
-     * @param {String}  data.key      Property key used as the field `name`
-     * @param {Object}  data.prop     JSON Schema property definition
-     * @param {Boolean} data.required True when the schema lists `key` in `required`
-     * @returns {Object} Field config for `Neo.form.Container`
+     * @summary Builds one Neo form field (or field + description group) config from a simple JSON Schema property.
+     * @param {Object}  data             Field descriptor payload
+     * @param {String}  [data.fieldName] Synthetic form field name isolating agent keys from `form.Container`
+     * @param {String}  data.key         Original schema property key used for fallback label generation
+     * @param {Object}  data.prop        JSON Schema property definition
+     * @param {Boolean} data.required    True when the schema lists `key` in `required`
+     * @returns {Object} Field or wrapper container config for `Neo.form.Container`
      * @protected
      */
-    buildFieldConfig({key, prop, required}) {
-        let me    = this,
-            label = typeof prop.title === 'string' && prop.title.length > 0 ? prop.title : me.formatFieldLabel(key),
+    buildFieldConfig({fieldName, key, prop, required}) {
+        let me          = this,
+            description = typeof prop.description === 'string' && prop.description.trim().length > 0
+                ? me.escapeControlChars(prop.description) : '',
+            label       = me.escapeControlChars(typeof prop.title === 'string' && prop.title.length > 0 ? prop.title : me.formatFieldLabel(key)),
+            name        = fieldName ?? key,
             config;
 
         if (Array.isArray(prop.enum)) {
             config = {
-                module : SelectField, labelPosition: 'top', labelText: label, name: key,
-                options: prop.enum.map(item => ({id: item, name: String(item)})), required
+                module : SelectField, labelPosition: 'top', labelText: label, name,
+                options: prop.enum.map(item => ({id: item, name: me.escapeControlChars(String(item))})), required
             };
-            if (prop.default !== undefined) config.value = prop.default;
-            return config
+            if (prop.default !== undefined) config.value = prop.default
+        } else if (prop.type === 'boolean') {
+            return {
+                module        : CheckBox, checked: prop.default === true, hideLabel: true, name,
+                uncheckedValue: false, value: true,
+                valueLabel    : description || label
+            }
+        } else if (prop.type === 'number' || prop.type === 'integer') {
+            let hasMultipleOf = Neo.isNumber(prop.multipleOf) && Number.isFinite(prop.multipleOf) && prop.multipleOf > 0;
+
+            config = {
+                module  : NumberField, clearable: false, labelPosition: 'top', labelText: label,
+                maxValue: Neo.isNumber(prop.maximum) ? prop.maximum : null,
+                minValue: Neo.isNumber(prop.minimum) ? prop.minimum : null,
+                name, required,
+                stepSize      : hasMultipleOf ? prop.multipleOf : (prop.type === 'integer' ? 1 : null),
+                useSpinButtons: prop.type === 'integer' || hasMultipleOf
+            };
+            if (Neo.isNumber(prop.default)) config.value = prop.default
+        } else {
+            config = {
+                module: TextField, clearable: false, emptyValue: '', labelPosition: 'top', labelText: label,
+                name, required
+            };
+            if (Neo.isNumber(prop.minLength))     config.minLength = prop.minLength;
+            if (Neo.isNumber(prop.maxLength))     config.maxLength = prop.maxLength;
+            if (typeof prop.default === 'string') config.value     = prop.default
         }
 
-        if (prop.type === 'boolean') {
+        if (description) {
             return {
-                module        : CheckBox, checked: prop.default === true, hideLabel: true, name: key,
-                uncheckedValue: false, value: true,
-                valueLabel    : typeof prop.description === 'string' && prop.description.length > 0 ? prop.description : label
+                module: Container, baseCls: ['neo-chat-part-interrupt-field-group', 'neo-container'], layout: 'base',
+                items : [config, {
+                    module: Component, baseCls: ['neo-chat-part-interrupt-field-description'],
+                    tag   : 'p', text: description
+                }]
             }
         }
 
-        if (prop.type === 'number' || prop.type === 'integer') {
-            config = {
-                module        : NumberField, clearable: false, labelPosition: 'top', labelText: label,
-                maxValue      : Neo.isNumber(prop.maximum) ? prop.maximum : null,
-                minValue      : Neo.isNumber(prop.minimum) ? prop.minimum : null,
-                name          : key, required,
-                stepSize      : Neo.isNumber(prop.multipleOf) && prop.multipleOf > 0 ? prop.multipleOf : (prop.type === 'integer' ? 1 : 0.01),
-                useSpinButtons: prop.type === 'integer' || Neo.isNumber(prop.multipleOf)
-            };
-            if (Neo.isNumber(prop.default)) config.value = prop.default;
-            return config
-        }
-
-        config = {
-            module: TextField, clearable: false, emptyValue: '', labelPosition: 'top', labelText: label,
-            name  : key, placeholderText: typeof prop.description === 'string' ? prop.description : '', required
-        };
-        if (Neo.isNumber(prop.minLength))  config.minLength = prop.minLength;
-        if (Neo.isNumber(prop.maxLength))  config.maxLength = prop.maxLength;
-        if (typeof prop.default === 'string') config.value  = prop.default;
         return config
     }
 
@@ -246,6 +268,8 @@ class Interrupt extends Container {
         let me = this,
             items, requiredSet;
 
+        me.schemaFields = null;
+
         if (schema == null) {
             me.#inputMode = 'text';
             items         = [{
@@ -254,9 +278,16 @@ class Interrupt extends Container {
                 placeholderText: me.t('neo.chat.part.interrupt.input.placeholder')
             }]
         } else if (me.isSimpleObjectSchema(schema)) {
-            me.#inputMode = 'schema';
-            requiredSet   = new Set(Array.isArray(schema.required) ? schema.required : []);
-            items         = Object.entries(schema.properties).map(([key, prop]) => me.buildFieldConfig({key, prop, required: requiredSet.has(key)}))
+            me.#inputMode   = 'schema';
+            me.schemaFields = [];
+            requiredSet     = new Set(Array.isArray(schema.required) ? schema.required : []);
+            items           = Object.entries(schema.properties).map(([propKey, prop], index) => {
+                let fieldName = `field-${index}`,
+                    required  = requiredSet.has(propKey);
+
+                me.schemaFields.push({fieldName, prop, propKey, required});
+                return me.buildFieldConfig({fieldName, key: propKey, prop, required})
+            })
         } else {
             me.#inputMode = 'json';
             items         = [{
@@ -267,6 +298,34 @@ class Interrupt extends Container {
         }
 
         return {module: FormContainer, baseCls: ['neo-chat-part-interrupt-form', 'neo-form-container'], layout: 'base', items}
+    }
+
+    /**
+     * @summary Builds the tool call preview component or missing-tool warning for an interrupt referencing a tool call.
+     * @param {Object} part Interrupt part object
+     * @returns {Object} Component config for the `details` slot
+     * @protected
+     */
+    buildToolCallDetails(part) {
+        let me       = this,
+            toolCall = me.resolveToolCall(part),
+            argsText, cn, toolName;
+
+        if (!toolCall) {
+            return {
+                module: Component, baseCls: ['neo-chat-part-interrupt-notice', 'neo-chat-part-interrupt-missing-tool'],
+                tag   : 'p',
+                text  : part.toolCallId
+                    ? me.t('neo.chat.part.interrupt.missingTool', {id: me.escapeControlChars(String(part.toolCallId))})
+                    : me.t('neo.chat.part.interrupt.missingToolUnnamed')
+            }
+        }
+
+        argsText = me.formatJson(toolCall.parsedArgs ?? toolCall.args);
+        toolName = me.escapeControlChars(toolCall.name || toolCall.id || '');
+        cn       = [{tag: 'div', cls: ['neo-chat-part-interrupt-tool-name'], text: me.t('neo.chat.part.interrupt.toolLabel', {name: toolName})}];
+        if (argsText) cn.push({tag: 'pre', cls: ['neo-chat-part-interrupt-tool-args'], cn: [{tag: 'code', text: argsText}]});
+        return {module: Component, baseCls: ['neo-chat-part-interrupt-tool'], vdom: {cls: ['neo-chat-part-interrupt-tool'], cn}}
     }
 
     /**
@@ -289,6 +348,21 @@ class Interrupt extends Container {
     destroy(...args) {
         this.clearExpiryTimer();
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Recursively disables every descendant form field inside a container immediately on resolution.
+     * @param {Neo.container.Base|null} container Form or nested field-group container
+     * @protected
+     */
+    disableFormFields(container) {
+        container?.items?.forEach(item => {
+            if (item instanceof BaseField) {
+                item.disabled = true
+            } else if (item instanceof Container) {
+                this.disableFormFields(item)
+            }
+        })
     }
 
     /**
@@ -320,6 +394,16 @@ class Interrupt extends Container {
     }
 
     /**
+     * @summary Escapes invisible Unicode format, line-separator, and paragraph-separator characters as `\u{XXXX}`.
+     * @param {*} text Value to sanitize for visible display
+     * @returns {String}
+     * @protected
+     */
+    escapeControlChars(text) {
+        return String(text ?? '').replace(invisibleCharsRE, ch => `\\u{${ch.codePointAt(0).toString(16).padStart(4, '0')}}`)
+    }
+
+    /**
      * @summary Converts a schema property identifier into a readable human label.
      * @param {String} key Schema property name
      * @returns {String}
@@ -331,7 +415,7 @@ class Interrupt extends Container {
     }
 
     /**
-     * @summary Safely formats a value as pretty-printed JSON without throwing on circular references.
+     * @summary Safely formats a value as pretty-printed JSON with invisible/bidi control characters visibly escaped.
      * @param {*} value Arbitrary value to format
      * @returns {String}
      * @protected
@@ -339,11 +423,15 @@ class Interrupt extends Container {
     formatJson(value) {
         if (value === null || value === undefined) return '';
 
+        let formatted;
+
         if (typeof value === 'string') {
-            try {return JSON.stringify(JSON.parse(value), null, 2)} catch {return value}
+            try {formatted = JSON.stringify(JSON.parse(value), null, 2)} catch {formatted = value}
+        } else {
+            try {formatted = JSON.stringify(value, null, 2)} catch {formatted = String(value)}
         }
 
-        try {return JSON.stringify(value, null, 2)} catch {return String(value)}
+        return this.escapeControlChars(formatted)
     }
 
     /**
@@ -367,7 +455,7 @@ class Interrupt extends Container {
         if (payload?.approved === false) return {detail: '', label: me.t('neo.chat.part.interrupt.resolution.denied')};
 
         if (typeof payload?.text === 'string' && Object.keys(payload).length === 1) {
-            return {detail: payload.text, label: me.t('neo.chat.part.interrupt.resolution.submitted')}
+            return {detail: me.escapeControlChars(payload.text), label: me.t('neo.chat.part.interrupt.resolution.submitted')}
         }
 
         return {detail: payload !== undefined ? me.formatJson(payload) : '', label: me.t('neo.chat.part.interrupt.resolution.submitted')}
@@ -434,22 +522,34 @@ class Interrupt extends Container {
         }
 
         if (part.reason === 'confirmation') {
-            return [{
+            let items = [{
                 module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-no'],
                 handler: 'up.onDenyClick', text: me.t('neo.chat.part.interrupt.action.no'), ui: 'secondary'
-            }, {
-                module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-yes'],
-                handler: 'up.onConfirmYesClick', text: me.t('neo.chat.part.interrupt.action.yes'), ui: 'primary'
-            }]
+            }];
+
+            if (me.hasPromptMessage(part) && (!me.hasToolCallRef(part) || me.resolveToolCall(part))) {
+                items.push({
+                    module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-yes'],
+                    handler: 'up.onConfirmYesClick', text: me.t('neo.chat.part.interrupt.action.yes'), ui: 'primary'
+                })
+            }
+
+            return items
         }
 
-        return [{
+        let items = [{
             module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-cancel'],
             handler: 'up.onCancelClick', text: me.t('neo.chat.part.interrupt.action.cancel'), ui: 'secondary'
-        }, {
-            module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-submit'],
-            handler: 'up.onSubmitClick', text: me.t('neo.chat.part.interrupt.action.submit'), ui: 'primary'
-        }]
+        }];
+
+        if (!me.hasToolCallRef(part) || me.resolveToolCall(part)) {
+            items.push({
+                module : Button, cls: ['neo-chat-part-interrupt-action', 'neo-chat-part-interrupt-submit'],
+                handler: 'up.onSubmitClick', text: me.t('neo.chat.part.interrupt.action.submit'), ui: 'primary'
+            })
+        }
+
+        return items
     }
 
     /**
@@ -482,9 +582,10 @@ class Interrupt extends Container {
     getDetailsConfig(part) {
         let me    = this,
             state = me.getCardState(part),
-            argsText, cn, formatted, summary, toolCall;
+            cn, formatted, items, summary;
 
-        me.#inputMode = null;
+        me.#inputMode   = null;
+        me.schemaFields = null;
 
         if (state === 'empty') return null;
 
@@ -506,25 +607,35 @@ class Interrupt extends Container {
         }
 
         if (part.reason === 'tool_call') {
-            toolCall = me.resolveToolCall(part);
-
-            if (!toolCall) {
-                return {
-                    module: Component, baseCls: ['neo-chat-part-interrupt-notice', 'neo-chat-part-interrupt-missing-tool'],
-                    tag   : 'p',
-                    text  : part.toolCallId
-                        ? me.t('neo.chat.part.interrupt.missingTool', {id: String(part.toolCallId)})
-                        : me.t('neo.chat.part.interrupt.missingToolUnnamed')
-                }
-            }
-
-            argsText = me.formatJson(toolCall.parsedArgs ?? toolCall.args);
-            cn       = [{tag: 'div', cls: ['neo-chat-part-interrupt-tool-name'], text: me.t('neo.chat.part.interrupt.toolLabel', {name: toolCall.name || toolCall.id || ''})}];
-            if (argsText) cn.push({tag: 'pre', cls: ['neo-chat-part-interrupt-tool-args'], cn: [{tag: 'code', text: argsText}]});
-            return {module: Component, baseCls: ['neo-chat-part-interrupt-tool'], vdom: {cls: ['neo-chat-part-interrupt-tool'], cn}}
+            return me.buildToolCallDetails(part)
         }
 
-        return part.reason === 'confirmation' ? null : me.buildSchemaFormConfig(part.responseSchema)
+        if (part.reason === 'confirmation') {
+            items = [];
+
+            if (!me.hasPromptMessage(part)) {
+                items.push({
+                    module: Component, baseCls: ['neo-chat-part-interrupt-notice', 'neo-chat-part-interrupt-missing-message'],
+                    tag   : 'p', text: me.t('neo.chat.part.interrupt.missingMessage')
+                })
+            }
+
+            if (me.hasToolCallRef(part)) {
+                items.push(me.buildToolCallDetails(part))
+            }
+
+            return items.length === 0 ? null : (items.length === 1 ? items[0] : items)
+        }
+
+        items = [];
+
+        if (me.hasToolCallRef(part)) {
+            items.push(me.buildToolCallDetails(part));
+            if (!me.resolveToolCall(part)) return items[0]
+        }
+
+        items.push(me.buildSchemaFormConfig(part.responseSchema));
+        return items.length === 1 ? items[0] : items
     }
 
     /**
@@ -544,6 +655,15 @@ class Interrupt extends Container {
     }
 
     /**
+     * @summary Returns the active `Neo.form.Container` inside the `details` slot, if one is rendered.
+     * @returns {Neo.form.Container|null}
+     * @protected
+     */
+    getFormContainer() {
+        return this.getReference('details')?.items?.find(item => item instanceof FormContainer) ?? null
+    }
+
+    /**
      * @summary Returns the localized app-owned heading for the current state and interrupt reason.
      * @param {Object}      data       Heading lookup payload
      * @param {Object|null} data.part  Interrupt part object
@@ -554,11 +674,31 @@ class Interrupt extends Container {
     getHeadingText({part, state}) {
         let me = this;
 
-        if (state === 'resolved')           return me.t('neo.chat.part.interrupt.heading.resolved');
-        if (state === 'expired')            return me.t('neo.chat.part.interrupt.heading.expired');
-        if (part?.reason === 'tool_call')   return me.t('neo.chat.part.interrupt.heading.toolCall');
+        if (state === 'resolved')            return me.t('neo.chat.part.interrupt.heading.resolved');
+        if (state === 'expired')             return me.t('neo.chat.part.interrupt.heading.expired');
+        if (part?.reason === 'tool_call')    return me.t('neo.chat.part.interrupt.heading.toolCall');
         if (part?.reason === 'confirmation') return me.t('neo.chat.part.interrupt.heading.confirmation');
         return me.t('neo.chat.part.interrupt.heading.input')
+    }
+
+    /**
+     * @summary Returns true when `part.message` contains non-whitespace text.
+     * @param {Object|null} part Interrupt part object
+     * @returns {Boolean}
+     * @protected
+     */
+    hasPromptMessage(part) {
+        return typeof part?.message === 'string' && part.message.trim().length > 0
+    }
+
+    /**
+     * @summary Returns true when an interrupt either uses `reason: 'tool_call'` or names a `toolCallId`.
+     * @param {Object|null} part Interrupt part object
+     * @returns {Boolean}
+     * @protected
+     */
+    hasToolCallRef(part) {
+        return Boolean(part?.reason === 'tool_call' || (typeof part?.toolCallId === 'string' && part.toolCallId.length > 0))
     }
 
     /**
@@ -603,42 +743,49 @@ class Interrupt extends Container {
      * @protected
      */
     lockControls() {
-        let me   = this,
-            form = me.getReference('details')?.items?.[0];
+        let me = this;
 
         me.getReference('actions')?.items?.forEach(item => {item.disabled = true});
-        if (form instanceof FormContainer) form.items?.forEach(field => {field.disabled = true})
+        me.disableFormFields(me.getFormContainer())
     }
 
     /**
      * @summary Handles the `Allow for this conversation` split-button menu option.
+     * @param {Object} [data] Click or menu activation event data
      * @protected
      */
-    onAllowConversationClick() {
+    onAllowConversationClick(data) {
+        if (data?.detail > 1) return;
         this.emitResolve({payload: {approved: true, scope: 'conversation'}, status: 'resolved'})
     }
 
     /**
      * @summary Handles the primary `Allow once` split-button click.
+     * @param {Object} [data] Click event data
      * @protected
      */
-    onAllowOnceClick() {
+    onAllowOnceClick(data) {
+        if (data?.detail > 1) return;
         this.emitResolve({payload: {approved: true, scope: 'once'}, status: 'resolved'})
     }
 
     /**
      * @summary Handles the `Cancel` button click on input interrupts.
+     * @param {Object} [data] Click event data
      * @protected
      */
-    onCancelClick() {
+    onCancelClick(data) {
+        if (data?.detail > 1) return;
         this.emitResolve({status: 'cancelled'})
     }
 
     /**
      * @summary Handles the `Yes` button click on confirmation interrupts.
+     * @param {Object} [data] Click event data
      * @protected
      */
-    onConfirmYesClick() {
+    onConfirmYesClick(data) {
+        if (data?.detail > 1) return;
         this.emitResolve({payload: {approved: true}, status: 'resolved'})
     }
 
@@ -653,17 +800,21 @@ class Interrupt extends Container {
 
     /**
      * @summary Handles the `Go on without it` button click on expired interrupts.
+     * @param {Object} [data] Click event data
      * @protected
      */
-    onContinueWithoutClick() {
+    onContinueWithoutClick(data) {
+        if (data?.detail > 1) return;
         this.emitResolve({status: 'cancelled'})
     }
 
     /**
      * @summary Handles `Deny` (tool call) and `No` (confirmation) button clicks.
+     * @param {Object} [data] Click event data
      * @protected
      */
-    onDenyClick() {
+    onDenyClick(data) {
+        if (data?.detail > 1) return;
         this.emitResolve({payload: {approved: false}, status: 'resolved'})
     }
 
@@ -693,13 +844,16 @@ class Interrupt extends Container {
 
     /**
      * @summary Validates the form or JSON input and emits `resolve` with the submitted payload.
+     * @param {Object} [data] Click event data
      * @returns {Promise<void>}
      * @protected
      */
-    async onSubmitClick() {
+    async onSubmitClick(data) {
+        if (data?.detail > 1) return;
+
         let me     = this,
             {part} = me,
-            field, form, parsed, raw, valid, values;
+            entries, field, form, isEmpty, parsed, payload, raw, valid, val, values;
 
         if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
 
@@ -708,9 +862,9 @@ class Interrupt extends Container {
             return
         }
 
-        form = me.getReference('details')?.items?.[0];
+        form = me.getFormContainer();
 
-        if (!(form instanceof FormContainer)) {
+        if (!form) {
             me.emitResolve({payload: {}, status: 'resolved'});
             return
         }
@@ -737,20 +891,35 @@ class Interrupt extends Container {
         values = await form.getSubmitValues();
         if (me.isDestroying || me.isDestroyed || me.part !== part) return;
 
-        me.emitResolve({payload: me.#inputMode === 'text' ? {text: values.text ?? ''} : values, status: 'resolved'})
+        if (me.#inputMode === 'text') {
+            payload = {text: values.text ?? ''}
+        } else {
+            entries = [];
+
+            for (let {fieldName, prop, propKey, required} of me.schemaFields || []) {
+                val     = Object.hasOwn(values, fieldName) ? values[fieldName] : undefined;
+                isEmpty = Array.isArray(prop.enum) || prop.type === 'boolean'
+                    ? (val === null || val === undefined)
+                    : (val === null || val === undefined || val === '');
+
+                if (!required && isEmpty) continue;
+                entries.push([propKey, val])
+            }
+
+            payload = Object.fromEntries(entries)
+        }
+
+        me.emitResolve({payload, status: 'resolved'})
     }
 
     /**
-     * @summary Locates the `toolCall` part referenced by a `tool_call` interrupt on the part or owning record.
+     * @summary Locates the `toolCall` part referenced by `part.toolCallId` strictly on the owning message record.
      * @param {Object|null} part Interrupt part object
      * @returns {Object|null} Matching `toolCall` part or `null` when missing
      * @protected
      */
     resolveToolCall(part) {
-        if (!part) return null;
-        if (Neo.isObject(part.toolCall)) return part.toolCall;
-
-        let id    = part.toolCallId,
+        let id    = part?.toolCallId,
             parts = this.record?.parts;
 
         return id && Array.isArray(parts) ? (parts.find(item => item?.type === 'toolCall' && item.id === id) ?? null) : null
@@ -823,8 +992,8 @@ class Interrupt extends Container {
 
         if (items.length > 0) {
             details.add(items, true);
-            if (locked && details.items[0] instanceof FormContainer) {
-                details.items[0].items?.forEach(field => {field.disabled = true})
+            if (locked) {
+                me.disableFormFields(me.getFormContainer())
             }
         }
 
@@ -842,7 +1011,7 @@ class Interrupt extends Container {
         let me       = this,
             {part}   = me,
             state    = me.getCardState(part),
-            toolCall = part?.reason === 'tool_call' ? me.resolveToolCall(part) : null,
+            toolCall = me.hasToolCallRef(part) ? me.resolveToolCall(part) : null,
             locked   = Boolean(part && me.#lockedInterruptId === part.id),
             heading  = me.getReference('heading'),
             prompt   = me.getReference('prompt'),
@@ -878,9 +1047,9 @@ class Interrupt extends Container {
         heading?.set({hidden: !headingText, text: headingText});
 
         if (prompt) {
-            hasPrompt              = typeof part?.message === 'string' && part.message.length > 0;
+            hasPrompt              = me.hasPromptMessage(part);
             prompt.vdom.cn[0].text = me.t('neo.chat.part.interrupt.agentPromptLabel');
-            prompt.vdom.cn[1].text = hasPrompt ? part.message : '';
+            prompt.vdom.cn[1].text = hasPrompt ? me.escapeControlChars(part.message) : '';
             prompt.hidden          = !hasPrompt;
             prompt.update()
         }
