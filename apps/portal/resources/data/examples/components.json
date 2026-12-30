@@ -165,6 +165,28 @@
         "hiddenIn": []
     },
     {
+        "id": "code-diff",
+        "family": "components",
+        "order": 365,
+        "since": "14.3.0",
+        "component": "Code Diff",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Compare two versions of a file in a virtualized diff view with syntax coloring, word-level changes, collapsible context gaps, and hunk actions.",
+        "lookFor": "Switch between split and unified mode, expand hidden lines between hunks, press F7 to jump between hunks, and trigger Accept or Reject on a hunk header.",
+        "kind": "component",
+        "image": "devmode/code-diff-14.jpg",
+        "hasLightCover": true,
+        "name": "Code Diff",
+        "sourceUrl": "examples/code/diff",
+        "urls": {
+            "devmode": "examples/code/diff/index.html",
+            "dist_dev": "dist/development/examples/code/diff/index.html",
+            "dist_esm": "dist/esm/examples/code/diff/index.html",
+            "dist_prod": "dist/production/examples/code/diff/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "process",
         "family": "components",
         "order": 370,
