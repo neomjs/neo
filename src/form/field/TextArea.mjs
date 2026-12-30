@@ -176,18 +176,10 @@ class TextArea extends Text {
 
         if (me.autoGrow && me.mounted) {
             me.promiseUpdate().then(() => {
-                if (
-                    !me.isDestroying &&
-                    !me.isDestroyed &&
-                    me.autoGrow &&
-                    me.mounted &&
-                    typeof Neo.main?.DomAccess?.monitorAutoGrowHandler === 'function'
-                ) {
-                    Neo.main.DomAccess.monitorAutoGrowHandler({
-                        id      : me.getInputElId(),
-                        windowId: me.windowId
-                    })
-                }
+                me.autoGrow && me.mounted && Neo.main?.DomAccess?.monitorAutoGrowHandler?.({
+                    id      : me.getInputElId(),
+                    windowId: me.windowId
+                })
             })
         }
     }
@@ -219,9 +211,9 @@ class TextArea extends Text {
     async syncAutoGrowMonitor() {
         let me = this;
 
-        if (me.mounted && me.autoGrow && typeof Neo.main?.DomAccess?.monitorAutoGrow === 'function') {
+        if (me.mounted && me.autoGrow) {
             // Delegate monitoring of sizes to the main thread.
-            Neo.main.DomAccess.monitorAutoGrow({
+            Neo.main?.DomAccess?.monitorAutoGrow?.({
                 id      : me.getInputElId(),
                 autoGrow: me.autoGrow,
                 windowId: me.windowId

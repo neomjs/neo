@@ -644,15 +644,11 @@ class DomEvents extends Base {
      * @protected
      */
     matchesPreventDefaultKey(entry, event) {
-        if (typeof entry === 'string') {
+        if (Neo.isString(entry)) {
             return entry === event.key
         }
 
-        if (!entry || typeof entry !== 'object') {
-            return false
-        }
-
-        if (entry.key !== undefined && entry.key !== event.key) {
+        if (!Neo.isObject(entry) || (entry.key !== undefined && entry.key !== event.key)) {
             return false
         }
 

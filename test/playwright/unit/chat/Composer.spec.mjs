@@ -16,7 +16,6 @@ import deCatalog      from '../../../../src/localization/catalogs/de.mjs';
 import esCatalog      from '../../../../src/localization/catalogs/es.mjs';
 import frCatalog      from '../../../../src/localization/catalogs/fr.mjs';
 import Composer       from '../../../../src/chat/Composer.mjs';
-import ComposerFiles  from '../../../../src/chat/ComposerFiles.mjs';
 
 class CustomComposer extends Composer {
     static config = {
@@ -87,7 +86,7 @@ test.describe('Neo.chat.Composer', () => {
         return cmp
     }
 
-    test('composes keyed field, files, and send slots via [mergeFrom] in Tab order and satisfies blueprint contracts', () => {
+    test('composes keyed field, files, and send slots via [mergeFrom] in Tab order', () => {
         const composer = createComposer({
             fieldConfig: {placeholderText: 'Ask Neo…', rows: 2},
             filesConfig: {accept: 'image/*,.pdf'},
@@ -95,11 +94,6 @@ test.describe('Neo.chat.Composer', () => {
         });
 
         expect(composer.items.map(item => item.reference)).toEqual(['field', 'files', 'send']);
-        expect(composer.getAuthoredItems()).toBeUndefined();
-
-        expect(Composer.configDescriptors.draft.blueprint).toBe(false);
-        expect(Composer.configDescriptors.running.blueprint).toBe(false);
-        expect(ComposerFiles.configDescriptors.files.blueprint).toBe(false);
 
         // Contract Ledger reactivity: draft, running, sendOnEnter are reactive; files and child *Config are construction-time only
         expect(typeof Object.getOwnPropertyDescriptor(Composer.prototype, 'draft')?.set).toBe('function');
@@ -109,6 +103,9 @@ test.describe('Neo.chat.Composer', () => {
         expect(Object.getOwnPropertyDescriptor(Composer.prototype, 'fieldConfig')?.set).toBeUndefined();
         expect(Object.getOwnPropertyDescriptor(Composer.prototype, 'filesConfig')?.set).toBeUndefined();
         expect(Object.getOwnPropertyDescriptor(Composer.prototype, 'sendConfig')?.set).toBeUndefined();
+
+        const defaultComposer = createComposer();
+        expect(defaultComposer.getField().rows).toBe(1);
 
         const field    = composer.getField(),
               filesCmp = composer.getFilesComponent(),
@@ -539,5 +536,20 @@ test.describe('Neo.chat.Composer', () => {
 
         expect(composer.draft.text).toBe('Hello ');
         expect(events).toEqual(['Hello '])
+    });
+
+    test('survives synchronous destruction inside a send listener without late writes', () => {
+        const composer = createComposer(),
+              sent     = [];
+
+        composer.draft = {files: [], text: 'Goodbye'};
+        composer.on('send', payload => {
+            sent.push(payload.text);
+            composer.destroy()
+        });
+
+        expect(composer.submit()).toBe(true);
+        expect(sent).toEqual(['Goodbye']);
+        expect(composer.isDestroyed).toBe(true)
     });
 });

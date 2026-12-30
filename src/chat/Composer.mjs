@@ -60,14 +60,13 @@ class Composer extends Container {
          */
         baseCls: ['neo-chat-composer', 'neo-container'],
         /**
-         * The unsent `{text, files}` draft held by this composer. Non-blueprint and uncloned so `File`
-         * objects survive switching conversations back and forth without corruption.
-         * @member {Object|null} draft_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: () => false, value: null}
+         * The unsent `{text, files}` draft held by this composer. Uncloned so `File` references survive
+         * switching conversations back and forth without corruption.
+         * @member {Object|null} draft_={[isDescriptor]: true, clone: 'none', isEqual: () => false, value: null}
          * @reactive
          */
         draft_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             isEqual       : () => false,
             value         : null
@@ -75,18 +74,12 @@ class Composer extends Container {
         /**
          * Deep-merged configuration overrides applied to the `field` slot (`Neo.form.field.TextArea`) via `[mergeFrom]`.
          * Construction-time config read when the child slot is created.
-         * @member {Object} fieldConfig
+         * @member {Object|null} fieldConfig={[isDescriptor]: true, merge: 'deep', value: null}
          */
         fieldConfig: {
             [isDescriptor]: true,
             merge         : 'deep',
-            value         : {
-                module   : TextArea,
-                autoGrow : true,
-                cls      : ['neo-chat-composer-field'],
-                hideLabel: true,
-                rows     : 1
-            }
+            value         : null
         },
         /**
          * Construction-time flag read when the composer is built. `true` enables picking, pasting, and dropping files;
@@ -97,14 +90,12 @@ class Composer extends Container {
         /**
          * Deep-merged configuration overrides applied to the `files` slot (`Neo.chat.ComposerFiles`) via `[mergeFrom]`.
          * Construction-time config read when the child slot is created.
-         * @member {Object} filesConfig
+         * @member {Object|null} filesConfig={[isDescriptor]: true, merge: 'deep', value: null}
          */
         filesConfig: {
             [isDescriptor]: true,
             merge         : 'deep',
-            value         : {
-                module: ComposerFiles
-            }
+            value         : null
         },
         /**
          * Keyed composite layout (`field`, `files`, `send`) in Tab order, merged via `[mergeFrom]`.
@@ -117,15 +108,26 @@ class Composer extends Container {
             merge         : 'deep',
             value         : {
                 field: {
+                    module     : TextArea,
                     [mergeFrom]: 'fieldConfig',
+                    autoGrow   : true,
+                    cls        : ['neo-chat-composer-field'],
+                    emptyValue : '',
+                    hideLabel  : true,
+                    listeners  : {change: 'up.onFieldChange'},
                     weight     : 10
                 },
                 files: {
+                    module     : ComposerFiles,
                     [mergeFrom]: 'filesConfig',
+                    listeners  : {filesChange: 'up.onFilesChange'},
                     weight     : 20
                 },
                 send: {
+                    module     : Button,
                     [mergeFrom]: 'sendConfig',
+                    cls        : ['neo-chat-composer-send'],
+                    handler    : 'up.onSendButtonClick',
                     weight     : 30
                 }
             }
@@ -145,42 +147,33 @@ class Composer extends Container {
         maxHeight: 200,
         /**
          * True while an assistant response is in progress, switching the action button to Stop and emitting `stop`.
-         * @member {Boolean} running_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} running_=false
          * @reactive
          */
-        running_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : false
-        },
+        running_: false,
         /**
          * Deep-merged configuration overrides applied to the `send` slot (`Neo.button.Base`) via `[mergeFrom]`.
          * Construction-time config read when the child slot is created.
-         * @member {Object} sendConfig
+         * @member {Object|null} sendConfig={[isDescriptor]: true, merge: 'deep', value: null}
          */
         sendConfig: {
             [isDescriptor]: true,
             merge         : 'deep',
-            value         : {
-                module : Button,
-                cls    : ['neo-chat-composer-send'],
-                handler: 'up.onSendButtonClick',
-                ui     : 'primary'
-            }
+            value         : null
         },
         /**
          * When `true`, unmodified `Enter` sends and `Shift+Enter` inserts a newline.
          * When `false`, `Ctrl+Enter` or `Meta+Enter` sends and `Enter` inserts a newline.
          * Defaults to `true`, or `false` on touch devices (`Neo.config.hasTouchEvents`, including touch laptops).
-         * @member {Boolean} sendOnEnter_=true
+         * @member {Boolean|null} sendOnEnter_=null
          * @reactive
          */
-        sendOnEnter_: true
+        sendOnEnter_: null
     }
 
     /**
      * Monotonic draft mutation counter used by {@link #submit} to detect a synchronous replacement draft
-     * installed inside a `send` listener so it is not cleared afterward.
+     * or destruction inside a `send` listener so it is not cleared afterward.
      * @member {Number} #draftVersion=0
      * @private
      */
@@ -220,29 +213,14 @@ class Composer extends Container {
      * @param {Object} config
      */
     construct(config) {
-        let me         = this,
-            nextConfig = config ? {...config} : {};
+        super.construct(config);
 
-        if (nextConfig.sendOnEnter === undefined && me.isTouchDevice()) {
-            nextConfig.sendOnEnter = false
-        }
-
-        // Non-reactive *Config entries are assigned in Base#setFields before Base#mergeConfig runs,
-        // so deep-merge caller overrides onto class defaults here before [mergeFrom] consumes them.
-        for (const key of ['fieldConfig', 'filesConfig', 'sendConfig']) {
-            if (nextConfig[key]) {
-                nextConfig[key] = Neo.mergeConfig(me.constructor.config[key], nextConfig[key], 'deep')
-            } else if (me.constructor !== Composer && me.constructor.config[key]) {
-                nextConfig[key] = Neo.clone(me.constructor.config[key], true)
-            }
-        }
-
-        super.construct(nextConfig);
+        let me = this;
 
         me.addDomListeners([
             {dragenter: me.onDragEnter,    scope: me},
             {dragleave: me.onDragLeave,    scope: me},
-            {dragover : me.onDragOver,     scope: me},
+            {dragover : Neo.emptyFn,       scope: me},
             {drop     : me.onDrop,         scope: me},
             {input    : me.onFieldInput,   scope: me},
             {keydown  : me.onFieldKeyDown, scope: me},
@@ -255,14 +233,7 @@ class Composer extends Container {
      * @param {File[]|FileList} incomingFiles Files to attach
      */
     addFiles(incomingFiles) {
-        let me       = this,
-            filesCmp = me.getFilesComponent();
-
-        if (!me.files || !filesCmp) {
-            return
-        }
-
-        filesCmp.addFiles(incomingFiles)
+        this.files && this.getFilesComponent()?.addFiles(incomingFiles)
     }
 
     /**
@@ -274,14 +245,9 @@ class Composer extends Container {
     afterSetDraft(value, oldValue) {
         let me = this;
 
-        if (!me.isConstructed) {
-            return
-        }
-
-        me.applyDraft(value);
-
-        if (oldValue !== undefined) {
-            me.fireDraftChange()
+        if (me.isConstructed) {
+            me.applyDraft(value);
+            oldValue !== undefined && me.fireDraftChange()
         }
     }
 
@@ -293,7 +259,7 @@ class Composer extends Container {
      */
     afterSetMaxHeight(value, oldValue) {
         let me       = this,
-            cssValue = typeof value === 'number' ? `${value}px` : (value || null),
+            cssValue = Neo.isNumber(value) ? `${value}px` : (value || null),
             style    = {...me.style};
 
         if (cssValue) {
@@ -314,12 +280,10 @@ class Composer extends Container {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        let me = this;
-
         if (value) {
-            me.syncPreventDefaultKeys()
+            this.syncPreventDefaultKeys()
         } else if (oldValue) {
-            me.unregisterPreventDefaultKeys()
+            this.unregisterPreventDefaultKeys()
         }
     }
 
@@ -333,10 +297,7 @@ class Composer extends Container {
         let me = this;
 
         me.toggleCls('neo-chat-composer-running', Boolean(value));
-
-        if (me.isConstructed) {
-            me.syncSendButton()
-        }
+        me.isConstructed && me.syncSendButton()
     }
 
     /**
@@ -346,9 +307,7 @@ class Composer extends Container {
      * @protected
      */
     afterSetSendOnEnter(value, oldValue) {
-        if (oldValue !== undefined && this.mounted) {
-            this.syncPreventDefaultKeys()
-        }
+        oldValue !== undefined && this.mounted && this.syncPreventDefaultKeys()
     }
 
     /**
@@ -372,20 +331,20 @@ class Composer extends Container {
             if (field) {
                 let reported = field.reportedInputValue;
 
-                // Only drop reportedInputValue when its trimmed value matches nextText (e.g. clearing whitespace-only input),
-                // otherwise keep it so an in-flight render's afterVnodeSync preserves the live DOM value until our write lands.
-                if (typeof reported === 'string' && reported !== nextText && reported.trim() === nextText) {
+                if (Neo.isString(reported) && reported !== nextText && reported.trim() === nextText) {
                     field.reportedInputValue = null
                 }
 
-                field.value = nextText;
+                if (field.value !== nextText) {
+                    field.value = nextText
+                } else {
+                    let inputEl = field.getInputEl();
 
-                let inputEl = field.getInputEl?.();
-
-                if (inputEl && (inputEl.value !== nextText || inputEl.text !== nextText)) {
-                    inputEl.value = nextText;
-                    inputEl.text  = nextText;
-                    field.update()
+                    if (inputEl && (inputEl.value !== nextText || inputEl.text !== nextText)) {
+                        inputEl.value = nextText;
+                        inputEl.text  = nextText;
+                        field.update()
+                    }
                 }
             }
 
@@ -420,8 +379,18 @@ class Composer extends Container {
     beforeSetDraft(value) {
         return {
             files: Array.isArray(value?.files) ? value.files.filter(Boolean) : [],
-            text : typeof value?.text === 'string' ? value.text : ''
+            text : Neo.isString(value?.text) ? value.text : ''
         }
+    }
+
+    /**
+     * @summary Defaults `sendOnEnter` to `!Neo.config.hasTouchEvents` (false on touch devices including touch laptops).
+     * @param {Boolean|null} value
+     * @returns {Boolean}
+     * @protected
+     */
+    beforeSetSendOnEnter(value) {
+        return value ?? !Neo.config.hasTouchEvents
     }
 
     /**
@@ -440,27 +409,21 @@ class Composer extends Container {
     clear() {
         let me = this;
 
-        if (me.getText().length === 0 && me.getFiles().length === 0) {
-            return
+        if (me.getText().length > 0 || me.getFiles().length > 0) {
+            me.applyDraft({files: [], text: ''});
+            me.fireDraftChange()
         }
-
-        me.applyDraft({files: [], text: ''});
-        me.fireDraftChange()
     }
 
     /**
-     * @summary Unregisters main-thread key rules and child listeners before destroying the composer.
+     * @summary Unregisters main-thread key rules before destroying the composer.
      * @param {...*} args Arguments forwarded to `super.destroy()`
      */
     destroy(...args) {
-        let me       = this,
-            field    = me.getField(),
-            filesCmp = me.getFilesComponent();
+        let me = this;
 
+        me.#draftVersion++;
         me.unregisterPreventDefaultKeys();
-        field?.un?.('change', me.onFieldChange, me);
-        filesCmp?.un?.('filesChange', me.onFilesChange, me);
-
         super.destroy(...args)
     }
 
@@ -478,15 +441,6 @@ class Composer extends Container {
     }
 
     /**
-     * @summary Omits internally managed composite slot children from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
-    }
-
-    /**
      * @summary Returns the message text area child in the `field` slot.
      * @returns {Neo.form.field.TextArea|null}
      */
@@ -499,11 +453,7 @@ class Composer extends Container {
      * @returns {File[]}
      */
     getFiles() {
-        if (!this.files) {
-            return []
-        }
-
-        return this.getFilesComponent()?.files || []
+        return this.files ? this.getFilesComponent()?.files || [] : []
     }
 
     /**
@@ -534,26 +484,13 @@ class Composer extends Container {
      */
     getPreventDefaultKeyRules() {
         if (this.sendOnEnter) {
-            return [{
-                altKey  : false,
-                ctrlKey : false,
-                key     : 'Enter',
-                metaKey : false,
-                shiftKey: false
-            }]
+            return [{altKey: false, ctrlKey: false, key: 'Enter', metaKey: false, shiftKey: false}]
         }
 
-        return [{
-            altKey  : false,
-            ctrlKey : true,
-            key     : 'Enter',
-            shiftKey: false
-        }, {
-            altKey  : false,
-            key     : 'Enter',
-            metaKey : true,
-            shiftKey: false
-        }]
+        return [
+            {altKey: false, ctrlKey: true, key: 'Enter', shiftKey: false},
+            {altKey: false, key: 'Enter', metaKey: true, shiftKey: false}
+        ]
     }
 
     /**
@@ -573,33 +510,35 @@ class Composer extends Container {
     }
 
     /**
-     * @summary Returns true when the runtime environment supports touch events (`Neo.config.hasTouchEvents`),
-     * including touch laptops.
-     * @returns {Boolean}
+     * @summary Advances the draft counter, refreshes the send button, and emits `draftChange`.
      * @protected
      */
-    isTouchDevice() {
-        return Neo.config.hasTouchEvents === true
+    notifyDraftChange() {
+        let me = this;
+
+        me.#draftVersion++;
+        me.syncSendButton();
+        me.fireDraftChange()
     }
 
     /**
-     * @summary Wires child component listeners, applies initial draft state, and synchronizes labels and controls.
+     * @summary Applies initial draft state and synchronizes labels, rows, and controls.
      * @protected
      */
     onConstructed() {
         super.onConstructed();
 
-        let me       = this,
-            field    = me.getField(),
-            filesCmp = me.getFilesComponent();
-
-        field?.on?.('change', me.onFieldChange, me);
-        filesCmp?.on?.('filesChange', me.onFilesChange, me);
+        let me    = this,
+            field = me.getField();
 
         if (me._draft) {
             me.applyDraft(me._draft)
-        } else if (typeof field?.value === 'string') {
+        } else if (Neo.isString(field?.value)) {
             me.rawText = field.value
+        }
+
+        if (field && me.fieldConfig?.rows === undefined) {
+            field.rows = 1
         }
 
         me.syncLabels();
@@ -615,12 +554,10 @@ class Composer extends Container {
     onDragEnter(data) {
         let me = this;
 
-        if (!me.files) {
-            return
+        if (me.files) {
+            me.dragDepth++;
+            me.addCls('neo-chat-composer-drag-over')
         }
-
-        me.dragDepth++;
-        me.addCls('neo-chat-composer-drag-over')
     }
 
     /**
@@ -631,24 +568,10 @@ class Composer extends Container {
     onDragLeave(data) {
         let me = this;
 
-        if (!me.files) {
-            return
+        if (me.files) {
+            me.dragDepth = Math.max(0, me.dragDepth - 1);
+            !me.dragDepth && me.removeCls('neo-chat-composer-drag-over')
         }
-
-        me.dragDepth = Math.max(0, me.dragDepth - 1);
-
-        if (me.dragDepth === 0) {
-            me.removeCls('neo-chat-composer-drag-over')
-        }
-    }
-
-    /**
-     * @summary Keeps the composer eligible as an HTML5 file drop target.
-     * @param {Object} data Dragover event data
-     * @protected
-     */
-    onDragOver(data) {
-        // Default cancellation is handled synchronously on the main thread by Neo.main.DomEvents.
     }
 
     /**
@@ -661,12 +584,7 @@ class Composer extends Container {
 
         me.dragDepth = 0;
         me.removeCls('neo-chat-composer-drag-over');
-
-        if (!me.files || !data?.files?.length) {
-            return
-        }
-
-        me.addFiles(data.files)
+        me.files && data?.files?.length && me.addFiles(data.files)
     }
 
     /**
@@ -675,19 +593,12 @@ class Composer extends Container {
      * @protected
      */
     onFieldChange(data) {
-        let me = this;
+        let me        = this,
+            nextValue = Neo.isString(data?.value) ? data.value : '';
 
-        if (me.isSyncingDraft) {
-            return
-        }
-
-        let nextValue = typeof data?.value === 'string' ? data.value : '';
-
-        if (me.rawText.trim() !== nextValue) {
+        if (!me.isSyncingDraft && me.rawText.trim() !== nextValue) {
             me.rawText = nextValue;
-            me.#draftVersion++;
-            me.syncSendButton();
-            me.fireDraftChange()
+            me.notifyDraftChange()
         }
     }
 
@@ -698,20 +609,13 @@ class Composer extends Container {
      * @protected
      */
     onFieldInput(data) {
-        let me    = this,
-            field = me.getField();
+        let me       = this,
+            field    = me.getField(),
+            nextText = Neo.isString(data?.value) ? data.value : '';
 
-        if (me.isSyncingDraft || !field || data?.target?.id !== field.getInputElId()) {
-            return
-        }
-
-        let nextText = typeof data.value === 'string' ? data.value : '';
-
-        if (me.rawText !== nextText) {
+        if (!me.isSyncingDraft && field && data?.target?.id === field.getInputElId() && me.rawText !== nextText) {
             me.rawText = nextText;
-            me.#draftVersion++;
-            me.syncSendButton();
-            me.fireDraftChange()
+            me.notifyDraftChange()
         }
     }
 
@@ -724,19 +628,14 @@ class Composer extends Container {
         let me    = this,
             field = me.getField();
 
-        if (!field || data?.key !== 'Enter') {
-            return
-        }
-
-        if (data.isComposing || data.keyCode === 229) {
-            return
-        }
-
-        if (data.target?.id !== field.getInputElId()) {
-            return
-        }
-
-        if (me.shouldSendOnKeyDown(data)) {
+        if (
+            field &&
+            data?.key === 'Enter' &&
+            !data.isComposing &&
+            data.keyCode !== 229 &&
+            data.target?.id === field.getInputElId() &&
+            me.shouldSendOnKeyDown(data)
+        ) {
             me.submit()
         }
     }
@@ -747,15 +646,7 @@ class Composer extends Container {
      * @protected
      */
     onFilesChange(data) {
-        let me = this;
-
-        if (me.isSyncingDraft) {
-            return
-        }
-
-        me.#draftVersion++;
-        me.syncSendButton();
-        me.fireDraftChange()
+        !this.isSyncingDraft && this.notifyDraftChange()
     }
 
     /**
@@ -768,7 +659,7 @@ class Composer extends Container {
 
         let me = this;
 
-        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+        if (me.isConstructed) {
             me.syncLabels();
             me.syncSendButton()
         }
@@ -780,13 +671,7 @@ class Composer extends Container {
      * @protected
      */
     onPaste(data) {
-        let me = this;
-
-        if (!me.files || !data?.files?.length) {
-            return
-        }
-
-        me.addFiles(data.files)
+        this.files && data?.files?.length && this.addFiles(data.files)
     }
 
     /**
@@ -795,11 +680,7 @@ class Composer extends Container {
     onSendButtonClick() {
         let me = this;
 
-        if (me.running) {
-            me.fire('stop', {component: me})
-        } else {
-            me.submit()
-        }
+        me.running ? me.fire('stop', {component: me}) : me.submit()
     }
 
     /**
@@ -813,11 +694,7 @@ class Composer extends Container {
             return false
         }
 
-        if (this.sendOnEnter) {
-            return !data.ctrlKey && !data.metaKey
-        }
-
-        return Boolean(data.ctrlKey || data.metaKey)
+        return this.sendOnEnter ? !data.ctrlKey && !data.metaKey : Boolean(data.ctrlKey || data.metaKey)
     }
 
     /**
@@ -846,10 +723,7 @@ class Composer extends Container {
             return false
         }
 
-        if (!me.isDestroying && !me.isDestroyed && me.#draftVersion === version) {
-            me.clear()
-        }
-
+        me.#draftVersion === version && me.clear();
         return true
     }
 
@@ -869,7 +743,7 @@ class Composer extends Container {
     }
 
     /**
-     * @summary Applies localized accessible label and placeholder text to the message field while preserving explicit overrides.
+     * @summary Applies localized accessible label, placeholder, and default single-row height to the field while preserving overrides.
      * @protected
      */
     syncLabels() {
@@ -893,9 +767,7 @@ class Composer extends Container {
             me.lastLabels.placeholder = placeholder
         }
 
-        if (Object.keys(patch).length > 0) {
-            field.set(patch)
-        }
+        Object.keys(patch).length > 0 && field.set(patch)
     }
 
     /**
@@ -903,22 +775,19 @@ class Composer extends Container {
      * @protected
      */
     syncPreventDefaultKeys() {
-        let me        = this,
-            field     = me.getField(),
-            domEvents = Neo.main?.DomEvents;
+        let me      = this,
+            inputId = me.getField()?.getInputElId();
 
-        if (!field || !me.windowId || typeof domEvents?.registerPreventDefaultKeys !== 'function') {
+        if (!inputId || !me.windowId) {
             return
         }
-
-        let inputId = field.getInputElId();
 
         if (me.registeredPreventKeysId && me.registeredPreventKeysId !== inputId) {
             me.unregisterPreventDefaultKeys()
         }
 
         me.registeredPreventKeysId = inputId;
-        domEvents.registerPreventDefaultKeys({
+        Neo.main?.DomEvents?.registerPreventDefaultKeys?.({
             id      : inputId,
             keys    : me.getPreventDefaultKeyRules(),
             windowId: me.windowId
@@ -946,19 +815,10 @@ class Composer extends Container {
             ui      : isRunning ? 'secondary' : (me.sendConfig?.ui || 'primary')
         };
 
-        if (
-            !sendBtn.text ||
-            sendBtn.text === me.lastLabels.send ||
-            sendBtn.text === me.lastLabels.stop
-        ) {
+        if (!sendBtn.text || sendBtn.text === me.lastLabels.send || sendBtn.text === me.lastLabels.stop) {
             patch.ariaLabel = label;
             patch.text      = label;
-
-            if (isRunning) {
-                me.lastLabels.stop = label
-            } else {
-                me.lastLabels.send = label
-            }
+            me.lastLabels[isRunning ? 'stop' : 'send'] = label
         }
 
         sendBtn.toggleCls('neo-chat-composer-stop', isRunning);
@@ -970,11 +830,10 @@ class Composer extends Container {
      * @protected
      */
     unregisterPreventDefaultKeys() {
-        let me        = this,
-            domEvents = Neo.main?.DomEvents;
+        let me = this;
 
-        if (me.registeredPreventKeysId && me.windowId && typeof domEvents?.unregisterPreventDefaultKeys === 'function') {
-            domEvents.unregisterPreventDefaultKeys({
+        if (me.registeredPreventKeysId && me.windowId) {
+            Neo.main?.DomEvents?.unregisterPreventDefaultKeys?.({
                 id      : me.registeredPreventKeysId,
                 windowId: me.windowId
             })

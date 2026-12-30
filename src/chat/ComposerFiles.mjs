@@ -55,14 +55,12 @@ class ComposerFiles extends Component {
          */
         baseCls: ['neo-chat-composer-files'],
         /**
-         * Attached `File` objects for the current draft. Kept non-blueprint and uncloned so native `File`
-         * references survive draft switches intact.
-         * @member {File[]} files_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: () => false, value: []}
+         * Attached `File` objects for the current draft. Uncloned so native `File` references survive draft switches intact.
+         * @member {File[]} files_={[isDescriptor]: true, clone: 'none', isEqual: () => false, value: []}
          * @reactive
          */
         files_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             isEqual       : () => false,
             value         : []
@@ -118,11 +116,9 @@ class ComposerFiles extends Component {
         let me      = this,
             entries = incomingFiles ? Array.from(incomingFiles).filter(Boolean) : [];
 
-        if (entries.length === 0) {
-            return
+        if (entries.length > 0) {
+            me.files = [...me.files, ...entries]
         }
-
-        me.files = [...me.files, ...entries]
     }
 
     /**
@@ -135,15 +131,8 @@ class ComposerFiles extends Component {
         let inputEl = this.getInputEl();
 
         if (inputEl) {
-            if (value) {
-                inputEl.accept = value
-            } else {
-                delete inputEl.accept
-            }
-
-            if (oldValue !== undefined) {
-                this.update()
-            }
+            value ? (inputEl.accept = value) : delete inputEl.accept;
+            oldValue !== undefined && this.update()
         }
     }
 
@@ -155,12 +144,7 @@ class ComposerFiles extends Component {
      */
     afterSetDisabled(value, oldValue) {
         super.afterSetDisabled(value, oldValue);
-
-        let me = this;
-
-        if (oldValue !== undefined && me.isConstructed) {
-            me.syncVdom()
-        }
+        oldValue !== undefined && this.isConstructed && this.syncVdom()
     }
 
     /**
@@ -177,12 +161,10 @@ class ComposerFiles extends Component {
         if (me.isConstructed) {
             me.syncVdom();
 
-            if (oldValue !== undefined) {
-                me.fire('filesChange', {
-                    component: me,
-                    files    : [...value]
-                })
-            }
+            oldValue !== undefined && me.fire('filesChange', {
+                component: me,
+                files    : [...value]
+            })
         }
     }
 
@@ -196,15 +178,8 @@ class ComposerFiles extends Component {
         let inputEl = this.getInputEl();
 
         if (inputEl) {
-            if (value) {
-                inputEl.multiple = true
-            } else {
-                delete inputEl.multiple
-            }
-
-            if (oldValue !== undefined) {
-                this.update()
-            }
+            value ? (inputEl.multiple = true) : delete inputEl.multiple;
+            oldValue !== undefined && this.update()
         }
     }
 
@@ -215,11 +190,7 @@ class ComposerFiles extends Component {
      * @protected
      */
     beforeSetFiles(value) {
-        if (!value) {
-            return []
-        }
-
-        return Array.from(value).filter(Boolean)
+        return value ? Array.from(value).filter(Boolean) : []
     }
 
     /**
@@ -247,27 +218,21 @@ class ComposerFiles extends Component {
             leadNode   = previewUrl
                 ? {tag: 'img', alt: '', cls: ['neo-chat-composer-file-thumb'], src: previewUrl}
                 : {tag: 'span', 'aria-hidden': 'true', cls: ['neo-chat-composer-file-icon', 'fa', 'fa-file']},
-            metaNodes  = [{tag: 'span', cls: ['neo-chat-composer-file-name'], text: name}];
+            metaNodes  = [{tag: 'span', cls: ['neo-chat-composer-file-name'], text: name}],
+            removeBtn  = {
+                tag              : 'button',
+                'aria-label'     : removeText,
+                cls              : ['neo-chat-composer-file-remove'],
+                'data-file-index': String(index),
+                id               : me.getRemoveButtonId(index),
+                type             : 'button',
+                cn               : [
+                    {tag: 'span', 'aria-hidden': 'true', cls: ['fa', 'fa-xmark']}
+                ]
+            };
 
-        if (sizeText) {
-            metaNodes.push({tag: 'span', cls: ['neo-chat-composer-file-size'], text: sizeText})
-        }
-
-        let removeBtn = {
-            tag              : 'button',
-            'aria-label'     : removeText,
-            cls              : ['neo-chat-composer-file-remove'],
-            'data-file-index': String(index),
-            id               : me.getRemoveButtonId(index),
-            type             : 'button',
-            cn               : [
-                {tag: 'span', 'aria-hidden': 'true', cls: ['fa', 'fa-xmark']}
-            ]
-        };
-
-        if (me.disabled) {
-            removeBtn.disabled = true
-        }
+        sizeText && metaNodes.push({tag: 'span', cls: ['neo-chat-composer-file-size'], text: sizeText});
+        me.disabled && (removeBtn.disabled = true);
 
         return {
             tag: 'li',
@@ -301,13 +266,8 @@ class ComposerFiles extends Component {
             labelEl   = me.getAttachLabelEl(),
             inputElId = me.getInputElId();
 
-        if (inputEl) {
-            inputEl.id = inputElId
-        }
-
-        if (labelEl) {
-            labelEl.for = inputElId
-        }
+        inputEl && (inputEl.id  = inputElId);
+        labelEl && (labelEl.for = inputElId)
     }
 
     /**
@@ -385,7 +345,7 @@ class ComposerFiles extends Component {
      * @protected
      */
     isImageFile(file) {
-        return typeof file?.type === 'string' && file.type.startsWith('image/')
+        return Neo.isString(file?.type) && file.type.startsWith('image/')
     }
 
     /**
@@ -414,13 +374,8 @@ class ComposerFiles extends Component {
         let {vnode: inputVNode} = VNodeUtil.find(me.vnode, me.getInputElId()) || {},
             inputEl             = me.getInputEl();
 
-        if (inputVNode) {
-            inputVNode.attributes.value = 'selected'
-        }
-
-        if (inputEl) {
-            inputEl.value = ''
-        }
+        inputVNode && (inputVNode.attributes.value = 'selected');
+        inputEl    && (inputEl.value = '');
 
         me.addFiles(picked)
     }
@@ -432,12 +387,7 @@ class ComposerFiles extends Component {
      */
     onLocaleChange(payload) {
         super.onLocaleChange(payload);
-
-        let me = this;
-
-        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
-            me.syncVdom()
-        }
+        this.isConstructed && this.syncVdom()
     }
 
     /**
@@ -461,13 +411,9 @@ class ComposerFiles extends Component {
 
         me.removeFileAt(index);
 
-        if (me.mounted && !me.isDestroying && !me.isDestroyed) {
-            me.promiseUpdate().then(() => {
-                if (me.mounted && !me.isDestroying && !me.isDestroyed) {
-                    me.focus(nextFocusId)
-                }
-            })
-        }
+        me.mounted && me.promiseUpdate().then(() => {
+            me.mounted && me.focus(nextFocusId)
+        })
     }
 
     /**
@@ -494,19 +440,8 @@ class ComposerFiles extends Component {
      * @protected
      */
     revokeAllPreviewUrls() {
-        let me = this;
-
-        if (typeof URL?.revokeObjectURL === 'function') {
-            for (const url of me.previewUrls.values()) {
-                try {
-                    URL.revokeObjectURL(url)
-                } catch {
-                    // Ignore revoked or unsupported URL environments
-                }
-            }
-        }
-
-        me.previewUrls.clear()
+        this.previewUrls.forEach(url => URL.revokeObjectURL?.(url));
+        this.previewUrls.clear()
     }
 
     /**
@@ -518,28 +453,20 @@ class ComposerFiles extends Component {
         let me      = this,
             nextSet = new Set(files);
 
-        for (const [file, url] of me.previewUrls.entries()) {
+        for (const [file, url] of me.previewUrls) {
             if (!nextSet.has(file)) {
-                if (typeof URL?.revokeObjectURL === 'function') {
-                    try {
-                        URL.revokeObjectURL(url)
-                    } catch {
-                        // Ignore revoked or unsupported URL environments
-                    }
-                }
-
+                URL.revokeObjectURL?.(url);
                 me.previewUrls.delete(file)
             }
         }
 
-        if (typeof URL?.createObjectURL === 'function') {
-            for (const file of files) {
-                if (me.isImageFile(file) && !me.previewUrls.has(file)) {
-                    try {
-                        me.previewUrls.set(file, URL.createObjectURL(file))
-                    } catch {
-                        // Non-Blob file mocks in unit tests fall back cleanly to the icon chip
-                    }
+        for (const file of files) {
+            if (me.isImageFile(file) && !me.previewUrls.has(file)) {
+                try {
+                    let url = URL.createObjectURL?.(file);
+                    url && me.previewUrls.set(file, url)
+                } catch {
+                    // Non-Blob file mocks in unit tests fall back cleanly to the icon chip
                 }
             }
         }
@@ -566,12 +493,7 @@ class ComposerFiles extends Component {
 
         if (inputEl) {
             inputEl['aria-label'] = attachLabel;
-
-            if (me.disabled) {
-                inputEl.disabled = true
-            } else {
-                delete inputEl.disabled
-            }
+            me.disabled ? (inputEl.disabled = true) : delete inputEl.disabled
         }
 
         if (labelEl?.cn?.[1]) {
