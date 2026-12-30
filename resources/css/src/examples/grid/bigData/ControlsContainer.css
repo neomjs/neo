@@ -12,9 +12,11 @@
     z-index    : 100;
 
     .neo-examples-bigdata-controls-container-content {
-        box-shadow: 0 5px 10px rgba(75,75,75,.3);
-        opacity   : 0;
-        transition: opacity 250ms ease-out;
+        box-shadow    : 0 5px 10px rgba(75,75,75,.3);
+        opacity       : 0;
+        pointer-events: none;
+        transition    : opacity 250ms ease-out, visibility 250ms ease-out;
+        visibility    : hidden;
 
         > .neo-container {
             overflow-y: auto;
@@ -31,7 +33,30 @@
         inset-inline-end: 0;
 
         .neo-examples-bigdata-controls-container-content {
-            opacity: 1;
+            opacity       : 1;
+            pointer-events: auto;
+            visibility    : visible;
+        }
+    }
+
+    @media (max-width: 760px) {
+        inset-inline-end: -100%;
+        min-width       : 0;
+        width           : 100%;
+
+        &.neo-expanded {
+            inset-inline-end: 0;
+
+            .controls-container-button {
+                inset-inline-end  : .75rem;
+                inset-inline-start: auto;
+                top               : .5rem;
+                z-index           : 2;
+            }
+
+            .neo-tab-header-toolbar {
+                padding-inline-end: 3.25rem;
+            }
         }
     }
 
