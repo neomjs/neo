@@ -455,45 +455,30 @@ test.describe('Grid content-sized rows: anchor correction', () => {
     test('a row reached by keyboard keeps its edge while rows above it change, until another scroll', async () => {
         let {view}   = grid,
             geometry = view.rowGeometry,
-            original = Neo.main.DomAccess?.scrollTo,
-            scrolls  = [],
             anchor, offset;
 
-        Neo.main           ??= {};
-        Neo.main.DomAccess ??= {};
+        // Down from row 50 to row 100, which is not mounted: its bottom meets the view's bottom
+        view.scrollByRows(50, 50);
+        expect(view.scrollTop).toBe(geometry.offsetAt(101) - viewport);
+        await view.promiseUpdate();
 
-        // The main thread's scroll, recorded instead of performed
-        Neo.main.DomAccess.scrollTo = ({value}) => {scrolls.push(value)};
+        // Rows between the top edge and row 100 grow by 100px: row 100 keeps its bottom at the view's bottom
+        view.setRowHeights(heightsOf(grid, {95: 100, 99: 80}));
+        await view.promiseUpdate();
 
-        try {
-            // Down from row 50 to row 100, which is not mounted: its bottom meets the view's bottom
-            view.scrollByRows(50, 50);
-            expect(scrolls).toEqual([geometry.offsetAt(101) - viewport]);
+        expect(geometry.offsetAt(101) - view.scrollTop).toBe(viewport);
 
-            // The scroll lands
-            view.syncBodies(scrolls[0]);
-            await view.promiseUpdate();
+        // A wheel scrolls up: the next change holds the row at the top edge still again
+        view.syncBodies(view.scrollTop - 200);
+        await view.promiseUpdate();
 
-            // Rows between the top edge and row 100 grow by 100px: row 100 keeps its bottom at the view's bottom
-            view.setRowHeights(heightsOf(grid, {95: 100, 99: 80}));
-            await view.promiseUpdate();
+        anchor = geometry.indexAt(view.scrollTop);
+        offset = view.scrollTop - geometry.offsetAt(anchor);
 
-            expect(geometry.offsetAt(101) - view.scrollTop).toBe(viewport);
+        view.setRowHeights(heightsOf(grid, {10: 100}));
+        await view.promiseUpdate();
 
-            // A wheel scrolls up: the next change holds the row at the top edge still again
-            view.syncBodies(view.scrollTop - 200);
-            await view.promiseUpdate();
-
-            anchor = geometry.indexAt(view.scrollTop);
-            offset = view.scrollTop - geometry.offsetAt(anchor);
-
-            view.setRowHeights(heightsOf(grid, {10: 100}));
-            await view.promiseUpdate();
-
-            expect(view.scrollTop - geometry.offsetAt(anchor)).toBe(offset)
-        } finally {
-            Neo.main.DomAccess.scrollTo = original
-        }
+        expect(view.scrollTop - geometry.offsetAt(anchor)).toBe(offset)
     });
 
     test('a filter ends a keyboard navigation\'s target, whose row index names another record now', async () => {

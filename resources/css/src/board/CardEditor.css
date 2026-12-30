@@ -27,6 +27,14 @@
         justify-content: flex-end;
     }
 
+    .neo-board-card-editor-refusal {
+        color            : var(--neo-board-refused-color);
+        font-weight      : 600;
+        margin-inline-end: var(--neo-space-2);
+        min-width        : 0;
+        order            : -1;
+    }
+
     .neo-board-card-editor-save {
         --neo-button-color       : var(--neo-board-on-accent-color, var(--neo-board-background));
         --neo-button-color-active: var(--neo-board-on-accent-color, var(--neo-board-background));

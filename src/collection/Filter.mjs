@@ -203,7 +203,7 @@ class Filter extends Base {
     }
 
     /**
-     * @summary Validates the operator and current typed include value before admitting a change.
+     * @summary Validates the operator and the typed include value, the new one if `set()` changes both.
      * @param {String|null} value
      * @param {String} oldValue
      * @returns {String}
@@ -214,9 +214,11 @@ class Filter extends Base {
 
         value = me.beforeSetEnumValue(value, oldValue, 'operator');
         try {
-            if (value === 'typedIncluded' && me._value != null) {
-                if (!Array.isArray(me._value)) throw new TypeError('typedIncluded requires an array of scalar values');
-                me._value.forEach(Filter.getValueKey)
+            let currentValue = value === 'typedIncluded' ? me.value : null;
+
+            if (currentValue != null) {
+                if (!Array.isArray(currentValue)) throw new TypeError('typedIncluded requires an array of scalar values');
+                currentValue.forEach(Filter.getValueKey)
             }
         } catch (error) {
             me._operator = oldValue;

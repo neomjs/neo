@@ -1,0 +1,81 @@
+.sales-pipeline-guide.neo-container {
+    border-block : 1px solid var(--neo-board-card-border-color);
+    box-sizing   : border-box;
+    color        : var(--neo-board-color);
+    font-size    : 14px;
+    line-height  : 1.45;
+    margin-bottom: 12px;
+    padding      : 10px clamp(16px, 3vw, 48px);
+
+    .sales-pipeline-guide-status {
+        align-items: center;
+        display    : flex;
+        flex-wrap  : wrap;
+        gap        : 6px 10px;
+    }
+
+    .sales-pipeline-guide-sharing {
+        color      : var(--neo-board-color);
+        flex       : 1 1 auto;
+        font-weight: 600;
+        white-space: normal;
+    }
+
+    .sales-pipeline-guide-questions {
+        display  : flex;
+        flex-wrap: wrap;
+        gap      : 6px 8px;
+    }
+
+    .sales-pipeline-guide-questions:not([style*="display: none"]) {
+        margin-top: 8px;
+    }
+
+    .sales-pipeline-guide-question.neo-button {
+        border    : 1px solid var(--neo-board-card-border-color);
+        height    : auto;
+        margin    : 0;
+        min-height: 36px;
+        text-align: start;
+
+        .neo-button-text {
+            white-space: normal;
+        }
+    }
+
+    .sales-pipeline-guide-hint {
+        color      : var(--neo-board-card-muted-color);
+        font-size  : inherit;
+        margin     : 8px 0 0;
+        white-space: normal;
+    }
+
+    .sales-pipeline-guide-copy-status {
+        color      : var(--neo-board-card-muted-color);
+        display    : block;
+        white-space: normal;
+    }
+}
+
+@media (max-width: 650px) {
+    .sales-pipeline-guide.neo-container {
+        font-size    : 13px;
+        margin-bottom: 8px;
+        padding      : 4px 12px;
+
+        .sales-pipeline-guide-status {
+            gap: 4px;
+
+            .neo-button {
+                margin        : 0;
+                min-height    : 32px;
+                padding-inline: 8px;
+            }
+        }
+    }
+
+    /* The guide takes the instruction's place, so the moved deal and all four totals stay on a phone screen */
+    .sales-pipeline-guide + .sales-pipeline-instruction {
+        display: none;
+    }
+}

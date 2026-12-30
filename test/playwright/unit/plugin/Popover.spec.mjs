@@ -77,7 +77,7 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
         expect(host.items.some(item => item.id === plugin.popoverId)).toBe(false);
         expect(button.cls.includes(plugin.popovertargetCls)).toBe(false);
         expect(button.vdom.popovertarget).toBeUndefined();
-        expect(button.style?.anchorName).toBeUndefined();
+        expect(button.vdom.style.anchorName).toBeNull();
 
         // a destroyed plugin no longer forwards hover events
         plugin.onTargetMouseOver({component: button});

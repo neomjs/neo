@@ -54,6 +54,33 @@ test.describe('Neo.data.History with a participant (#23994)', () => {
           },
           flags = history => [history.canUndo, history.canRedo];
 
+    test('membership binding precedes flags, follows the retained copy and rolls back on failure', () => {
+        let bound, replayed;
+
+        const {history} = create((row, direction, seal) => {
+            replayed = row;
+            return commit(row, direction, seal)
+        });
+        const descriptor = {n: 1},
+              seen       = [];
+
+        history.observeConfig(history, 'canUndo', () => seen.push(bound));
+
+        const retained = history.appendRow(descriptor, row => bound = row);
+
+        expect(retained).not.toBe(descriptor);
+        expect(Object.isFrozen(retained)).toBe(true);
+        expect(bound).toBe(retained);
+        expect(seen[0]).toBe(retained);
+        history.undo();
+        expect(replayed).toBe(retained);
+        expect(() => history.appendRow({n: 2}, () => {throw new Error('bind')})).toThrow('bind');
+        expect(flags(history)).toEqual([false, true]);
+        expect(seen).toHaveLength(2);
+        history.redo();
+        expect(replayed).toBe(retained)
+    });
+
     test('an append adds one row', () => {
         const {history, log} = create(commit);
 
@@ -398,6 +425,249 @@ test.describe('Neo.data.Store history (#23994)', () => {
               return events
           };
 
+    // Drive the restored transaction cursor through the Store participant.
+    const restore = (history, direction) => {
+        const log = Neo.create(TransactionHistory, {});
+
+        owned.push(log);
+        log.append({records: [1, 2].map(key => ({key, before: {name: 'row ' + key}, after: {name: 'Morgan'}}))});
+        if (direction === 'redo') log.undo();
+        log.hydrateState(JSON.parse(JSON.stringify(log.exportState())));
+        history.onHydratedRows(log.rows);
+
+        return log
+    };
+
+    for (const autoInitRecords of [true, false]) {
+        for (const direction of ['undo', 'redo']) {
+            for (const restored of [false, true]) {
+                for (const action of ['delete', 'copy', 'spread', 'same', 'silent', 'bracket', 'silent bracket', 'other', 'duplicate', 'hydrate']) {
+                    test(`membership: restored=${restored} eager=${autoInitRecords} ${direction} ${action}`, async () => {
+                        const store     = await create({autoInitRecords}),
+                              {history} = store,
+                              valid     = ['other', 'duplicate', 'hydrate'].includes(action),
+                              key       = action === 'other' ? 3 : 2;
+
+                        store.get(1);
+                        store.updateRows([1, 2].map(key => ({key, values: {name: 'Morgan'}})));
+                        if (direction === 'redo') expect(history.undo().status).toBe('committed');
+
+                        const log    = restored && restore(history, direction),
+                              replay = () => log ? history.apply({direction, row: log.peek(direction), seal: () => log[direction]()}) : history[direction]();
+
+                        store.filters = [{property: 'id', value: 1}];
+                        store.sort({direction: 'DESC', property: 'id'});
+
+                        const row = store.getRow(key);
+
+                        if (action === 'hydrate') {
+                            store.allItems.get(key)
+                        } else if (action === 'duplicate') {
+                            store.add(row)
+                        } else if (action.includes('bracket') || action === 'silent') {
+                            const bracket = action.includes('bracket'),
+                                  silent  = action.includes('silent');
+
+                            if (bracket) store.startUpdate(silent);
+                            store.splice(null, [key], null, silent);
+                            store.splice(null, null, [row], silent);
+                            if (bracket) store.endUpdate(silent)
+                        } else {
+                            const replacement = action === 'copy' ? {id: key, name: row.name} : action === 'spread' ? {...row, id: key, name: row.name} : row;
+
+                            store.splice(null, [key], action === 'delete' ? null : [replacement], true)
+                        }
+
+                        if (action !== 'delete') expect(store.getRow(key).name).toBe(row.name);
+
+                        const rows     = [1, 2, 3, 4].map(id => store.getRow(id)),
+                              names    = rows.map(item => item?.name),
+                              events   = recording(store),
+                              cursor   = flags(history),
+                              position = log && log.cursor;
+
+                        for (const event of ['mutate', 'load', 'filter', 'sort']) {
+                            store.on(event, () => events.push(event))
+                        }
+
+                        for (const flag of ['canUndo', 'canRedo']) {
+                            store.observeConfig(history, flag, () => events.push(flag))
+                        }
+
+                        if (valid) {
+                            expect(replay()).toEqual({status: 'committed'});
+                            expect(rows.slice(0, 2).map(item => item.name)).toEqual(direction === 'undo' ? ['row 1', 'row 2'] : ['Morgan', 'Morgan'])
+                        } else {
+                            expect(replay()).toEqual({reason: 'stale', status: 'refused'});
+                            expect(flags(history)).toEqual(cursor);
+                            expect(events).toEqual([]);
+                            if (log) expect(log.cursor).toBe(position);
+                            expect(rows.map(item => item?.name)).toEqual(names)
+                        }
+
+                        rows.forEach((item, i) => expect(store.getRow(i + 1)).toBe(item))
+                    })
+                }
+            }
+        }
+    }
+
+    for (const autoInitRecords of [true, false]) {
+        test(`membership: no-op assignment, population replacement and fresh edits, eager=${autoInitRecords}`, async () => {
+            const store     = await create({autoInitRecords}),
+                  {history} = store,
+                  record    = store.get(1),
+                  token     = store.captureMembership(1);
+
+            record.name = 'Morgan';
+            store.setData(store.data);
+            expect(store.getRow(1)).toBe(record);
+            expect(store.hasMembership(1, token)).toBe(true);
+            expect(history.undo().status).toBe('committed');
+            history.redo();
+
+            store.setData([{id: 1, name: 'Morgan'}]);
+            expect(store.hasMembership(1, token)).toBe(false);
+            expect(history.undo()).toEqual({reason: 'stale', status: 'refused'});
+            const replacement = store.get(1);
+
+            expect(replacement.name).toBe('Morgan');
+            replacement.name = 'Jordan';
+            expect(history.undo().status).toBe('committed');
+            expect(replacement.name).toBe('Morgan');
+            expect(history.undo().reason).toBe('stale')
+        })
+    }
+
+    test('membership: local proof survives mirror hydration, filter reset and unrelated changes', async () => {
+        const store = await create({autoInitRecords: false}),
+              row   = store.getRow(2),
+              other = await create({autoInitRecords: false, data: [row]}),
+              keys  = Reflect.ownKeys(row),
+              token = store.captureMembership(2);
+
+        expect(Reflect.ownKeys(row)).toEqual(keys);
+        expect(other.hasMembership(2, token)).toBe(false);
+        expect(store.captureMembership(99)).toBeNull();
+        store.filters = [{property: 'id', value: 1}];
+        const record = store.allItems.get(2);
+
+        expect(record).not.toBe(row);
+        store.filters = [];
+        store.get(1).name = 'New';
+        expect(store.get(2)).toBe(record);
+        expect(store.hasMembership(2, token)).toBe(true);
+        store.clearSilent();
+        store.add(record);
+        expect(store.hasMembership(2, token)).toBe(false)
+    });
+
+    test('membership: a first observer sees the bound frozen step before replacing its row', async () => {
+        const seen = [];
+
+        class ObservedHistory extends StoreHistory {
+            static config = {className: 'Test.data.ObservedHistory'}
+
+            bindMemberships(row) {
+                super.bindMemberships(row);
+                seen.push(row)
+            }
+        }
+
+        const store     = await create({history: {module: Neo.setupClass(ObservedHistory)}}),
+              {history} = store,
+              row       = store.get(1),
+              observed  = [];
+
+        store.on('recordChange', () => {
+            observed.push([seen[0], store.captureMembership(1)]);
+            store.splice(0, 1, [row], true)
+        });
+        row.name = 'Morgan';
+
+        expect(observed[0][0]).toBe(seen[0]);
+        expect(Object.isFrozen(seen[0].records[0])).toBe(true);
+        expect(Reflect.ownKeys(seen[0]).sort()).toEqual(['id', 'recordedAt', 'records', 'sequence']);
+        expect(seen[0].records).toEqual([{key: 1, before: {name: 'row 1'}, after: {name: 'Morgan'}}]);
+        expect(store.hasMembership(1, observed[0][1])).toBe(false);
+        expect(history.undo()).toEqual({reason: 'stale', status: 'refused'})
+    });
+
+    test('membership: collapsing a tree keeps descendants until structural removal', async () => {
+        const store = Neo.create(TreeStore, {
+            data : [{id: 1, collapsed: false, isLeaf: false}, {id: 2, parentId: 1, isLeaf: true}],
+            model: {module: TreeModel, fields: [{name: 'id', type: 'Integer'}]}
+        });
+
+        owned.push(store);
+        await store.ready();
+
+        const child = store.get(2),
+              token = store.captureMembership(2);
+
+        store.collapse(1);
+        expect(store.hasMembership(2, token)).toBe(true);
+        store.remove(2);
+        expect(store.getRow(2)).toBeUndefined();
+        store.add(child);
+        expect(store.getRow(2)).toBe(child);
+        expect(store.hasMembership(2, token)).toBe(false)
+    });
+
+    test('membership: a missing key at recovery stays unbound', async () => {
+        const store = await create({data: [{id: 1, name: 'Morgan'}]}),
+              log   = restore(store.history, 'undo');
+
+        store.add({id: 2, name: 'Morgan'});
+        expect(store.history.apply({direction: 'undo', row: log.peek('undo'), seal: () => log.undo()})).toEqual({
+            reason: 'stale', status: 'refused'
+        });
+        expect(store.getRow(1).name).toBe('Morgan')
+    });
+
+    test('membership: failed candidate binding leaves both restored cursor neighbours usable', async () => {
+        const store     = await create(),
+              {history} = store,
+              log       = Neo.create(TransactionHistory, {}),
+              candidate = Neo.create(TransactionHistory, {}),
+              apply     = direction => history.apply({direction, row: log.peek(direction), seal: () => log[direction]()});
+
+        owned.push(log, candidate);
+        for (const [from, to] of [['first', 'row 1'], ['row 1', 'last']]) {
+            log.append({records: [{key: 1, before: {name: from}, after: {name: to}}]})
+        }
+        log.undo();
+        log.hydrateState(JSON.parse(JSON.stringify(log.exportState())));
+        const rows = log.rows;
+
+        history.onHydratedRows(rows);
+        candidate.append(rows[0]);
+        candidate.append({records: null});
+        expect(() => history.onHydratedRows(candidate.rows)).toThrow();
+        expect(log.peek('undo')).toBe(rows[0]);
+        expect(log.peek('redo')).toBe(rows[1]);
+        for (const direction of ['undo', 'redo', 'redo', 'undo']) {
+            expect(apply(direction).status).toBe('committed')
+        }
+    });
+
+    test('membership: depth eviction, branching and destruction release replay authority', async () => {
+        const store     = await create({history: {depth: 1}}),
+              {history} = store,
+              record    = store.get(1);
+
+        record.name = 'one';
+        record.name = 'two';
+        history.undo();
+        expect(history.undo().reason).toBe('empty');
+        record.name = 'branch';
+        expect(history.redo().reason).toBe('empty');
+        expect(history.undo().status).toBe('committed');
+        expect(record.name).toBe('one');
+        owned.pop().destroy();
+        expect(history.isDestroyed).toBe(true)
+    });
+
     test('a listener on the first change of an edit, an undo and a redo reads the final history state', async () => {
         const store = await create(),
               seen  = [];
@@ -499,7 +769,8 @@ test.describe('Neo.data.Store history (#23994)', () => {
             expect(store.getRow(3)).toBe(third);
             expect(events).toEqual([]);
 
-            store.splice(2, 1, {...third});
+            // Hydration gives the frozen raw row a writable Record without replacing its membership.
+            store.get(3);
             run();
             expect(scores()).toEqual(operation === 'undo' ? [1, 2, 3] : [10, 20, 30]);
             expect(flags(history)).toEqual(operation === 'undo' ? [false, true] : [true, false])

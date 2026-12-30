@@ -31,11 +31,6 @@ const
     examples  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../examples'),
     workbench = /^import (ConfigurationViewport|StatesViewport) /m,
     functions = [
-        'button/base',
-        'button/effect',
-        'button/segmented',
-        'button/split',
-
         'component/carousel',
 
         'form/field/fileupload',
@@ -44,23 +39,17 @@ const
 
         'layout/cube',
 
-        'tree',
+        'tab/container',
 
         'treeAccordion'
     ],
     open      = {
-        'a buffered list': ['list/buffered'],
-
         'a field that picks from a list': [
             'component/process/realWorldExample', 'form/field/chip', 'form/field/color', 'form/field/combobox',
             'form/field/country'
         ],
 
         'a fieldset and its legend': ['form/fieldset', 'layout/form'],
-
-        'a popover': ['popover'],
-
-        'a splitter': ['component/splitter'],
 
         'a table': ['table/container'],
 
@@ -71,8 +60,6 @@ const
             'form/field/zipcode', 'layout/card'
         ],
 
-        'a timer': ['component/timer'],
-
         'a value picker': ['list/valuePicker'],
 
         'dates and times': ['component/dateSelector', 'date/selectorContainer', 'form/field/date', 'form/field/time'],
@@ -81,9 +68,7 @@ const
 
         'nothing, but they need their workbench to exist': ['grid/cellEditing', 'table/cellEditing'],
 
-        'panels and accordions': ['container/accordion'],
-
-        'tabs': ['tab/container']
+        'panels and accordions': ['container/accordion', 'popover']
     },
     // The main thread addons a viewport calls, installed per test: another spec file of the worker may delete them
     stubs = {
@@ -160,6 +145,120 @@ const names = fs.globSync('**/MainContainer.mjs', {cwd: examples})
 test('both lists name examples that exist', () => {
     expect(names.length).toBeGreaterThan(75);
     expect(names).toEqual(expect.arrayContaining([...functions, ...Object.values(open).flat()]))
+});
+
+test('the splitter example saves only its authored configuration', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'component/splitter/MainContainer.mjs')).href),
+        original                     = mount(view.createExampleComponent());
+
+    try {
+        expect(original.items[0].items[1].toConfig()).toEqual({
+            className : 'Neo.component.Splitter',
+            liveResize: true
+        })
+    } finally {
+        original.destroy()
+    }
+});
+
+test('a saved splitter view keeps the resized pane and can resize it again', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'component/splitter/MainContainer.mjs')).href),
+        original                     = mount(view.createExampleComponent()),
+        [, splitter, next]           = original.items[0].items;
+
+    let data, targetId;
+
+    try {
+        targetId = splitter.getResizeConfig().targetId;
+        expect(splitter.applyResize(240, 'width', targetId)).toBe(240);
+        expect(next.wrapperStyle).toEqual({flex: 'none', width: '240px'});
+        data = JSON.parse(JSON.stringify(original.items[0].toConfig()));
+        expect(data.items[1]).not.toHaveProperty('dragZone');
+        expect(data.items[2].wrapperStyle).toEqual(next.wrapperStyle)
+    } finally {
+        original.destroy()
+    }
+
+    const copy                   = mount(data),
+          [, rebuilt, neighbour] = copy.items[0].items;
+
+    try {
+        const newTargetId = rebuilt.getResizeConfig().targetId;
+
+        expect(neighbour.wrapperStyle).toEqual({flex: 'none', width: '240px'});
+        expect(newTargetId).not.toBe(targetId);
+        expect(rebuilt.dragZone.owner).toBe(rebuilt);
+        // A gesture refreshes the descriptor after all siblings have been constructed.
+        await rebuilt.refreshDragZone();
+        expect(rebuilt.dragZone.resizeConfig.targetId).toBe(newTargetId);
+        expect(rebuilt.applyResize(280, 'width', newTargetId)).toBe(280);
+        expect(neighbour.wrapperStyle).toEqual({flex: 'none', width: '280px'})
+    } finally {
+        copy.destroy()
+    }
+});
+
+test('the process example keeps its listeners and its button handler as names', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'component/process/realWorldExample/MainContainer.mjs')).href),
+        missing                      = [],
+        original                     = mount(view.createExampleComponent());
+
+    try {
+        const data = original.items[0].toConfig({missing}),
+            json   = JSON.stringify(data);
+
+        expect(missing.filter(path => /(^|\.)listeners(\.|$)|(^|\.)handler$/.test(path))).toEqual([]);
+        expect(json.match(/"up\.onRangeChange"/g)).toHaveLength(6);
+        expect(json).toContain('"handler":"up.onSaveClick"')
+    } finally {
+        original.destroy()
+    }
+});
+
+test('the tab example saves its cards, not the toolbar, strip or body', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'tab/container/MainContainer.mjs')).href),
+        authored                     = view.createExampleComponent(),
+        original                     = mount(view.createExampleComponent()),
+        missing                      = [];
+
+    try {
+        const data = original.items[0].toConfig({missing});
+
+        expect(data.items).toEqual(authored.items.map(item => ({
+            ...item,
+            header: {...item.header, iconCls: item.header.iconCls.split(' ')}
+        })));
+        expect(data.itemDefaults).toEqual(authored.itemDefaults);
+        expect(data.headerActions).toEqual(authored.headerActions);
+        expect(data.headerToolbar).toEqual({plugins: [{className: 'Neo.tab.plugin.Overflow'}]});
+        for (const key of ['layout', 'bodyContainerId', 'tabBarId', 'tabStripId']) {
+            expect(data).not.toHaveProperty(key)
+        }
+        expect(missing).toEqual(['listeners.headerAction'])
+    } finally {
+        original.destroy()
+    }
+});
+
+test('the buffered list built from its data names the record count in its first row', async () => {
+    const
+        {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, 'list/buffered/MainContainer.mjs')).href),
+        original                     = mount(view.createExampleComponent()),
+        data                         = JSON.parse(JSON.stringify(original.items[0].toConfig()));
+
+    original.destroy();
+
+    const copy = mount(data);
+
+    try {
+        expect(copy.items[0].items[0].text).toBe('Record 1 of 5,000')
+    } finally {
+        copy.destroy()
+    }
 });
 
 names.filter(name => !Object.values(open).flat().includes(name)).sort().forEach(name => {

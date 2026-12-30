@@ -481,11 +481,7 @@ class Card extends Component {
             })
         }
 
-        if (color) {
-            style['--neo-board-card-accent-color'] = color
-        } else {
-            delete style['--neo-board-card-accent-color']
-        }
+        style['--neo-board-card-accent-color'] = color || null;
 
         let
             isOverdue = vdom.cn.some(node => node?.cls?.includes?.('neo-board-card-due-date-overdue')),
@@ -499,13 +495,13 @@ class Card extends Component {
 
     /**
      * @summary Replaces the card's title node with an inline `Neo.form.field.Text` (`neo-board-card-inline-editor`)
-     * initialized to the record's current title.
+     * initialized to the record's current title. A board with `editable: false` starts none.
      * @returns {Neo.form.field.Text|null}
      */
     startTitleEdit() {
         let me = this;
 
-        if (!me.record) {
+        if (!me.record || me.board?.editable === false) {
             return null
         }
 

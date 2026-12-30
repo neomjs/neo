@@ -1,7 +1,8 @@
-import AbstractComponent from '../component/Abstract.mjs';
-import Component         from '../component/Base.mjs';
-import ComponentManager  from '../manager/Component.mjs';
-import NeoArray          from '../util/Array.mjs';
+import AbstractComponent     from '../component/Abstract.mjs';
+import Component             from '../component/Base.mjs';
+import ComponentManager      from '../manager/Component.mjs';
+import NeoArray              from '../util/Array.mjs';
+import {resolveCellRenderer} from '../util/CellRenderer.mjs';
 
 /**
  * @summary Represents a single visible row in the Grid.
@@ -215,7 +216,9 @@ class Row extends Component {
             value    : fieldValue
         };
 
-        rendererOutput = column.renderer.call(column.rendererScope || gridContainer, rendererConfig);
+        let renderer = Neo.isString(column.renderer) ? resolveCellRenderer(column) : column.renderer;
+
+        rendererOutput = renderer ? renderer.call(column.rendererScope || gridContainer, rendererConfig) : fieldValue;
 
         if (cache.measureOnly && !(typeof rendererOutput === 'string' || typeof rendererOutput === 'number' ||
             rendererOutput instanceof Date || rendererOutput == null ||

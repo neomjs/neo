@@ -1,4 +1,6 @@
-import BaseButton from '../../button/Base.mjs';
+import BaseButton      from '../../button/Base.mjs';
+import HeaderBlueprint from './Blueprint.mjs';
+import {isDescriptor}  from '../../core/ConfigSymbols.mjs';
 
 /**
  * @summary Semantic tab header button (`role="tab"`) with optional close control and active-tab indicator.
@@ -28,7 +30,7 @@ class Button extends BaseButton {
          * @member {String|null} cardId_=null
          * @reactive
          */
-        cardId_: null,
+        cardId_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Opts this tab into pointer and Delete-key closing through its TabContainer.
          * @member {Boolean} closable_=false
@@ -123,6 +125,30 @@ class Button extends BaseButton {
      */
     afterSetUseActiveTabIndicator(value, oldValue) {
         this.updateUseActiveTabIndicator()
+    }
+
+    /**
+     * @summary The root markup without the selection, close control and other structure this button renders.
+     * @param {Object} value
+     * @returns {Object|undefined}
+     * @protected
+     */
+    getAuthoredVdom(value) {
+        let me = this;
+
+        return HeaderBlueprint.owns(me)
+            ? HeaderBlueprint.root(me, value, me.constructor.config._vdom?.cn?.length || 0)
+            : super.getAuthoredVdom(value)
+    }
+
+    /**
+     * @summary Compares a header's shorthand with the form its configs actually store.
+     * @param {Object} [config]
+     * @returns {Object}
+     * @protected
+     */
+    getBlueprintBaseline(config) {
+        return HeaderBlueprint.baseline(this, super.getBlueprintBaseline(config))
     }
 
     /**

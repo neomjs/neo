@@ -1,3 +1,3 @@
 [class*="neo-theme-"] {
-    --neo-textarea-input-padding: var(--neo-textfield-input-padding);
+    --neo-textarea-input-padding: max(3px, calc((var(--neo-textfield-input-height) - var(--neo-textfield-border-width) * 2 - 1lh) / 2)) 6px;
 }

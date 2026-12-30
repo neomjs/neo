@@ -1,5 +1,9 @@
 [
     {
+        "path": "examples/board/salesPipeline/browserReads",
+        "why": "The Sales Pipeline card launches this page; its source link stays on the board both pages share."
+    },
+    {
         "path": "examples/button/effect",
         "why": "listed before the check"
     },
@@ -86,6 +90,10 @@
     {
         "path": "examples/desktop/basic",
         "why": "listed before the check"
+    },
+    {
+        "path": "examples/dialog/changeReview",
+        "why": "Standalone detached test fixture for Neo.dialog.ChangeReview (#25243) and its Playwright E2E suite, not a visitor-facing Portal example."
     },
     {
         "path": "examples/fields",

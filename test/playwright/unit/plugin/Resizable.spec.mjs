@@ -14,6 +14,7 @@ import DomEventManager from '../../../../src/manager/DomEvent.mjs';
 import DragZone        from '../../../../src/draggable/DragZone.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
 import Resizable       from '../../../../src/plugin/Resizable.mjs';
+import VdomHelper      from '../../../../src/vdom/Helper.mjs';
 
 /**
  * @summary Neo.plugin.Resizable finds the rect its resize stays inside on drag:start.
@@ -622,5 +623,148 @@ test.describe('Neo.plugin.Resizable defensive guards', () => {
         plugin.removeBodyCursorCls();
 
         expect(deltas).toEqual([])
+    })
+});
+
+test.describe('Neo.plugin.Resizable config sync on drag end', () => {
+    const appName = 'PluginResizableTest';
+
+    let origApplyDeltas, origDragDrop, owners;
+
+    test.beforeEach(() => {
+        owners          = [];
+        origApplyDeltas = Neo.applyDeltas;
+        origDragDrop    = Neo.main.addon.DragDrop;
+
+        Neo.applyDeltas = async () => {};
+
+        Neo.main.addon.DragDrop = {
+            registerZone  : () => {},
+            setConfigs    : async () => ({boundaryContainerRect: {bottom: 800, height: 800, left: 0, right: 1200, top: 0, width: 1200}, fixedOrigin: null}),
+            unregisterZone: () => {}
+        }
+    });
+
+    test.afterEach(() => {
+        owners.forEach(owner => !owner.isDestroyed && owner.destroy());
+        Neo.applyDeltas         = origApplyDeltas;
+        Neo.main.addon.DragDrop = origDragDrop
+    });
+
+    /**
+     * @summary Creates a mounted Component whose `style` precedes `width`/`height` in `vdom` and equips it with Resizable.
+     * @param {Object} [ownerConfig={}]
+     * @returns {{owner: Neo.component.Base, plugin: Neo.plugin.Resizable}}
+     */
+    function createSyncFixture(ownerConfig={}) {
+        const owner = Neo.create(Component, {
+            appName,
+            cls     : ['neo-box'],
+            height  : 480,
+            style   : {zIndex: 101},
+            width   : 720,
+            windowId: 1,
+            ...ownerConfig,
+            plugins : [{
+                module       : Resizable,
+                delegationCls: 'neo-box',
+                styleConfig  : 'style'
+            }]
+        });
+
+        owners.push(owner);
+
+        const plugin = owner.getPlugin('resizable');
+
+        plugin.dragZone = {
+            id       : `${owner.id}-mock-dragzone`,
+            dragProxy: {style: {height: '480px', left: '40px', top: '20px', width: '720px'}},
+            destroy() {},
+            dragEnd() {},
+            dragStart() {},
+            onDragCancel() {
+                plugin.onDragCancel();
+                this.dragProxy = null
+            }
+        };
+
+        return {owner, plugin}
+    }
+
+    for (const edge of ['right', 'left']) {
+        test(`${edge}-edge resize syncs owner.width and vnode without modifying owner.height`, () => {
+            const {owner, plugin} = createSyncFixture();
+
+            plugin.currentNodeName = edge;
+            plugin.onDragStart(dragStartEvent(owner));
+            plugin.dragZone.dragProxy.style = {height: '480px', left: '20px', top: '20px', width: '600px'};
+            plugin.onDragEnd({});
+
+            expect(owner.width).toBe(600);
+            expect(owner.height).toBe(480);
+            expect(VdomHelper.createVnode(owner.vdom).style).toMatchObject({height: '480px', width: '600px'});
+
+            // Auto-height owner (height: null) must stay null on horizontal-only resize
+            const auto = createSyncFixture({height: null});
+
+            auto.plugin.currentNodeName = edge;
+            auto.plugin.onDragStart(dragStartEvent(auto.owner));
+            auto.plugin.dragZone.dragProxy.style = {height: '300px', left: '20px', top: '20px', width: '580px'};
+            auto.plugin.onDragEnd({});
+
+            expect(auto.owner.width).toBe(580);
+            expect(auto.owner.height).toBeNull();
+            expect(VdomHelper.createVnode(auto.owner.vdom).style.width).toBe('580px')
+        })
+    }
+
+    for (const edge of ['bottom', 'top']) {
+        test(`${edge}-edge resize syncs owner.height and vnode without modifying owner.width`, () => {
+            const {owner, plugin} = createSyncFixture();
+
+            plugin.currentNodeName = edge;
+            plugin.onDragStart(dragStartEvent(owner));
+            plugin.dragZone.dragProxy.style = {height: '360px', left: '40px', top: '30px', width: '720px'};
+            plugin.onDragEnd({});
+
+            expect(owner.height).toBe(360);
+            expect(owner.width).toBe(720);
+            expect(VdomHelper.createVnode(owner.vdom).style).toMatchObject({height: '360px', width: '720px'})
+        })
+    }
+
+    test('corner resize syncs both owner.width and owner.height in one batched set() call', () => {
+        const {owner, plugin} = createSyncFixture(),
+              origSet         = owner.set.bind(owner),
+              setCalls        = [];
+
+        owner.set = values => {
+            setCalls.push({...values});
+            return origSet(values)
+        };
+
+        plugin.currentNodeName = 'bottom-right';
+        plugin.onDragStart(dragStartEvent(owner));
+        plugin.dragZone.dragProxy.style = {height: '350px', left: '40px', top: '20px', width: '590px'};
+        plugin.onDragEnd({});
+
+        expect(setCalls).toHaveLength(1);
+        expect(setCalls[0]).toMatchObject({height: 350, width: 590});
+        expect(owner.width).toBe(590);
+        expect(owner.height).toBe(350);
+        expect(VdomHelper.createVnode(owner.vdom).style).toMatchObject({height: '350px', width: '590px'})
+    });
+
+    test('onDragCancel writes neither owner.width nor owner.height', () => {
+        const {owner, plugin} = createSyncFixture();
+
+        plugin.currentNodeName = 'bottom-right';
+        plugin.onDragStart(dragStartEvent(owner));
+        plugin.dragZone.dragProxy.style = {height: '350px', left: '40px', top: '20px', width: '590px'};
+        plugin.onDragCancel();
+
+        expect(owner.width).toBe(720);
+        expect(owner.height).toBe(480);
+        expect(VdomHelper.createVnode(owner.vdom).style).toMatchObject({height: '480px', width: '720px'})
     })
 });

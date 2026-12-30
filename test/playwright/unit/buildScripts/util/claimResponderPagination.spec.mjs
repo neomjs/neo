@@ -71,6 +71,22 @@ function createWorkflowHarness({
 
     const github = {
         graphql: async (query, vars) => {
+            if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                const repoObj = {};
+                for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                    const num = Number(m[2]);
+                    repoObj[m[1]] = {
+                        assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                        closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                        comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                        labels                        : {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                        number                        : num,
+                        state                         : 'OPEN',
+                        timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                    }
+                }
+                return {repository: repoObj}
+            }
             graphqlCalls.push({query, vars});
             return graphqlHandler(vars, graphqlCalls.length)
         },
@@ -114,12 +130,25 @@ function createWorkflowHarness({
                 get: async ({pull_number}) => ({data: pullDetails.get(pull_number)})
             },
             repos: {
-                getCollaboratorPermissionLevel: async ({username}) => ({data: {permission: permission(username)}})
+                getCollaboratorPermissionLevel: async ({username}) => ({data: {permission: permission(username)}}),
+                getContent                    : async ({path: file}) => {
+                    const payloads = {
+                        'contributors/paused.json': '[]',
+                        'contributors/policy.json': JSON.stringify({
+                            schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                            maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                            offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                        }),
+                        'contributors/regulars.json': '[]'
+                    };
+                    if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                    throw Object.assign(new Error(`Unexpected path: ${file}`), {status: 404})
+                }
             },
             search: {
                 issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                    ? {data: {incomplete_results: false, total_count: mergedCount}}
-                    : {data: {items: searchCandidates().map(number => ({number}))}}
+                    ? {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCount : 0}}
+                    : {data: {incomplete_results: false, items: searchCandidates().map(number => ({number})), total_count: searchCandidates().length}}
             }
         }
     };
@@ -275,8 +304,9 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
             issueA = curatedIssue({assignees: [{login: 'outside-dev'}], number: 19143}),
             issueB = curatedIssue({number: 20691}),
             events = new Map([[19143, [{
-                actor     : {login: 'github-actions[bot]', type: 'Bot'},
-                assignee  : {login: 'outside-dev'},
+                actor     : {login: 'outside-dev', type: 'User'},
+                assigner  : {login: 'github-actions[bot]', type: 'Bot'},
+                assignee  : {login: 'outside-dev', type: 'User'},
                 created_at: '2026-11-16T01:55:00Z',
                 event     : 'assigned'
             }]]]);

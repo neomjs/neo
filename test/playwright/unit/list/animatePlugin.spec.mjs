@@ -24,6 +24,7 @@ import ComponentList      from '../../../../src/list/Component.mjs';
 import Component          from '../../../../src/component/Base.mjs';
 import InstanceManager    from '../../../../src/manager/Instance.mjs';
 import Model              from '../../../../src/data/Model.mjs';
+import Plugin             from '../../../../src/plugin/Base.mjs';
 import Store              from '../../../../src/data/Store.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
@@ -83,6 +84,15 @@ class PlainList extends BaseList {
     }
 }
 PlainList = Neo.setupClass(PlainList);
+
+class MarkerPlugin extends Plugin {
+    static config = {
+        className: 'Test.Unit.List.AnimatePlugin.MarkerPlugin',
+        ntype    : 'plugin-test-marker',
+        marker   : null
+    }
+}
+MarkerPlugin = Neo.setupClass(MarkerPlugin);
 
 class CardItem extends Component {
     static config = {
@@ -1372,5 +1382,159 @@ test.describe('Neo.list.plugin.Animate — measured row height', () => {
         itemNodes(list).forEach((node, index) => expect(node).toBe(nodesBefore[index]));
 
         list.destroy()
+    })
+});
+
+test.describe('Neo.list.plugin.Animate: what a list says about it in toConfig()', () => {
+    const lists = [];
+
+    const createList = config => {
+        const list = Neo.create(PlainList, {
+            appName,
+            itemWidth: 300,
+            store    : {module: RosterStore, data: rosterData()},
+            ...config
+        });
+
+        lists.push(list);
+        return list
+    };
+
+    const read = list => {
+        const missing = [],
+              data    = JSON.parse(JSON.stringify(list.toConfig({missing})));
+
+        return {data, missing}
+    };
+
+    const settle = async list => {
+        await expect.poll(() => list.getPlugin('list-animate')).not.toBeNull();
+
+        const plugin = list.getPlugin('list-animate');
+
+        plugin.applyGeometry({width: 935, height: 400});
+        return plugin
+    };
+
+    test.afterEach(() => {
+        lists.splice(0).forEach(list => list.destroy())
+    });
+
+    test('animate says the same before its plugin arrives and after the layout', async () => {
+        const list   = createList({animate: true, pluginAnimateConfig: {outerMargin: 7}}),
+              before = read(list);
+
+        expect(before.data).toMatchObject({animate: true, pluginAnimateConfig: {outerMargin: 7}});
+        expect(before.data.plugins).toBeUndefined();
+
+        const plugin    = await settle(list),
+              listeners = [...list.domListeners];
+
+        expect(plugin.outerMargin).toBe(7);
+        expect(read(list)).toEqual(before);
+
+        // Reading takes nothing away from the live list
+        expect(list.plugins).toHaveLength(1);
+        expect(list.plugins[0]).toBe(plugin);
+        expect(plugin.columns).toBe(3);
+        expect(list.domListeners).toEqual(listeners)
+    });
+
+    test('a list reopened twice has one plugin of its own each time', async () => {
+        const source = createList({animate: true, pluginAnimateConfig: {outerMargin: 7}});
+
+        await settle(source);
+
+        const saved = read(source);
+        let   data  = saved.data;
+
+        for (let i = 0; i < 2; i++) {
+            const copy   = createList(data),
+                  plugin = await settle(copy);
+
+            expect(copy.plugins).toEqual([plugin]);
+            expect(plugin.owner).toBe(copy);
+            expect(plugin.outerMargin).toBe(7);
+            expect(read(copy)).toEqual(saved);
+
+            data = read(copy).data
+        }
+    });
+
+    test('a plugin somebody wrote keeps its options, without geometry or callbacks of its owner', async () => {
+        const list   = createList({plugins: [{module: Animate, outerMargin: 7}]}),
+              plugin = await settle(list),
+              saved  = read(list);
+
+        plugin.transitionTimeoutId = 1;
+
+        expect(read(list)).toEqual(saved);
+        expect(saved.missing).toEqual([]);
+        expect(saved.data.animate).toBeUndefined();
+        expect(saved.data.plugins).toEqual([{className: 'Neo.list.plugin.Animate', outerMargin: 7}]);
+
+        const copy       = createList(saved.data),
+              copyPlugin = await settle(copy);
+
+        expect(copy.plugins).toEqual([copyPlugin]);
+        expect(copyPlugin.owner).toBe(copy);
+        copy.createItems();
+        expect(transformOf(copy, 1)).toBe('translate(7px, 7px)')
+    });
+
+    test('a plugin somebody wrote wins over animate and stays in the data', async () => {
+        const list = createList({animate: true, plugins: [{module: Animate, outerMargin: 7}]});
+
+        await list.timeout(50);
+
+        expect(list.plugins).toHaveLength(1);
+        expect(read(list).data).toMatchObject({
+            animate: true,
+            plugins: [{className: 'Neo.list.plugin.Animate', outerMargin: 7}]
+        })
+    });
+
+    test('other plugins stay in their order around the one of animate', async () => {
+        const list    = createList({animate: true, plugins: [{module: MarkerPlugin, marker: 'a'}]}),
+              animate = await settle(list);
+
+        list.plugins = [...list.plugins, {module: MarkerPlugin, marker: 'b'}];
+
+        expect(list.plugins.indexOf(animate)).toBe(1);
+        expect(read(list).data.plugins.map(plugin => plugin.marker)).toEqual(['a', 'b'])
+    });
+
+    test('a list without animation names no plugin', () => {
+        const {data, missing} = read(createList());
+
+        expect(missing).toEqual([]);
+        expect(data.animate).toBeUndefined();
+        expect(data.plugins).toBeUndefined()
+    });
+
+    test('an item width which the plugin derived is not one somebody chose', async () => {
+        const fluid = createList({animate: true, itemWidth: null, pluginAnimateConfig: {minItemWidth: 200}}),
+              fixed = createList({animate: true, pluginAnimateConfig: {minItemWidth: 200}});
+
+        await settle(fluid);
+        await settle(fixed);
+
+        expect(fluid.itemWidth).toBeGreaterThan(0);
+        expect(read(fluid).data.itemWidth).toBeUndefined();
+        expect(read(fixed).data.itemWidth).toBe(300)
+    });
+
+    test('the plugin stays away from a list which was destroyed or stopped animating meanwhile', async () => {
+        const destroyed = createList({animate: true}),
+              stopped   = createList({animate: true});
+
+        lists.splice(lists.indexOf(destroyed), 1);
+        destroyed.destroy();
+        stopped.animate = false;
+
+        await stopped.timeout(50);
+
+        expect(stopped.plugins).toBeNull();
+        expect(destroyed.plugins).toBeNull()
     })
 });

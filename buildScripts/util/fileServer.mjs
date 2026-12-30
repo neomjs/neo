@@ -72,6 +72,11 @@ const DEV_RELOAD_NOTICE_PATH = '/__neo-dev-reload/notice.css',
 /**
  * @summary In-browser live-reload client injected into served HTML pages when `autoRefresh` is enabled.
  * CSS commits refresh same-origin links in place. A Neo entry waits for its App Worker to authorize source reload.
+ *
+ * A browser opens six connections to one address at most, and a stream keeps one for good. So all windows share a
+ * single stream: the one that gets the lock opens it and passes each event on, and once it is gone, the next one
+ * takes over. Web Locks need a secure context. On a page without them, like a phone that opens the server over the
+ * network, each window opens its own stream.
  * @param {Object} config
  * @param {String} config.endpoint SSE endpoint path.
  * @param {String} [config.noticeStyles] Same-origin stylesheet for the held-source notice.
@@ -79,7 +84,8 @@ const DEV_RELOAD_NOTICE_PATH = '/__neo-dev-reload/notice.css',
 export function devReloadClient({endpoint, noticeStyles}) {
     if (typeof EventSource !== 'function') return;
 
-    const source             = new EventSource(endpoint),
+    const {locks}            = navigator,
+          windows            = locks && new BroadcastChannel(endpoint),
           pendingByCanonical = new Map();
 
     let revision  = 0,
@@ -89,7 +95,6 @@ export function devReloadClient({endpoint, noticeStyles}) {
         if (reloading) return;
 
         reloading = true;
-        source.close();
         window.location.reload()
     }
 
@@ -179,8 +184,7 @@ export function devReloadClient({endpoint, noticeStyles}) {
         }
     };
 
-    source.addEventListener('css', refreshStylesheets);
-    source.addEventListener('reload', async () => {
+    async function refreshSource() {
         if (!bridge) return reload();
 
         try {
@@ -188,8 +192,33 @@ export function devReloadClient({endpoint, noticeStyles}) {
         } catch { /* The Neo runtime may still be starting or a window may have disconnected. */ }
 
         showNotice()
+    }
+
+    const onSave = {css: refreshStylesheets, reload: refreshSource};
+
+    // Settles when this window goes away, which gives the lock to the next one
+    const openStream = () => new Promise(resolve => {
+        const source = new EventSource(endpoint);
+
+        Object.entries(onSave).forEach(([type, refresh]) => {
+            source.addEventListener(type, () => {
+                windows?.postMessage(type);
+                refresh()
+            })
+        });
+
+        window.addEventListener('pagehide', () => {
+            source.close();
+            resolve()
+        }, {once: true})
     });
-    window.addEventListener('pagehide', () => source.close(), {once: true})
+
+    if (locks) {
+        windows.onmessage = ({data}) => onSave[data]();
+        locks.request(endpoint, openStream)
+    } else {
+        openStream()
+    }
 }
 
 const MIME_TYPES = {
@@ -202,6 +231,7 @@ const MIME_TYPES = {
     '.jpg'  : 'image/jpeg',
     '.js'   : 'text/javascript; charset=utf-8',
     '.json' : 'application/json; charset=utf-8',
+    '.jsonl': 'application/x-ndjson; charset=utf-8',
     '.map'  : 'application/json; charset=utf-8',
     '.md'   : 'text/markdown; charset=utf-8',
     '.mjs'  : 'text/javascript; charset=utf-8',

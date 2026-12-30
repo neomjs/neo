@@ -1,5 +1,4 @@
-import Base       from '../core/Base.mjs';
-import Expression from '../state/Expression.mjs';
+import Base from '../core/Base.mjs';
 
 /**
  * @summary Resolves a saved handler against its live application and dispatches to the domain that owns each edit.
@@ -80,6 +79,24 @@ class Action extends Base {
     }
 
     /**
+     * @summary Runs a button's handler: a saved call or list as a person, else the function or named method with the event.
+     * @param {Object} data
+     * @param {Object} data.event The event passed to a function or named handler
+     * @param {Neo.component.Abstract} data.host Component owning the `handler` and `handlerScope` configs
+     * @returns {Promise<Object>|undefined} The action result, or undefined for a callback
+     */
+    callHandler({event, host}) {
+        let action = host.handler;
+
+        if (action && typeof action === 'object') {
+            return this.run({action, host, writer: 'person'})
+        }
+
+        host.bindCallback(action, 'handler', host.handlerScope || host);
+        host.handler?.(event)
+    }
+
+    /**
      * @summary Check registered component types and their declared config names without constructing children.
      * @param {Object} data          Creation input
      * @param {Object} data.defaults Container item defaults
@@ -140,9 +157,9 @@ class Action extends Base {
     }
 
     /**
-     * @summary Recheck identity before handing one evaluated call to the existing writer.
+     * @summary Recheck identity before handing one call to the existing writer.
      * @param {Object} data        Prepared step
-     * @param {Object} data.action Evaluated descriptor
+     * @param {Object} data.action Call descriptor
      * @param {Object} data.app    Owning application
      * @param {Object} data.host   Invoking component
      * @param {Object} data.target Resolved identity
@@ -155,14 +172,15 @@ class Action extends Base {
             current    = me.resolveTarget({app, host, name, verb}),
             reversible = false, value;
 
-        me.validateStep({action, app, host, plan: [], target: current, verb, executing: true});
+        me.validateStep({action, app, host, plan: [], target: current, verb});
         if (current.target !== item || current.owner !== owner || (type === 'record' && current.key !== key) || current.method !== target.method ||
             current.paths?.size !== target.paths?.size || current.paths && [...current.paths].some(([k, v]) => target.paths.get(k) !== v)) {
             throw new Error('Stale action target: ' + name)
         }
 
         if (verb === 'call') {
-            value = current.method.apply(item, action.args ?? [])
+            // A copy, since a method may write into its arguments, and the next click reads the same action
+            value = current.method.apply(item, Neo.clone(action.args ?? [], true))
         } else if (verb === 'create') {
             value = item.add(Neo.clone(action.create, true));
             if (type === 'store') value = item.getRow(current.key)
@@ -204,15 +222,14 @@ class Action extends Base {
         let keys  = Object.keys(action),
             verbs = keys.filter(name => ['set', 'create', 'remove', 'call'].includes(name)),
             verb  = verbs[0],
-            names = [verb, 'if', 'as'];
+            names = [verb];
 
         if (verb === 'create') names.push('in');
         if (verb === 'set' || verb === 'call') names.push('on');
         if (verb === 'call') names.push('args');
 
         if (verbs.length !== 1 || keys.some(key => !names.includes(key)) ||
-            verb === 'call' && (typeof action.call !== 'string' || !action.call || 'args' in action && !Array.isArray(action.args)) ||
-            'as' in action && (!Expression.isPlainPath(action.as) || action.as.includes('.'))) {
+            verb === 'call' && (typeof action.call !== 'string' || !action.call || 'args' in action && !Array.isArray(action.args))) {
             throw new Error('Invalid action descriptor')
         }
 
@@ -300,8 +317,7 @@ class Action extends Base {
             results = [];
 
         try {
-            let app     = me.resolveApp(host),
-                aliases = Object.create(null);
+            let app = me.resolveApp(host);
 
             if (!steps.length) throw new Error('Expected at least one action');
 
@@ -315,8 +331,6 @@ class Action extends Base {
                 let target = me.resolveTarget({app, host, name, verb}),
                     entry  = {action: step, app, host, target, verb};
 
-                if ('if' in step) me.template({source: step.if, mode: 'expression'});
-                me.transformStep({action: step, verb});
                 me.validateStep({...entry, plan});
                 if (target.type === 'component') me.assertCanInstall({config: step[verb], host, writer});
                 for (let owner of target.owners ?? [target.owner]) owners.add(owner);
@@ -326,22 +340,14 @@ class Action extends Base {
             if (reversible && owners.size > 1) throw new Error('One undo cannot span several owners');
 
             for (let entry of plan) {
-                let {action: step, target, verb} = entry,
-                    provider                     = host.getStateProvider();
+                let {action: step, target, verb} = entry;
 
                 if (me.resolveApp(host) !== app) throw new Error('The action host moved');
                 me.assertGrant({app, verb, writer});
+                if (target.type === 'component') me.assertCanInstall({config: step[verb], host, writer});
 
-                let scope = {aliases, host, provider};
-                if ('if' in step && !me.template({source: step.if, mode: 'expression', scope})) continue;
-                if (entry.retiresTarget) throw new Error('A later call needs the target of this removal');
-
-                let evaluated = me.transformStep({action: step, verb, scope});
-                if (target.type === 'component') me.assertCanInstall({config: evaluated[verb], host, writer});
-
-                let result = me.dispatchStep({...entry, action: evaluated});
+                let result = me.dispatchStep(entry);
                 if (result.value?.then) result.value = await result.value;
-                if (step.as) aliases[step.as] = result.value;
                 results.push(result)
             }
 
@@ -352,78 +358,24 @@ class Action extends Base {
     }
 
     /**
-     * @summary Parse before dispatch. Evaluate only when the step runs, using the Provider and earlier results.
-     * @param {Object} data
-     * @param {String} data.source Expression or template
-     * @param {String} data.mode Parser mode
-     * @param {Object} [data.scope] Per-invocation values
-     * @returns {*} Original source during preflight, typed result during dispatch
-     * @protected
-     */
-    template({source, mode, scope}) {
-        let parsed = Expression.parse(source, mode);
-
-        if (parsed.error) throw new Error(parsed.error.message);
-        if (!scope) return source;
-
-        let {aliases, host, provider} = scope;
-
-        if (provider && !Object.keys(aliases).length) {
-            return provider.evaluateExpression(source, {component: host, mode})
-        }
-
-        let data = Object.create(provider?.getHierarchyData() ?? null, Object.getOwnPropertyDescriptors(aliases));
-
-        return Expression.evaluate(parsed, {component: host, data})
-    }
-
-    /**
-     * @summary Interpret only braced values, leaving ordinary text, target names and method names alone.
-     * @param {Object} data
-     * @param {Object} data.action Original descriptor
-     * @param {String} data.verb Operation
-     * @param {Object} [data.scope] Invocation values, omitted for preflight
-     * @returns {Object} Detached descriptor
-     * @protected
-     */
-    transformStep({action, verb, scope}) {
-        let key = verb === 'call' ? 'args' : verb;
-
-        if (verb === 'remove' || !(key in action)) return action;
-
-        let transform = value => {
-            if (typeof value === 'string' && /[{}]/.test(value)) return this.template({source: value, mode: 'template', scope});
-            if (Array.isArray(value)) return value.map(transform);
-            if (Neo.isObject(value)) {
-                return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, transform(item)]))
-            }
-            return value
-        };
-
-        return {...action, [key]: transform(action[key])}
-    }
-
-    /**
      * @summary Check names, ownership and reserved keys before a list invokes its first writer.
      * @param {Object} data        Proposed step
      * @param {Object} data.action Call descriptor
      * @param {Object} data.app    Owning application
      * @param {Object} data.host   Invoking component
      * @param {Object[]} data.plan Earlier steps
-     * @param {Boolean} [data.executing=false] Validate the evaluated step at its point of use
      * @param {Object} data.target Resolved identity
      * @param {String} data.verb   Requested verb
      * @protected
      */
-    validateStep({action, app, host, plan, target, verb, executing=false}) {
+    validateStep({action, app, host, plan, target, verb}) {
         let {owner, target: item, type} = target, values = action[verb];
 
         for (let prior of plan) {
             let gone = prior.target.target;
             if (prior.verb === 'remove' && (item === gone || host === gone || gone.isComponent &&
                 (item.up?.({id: gone.id}) || host.up({id: gone.id})))) {
-                if (!('if' in prior.action)) throw new Error('Target removed earlier in list');
-                prior.retiresTarget = true
+                throw new Error('Target removed earlier in list')
             }
         }
         if (verb === 'remove') {
@@ -440,7 +392,7 @@ class Action extends Base {
         } else if (verb === 'set' || verb === 'create') {
             if (!Neo.isObject(values) || !Object.keys(values).length) throw new Error('Expected named values');
             if (verb === 'create' && type === 'component' && item.isContainer) {
-                let ids = new Set(plan.filter(step => !('if' in step.action)).flatMap(step => step.target.ids ?? []));
+                let ids = new Set(plan.flatMap(step => step.target.ids ?? []));
                 this.checkActionItem({defaults: item.itemDefaults, ids, values});
                 target.ids = [...ids]
             } else if (verb === 'create' && type === 'store' || verb === 'set' && type === 'record') {
@@ -451,13 +403,12 @@ class Action extends Base {
                     if (!field || field.calculate || (verb === 'set' && name === prop)) throw new Error('Invalid field: ' + name)
                 }
                 if (verb === 'create') {
-                    let preceding = plan.filter(step => step.verb === 'create' && step.target.target === item && !('if' in step.action));
-                    target.generated = !Object.hasOwn(values, prop);
-                    // A previous result can supply the key. Only the live Store can allocate a generated one.
-                    if (!executing && typeof values[prop] === 'string' && /[{}]/.test(values[prop])) return;
-                    if (target.generated && owner.model.getField(prop)?.defaultValue != null) throw new Error('Explicit row key required');
-                    target.key = owner.getCanonicalKey(target.generated ? owner.keyPropertyIndex - preceding.filter(step => step.target.generated).length : values[prop]);
-                    if (target.key == null || owner.getRow(target.key) !== undefined || preceding.some(step => step.target.key === target.key)) {
+                    let preceding = plan.filter(step => step.verb === 'create' && step.target.target === item),
+                        reserved  = new Set(preceding.map(step => step.target.key)),
+                        generated = !Object.hasOwn(values, prop);
+                    if (generated && owner.model.getField(prop)?.defaultValue != null) throw new Error('Explicit row key required');
+                    target.key = owner.getCanonicalKey(generated ? owner.getNextKey({keys: reserved, preview: true}) : values[prop]);
+                    if (target.key == null || owner.getRow(target.key) !== undefined || reserved.has(target.key)) {
                         throw new Error('Invalid or occupied key: ' + target.key)
                     }
                 }

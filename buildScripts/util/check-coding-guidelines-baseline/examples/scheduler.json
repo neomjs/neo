@@ -91,7 +91,6 @@
   },
   "examples/scheduler/resourceColumns/Viewport.mjs": {
     "missing-config-jsdoc": ["FieldServiceViewport.className","FieldServiceViewport.cls","FieldServiceViewport.items","FieldServiceViewport.layout"],
-    "prefer-me-alias": ["FieldServiceViewport.onConstructed"],
     "static-config-order": ["FieldServiceViewport.items"]
   },
   "examples/scheduler/timeZones/Viewport.mjs": {
@@ -102,7 +101,6 @@
   },
   "examples/scheduler/zoom/Viewport.mjs": {
     "missing-config-jsdoc": ["VenueViewport.className","VenueViewport.cls","VenueViewport.items","VenueViewport.layout"],
-    "prefer-me-alias": ["VenueViewport.onConstructed"],
     "static-config-order": ["VenueViewport.items"]
   }
 }

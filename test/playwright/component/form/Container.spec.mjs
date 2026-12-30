@@ -89,7 +89,7 @@ test.describe('Neo.form.Container', () => {
             return `${parseFloat(getComputedStyle(document.documentElement).fontSize) * 2.5}px`
         });
 
-        expect(await marginBottomOf(page, 'form-field-1')).toBe('5px');
+        expect(await marginBottomOf(page, 'form-field-1')).toBe('4px');
         expect(await marginBottomOf(page, 'form-field-2')).toBe(expectedUploadMargin);
         expect(await marginBottomOf(page, 'form-field-3')).toBe('0px');
     });
@@ -128,7 +128,7 @@ test.describe('Neo.form.Container', () => {
             return `${parseFloat(getComputedStyle(document.documentElement).fontSize) * 2.5}px`
         });
 
-        expect(await marginBottomOf(page, 'form-field-1')).toBe('5px');
+        expect(await marginBottomOf(page, 'form-field-1')).toBe('4px');
         expect(await marginBottomOf(page, 'form-field-2')).toBe(expectedUploadMargin);
         expect(await marginBottomOf(page, 'form-field-3')).toBe('0px');
     });

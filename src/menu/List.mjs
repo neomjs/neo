@@ -1,4 +1,5 @@
 import BaseList        from '../list/Base.mjs';
+import Blueprint       from '../core/Blueprint.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import DataStore       from '../data/Store.mjs';
 import ListModel       from '../selection/menu/ListModel.mjs';
@@ -573,12 +574,23 @@ class List extends BaseList {
 
     /**
      * @summary The tree store somebody gave, rather than the flat store a level renders from it.
+     * Omits the default flat store when its state matches the `items` that `afterSetItems()` loaded into it.
      * @param {Neo.menu.Store|Neo.data.TreeStore} value
-     * @returns {Neo.menu.Store|Neo.data.TreeStore}
+     * @returns {Neo.menu.Store|Neo.data.TreeStore|undefined}
      * @protected
      */
     getAuthoredStore(value) {
-        return this.sourceStore || value
+        let me = this;
+
+        if (me.sourceStore) {
+            return me.sourceStore
+        }
+
+        if (me.items && value && Blueprint.getChanges(value, {className: Store.config.className, data: me.items}).length === 0) {
+            return undefined
+        }
+
+        return value
     }
 
     /**

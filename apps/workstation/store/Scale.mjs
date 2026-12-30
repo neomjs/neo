@@ -37,19 +37,6 @@ class Scale extends Store {
     }
 
     /**
-     * Generates the exact scale set once. Random values deliberately match the existing
-     * BigData precedent; this demo invents no seeded-data contract.
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-
-        if (!this.items?.length) {
-            this.add(this.generateData(this.amountRows), false)
-        }
-    }
-
-    /**
      * @summary Creates compact renderer-rich rows for the scale pane.
      * @param {Number} amountRows
      * @returns {Object[]}
@@ -79,6 +66,23 @@ class Scale extends Store {
         }
 
         return records
+    }
+
+    /**
+     * @summary Generates the exact scale set once, unless records were passed in.
+     *
+     * Random values deliberately match the existing BigData precedent; this demo invents no
+     * seeded-data contract. The unfiltered projection (`allItems`) is created empty and receives
+     * the rows of its owner, so it must not generate its own.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        if (!me.isAllItems && !me.data && !me.holdsRecords()) {
+            me.add(me.generateData(me.amountRows), false)
+        }
     }
 }
 

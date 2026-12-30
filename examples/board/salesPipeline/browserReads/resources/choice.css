@@ -1,0 +1,83 @@
+/* The choice before the board. No theme sheet has loaded yet, so the page names its own colors for both schemes. */
+body:has(.sales-pipeline-choice) {
+    margin: 0;
+}
+
+.sales-pipeline-choice {
+    background  : light-dark(#fff, #14171c);
+    box-sizing  : border-box;
+    color       : light-dark(#1c2127, #e8ebef);
+    color-scheme: light dark;
+    font        : 16px/1.55 system-ui, sans-serif;
+    min-height  : 100dvh;
+    padding     : clamp(24px, 6vh, 72px) max(20px, 50vw - 340px);
+}
+
+.sales-pipeline-choice h1 {
+    font-size     : clamp(26px, 4vw, 38px);
+    letter-spacing: -0.03em;
+    line-height   : 1.15;
+    margin        : 0 0 12px;
+}
+
+.sales-pipeline-choice h2 {
+    font-size: 17px;
+    margin   : 24px 0 6px;
+}
+
+.sales-pipeline-choice p {
+    margin: 0;
+}
+
+.sales-pipeline-choice ol,
+.sales-pipeline-choice ul {
+    margin             : 0;
+    padding-inline-start: 22px;
+}
+
+.sales-pipeline-choice li + li {
+    margin-top: 4px;
+}
+
+.sales-pipeline-choice .sales-pipeline-choice-unsupported {
+    border-inline-start: 3px solid light-dark(#5b6675, #9aa5b3);
+    margin-top         : 24px;
+    padding-inline-start: 12px;
+}
+
+.sales-pipeline-choice-actions {
+    align-items: center;
+    display    : flex;
+    flex-wrap  : wrap;
+    gap        : 12px;
+    margin-top : 28px;
+}
+
+.sales-pipeline-choice-allow,
+.sales-pipeline-choice-decline {
+    border         : 1px solid light-dark(#5b6675, #9aa5b3);
+    border-radius  : 6px;
+    box-sizing     : border-box;
+    color          : inherit;
+    font           : inherit;
+    font-weight    : 600;
+    padding        : 9px 18px;
+    text-decoration: none;
+}
+
+.sales-pipeline-choice-allow {
+    background  : light-dark(#1f5fbf, #8ab8ff);
+    border-color: transparent;
+    color       : light-dark(#fff, #10151c);
+    cursor      : pointer;
+}
+
+.sales-pipeline-choice-allow[hidden] {
+    display: none;
+}
+
+.sales-pipeline-choice-allow:focus-visible,
+.sales-pipeline-choice-decline:focus-visible {
+    outline       : 3px solid light-dark(#1f5fbf, #8ab8ff);
+    outline-offset: 2px;
+}

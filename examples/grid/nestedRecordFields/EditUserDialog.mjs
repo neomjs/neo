@@ -69,9 +69,9 @@ class EditUserDialog extends Dialog {
         },
 
         containerConfig: {
+            cls       : ['neo-edit-partner-dialog-body'],
             layout    : {ntype: 'vbox', align: 'stretch'},
-            scrollable: 'y',
-            style     : {padding: '16px'}
+            scrollable: 'y'
         },
 
         itemDefaults: {
@@ -108,13 +108,13 @@ class EditUserDialog extends Dialog {
             reference: 'date-field'
         }, {
             module   : CheckBox,
+            cls      : ['neo-edit-partner-dialog-selected'],
             labelText: 'Selected Row',
-            reference: 'selected-field',
-            style    : {marginTop: '6px'}
+            reference: 'selected-field'
         }, {
             ntype : 'container',
+            cls   : ['neo-edit-partner-dialog-actions'],
             layout: {ntype: 'hbox', align: 'center', pack: 'end'},
-            style : {gap: '8px', marginTop: '14px'},
             width : '100%',
 
             items: [{

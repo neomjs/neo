@@ -1033,6 +1033,25 @@ selected rows' records, or `[]` when the model selects cells or columns, or ther
 holds the grid's row ids instead, which are the store's internal ids while `useInternalId` is `true` (the default), not
 the record keys. To react to a change, listen to the model's `selectionChange` event, which carries the `records`.
 
+### Keyboard Navigation
+
+The selection model also decides what the keys do, once the focus is in the grid. The row or cell they reach is
+selected and scrolled into sight:
+
+| Key | Row model | Cell model |
+|---|---|---|
+| Up, Down | The row above or below, wrapping at both ends | The same column in the row above or below, wrapping at both ends |
+| Left, Right | Collapses or expands the selected row of a tree grid | The cell before or after, wrapping at both ends |
+| Home, End | The first or last row | The first or last cell of the row |
+| Ctrl+Home, Ctrl+End | The first or last row | The first cell of the first row, or the last cell of the last row |
+| PageUp, PageDown | One screen of rows up or down | One screen of rows up or down, in the same column |
+
+Home, End and the page keys stop at the first and the last row. The combined models move like `CellModel` and take the
+row or the column along. A `ColumnModel` moves its column with Left and Right only, so the browser scrolls the grid with
+the other keys, as it does with no model at all. An open cell editor keeps its own keys, Home and End included.
+
+[Grid Accessibility](./GridAccessibility.md) lists the keys per model.
+
 ## Cell Editing
 
 A grid that renders only what is visible meets a hard question the moment someone types into it. The cell under the
@@ -1194,10 +1213,11 @@ where its new value belongs.
 Locking or unlocking a column moves it to another body. The editor stays out of every cell until the bodies have
 swapped their columns, then returns with its draft.
 
-A suspended edit still answers Tab and Shift+Tab: they commit it and edit the next or previous cell. An arrow on the
-View commits the suspended draft before the selection model moves to the next row or cell, ending the edit. Either
-gesture blocks when the draft is invalid: selection stays put, the cell is scrolled back into sight, and the same
-editor takes focus with its validation error visible. Arrows inside an embodied editor keep their field's meaning.
+A suspended edit still answers Tab and Shift+Tab: they commit it and edit the next or previous cell. An arrow, Home, End
+or a page key on the View commits the suspended draft before the selection model moves to another row or cell, ending
+the edit. Either gesture blocks when the draft is invalid: selection stays put, the cell is scrolled back into sight,
+and the same editor takes focus with its validation error visible. Inside an embodied editor these keys keep their
+field's meaning.
 
 An IME composition in flight when its row leaves the pool survives as the draft. The composed text reaches the field
 as it is typed, so there is nothing that only the DOM holds.

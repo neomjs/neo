@@ -48,9 +48,6 @@ class MainContainer extends ConfigurationViewport {
 
     /** @summary Returns the EV trip-evaluation `Neo.container.Base` config with multi-step `Neo.component.Process` forms. @returns {Object} */
     createExampleComponent() {
-        let me              = this,
-              onRangeChange = me.onRangeChange.bind(me);
-
         return {
             module   : Container,
             maxWidth : 450,
@@ -96,7 +93,7 @@ class MainContainer extends ConfigurationViewport {
                     minValue         : 1,
                     maxValue         : 100,
                     value            : 100,
-                    listeners        : {change: onRangeChange}
+                    listeners        : {change: 'up.onRangeChange'}
                 }, {
                     module   : NumberField,
                     flag     : 'start-km',
@@ -104,7 +101,7 @@ class MainContainer extends ConfigurationViewport {
                     minValue : 0,
                     maxValue : 500000
                 }],
-                listeners: {fieldFocusLeave: onRangeChange}
+                listeners: {fieldFocusLeave: 'up.onRangeChange'}
             }, {
                 module: Process,
                 flag  : 'end-process',
@@ -125,7 +122,7 @@ class MainContainer extends ConfigurationViewport {
                     minValue         : 0,
                     maxValue         : 99,
                     value            : 0,
-                    listeners        : {change: onRangeChange}
+                    listeners        : {change: 'up.onRangeChange'}
                 }, {
                     module   : NumberField,
                     flag     : 'end-km',
@@ -133,7 +130,7 @@ class MainContainer extends ConfigurationViewport {
                     minValue : 0,
                     maxValue : 500000,
                 }],
-                listeners: {fieldFocusLeave: onRangeChange}
+                listeners: {fieldFocusLeave: 'up.onRangeChange'}
             }, {
                 module    : Process,
                 flag      : 'result-process',
@@ -147,7 +144,7 @@ class MainContainer extends ConfigurationViewport {
                 module   : Form,
                 hasFields: true,
                 layout   : {ntype: 'vbox', align: 'stretch'},
-                listeners: {fieldChange: onRangeChange},
+                listeners: {fieldChange: 'up.onRangeChange'},
                 items    : [{
                     module   : DisplayField,
                     flag     : 'result',
@@ -218,9 +215,9 @@ class MainContainer extends ConfigurationViewport {
                         minHeight   : '50px',
                         marginBottom: '35px'
                     },
-                    handler: me.onSaveClick.bind(me)
+                    handler: 'up.onSaveClick'
                 }],
-                listeners   : {fieldChange: onRangeChange}
+                listeners   : {fieldChange: 'up.onRangeChange'}
             }]
         }
     }

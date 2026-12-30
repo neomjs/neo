@@ -99,7 +99,7 @@ function createFixture({isTreeGrid=true, canNavigate=true}={}) {
 }
 
 test.describe('Neo.selection.grid.RowModel: Left / Right keys on a tree grid row', () => {
-    test('registers Left and Right beside Down and Up, and removes them again', () => {
+    test('registers Left and Right beside its other keys, and removes them again', () => {
         const {model} = createFixture(),
               keys    = [],
               view    = model.view;
@@ -111,7 +111,7 @@ test.describe('Neo.selection.grid.RowModel: Left / Right keys on a tree grid row
 
         model.register(view);
 
-        expect(keys.map(k => k.key).sort()).toEqual(['Down', 'Left', 'Right', 'Up']);
+        expect(keys.map(k => k.key).sort()).toEqual(['Down', 'End', 'Home', 'Left', 'PageDown', 'PageUp', 'Right', 'Up']);
         expect(keys.find(k => k.key === 'Left').fn).toBe('onKeyDownLeft');
         expect(keys.find(k => k.key === 'Right').fn).toBe('onKeyDownRight');
 

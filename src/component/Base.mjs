@@ -416,6 +416,12 @@ class Component extends Abstract {
 
     /** @member {Object|null} #tooltipSetupToken=null @private */
     #tooltipSetupToken = null
+    /**
+     * The plugins which another config of this component brought along, see {@link #installPlugin}.
+     * @member {WeakSet<Neo.plugin.Base>} #installedPlugins=new WeakSet()
+     * @private
+     */
+    #installedPlugins = new WeakSet()
 
     /**
      * Distinguishes a parent update from an application's theme assignment.
@@ -1759,6 +1765,17 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary The plugins somebody wrote. One that came with another config, see {@link #installPlugin}, stays out,
+     * since that config brings it along again.
+     * @param {Neo.plugin.Base[]|null} value
+     * @returns {Neo.plugin.Base[]|null}
+     * @protected
+     */
+    getAuthoredPlugins(value) {
+        return value?.filter(plugin => !this.#installedPlugins.has(plugin)) ?? null
+    }
+
+    /**
      * Override this method to add dynamic values into this.cls
      * @returns {String[]}
      */
@@ -2005,6 +2022,25 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Adds the plugin that another config of this component asks for, such as `animate` of a list.
+     *
+     * The component remembers the instance, not its class, so {@link #getAuthoredPlugins} can tell it from a plugin of
+     * the same class which somebody wrote into `plugins`. The caller decides whether the plugin is still wanted.
+     * @param {Object} config
+     * @returns {Neo.plugin.Base}
+     * @protected
+     */
+    installPlugin(config) {
+        let me     = this,
+            plugin = ClassSystemUtil.beforeSetInstance(config, null, {owner: me});
+
+        me.#installedPlugins.add(plugin);
+        me.plugins = [...me.plugins || [], plugin];
+
+        return plugin
+    }
+
+    /**
      * Check if this component or any of its parents is floating
      * @returns {Boolean}
      */
@@ -2206,26 +2242,16 @@ class Component extends Abstract {
 
 
     /**
-     * Either a string like 'color' or an array containing style attributes to remove
-     * @param {String|Array} value camelCase only
-     * @returns {Object} all styles of this.el
+     * @summary Takes styles off this component and the page, by setting them to `null` (see {@link #style_}).
+     * @param {String|String[]} value One style like 'color', or several, camelCase only
+     * @returns {Object} all styles of this component, with `null` for the removed ones
      */
     removeStyle(value) {
-        if (!Array.isArray(value)) {
-            value = [value]
-        }
+        let {style} = this,
+            keys    = [value].flat().filter(key => style[key] != null);
 
-        let {style}  = this,
-            doUpdate = false;
-
-        Object.keys(style).forEach(key => {
-            if (value.indexOf(key) > -1) {
-                delete style[key];
-                doUpdate = true
-            }
-        });
-
-        if (doUpdate) {
+        if (keys.length > 0) {
+            keys.forEach(key => {style[key] = null});
             this.style = style
         }
 
@@ -2360,15 +2386,6 @@ class Component extends Abstract {
         me.mounted = false;
 
         return Neo.applyDeltas(me.windowId, {action: 'removeNode', id: me.vdom.id})
-    }
-
-    /**
-     * Convenience shortcut for Neo.manager.Component.up
-     * @param {Object|String} config
-     * @returns {Neo.component.Base|null} The matching instance or null
-     */
-    up(config) {
-        return ComponentManager.up(this.id, config)
     }
 
     /**

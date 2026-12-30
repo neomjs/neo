@@ -570,12 +570,11 @@ class ValuePicker extends Buffered {
             me.#matchingCount = matches;
             me.#overflowing = unselected > me.maxMatchingOptions;
             if (!store.filters.includes(me.#optionsFilter)) {
-                let role = 'value-picker:' + me.id;
-                store.filters = [...store.filters, {
-                    property: 'label', ownerRole: role,
-                    filterBy: ({item}) => !me.#admittedKeys.has(store.getKey(item))
-                }];
-                me.#optionsFilter = store.filters.find(filter => filter.ownerRole === role)
+                me.#optionsFilter = store.setFilter({
+                    filterBy : ({item}) => !me.#admittedKeys.has(store.getKey(item)),
+                    ownerRole: 'value-picker:' + me.id,
+                    property : 'label'
+                })
             } else store.filter();
             let focused = store.get(me.#focusedKey);
             me._focusIndex = focused ? store.indexOf(focused) : null;
@@ -598,7 +597,7 @@ class ValuePicker extends Buffered {
             let wasRefreshing = me.#refreshing;
             me.#refreshing = true;
             try {
-                store.filters = store.filters.filter(filter => filter !== me.#optionsFilter)
+                store.removeFilter(me.#optionsFilter)
             } finally {
                 me.#refreshing = wasRefreshing
             }

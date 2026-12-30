@@ -1,0 +1,5 @@
+/* Chat text part, every theme: body typography bound to semantic theme tokens. */
+[class*="neo-theme-"] {
+    --neo-chat-part-text-color      : var(--neo-color-text-default);
+    --neo-chat-part-text-line-height: 1.55;
+}

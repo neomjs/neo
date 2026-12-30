@@ -46,6 +46,41 @@ sequenceDiagram
 
 To enable streaming, give your Store a `pipeline`: a `Neo.data.connection.Stream` pointed at a `.jsonl` resource, and a `Neo.data.parser.Stream` that turns its bytes into chunks of records.
 
+### Reading a POST stream
+
+Use `read()` directly when an endpoint streams its response to a POST. The request body can be a plain object or array,
+which is sent as JSON, or a native fetch body such as a string or FormData. An explicit content type is preserved.
+
+```javascript
+import StreamConnection from '../../../src/data/connection/Stream.mjs';
+
+const connection = Neo.create(StreamConnection, {url: '/api/stream'}),
+      controller = new AbortController(),
+      {stream, aborted} = await connection.read({
+          method: 'POST',
+          body  : {prompt: 'Hello'},
+          signal: controller.signal
+      });
+
+if (!aborted) {
+    const reader = stream.getReader();
+    try {
+        for (;;) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            // Consume the bytes in value.
+        }
+    } finally {
+        reader.releaseLock()
+    }
+}
+```
+
+The default method is GET. A read can override the connection URL and method. A signal cancels only its own read,
+while `connection.abort()` cancels all open reads on that connection, including streams still being consumed.
+A read aborted before its response resolves returns `{aborted: true}`; an already returned stream signals an
+`AbortError` while being read.
+
 ### 1. The Store Configuration
 
 ```javascript
@@ -92,6 +127,37 @@ Your data **MUST** be in Newline Delimited JSON format. This means each line is 
     {"id": 1, "name": "Item 1", "value": 100},
     {"id": 2, "name": "Item 2", "value": 200}
 ]
+```
+
+## Server-Sent Events (SSE)
+
+For `text/event-stream` feeds — such as LLM token streams or live server push endpoints over `fetch` — pair `Neo.data.connection.Stream` with `Neo.data.parser.EventStream`.
+
+Unlike `Neo.data.parser.Stream` (which buffers NDJSON rows into sized chunks with a brief yield), `Neo.data.parser.EventStream` implements the WHATWG HTML Living Standard SSE grammar (UTF-8 BOM stripping, `\n`/`\r\n`/`\r` line endings across arbitrary chunk boundaries, multi-line `data:`, `event:`, `id:`/`lastEventId`, `retry:`, comment lines, and dropping incomplete events at EOF) and fires `data` immediately for every network chunk that completes one or more events. Set `json: true` to decode each event's `data` payload via `parseJson()` and automatically omit `[DONE]` sentinel markers.
+
+```javascript
+import EventStreamParser from '../../src/data/parser/EventStream.mjs';
+import Pipeline          from '../../src/data/Pipeline.mjs';
+import StreamConnection  from '../../src/data/connection/Stream.mjs';
+
+const pipeline = Neo.create(Pipeline, {
+    connection: {
+        module: StreamConnection,
+        url   : '/api/chat/stream'
+    },
+    parser: {
+        module: EventStreamParser,
+        json  : true
+    }
+});
+
+pipeline.on('data', events => {
+    for (const {event, data, id} of events) {
+        console.log(event, id, data);
+    }
+});
+
+await pipeline.read();
 ```
 
 ## Progressive Loading & "Turbo Mode"

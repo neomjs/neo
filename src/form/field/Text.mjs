@@ -136,7 +136,10 @@ class Text extends Field {
          */
         hideLabel_: false,
         /**
-         * @member {RegExp|null} inputPattern_=null
+         * Pattern checked against `value` and, while `inputPatternDOM` is true, written to the input's `pattern` attribute.
+         * A String is compiled with `new RegExp(value)`; the config holds a RegExp.
+         * @member {RegExp|String|null} inputPattern_=null
+         * @example inputPattern: '^[A-Z]{3}$'
          * @reactive
          */
         inputPattern_: null,
@@ -337,6 +340,12 @@ class Text extends Field {
     reportedInputValue = null
 
     /**
+     * @member {WeakSet<Neo.form.field.trigger.Clear>} #generatedClearTriggers
+     * @summary Identifies the Clear triggers installed by this field, not those supplied by an author.
+     */
+    #generatedClearTriggers = new WeakSet()
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -388,19 +397,19 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the clearable config got changed
+     * @summary Installs a Clear trigger only when an authored or generated one is not already present.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetClearable(value, oldValue) {
-        let me = this,
-            triggers;
+        let me = this;
 
         if (value) {
-            triggers = me.triggers || [];
-            triggers.unshift(ClearTrigger);
-            me.triggers = triggers
+            if (!me.hasTrigger('clear')) {
+                me.triggers = [ClearTrigger, ...(me.triggers || [])];
+                me.#generatedClearTriggers.add(me.getTrigger('clear'))
+            }
         } else {
             me.removeTrigger('clear')
         }
@@ -1073,6 +1082,16 @@ class Text extends Field {
     }
 
     /**
+     * @summary Compiles a text pattern into a RegExp and keeps a RegExp as it is.
+     * @param {RegExp|String|null} value The pattern to store
+     * @returns {RegExp|null}
+     * @protected
+     */
+    beforeSetInputPattern(value) {
+        return Neo.isString(value) ? new RegExp(value) : value
+    }
+
+    /**
      * Triggered before the labelCls config gets changed.
      * @param {String[]} value
      * @param {String[]} oldValue
@@ -1235,6 +1254,36 @@ class Text extends Field {
         let options = Neo.isObject(data) ? data : {};
 
         super.focus({...options, id: this.getInputElId()})
+    }
+
+    /**
+     * @summary The pattern somebody chose as text without flags. A pattern with flags stays a RegExp, so data lists it as missing.
+     * @param {RegExp|null} value The stored pattern
+     * @returns {String|RegExp|undefined} `undefined` for the class default, text for a pattern without flags, the pattern itself otherwise
+     * @protected
+     */
+    getAuthoredInputPattern(value) {
+        let classDefault = this.constructor.config.inputPattern;
+
+        if (Neo.isEqual(value, classDefault)) {
+            return
+        }
+
+        if (!value?.flags) {
+            return value?.source ?? null
+        }
+
+        return value
+    }
+
+    /**
+     * @summary The authored triggers, excluding only the Clear instances installed by this field.
+     * @param {Neo.form.field.trigger.Base[]|null} value The stored triggers
+     * @returns {Neo.form.field.trigger.Base[]|undefined}
+     * @protected
+     */
+    getAuthoredTriggers(value) {
+        return value?.filter(trigger => !this.#generatedClearTriggers.has(trigger))
     }
 
     /**

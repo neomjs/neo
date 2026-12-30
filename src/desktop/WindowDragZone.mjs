@@ -187,15 +187,21 @@ class WindowDragZone extends DragZone {
      * @param {Object} data
      */
     async finishGesture(data) {
-        let me = this, {gesture, owner} = me, style = owner.style;
+        let me               = this,
+            {gesture, owner} = me,
+            ownerConfig      = {isDragging: false},
+            style            = owner.style;
+
         if (!gesture) return;
 
         me.gesture = null;
         gesture.abort.abort();
+
         if (gesture.vessel) {
             owner.tearOut.commit()
         } else {
             if (gesture.opening) owner.tearOut.returnToDesktop();
+
             let live = owner.boundaryContainerId
                 ? await owner.getDomRect(owner.boundaryContainerId).catch(() => null)
                 : null;
@@ -203,15 +209,19 @@ class WindowDragZone extends DragZone {
             if (me.isDestroyed || owner.isDestroyed || me.gesture) return;
 
             let boundary = live?.width > 0 && live?.height > 0 ? live : me.boundaryContainerRect;
+
             if (boundary) {
                 let width    = Math.min(gesture.rect.width, boundary.right - boundary.left),
                     height   = Math.min(gesture.rect.height, boundary.bottom - boundary.top),
                     position = me.workspacePosition(data.clientX - gesture.offsetX, data.clientY - gesture.offsetY, {width, height}, boundary);
-                style = {...owner.style, ...position, height: `${height}px`, width: `${width}px`, transform: 'none'}
+
+                style = {...owner.style, ...position, height: `${height}px`, width: `${width}px`, transform: 'none'};
+                Object.assign(ownerConfig, owner.getFittedSize(gesture.rect, {height, width}))
             }
         }
-        owner.style = {...style, opacity: 1};
-        owner.isDragging = false;
+
+        ownerConfig.style = {...style, opacity: 1};
+        owner.set(ownerConfig);
         me.dragEnd(data);
         if (!gesture.vessel) owner.focus({children: true})
     }
