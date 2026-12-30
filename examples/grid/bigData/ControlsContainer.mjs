@@ -47,13 +47,13 @@ class ControlsContainer extends Container {
          */
         items: [{
             ntype    : 'button',
+            ariaLabel: 'Settings',
             cls      : ['controls-container-button'],
             handler  : 'up.onControlsToggleButtonClick',
             iconCls  : 'fas fa-bars',
             reference: 'controls-toggle-button',
             vdom     : {
-                'aria-expanded': 'false',
-                'aria-label'   : 'Toggle Settings'
+                'aria-expanded': 'false'
             }
         }, {
             module        : TabContainer,
@@ -82,7 +82,7 @@ class ControlsContainer extends Container {
 
                 items: [{
                     labelText : 'Amount Rows',
-                    labelWidth: 120,
+                    labelWidth: 105,
                     listeners : {change: 'up.onAmountRowsChange'},
                     store     : MainStore.amountRowsOptions.map(String),
                     value     : '20000',
@@ -362,14 +362,13 @@ class ControlsContainer extends Container {
     }
 
     /**
-     * @summary Collapses the Settings panel on Escape and returns focus to the toggle button.
+     * @summary Collapses the Settings panel on Escape; `syncExpandedState` restores focus to the toggle button.
      */
     onKeyDownEscape() {
         let me = this;
 
         if (me.expanded) {
-            me.expanded = false;
-            me.getReference('controls-toggle-button')?.focus()
+            me.expanded = false
         }
     }
 

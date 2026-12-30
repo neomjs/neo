@@ -245,6 +245,7 @@ test.describe('Desktop: Neural Link Baseline Validation (Grid BigData)', () => {
         await page.goto('/examples/grid/bigData/index.html');
 
         const main    = page.locator('.neo-examples-bigdata-maincontainer'),
+              grid    = main.locator('> .neo-grid-container'),
               button  = page.locator('.controls-container-button'),
               panel   = page.locator('.neo-examples-bigdata-controls-container'),
               content = panel.locator('.neo-examples-bigdata-controls-container-content');
@@ -266,12 +267,20 @@ test.describe('Desktop: Neural Link Baseline Validation (Grid BigData)', () => {
         await expect(button).toHaveAttribute('aria-expanded', 'true');
         await expect(content).not.toHaveAttribute('inert', 'true');
 
+        // Covered Grid is hidden from keyboard navigation while the mobile panel is expanded
+        await expect(grid).toBeHidden();
+        await button.focus();
+        await page.keyboard.press('Shift+Tab');
+        expect(await grid.evaluate(el => el.contains(document.activeElement))).toBe(false);
+        await button.focus();
+
         // Tab into Settings and press Escape -> closes and returns focus to toggle
         await page.keyboard.press('Tab');
         await page.keyboard.press('Tab');
         await page.keyboard.press('Escape');
         await expect(panel).not.toHaveClass(/neo-expanded/);
         await expect(main).not.toHaveClass(/neo-controls-expanded/);
+        await expect(grid).toBeVisible();
         await expect(button).toHaveAttribute('aria-expanded', 'false');
         await expect(content).toHaveAttribute('inert', 'true');
         await expect(button).toBeFocused();
