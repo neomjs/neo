@@ -42,3 +42,8 @@ Everything else stays code, as a method with a name: `handler: 'onSave'`. The da
 | Core-wide `toConfig()` / `Blueprint` hooks across `src/core/*` and 60+ subclasses | Withdrawn in #25548/#25550: zero app consumers, invasive core coupling, and native `remove(item, false)` + `insert(index, item)` already covers live removal undo |
 | A fixed set of actions (filter, navigate, notify, …) | Four verbs and any config say more |
 | JavaScript in strings | Where an AI may not bring code, it must not arrive as data either. The harness has `LivePreview` for it |
+
+## 4. What would prove it wrong
+
+- **D7:** an undo erases a later edit. One such case is open, #25363.
+- **D8:** an app that somebody shared runs a script in my browser. A saved `LivePreview` would, so a stranger's file stays closed until a test in a real browser shows the platform's own protection.
