@@ -92,20 +92,30 @@ test.describe('Board, card editor example: adding and removing cards with the op
         expect(errors).toEqual([])
     });
 
-    test('Cancel and Escape add nothing', async ({page}) => {
+    test('Cancel, Escape and the header X add nothing and return the focus to the add button', async ({page}) => {
         const {addButton, editor, errors, read} = await open(page),
               before                            = await read();
 
         await addButton.click();
         await editor.getByLabel('Name').fill('Cancelled card');
         await editor.locator('.neo-board-card-editor-cancel').click();
+        await expect(editor).toBeHidden();
         expect((await read()).count).toBe(before.count);
+        await expect(addButton).toBeFocused(); // Cancel returns the focus to the opener
 
         await addButton.click();
         await editor.getByLabel('Name').fill('Escaped card');
         await page.keyboard.press('Escape');
         await expect(editor).toBeHidden();
         expect((await read()).count).toBe(before.count);
+        await expect(addButton).toBeFocused(); // Escape does the same
+
+        await addButton.click();
+        await editor.getByLabel('Name').fill('X-card');
+        await editor.locator('button[aria-label="close"]').click();
+        await expect(editor).toBeHidden();
+        expect((await read()).count).toBe(before.count);
+        await expect(addButton).toBeFocused(); // the header X must not strand the focus on body
         expect(errors).toEqual([])
     });
 

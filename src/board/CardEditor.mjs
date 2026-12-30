@@ -207,6 +207,13 @@ class CardEditor extends Dialog {
      */
     draft = null
     /**
+     * True only while a Save hides the editor: that one exit hands no focus back to the page behind, because
+     * {@link Neo.board.CardOperations#focusAddedCard} moves it to the new card itself. Every other exit —
+     * Cancel, Escape, the header X — returns the focus through the default chain
+     * @member {Boolean} focusHandoff=false
+     */
+    focusHandoff = false
+    /**
      * The inner form container
      * @member {Neo.form.Container|null} form=null
      */
@@ -494,6 +501,15 @@ class CardEditor extends Dialog {
                 return null
             }
 
+            let focusedRecord = board.selectionModel?.getFocusedRecord?.() ?? null;
+
+            // The removal already moved the board's focused card to a neighbour. Once the editor has fully hidden —
+            // the fade-out done, the page free — hand the focus to that card, with this editor as the origin
+            me.on('hide', {
+                fn  : () => board.focusAddedCard(focusedRecord, me.id).catch(() => {}),
+                once: true
+            });
+
             me.hide();
 
             return result
@@ -698,26 +714,13 @@ class CardEditor extends Dialog {
     }
 
     /**
-     * @summary While the editor creates a card, closing it hands no focus back to the page behind: the Save path
-     * moves the focus to the new card itself, and Cancel returns it to the opener through the default chain.
-     * In edit mode the opener can be gone — the edited card itself after a Delete — so a missing or destroyed
-     * target falls back to the board's focused card, which the removal has already moved to a neighbour.
+     * @summary While a Save hides the editor, closing it hands no focus back to the page behind — {@link #saveDraft}
+     * sets {@link #focusHandoff} around that hide and the Save moves the focus to the new card itself. Every other
+     * exit — Cancel, Escape, the header X, a delete — returns the focus through the default chain to the opener.
      * @returns {Neo.component.Base|null}
      */
     getFocusReturnTarget() {
-        let me = this;
-
-        if (me.draft) {
-            return null
-        }
-
-        let target = super.getFocusReturnTarget();
-
-        if (!target || target.isDestroyed) {
-            target = me.board?.getCard(me.board.selectionModel?.getFocusedRecord?.()) ?? null
-        }
-
-        return target
+        return this.focusHandoff ? null : super.getFocusReturnTarget()
     }
 
     /**
@@ -1199,7 +1202,7 @@ class CardEditor extends Dialog {
             return null
         }
 
-        result = board.addCard({fields: changes, lane, status});
+        result = board.addCard({fields: {...draft, ...changes}, lane, status});
 
         if (result == null) {
             me.showRefusal('The column is gone, so nothing was saved');
@@ -1211,7 +1214,10 @@ class CardEditor extends Dialog {
             return null
         }
 
-        // Close while the draft still marks create mode, so the page behind takes no focus back
+        // The Save hands the focus to the new card itself: only this exit returns no focus target, so the page
+        // behind takes none back while the editor hides. The flag clears on the hide event, after the fade-out
+        me.focusHandoff = true;
+        me.on('hide', {fn: () => me.focusHandoff = false, once: true});
         me.hide();
 
         // The editor holds the new card now: a second Save edits it instead of mourning the draft
