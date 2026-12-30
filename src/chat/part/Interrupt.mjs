@@ -5,7 +5,6 @@ import CheckBox                  from '../../form/field/CheckBox.mjs';
 import Component                 from '../../component/Base.mjs';
 import Container                 from '../../container/Base.mjs';
 import FormContainer             from '../../form/Container.mjs';
-import NumberField               from '../../form/field/Number.mjs';
 import SelectField               from '../../form/field/Select.mjs';
 import SplitButton               from '../../button/Split.mjs';
 import TextArea                  from '../../form/field/TextArea.mjs';
@@ -14,7 +13,8 @@ import {isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
 
 const
     invisibleCharsRE = /[^\P{Cf}\u200C\u200D]|[\p{Zl}\p{Zp}]/gu,
-    maxTimeoutMs     = 2147483647;
+    maxTimeoutMs     = 2147483647,
+    numericInputRE   = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /**
  * @summary Renders a chat interrupt card for tool approvals, confirmations, and structured or free-text user input.
@@ -57,6 +57,13 @@ class Interrupt extends Container {
         'neo.chat.part.interrupt.missingMessage'                : {context: 'Warning when a confirmation interrupt has no message; only No is shown', default: 'Confirmation requested without a message. Only No is available.'},
         'neo.chat.part.interrupt.missingTool'                   : {context: 'Warning when a tool_call interrupt references a missing toolCallId; {id} is the ID', default: 'The referenced tool call ({id}) could not be found in this message. Only Deny is available.', params: ['id']},
         'neo.chat.part.interrupt.missingToolUnnamed'            : {context: 'Warning when a tool_call interrupt has no resolvable tool call', default: 'The referenced tool call could not be found in this message. Only Deny is available.'},
+        'neo.chat.part.interrupt.number.exclusiveMax'           : {context: 'Inline validation error when a numeric input is not strictly below exclusiveMaximum; {max} is the bound', default: 'Must be less than {max}.', params: ['max']},
+        'neo.chat.part.interrupt.number.exclusiveMin'           : {context: 'Inline validation error when a numeric input is not strictly above exclusiveMinimum; {min} is the bound', default: 'Must be greater than {min}.', params: ['min']},
+        'neo.chat.part.interrupt.number.integer'                : {context: 'Inline validation error when an integer schema field receives a fractional number', default: 'Enter a whole number.'},
+        'neo.chat.part.interrupt.number.invalid'                : {context: 'Inline validation error when a numeric schema field cannot be parsed as a finite number', default: 'Enter a valid number.'},
+        'neo.chat.part.interrupt.number.max'                    : {context: 'Inline validation error when a numeric input exceeds maximum; {max} is the bound', default: 'Must be at most {max}.', params: ['max']},
+        'neo.chat.part.interrupt.number.min'                    : {context: 'Inline validation error when a numeric input is below minimum; {min} is the bound', default: 'Must be at least {min}.', params: ['min']},
+        'neo.chat.part.interrupt.number.multipleOf'             : {context: 'Inline validation error when a numeric input is not a multiple of multipleOf; {step} is the divisor', default: 'Must be a multiple of {step}.', params: ['step']},
         'neo.chat.part.interrupt.resolution.allowedConversation': {context: 'Resolution label after approving a tool call for the conversation', default: 'Allowed for this conversation'},
         'neo.chat.part.interrupt.resolution.allowedOnce'        : {context: 'Resolution label after approving a tool call once', default: 'Allowed once'},
         'neo.chat.part.interrupt.resolution.approved'           : {context: 'Resolution label after an affirmative confirmation or approval', default: 'Approved'},
@@ -194,6 +201,26 @@ class Interrupt extends Container {
     }
 
     /**
+     * @summary Applies mobile keyboard `inputmode` hints to schema-derived numeric text inputs.
+     * @protected
+     */
+    applyNumericInputHints() {
+        let me   = this,
+            form = me.getFormContainer();
+
+        if (!form || !me.schemaFields) return;
+
+        me.schemaFields.forEach(({prop}, index) => {
+            if (Array.isArray(prop.enum) || (prop.type !== 'number' && prop.type !== 'integer')) return;
+
+            let item  = form.items?.[index],
+                field = item instanceof BaseField ? item : item?.items?.[0];
+
+            field?.changeInputElKey?.('inputmode', prop.type === 'integer' ? 'numeric' : 'decimal', true)
+        })
+    }
+
+    /**
      * @summary Builds one Neo form field (or field + description group) config from a simple JSON Schema property.
      * @param {Object}  data             Field descriptor payload
      * @param {String}  [data.fieldName] Synthetic form field name isolating agent keys from `form.Container`
@@ -224,18 +251,12 @@ class Interrupt extends Container {
                 valueLabel    : description || label
             }
         } else if (prop.type === 'number' || prop.type === 'integer') {
-            let hasMultipleOf = Neo.isNumber(prop.multipleOf) && Number.isFinite(prop.multipleOf) && prop.multipleOf > 0;
-
             config = {
-                // A corrected number would go out without the person seeing it: Submit takes the focus and sends
-                module  : NumberField, clearable: false, keepInvalidValue: true, labelPosition: 'top', labelText: label,
-                maxValue: Neo.isNumber(prop.maximum) ? prop.maximum : null,
-                minValue: Neo.isNumber(prop.minimum) ? prop.minimum : null,
+                module   : TextField, clearable: false, emptyValue: '', labelPosition: 'top', labelText: label,
                 name, required,
-                stepSize      : hasMultipleOf ? prop.multipleOf : (prop.type === 'integer' ? 1 : null),
-                useSpinButtons: prop.type === 'integer' || hasMultipleOf
+                validator: field => me.validateNumericField(field, prop)
             };
-            if (Neo.isNumber(prop.default)) config.value = prop.default
+            if (Neo.isNumber(prop.default) && Number.isFinite(prop.default)) config.value = String(prop.default)
         } else {
             config = {
                 module: TextField, clearable: false, emptyValue: '', labelPosition: 'top', labelText: label,
@@ -704,6 +725,27 @@ class Interrupt extends Container {
     }
 
     /**
+     * @summary Checks exact JSON Schema `multipleOf` divisibility using scaled `BigInt` decimal arithmetic.
+     * @param {Number} value Finite numeric value to check
+     * @param {Number} step  Positive finite `multipleOf` divisor
+     * @returns {Boolean}
+     * @protected
+     */
+    isMultipleOf(value, step) {
+        let valueDec = this.parseDecimalParts(value),
+            stepDec  = this.parseDecimalParts(step),
+            minExp, scaledStep, scaledValue;
+
+        if (!valueDec || !stepDec || stepDec.coefficient <= 0n) return false;
+
+        minExp      = Math.min(valueDec.exponent, stepDec.exponent);
+        scaledValue = valueDec.coefficient === 0n ? 0n : valueDec.coefficient * (10n ** BigInt(valueDec.exponent - minExp));
+        scaledStep  = stepDec.coefficient * (10n ** BigInt(stepDec.exponent - minExp));
+
+        return scaledValue % scaledStep === 0n
+    }
+
+    /**
      * @summary Returns true when `part.expiresAt` is valid and has reached or passed the wall clock.
      * @param {Object|null} part Interrupt part object
      * @returns {Boolean}
@@ -855,7 +897,7 @@ class Interrupt extends Container {
 
         let me     = this,
             {part} = me,
-            entries, field, form, isEmpty, parsed, payload, raw, valid, val, values;
+            entries, field, form, isEmpty, isNum, parsed, payload, raw, valid, val, values;
 
         if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
 
@@ -899,12 +941,19 @@ class Interrupt extends Container {
             entries = [];
 
             for (let {fieldName, prop, propKey, required} of me.schemaFields || []) {
+                isNum   = !Array.isArray(prop.enum) && (prop.type === 'number' || prop.type === 'integer');
                 val     = Object.hasOwn(values, fieldName) ? values[fieldName] : undefined;
                 isEmpty = Array.isArray(prop.enum) || prop.type === 'boolean'
                     ? (val === null || val === undefined)
-                    : (val === null || val === undefined || val === '');
+                    : (val === null || val === undefined || val === '' || (isNum && typeof val === 'string' && val.trim() === ''));
 
                 if (!required && isEmpty) continue;
+
+                if (isNum) {
+                    val = me.parseNumericValue(val);
+                    if (val === null) return
+                }
+
                 entries.push([propKey, val])
             }
 
@@ -912,6 +961,45 @@ class Interrupt extends Container {
         }
 
         me.emitResolve({payload, status: 'resolved'})
+    }
+
+    /**
+     * @summary Splits a finite number into an exact `{coefficient, exponent}` `BigInt` decimal pair.
+     * @param {Number} value Finite numeric value
+     * @returns {{coefficient: BigInt, exponent: Number}|null}
+     * @protected
+     */
+    parseDecimalParts(value) {
+        let match = String(value).match(/^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
+        if (!match) return null;
+
+        let [, sign, intPart, fracPart='', expPart='0'] = match,
+            coefficient                                = BigInt(intPart + fracPart),
+            exponent                                   = parseInt(expPart, 10) - fracPart.length;
+
+        return {coefficient: sign === '-' && coefficient !== 0n ? -coefficient : coefficient, exponent}
+    }
+
+    /**
+     * @summary Strictly parses a finite decimal or scientific-notation input into a JS `Number`, rejecting non-numeric text.
+     * @param {*} raw Raw field value
+     * @returns {Number|null}
+     * @protected
+     */
+    parseNumericValue(raw) {
+        let num, trimmed;
+
+        if (typeof raw === 'number') {
+            return Number.isFinite(raw) ? (raw === 0 ? 0 : raw) : null
+        }
+
+        if (typeof raw !== 'string') return null;
+
+        trimmed = raw.trim();
+        if (!trimmed || !numericInputRE.test(trimmed)) return null;
+
+        num = Number(trimmed);
+        return Number.isFinite(num) ? (num === 0 ? 0 : num) : null
     }
 
     /**
@@ -994,6 +1082,7 @@ class Interrupt extends Container {
 
         if (items.length > 0) {
             details.add(items, true);
+            me.applyNumericInputHints();
             if (locked) {
                 me.disableFormFields(me.getFormContainer())
             }
@@ -1060,6 +1149,62 @@ class Interrupt extends Container {
         me.syncActions({locked, part});
         state === 'active' && !locked ? me.scheduleExpiryTimer(part) : me.clearExpiryTimer();
         me.update()
+    }
+
+    /**
+     * @summary Validates a schema-derived numeric `TextField` without clamping or snapping the user's input.
+     * @param {Neo.form.field.Text} field Field instance being validated
+     * @param {Object}              prop  JSON Schema numeric property definition
+     * @returns {Boolean|String} `true` when valid, or a localized inline error message
+     * @protected
+     */
+    validateNumericField(field, prop) {
+        let me  = this,
+            raw = field.value,
+            num;
+
+        if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) {
+            return field.required ? field.errorTextRequired : true
+        }
+
+        num = me.parseNumericValue(raw);
+        if (num === null) return me.t('neo.chat.part.interrupt.number.invalid');
+
+        if (prop.type === 'integer' && !Number.isInteger(num)) {
+            return me.t('neo.chat.part.interrupt.number.integer')
+        }
+
+        if (Neo.isNumber(prop.exclusiveMinimum) && Number.isFinite(prop.exclusiveMinimum) && num <= prop.exclusiveMinimum) {
+            return me.t('neo.chat.part.interrupt.number.exclusiveMin', {min: prop.exclusiveMinimum})
+        }
+
+        if (Neo.isNumber(prop.minimum) && Number.isFinite(prop.minimum)) {
+            if (prop.exclusiveMinimum === true ? num <= prop.minimum : num < prop.minimum) {
+                return me.t(
+                    prop.exclusiveMinimum === true ? 'neo.chat.part.interrupt.number.exclusiveMin' : 'neo.chat.part.interrupt.number.min',
+                    {min: prop.minimum}
+                )
+            }
+        }
+
+        if (Neo.isNumber(prop.exclusiveMaximum) && Number.isFinite(prop.exclusiveMaximum) && num >= prop.exclusiveMaximum) {
+            return me.t('neo.chat.part.interrupt.number.exclusiveMax', {max: prop.exclusiveMaximum})
+        }
+
+        if (Neo.isNumber(prop.maximum) && Number.isFinite(prop.maximum)) {
+            if (prop.exclusiveMaximum === true ? num >= prop.maximum : num > prop.maximum) {
+                return me.t(
+                    prop.exclusiveMaximum === true ? 'neo.chat.part.interrupt.number.exclusiveMax' : 'neo.chat.part.interrupt.number.max',
+                    {max: prop.maximum}
+                )
+            }
+        }
+
+        if (Neo.isNumber(prop.multipleOf) && Number.isFinite(prop.multipleOf) && prop.multipleOf > 0 && !me.isMultipleOf(num, prop.multipleOf)) {
+            return me.t('neo.chat.part.interrupt.number.multipleOf', {step: prop.multipleOf})
+        }
+
+        return true
     }
 }
 

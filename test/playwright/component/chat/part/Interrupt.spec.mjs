@@ -919,12 +919,14 @@ test.describe('Neo.chat.part.Interrupt browser contract', () => {
             })
         }, exactCardId);
 
-        const exactCard   = page.locator(`#${exactCardId}`),
-              amountInput = exactCard.locator('input[type="number"]').first();
+        const exactCard    = page.locator(`#${exactCardId}`),
+              amountInput  = exactCard.locator('input[inputmode="decimal"]').first(),
+              retriesInput = exactCard.locator('input[inputmode="numeric"]').first();
 
         await expect(exactCard.locator('.neo-chat-part-interrupt-field-description', {hasText: 'In cents, not in euros'})).toBeVisible();
         await expect(exactCard.locator('.neo-chat-part-interrupt-field-description', {hasText: 'Settlement currency'})).toBeVisible();
-        await expect(amountInput).toHaveAttribute('step', 'any');
+        await expect(amountInput).toHaveAttribute('type', 'text');
+        await expect(retriesInput).toHaveAttribute('type', 'text');
 
         await amountInput.fill('0.125');
         await amountInput.blur();
@@ -1166,11 +1168,17 @@ test.describe('Neo.chat.part.Interrupt browser contract', () => {
 
         const appWorker = await getAppWorker(page);
         const cases     = [
-            {error: 'Max value violation: 5000 / 500',   expected: null,          name: 'above maximum',  schema: {properties: {amount: {maximum: 500, title: 'Amount', type: 'number'}},              required: ['amount'], type: 'object'}, typed: '5000'},
-            {error: 'Min value violation: 2 / 10',       expected: null,          name: 'below minimum',  schema: {properties: {amount: {minimum: 10,  title: 'Amount', type: 'number'}},              required: ['amount'], type: 'object'}, typed: '2'},
-            {error: 'step-size violation: 12.5 / 1',     expected: null,          name: 'non-integer',    schema: {properties: {amount: {title: 'Amount', type: 'integer'}},                           required: ['amount'], type: 'object'}, typed: '12.5'},
-            {error: 'step-size violation: 0.125 / 0.01', expected: null,          name: 'off multipleOf', schema: {properties: {amount: {multipleOf: 0.01, title: 'Amount', type: 'number'}},          required: ['amount'], type: 'object'}, typed: '0.125'},
-            {error: null,                                expected: {amount: 42.5}, name: 'valid decimal', schema: {properties: {amount: {maximum: 500, minimum: 10, title: 'Amount', type: 'number'}}, required: ['amount'], type: 'object'}, typed: '42.5'}
+            {error: 'Must be at most 500.',         expected: null,           name: 'above maximum',     schema: {properties: {amount: {maximum: 500, title: 'Amount', type: 'number'}},                     required: ['amount'], type: 'object'}, typed: '5000'},
+            {error: 'Must be at least 10.',         expected: null,           name: 'below minimum',     schema: {properties: {amount: {minimum: 10, title: 'Amount', type: 'number'}},                      required: ['amount'], type: 'object'}, typed: '2'},
+            {error: 'Must be less than 500.',       expected: null,           name: 'exclusive maximum', schema: {properties: {amount: {exclusiveMaximum: 500, title: 'Amount', type: 'number'}},            required: ['amount'], type: 'object'}, typed: '500'},
+            {error: 'Must be greater than 10.',     expected: null,           name: 'exclusive minimum', schema: {properties: {amount: {exclusiveMinimum: 10, title: 'Amount', type: 'number'}},             required: ['amount'], type: 'object'}, typed: '10'},
+            {error: 'Enter a whole number.',        expected: null,           name: 'non-integer',       schema: {properties: {amount: {title: 'Amount', type: 'integer'}},                                  required: ['amount'], type: 'object'}, typed: '12.5'},
+            {error: 'Must be a multiple of 0.01.',  expected: null,           name: 'off multipleOf',    schema: {properties: {amount: {multipleOf: 0.01, title: 'Amount', type: 'number'}},                 required: ['amount'], type: 'object'}, typed: '0.125'},
+            {error: 'Enter a valid number.',        expected: null,           name: 'non-numeric text',  schema: {properties: {amount: {title: 'Amount', type: 'number'}},                                   required: ['amount'], type: 'object'}, typed: '12abc'},
+            {error: 'Enter a valid number.',        expected: null,           name: 'Infinity rejected', schema: {properties: {amount: {title: 'Amount', type: 'number'}},                                   required: ['amount'], type: 'object'}, typed: 'Infinity'},
+            {error: null,                           expected: {amount: 0.125}, name: 'valid decimal',    schema: {properties: {amount: {maximum: 500, minimum: 0, title: 'Amount', type: 'number'}},         required: ['amount'], type: 'object'}, typed: '0.125'},
+            {error: null,                           expected: {amount: -3.5},  name: 'valid negative',   schema: {properties: {amount: {maximum: 0, minimum: -10, title: 'Amount', type: 'number'}},         required: ['amount'], type: 'object'}, typed: '-3.5'},
+            {error: null,                           expected: {amount: 0},     name: 'valid zero',       schema: {properties: {amount: {maximum: 10, minimum: 0, title: 'Amount', type: 'integer'}},         required: ['amount'], type: 'object'}, typed: '0'}
         ];
 
         for (let i = 0; i < cases.length; i++) {
