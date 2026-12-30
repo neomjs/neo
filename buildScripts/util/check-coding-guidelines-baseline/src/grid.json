@@ -1,9 +1,11 @@
 {
   "src/grid/Container.mjs": {
-    "max-positional-params": ["GridContainer.createOrUpdateSubGrids"]
+    "max-positional-params": ["GridContainer.createOrUpdateSubGrids"],
+    "no-screaming-snake-case": ["BODY_OWNED_KEYS","HEADER_OWNED_KEYS"]
   },
   "src/grid/View.mjs": {
-    "max-positional-params": ["View.getVdomUpdatePayload"]
+    "max-positional-params": ["View.getVdomUpdatePayload"],
+    "no-screaming-snake-case": ["ROW_DISTANCE"]
   },
   "src/grid/column/AnimatedCurrency.mjs": {
     "prefer-me-alias": ["AnimatedCurrency.getAnimationCls"],

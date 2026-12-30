@@ -112,7 +112,7 @@ test.describe('Neo.data.parser.EventStream', () => {
         }
     });
 
-    test('AC-1: parses line endings, BOM, comments, fields, spaces, id, retry, and blueprint:false configs', async () => {
+    test('AC-1: parses line endings, BOM, comments, fields, spaces, id, retry, and non-reactive configs', async () => {
         const bom     = new Uint8Array([0xEF, 0xBB, 0xBF]),
               payload = [
                   ': leading comment\r\n',
@@ -172,17 +172,11 @@ test.describe('Neo.data.parser.EventStream', () => {
         expect(parser.lastEventId).toBe('');
         expect(parser.retry).toBe(0);
 
-        // Verify non-reactive configs and blueprint: false exclusion
+        // Verify non-reactive configs
         const proto = EventStreamParser.prototype;
         expect(Object.getOwnPropertyDescriptor(proto, 'lastEventId')?.get).toBeUndefined();
         expect(Object.getOwnPropertyDescriptor(proto, 'retry')?.get).toBeUndefined();
         expect(Object.getOwnPropertyDescriptor(proto, 'json')?.get).toBeUndefined();
-
-        parser.lastEventId = 'persisted-id';
-        parser.retry       = 5000;
-        const blueprint = parser.toConfig();
-        expect('lastEventId' in blueprint).toBe(false);
-        expect('retry' in blueprint).toBe(false);
 
         // Only ONE leading BOM is stripped; a second BOM becomes part of the field name and is ignored
         const doubleBom     = new Uint8Array([0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF]),

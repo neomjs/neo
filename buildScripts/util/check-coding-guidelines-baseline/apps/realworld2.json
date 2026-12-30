@@ -3,6 +3,9 @@
     "method-order": ["Base.createUrl"],
     "prefer-me-alias": ["Base.delete","Base.get","Base.post","Base.put"]
   },
+  "apps/realworld2/api/config.mjs": {
+    "no-screaming-snake-case": ["API_URL","API_URL","LOCAL_STORAGE_KEY","LOCAL_STORAGE_KEY"]
+  },
   "apps/realworld2/model/ArticlePreview.mjs": {
     "missing-config-jsdoc": ["ArticlePreview.className","ArticlePreview.fields"]
   },

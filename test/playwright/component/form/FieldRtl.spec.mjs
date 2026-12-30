@@ -132,39 +132,28 @@ test.describe('Neo.form.field inline direction (#22965)', () => {
             test('hidden triggers make their divider transparent', async ({page}) => {
                 await page.evaluate(() => Neo.worker.App.loadModule({path: '../form/field/trigger/CopyToClipboard.mjs'}));
 
-                // The default Clear is end-aligned. An authored start-aligned Clear takes its place.
-                // Test both hidden divider edges on separate fields without requiring two Clear buttons.
-                const defaultId = await mountField(page, {
+                // `clearable` adds the end-aligned clear trigger
+                const id = await mountField(page, {
                           labelPosition: 'left',
                           triggers     : [
+                              {ntype: 'trigger-clear',           align: 'start'},
                               {ntype: 'trigger-copytoclipboard', align: 'start'},
                               {ntype: 'trigger-copytoclipboard'}
                           ]
                       }),
-                      authoredId = await mountField(page, {
-                          labelPosition: 'left',
-                          triggers     : [{ntype: 'trigger-clear', align: 'start'}]
-                      }),
-                      defaultField  = page.locator(`#${defaultId}`),
-                      authoredField = page.locator(`#${authoredId}`);
+                      field = page.locator(`#${id}`);
 
-                await expect(defaultField.locator('.neo-trigger-clear')).toHaveCount(1);
-                await expect(authoredField.locator('.neo-trigger-clear')).toHaveCount(1);
+                for (const cls of ['.neo-trigger-clear', '.neo-trigger-clipboard']) {
+                    for (const [selector, edge] of [[`${cls}:not(.neo-align-start)`, 'start'], [`${cls}.neo-align-start`, 'end']]) {
+                        const locator = field.locator(selector);
 
-                for (const [field, selector, edge] of [
-                    [defaultField,  '.neo-trigger-clear:not(.neo-align-start)',     'start'],
-                    [authoredField, '.neo-trigger-clear.neo-align-start',          'end'],
-                    [defaultField,  '.neo-trigger-clipboard:not(.neo-align-start)', 'start'],
-                    [defaultField,  '.neo-trigger-clipboard.neo-align-start',       'end']
-                ]) {
-                    const locator = field.locator(selector);
+                        await expect(locator).toHaveClass(/neo-is-hidden/);
 
-                    await expect(locator).toHaveClass(/neo-is-hidden/);
+                        const divider = (await readSides(locator, dir))[edge];
 
-                    const divider = (await readSides(locator, dir))[edge];
-
-                    expect(divider.borderWidth, `${selector} divider`).toBeGreaterThan(0);
-                    expect(divider.borderColor, `${selector} divider`).toBe('rgba(0, 0, 0, 0)')
+                        expect(divider.borderWidth, `${selector} divider`).toBeGreaterThan(0);
+                        expect(divider.borderColor, `${selector} divider`).toBe('rgba(0, 0, 0, 0)')
+                    }
                 }
             });
 

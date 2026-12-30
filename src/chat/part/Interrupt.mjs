@@ -136,16 +136,16 @@ class Interrupt extends Container {
         messageConfig: {[isDescriptor]: true, merge: 'deep', value: null},
         /**
          * Interrupt message part rendered by this component. Uses reference equality without cloning.
-         * @member {Object|null} part_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} part_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
-        part_: {[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null},
+        part_: {[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null},
         /**
          * Owning message record reference used to locate referenced `toolCall` parts.
-         * @member {Object|null} record_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null}
+         * @member {Object|null} record_={[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null}
          * @reactive
          */
-        record_: {[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: (a, b) => a === b, value: null},
+        record_: {[isDescriptor]: true, clone: 'none', isEqual: (a, b) => a === b, value: null},
         /**
          * @member {Object} _vdom={tag:'section',cn:[]}
          */
@@ -165,6 +165,8 @@ class Interrupt extends Container {
     #lastToolCall = undefined
     /** @member {String|null} #lockedInterruptId=null */
     #lockedInterruptId = null
+    /** @member {Number} #submitVersion=0 */
+    #submitVersion = 0
     /**
      * Ordered mapping from synthetic form field names (`field-0`, `field-1`, ...) back to original
      * `responseSchema.properties` keys so untrusted agent property names never reach `form.Container`.
@@ -364,11 +366,14 @@ class Interrupt extends Container {
     }
 
     /**
-     * @summary Clears the expiry timer before destroying the component.
+     * @summary Clears the expiry timer and invalidates pending async submit validation before destroying the component.
      * @param {...*} args Arguments forwarded to `super.destroy()`
      */
     destroy(...args) {
-        this.clearExpiryTimer();
+        let me = this;
+
+        me.#submitVersion++;
+        me.clearExpiryTimer();
         super.destroy(...args)
     }
 
@@ -573,15 +578,6 @@ class Interrupt extends Container {
         }
 
         return items
-    }
-
-    /**
-     * @summary Omits internally composed slots and runtime children from serialized blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**
@@ -870,7 +866,7 @@ class Interrupt extends Container {
         let me = this;
 
         me.#expiryTimerId = null;
-        if (me.isDestroying || me.isDestroyed || !me.part || me.part.resolution != null) return;
+        if (!me.part || me.part.resolution != null) return;
         me.isPartExpired(me.part) ? me.syncState(true) : me.scheduleExpiryTimer(me.part)
     }
 
@@ -883,7 +879,7 @@ class Interrupt extends Container {
         let me = this;
 
         super.onLocaleChange(payload);
-        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) me.syncState(true)
+        if (me.isConstructed) me.syncState(true)
     }
 
     /**
@@ -895,8 +891,9 @@ class Interrupt extends Container {
     async onSubmitClick(data) {
         if (data?.detail > 1) return;
 
-        let me     = this,
-            {part} = me,
+        let me            = this,
+            {part}        = me,
+            submitVersion = ++me.#submitVersion,
             entries, field, form, isEmpty, isNum, parsed, payload, raw, valid, val, values;
 
         if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
@@ -930,10 +927,10 @@ class Interrupt extends Container {
         }
 
         valid = await form.validate();
-        if (!valid || me.isDestroying || me.isDestroyed || me.part !== part) return;
+        if (!valid || me.#submitVersion !== submitVersion || me.part !== part) return;
 
         values = await form.getSubmitValues();
-        if (me.isDestroying || me.isDestroyed || me.part !== part) return;
+        if (me.#submitVersion !== submitVersion || me.part !== part) return;
 
         if (me.#inputMode === 'text') {
             payload = {text: values.text ?? ''}
@@ -1046,7 +1043,7 @@ class Interrupt extends Container {
             actions = me.getReference('actions'),
             configs = me.getActions(part);
 
-        if (!actions || actions.isDestroying || actions.isDestroyed) return;
+        if (!actions) return;
 
         actions.removeAll(true, true);
 
@@ -1058,8 +1055,10 @@ class Interrupt extends Container {
             })
         }
 
-        actions.hidden      = actions.items.length === 0;
-        actions.updateDepth = -1;
+        actions.setSilent({
+            hidden     : actions.items.length === 0,
+            updateDepth: -1
+        });
         actions.update()
     }
 
@@ -1076,7 +1075,7 @@ class Interrupt extends Container {
             config  = me.getDetailsConfig(part),
             items   = Array.isArray(config) ? config : (config ? [config] : []);
 
-        if (!details || details.isDestroying || details.isDestroyed) return;
+        if (!details) return;
 
         details.removeAll(true, true);
 
@@ -1088,8 +1087,10 @@ class Interrupt extends Container {
             }
         }
 
-        details.hidden      = details.items.length === 0;
-        details.updateDepth = -1;
+        details.setSilent({
+            hidden     : details.items.length === 0,
+            updateDepth: -1
+        });
         details.update()
     }
 

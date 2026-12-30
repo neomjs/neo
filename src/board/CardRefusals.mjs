@@ -25,10 +25,12 @@ class CardRefusals extends Base {
          */
         className: 'Neo.board.CardRefusals',
         /**
-         * Decides whether a card may move: a function, or the name of a method on the board's controller or the board.
-         * It gets `{action, from, record, records, to}` and answers only: `true` or `undefined` allows, `false`
-         * refuses, and a String refuses and is the message. `records` holds every card of the same drop. The drag
-         * preview asks it as well, so it can run more than once per move and must not write.
+         * Decides whether a card edit may happen: a function, or the name of a method on the board's controller or
+         * the board. It gets `{action, from, record, records, to}` — a move has both ends, an add has `from: null`
+         * and a removal has `to: null`, so read the ends with `?.` — and answers only: `true` or `undefined`
+         * allows, `false` refuses with a default message that fits the action, and a String refuses and is the
+         * message. `records` holds every card of the same drop. The drag preview asks it as well, so it can run
+         * more than once per move and must not write.
          * @member {Function|String|null} cardValidator=null
          */
         cardValidator: null,
@@ -68,7 +70,8 @@ class CardRefusals extends Base {
         });
 
         me.toggleCls('neo-board-readonly', !value);
-        me.cardEditor?.syncEditable()
+        me.cardEditor?.syncEditable();
+        me.syncCardControls?.()
     }
 
     /**
@@ -134,22 +137,24 @@ class CardRefusals extends Base {
     }
 
     /**
-     * @summary Decides whether the board refuses a card edit. The one place for the rules: a column's `acceptsFrom`, its
-     * `wipLimit` under `wipPolicy: 'block'`, then {@link #cardValidator}. Override it to add a rule of your own.
+     * @summary Decides whether the board refuses a card edit. The one place for the rules: a column's `acceptsFrom`,
+     * its `wipLimit` under `wipPolicy: 'block'`, then {@link #cardValidator}. Override it to add a rule of your own.
      * @description It only answers, and the drag preview asks it as well. A limit counts all records of the status,
-     * and only a move that raises that total can break it, so a reorder, a lane change and a move out always pass it.
-     * @param {Object}   edit
-     * @param {String}   edit.action `'move'`
-     * @param {Object}   edit.from `{index, lane, status}`
-     * @param {Object}   edit.record
-     * @param {Object[]} [edit.records=[edit.record]] Every record of the same drop
-     * @param {Object}   edit.to `{index, lane, status}`
+     * and only an edit that raises that total can break it, so a reorder, a lane change and a move out always pass
+     * it. The writers ask with their own action: a move has both ends, an add has `from: null`, and a removal has
+     * `to: null`.
+     * @param {Object}      edit
+     * @param {String}      edit.action `'add'`, `'move'` or `'remove'`
+     * @param {Object|null} edit.from `{index, lane, status}` of the source, null for an add
+     * @param {Object}      edit.record
+     * @param {Object[]}    [edit.records=[edit.record]] Every record of the same edit
+     * @param {Object|null} edit.to `{index, lane, status}` of the target, null for a removal
      * @returns {{message: String, status: String}|null} A refusal, or null
      * @protected
      */
     refuseCardEdit(edit) {
-        let me                 = this,
-            {from, record, to} = edit,
+        let me                         = this,
+            {action, from, record, to} = edit,
             {records=[record]}       = edit,
             {statusField, wipPolicy} = me,
             column                   = to ? me.getColumn(to.status, to.lane) : null,
@@ -163,7 +168,9 @@ class CardRefusals extends Base {
             }
 
             if (wipPolicy === 'block' && column.wipLimit != null) {
-                incoming = records.filter(item => item[statusField] !== to.status).length;
+                // An add (from is null) counts every record of the question as incoming: its row already carries
+                // the target status, so the old-state filter would miss it and a full column would take one more
+                incoming = from ? records.filter(item => item[statusField] !== to.status).length : records.length;
 
                 if (me.getStatusTotal(to.status) + incoming > column.wipLimit) {
                     return {message: `${title} is limited to ${column.wipLimit} ${column.wipLimit === 1 ? 'card' : 'cards'}`, status: 'refused'}
@@ -176,7 +183,10 @@ class CardRefusals extends Base {
             answer = me.cardValidator({...edit, records});
 
             if (answer === false || Neo.isString(answer)) {
-                return {message: answer || `${record[CardItems.getTitleField(me.cardItems)] ?? me.getKey(record)} cannot move there`, status: 'refused'}
+                let name = record[CardItems.getTitleField(me.cardItems)] ?? me.getKey(record),
+                    verb = {add: 'be added', move: 'move there', remove: 'be removed'}[action] ?? 'move there';
+
+                return {message: answer || `${name} cannot ${verb}`, status: 'refused'}
             }
         }
 

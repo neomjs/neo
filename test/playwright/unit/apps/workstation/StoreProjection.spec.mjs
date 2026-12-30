@@ -220,21 +220,6 @@ test.describe('Workstation stores: a filter reuses the rows of the store', () =>
         })
     }
 
-    test('Scale: a saved filtered view reopens with its full population', () => {
-        const source = Neo.create(Scale, {amountRows: 64});
-        try {
-            source.filters = [{property: 'status', value: 'healthy'}];
-            store = Neo.create(JSON.parse(JSON.stringify(source.toConfig())));
-            expect([store.count, store.allItems.count]).toEqual([16, 64]);
-            store.filters = [{property: 'status', value: 'queued'}];
-            expect(store.count).toBe(16);
-            store.clearFilters();
-            expect(store.count).toBe(64)
-        } finally {
-            source.destroy()
-        }
-    });
-
     test('Scale: hydrating an initially hidden row preserves both projections', () => {
         store = Neo.create(Scale, {
             amountRows: 64,
@@ -248,29 +233,5 @@ test.describe('Workstation stores: a filter reuses the rows of the store', () =>
         filterBy(store, 1);
         filterBy(store, 2);
         expect(store.get(2)).toBe(record)
-    });
-
-    test('Scale: a saved sorted view retains all 100,000 rows', () => {
-        const source = Neo.create(Scale, {amountRows: 100000});
-        try {
-            source.filters = [{property: 'status', value: 'healthy'}];
-            source.sort({property: 'value', direction: 'DESC'});
-            store = Neo.create(JSON.parse(JSON.stringify(source.toConfig())));
-            const rows = store.allItems.getRange();
-            expect(rows.map(row => row.id)).toEqual(Array.from({length: 100000}, (_, i) => i + 1));
-            const check = status => {
-                const expected = rows.filter(row => row.status === status).sort((a, b) => b.value - a.value);
-                expect(expected).toHaveLength(25000);
-                expect(store.getRange().map(row => row.id)).toEqual(expected.map(row => row.id))
-            };
-            check('healthy');
-            store.filters = [{property: 'status', value: 'queued'}];
-            check('queued');
-            store.clearFilters();
-            expect(store.getRange().map(row => row.id)).toEqual(rows.slice().sort((a, b) => b.value - a.value).map(row => row.id));
-            expect(store.allItems.getRange().map(row => row.id)).toEqual(Array.from({length: 100000}, (_, i) => i + 1))
-        } finally {
-            source.destroy()
-        }
     });
 });

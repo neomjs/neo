@@ -3,25 +3,21 @@
 
     "buildScripts/docs/seo/generate.mjs": 1002,
 
-    "src/ai/client/InstanceService.mjs": 2182,
+    "src/canvas/GraphScene.mjs": 1427,
 
-    "src/ai/client/replayState.mjs": 1046,
+    "src/collection/Base.mjs": 1037,
 
-    "src/canvas/GraphScene.mjs": 1336,
-
-    "src/collection/Base.mjs": 1172,
-
-    "src/component/Base.mjs": 1060,
+    "src/component/Base.mjs": 1050,
 
     "src/component/GalleryBook.mjs": 1014,
 
     "src/dashboard/dock/Workspace.mjs": 1089,
 
-    "src/data/Store.mjs": 1324,
+    "src/data/Store.mjs": 1327,
 
     "src/gantt/Container.mjs": 1279,
 
-    "src/grid/Container.mjs": 1097,
+    "src/grid/Container.mjs": 1096,
 
     "src/grid/View.mjs": 1212,
 

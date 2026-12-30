@@ -9,6 +9,7 @@
   },
   "examples/stateProvider/advanced/MainContainerController.mjs": {
     "method-order": ["MainContainerController.hasLiveCompanion"],
+    "no-screaming-snake-case": ["POPUP_MIN_WIDTH"],
     "prefer-me-alias": ["MainContainerController.destroy","MainContainerController.onFlipNestedDensityClick","MainContainerController.onWorkerWindowChange","MainContainerController.syncPopupAvailability"]
   },
   "examples/stateProvider/advanced/MemberList.mjs": {
@@ -16,6 +17,12 @@
   },
   "examples/stateProvider/advanced/ProfileDialog.mjs": {
     "static-config-order": ["ProfileDialog.items"]
+  },
+  "examples/stateProvider/advanced/app.mjs": {
+    "no-screaming-snake-case": ["COMPANION_APP_NAME","PRIMARY_APP_NAME"]
+  },
+  "examples/stateProvider/advanced/memberDefaults.mjs": {
+    "no-screaming-snake-case": ["MEMBER_DEFAULTS"]
   },
   "examples/stateProvider/dialog/EditUserDialog.mjs": {
     "class-summary-first": ["EditUserDialog"],

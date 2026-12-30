@@ -1,15 +1,14 @@
-import {internalId, isDescriptor} from '../core/ConfigSymbols.mjs';
-import ClassSystemUtil            from '../util/ClassSystem.mjs';
-import Collection                 from '../collection/Base.mjs';
-import Filter                     from '../collection/Filter.mjs';
-import Model                      from './Model.mjs';
-import Observable                 from '../core/Observable.mjs';
-import Pipeline                   from './Pipeline.mjs';
-import RecordFactory              from './RecordFactory.mjs';
-import SearchFilter               from '../collection/SearchFilter.mjs';
-import StoreBlueprint             from './StoreBlueprint.mjs';
-import StoreManager               from '../manager/Store.mjs';
-import StoreOffline               from './StoreOffline.mjs';
+import {internalId}    from '../core/ConfigSymbols.mjs';
+import ClassSystemUtil from '../util/ClassSystem.mjs';
+import Collection      from '../collection/Base.mjs';
+import Filter          from '../collection/Filter.mjs';
+import Model           from './Model.mjs';
+import Observable      from '../core/Observable.mjs';
+import Pipeline        from './Pipeline.mjs';
+import RecordFactory   from './RecordFactory.mjs';
+import SearchFilter    from '../collection/SearchFilter.mjs';
+import StoreManager    from '../manager/Store.mjs';
+import StoreOffline    from './StoreOffline.mjs';
 
 const
     emptyRecord          = Object.freeze({}),
@@ -241,11 +240,11 @@ class Store extends Collection {
          * True once the store has loaded or adopted a loaded source snapshot.
          * @member {Boolean} isLoaded=false
          */
-        isLoaded: {[isDescriptor]: true, blueprint: false, value: false},
+        isLoaded: false,
         /**
          * @member {Boolean} isLoading=false
          */
-        isLoading: {[isDescriptor]: true, blueprint: false, value: false},
+        isLoading: false,
         /**
          * True while any load() invocation is pending. Consumers observe this state; Store owns its writes.
          * Unlike isLoading, first progressive data does not clear it, and local data edits do not set it.
@@ -253,28 +252,18 @@ class Store extends Collection {
          * @readonly
          * @reactive
          */
-        isLoadPending_: {[isDescriptor]: true, blueprint: false, value: false},
+        isLoadPending_: false,
         /**
          * True while an active Pipeline read has delivered progressive data. Store owns this state in either
          * execution realm; later chunks preserve the current view, and settlement releases only that read.
          * @member {Boolean} isStreaming=false
          * @readonly
          */
-        isStreaming: {[isDescriptor]: true, blueprint: false, value: false},
+        isStreaming: false,
         /**
-         * The records of {@link #data_}
-         * @member {Object[]|null} items=null
+         * @member {Neo.core.Base[]} mixins=[StoreOffline]
          */
-        items: {[isDescriptor]: true, blueprint: false, value: null},
-        /**
-         * `data` keeps its rows as they came, so the generated ids stay out of it, and so does their counter.
-         * @member {Number} keyPropertyIndex=-1
-         */
-        keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
-        /**
-         * @member {Neo.core.Base[]} mixins=[StoreBlueprint, StoreOffline]
-         */
-        mixins: [StoreBlueprint, StoreOffline],
+        mixins: [StoreOffline],
         /**
          * The schema of this store's records. For small, inline data a store may omit it: the fields are then
          * inferred from the keys of its rows, untyped, so values pass through as they are. Declare a model to get
@@ -329,7 +318,7 @@ class Store extends Collection {
          * Local stores without a data source expose their row count via `count`.
          * @member {Number} totalCount=0
          */
-        totalCount: {[isDescriptor]: true, blueprint: false, value: 0},
+        totalCount: 0,
         /**
          * True to track internalIds in a separate map for O(1) lookup
          * @member {Boolean} trackInternalId=true
@@ -353,9 +342,12 @@ class Store extends Collection {
      * @param {Object} config
      */
     construct(config) {
-        super.construct(config);
-
         let me = this;
+
+        config = config || {};
+        config.itemFactory = me.assignInternalId.bind(me);
+
+        super.construct(config);
 
         me.initOfflineJournal();
 
@@ -435,7 +427,7 @@ class Store extends Collection {
             let batch = {items};
 
             for (let row of items) {
-                if (me.getKey(row) == null) me.markGeneratedKey(row, row[me.keyProperty] = me.getNextKey(batch))
+                if (me.getKey(row) == null) row[me.keyProperty] = me.getNextKey(batch)
             }
 
             me.chunkingTotal = me.count + items.length;
@@ -501,16 +493,18 @@ class Store extends Collection {
     afterSetData(value, oldValue) {
         let me = this;
 
-        if (me.configsApplied && value) {
-            me.isLoading = true;
+        if (me.configsApplied) {
+            if (value) {
+                me.isLoading = true;
 
-            if (oldValue || me.holdsRecords()) {
-                me.clear()
+                if (oldValue || me.holdsRecords()) {
+                    me.clear()
+                }
+
+                me.isLoading = false;
+
+                me.add(value, me.autoInitRecords)
             }
-
-            me.isLoading = false;
-
-            me.add(value, me.autoInitRecords)
         }
     }
 
@@ -659,7 +653,7 @@ class Store extends Collection {
     }
 
     /**
-     * Identity Provider Hook. {@link Neo.collection.Base} calls it for each item that it takes in.
+     * Identity Provider Hook.
      * Assigns a stable, globally unique 'internalId' to items (Records or Raw Objects).
      * This ensures DOM stability and security by decoupling the DOM ID from the data ID.
      * @param {Object} item
@@ -954,10 +948,10 @@ class Store extends Collection {
                 i           = 0,
                 len         = config.length,
                 simpleKey   = !hasMapping && !keyProperty.includes('.') && me.getKey === Store.prototype.getKey && me.modelOf === Store.prototype.modelOf,
-                batch, generatedKey, item, keys;
+                batch, item, keys;
 
             for (; i < len; i++) {
-                item = config[i]; generatedKey = undefined;
+                item = config[i];
 
                 if (!RecordFactory.isRecord(item)) {
                     if (item && !hasAutoKey && (keys ? keys[i] : me.getKey(item)) == null && (!hasMapping || Neo.nsWithArrays(keyField.mapping, false, item) == null)) {
@@ -966,11 +960,11 @@ class Store extends Collection {
                             batch = me.map.size || me.allItems || me.holdsRecords() || keys.some(key => key != null)
                                 ? {keys: new Set(keys)} : null
                         }
-                        item = {...item, [keyProperty]: generatedKey = me.getNextKey(batch)}
+                        item = {...item, [keyProperty]: me.getNextKey(batch)}
                     }
 
                     infer && me.inferFields(item);
-                    config[i] = me.markGeneratedKey(RecordFactory.createRecord(me.modelOf(item), item), generatedKey)
+                    config[i] = RecordFactory.createRecord(me.modelOf(item), item)
                 }
             }
         }
@@ -1211,7 +1205,10 @@ class Store extends Collection {
      * @returns {String} e.g. 'neo-record-1'
      */
     getInternalId(item) {
-        this.assignInternalId(item);
+        if (!item[internalId]) {
+            item[internalId] = Neo.getId('record')
+        }
+
         return item[internalId]
     }
 

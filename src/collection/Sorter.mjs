@@ -1,6 +1,5 @@
-import Base           from '../core/Base.mjs';
-import Observable     from '../core/Observable.mjs';
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import Base       from '../core/Base.mjs';
+import Observable from '../core/Observable.mjs';
 
 /**
  * @summary Defines a sorting rule for data collections, determining the order of items based on a property or custom function.
@@ -45,7 +44,7 @@ class Sorter extends Base {
          * @member {Number} directionMultiplier=1
          * @protected
          */
-        directionMultiplier: {[isDescriptor]: true, blueprint: false, value: 1},
+        directionMultiplier: 1,
         /**
          * The sort direction when using a property.
          * @member {String} direction_='ASC'
@@ -57,7 +56,7 @@ class Sorter extends Base {
          * @member {boolean} listenerApplied=false
          * @protected
          */
-        listenerApplied: {[isDescriptor]: true, blueprint: false, value: false},
+        listenerApplied: false,
         /**
          * The property to sort by.
          * @member {String} property_='id'

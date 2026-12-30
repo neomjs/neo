@@ -1005,7 +1005,7 @@ test.describe('Neo.chat.part.Interrupt', () => {
         expect(Object.hasOwn(events[0].payload, 'optional')).toBe(false);
     });
 
-    test('Contract Ledger: [mergeFrom], protected hooks, toConfig() blueprint isolation (ADR 0050), and live i18n (ADR 0046)', () => {
+    test('Contract Ledger: [mergeFrom], protected hooks, reference-identity configs, and live i18n (ADR 0046)', () => {
         // 1. Subclass hooks getDetailsConfig & getActions
         const custom = Neo.create(CustomInterrupt, {
             appName,
@@ -1019,30 +1019,24 @@ test.describe('Neo.chat.part.Interrupt', () => {
             custom.destroy()
         }
 
-        // 2. [mergeFrom] slots + toConfig() omits items, part, and record
+        // 2. [mergeFrom] slots + part/record keep reference identity without cloning
+        const part   = {id: 'int-bp', message: 'Confirm?', reason: 'confirmation', resolution: null, type: 'interrupt'},
+              record = {id: 'msg-bp', parts: []};
+
         instance = Neo.create(InterruptPart, {
             actionsConfig: {cls: ['custom-actions']},
             appName,
             detailsConfig: {cls: ['custom-details']},
             messageConfig: {cls: ['custom-message']},
-            part         : {id: 'int-bp', message: 'Confirm?', reason: 'confirmation', resolution: null, type: 'interrupt'},
-            record       : {id: 'msg-bp', parts: []}
+            part,
+            record
         });
 
         expect(instance.getReference('message').cls).toContain('custom-message');
         expect(instance.getReference('details').cls).toContain('custom-details');
         expect(instance.getReference('actions').cls).toContain('custom-actions');
-        expect(instance.getAuthoredItems()).toBeUndefined();
-
-        const missing = [],
-              config  = instance.toConfig({missing});
-
-        expect(missing).toEqual([]);
-        expect(config.className).toBe('Neo.chat.part.Interrupt');
-        expect(config.items).toBeUndefined();
-        expect(config.part).toBeUndefined();
-        expect(config.record).toBeUndefined();
-        expect(config.actionsConfig).toEqual({cls: ['custom-actions']});
+        expect(instance.part).toBe(part);
+        expect(instance.record).toBe(record);
 
         // 3. i18n catalog & live LocaleProvider switch
         expect(Catalog.getDefinition('neo.chat.part.interrupt.action.deny')).toBeTruthy();

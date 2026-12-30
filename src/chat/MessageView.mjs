@@ -5,6 +5,7 @@ import Container                 from '../container/Base.mjs';
 import FilePart                  from './part/File.mjs';
 import InterruptPart             from './part/Interrupt.mjs';
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
+import ReasoningPart             from './part/Reasoning.mjs';
 import TextPart                  from './part/Text.mjs';
 import ToolCallPart              from './part/ToolCall.mjs';
 import UnknownPart               from './part/Unknown.mjs';
@@ -98,13 +99,9 @@ class MessageView extends Container {
          * when non-empty or the numeric slot `index` otherwise), allowing pooled rows to preserve collapsible
          * part state across swaps without separator collisions. Governs `expanded` identically at part creation
          * and reuse. Initialized per instance inside {@link #construct} when omitted.
-         * @member {Set<String>|null} expandedParts={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Set<String>|null} expandedParts=null
          */
-        expandedParts: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        expandedParts: null,
         /**
          * Deep-merged configuration overrides applied to the `footer` container slot via `[mergeFrom]`.
          * @member {Object|null} footerConfig={[isDescriptor]: true, merge: 'deep', value: null}
@@ -204,9 +201,9 @@ class MessageView extends Container {
         layout: 'base',
         /**
          * Maps message part `type` strings to part component configs (`{module, ...}`). Deep-merged so
-         * apps can register custom part types alongside the built-in `file`, `interrupt`, `text`, and `toolCall`
-         * renderers; unregistered types fall back to {@link Neo.chat.part.Unknown}.
-         * @member {Object} partModules_={[isDescriptor]: true, merge: 'deep', value: {file: {module: FilePart}, interrupt: {module: InterruptPart}, text: {module: TextPart}, toolCall: {module: ToolCallPart}}}
+         * apps can register custom part types alongside the built-in `file`, `interrupt`, `reasoning`, `text`,
+         * and `toolCall` renderers; unregistered types fall back to {@link Neo.chat.part.Unknown}.
+         * @member {Object} partModules_={[isDescriptor]: true, merge: 'deep', value: {file: {module: FilePart}, interrupt: {module: InterruptPart}, reasoning: {module: ReasoningPart}, text: {module: TextPart}, toolCall: {module: ToolCallPart}}}
          * @reactive
          */
         partModules_: {
@@ -215,6 +212,7 @@ class MessageView extends Container {
             value         : {
                 file     : {module: FilePart},
                 interrupt: {module: InterruptPart},
+                reasoning: {module: ReasoningPart},
                 text     : {module: TextPart},
                 toolCall : {module: ToolCallPart}
             }
@@ -231,12 +229,11 @@ class MessageView extends Container {
         /**
          * Chat message record rendered by this view. Uses `isEqual: () => false` so re-assigning an
          * updated record instance still reconciles chrome and parts.
-         * @member {Object|null} record_={[isDescriptor]: true, blueprint: false, clone: 'none', isEqual: () => false, value: null}
+         * @member {Object|null} record_={[isDescriptor]: true, clone: 'none', isEqual: () => false, value: null}
          * @reactive
          */
         record_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             isEqual       : () => false,
             value         : null
@@ -405,15 +402,6 @@ class MessageView extends Container {
         } catch {
             return date.toISOString()
         }
-    }
-
-    /**
-     * @summary Omits internally built chrome and runtime part children from authored blueprints.
-     * @returns {undefined}
-     * @protected
-     */
-    getAuthoredItems() {
-        return undefined
     }
 
     /**

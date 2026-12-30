@@ -1096,6 +1096,77 @@ Neo.app({mainView: {ntype: 'container', data, items: [
         ])
     });
 
+    test('flags SCREAMING_SNAKE_CASE Neo-owned identifiers while allowing lowerCamelCase, quoted wire keys, and external reads', () => {
+        const cleanSource = `${baseImport}
+const labelShaders = {vertex: ''},
+      wireMap      = {'RUN_STARTED': 'onRunStarted', 'CHANGES_REQUESTED': 'C'};
+
+export {labelShaders};
+
+class Probe extends Base {
+    static defaultDoneStatuses = ['done']
+    previewSchema = {}
+
+    readBoundary(gl, externalObj) {
+        let {FOO_BAR: fooBar, NESTED: [innerValue]} = externalObj,
+            buffer                                  = gl.ARRAY_BUFFER,
+            envMode                                 = globalThis.process?.env?.NODE_ENV;
+        return [fooBar, innerValue, buffer, envMode, wireMap['RUN_STARTED']]
+    }
+}
+export default Neo.setupClass(Probe);`;
+
+        expect(ruleFindings('no-screaming-snake-case', cleanSource)).toEqual([]);
+
+        const badSource = `${baseImport}
+export {MAX_PIXELS} from './PosterPlan.mjs';
+const DESK_ROLES = {},
+      A_B        = 1,
+      _LEAD_FLAG = true,
+      validLocal = 2;
+export {validLocal as BAD_EXPORT};
+
+class Probe extends Base {
+    static DAY_MS = 86400000
+    PREVIEW_SCHEMA = {}
+    #PRIVATE_FLAG = false
+
+    GET_DATA(MAX_RETRY, externalObj) {
+        let {BAD_DESTRUCT} = externalObj,
+            [ARR_ITEM]     = [1],
+            wire           = {RUN_STARTED: 'onRunStarted'},
+            fn             = (ARROW_ARG) => ARROW_ARG;
+        try {
+            return [DESK_ROLES, A_B, _LEAD_FLAG, BAD_DESTRUCT, ARR_ITEM, wire, fn(MAX_RETRY)]
+        } catch (ERR_CODE) {
+            return ERR_CODE
+        }
+    }
+
+    #RUN_STEP() {}
+}
+export default Neo.setupClass(Probe);`;
+
+        expect(ruleFindings('no-screaming-snake-case', badSource)).toEqual([
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_PIXELS', line: 2},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'DESK_ROLES', line: 3},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'A_B', line: 4},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: '_LEAD_FLAG', line: 5},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_EXPORT', line: 7},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.DAY_MS', line: 10},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.PREVIEW_SCHEMA', line: 11},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#PRIVATE_FLAG', line: 12},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.GET_DATA', line: 14},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_RETRY', line: 14},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_DESTRUCT', line: 15},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARR_ITEM', line: 16},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'RUN_STARTED', line: 17},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARROW_ARG', line: 18},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ERR_CODE', line: 21},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#RUN_STEP', line: 26}
+        ])
+    });
+
     test('--since lists the findings added after a ref, without reading or writing the baseline', () => {
         withRecordedDebt(({cwd, oldFile, baseline, git, commit, run}) => {
             const addedFile    = 'src/Added.mjs',

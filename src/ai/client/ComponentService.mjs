@@ -1,5 +1,3 @@
-import Blueprint               from '../../core/Blueprint.mjs';
-import EffectManager           from '../../core/EffectManager.mjs';
 import Service                 from './Service.mjs';
 import TreeBuilder             from '../../util/vdom/TreeBuilder.mjs';
 import VdomUtil                from '../../util/VDom.mjs';
@@ -183,56 +181,19 @@ class ComponentService extends Service {
     /**
      * @summary Serialize the requested component tree within the caller's admitted branches.
      * @param {Object}  params
-     * @param {Number}  [params.depth]     Maximum depth to walk (root is 1; omitted or -1 is unbounded)
-     * @param {String}  [params.detail]    `'config'` reads each component's `toConfig()` with its live `id` and authored `items`, omits store `data` rows before reading them, and reports `missing` paths and `storeRowCounts` when non-empty; absent keeps `lean` unchanged
-     * @param {Boolean} [params.lean=true] When `detail` is omitted, `true` returns `{className, id}` and `false` returns `toJSON()`
-     * @param {String}  [params.rootId]    Optional starting component id (defaults to the first app's `mainView`)
-     * @param {Object}  [context]          Admitted component identities for a browser request
-     * @returns {Object} `{tree}` (plus `missing: String[]` and `storeRowCounts: Object` when `detail === 'config'` finds them)
+     * @param {Number}  [params.depth]
+     * @param {Boolean} [params.lean=true]
+     * @param {String}  [params.rootId]
+     * @param {Object}  [context] Admitted component identities for a browser request
+     * @returns {Object}
      */
-    getComponentTree({depth, detail, lean=true, rootId}, context) {
-        let me       = this,
-            admitted = context?.webMcpComponents,
-            maxDepth = depth || -1;
-
-        if (detail === 'config') {
-            let missing        = [],
-                storeRowCounts = {},
-                tree;
-
-            EffectManager.pauseTracking();
-
-            try {
-                tree = me.serializeConfigComponent({
-                    admitted,
-                    component: me.getComponentRoot(rootId),
-                    maxDepth,
-                    missing,
-                    storeRowCounts
-                })
-            } finally {
-                EffectManager.resumeTracking()
-            }
-
-            let result = {tree};
-
-            if (missing.length > 0) {
-                result.missing = missing
-            }
-
-            if (Object.keys(storeRowCounts).length > 0) {
-                result.storeRowCounts = storeRowCounts
-            }
-
-            return result
-        }
-
+    getComponentTree({depth, lean=true, rootId}, context) {
         return {
-            tree: me.serializeComponent({
-                admitted,
-                component: me.getComponentRoot(rootId),
+            tree: this.serializeComponent({
+                admitted : context?.webMcpComponents,
+                component: this.getComponentRoot(rootId),
                 lean,
-                maxDepth
+                maxDepth : depth || -1
             })
         }
     }
@@ -536,95 +497,6 @@ class ComponentService extends Service {
         }
 
         return result
-    }
-
-    /**
-     * @summary Serializes a component as its authored `toConfig()` data with its live `id`, walking authored items up to `maxDepth`.
-     * @param {Object}             data
-     * @param {Set}                [data.admitted]       Only follow branches visible to the requesting document
-     * @param {Neo.component.Base} data.component        Live component instance to serialize
-     * @param {Number}             [data.currentDepth=1] Current depth in the tree (root is 1)
-     * @param {Number}             [data.maxDepth=-1]    Maximum depth to serialize (`-1` for unbounded)
-     * @param {String[]}           [data.missing=[]]     Collects paths of values that data cannot express
-     * @param {Neo.core.Base[]}    [data.owners=[]]      Ancestor instances already being serialized
-     * @param {String}             [data.path='']        Dot/bracket path to this component inside the result
-     * @param {Object}             [data.storeRowCounts] Collects `{[path]: count}` for stores whose rows are omitted
-     * @returns {Object|null}
-     * @protected
-     */
-    serializeConfigComponent({admitted, component, currentDepth=1, maxDepth=-1, missing=[], owners=[], path='', storeRowCounts}) {
-        if (!component || admitted && !admitted.has(component)) return null;
-
-        let me        = this,
-            readItems = (owner, {missing: itemMissing, owners: itemOwners, path: itemPath, storeRowCounts: itemStoreRowCounts}) => me.serializeConfigItems({
-                admitted,
-                component     : owner,
-                currentDepth,
-                maxDepth,
-                missing       : itemMissing,
-                owners        : itemOwners,
-                path          : itemPath,
-                storeRowCounts: itemStoreRowCounts
-            });
-
-        return {
-            id: component.id,
-            ...component.toConfig({missing, owners, path, readItems, storeRowCounts})
-        }
-    }
-
-    /**
-     * @summary Serializes the authored child items of a component within `maxDepth` and `admitted` bounds.
-     * @param {Object}             data
-     * @param {Set}                [data.admitted]       Only include live children admitted for the requesting document
-     * @param {Neo.component.Base} data.component        Parent component whose authored items are read
-     * @param {Number}             [data.currentDepth=1] Depth of `component` in the tree
-     * @param {Number}             [data.maxDepth=-1]    Maximum depth to serialize (`-1` for unbounded)
-     * @param {String[]}           [data.missing=[]]     Collects paths of values that data cannot express
-     * @param {Neo.core.Base[]}    [data.owners=[]]      Ancestor instances already being serialized
-     * @param {String}             [data.path='']        Dot/bracket path to `component` inside the result
-     * @param {Object}             [data.storeRowCounts] Collects `{[path]: count}` for stores whose rows are omitted
-     * @returns {Object[]|undefined}
-     * @protected
-     */
-    serializeConfigItems({admitted, component, currentDepth=1, maxDepth=-1, missing=[], owners=[], path='', storeRowCounts}) {
-        if (maxDepth !== -1 && currentDepth >= maxDepth) return;
-
-        let children = component.getBlueprintValue('items');
-
-        if (!Array.isArray(children) || children.length === 0) return;
-
-        if (admitted) {
-            children = children.filter(child => Neo.typeOf(child) === 'NeoInstance' && admitted.has(child));
-
-            if (children.length === 0) return
-        }
-
-        let me        = this,
-            itemsPath = path ? `${path}.items` : 'items',
-            items     = [];
-
-        children.forEach((child, index) => {
-            let childPath = `${itemsPath}[${index}]`,
-                data      = Neo.typeOf(child) === 'NeoInstance' && !child.singleton && !owners.includes(child)
-                    ? me.serializeConfigComponent({
-                        admitted,
-                        component   : child,
-                        currentDepth: currentDepth + 1,
-                        maxDepth,
-                        missing,
-                        owners,
-                        path        : childPath,
-                        storeRowCounts
-                    })
-                    : Blueprint.toData(child, {missing, owners, path: childPath, storeRowCounts});
-
-            if (data !== undefined) {
-                items.push(data)
-            }
-        });
-
-        return items.length > 0 ? items : undefined
     }
 
     /**
