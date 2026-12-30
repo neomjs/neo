@@ -23,6 +23,18 @@ import MarkdownComponent         from '../../component/markdown/Component.mjs';
  */
 class Reasoning extends Container {
     /**
+     * Bounded per-part ledger of completion identities already announced across pooled row recycling.
+     * @member {Set<String>} announcedEnds
+     * @static
+     */
+    static announcedEnds = new Set()
+    /**
+     * Bounded per-part ledger of start identities already announced across pooled row recycling.
+     * @member {Set<String>} announcedStarts
+     * @static
+     */
+    static announcedStarts = new Set()
+    /**
      * @member {Object} i18n English defaults and translator context for reasoning labels and announcements.
      */
     static i18n = {
@@ -289,8 +301,7 @@ class Reasoning extends Container {
                 component: me,
                 expanded,
                 part     : me.part,
-                record   : me.record,
-                value    : expanded
+                record   : me.record
             })
         }
     }
@@ -375,6 +386,21 @@ class Reasoning extends Container {
     }
 
     /**
+     * @summary Returns the stable accessible name for the toggle button while reasoning is active so screen
+     * readers do not announce every 1-second elapsed tick on a focused button, or `null` once ended.
+     * @param {Object|null} part Reasoning part object
+     * @returns {String|null}
+     * @protected
+     */
+    getAccessibleLabel(part) {
+        if (!part || !this.isActive(part)) {
+            return null
+        }
+
+        return this.t('neo.chat.part.reasoning.thinking')
+    }
+
+    /**
      * @summary Computes the polite screen-reader announcement string for `'started'` or `'ended'` transitions.
      * @param {Object|null} part  Reasoning part object
      * @param {String}      phase Lifecycle transition (`'started'` or `'ended'`)
@@ -403,7 +429,8 @@ class Reasoning extends Container {
     }
 
     /**
-     * @summary Computes whole elapsed seconds directly from `startedAt` and `endedAt` (or current wall time).
+     * @summary Computes whole elapsed seconds directly from `startedAt` and `endedAt` (or current wall time),
+     * clamping completed thoughts to at least 1 s.
      * @param {Object|null} part Reasoning part object
      * @returns {Number|null} Non-negative whole seconds, or `null` when `startedAt` is missing/invalid
      * @protected
@@ -417,13 +444,14 @@ class Reasoning extends Container {
         }
 
         let endMs       = me.parseTimestamp(part?.endedAt),
-            referenceMs = endMs !== null ? endMs : me.getNow();
+            referenceMs = endMs !== null ? endMs : me.getNow(),
+            seconds     = Math.max(0, Math.floor((referenceMs - startMs) / 1000));
 
-        return Math.max(0, Math.floor((referenceMs - startMs) / 1000))
+        return endMs !== null ? Math.max(1, seconds) : seconds
     }
 
     /**
-     * @summary Builds a stable composite key for the currently rendered reasoning part across updates.
+     * @summary Builds a stable per-message/part composite key shared across pooled row swaps.
      * @param {Object|null} part Reasoning part object
      * @returns {String|null}
      * @protected
@@ -433,10 +461,15 @@ class Reasoning extends Container {
             return null
         }
 
-        let recordId = this.record?.id ?? null,
-            partId   = part.id ?? null;
+        let recordId  = this.record?.id ?? null,
+            partId    = part.id ?? null,
+            startedAt = part.startedAt ?? null;
 
-        return JSON.stringify([recordId, partId])
+        if (recordId === null && partId === null && startedAt === null) {
+            return JSON.stringify([this.id])
+        }
+
+        return JSON.stringify([recordId, partId, startedAt])
     }
 
     /**
@@ -466,7 +499,8 @@ class Reasoning extends Container {
     }
 
     /**
-     * @summary Extracts the latest non-empty line from reasoning text for the closed single-line preview.
+     * @summary Extracts the latest non-empty line from reasoning text with common Markdown syntax marks
+     * (headings, lists, blockquotes, fences, bold/italic, inline code, links) stripped for plain-text preview.
      * @param {String} text Raw reasoning text
      * @returns {String}
      * @protected
@@ -480,7 +514,7 @@ class Reasoning extends Container {
             i, line;
 
         for (i = lines.length - 1; i >= 0; i--) {
-            line = lines[i].trim();
+            line = this.stripMarkdownMarks(lines[i]);
 
             if (line.length > 0) {
                 return line
@@ -588,6 +622,22 @@ class Reasoning extends Container {
     }
 
     /**
+     * @summary Records a key into a bounded static announcement ledger.
+     * @param {Set<String>} ledger Target ledger set
+     * @param {String}      key    Composite identity key
+     * @protected
+     */
+    recordAnnouncement(ledger, key) {
+        ledger.add(key);
+
+        if (ledger.size > 500) {
+            let oldest = ledger.values().next().value;
+
+            ledger.delete(oldest)
+        }
+    }
+
+    /**
      * @summary Starts periodic wall-clock label refreshes while an open reasoning part has a valid `startedAt`.
      * @protected
      */
@@ -624,6 +674,35 @@ class Reasoning extends Container {
     }
 
     /**
+     * @summary Strips common Markdown formatting marks from one reasoning line without requiring a parser.
+     * @param {String} raw Raw single line of reasoning text
+     * @returns {String}
+     * @protected
+     */
+    stripMarkdownMarks(raw) {
+        let line = raw.trim();
+
+        if (line.length === 0 || /^`{3,}/.test(line) || /^[-*_]{3,}$/.test(line)) {
+            return ''
+        }
+
+        line = line
+            .replace(/^(?:>\s*)+/, '')
+            .replace(/^#{1,6}\s+/, '')
+            .replace(/^(?:[-*+]|\d+[.)])\s+/, '')
+            .replace(/^\[[ xX]\]\s+/, '')
+            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/`+/g, '')
+            .replace(/\*\*|__|~~/g, '')
+            .replace(/(^|[\s([{"'])[*_](?=\S)/g, '$1')
+            .replace(/(?<=\S)[*_](?=[\s)\]}.,!?;:'"]|$)/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        return line
+    }
+
+    /**
      * @summary Reconciles active modifier class, announcements, header, preview, body, and timer state.
      * @protected
      */
@@ -640,7 +719,8 @@ class Reasoning extends Container {
     }
 
     /**
-     * @summary Emits polite live-region announcements exclusively on reasoning start and end transitions.
+     * @summary Emits polite live-region announcements at most once per part on start and once on completion,
+     * never re-announcing when a recycled row scrolls back into view.
      * @protected
      */
     syncAnnouncement() {
@@ -654,15 +734,22 @@ class Reasoning extends Container {
             return
         }
 
-        let identity = me.getIdentityKey(part),
-            active   = me.isActive(part);
+        let {announcedEnds, announcedStarts} = me.constructor,
+            identity                         = me.getIdentityKey(part),
+            active                           = me.isActive(part);
 
         if (me.#announcedIdentity !== identity) {
             me.#announcedIdentity = identity;
 
             if (active) {
                 me.#announcedPhase = 'started';
-                me.#liveText       = me.getAnnouncement(part, 'started')
+
+                if (announcedStarts.has(identity)) {
+                    me.#liveText = ''
+                } else {
+                    me.recordAnnouncement(announcedStarts, identity);
+                    me.#liveText = me.getAnnouncement(part, 'started')
+                }
             } else {
                 me.#announcedPhase = 'ended';
                 me.#liveText       = ''
@@ -674,11 +761,23 @@ class Reasoning extends Container {
         if (active) {
             if (me.#announcedPhase !== 'started') {
                 me.#announcedPhase = 'started';
-                me.#liveText       = me.getAnnouncement(part, 'started')
+
+                if (announcedStarts.has(identity)) {
+                    me.#liveText = ''
+                } else {
+                    me.recordAnnouncement(announcedStarts, identity);
+                    me.#liveText = me.getAnnouncement(part, 'started')
+                }
             }
         } else if (me.#announcedPhase === 'started') {
             me.#announcedPhase = 'ended';
-            me.#liveText       = me.getAnnouncement(part, 'ended')
+
+            if (announcedEnds.has(identity)) {
+                me.#liveText = ''
+            } else {
+                me.recordAnnouncement(announcedEnds, identity);
+                me.#liveText = me.getAnnouncement(part, 'ended')
+            }
         }
     }
 
@@ -773,25 +872,27 @@ class Reasoning extends Container {
             return
         }
 
-        let active     = me.isActive(me.part),
-            expanded   = Boolean(me.expanded),
-            label      = me.getLabel(me.part),
-            controlsId = expanded && body ? body.id : null,
-            liveText   = me.#liveText,
-            prev       = me.#lastHeaderState;
+        let accessibleLabel = me.getAccessibleLabel(me.part),
+            active          = me.isActive(me.part),
+            expanded        = Boolean(me.expanded),
+            label           = me.getLabel(me.part),
+            controlsId      = expanded && body ? body.id : null,
+            liveText        = me.#liveText,
+            prev            = me.#lastHeaderState;
 
         if (
             prev
-            && prev.active     === active
-            && prev.controlsId === controlsId
-            && prev.expanded   === expanded
-            && prev.label      === label
-            && prev.liveText   === liveText
+            && prev.accessibleLabel === accessibleLabel
+            && prev.active          === active
+            && prev.controlsId      === controlsId
+            && prev.expanded        === expanded
+            && prev.label           === label
+            && prev.liveText        === liveText
         ) {
             return
         }
 
-        me.#lastHeaderState = {active, controlsId, expanded, label, liveText};
+        me.#lastHeaderState = {accessibleLabel, active, controlsId, expanded, label, liveText};
 
         let root         = header.getVdomRoot(),
             toggleNode   = root.cn[0],
@@ -800,6 +901,14 @@ class Reasoning extends Container {
             ellipsisNode = toggleNode.cn[2];
 
         toggleNode['aria-expanded'] = String(expanded);
+
+        if (accessibleLabel) {
+            toggleNode['aria-label'] = accessibleLabel;
+            labelNode['aria-hidden'] = 'true'
+        } else {
+            delete toggleNode['aria-label'];
+            delete labelNode['aria-hidden']
+        }
 
         if (controlsId) {
             toggleNode['aria-controls'] = controlsId
@@ -846,7 +955,6 @@ class Reasoning extends Container {
  * @param {Boolean}                 data.expanded
  * @param {Object|null}             data.part
  * @param {Object|null}             data.record
- * @param {Boolean}                 data.value
  */
 
 Catalog.registerDefaults(Reasoning.i18n, 'Neo.chat.part.Reasoning');

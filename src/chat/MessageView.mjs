@@ -625,7 +625,7 @@ class MessageView extends Container {
             });
 
         if (partKey) {
-            if (data.expanded ?? data.value) {
+            if (data.expanded) {
                 me.expandedParts.add(partKey)
             } else {
                 me.expandedParts.delete(partKey)

@@ -122,6 +122,7 @@ test.describe('Neo.chat.part.Reasoning browser contract', () => {
 
         await expect(root).toBeVisible();
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(toggle).toHaveAccessibleName('Thinking');
         await expect(label).toContainText(/Thinking for 1[2-5] s/);
         await expect(preview).toHaveText('Step 0: initializing plan');
         await expect(live).toHaveText('Thinking');
@@ -149,7 +150,7 @@ test.describe('Neo.chat.part.Reasoning browser contract', () => {
 
             for (let i = 1; i <= 100; i++) {
                 const suffix = i % 10 === 0 ? ' — ' + 'verifying-long-dependency-graph-edge-'.repeat(6) : '';
-                text        += `\n### Step ${i}\nInspecting candidate ${i}${suffix}\n\n`;
+                text        += `\n### Step ${i}\n**Inspecting candidate ${i}${suffix}\n\n`;
                 cmp.part     = {endedAt: null, id: 'r-browser-1', startedAt: startIso, text, type: 'reasoning'}
             }
 
@@ -157,6 +158,8 @@ test.describe('Neo.chat.part.Reasoning browser contract', () => {
         }, {id: reasoningId, startIso: startedAt});
 
         await expect(preview).toContainText('Inspecting candidate 100');
+        await expect(preview).not.toContainText('**');
+        await expect(toggle).toHaveAccessibleName('Thinking');
 
         // AC-1: height after 100 updates equals height before
         const heightAfter100 = await root.evaluate(el => el.getBoundingClientRect().height);
@@ -184,6 +187,7 @@ test.describe('Neo.chat.part.Reasoning browser contract', () => {
         }, {endIso: endedAt, id: reasoningId, startIso: startedAt, text: finalText});
 
         await expect(label).toHaveText('Thought for 48 s');
+        await expect(toggle).toHaveAccessibleName('Thought for 48 s');
         await expect(preview).toHaveCount(0);
         await expect(root.locator('.neo-chat-part-reasoning-ellipsis')).toHaveCount(0);
         await expect.poll(() => page.evaluate(() => window.__liveChanges)).toEqual(['Thought for 48 s']);

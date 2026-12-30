@@ -85,6 +85,9 @@ test.describe('Neo.chat.part.Reasoning', () => {
                 inst.destroy()
             }
         }
+
+        Reasoning.announcedStarts.clear();
+        Reasoning.announcedEnds.clear()
     });
 
     test('composes keyed header, preview, and body slots via [mergeFrom] without overriding createItems()', () => {
@@ -124,6 +127,8 @@ test.describe('Neo.chat.part.Reasoning', () => {
         expect(toggleNode.type).toBe('button');
         expect(toggleNode['aria-expanded']).toBe('false');
         expect(toggleNode['aria-controls']).toBeUndefined();
+        expect(toggleNode['aria-label']).toBe('Thinking');
+        expect(labelNode['aria-hidden']).toBe('true');
         expect(labelNode.text).toBe('Thinking for 12 s');
         expect(ellipsisNode.removeDom).toBe(false);
 
@@ -139,7 +144,9 @@ test.describe('Neo.chat.part.Reasoning', () => {
             }
         }));
 
-        expect(readHeaderNodes(custom).labelNode.text).toBe('Deliberated (48s)')
+        expect(readHeaderNodes(custom).labelNode.text).toBe('Deliberated (48s)');
+        expect(readHeaderNodes(custom).toggleNode['aria-label']).toBeUndefined();
+        expect(readHeaderNodes(custom).labelNode['aria-hidden']).toBeUndefined()
     });
 
     test('AC-1 & AC-2: 100 closed streaming updates keep preview single-line and never instantiate Markdown until first open', () => {
@@ -185,9 +192,9 @@ test.describe('Neo.chat.part.Reasoning', () => {
         expect(events).toHaveLength(1);
         expect(events[0]).toMatchObject({
             component: cmp,
-            expanded : true,
-            value    : true
+            expanded : true
         });
+        expect(Object.hasOwn(events[0], 'value')).toBe(false);
 
         // Closing hides body without destroying the lazy Markdown; reopening reuses the same instance
         cmp.onToggleClick();
@@ -195,7 +202,8 @@ test.describe('Neo.chat.part.Reasoning', () => {
         expect(body.hidden).toBe(true);
         expect(preview.hidden).toBe(false);
         expect(events).toHaveLength(2);
-        expect(events[1]).toMatchObject({component: cmp, expanded: false, value: false});
+        expect(events[1]).toMatchObject({component: cmp, expanded: false});
+        expect(Object.hasOwn(events[1], 'value')).toBe(false);
 
         const nextText = accumulated + '\nStep 101: finalized while collapsed';
         cmp.part       = {endedAt: null, id: 'r-stream', startedAt, text: nextText, type: 'reasoning'};
@@ -272,7 +280,16 @@ test.describe('Neo.chat.part.Reasoning', () => {
         timed.syncHeader();
         expect(readHeaderNodes(timed).labelNode.text).toBe('Thinking for 39 s');
 
-        // Numeric epoch timestamps and negative clock skew clamp to 0 s
+        // Sub-second finished thoughts and negative clock skew clamp to at least 1 s once ended
+        timed.part = {
+            endedAt  : '2026-12-29T10:00:00.400Z',
+            id       : 'r-subsec',
+            startedAt: '2026-12-29T10:00:00.000Z',
+            text     : 'Quick thought',
+            type     : 'reasoning'
+        };
+        expect(readHeaderNodes(timed).labelNode.text).toBe('Thought for 1 s');
+
         timed.part = {
             endedAt  : 1_700_000_000_000,
             id       : 'r-skew',
@@ -280,7 +297,17 @@ test.describe('Neo.chat.part.Reasoning', () => {
             text     : 'Skewed',
             type     : 'reasoning'
         };
-        expect(readHeaderNodes(timed).labelNode.text).toBe('Thought for 0 s')
+        expect(readHeaderNodes(timed).labelNode.text).toBe('Thought for 1 s')
+    });
+
+    test('strips Markdown syntax marks from the single-line preview including unclosed streaming bold and code fences', () => {
+        const cmp = track(Neo.create(FixedClockReasoning, {appName, part: null}));
+
+        expect(cmp.getLastLine('**Weighing the cache key')).toBe('Weighing the cache key');
+        expect(cmp.getLastLine('**Weighing the cache key**')).toBe('Weighing the cache key');
+        expect(cmp.getLastLine('- the lockfile')).toBe('the lockfile');
+        expect(cmp.getLastLine('### Checking `foo_bar` in *src/Neo.mjs*')).toBe('Checking foo_bar in src/Neo.mjs');
+        expect(cmp.getLastLine('> 1. Reviewing [spec](https://example.test) line\n```js\n')).toBe('Reviewing spec line')
     });
 
     test('AC-5: polite live region announces once on start and once on end, and never in between', () => {
@@ -352,7 +379,34 @@ test.describe('Neo.chat.part.Reasoning', () => {
             text     : 'Historical reasoning',
             type     : 'reasoning'
         };
-        expect(readHeaderNodes(cmp).liveNode.text).toBe('')
+        expect(readHeaderNodes(cmp).liveNode.text).toBe('');
+
+        // Pooled row recycling: swapping away from an active thinking part and returning three times never re-announces "Thinking"
+        const activeRecord = {id: 'msg-active-recycle'},
+              activePart   = {endedAt: null, id: 'r-recycle', startedAt, text: 'Still reasoning', type: 'reasoning'},
+              otherRecord  = {id: 'msg-other-recycle'},
+              otherPart    = {endedAt: '2026-12-29T09:30:05.000Z', id: 'r-other', startedAt: '2026-12-29T09:30:00.000Z', text: 'Done', type: 'reasoning'},
+              recycleLog   = [];
+
+        cmp.record = activeRecord;
+        cmp.part   = activePart;
+        if (readHeaderNodes(cmp).liveNode.text) recycleLog.push(readHeaderNodes(cmp).liveNode.text);
+
+        for (let i = 0; i < 3; i++) {
+            cmp.record = otherRecord;
+            cmp.part   = otherPart;
+            if (readHeaderNodes(cmp).liveNode.text) recycleLog.push(readHeaderNodes(cmp).liveNode.text);
+
+            cmp.record = activeRecord;
+            cmp.part   = {...activePart, text: `Still reasoning step ${i}`};
+            if (readHeaderNodes(cmp).liveNode.text) recycleLog.push(readHeaderNodes(cmp).liveNode.text)
+        }
+
+        expect(recycleLog).toEqual(['Thinking']);
+
+        // When that returned active part finishes, completion still announces once
+        cmp.part = {...activePart, endedAt: '2026-12-29T10:00:25.000Z'};
+        expect(readHeaderNodes(cmp).liveNode.text).toBe('Thought for 25 s')
     });
 
     test('supports static i18n, runtime i18nOverrides, and LocaleProvider locale switches', () => {
