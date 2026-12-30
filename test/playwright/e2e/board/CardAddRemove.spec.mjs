@@ -92,6 +92,43 @@ test.describe('Board, card editor example: adding and removing cards with the op
         expect(errors).toEqual([])
     });
 
+    test('Save under a filter that hides the new card returns the focus to the add button', async ({page}) => {
+        const {addButton, editor, errors, read} = await open(page),
+              before                            = await read();
+
+        // The active filter hides every card, so the saved card has no rendered card to receive the focus
+        await page.workers().find(worker => worker.url().includes('worker/App')).evaluate(() => {
+            const board = [...globalThis.Neo.manager.Instance.items.values()].find(instance => instance.className === 'Neo.board.Container');
+
+            board.store.filters = [{property: 'title', operator: '===', value: 'NoMatch'}]
+        });
+
+        await expect(addButton).toBeVisible();
+        await addButton.click();
+
+        await expect(editor).toBeVisible();
+        await editor.getByLabel('Name').fill('E2E hidden candidate');
+        await editor.locator('.neo-board-card-editor-save').click();
+        await expect(editor).toBeHidden();
+
+        // The record is in the store (unfiltered count grows), the filter only hides its card
+        const after = await page.workers().find(worker => worker.url().includes('worker/App')).evaluate(() => {
+            const board = [...globalThis.Neo.manager.Instance.items.values()].find(instance => instance.className === 'Neo.board.Container');
+
+            return {
+                count  : board.store.allItems?.getCount() ?? board.store.getCount(),
+                visible: board.store.getCount()
+            }
+        });
+
+        expect(after.count).toBe(before.count + 1);
+        expect(after.visible).toBe(0);
+
+        // No card to hand the focus to: the default chain returns it to the opener, like after Cancel
+        await expect(addButton).toBeFocused();
+        expect(errors).toEqual([])
+    });
+
     test('Cancel, Escape and the header X add nothing and return the focus to the add button', async ({page}) => {
         const {addButton, editor, errors, read} = await open(page),
               before                            = await read();

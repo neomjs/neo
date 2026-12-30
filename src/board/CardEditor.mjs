@@ -724,8 +724,9 @@ class CardEditor extends Dialog {
 
     /**
      * @summary While a Save hides the editor, closing it hands no focus back to the page behind — {@link #saveDraft}
-     * sets {@link #focusHandoff} around that hide and the Save moves the focus to the new card itself. Every other
-     * exit — Cancel, Escape, the header X, a delete — returns the focus through the default chain to the opener.
+     * sets {@link #focusHandoff} around that hide when the store still shows the new card, and the Save moves the
+     * focus to the new card itself. A Save whose card the active filter hides, and every other exit — Cancel,
+     * Escape, the header X, a delete — returns the focus through the default chain to the opener.
      * @returns {Neo.component.Base|null}
      */
     getFocusReturnTarget() {
@@ -1258,9 +1259,14 @@ class CardEditor extends Dialog {
         }
 
         // The Save hands the focus to the new card itself: only this exit returns no focus target, so the page
-        // behind takes none back while the editor hides. The flag clears on the hide event, after the fade-out
-        me.focusHandoff = true;
-        me.on('hide', {fn: () => me.focusHandoff = false, once: true});
+        // behind takes none back while the editor hides. The flag clears on the hide event, after the fade-out.
+        // A card the active filter hides has no rendered card to focus, so the default chain returns the focus
+        // to the opener, like after Cancel
+        if (board.store.get(board.getKey(result)) != null) {
+            me.focusHandoff = true;
+            me.on('hide', {fn: () => me.focusHandoff = false, once: true})
+        }
+
         me.hide();
 
         // The editor holds the new card now: a second Save edits it instead of mourning the draft
