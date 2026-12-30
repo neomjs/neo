@@ -18,10 +18,12 @@ class InstanceService extends Service {
      */
     static methodPrefixes = [
         'call_method',
+        'create_component',
         'create_instance',
         'destroy_instance',
         'find_instances',
         'get_instance_properties',
+        'remove_component',
         'set_instance_properties',
         'undo',
         'redo',
@@ -437,15 +439,20 @@ class InstanceService extends Service {
         try {
             // remove_component reverse-capture must snapshot the component's re-creatable state BEFORE destroy runs (the
             // instance is gone afterwards); create_component's capture is post-call (the new child's id is the `add`
-            // return). A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay
-            // capture nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
+            // return), so its arguments are copied BEFORE `add` consumes `ntype`/`className` from the live config.
+            // A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay capture
+            // nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
             Action.assertCanInstall({config: args, host: instance, writer: 'agent'});
-            let removeOp = me.buildRemoveReverse({context, id, method, args, undoKind, instance});
+            let
+                removeOp   = me.buildRemoveReverse({context, id, method, args, undoKind, instance}),
+                createArgs = undoKind === 'create_component' ? me.safeSerialize(args) : args;
 
             mutationStarted = true;
             let result = await scope[methodName].call(scope, ...args);
 
-            me.recordUndo(context, removeOp || me.buildCreateReverse({context, id, method, args, undoKind, result}));
+            me.recordUndo(context, removeOp || me.buildCreateReverse({
+                context, id, method, args: createArgs, undoKind, result
+            }));
             let serializedResult = me.safeSerialize(result);
 
             me.finishWritable(acquisition);
@@ -497,6 +504,32 @@ class InstanceService extends Service {
             {ok, reason} = transactionService.commit({id: stackId, txId: open.txId});
 
         return ok ? {committed: true, txId: open.txId, ops: opCount} : {committed: false, reason}
+    }
+
+    /**
+     * @summary Creates a component through the `create_component` tool's `parent.add(config)` call.
+     *
+     * The recorded forward step dispatches here on redo and replay. It repeats the server's call shape and
+     * server-stamped `undoKind`; a config that does not name a class is refused before the parent changes, so an
+     * older archive whose type `add()` consumed fails with a reason.
+     * @param {Object} params
+     * @param {String} params.parentId The target container id.
+     * @param {Object} params.config The component configuration object.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
+     */
+    createComponent({parentId, config}={}, context) {
+        let me = this;
+
+        me.validateComponentToolArgs('create_component', {parentId, config});
+
+        // `add` consumes `ntype`/`className` off the config it is given; pass a copy so a replay leaves its archive intact.
+        return me.callMethod({
+            id      : parentId,
+            method  : 'add',
+            args    : [me.safeSerialize(config)],
+            undoKind: 'create_component'
+        }, context)
     }
 
     /**
@@ -1188,6 +1221,27 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Removes a component through the `remove_component` tool's `destroy(true)` call.
+     *
+     * The recorded forward step dispatches here on redo and replay, repeating the server's call shape and
+     * server-stamped `undoKind`.
+     * @param {Object} params
+     * @param {String} params.componentId The component id to destroy.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
+     */
+    removeComponent({componentId}={}, context) {
+        this.validateComponentToolArgs('remove_component', {componentId});
+
+        return this.callMethod({
+            id      : componentId,
+            method  : 'destroy',
+            args    : [true],
+            undoKind: 'remove_component'
+        }, context)
+    }
+
+    /**
      * Replays archived forward ops into the live heap as a fresh, undoable named transaction. Replay deliberately
      * does NOT set `undoReplay`: each forward op re-enters normal write enforcement as the current requester and is
      * captured into a new transaction, so the replay result can be undone normally. On a partial failure the replay
@@ -1255,6 +1309,14 @@ class InstanceService extends Service {
                 me.rejectNonDataReplayValue(op.forward.args)
             } catch (error) {
                 return {replayed: false, reason: error.message}
+            }
+
+            if (op.forward.tool === 'create_component' || op.forward.tool === 'remove_component') {
+                try {
+                    me.validateComponentToolArgs(op.forward.tool, op.forward.args)
+                } catch (error) {
+                    return {replayed: false, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
+                }
             }
         }
 
@@ -1476,6 +1538,47 @@ class InstanceService extends Service {
         return params?.groupId !== undefined
             ? this.moveGroupCursor(params.groupId, 'undo', context)
             : this.moveLegacyCursor('undo', context)
+    }
+
+    /**
+     * @summary Validates `create_component` / `remove_component` arguments before dispatch or replay.
+     *
+     * One check serves both the tool dispatch ({@link #createComponent} / {@link #removeComponent}) and
+     * {@link #replayTransaction}'s pre-flight, so an older archive whose creation lost its type is refused before any
+     * operation in the batch touches the heap.
+     * @param {String} tool `create_component` or `remove_component`.
+     * @param {Object} [args={}] The tool's wire arguments.
+     * @returns {Boolean} `true` when the arguments match the tool shape.
+     * @protected
+     */
+    validateComponentToolArgs(tool, args={}) {
+        let {componentId, config, parentId} = args || {};
+
+        if (tool === 'create_component') {
+            if (!parentId) {
+                throw new Error('create_component: `parentId` (the target container id) is required.')
+            }
+
+            if (!config || typeof config !== 'object' || Array.isArray(config)) {
+                throw new Error('create_component: `config` must be a component configuration object.')
+            }
+
+            if (config.module && typeof config.module !== 'function') {
+                throw new Error('create_component: `module` must be a class reference, which cannot cross the Neural Link wire — declare `ntype` (e.g. "button") or `className` (e.g. "Neo.button.Base") instead.')
+            }
+
+            if (!config.module && !config.ntype && !config.className) {
+                throw new Error('create_component: `config` must declare a `module`, `ntype`, or `className` to instantiate.')
+            }
+
+            return true
+        }
+
+        if (!componentId) {
+            throw new Error('remove_component: `componentId` (the component to destroy) is required.')
+        }
+
+        return true
     }
 
     /**
