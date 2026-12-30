@@ -197,27 +197,9 @@ export function getReplayValue(instance, key) {
             }
         }
 
-        // A sorter is a projection: it reorders what the population readers walk, but no row changed.
-        // Both capture and conflict detection must therefore see the rows in one key-ordered
-        // sequence, or a projection-only sort would refuse an otherwise clean replacement undo.
-        let keyProperty = instance.getKeyProperty?.();
-
-        if (keyProperty) {
-            let indexed = rows.map((row, index) => [row, index]);
-
-            indexed.sort((pairA, pairB) => {
-                let keyA = pairA[0]?.[keyProperty],
-                    keyB = pairB[0]?.[keyProperty];
-
-                if (Neo.isEqual(keyA, keyB)) return pairA[1] - pairB[1];
-                if (keyA === undefined || keyA === null) return 1;
-                if (keyB === undefined || keyB === null) return -1;
-                return keyA < keyB ? -1 : 1
-            });
-
-            rows = indexed.map(pair => pair[0])
-        }
-
+        // The sequence is part of the read: the capture records the order the population holds, and the
+        // inverse writes that order back. How a comparison treats the sequence is the comparison's own
+        // rule, see {@link replayValuesEqual}.
         return rows
     }
 
@@ -282,6 +264,58 @@ export function getPropertyEndpoint(targets, instance, properties, grant=null) {
     }
 
     return buildPropertyEndpoint(targets, instance, values, grant)
+}
+
+/**
+ * @summary Orders rows by their key, the way a projection owns the sequence its readers walk.
+ * @param {Object[]} rows        The rows to order
+ * @param {String}   keyProperty The field the keys live under
+ * @returns {Object[]} A new array
+ */
+function keyOrderedRows(rows, keyProperty) {
+    let indexed = rows.map((row, index) => [row, index]);
+
+    indexed.sort((pairA, pairB) => {
+        let keyA = pairA[0]?.[keyProperty],
+            keyB = pairB[0]?.[keyProperty];
+
+        if (Neo.isEqual(keyA, keyB)) return pairA[1] - pairB[1];
+        if (keyA === undefined || keyA === null) return 1;
+        if (keyB === undefined || keyB === null) return -1;
+        return keyA < keyB ? -1 : 1
+    });
+
+    return indexed.map(pair => pair[0])
+}
+
+/**
+ * @summary Compares a captured value against the live one the way the replay reads it.
+ *
+ * A sorter is a projection: it owns the sequence the population readers walk, so the rows a
+ * replacement captured and the live ones compare in key order while the sorter stands. Without a
+ * sorter the sequence is data: a flat Store's rows must line up in the order the population holds,
+ * or a reorder somebody made counts as the edit it is.
+ * @param {Neo.core.Base|null} instance Target of the read
+ * @param {String}             key      Property being compared
+ * @param {*}                  live     The value the instance holds now
+ * @param {*}                  expected The value the capture recorded
+ * @returns {Boolean}
+ */
+export function replayValuesEqual(instance, key, live, expected) {
+    if (Neo.isEqual(live, expected)) {
+        return true
+    }
+
+    if (key === 'data' && instance instanceof Store && !(instance instanceof TreeStore) &&
+        Array.isArray(live) && Array.isArray(expected)) {
+        let keyProperty = instance.getKeyProperty?.();
+
+        if (keyProperty && instance.sorters?.length) {
+            return Neo.isEqual(keyOrderedRows(live, keyProperty), keyOrderedRows(expected, keyProperty))
+        }
+    }
+
+    return false
 }
 
 /**
@@ -843,7 +877,7 @@ export function getReplayConflict({action, checkGrant=true, ops, stagedInstances
                 }
             } else if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
                 !Object.hasOwn(after, key) ||
-                !Neo.isEqual(values.has(key) ? values.get(key) : getReplayValue(instance, key), expected)) {
+                !replayValuesEqual(instance, key, values.has(key) ? values.get(key) : getReplayValue(instance, key), expected)) {
                 return `stale-property: ${id}.${key}`
             }
 

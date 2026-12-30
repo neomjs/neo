@@ -7,7 +7,8 @@ import {
     getPropertyEndpoint,
     getReplayConflict,
     getReplayValue,
-    replayLegacyCursor
+    replayLegacyCursor,
+    replayValuesEqual
 }                          from './replayState.mjs';
 
 /** Flags-basis map key holding a walked node's capture-time prototype identity. @type {Symbol} */
@@ -1287,7 +1288,7 @@ class InstanceService extends Service {
                     }
 
                     try {
-                        if (!Neo.isEqual(me.getReplayValue(instance, key), inverse[key])) {
+                        if (!replayValuesEqual(instance, key, me.getReplayValue(instance, key), inverse[key])) {
                             diverged = true;
                             break
                         }
@@ -1597,7 +1598,7 @@ class InstanceService extends Service {
         // Every captured key compares, including rule configurations the write left untouched; a key the
         // endpoint does not carry at all is stale by construction.
         for (const key of new Set([...Object.keys(properties), ...Object.keys(endpoint.values)])) {
-            if (!Object.hasOwn(endpoint.values, key) || !Neo.isEqual(this.getReplayValue(instance, key), endpoint.values[key])) {
+            if (!Object.hasOwn(endpoint.values, key) || !replayValuesEqual(instance, key, this.getReplayValue(instance, key), endpoint.values[key])) {
                 return `stale-property: ${id}.${key}`
             }
         }
@@ -1913,7 +1914,7 @@ class InstanceService extends Service {
                     expected = undo ? after[key] : original;
 
                 if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
-                    !Neo.isEqual(values.has(key) ? values.get(key) : me.getReplayValue(instance, key), expected)) {
+                    !replayValuesEqual(instance, key, values.has(key) ? values.get(key) : me.getReplayValue(instance, key), expected)) {
                     return `stale-property: ${id}.${key}`
                 }
 

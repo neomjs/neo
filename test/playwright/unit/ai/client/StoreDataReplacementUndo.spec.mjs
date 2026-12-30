@@ -345,6 +345,39 @@ test.describe('agent undo of a Store data replacement', () => {
         })
     });
 
+    test.describe('a row order somebody wrote', () => {
+        test('undo refuses a reorder made after the replacement', async () => {
+            write({data: [
+                {id: 'harbor-museum', status: 'won'},
+                {id: 'city-gallery', status: 'won'}
+            ]});
+
+            // A person re-runs the replacement rows in the other order through the store itself.
+            store.setData([
+                {id: 'city-gallery', status: 'won'},
+                {id: 'harbor-museum', status: 'won'}
+            ]);
+
+            const result = await service.undo({}, ID);
+
+            expect(result.undone, 'the sequence is data without a sorter: the reorder is an edit').toBe(false);
+            expect(result.reason).toContain('stale-property');
+            expect(store.items.map(item => item.id), 'the reorder stands').toEqual(['city-gallery', 'harbor-museum']);
+            expect(store.getRow('harbor-museum').get('status'), 'the replaced value stands').toBe('won')
+        });
+
+        test('undo restores the row sequence the replacement overwrote', async () => {
+            write({data: [
+                {id: 'harbor-museum', status: 'won'},
+                {id: 'city-gallery', status: 'won'}
+            ]});
+
+            expect((await service.undo({}, ID)).undone).toBe(true);
+            expect(store.items.map(item => item.id), 'the live order comes back, not a key-sorted one').toEqual(['harbor-museum', 'city-gallery']);
+            expect(store.getRow('harbor-museum').get('status')).toBe('proposal')
+        })
+    });
+
     test.describe('a projection-only sort', () => {
         test('does not block the undo of a clean replacement', async () => {
             write({data: [
