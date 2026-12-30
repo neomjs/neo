@@ -91,7 +91,7 @@ export default {
     'neo.dialog.changeReview.proposedLabel'          : 'Propuesto',
     'neo.dialog.changeReview.reasonLabel'            : 'Motivo',
     'neo.dialog.changeReview.refusalPrefix'          : 'Acción rechazada:',
-    'neo.dialog.changeReview.revise'                 : 'Revisar',
+    'neo.dialog.changeReview.revise'                 : 'Pedir cambios',
     'neo.dialog.changeReview.rowActionLabel'         : '{action} para {row} ({field})',
     'neo.dialog.changeReview.statusConflict'         : 'Los conflictos requieren atención',
     'neo.dialog.changeReview.statusReady'            : 'Listo para aplicar',
