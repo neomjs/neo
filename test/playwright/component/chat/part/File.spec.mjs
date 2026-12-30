@@ -293,15 +293,20 @@ test.describe('Neo.chat.part.File browser contract', () => {
                 })
             });
 
-            // Create a hostile text/html blob URL inside the page's own origin
-            const evilBlobUrl = await page.evaluate(() => {
-                const html = '<!doctype html><html><body><script>localStorage.setItem("neo_pdf_blob_xss", "ran")</script></body></html>';
-                return URL.createObjectURL(new Blob([html], {type: 'text/html'}))
+            // Create both a hostile text/html blob URL and a genuine application/pdf blob URL in the page's origin
+            const {evilBlobUrl, realPdfBlobUrl} = await page.evaluate(() => {
+                const html = '<!doctype html><html><body><script>localStorage.setItem("neo_pdf_blob_xss", "ran")</script></body></html>',
+                      pdf  = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
+
+                return {
+                    evilBlobUrl   : URL.createObjectURL(new Blob([html], {type: 'text/html'})),
+                    realPdfBlobUrl: URL.createObjectURL(new Blob([pdf],  {type: 'application/pdf'}))
+                }
             });
 
             const singleLineJsonUrl = `data:application/json;charset=utf-8,${encodeURIComponent(`{"payload":"${'A'.repeat(60_000)}"}`)}`;
 
-            const msgId = await page.evaluate(async ({evilBlobUrl, foreignBase, pdfDataUrl, singleLineJsonUrl}) => {
+            const msgId = await page.evaluate(async ({evilBlobUrl, foreignBase, pdfDataUrl, realPdfBlobUrl, singleLineJsonUrl}) => {
                 const result = await Neo.worker.App.createNeoInstance({
                     flex      : 'none',
                     importPath: '../chat/MessageView.mjs',
@@ -313,6 +318,7 @@ test.describe('Neo.chat.part.File browser contract', () => {
                         parts    : [
                             {id: 'pdf-blob',  mimeType: 'application/pdf', name: 'evil-blob.pdf',   size: 120,             type: 'file', url: evilBlobUrl},
                             {id: 'pdf-same',  mimeType: 'application/pdf', name: 'evil-same.pdf',   size: 280,             type: 'file', url: '/test/playwright/component/apps/empty-viewport/index.html'},
+                            {id: 'pdf-real',  mimeType: 'application/pdf', name: 'real-blob.pdf',   size: 64,              type: 'file', url: realPdfBlobUrl},
                             {id: 'pdf-data',  mimeType: 'application/pdf', name: 'agent-doc.pdf',   size: 64,              type: 'file', url: pdfDataUrl},
                             {id: 'ext-dl',    mimeType: 'image/png',       name: 'foreign-pic.png', size: 128,             type: 'file', url: `${foreignBase}/foreign-picture.png`},
                             {id: 'huge-log',  mimeType: 'text/plain',      name: 'huge-stream.log', size: 8 * 1024 * 1024, type: 'file', url: `${foreignBase}/huge-stream.log`},
@@ -326,29 +332,34 @@ test.describe('Neo.chat.part.File browser contract', () => {
 
                 if (!result.success) throw new Error(result.error.message);
                 return result.id
-            }, {evilBlobUrl, foreignBase, pdfDataUrl: samplePdf, singleLineJsonUrl});
+            }, {evilBlobUrl, foreignBase, pdfDataUrl: samplePdf, realPdfBlobUrl, singleLineJsonUrl});
             createdIds.push(msgId);
 
             const cards        = page.locator(`#${msgId} .neo-chat-part-file`),
                   pdfBlobCard  = cards.nth(0),
                   pdfSameCard  = cards.nth(1),
-                  pdfDataCard  = cards.nth(2),
-                  foreignCard  = cards.nth(3),
-                  hugeLogCard  = cards.nth(4),
-                  longJsonCard = cards.nth(5),
-                  bareRelCard  = cards.nth(6);
+                  pdfRealCard  = cards.nth(2),
+                  pdfDataCard  = cards.nth(3),
+                  foreignCard  = cards.nth(4),
+                  hugeLogCard  = cards.nth(5),
+                  longJsonCard = cards.nth(6),
+                  bareRelCard  = cards.nth(7);
 
-            await expect(cards).toHaveCount(7);
+            await expect(cards).toHaveCount(8);
 
-            // 1. blob: PDF, same-origin HTML-behind-PDF-claim, and data: PDF all expose a safe application/pdf blob: Open link & execute ZERO scripts
-            for (const card of [pdfBlobCard, pdfSameCard, pdfDataCard]) {
+            // 1. Genuine blob: PDF opens directly without blob copy; data: PDF wraps into owned application/pdf blob: URL
+            for (const [card, expectedHref] of [[pdfRealCard, realPdfBlobUrl], [pdfDataCard, null]]) {
                 const openLink = card.locator('.neo-chat-part-file-external');
                 await expect(openLink).toBeVisible();
                 const href = await openLink.getAttribute('href');
                 expect(href).toMatch(/^blob:/);
 
-                const wrappedType = await page.evaluate(async url => (await (await fetch(url)).blob()).type, href);
-                expect(wrappedType).toBe('application/pdf');
+                if (expectedHref) {
+                    expect(href).toBe(expectedHref)
+                }
+
+                const resolvedType = await page.evaluate(async url => (await (await fetch(url)).blob()).type, href);
+                expect(resolvedType).toBe('application/pdf');
 
                 const [popup] = await Promise.all([
                     context.waitForEvent('page'),
@@ -356,6 +367,12 @@ test.describe('Neo.chat.part.File browser contract', () => {
                 ]);
                 await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
                 await popup.close().catch(() => {})
+            }
+
+            // Mislabeled HTML behind blob: or same-origin PDF claims fails content-type probe -> Download only (no Open link, 0 XSS)
+            for (const card of [pdfBlobCard, pdfSameCard]) {
+                await expect(card.locator('.neo-chat-part-file-external')).toHaveCount(0);
+                await expect(card.locator('.neo-chat-part-file-download')).toBeVisible()
             }
 
             expect(await page.evaluate(() => localStorage.getItem('neo_pdf_blob_xss'))).toBeNull();

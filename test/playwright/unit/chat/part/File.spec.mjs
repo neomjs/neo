@@ -209,7 +209,7 @@ test.describe('Neo.chat.part.File', () => {
         expect(cmp.getSafeUrl('sub/dir/report.txt')).toBe('http://localhost:8080/apps/desk/sub/dir/report.txt')
     });
 
-    test('AC-1: SVG renders strictly inside <img> and HTML data: URLs render strictly as escaped plain text, never injected HTML or frames', () => {
+    test('AC-1: SVG renders strictly inside <img> and HTML data: URLs render strictly as escaped plain text, never injected HTML or frames', async () => {
         const maliciousSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><script>window.__xss=1</script><rect width="40" height="40"/></svg>',
               svgDataUrl   = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(maliciousSvg)}`;
 
@@ -253,8 +253,10 @@ test.describe('Neo.chat.part.File', () => {
                   }
               }));
 
-        const htmlPreview = htmlCmp.getReference('preview'),
-              codeNodes   = findNodes(htmlPreview.items[0].getVdomRoot(), n => n.tag === 'code');
+        const htmlPreview = htmlCmp.getReference('preview');
+        await expect.poll(() => htmlPreview.hidden).toBe(false);
+
+        const codeNodes = findNodes(htmlPreview.items[0].getVdomRoot(), n => n.tag === 'code');
 
         expect(codeNodes).toHaveLength(1);
         expect(codeNodes[0].text).toBe(maliciousHtml);
@@ -275,6 +277,8 @@ test.describe('Neo.chat.part.File', () => {
                       url     : `data:text/plain;charset=utf-8,${encodeURIComponent(thirtyLines)}`
                   }
               }));
+
+        await expect.poll(() => textCmp.getReference('preview').hidden).toBe(false);
 
         const snippetNode   = findNodes(textCmp.getReference('preview').items[0].getVdomRoot(), n => n.tag === 'code')[0],
               truncatedNode = findNodes(textCmp.getReference('preview').items[0].getVdomRoot(), n => n.cls?.includes('neo-chat-part-file-truncated'))[0];
@@ -298,6 +302,8 @@ test.describe('Neo.chat.part.File', () => {
                       url     : `data:application/json;charset=utf-8,${encodeURIComponent(longLine)}`
                   }
               }));
+
+        await expect.poll(() => longLineCmp.getReference('preview').hidden).toBe(false);
 
         const longSnippet = findNodes(longLineCmp.getReference('preview').items[0].getVdomRoot(), n => n.tag === 'code')[0],
               longCaption = findNodes(longLineCmp.getReference('preview').items[0].getVdomRoot(), n => n.cls?.includes('neo-chat-part-file-truncated'))[0];
@@ -344,24 +350,40 @@ test.describe('Neo.chat.part.File', () => {
         expect(canceled).toBe(true);
         expect(bytesRead).toBeLessThanOrEqual(FilePart.maxPreviewBytes + chunkBytes.byteLength * 2);
 
-        // Binary payload claiming text/plain is rejected from text preview
-        const binaryDataUrl = `data:text/plain;base64,${Buffer.from('ELF\u0000\u0001\u0002binary payload').toString('base64')}`,
-              binaryCmp     = track(Neo.create(FilePart, {
-                  appName,
-                  part: {
-                      id      : 'f-bin',
-                      mimeType: 'text/plain',
-                      name    : 'fake.txt',
-                      size    : 40,
-                      type    : 'file',
-                      url     : binaryDataUrl
-                  }
-              }));
+        // Restore native fetch for data: binary check
+        globalThis.fetch = originalFetch;
 
-        expect(binaryCmp.getReference('preview').hidden).toBe(true)
+        // Binary payload claiming text/plain is rejected from text preview
+        const binaryDataUrl = `data:text/plain;base64,${Buffer.from('ELF\u0000\u0001\u0002binary payload').toString('base64')}`;
+        let   binaryResolved;
+        const binaryDone = new Promise(resolve => {
+            binaryResolved = resolve
+        });
+
+        globalThis.fetch = async (...args) => {
+            const response = await originalFetch(...args);
+            queueMicrotask(binaryResolved);
+            return response
+        };
+
+        const binaryCmp = track(Neo.create(FilePart, {
+            appName,
+            part: {
+                id      : 'f-bin',
+                mimeType: 'text/plain',
+                name    : 'fake.txt',
+                size    : 40,
+                type    : 'file',
+                url     : binaryDataUrl
+            }
+        }));
+
+        await binaryDone;
+        await expect.poll(() => binaryCmp.getReference('preview').hidden).toBe(true);
+        globalThis.fetch = originalFetch
     });
 
-    test('AC-6: wraps data:, blob:, and same-origin PDFs in fresh application/pdf Blob URLs, revokes on swap/destroy, and leaves foreign PDFs as plain external links', async () => {
+    test('AC-6: probes blob:/same-origin PDF content-type without downloading the body, wraps data: PDFs with revocation on swap/destroy, and leaves foreign PDFs direct', async () => {
         Neo.windowConfigs = {
             ...(Neo.windowConfigs || {}),
             'win-pdf': {
@@ -406,7 +428,7 @@ test.describe('Neo.chat.part.File', () => {
                   windowId: 'win-pdf'
               }));
 
-        expect(cmp.getOwnedBlobUrlCount()).toBe(1);
+        await expect.poll(() => cmp.getOwnedBlobUrlCount()).toBe(1);
         expect(cmp.createdBlobs[0].type).toBe('application/pdf');
         const dataLinks = findNodes(cmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
         expect(dataLinks[0].text).toBe('Open');
@@ -414,14 +436,31 @@ test.describe('Neo.chat.part.File', () => {
         expect(dataLinks[0].target).toBe('_blank');
         expect(dataLinks[0].rel).toBe('noopener noreferrer');
 
-        // 3. Malicious HTML masquerading behind a blob: or same-origin PDF URL is fetched and wrapped as application/pdf
-        const htmlPayload   = '<!doctype html><script>localStorage.setItem("pwn","1")</script>',
-              callerBlobUrl = 'blob:http://localhost:8080/caller-html-blob';
+        // 3. Malicious text/html masquerading behind a blob: PDF URL is rejected after header probe (Download only)
+        let   blobCanceled  = false,
+              blobAborted   = false,
+              blobBodyReads = 0;
+        const callerBlobUrl = 'blob:http://localhost:8080/caller-html-blob';
 
-        globalThis.fetch = async url => ({
-            ok         : true,
-            arrayBuffer: async () => new TextEncoder().encode(htmlPayload).buffer
-        });
+        globalThis.fetch = async (url, init) => {
+            init?.signal?.addEventListener('abort', () => {
+                blobAborted = true
+            });
+
+            return {
+                ok     : true,
+                headers: new Headers({'content-type': 'text/html; charset=utf-8'}),
+                body   : {
+                    cancel: async () => {
+                        blobCanceled = true
+                    }
+                },
+                arrayBuffer: async () => {
+                    blobBodyReads++;
+                    return new ArrayBuffer(0)
+                }
+            }
+        };
 
         cmp.part = {
             id      : 'f-pdf-blob',
@@ -434,32 +473,73 @@ test.describe('Neo.chat.part.File', () => {
         // Prior data-PDF blob URL was revoked immediately on part swap
         expect(cmp.revokedUrls).toContain(cmp.createdBlobs[0].url);
 
-        await expect.poll(() => cmp.getOwnedBlobUrlCount()).toBe(1);
-        expect(cmp.createdBlobs[1].type).toBe('application/pdf');
-        expect(cmp.createdBlobs[1].url).not.toBe(callerBlobUrl);
+        await expect.poll(() => blobCanceled && blobAborted).toBe(true);
+        expect(blobBodyReads).toBe(0);
+        expect(cmp.getOwnedBlobUrlCount()).toBe(0);
 
-        const blobLinks = findNodes(cmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
-        expect(blobLinks[0].text).toBe('Open');
-        expect(blobLinks[0].href).toBe(cmp.createdBlobs[1].url);
+        const evilBlobLinks = findNodes(cmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
+        expect(evilBlobLinks).toHaveLength(1);
+        expect(evilBlobLinks[0].text).toBe('Download');
 
-        // 4. Same-origin relative PDF is also wrapped into application/pdf Blob URL
+        // 4. Genuine same-origin 42 MB PDF passes header probe, aborts immediately without reading body, and opens directly
+        let sameCanceled  = false,
+            sameAborted   = false,
+            sameBodyReads = 0;
+
+        globalThis.fetch = async (url, init) => {
+            init?.signal?.addEventListener('abort', () => {
+                sameAborted = true
+            });
+
+            return {
+                ok     : true,
+                headers: new Headers({'content-type': 'application/pdf'}),
+                body   : {
+                    cancel: async () => {
+                        sameCanceled = true
+                    }
+                },
+                arrayBuffer: async () => {
+                    sameBodyReads++;
+                    return new ArrayBuffer(42 * 1024 * 1024)
+                }
+            }
+        };
+
         cmp.part = {
             id      : 'f-pdf-same',
             mimeType: 'application/pdf',
-            name    : 'same-origin.pdf',
+            name    : 'large-same-origin.pdf',
+            size    : 42 * 1024 * 1024,
             type    : 'file',
-            url     : 'uploads/same-origin.pdf'
+            url     : 'uploads/large-same-origin.pdf'
         };
 
-        expect(cmp.revokedUrls).toContain(cmp.createdBlobs[1].url);
-        expect(cmp.revokedUrls).not.toContain(callerBlobUrl);
+        await expect.poll(() => findNodes(cmp.getReference('details').getVdomRoot(), n => n.text === 'Open').length).toBe(1);
+        expect(sameCanceled).toBe(true);
+        expect(sameAborted).toBe(true);
+        expect(sameBodyReads).toBe(0);
+        expect(cmp.getOwnedBlobUrlCount()).toBe(0);
+
+        const sameLinks = findNodes(cmp.getReference('details').getVdomRoot(), n => n.tag === 'a');
+        expect(sameLinks[0].text).toBe('Open');
+        expect(sameLinks[0].href).toBe('http://localhost:8080/apps/chat/uploads/large-same-origin.pdf');
+
+        // 5. Swapping back to a data: PDF allocates a fresh blob URL that destroy() revokes cleanly (never callerBlobUrl)
+        globalThis.fetch = originalFetch;
+
+        cmp.part = {
+            id      : 'f-pdf-data-2',
+            mimeType: 'application/pdf',
+            name    : 'second-report.pdf',
+            size    : 9,
+            type    : 'file',
+            url     : pdfDataUrl
+        };
 
         await expect.poll(() => cmp.getOwnedBlobUrlCount()).toBe(1);
-        expect(cmp.createdBlobs[2].type).toBe('application/pdf');
-
-        // 5. Destroying revokes the last owned blob URL and never revokes callerBlobUrl
-        const finalOwnedUrl = cmp.createdBlobs[2].url;
-        const revokedLog    = cmp.revokedUrls;
+        const finalOwnedUrl = cmp.createdBlobs[1].url,
+              revokedLog    = cmp.revokedUrls;
 
         cmp.destroy();
         expect(revokedLog).toContain(finalOwnedUrl);
@@ -556,7 +636,7 @@ test.describe('Neo.chat.part.File', () => {
         }
     });
 
-    test('deep-merges textExtensions_, imageExtensions_, textMimeTypes_, and viewers_ configs without copying getCategory(), and omits runtime state from toConfig()', () => {
+    test('deep-merges textExtensions_, imageExtensions_, textMimeTypes_, and viewers_ configs without copying getCategory(), and omits runtime state from toConfig()', async () => {
         const vueUrl    = `data:application/octet-stream;charset=utf-8,${encodeURIComponent('<template><div/></template>')}`,
               swiftPart = {
                   id      : 'f-swift',
@@ -576,7 +656,7 @@ test.describe('Neo.chat.part.File', () => {
         expect(customTypesCmp.getCategory({name: 'Widget.vue', type: 'file', url: vueUrl})).toBe('text');
         // Built-in defaults stay merged
         expect(customTypesCmp.getCategory({name: 'index.mjs', type: 'file'})).toBe('text');
-        expect(customTypesCmp.getReference('preview').hidden).toBe(false);
+        await expect.poll(() => customTypesCmp.getReference('preview').hidden).toBe(false);
 
         const csvPart = {
             id      : 'f-csv',
