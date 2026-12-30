@@ -700,10 +700,24 @@ class CardEditor extends Dialog {
     /**
      * @summary While the editor creates a card, closing it hands no focus back to the page behind: the Save path
      * moves the focus to the new card itself, and Cancel returns it to the opener through the default chain.
+     * In edit mode the opener can be gone — the edited card itself after a Delete — so a missing or destroyed
+     * target falls back to the board's focused card, which the removal has already moved to a neighbour.
      * @returns {Neo.component.Base|null}
      */
     getFocusReturnTarget() {
-        return this.draft ? null : super.getFocusReturnTarget()
+        let me = this;
+
+        if (me.draft) {
+            return null
+        }
+
+        let target = super.getFocusReturnTarget();
+
+        if (!target || target.isDestroyed) {
+            target = me.board?.getCard(me.board.selectionModel?.getFocusedRecord?.()) ?? null
+        }
+
+        return target
     }
 
     /**

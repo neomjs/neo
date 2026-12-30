@@ -129,6 +129,8 @@ test.describe('Board, card editor example: adding and removing cards with the op
         const after = await read();
         expect(after.count).toBe(before.count - 1);
         expect(after.keys).not.toContain('c-01');
+        // The editor closes after the card is gone; the focus must land on the neighbour, not on body
+        await expect(card('c-02')).toBeFocused();
         expect(errors).toEqual([])
     });
 
