@@ -594,19 +594,37 @@ export default class MarkdownParser {
 
             if (fence) {
                 const
-                    marker  = fence[1],
+                    marker    = fence[1],
+                    fenceChar = marker[0],
+                    fenceLen  = marker.length,
                     // A closing fence is marker characters ONLY (at least as many as the opener,
                     // same character, no info string) — `\`\`\`js` inside a fence must NOT close it.
-                    closeRe = new RegExp(`^${marker[0]}{${marker.length},}[ \\t]*$`),
-                    start   = index,
-                    content = [];
+                    isClosing = candidate => {
+                        let pos = 0;
+
+                        while (pos < candidate.length && candidate[pos] === fenceChar) {
+                            pos++
+                        }
+
+                        if (pos < fenceLen) {
+                            return false
+                        }
+
+                        while (pos < candidate.length && (candidate[pos] === ' ' || candidate[pos] === '\t')) {
+                            pos++
+                        }
+
+                        return pos === candidate.length
+                    },
+                    start     = index,
+                    content   = [];
 
                 let closed = false;
 
                 index++;
 
                 while (index < lines.length) {
-                    if (closeRe.test(lines[index])) {
+                    if (isClosing(lines[index])) {
                         closed = true;
                         index++;
                         break
