@@ -5,13 +5,12 @@ import {test, expect} from '../../fixtures.mjs';
  * add button opens the shared editor on a draft (Save adds one card, Cancel and Escape add none), and the editor's
  * Delete button and the Delete key ask the built-in confirmation dialog before removing the focused card.
  *
- * Gestures are real pointer and key input; the records and the board are read in the App Worker.
- * Also captures the Neo Light and Neo Dark screenshots for the pull request.
+ * Gestures are real pointer and key input; the records and the board are read in the App Worker. Focus is asserted
+ * with toBeFocused(), never through the board's own focusedKey note.
  *
  * Run: npm run test-e2e -- test/playwright/e2e/board/CardAddRemove.spec.mjs
  */
 const
-    SHOTS = 'C:/Users/dark/AppData/Local/Temp/pr-target7/logs',
     // Reads the board from the App Worker: its id, the store count and one column's keys in order
     readBoard = (page, stage = 'applied') => page.workers().find(worker => worker.url().includes('worker/App')).evaluate(stage => {
         const board = [...globalThis.Neo.manager.Instance.items.values()].find(instance => instance.className === 'Neo.board.Container');
@@ -87,6 +86,9 @@ test.describe('Board, card editor example: adding and removing cards with the op
 
         expect(added.title).toBe('E2E candidate');
         expect(added.focused).toBe(added.id); // the new card takes focus
+
+        // Real focus, not just the board's focusedKey note — the new card is the active element
+        await expect(page.locator(`[id="${(await read()).id}__card__${added.id}"]`)).toBeFocused();
         expect(errors).toEqual([])
     });
 
@@ -155,13 +157,124 @@ test.describe('Board, card editor example: adding and removing cards with the op
         expect(errors).toEqual([])
     });
 
-    test('captures the Neo Light and Neo Dark screenshots with the controls visible', async ({page}) => {
-        for (const [theme, name] of [['neo-theme-neo-light', 'round31-board-light'], ['neo-theme-neo-dark', 'round31-board-dark']]) {
-            const {addButton, errors} = await open(page, theme);
+    test('a full column under wipPolicy block refuses the add in the editor', async ({page}) => {
+        const {addButton, editor, errors, read} = await open(page),
+              before                            = await read();
 
-            await expect(addButton).toBeVisible();
-            await page.screenshot({path: `${SHOTS}/${name}.png`, fullPage: false});
-            expect(errors).toEqual([])
-        }
+        // Fill the applied column to its limit at runtime
+        await page.workers().find(worker => worker.url().includes('worker/App')).evaluate(() => {
+            const board = [...globalThis.Neo.manager.Instance.items.values()].find(instance => instance.className === 'Neo.board.Container');
+
+            board.wipPolicy = 'block';
+            board.getColumn('applied').wipLimit = board.getStatusTotal('applied');
+        });
+
+        await addButton.click();
+        await editor.getByLabel('Name').fill('Refused candidate');
+        await editor.locator('.neo-board-card-editor-save').click();
+
+        await expect(editor.locator('.neo-board-card-editor-refusal')).toBeVisible();
+        expect((await read()).count).toBe(before.count); // the refused add wrote nothing
+        expect(errors).toEqual([])
+    });
+
+    test('a key that exists already is refused and fires no cardAdd', async ({page}) => {
+        const {errors, read} = await open(page),
+              before         = await read();
+
+        const result = await page.workers().find(worker => worker.url().includes('worker/App')).evaluate(() => {
+            const board = [...globalThis.Neo.manager.Instance.items.values()].find(instance => instance.className === 'Neo.board.Container');
+
+            let fired = 0;
+            board.on('cardAdd', () => fired++);
+
+            const outcome = board.addCard({status: 'applied', fields: {id: 'c-01', title: 'Dupe'}});
+
+            return {fired, message: outcome?.message ?? null, status: outcome?.status ?? null}
+        });
+
+        expect(result.status).toBe('refused');
+        expect(result.fired).toBe(0);
+        expect((await read()).count).toBe(before.count);
+        expect(errors).toEqual([])
+    });
+
+    test('removing the focused card leaves the real focus on a neighbour', async ({page}) => {
+        const {card, errors, read} = await open(page),
+              before               = await read();
+
+        await card('c-02').click();
+        await page.keyboard.press('Delete');
+
+        const dialog = page.locator('.neo-dialog').filter({hasText: 'Remove cards'});
+        await expect(dialog).toBeVisible();
+        await dialog.locator('[id*="__confirm-remove-"][id$="__accept"]').click();
+        await expect(dialog).toBeHidden();
+
+        expect((await read()).count).toBe(before.count - 1);
+
+        // Not nowhere and not the board: a card holds the real focus
+        const focusedId = await page.evaluate(() => document.activeElement?.id ?? null);
+        expect(focusedId).toContain('__card__');
+        expect(errors).toEqual([])
+    });
+
+    test('removeCard from code does not steal the focus while the user types', async ({page}) => {
+        const {card, editor, errors} = await open(page);
+
+        await card('c-01').locator('.neo-board-card-menu-button').click();
+        await expect(editor).toBeVisible();
+
+        const nameField = editor.getByLabel('Name');
+        await nameField.click();
+
+        // The app removes a different card while the user types in the editor field
+        await page.workers().find(worker => worker.url().includes('worker/App')).evaluate(() => {
+            const board = [...globalThis.Neo.manager.Instance.items.values()].find(instance => instance.className === 'Neo.board.Container');
+
+            board.removeCard('c-24');
+        });
+
+        await expect(nameField).toBeFocused();
+        expect(errors).toEqual([])
+    });
+
+    test('Escape answers the question and the next Delete asks a fresh one', async ({page}) => {
+        const {card, errors, read} = await open(page),
+              before               = await read();
+
+        await card('c-03').click();
+        await page.keyboard.press('Delete');
+
+        const dialog = page.locator('.neo-dialog').filter({hasText: 'Remove cards'});
+        await expect(dialog).toBeVisible();
+
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        expect((await read()).count).toBe(before.count); // Escape answered false, nothing removed
+
+        // The settled question is gone: the next Delete asks a fresh one
+        await card('c-03').click();
+        await page.keyboard.press('Delete');
+        await expect(dialog).toBeVisible();
+        await dialog.locator('[id*="__confirm-remove-"][id$="__cancel"]').click();
+        await expect(dialog).toBeHidden();
+        expect((await read()).count).toBe(before.count);
+        expect(errors).toEqual([])
+    });
+
+    test('a folded column hides its add button and unfolding shows it again', async ({page}) => {
+        const {addButton, errors, read} = await open(page),
+              {id}                      = await read(),
+              collapse                  = page.locator(`[id="${id}__col__applied__collapse"]`);
+
+        await expect(addButton).toBeVisible();
+
+        await collapse.click();
+        await expect(addButton).toBeHidden();
+
+        await collapse.click();
+        await expect(addButton).toBeVisible();
+        expect(errors).toEqual([])
     });
 });

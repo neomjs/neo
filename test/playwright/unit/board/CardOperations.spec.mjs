@@ -23,6 +23,10 @@ import InstanceManager from '../../../../src/manager/Instance.mjs';
 import Store           from '../../../../src/data/Store.mjs';
 import Board           from '../../../../src/board/Container.mjs';
 import CardModel       from '../../../../src/board/CardModel.mjs';
+import Catalog         from '../../../../src/localization/Catalog.mjs';
+import deCatalog       from '../../../../src/localization/catalogs/de.mjs';
+import esCatalog       from '../../../../src/localization/catalogs/es.mjs';
+import frCatalog       from '../../../../src/localization/catalogs/fr.mjs';
 
 /**
  * @summary Unit suite for `Neo.board.CardOperations`: `addCard` ranks the row before one `store.add` and fires
@@ -383,6 +387,179 @@ test.describe('Neo.board.CardOperations', () => {
         expect(store.getCount()).toBe(4); // answering the question alone removes nothing
     });
 
+    test('wipPolicy block refuses an add to a full column', () => {
+        create({
+            wipPolicy: 'block',
+            columns  : [{status: 'todo', title: 'To do', wipLimit: 2}, {status: 'doing', title: 'Doing'}, {status: 'done', title: 'Done'}]
+        }, [
+            {id: 'a', title: 'A', status: 'todo', order: 1000},
+            {id: 'b', title: 'B', status: 'todo', order: 2000}
+        ]);
+
+        let mutates = mutateCount(),
+            result  = board.addCard({status: 'todo', fields: {title: 'C'}});
+
+        expect(result.status).toBe('refused');
+        expect(result.message).toContain('limited to 2');
+        expect(mutates()).toBe(0);
+        expect(store.getCount()).toBe(2);
+        expect(added.length).toBe(0)
+    });
+
+    test('a refused add writes nothing, not even a renumber', () => {
+        create({cardValidator: () => false}, [
+            {id: 'a', title: 'A', status: 'todo', order: 1000},
+            {id: 'b', title: 'B', status: 'todo', order: 1000}
+        ]);
+
+        let result = board.addCard({status: 'todo', index: 1, fields: {title: 'C'}});
+
+        expect(result.status).toBe('refused');
+        expect(store.get('a').order).toBe(1000);
+        expect(store.get('b').order).toBe(1000)
+    });
+
+    test('addCard ranks among all cards of the column, filter-hidden ones included', () => {
+        create();
+        store.filters = [{property: 'title', operator: '===', value: 'A'}]; // hides b, the last card
+
+        let record = board.addCard({status: 'todo', fields: {title: 'C'}});
+
+        expect(record.order).toBe(3000); // above a=1000 and the hidden b=2000, not level with b
+
+        store.filters = [];
+        expect(board.getColumnRecords('todo').map(item => item.id)).toEqual(['a', 'b', record.id])
+    });
+
+    test('addCard refuses a key that exists already', () => {
+        create();
+
+        let mutates = mutateCount(),
+            refused = [];
+
+        board.on('cardRefused', data => refused.push(data));
+
+        let result = board.addCard({status: 'doing', fields: {id: 'a', title: 'Duplicate'}});
+
+        expect(result.status).toBe('refused');
+        expect(mutates()).toBe(0);
+        expect(store.getCount()).toBe(4);
+        expect(added.length).toBe(0);
+        expect(refused.length).toBe(1)
+    });
+
+    test('addCard called by code does not move the focused card', async () => {
+        create();
+        await board.selectionModel.focusRecord('a');
+
+        board.addCard({status: 'todo', fields: {title: 'C'}});
+
+        expect(board.selectionModel.focusedKey).toBe('a')
+    });
+
+    test('removeCard moves focus to a neighbour only when the focused card goes', async () => {
+        create();
+        await board.selectionModel.focusRecord('a');
+
+        board.removeCard('b'); // b is not the focused card: focus stays
+        expect(board.selectionModel.focusedKey).toBe('a');
+
+        board.removeCard('a'); // the focused card goes and its column empties: the next open column takes focus
+        await Promise.resolve();
+        expect(board.selectionModel.focusedKey).toBe('c')
+    });
+
+    test('removing the only card of a column hands focus to another open column', async () => {
+        create({}, [
+            {id: 'a', title: 'A', status: 'todo', order: 1000},
+            {id: 'b', title: 'B', status: 'todo', order: 2000},
+            {id: 'c', title: 'C', status: 'doing', order: 1000} // the only card of doing
+        ]);
+        await board.selectionModel.focusRecord('c');
+
+        board.removeCard('c');
+        await Promise.resolve();
+
+        expect(board.selectionModel.focusedKey).toBe('a') // first card of the next open column
+    });
+
+    test('after Save the editor holds the new card, so a second Save says nothing false', () => {
+        create({cardCreation: true});
+
+        let announced = [],
+            editor    = board.openCardCreator({status: 'todo'});
+
+        board.announce = message => announced.push(message);
+
+        editor.setFieldValue('title', 'Saved card');
+        editor.save();
+
+        let addedRecord = added[0].record;
+        expect(editor.draft).toBeFalsy();
+        expect(editor.record).toBe(addedRecord); // the editor holds the new card, not the draft
+
+        editor.save(); // a second Save edits the new card and announces nothing false
+        expect(announced.some(message => /gone/i.test(message))).toBe(false)
+    });
+
+    test('Escape settles the question with false', async () => {
+        create();
+
+        let promise = board.confirmRemove([store.get('a')]),
+            dialog  = [...InstanceManager.items.values()].find(item => item.id.startsWith(`${board.id}__confirm-remove`));
+
+        dialog.onKeyDownEscape();
+
+        let outcome = await Promise.race([promise, Promise.resolve('unsettled')]);
+        expect(outcome).toBe(false)
+    });
+
+    test('the header X settles the question with false', async () => {
+        create();
+
+        let promise = board.confirmRemove([store.get('a')]),
+            dialog  = [...InstanceManager.items.values()].find(item => item.id.startsWith(`${board.id}__confirm-remove`));
+
+        dialog.executeHeaderAction({action: 'close'});
+
+        let outcome = await Promise.race([promise, Promise.resolve('unsettled')]);
+        expect(outcome).toBe(false)
+    });
+
+    test('a second question closes the open one', async () => {
+        create();
+
+        let first = board.confirmRemove([store.get('a')]);
+        board.confirmRemove([store.get('b')]);
+
+        let outcome = await Promise.race([first, Promise.resolve('unsettled')]);
+        expect(outcome).toBe(false)
+    });
+
+    test('destroying the board closes an open question', async () => {
+        create();
+
+        let promise = board.confirmRemove([store.get('a')]);
+
+        board.destroy();
+        board = null; // the afterEach teardown skips the destroyed board
+
+        let outcome = await Promise.race([promise, Promise.resolve('unsettled')]);
+        expect(outcome).toBe(false)
+    });
+
+    test('the question shows only the close action, the board theme and room around the sentence', () => {
+        create({theme: 'neo-theme-dark'});
+
+        board.confirmRemove([store.get('a')]);
+
+        let dialog = [...InstanceManager.items.values()].find(item => item.id.startsWith(`${board.id}__confirm-remove`));
+
+        expect(dialog.headerConfig.actions).toEqual(['close']);
+        expect(dialog.theme).toBe('neo-theme-dark');
+        expect(dialog.down({id: `${dialog.id}__message`}).style.padding).toBeTruthy()
+    });
+
     test('a filter that hides the new card is announced', () => {
         create();
         store.filters = [{property: 'title', operator: '===', value: 'A'}];
@@ -395,5 +572,140 @@ test.describe('Neo.board.CardOperations', () => {
         expect(record).toBeTruthy();
         expect(store.get(record.id)).toBeNull(); // the visible store hides it
         expect(announced.some(message => /filter/i.test(message))).toBe(true)
+    });
+
+    test('the removal question uses the catalog plural forms in all four languages', () => {
+        Catalog.registerEngineCatalog('de', deCatalog);
+        Catalog.registerEngineCatalog('es', esCatalog);
+        Catalog.registerEngineCatalog('fr', frCatalog);
+
+        try {
+            create({localeProvider: {locale: 'en'}});
+
+            let provider  = board.getLocaleProvider(),
+                messageOf = records => {
+                    board.confirmRemove(records);
+
+                    let dialog = [...InstanceManager.items.values()].find(item => item.id.startsWith(`${board.id}__confirm-remove`) && !item.isDestroyed),
+                        text   = dialog.down({id: `${dialog.id}__message`}).text;
+
+                    board.closeConfirmDialog();
+                    return text
+                };
+
+            expect(messageOf([store.get('a')])).toBe('Remove 1 card?');
+            expect(messageOf([store.get('a'), store.get('b')])).toBe('Remove 2 cards?');
+
+            provider.locale = 'de';
+            expect(messageOf([store.get('a')])).toBe('1 Karte entfernen?');
+            expect(messageOf([store.get('a'), store.get('b')])).toBe('2 Karten entfernen?');
+
+            provider.locale = 'es';
+            expect(messageOf([store.get('a'), store.get('b')])).toBe('¿Eliminar 2 tarjetas?');
+
+            provider.locale = 'fr';
+            expect(messageOf([store.get('a'), store.get('b')])).toBe('Supprimer 2 cartes ?');
+
+            provider.locale = 'en'
+        } finally {
+            Catalog.clearEngineCatalogs()
+        }
+    });
+
+    test('the editor inherits the board language through its parentComponent link', () => {
+        Catalog.registerEngineCatalog('de', deCatalog);
+
+        try {
+            create({localeProvider: {locale: 'de'}});
+
+            let editor = board.getCardEditor();
+
+            expect(editor.parentComponent).toBe(board);
+            expect(editor.title).toBe('Karte bearbeiten');
+            expect(editor.footerToolbar.items[0].text).toBe('Abbrechen')
+        } finally {
+            Catalog.clearEngineCatalogs()
+        }
+    });
+
+    test('the add button label follows a language switch', () => {
+        Catalog.registerEngineCatalog('de', deCatalog);
+
+        try {
+            create({cardCreation: true, localeProvider: {locale: 'en'}});
+
+            let button = addButtonOf(columnOf('todo'));
+
+            expect(button.text).toBe('Add card');
+
+            board.getLocaleProvider().locale = 'de';
+            expect(button.text).toBe('Karte hinzufügen');
+
+            board.getLocaleProvider().locale = 'en';
+            expect(button.text).toBe('Add card')
+        } finally {
+            Catalog.clearEngineCatalogs()
+        }
+    });
+
+    test('a board created with an addButtonConfig applies it from the start', () => {
+        create({addButtonConfig: {iconCls: 'fa fa-plus'}, cardCreation: true});
+
+        let button = addButtonOf(columnOf('todo'));
+
+        expect(button).toBeTruthy();
+        expect(button.iconCls).toBe('fa fa-plus')
+    });
+
+    test('setting a column addButtonConfig back to null does not throw', () => {
+        create({cardCreation: true});
+
+        let column = columnOf('todo');
+
+        column.addButtonConfig = {iconCls: 'fa fa-plus'};
+        expect(addButtonOf(column).iconCls).toBe('fa fa-plus');
+
+        expect(() => {
+            column.addButtonConfig = null
+        }).not.toThrow()
+    });
+
+    test('a plain false validator answer fits the message to the action', () => {
+        create({cardValidator: () => false});
+
+        let add = board.addCard({status: 'todo', fields: {title: 'New'}});
+        expect(add.status).toBe('refused');
+        expect(add.message).toBe('New cannot be added');
+
+        let remove = board.removeCard('a');
+        expect(remove.status).toBe('refused');
+        expect(remove.message).toBe('A cannot be removed');
+
+        let move = board.moveCard({key: 'b', status: 'done', index: 0});
+        expect(move.status).toBe('refused');
+        expect(move.message).toBe('B cannot move there');
+
+        expect(store.getCount()).toBe(4) // no refusal wrote anything
+    });
+
+    test('a folded column hides its add button and unfolding shows it again', () => {
+        create({
+            cardCreation: true,
+            columns     : [{status: 'todo', title: 'To do', collapsed: true}, {status: 'doing', title: 'Doing'}, {status: 'done', title: 'Done'}]
+        });
+
+        let column = columnOf('todo');
+
+        // Folded: the button is either not created yet or hidden, never visible
+        expect(addButtonOf(column)?.hidden ?? true).toBe(true);
+        expect(addButtonOf(columnOf('doing')).hidden).toBe(false);
+
+        column.collapsed = false;
+
+        let button = addButtonOf(column);
+        expect(button.hidden).toBe(false);
+
+        column.collapsed = true;
+        expect(button.hidden).toBe(true)
     });
 });
