@@ -98,6 +98,49 @@ test.describe('Neo.data.RecordFactory', () => {
         }
     });
 
+    test('reset() with no fields restores every field, including nested ones, to the original baseline', () => {
+        const store = Neo.create(Store, {
+            model: {trackModifiedFields: true, fields: [
+                {name: 'id'},
+                {name: 'name'},
+                {name: 'amount', type: 'Integer'},
+                {name: 'details', fields: [{name: 'city'}, {name: 'zip'}]}
+            ]},
+            data: [{id: 'a', name: 'Alpha', amount: 1, details: {city: 'Berlin', zip: '10115'}}]
+        });
+        const record = store.get('a');
+
+        try {
+            record.set({name: 'Beta', amount: 2, details: {city: 'Bonn', zip: '53119'}});
+            expect(record.isModified).toBe(true);
+
+            record.reset();
+
+            expect(record.name).toBe('Alpha');
+            expect(record.amount).toBe(1);
+            expect(record.get('details.city')).toBe('Berlin');
+            expect(record.get('details.zip')).toBe('10115');
+            expect(record.isModified).toBe(false);
+        } finally {
+            store.destroy();
+        }
+    });
+
+    test('reset() without trackModifiedFields throws a clear error', () => {
+        const store = Neo.create(Store, {
+            model: {trackModifiedFields: false, fields: [{name: 'id'}, {name: 'name'}]},
+            data: [{id: 'a', name: 'Alpha'}]
+        });
+        const record = store.get('a');
+
+        try {
+            record.name = 'Beta';
+            expect(() => record.reset()).toThrow(/trackModifiedFields/);
+        } finally {
+            store.destroy();
+        }
+    });
+
     test('forwards a lazy filtered record baseline to the owning Store without changing its projection', () => {
         const store = Neo.create(Store, {
             autoInitRecords: false,

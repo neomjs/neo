@@ -373,6 +373,14 @@ class RecordFactory extends Base {
                     reset(fields) {
                         let version = this.version;
 
+                        if (arguments.length === 0 || fields === undefined) {
+                            if (!model.trackModifiedFields) {
+                                throw new Error('Record#reset() requires trackModifiedFields: true because no original data is available to restore.');
+                            }
+
+                            fields = {...this[originalDataSymbol]};
+                        }
+
                         this.setOriginal(fields);
                         let baselineVersion = this.version;
 
