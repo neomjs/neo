@@ -225,7 +225,8 @@ class GraphScene extends Base {
          */
         pickRadius: 14,
         /**
-         * Remote method access: the base's lifecycle set plus the scene entry, `pick`, `flyTo`, `setFocus` and the stats.
+         * Remote method access: the base's lifecycle set plus the scene entry, `pick`, `flyTo`, `setFocus`, the
+         * node updates and the stats.
          * @member {Object} remote
          * @protected
          */
@@ -245,6 +246,7 @@ class GraphScene extends Base {
                 'setView',
                 'toBlob',
                 'updateMouseState',
+                'updateNodes',
                 'updateSize',
                 'whenDrawn'
             ]
@@ -322,10 +324,11 @@ class GraphScene extends Base {
      * @param {Uint32Array} scene.edges Node index pairs
      * @param {Float32Array} scene.positions `x, y, z` per node
      * @param {Float32Array} scene.sizes One per node
-     * @returns {Object} `{bundles, centroids, clusterOf, colors, count, edges, ids, ranges, sizes, weights}`: `ids`
-     * maps a dense index back to its cluster id and `clusterOf` each node to its dense index, `ranges` holds a
-     * `start, count` pair of edge indices per cluster, `bundles` holds centroid index pairs and `weights` the
-     * number of edges each bundle stands for
+     * @returns {Object} `{bundles, centroids, clusterOf, colors, count, edges, ids, members, ranges, sizes, sizeSums, sumColors, sumPositions, weights}`:
+     * `ids` maps a dense index back to its cluster id and `clusterOf` each node to its dense index, `ranges` holds
+     * a `start, count` pair of edge indices per cluster, `bundles` holds centroid index pairs and `weights` the
+     * number of edges each bundle stands for; `members`, `sizeSums`, `sumColors` and `sumPositions` keep the
+     * sums an update applies its deltas to
      */
     static clusterScene({clusters, colors, edges, positions, sizes}) {
         let
@@ -345,15 +348,17 @@ class GraphScene extends Base {
         }
 
         let
-            count     = dense.size,
-            members   = new Uint32Array(count),
-            centroids = new Float32Array(count * 3),
-            tones     = new Float32Array(count * 3),
-            sizeSums  = new Float32Array(count),
-            spans     = new Float32Array(count),
-            own       = new Uint32Array(count),
-            bundleOf  = new Map(),
-            pairs     = edges.length / 2;
+            count        = dense.size,
+            members      = new Uint32Array(count),
+            sumPositions = new Float64Array(count * 3),
+            sumColors    = new Float64Array(count * 3),
+            centroids    = new Float32Array(count * 3),
+            tones        = new Float32Array(count * 3),
+            sizeSums     = new Float64Array(count),
+            spans        = new Float32Array(count),
+            own          = new Uint32Array(count),
+            bundleOf     = new Map(),
+            pairs        = edges.length / 2;
 
         for (let i = 0; i < nodes; i++) {
             let cluster = clusterOf[i];
@@ -362,15 +367,15 @@ class GraphScene extends Base {
             sizeSums[cluster] += sizes[i];
 
             for (let axis = 0; axis < 3; axis++) {
-                centroids[cluster * 3 + axis] += positions[i * 3 + axis];
-                tones[cluster * 3 + axis]     += colors[i * 3 + axis]
+                sumPositions[cluster * 3 + axis] += positions[i * 3 + axis];
+                sumColors[cluster * 3 + axis]    += colors[i * 3 + axis]
             }
         }
 
         for (let cluster = 0; cluster < count; cluster++) {
             for (let axis = 0; axis < 3; axis++) {
-                centroids[cluster * 3 + axis] /= members[cluster];
-                tones[cluster * 3 + axis]     /= members[cluster]
+                centroids[cluster * 3 + axis] = sumPositions[cluster * 3 + axis] / members[cluster];
+                tones[cluster * 3 + axis]     = sumColors[cluster * 3 + axis] / members[cluster]
             }
 
             spans[cluster] = sizeSums[cluster] / members[cluster] * Math.sqrt(1 + Math.log2(members[cluster]))
@@ -420,7 +425,7 @@ class GraphScene extends Base {
             weights[bundle++]       = weight
         }
 
-        return {bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], members, ranges, sizes: spans, weights}
+        return {bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], members, ranges, sizes: spans, sizeSums, sumColors, sumPositions, weights}
     }
 
     /**
@@ -2394,6 +2399,215 @@ class GraphScene extends Base {
             camera.touched = true;
             me.requestFrame()
         }
+    }
+
+    /**
+     * @summary Remote entry: changes the named nodes in place and sends only the ranges they occupy to the GPU,
+     * updating the path beads and cluster geometry derived from them. `indices` names the nodes; `colors`,
+     * `positions` and `sizes` are optional and pair with them in order. Neighbouring indices form one upload
+     * range, an edge needs no work because it points at the same vertex, and the camera, labels, names, level
+     * and flight stay as they are. Every index and array is checked before anything changes, so a bad call
+     * throws and leaves the scene and the GPU untouched. One frame is owed to the next animation slot.
+     * @param {Object} change
+     * @param {Float32Array|Number[]} [change.colors] `r, g, b` per named node, `0..1`
+     * @param {Uint32Array|Number[]} change.indices The nodes to change
+     * @param {Float32Array|Number[]} [change.positions] `x, y, z` per named node
+     * @param {Float32Array|Number[]} [change.sizes] One per named node
+     * @throws {Error} when an index names no node or an array does not pair with `indices`; nothing changes then
+     */
+    updateNodes({colors, indices, positions, sizes}) {
+        let me = this, {gl, scene, surfaces} = me, {lod} = scene ?? {}, slots = new Map(), touched = new Set();
+
+        if (!indices) {
+            throw new Error(`${me.className}: updateNodes needs indices`)
+        }
+
+        let list = Array.from(indices), count = scene?.count ?? 0;
+
+        if (!list.every(index => Number.isInteger(index) && index >= 0 && index < count)) {
+            throw new Error(`${me.className}: every update index names one of the ${count} nodes`)
+        }
+
+        if (positions && positions.length !== list.length * 3) {
+            throw new Error(`${me.className}: ${list.length} updated nodes need ${list.length * 3} position values, got ${positions.length}`)
+        }
+
+        if (colors && colors.length !== list.length * 3) {
+            throw new Error(`${me.className}: ${list.length} updated nodes need ${list.length * 3} colour values, got ${colors.length}`)
+        }
+
+        if (sizes && sizes.length !== list.length) {
+            throw new Error(`${me.className}: ${list.length} updated nodes need ${list.length} size values, got ${sizes.length}`)
+        }
+
+        if (!list.length) {
+            return
+        }
+
+        // the last value a repeated index carries wins
+        list.forEach((node, at) => slots.set(node, at));
+
+        let nodes = [...slots.keys()].sort((a, b) => a - b);
+
+        nodes.forEach(node => {
+            let at = slots.get(node), cluster = lod?.clusterOf[node];
+
+            if (positions) {
+                for (let axis = 0; axis < 3; axis++) {
+                    let old = scene.positions[node * 3 + axis], value = positions[at * 3 + axis];
+
+                    lod?.sumPositions && (lod.sumPositions[cluster * 3 + axis] += value - old);
+                    scene.positions[node * 3 + axis] = value
+                }
+
+                lod && touched.add(cluster)
+            }
+
+            if (colors) {
+                for (let axis = 0; axis < 3; axis++) {
+                    let old = scene.colors[node * 3 + axis], value = colors[at * 3 + axis];
+
+                    lod?.sumColors && (lod.sumColors[cluster * 3 + axis] += value - old);
+                    scene.colors[node * 3 + axis] = value
+                }
+
+                lod && touched.add(cluster)
+            }
+
+            if (sizes) {
+                let value = sizes[at];
+
+                lod?.sizeSums && (lod.sizeSums[cluster] += value - scene.sizes[node]);
+                scene.sizes[node] = value;
+                lod && touched.add(cluster)
+            }
+        });
+
+        let clusters = lod ? [...touched].sort((a, b) => a - b) : [];
+
+        clusters.forEach(cluster => {
+            let members = lod.members[cluster];
+
+            for (let axis = 0; axis < 3; axis++) {
+                positions && (lod.centroids[cluster * 3 + axis] = lod.sumPositions[cluster * 3 + axis] / members);
+                colors    && (lod.colors[cluster * 3 + axis]    = lod.sumColors[cluster * 3 + axis] / members)
+            }
+
+            sizes && (lod.sizes[cluster] = lod.sizeSums[cluster] / members * Math.sqrt(1 + Math.log2(members)))
+        });
+
+        let runsOf = values => {
+            let runs = [], run;
+
+            values.forEach(value => {
+                if (run && value === run[1] + 1) {
+                    run[1] = value
+                } else {
+                    run = [value, value];
+                    runs.push(run)
+                }
+            });
+
+            return runs
+        };
+
+        if (gl && !me.contextLost && surfaces?.nodes) {
+            let {beads, clusters: cluster, nodes: node} = surfaces;
+
+            if (positions) {
+                gl.bindBuffer(gl.ARRAY_BUFFER, node.buffers[0]);
+                runsOf(nodes).forEach(([from, to]) => gl.bufferSubData(gl.ARRAY_BUFFER, from * 12, scene.positions.subarray(from * 3, to * 3 + 3)))
+            }
+
+            if (colors) {
+                gl.bindBuffer(gl.ARRAY_BUFFER, node.buffers[1]);
+                runsOf(nodes).forEach(([from, to]) => gl.bufferSubData(gl.ARRAY_BUFFER, from * 12, scene.colors.subarray(from * 3, to * 3 + 3)))
+            }
+
+            if (sizes) {
+                gl.bindBuffer(gl.ARRAY_BUFFER, node.buffers[2]);
+                runsOf(nodes).forEach(([from, to]) => gl.bufferSubData(gl.ARRAY_BUFFER, from * 4, scene.sizes.subarray(from, to + 1)))
+            }
+
+            if (cluster && lod) {
+                if (positions) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, cluster.buffers[0]);
+                    runsOf(clusters).forEach(([from, to]) => gl.bufferSubData(gl.ARRAY_BUFFER, from * 12, lod.centroids.subarray(from * 3, to * 3 + 3)))
+                }
+
+                if (colors) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, cluster.buffers[1]);
+                    runsOf(clusters).forEach(([from, to]) => gl.bufferSubData(gl.ARRAY_BUFFER, from * 12, lod.colors.subarray(from * 3, to * 3 + 3)))
+                }
+
+                if (sizes) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, cluster.buffers[2]);
+                    runsOf(clusters).forEach(([from, to]) => gl.bufferSubData(gl.ARRAY_BUFFER, from * 4, lod.sizes.subarray(from, to + 1)))
+                }
+            }
+
+            if (positions || colors) {
+                let
+                    {beadsPerLeg} = me.sceneStyle,
+                    legs          = [],
+                    index         = -1,
+                    changed       = new Set(nodes);
+
+                scene.paths.forEach(path => {
+                    for (let leg = 0; leg + 1 < path.length; leg++) {
+                        index++;
+
+                        if (changed.has(path[leg]) || changed.has(path[leg + 1])) {
+                            legs.push([index, path[leg], path[leg + 1]])
+                        }
+                    }
+                });
+
+                let writeBeads = (bufferIndex, values, width) => {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, beads.buffers[bufferIndex]);
+
+                    let start = 0;
+
+                    while (start < legs.length) {
+                        let stop = start + 1;
+
+                        while (stop < legs.length && legs[stop][0] === legs[stop - 1][0] + 1) {
+                            stop++
+                        }
+
+                        let data = new Float32Array((stop - start) * beadsPerLeg * width), at = 0;
+
+                        for (let entry = start; entry < stop; entry++) {
+                            let [, a, b] = legs[entry];
+
+                            for (let bead = 0; bead < beadsPerLeg; bead++) {
+                                let t = (bead + 0.5) / beadsPerLeg;
+
+                                for (let axis = 0; axis < width; axis++) {
+                                    let from = values[a * width + axis];
+
+                                    data[at++] = from + (values[b * width + axis] - from) * t
+                                }
+                            }
+                        }
+
+                        gl.bufferSubData(gl.ARRAY_BUFFER, legs[start][0] * beadsPerLeg * width * 4, data);
+                        start = stop
+                    }
+                };
+
+                if (positions && beads.count) {
+                    writeBeads(0, scene.positions, 3)
+                }
+
+                if (colors && beads.count) {
+                    writeBeads(1, scene.colors, 3)
+                }
+            }
+        }
+
+        me.sceneGeneration++;
+        me.requestFrame()
     }
 
     /**
