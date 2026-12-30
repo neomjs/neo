@@ -1,7 +1,7 @@
 import Base from '../../core/Base.mjs';
 
 /**
- * @summary Describes and executes the four browser readers for an opted-in document.
+ * @summary Scopes the four readers and any application-authorized edits to one document visit.
  *
  * The App worker loads this class on demand. The owning Client supplies the current visit and its writer,
  * and dispatches each read through its regular services. Reads of a Dock peer stay inside its bound view.
@@ -20,6 +20,9 @@ class BrowserTools extends Base {
          */
         client: null
     }
+
+    /** @member {Neo.ai.client.BrowserWriter|null} writer Local edit owner for explicitly writable visits. */
+    writer = null
 
     /**
      * @summary Flattens the admitted tree, checking that each parent still owns its children.
@@ -65,7 +68,15 @@ class BrowserTools extends Base {
     }
 
     /**
-     * @summary Selects a named reader after the Client checks the document and its port.
+     * @summary Release the optional writer and its Dock listener.
+     */
+    destroy() {
+        this.writer?.destroy();
+        super.destroy()
+    }
+
+    /**
+     * @summary Selects an admitted tool after the Client checks the document and its port.
      * @param {Object} data
      * @param {Object} data.input Browser arguments
      * @param {String} data.name  Registered tool
@@ -85,6 +96,8 @@ class BrowserTools extends Base {
             case 'query_component': return me.readComponents({input, name, visit});
             case 'inspect_store'  : return me.inspectStore(input, visit);
             case 'list_stores'    : return me.listStores(input, visit)
+            default:
+                if (visit.offered?.has(name)) return me.writer.execute({input, name, visit})
         }
     }
 
@@ -112,7 +125,7 @@ class BrowserTools extends Base {
         if (binding?.generation !== generation || binding.windowId !== windowId || !owner || owner.isDestroyed ||
             view.parent !== root || view.windowId !== windowId || view.isDestroying || view.isDestroyed ||
             owner.workspaceSet?.getParticipantForBinding(workspaceKey)?.participant !== peer) return null;
-        return {owner, view, groupId, generation}
+        return {owner, view, groupId, generation, workspaceKey}
     }
 
     /**
@@ -130,7 +143,13 @@ class BrowserTools extends Base {
                 store?.isStore && !store.isDestroyed && !store.isDestroying && Neo.get(store.id) === store);
 
         if (!dock) {
-            for (let store of stores) result.set(store.id, {store, visit});
+            let view  = visit.mode === 'write' && visit.app.webMcp?.view,
+                panes = view ? visit.root.down({className: view, mounted: true}, false) : [];
+
+            for (let store of stores) {
+                let matches = panes.filter(item => item.store === store && me.isDescendant(item, visit.root));
+                result.set(store.id, {store, visit, component: matches.length === 1 ? matches[0] : undefined})
+            }
             return result
         }
 
@@ -149,15 +168,17 @@ class BrowserTools extends Base {
 
     /**
      * @summary Describe the tools for this visit. A subtree id narrows the worker's existing scope.
+     * @param {Object} [visit] Current document
      * @returns {Object[]} Browser descriptors
      */
-    getTools() {
-        let annotations = {readOnlyHint: true, untrustedContentHint: true},
+    getTools(visit) {
+        let me          = this,
+            annotations = {readOnlyHint: true, untrustedContentHint: true},
             text        = {type: 'string', minLength: 1, maxLength: 160},
             offset      = {type: 'integer', minimum: 0},
             page        = {rootId: text, offset};
 
-        return [{
+        let tools = [{
             annotations,
             name       : 'list_stores',
             description: 'List the live stores and their counts. Continue with offset plus stores.length while the view stays unchanged.',
@@ -193,7 +214,16 @@ class BrowserTools extends Base {
                 type      : 'object', additionalProperties: false,
                 properties: {...page, depth: {type: 'integer', minimum: 1, maximum: 6}}
             }
-        }]
+        }];
+
+        if (visit?.mode === 'write' && visit.app.webMcp) {
+            me.writer ??= Neo.create(Neo.ai.client.BrowserWriter, {client: me.client});
+            let edits = me.writer.describe(visit.app);
+            visit.offered = new Set(edits.map(tool => tool.name));
+            tools.push(...edits)
+        }
+
+        return tools
     }
 
     /**
@@ -318,7 +348,11 @@ class BrowserTools extends Base {
 
             if (!shown || !me.isCurrentStore(shown, current.get(item.id))) return;
             item.windowId = shown.visit.windowId;
-            item.rootId   = shown.visit.root.id
+            item.rootId   = shown.visit.root.id;
+            if (shown.component && shown.component.className === visit.app?.webMcp?.view) {
+                item.view = shown.component.className;
+                item.viewId = shown.component.id
+            }
         }
 
         return me.boundReply({entries, key: 'stores', summary: {

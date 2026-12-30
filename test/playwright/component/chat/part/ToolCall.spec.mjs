@@ -292,6 +292,7 @@ test.describe('Neo.chat.part.ToolCall browser contract', () => {
             for (let i = 0; i < lines.length; i++) {
                 lines[i] = `${String(i + 1).padStart(5, '0')} ${line}`
             }
+            lines[300] += ' ›';
 
             const bigOutput = lines.join('\n'),
                   card      = vp.add({
