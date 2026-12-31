@@ -5,5 +5,5 @@
     "mainPath"        : "./Main.mjs",
     "mainThreadAddons": ["DragDrop", "Navigator", "ResizeObserver", "Stylesheet"],
     "themeCatalog"    : true,
-    "themes"          : ["neo-theme-neo-light", "neo-theme-neo-dark"]
+    "themes"          : ["neo-theme-neo-light"]
 }
