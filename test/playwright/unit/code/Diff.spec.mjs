@@ -246,9 +246,9 @@ test.describe('Neo.code.Diff — unit contract', () => {
                 catalogs: {de: deCatalog, es: esCatalog, fr: frCatalog},
                 locale  : 'en'
             },
-            newText       : 'same\n',
-            oldText       : 'same\n',
-            width         : 800
+            newText: 'same\n',
+            oldText: 'same\n',
+            width  : 800
         });
 
         await diff.initVnode();
