@@ -699,7 +699,7 @@ class GraphScene extends SharedCanvas {
             sent    = ++me.focusesSent,
             {focus} = me,
             payload = focus ? {...focus, canvasId: me.getCanvasId(), windowId: me.windowId} : {canvasId: me.getCanvasId(), windowId: me.windowId},
-            answer  = await me.renderer.setFocus(payload);
+            answer  = await me.renderer.setFocus({...payload, windowId: me.windowId});
 
         if (me.isDestroyed || sent !== me.focusesSent) {
             return []
@@ -776,6 +776,22 @@ class GraphScene extends SharedCanvas {
  * @event cameraChange
  * @param {Object} data
  * @param {Object} data.camera
+ */
+
+/**
+ * Fires after a graph `focus` query resolves on the Canvas Worker.
+ * @event graphFocusChange
+ * @param {Object} data
+ * @param {Object|null} data.focus
+ * @param {Number[]} data.nodes
+ */
+
+/**
+ * Fires when a non-drag click lands on empty ground (no node under the pointer).
+ * @event groundClick
+ * @param {Object} data
+ * @param {Number} data.x
+ * @param {Number} data.y
  */
 
 /**

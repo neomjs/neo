@@ -312,8 +312,26 @@ class MainContainer extends Viewport {
      */
     async onStatsButton() {
         let
-            me                                                                   = this,
-            stats                                                                = {...await me.getReference('canvas').getStats(), read: ++me.statsReads},
+            me        = this,
+            canvasRef = me.getReference('canvas'),
+            raw       = await canvasRef.getStats();
+
+        if (!raw) {
+            await new Promise(resolve => canvasRef.on('canvasReady', resolve, null, {once: true}));
+
+            if (me.isDestroyed) {
+                return
+            }
+
+            raw = await canvasRef.getStats()
+        }
+
+        if (!raw || me.isDestroyed) {
+            return
+        }
+
+        let
+            stats                                                                = {...raw, read: ++me.statsReads},
             line                                                                 = me.getReference('stats'),
             {camera, canvas, contextLost, counts, frames, lod, lodLap, restores} = stats;
 
