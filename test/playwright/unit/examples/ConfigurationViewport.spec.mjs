@@ -153,9 +153,9 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
     });
 
     test('applies exampleContainerConfig only to the example container without mutating its style', async () => {
-        const style = {padding: '12px', overflow: 'hidden'},
+        const style    = {padding: '12px', overflow: 'hidden'},
               viewport = Neo.create(ButtonMainContainer, {
-                  autoMount: false,
+                  autoMount             : false,
                   exampleContainerConfig: {
                       layout   : 'fit',
                       reference: 'custom-example-container',
@@ -164,7 +164,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
               });
 
         try {
-            const stage = viewport.items[0],
+            const stage            = viewport.items[0],
                   exampleContainer = stage.items[1];
 
             expect(stage.reference).not.toBe('custom-example-container');

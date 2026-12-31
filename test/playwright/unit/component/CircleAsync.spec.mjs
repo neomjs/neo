@@ -30,7 +30,7 @@ test.describe('Circle async lifecycle', () => {
 
         const instance = Neo.create(Circle, {
             appName: 'TestApp',
-            url: 'test.json'
+            url    : 'test.json'
         });
 
         const loadPromise = instance.loadData();

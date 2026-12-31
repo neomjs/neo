@@ -28,11 +28,11 @@ const
     originalDocument  = globalThis.document,
     originalDomEvents = Neo.main.DomEvents,
     originalWindow    = globalThis.window,
-    originalRaf      = globalThis.requestAnimationFrame,
-    originalCaf      = globalThis.cancelAnimationFrame,
-    documentRef      = new EventTarget(),
-    windowRef        = new EventTarget(),
-    frames           = {queue: new Map(), nextId: 1, cancelled: []};
+    originalRaf       = globalThis.requestAnimationFrame,
+    originalCaf       = globalThis.cancelAnimationFrame,
+    documentRef       = new EventTarget(),
+    windowRef         = new EventTarget(),
+    frames            = {queue: new Map(), nextId: 1, cancelled: []};
 
 documentRef.body = {
     classList: {add() {}, remove() {}, contains() { return false }},

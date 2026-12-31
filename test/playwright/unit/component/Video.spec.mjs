@@ -125,11 +125,11 @@ test.describe('Neo.component.Video', () => {
     });
 
     test('registers delegated click/keydown listeners and Space preventDefault on mount', () => {
-        const video        = Neo.create(Video, {appName, windowId: 'video-window'}),
-              originalReg  = Neo.main.DomEvents.registerPreventDefaultKeys,
+        const video         = Neo.create(Video, {appName, windowId: 'video-window'}),
+              originalReg   = Neo.main.DomEvents.registerPreventDefaultKeys,
               originalUnreg = Neo.main.DomEvents.unregisterPreventDefaultKeys,
-              registered   = [],
-              unregistered = [];
+              registered    = [],
+              unregistered  = [];
 
         Neo.main.DomEvents.registerPreventDefaultKeys   = data => registered.push(data);
         Neo.main.DomEvents.unregisterPreventDefaultKeys = data => unregistered.push(data);

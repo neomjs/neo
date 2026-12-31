@@ -10,11 +10,11 @@ setup({
     mockMain        : false
 });
 
-import {test, expect}       from '@playwright/test';
-import Neo                  from '../../../../src/Neo.mjs';
-import * as core            from '../../../../src/core/_export.mjs';
-import ComponentController  from '../../../../src/controller/Component.mjs';
-import Viewport             from '../../../../src/container/Viewport.mjs';
+import {test, expect}      from '@playwright/test';
+import Neo                 from '../../../../src/Neo.mjs';
+import * as core           from '../../../../src/core/_export.mjs';
+import ComponentController from '../../../../src/controller/Component.mjs';
+import Viewport            from '../../../../src/container/Viewport.mjs';
 
 /**
  * @summary Test controller for exercising setup-level route and storage mocks.
@@ -109,7 +109,7 @@ test.describe('test/playwright/setup.mjs viewport mocks', () => {
     });
 
     test('setup() preserves pre-installed Neo.Main and LocalStorage mocks', async () => {
-        const routeCalls = [];
+        const routeCalls   = [];
         const storageReads = [];
 
         Neo.Main = {
@@ -118,7 +118,7 @@ test.describe('test/playwright/setup.mjs viewport mocks', () => {
 
         Neo.main.addon.LocalStorage = {
             destroyLocalStorageItem: async () => {},
-            readLocalStorageItem: async data => {
+            readLocalStorageItem   : async data => {
                 storageReads.push(data);
                 return {key: data.key, value: Object.fromEntries(data.key.map(item => [item, null]))}
             },

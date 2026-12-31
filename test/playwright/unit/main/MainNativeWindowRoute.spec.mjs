@@ -110,9 +110,9 @@ function inspectWorkstationBootstrap(source) {
  */
 function runWorkstationBootstrap(scriptText, search) {
     const
-        inserted     = [],
-        replaced     = [],
-        context      = {
+        inserted = [],
+        replaced = [],
+        context  = {
             document: {
                 createElement(tagName) {
                     if (tagName !== 'meta') throw new Error(`unexpected bootstrap element: ${tagName}`);

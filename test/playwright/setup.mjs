@@ -112,9 +112,9 @@ Neo.currentWorker ??= {
     loadThemeFiles  : async () => {},
     on              : () => {},
     // An Application announces itself to its worker; a spec may create a real one
-    registerApp     : () => {},
-    un              : () => {},
-    promiseMessage  : async (dest, msg) => {
+    registerApp   : () => {},
+    un            : () => {},
+    promiseMessage: async (dest, msg) => {
         if (msg?.action === 'readDom') {
             if (msg.attributes?.includes('offsetHeight')) {
                  return { attributes: { offsetHeight: 600, offsetWidth: 800 } };

@@ -221,11 +221,11 @@ test.describe('Neo.Main render queue scheduling', () => {
         const result = await runRenderQueueProbe(false, false, 'both');
 
         expect(result).toMatchObject({
-            applied       : 1,
-            cancelled     : [{id: 2, kind: 'task'}],
-            renderFrames  : 1,
-            resolved      : {settled: true},
-            running       : false
+            applied     : 1,
+            cancelled   : [{id: 2, kind: 'task'}],
+            renderFrames: 1,
+            resolved    : {settled: true},
+            running     : false
         })
     });
 

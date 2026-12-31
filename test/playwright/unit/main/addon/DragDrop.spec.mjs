@@ -989,11 +989,11 @@ test.describe('Neo.main.addon.DragDrop — dock sort-first boundary motion (#179
               sent         = [];
 
         const createAddon = boundaryContainerRect => createAddonContext({
-            allowOverdrag       : false,
-            alwaysFireDragMove  : true,
+            allowOverdrag     : false,
+            alwaysFireDragMove: true,
             boundaryContainerRect,
-            dragCancelled       : false,
-            dragProxyElement    : {
+            dragCancelled     : false,
+            dragProxyElement  : {
                 getBoundingClientRect: () => ({height: 20, width: 80}),
                 style                : {}
             },
