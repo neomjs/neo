@@ -1,7 +1,7 @@
 import Base               from '../core/Base.mjs';
 import CanvasGroups, {
-    CANVAS_GROUP_STORAGE_KEY,
-    CANVAS_WORKER_NAME_PREFIX
+    canvasGroupStorageKey,
+    canvasWorkerNamePrefix
 }                         from './CanvasGroups.mjs';
 import DomAccess                  from '../main/DomAccess.mjs';
 import DomEvents                  from '../main/DomEvents.mjs';
@@ -275,7 +275,7 @@ class Manager extends Base {
             {fileName}    = opts,
             filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName + getWorkerGenerationQuery(Neo.config),
             isCanvas      = opts === me.workers.canvas,
-            name          = isCanvas ? CANVAS_WORKER_NAME_PREFIX + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
+            name          = isCanvas ? canvasWorkerNamePrefix + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
             isShared      = me.sharedWorkersEnabled && NeoConfig.useSharedWorkers && !(isCanvas && me.usesDedicatedCanvasWorker),
             cls           = isShared ? SharedWorker : Worker,
             worker;
@@ -823,7 +823,7 @@ class Manager extends Base {
 
         let stored, group;
 
-        try {stored = sessionStorage.getItem(CANVAS_GROUP_STORAGE_KEY)} catch {}
+        try {stored = sessionStorage.getItem(canvasGroupStorageKey)} catch {}
 
         group = CanvasGroups.resolveCarrier({
             hasLiveOpener : Boolean(window.opener && !window.opener.closed),
@@ -832,7 +832,7 @@ class Manager extends Base {
             stored
         });
 
-        try {sessionStorage.setItem(CANVAS_GROUP_STORAGE_KEY, group)} catch {}
+        try {sessionStorage.setItem(canvasGroupStorageKey, group)} catch {}
 
         return group
     }

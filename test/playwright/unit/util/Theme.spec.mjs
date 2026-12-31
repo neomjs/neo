@@ -1,10 +1,10 @@
-import {test, expect}                                                                                           from '@playwright/test';
-import {DENSITY_CLASSES, expandThemeCatalog, getStartTheme, isDensityClass, needsThemeScope, resolveStartTheme} from '../../../../src/util/Theme.mjs';
+import {test, expect}                                                                                          from '@playwright/test';
+import {densityClasses, expandThemeCatalog, getStartTheme, isDensityClass, needsThemeScope, resolveStartTheme} from '../../../../src/util/Theme.mjs';
 
 test.describe('Neo.util.Theme density helpers', () => {
     test('exposes frozen official density classes and recognizes them', () => {
-        expect(Object.isFrozen(DENSITY_CLASSES)).toBe(true);
-        expect(DENSITY_CLASSES).toEqual(['neo-density-compact', 'neo-density-comfortable']);
+        expect(Object.isFrozen(densityClasses)).toBe(true);
+        expect(densityClasses).toEqual(['neo-density-compact', 'neo-density-comfortable']);
 
         expect(isDensityClass('neo-density-compact')).toBe(true);
         expect(isDensityClass('neo-density-comfortable')).toBe(true);

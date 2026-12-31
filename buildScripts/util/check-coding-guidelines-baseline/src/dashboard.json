@@ -28,6 +28,7 @@
   },
   "src/dashboard/dock/interaction/RevealOverlay.mjs": {
     "method-order": ["RevealOverlay.afterSetEdge","RevealOverlay.beginRevealLeave","RevealOverlay.cancelRevealLeave","RevealOverlay.destroy","RevealOverlay.focusReveal","RevealOverlay.onFocusEnter","RevealOverlay.onPointerEnter"],
+    "no-screaming-snake-case": ["RevealOverlay.FOCUSABLE_TAGS","RevealOverlay.VISIBLE_STATES"],
     "prefer-me-alias": ["RevealOverlay.beginRevealMotion","RevealOverlay.finishRevealMotion","RevealOverlay.onPinClick","RevealOverlay.onPopOutClick"],
     "static-config-order": ["RevealOverlay.pinTooltip","RevealOverlay.revealedItem_"]
   },
@@ -36,6 +37,7 @@
     "max-positional-params": ["RevealStateMachine.transition","RevealStateMachine.transitionAfter"],
     "method-jsdoc": ["RevealStateMachine.outsideClick","RevealStateMachine.overlayFocusEnter","RevealStateMachine.overlayFocusLeave","RevealStateMachine.overlayPointerEnter","RevealStateMachine.overlayPointerLeave","RevealStateMachine.tabHoverOut"],
     "method-order": ["RevealStateMachine.isCurrentTransition"],
+    "no-screaming-snake-case": ["RevealStateMachine.DISMISS_GRACE_MS","RevealStateMachine.DWELL_MS"],
     "prefer-me-alias": ["RevealStateMachine.hold","RevealStateMachine.isCurrentTransition","RevealStateMachine.itemCleared","RevealStateMachine.overlayFocusEnter","RevealStateMachine.overlayPointerEnter","RevealStateMachine.overlayPointerLeave","RevealStateMachine.release","RevealStateMachine.tabClick"]
   },
   "src/dashboard/dock/interaction/TabSortZone.mjs": {
@@ -51,15 +53,21 @@
     "max-positional-params": ["Operations.appendingReturnDescriptor","Operations.centerWellReturnDescriptor","Operations.foldPlacements","Operations.transferItem","Operations.transferNode"]
   },
   "src/dashboard/dock/model/Persistence.mjs": {
-    "compact-jsdoc-loss": ["Persistence.fallbackTargetKeys","Persistence.placementHintKeys","Persistence.topologyCollectionKeys","Persistence.topologyKeys","Persistence.unsafeRecordKeys"]
+    "compact-jsdoc-loss": ["Persistence.fallbackTargetKeys","Persistence.placementHintKeys","Persistence.topologyCollectionKeys","Persistence.topologyKeys","Persistence.unsafeRecordKeys"],
+    "no-screaming-snake-case": ["Persistence.CAPTURE_SCOPES","Persistence.LAYOUT_SCHEMA","Persistence.RESERVED_NAME_PREFIX","Persistence.TOPOLOGY_COLLECTION_SCHEMA","Persistence.TOPOLOGY_SCHEMA"]
+  },
+  "src/dashboard/dock/model/PreviewContract.mjs": {
+    "no-screaming-snake-case": ["PreviewContract.CANDIDATES_SCHEMA","PreviewContract.CHIP_EDGES","PreviewContract.CROSS_POSITIONS","PreviewContract.EDGE_KINDS","PreviewContract.PREVIEW_SCHEMA","PreviewContract.SPLIT_KINDS","PreviewContract.TAB_KINDS","PreviewContract.VALID_PLACEMENT_KINDS","PreviewContract.ZONE_KINDS"]
   },
   "src/dashboard/dock/model/TopologyDiff.mjs": {
     "max-positional-params": ["TopologyDiff.diffDockDocuments","TopologyDiff.hasAutoHideFlip"],
+    "no-screaming-snake-case": ["TopologyDiff.SIZE_EPSILON"],
     "prefer-me-alias": ["TopologyDiff.diffDockDocuments"]
   },
   "src/dashboard/dock/model/TopologyReconciler.mjs": {
     "compact-jsdoc-loss": ["TopologyReconciler.REASON_APPLY_ERROR","TopologyReconciler.REASON_NO_LIVE_WORKSPACE","TopologyReconciler.REASON_VALIDATION_FAILED"],
-    "max-positional-params": ["TopologyReconciler.validationFailure"]
+    "max-positional-params": ["TopologyReconciler.validationFailure"],
+    "no-screaming-snake-case": ["TopologyReconciler.REASON_APPLY_ERROR","TopologyReconciler.REASON_NO_LIVE_WORKSPACE","TopologyReconciler.REASON_VALIDATION_FAILED"]
   },
   "src/dashboard/dock/model/WorkspaceDocument.mjs": {
     "max-positional-params": ["WorkspaceDocument.attachNode","WorkspaceDocument.findNonJsonValue","WorkspaceDocument.findUnexpectedKey","WorkspaceDocument.normalizeSplitSizes","WorkspaceDocument.restoreNodeHome","WorkspaceDocument.setZoneNodeId"]
@@ -67,6 +75,7 @@
   "src/dashboard/dock/persistence/PerspectiveLibrary.mjs": {
     "max-positional-params": ["PerspectiveLibrary.commit","PerspectiveLibrary.renamePerspective","PerspectiveLibrary.upsertSavedLayout"],
     "method-order": ["PerspectiveLibrary.afterSetCollection","PerspectiveLibrary.commit","PerspectiveLibrary.exists","PerspectiveLibrary.hydrate","PerspectiveLibrary.loadPerspective","PerspectiveLibrary.persist","PerspectiveLibrary.removePerspective"],
+    "no-screaming-snake-case": ["PerspectiveLibrary.LAYOUT_COLLECTION_SCHEMA","UNSAFE_KEYS"],
     "prefer-me-alias": ["PerspectiveLibrary.beforeSetCollection"],
     "static-config-order": ["PerspectiveLibrary.collection_","PerspectiveLibrary.declaredPerspectives"]
   },
@@ -100,6 +109,7 @@
   },
   "src/dashboard/dock/projection/MotionSignal.mjs": {
     "max-positional-params": ["MotionSignal.enter"],
+    "no-screaming-snake-case": ["MotionSignal.FAIL_SAFE_MS","MotionSignal.SIGNAL_CLS"],
     "prefer-me-alias": ["MotionSignal.enter","MotionSignal.leave"]
   },
   "src/dashboard/dock/projection/PerspectiveState.mjs": {

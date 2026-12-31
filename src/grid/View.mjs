@@ -14,7 +14,7 @@ import {isDescriptor}  from '../core/ConfigSymbols.mjs';
  * INTO them is added on top, from what the columns report their cells to be.
  * @type {Number}
  */
-const ROW_DISTANCE = 3;
+const rowDistance = 3;
 
 /**
  * @summary Multi-body grid viewport orchestrator owning row windowing, row pooling, scroll paging, and selection.
@@ -1574,7 +1574,7 @@ class View extends Base {
      */
     prepareWindowFlush() {
         let me    = this,
-            depth = ROW_DISTANCE + me.maxCellDepth;
+            depth = rowDistance + me.maxCellDepth;
 
         if (me.updateDepth !== -1 && me.updateDepth < depth) {
             me.updateDepth = depth

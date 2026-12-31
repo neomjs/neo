@@ -93,7 +93,7 @@ test.describe('Markdown streaming coherence observe-run (real pipeline)', () => 
         expect(domFacts.scripts).toBe(0);
         expect(domFacts.hostileTxt).toBe(true);
         domFacts.anchors.forEach(href => {
-            // Allowlist mirror of the parser's SAFE_DESTINATION contract: a scheme may only be
+            // Allowlist mirror of the parser's safeDestination contract: a scheme may only be
             // https/http/mailto; everything else must be scheme-less or a fragment. Asserting
             // the allowlist (not a scheme denylist) keeps the check complete by construction —
             // javascript:, data:, vbscript:, file: and any future scheme all fail it.

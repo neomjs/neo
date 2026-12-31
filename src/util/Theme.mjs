@@ -7,13 +7,13 @@
  * The class that resolves component bindings against local roles in an enclosing theme.
  * @type {String}
  */
-export const THEME_SCOPE_CLASS = 'neo-theme-scope';
+export const themeScopeClass = 'neo-theme-scope';
 
 /**
  * The engine density classes that re-value the `--neo-control-*` sizing family.
  * @type {String[]}
  */
-export const DENSITY_CLASSES = Object.freeze([
+export const densityClasses = Object.freeze([
     'neo-density-compact',
     'neo-density-comfortable'
 ]);
@@ -22,12 +22,12 @@ export const DENSITY_CLASSES = Object.freeze([
  * The allowed category stems of theme role custom properties.
  * @type {String[]}
  */
-export const ROLE_CATEGORIES = Object.freeze([
+export const roleCategories = Object.freeze([
     'color', 'space', 'control', 'font', 'line-height', 'letter-spacing', 'radius',
     'border-width', 'focus-ring', 'opacity', 'elevation', 'duration', 'ease'
 ]);
 
-const roleName = new RegExp(`^--neo-(?:${ROLE_CATEGORIES.join('|')})-[a-z0-9]+(?:-[a-z0-9]+)*$`);
+const roleName = new RegExp(`^--neo-(?:${roleCategories.join('|')})-[a-z0-9]+(?:-[a-z0-9]+)*$`);
 
 /**
  * @summary Identifies an engine density class (`neo-density-compact`, `neo-density-comfortable`).
@@ -35,7 +35,7 @@ const roleName = new RegExp(`^--neo-(?:${ROLE_CATEGORIES.join('|')})-[a-z0-9]+(?
  * @returns {Boolean}
  */
 export function isDensityClass(cls) {
-    return DENSITY_CLASSES.includes(cls)
+    return densityClasses.includes(cls)
 }
 
 /**
@@ -44,7 +44,7 @@ export function isDensityClass(cls) {
  * @returns {Boolean}
  */
 export function isThemeClass(cls) {
-    return cls !== THEME_SCOPE_CLASS && cls.startsWith('neo-theme-')
+    return cls !== themeScopeClass && cls.startsWith('neo-theme-')
 }
 
 /**

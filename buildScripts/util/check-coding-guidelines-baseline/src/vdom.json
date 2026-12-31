@@ -1,5 +1,11 @@
 {
   "src/vdom/Helper.mjs": {
     "no-method-const": ["Helper.createDeltas","Helper.importUtil"]
+  },
+  "src/vdom/util/DeltaCoherenceRegistry.mjs": {
+    "no-screaming-snake-case": ["COHERENCE_RULES","REMOVAL_SENTINELS","RETIREMENT_KINDS"]
+  },
+  "src/vdom/util/DeltaGrammar.mjs": {
+    "no-screaming-snake-case": ["ATTRIBUTE_REMOVAL_SENTINELS","FIELD_CONTRACTS","ID_SORTS","IMPLICIT_ACTION","RESERVED_TARGET_IDS","STRUCTURAL_ACTIONS"]
   }
 }
