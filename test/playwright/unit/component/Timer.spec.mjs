@@ -262,6 +262,7 @@ test.describe('Neo.component.Timer', () => {
             expect(timer.duration).toBe(5000);
 
             timer.onTimerClick();
+            // wall-clock-under-test: the 5000ms duration must cross the 1000ms tick interval
             await new Promise(resolve => setTimeout(resolve, 1200));
 
             expect(timer.timer.intervalId).toBeTruthy();
