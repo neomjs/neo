@@ -290,17 +290,16 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         const worker = page.workers().find(item => item.url().includes('/worker/App')),
             canvasId = await page.locator('canvas').getAttribute('id');
         await worker.evaluate(id => {
-            const renderer = Neo.get(id).renderer, pick = renderer.pick.bind(renderer);
-            self.graphPicksCompleted = 0;
-            renderer.pick = async (...args) => {
-                const result = await pick(...args);
-                setTimeout(() => self.graphPicksCompleted++, 0);
-                return result
+            const comp = Neo.get(id), dbl = comp.onDoubleClick.bind(comp);
+            self.graphDblClicksCompleted = 0;
+            comp.onDoubleClick = async (...args) => {
+                await dbl(...args);
+                self.graphDblClicksCompleted++
             }
         }, canvasId);
         await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
-        await expect.poll(() => worker.evaluate(() => self.graphPicksCompleted),
-            {message: 'both clicks and the double-click finish their picks'}).toBe(3);
+        await expect.poll(() => worker.evaluate(() => self.graphDblClicksCompleted),
+            {message: 'the double-click handler finishes its pick'}).toBe(1);
 
         const after = await readStats(page);
 
@@ -316,7 +315,7 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         await page.mouse.down();
         await page.mouse.move(box.x + 100, box.y + box.height / 2, {steps: 8});
         const worker = page.workers().find(item => item.url().includes('/worker/Canvas'));
-        await expect.poll(() => worker.evaluate(() => Neo.examples.component.graphScene.Renderer.mouse.x),
+        await expect.poll(() => worker.evaluate(() => Neo.canvas.GraphSceneRegistry.instances.values().next().value.mouse.x),
             {message: 'the held move reaches the canvas worker'}).toBeCloseTo(100, 0);
         await page.mouse.up();
         await page.keyboard.up('Shift');
@@ -1319,6 +1318,10 @@ test.describe('GraphScene native pointer origin', () => {
 test.describe('Neo.component.GraphScene — public component, multi-instance, events & window transfer', () => {
     test.use({deviceScaleFactor: 2, viewport: {width: 1000, height: 700}});
 
+    test.beforeEach(() => {
+        reads = 0
+    });
+
     test('mounts without a custom host, isolates two instances, and cleans up on destroy', async ({page}) => {
         await page.goto(EXAMPLE);
         await expect(page.locator('canvas.neo-graph-scene')).toBeVisible({timeout: 30000});
@@ -1528,7 +1531,8 @@ test.describe('Neo.component.GraphScene — public component, multi-instance, ev
                 const comp    = fromApp.mainView.getReference('canvas');
                 const target  = toApp.mainView.getReference('canvas');
 
-                target.destroy();
+                fromApp.mainView.remove(comp, false);
+                toApp.mainView.remove(target, true);
                 toApp.mainView.add(comp)
             }, {fromWindowId: before.windowId, toWindowId: popupWindowId});
 

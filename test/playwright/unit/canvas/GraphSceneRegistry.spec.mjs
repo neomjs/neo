@@ -49,14 +49,17 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
         expect(Array.from(g1.scene.positions.subarray(0, 3))).toEqual([0, 0, 0]);
         expect(Array.from(g2.scene.positions.subarray(0, 3))).toEqual([10, 0, 0]);
 
-        // Focus routing: c1 focuses [0, 1], c2 remains unfocused; clearing c1 with only routing keys resets to empty
+        // Focus routing: c1 focuses [0, 1], c2 remains unfocused; clearing c1 with only routing keys resets to empty;
+        // returns plain Arrays for worker RMA serialization
         const focused1 = registry.setFocus({canvasId: 'c1', depth: 1, nodes: [0], windowId: 'w1'});
-        expect(Array.from(focused1)).toEqual([0, 1]);
+        expect(Array.isArray(focused1)).toBe(true);
+        expect(focused1).toEqual([0, 1]);
         expect(registry.getStats({canvasId: 'c1'}).focus.nodes).toBe(2);
         expect(registry.getStats({canvasId: 'c2'}).focus).toBeNull();
 
         const cleared1 = registry.setFocus({canvasId: 'c1', windowId: 'w1'});
-        expect(Array.from(cleared1)).toEqual([]);
+        expect(Array.isArray(cleared1)).toBe(true);
+        expect(cleared1).toEqual([]);
         expect(registry.getStats({canvasId: 'c1'}).focus).toBeNull();
 
         // Camera routing: flyTo and frameScene on c1 update only c1's camera

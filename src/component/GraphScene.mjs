@@ -707,7 +707,7 @@ class GraphScene extends SharedCanvas {
 
         let nodes = Array.from(answer);
 
-        me.fire('focusChange', {focus: me.focus, nodes});
+        me.fire('graphFocusChange', {focus: me.focus, nodes});
 
         return nodes
     }

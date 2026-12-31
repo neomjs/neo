@@ -265,21 +265,22 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Updates the focus set on `data.canvasId` and returns the resolved node indices.
+     * @summary Updates the focus set on `data.canvasId` and returns the resolved node indices as a plain array
+     * so worker RMA serialization preserves array semantics.
      * @param {Object} data
      * @param {String} data.canvasId
-     * @returns {Uint32Array|Array}
+     * @returns {Number[]}
      */
     setFocus(data) {
         let instance = this.getInstance(data);
 
         if (!instance) {
-            return new Uint32Array(0)
+            return []
         }
 
         let {canvasId, ...rest} = data;
 
-        return instance.setFocus(rest)
+        return Array.from(instance.setFocus(rest))
     }
 
     /**

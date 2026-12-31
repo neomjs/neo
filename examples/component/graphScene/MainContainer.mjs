@@ -136,9 +136,9 @@ class MainContainer extends Viewport {
             bind     : {focus: ({focused}) => focused === null ? null : {depth: 1, nodes: [focused]}},
             flex     : 1,
             listeners: {
-                focusChange: 'up.onFocusChange',
-                groundClick: 'up.onGroundClick',
-                nodeClick  : 'up.onNodeClick'
+                graphFocusChange: 'up.onGraphFocusChange',
+                groundClick     : 'up.onGroundClick',
+                nodeClick       : 'up.onNodeClick'
             },
             reference: 'canvas',
             scene    : createDemoScene(240)
@@ -206,11 +206,11 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * @summary Synchronizes the focus neighbour list from {@link Neo.component.GraphScene#event-focusChange}.
+     * @summary Synchronizes the focus neighbour list from {@link Neo.component.GraphScene#event-graphFocusChange}.
      * @param {Object} data
      * @param {Number[]} data.nodes
      */
-    onFocusChange({nodes}) {
+    onGraphFocusChange({nodes}) {
         this.setState('inFocus', nodes)
     }
 
