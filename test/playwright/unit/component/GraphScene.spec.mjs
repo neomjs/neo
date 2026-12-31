@@ -251,21 +251,32 @@ test.describe('Neo.component.GraphScene', () => {
         await comp.fitScene();
         expect(comp.cachedCamera).toEqual({dist: 15, pitch: 0.3, target: [1, 2, 3], yaw: 0.4});
 
-        // Simulate window transfer: isCanvasReady false -> windowId change -> isCanvasReady true
+        // Simulate window transfer via clearRendererGraph() before teardown + one-shot restoration
+        comp.rendererGraph = {canvasId: comp.getCanvasId(), renderer: mockRenderer, windowId: 'win-1'};
+        mockRenderer.camera = {dist: 22, pitch: 0.5, target: [4, 5, 6], yaw: 1.1};
         mockRenderer.calls.length = 0;
-        comp.isCanvasReady = false;
+
+        await comp.clearRendererGraph();
+        expect(comp.cachedCamera).toEqual({dist: 22, pitch: 0.5, target: [4, 5, 6], yaw: 1.1});
+
         comp.windowId      = 'win-2';
         comp.isCanvasReady = true;
 
         await expect.poll(() => mockRenderer.calls.some(c => c.name === 'setCamera')).toBe(true);
         expect(mockRenderer.calls.find(c => c.name === 'setCamera')?.payload).toEqual({
             canvasId: comp.getCanvasId(),
-            dist    : 15,
-            pitch   : 0.3,
-            target  : [1, 2, 3],
+            dist    : 22,
+            pitch   : 0.5,
+            target  : [4, 5, 6],
             windowId: 'win-2',
-            yaw     : 0.4
-        })
+            yaw     : 1.1
+        });
+
+        // Subsequent scene update must not re-apply the consumed cachedCamera
+        mockRenderer.calls.length = 0;
+        comp.scene = {edges: [0, 1], positions: [0, 0, 0, 1, 0, 0]};
+        await expect.poll(() => mockRenderer.calls.some(c => c.name === 'setScene')).toBe(true);
+        expect(mockRenderer.calls.filter(c => c.name === 'setCamera')).toHaveLength(0)
     });
 
     test('distinguishes drag from click and emits cameraChange on drag mouseup', async () => {
@@ -375,6 +386,8 @@ test.describe('Neo.component.GraphScene', () => {
 
         expect(comp.isUnsupported).toBe(true);
         expect(comp.drawn).toBe(false);
+        expect(comp.vdom.tag).toBe('div');
+        expect(comp.vdom.tabIndex).toBeUndefined();
         expect(comp.vdom.cls).toContain('neo-graph-scene-unsupported');
         expect(comp.vdom.text).toBe('Custom WebGL2 fallback');
         expect(unsupportedEvents[0]).toMatchObject({
@@ -456,5 +469,36 @@ test.describe('Neo.component.GraphScene', () => {
         expect(mouseStates[0].payload).toMatchObject({button: 2, buttons: 2, canvasId, down: true});
         await expect.poll(() => cameras.length).toBe(2);
         expect(cameras[1].target).toEqual([3, 1, 0])
+    });
+
+    test('fences stale out-of-order hover picks in runHoverPick', async () => {
+        const resolvers    = [];
+        const mockRenderer = createMockRenderer({
+            pick: () => new Promise(resolve => resolvers.push(resolve))
+        });
+        const {comp} = await createComponent({}, mockRenderer);
+        comp.isCanvasReady = true;
+        await expect.poll(() => mockRenderer.calls.some(c => c.name === 'isSupported')).toBe(true);
+
+        const enters = [];
+        comp.on('nodeEnter', e => enters.push(e));
+
+        const canvasId = comp.getCanvasId();
+        comp.hoverPointer = {x: 10, y: 10};
+        const firstPick = comp.runHoverPick();
+
+        comp.hoverPointer = {x: 20, y: 20};
+        const secondPick = comp.runHoverPick();
+
+        // Second pick resolves first with node 5
+        resolvers[1](5);
+        await secondPick;
+        expect(enters).toHaveLength(1);
+        expect(enters[0]).toMatchObject({index: 5, x: 20, y: 20});
+
+        // First pick resolves late with node 2 and must be ignored
+        resolvers[0](2);
+        await firstPick;
+        expect(enters).toHaveLength(1)
     })
 });

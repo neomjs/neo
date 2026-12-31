@@ -113,4 +113,80 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
             GraphScene.prototype.initGraph = originalInit
         }
     });
+
+    test('unregisterWindow and unregister evict departed-window instances without touching active windows', () => {
+        registry.initGraph({canvasId: 'c1', windowId: 'w1'});
+        registry.initGraph({canvasId: 'c2', windowId: 'w1'});
+        registry.initGraph({canvasId: 'c3', windowId: 'w2'});
+
+        const g1 = registry.getInstance({canvasId: 'c1'}),
+              g2 = registry.getInstance({canvasId: 'c2'}),
+              g3 = registry.getInstance({canvasId: 'c3'});
+
+        // Stale windowId unregister must not evict c3 owned by w2
+        registry.unregister({canvasId: 'c3', windowId: 'w1'});
+        expect(registry.instances.has('c3')).toBe(true);
+        expect(Boolean(g3.isDestroyed)).toBe(false);
+
+        // Departed window w1 evicts both c1 and c2, leaving w2's c3 active
+        registry.unregisterWindow('w1');
+        expect(registry.instances.has('c1')).toBe(false);
+        expect(registry.instances.has('c2')).toBe(false);
+        expect(g1.isDestroyed).toBe(true);
+        expect(g2.isDestroyed).toBe(true);
+        expect(registry.instances.has('c3')).toBe(true);
+        expect(Boolean(g3.isDestroyed)).toBe(false)
+    });
+
+    test('setSceneStyle re-uploads bead buffers only when beadSize or beadsPerLeg change', () => {
+        registry.initGraph({canvasId: 'c1', windowId: 'w1'});
+        const g1 = registry.getInstance({canvasId: 'c1'});
+
+        let nextId = 1, deletedBuffers = [], deletedVaos = [];
+        g1.context = {
+            ARRAY_BUFFER            : 1,
+            COLOR_BUFFER_BIT        : 16384,
+            DYNAMIC_DRAW            : 2,
+            FLOAT                   : 3,
+            STATIC_DRAW             : 4,
+            bindBuffer              : () => {},
+            bindVertexArray         : () => {},
+            bufferData              : () => {},
+            clear                   : () => {},
+            clearColor              : () => {},
+            createBuffer            : () => ({id: nextId++}),
+            createVertexArray       : () => ({vao: nextId++}),
+            deleteBuffer            : buf => deletedBuffers.push(buf),
+            deleteVertexArray       : vao => deletedVaos.push(vao),
+            disableVertexAttribArray: () => {},
+            enableVertexAttribArray : () => {},
+            vertexAttribPointer     : () => {}
+        };
+        g1.program  = null;
+        g1.surfaces = {
+            beads: {buffers: [{id: 'old-buf'}], count: 18, vao: {vao: 'old-vao'}},
+            nodes: {buffers: [], count: 2, vao: {vao: 'nodes-vao'}},
+            paths: []
+        };
+        g1.scene = {
+            colors   : new Float32Array([1, 1, 1, 1, 1, 1]),
+            count    : 2,
+            edges    : new Uint32Array([0, 1]),
+            paths    : [new Uint32Array([0, 1])],
+            positions: new Float32Array([0, 0, 0, 2, 0, 0]),
+            sizes    : new Float32Array([4, 4])
+        };
+
+        // Changing only alpha does NOT re-upload bead buffers
+        g1.setSceneStyle({nodeAlpha: 0.5});
+        expect(deletedBuffers).toHaveLength(0);
+        expect(g1.surfaces.beads.count).toBe(18);
+
+        // Changing beadsPerLeg disposes old bead buffers/VAO and uploads new count
+        g1.setSceneStyle({beadsPerLeg: 6, beadSize: 12});
+        expect(deletedBuffers).toEqual([{id: 'old-buf'}]);
+        expect(deletedVaos).toEqual([{vao: 'old-vao'}]);
+        expect(g1.surfaces.beads.count).toBe(6);
+        expect(g1.surfaces.beads.buffers.length).toBeGreaterThan(0)
+    })
 });

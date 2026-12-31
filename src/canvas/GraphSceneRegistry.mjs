@@ -34,10 +34,8 @@ class GraphSceneRegistry extends Base {
                 'getStats',
                 'initGraph',
                 'isSupported',
-                'loseContext',
                 'pause',
                 'pick',
-                'restoreContext',
                 'resume',
                 'setCamera',
                 'setFocus',
@@ -86,6 +84,16 @@ class GraphSceneRegistry extends Base {
         instance.clearGraph(data);
         instance.destroy();
         me.instances.delete(canvasId)
+    }
+
+    /**
+     * @summary Instantiates a per-canvas renderer instance for {@link #initGraph}. Subclasses may override to
+     * provide a custom {@link Neo.canvas.GraphScene} subclass.
+     * @returns {Neo.canvas.GraphScene}
+     * @protected
+     */
+    createInstance() {
+        return Neo.create(GraphScene)
     }
 
     /**
@@ -181,7 +189,7 @@ class GraphSceneRegistry extends Base {
             me.instances.delete(canvasId)
         }
 
-        instance = Neo.create(GraphScene);
+        instance = me.createInstance();
 
         try {
             instance.initGraph(data)
@@ -204,15 +212,6 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Simulates a WebGL2 context loss on `data.canvasId`.
-     * @param {Object} data
-     * @param {String} data.canvasId
-     */
-    loseContext(data) {
-        this.getInstance(data)?.loseContext()
-    }
-
-    /**
      * @summary Pauses the render loop for `data.canvasId`.
      * @param {Object} data
      * @param {String} data.canvasId
@@ -229,15 +228,6 @@ class GraphSceneRegistry extends Base {
      */
     pick(data) {
         return this.getInstance(data)?.pick(data) ?? -1
-    }
-
-    /**
-     * @summary Restores a simulated WebGL2 context loss on `data.canvasId`.
-     * @param {Object} data
-     * @param {String} data.canvasId
-     */
-    restoreContext(data) {
-        this.getInstance(data)?.restoreContext()
     }
 
     /**
@@ -382,6 +372,36 @@ class GraphSceneRegistry extends Base {
      */
     toBlob(data) {
         return this.getInstance(data)?.toBlob(data) ?? null
+    }
+
+    /**
+     * @summary Unregisters a canvas without evicting a newer window's live instance for the same `canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @param {String} [data.windowId]
+     */
+    unregister(data) {
+        if (data?.canvasId) {
+            this.clearGraph(data)
+        }
+    }
+
+    /**
+     * @summary Evicts all renderer instances owned by a departed `windowId`.
+     * @param {String} windowId
+     */
+    unregisterWindow(windowId) {
+        if (!windowId) {
+            return
+        }
+
+        let me = this;
+
+        for (let [canvasId, instance] of [...me.instances.entries()]) {
+            if (instance.matchesGraph({canvasId, windowId})) {
+                me.clearGraph({canvasId, windowId})
+            }
+        }
     }
 
     /**

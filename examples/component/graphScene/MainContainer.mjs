@@ -74,6 +74,11 @@ class MainContainer extends Viewport {
                 text     : '100k clustered'
             }, {
                 module   : Button,
+                handler  : 'up.onLodLapButton',
+                reference: 'lod-lap',
+                text     : 'LOD lap'
+            }, {
+                module   : Button,
                 handler  : 'up.onFlyToButton',
                 reference: 'fly-to',
                 text     : 'Fly to #120'
@@ -140,8 +145,10 @@ class MainContainer extends Viewport {
                 groundClick     : 'up.onGroundClick',
                 nodeClick       : 'up.onNodeClick'
             },
-            reference: 'canvas',
-            scene    : createDemoScene(240)
+            reference         : 'canvas',
+            rendererClassName : 'Neo.examples.component.graphScene.RendererRegistry',
+            rendererImportPath: 'examples/component/graphScene/canvas/RendererRegistry.mjs',
+            scene             : createDemoScene(240)
         }],
         /**
          * The node in focus, which the canvas and the focus line bind, and the nodes the renderer answered in focus.
@@ -192,10 +199,26 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @summary Starts the level-of-detail lap: every edge, far, mid and near, five seconds each; Read stats
+     * shows the frame rates as they arrive.
+     */
+    async onLodLapButton() {
+        let canvas = this.getReference('canvas');
+
+        if (canvas.isCanvasReady && !canvas.isUnsupported) {
+            await canvas.renderer.startLodLap({canvasId: canvas.getCanvasId(), seconds: 5, windowId: canvas.windowId})
+        }
+    }
+
+    /**
      * @summary Loses the WebGL context.
      */
     async onLoseContextButton() {
-        await this.getReference('canvas').loseContext()
+        let canvas = this.getReference('canvas');
+
+        if (canvas.isCanvasReady && !canvas.isUnsupported) {
+            await canvas.renderer.loseContext({canvasId: canvas.getCanvasId(), windowId: canvas.windowId})
+        }
     }
 
     /**
@@ -249,7 +272,11 @@ class MainContainer extends Viewport {
      * @summary Restores the WebGL context.
      */
     async onRestoreContextButton() {
-        await this.getReference('canvas').restoreContext()
+        let canvas = this.getReference('canvas');
+
+        if (canvas.isCanvasReady && !canvas.isUnsupported) {
+            await canvas.renderer.restoreContext({canvasId: canvas.getCanvasId(), windowId: canvas.windowId})
+        }
     }
 
     /**

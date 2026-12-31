@@ -1597,16 +1597,6 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Simulates a WebGL2 context loss via `WEBGL_lose_context` for diagnostics and testing.
-     */
-    loseContext() {
-        let me = this;
-
-        me.loseExtension = me.gl?.getExtension('WEBGL_lose_context') ?? null;
-        me.loseExtension?.loseContext()
-    }
-
-    /**
      * @summary The floor a node's drawn size has now, in drawing-buffer pixels: `nearStyle.floor` at the drawing
      * buffer's pixel ratio, as far as the near look has arrived.
      * @returns {Number}
@@ -1986,13 +1976,6 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Restores a WebGL2 context lost via {@link #loseContext}.
-     */
-    restoreContext() {
-        this.loseExtension?.restoreContext()
-    }
-
-    /**
      * @summary Remote entry restoring camera framing across window transfers.
      * @param {Object} camera
      * @param {Number} [camera.dist]
@@ -2007,6 +1990,8 @@ class GraphScene extends Base {
         }
 
         let me = this;
+
+        me.flightPlan = null;
 
         if (Number.isFinite(camera.dist)) {
             me.camera.dist = camera.dist
@@ -2090,13 +2075,18 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Remote entry: updates scene look alphas and bead styling without re-uploading geometry.
+     * @summary Remote entry: updates scene look alphas and bead styling, re-uploading bead geometry when
+     * `beadSize` or `beadsPerLeg` changes.
      * @param {Object} [style]
      */
     setSceneStyle(style) {
-        let me = this;
+        let me         = this,
+            prev       = me.sceneStyle,
+            next       = {...me.constructor.config.sceneStyle, ...style},
+            beadsDirty = prev.beadSize !== next.beadSize || prev.beadsPerLeg !== next.beadsPerLeg;
 
-        me.sceneStyle = {...me.constructor.config.sceneStyle, ...style};
+        me.sceneStyle = next;
+        beadsDirty && me.surfaces && me.rebuildBeads();
         me.requestFrame()
     }
 
@@ -2655,6 +2645,34 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Rebuilds `surfaces.beads` from the current `sceneStyle` (`beadSize`, `beadsPerLeg`), disposing
+     * any previous bead GPU buffers and VAO first and re-binding focus attributes.
+     * @protected
+     */
+    rebuildBeads() {
+        let me = this, {gl, scene, sceneStyle, surfaces} = me;
+
+        if (!gl || me.contextLost || !scene || !surfaces) {
+            return
+        }
+
+        if (surfaces.beads) {
+            surfaces.beads.buffers.forEach(buffer => gl.deleteBuffer(buffer));
+            gl.deleteVertexArray(surfaces.beads.vao)
+        }
+
+        let {beadsPerLeg, beadSize}    = sceneStyle,
+            {colors, paths, positions} = scene,
+            beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
+            beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
+            beadSizes                  = new Float32Array(beadPositions.length / 3).fill(beadSize);
+
+        surfaces.beads = me.vertexArray(beadPositions, beadColors, beadSizes);
+        gl.bindVertexArray(null);
+        me.uploadFocus()
+    }
+
+    /**
      * @summary Moves the camera to where the flight is now ({@link Neo.canvas.GraphScene.flightStep}). The
      * flight's clock starts at its first step, and its last step lands exactly on the end and ends it.
      * @protected
@@ -2694,7 +2712,7 @@ class GraphScene extends Base {
      * @protected
      */
     upload() {
-        let me = this, {gl, scene, sceneStyle} = me;
+        let me = this, {gl, scene} = me;
 
         me.dispose();
 
@@ -2702,14 +2720,10 @@ class GraphScene extends Base {
             return
         }
 
-        let {beadsPerLeg, beadSize}    = sceneStyle,
-            {colors, paths, positions} = scene,
-            beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
-            beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
-            beadSizes                  = new Float32Array(beadPositions.length / 3).fill(beadSize);
+        let {colors, paths, positions} = scene;
 
         me.surfaces = {
-            beads   : me.vertexArray(beadPositions, beadColors, beadSizes),
+            beads   : null,
             bundles : scene.lod ? me.indexBuffer(scene.lod.bundles) : null,
             clusters: scene.lod ? me.vertexArray(scene.lod.centroids, scene.lod.colors, scene.lod.sizes) : null,
             nodes   : me.vertexArray(positions, colors, scene.sizes),
@@ -2720,7 +2734,7 @@ class GraphScene extends Base {
         };
 
         gl.bindVertexArray(null);
-        me.uploadFocus();
+        me.rebuildBeads();
         me.uploadLabels()
     }
 

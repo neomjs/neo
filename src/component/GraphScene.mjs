@@ -172,6 +172,12 @@ class GraphScene extends SharedCanvas {
      */
     lastEmittedCamera = null
     /**
+     * In-flight camera snapshot promise queued before tearing down the old renderer on window transfer.
+     * @member {Promise<void>|null} pendingCameraCapture=null
+     * @protected
+     */
+    pendingCameraCapture = null
+    /**
      * Debounce timer id for settling `wheel` / `flyTo` camera-change emissions.
      * @member {Number|null} pendingCameraTimer=null
      * @protected
@@ -238,7 +244,14 @@ class GraphScene extends SharedCanvas {
             await me.sendScene()
         } else {
             me.focus !== null && await me.sendFocus();
-            me.cachedCamera   && me.renderer?.setCamera?.({canvasId, ...me.cachedCamera, windowId})
+            me.pendingCameraCapture && await me.pendingCameraCapture;
+
+            if (!me.isDestroyed && me.isCanvasReady && me.cachedCamera) {
+                let camera = me.cachedCamera;
+
+                me.cachedCamera = null;
+                me.renderer?.setCamera?.({canvasId, ...camera, windowId})
+            }
         }
     }
 
@@ -318,6 +331,33 @@ class GraphScene extends SharedCanvas {
      */
     beforeSetSceneStyle(value, oldValue) {
         return oldValue ? Neo.merge(Neo.clone(oldValue, true), value) : value
+    }
+
+    /**
+     * @summary Captures the latest camera state from the active renderer before `SharedCanvas` tears it down,
+     * preserving camera framing across window transfers without relying on stale cached events.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    clearRendererGraph() {
+        let me    = this,
+            graph = me.rendererGraph;
+
+        if (graph && !me.isDestroyed && !me.isUnsupported) {
+            let statsPromise = graph.renderer.getStats?.({canvasId: graph.canvasId, windowId: graph.windowId});
+
+            if (statsPromise?.then) {
+                me.pendingCameraCapture = statsPromise.then(stats => {
+                    if (!me.isDestroyed && stats?.camera) {
+                        me.cachedCamera = {...stats.camera, target: [...stats.camera.target]}
+                    }
+                }).catch(() => {}).finally(() => {
+                    me.pendingCameraCapture = null
+                })
+            }
+        }
+
+        return super.clearRendererGraph()
     }
 
     /**
@@ -441,7 +481,9 @@ class GraphScene extends SharedCanvas {
         me.isUnsupported = true;
         me.drawn         = false;
         me.addCls('neo-graph-scene-unsupported');
+        me.vdom.tag      = 'div';
         me.vdom.text     = me.unsupportedText;
+        delete me.vdom.tabIndex;
         me.update();
         me.fire('unsupported', {id: me.id, reason: 'webgl2-unsupported', windowId: me.windowId})
     }
@@ -464,20 +506,6 @@ class GraphScene extends SharedCanvas {
             && a.target?.[0] === b.target?.[0]
             && a.target?.[1] === b.target?.[1]
             && a.target?.[2] === b.target?.[2]
-    }
-
-    /**
-     * @summary Simulates a WebGL2 context loss on the active canvas renderer.
-     * @returns {Promise<void>}
-     */
-    loseContext() {
-        let me = this;
-
-        if (!me.isCanvasReady || me.isUnsupported) {
-            return Promise.resolve()
-        }
-
-        return me.renderer.loseContext({canvasId: me.getCanvasId(), windowId: me.windowId})
     }
 
     /**
@@ -611,20 +639,6 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Restores a simulated WebGL2 context loss on the active canvas renderer.
-     * @returns {Promise<void>}
-     */
-    restoreContext() {
-        let me = this;
-
-        if (!me.isCanvasReady || me.isUnsupported) {
-            return Promise.resolve()
-        }
-
-        return me.renderer.restoreContext({canvasId: me.getCanvasId(), windowId: me.windowId})
-    }
-
-    /**
      * @summary Runs the frame-coalesced hover `pick` and emits `nodeLeave` / `nodeEnter` only on node transitions.
      * @returns {Promise<void>}
      * @protected
@@ -632,7 +646,7 @@ class GraphScene extends SharedCanvas {
     async runHoverPick() {
         let me       = this,
             position = me.hoverPointer,
-            token    = me.hoverToken;
+            token    = ++me.hoverToken;
 
         me.hoverPending = false;
 
@@ -732,7 +746,18 @@ class GraphScene extends SharedCanvas {
         }
 
         me.focus !== null && await me.sendFocus();
-        me.cachedCamera   && await me.renderer.setCamera?.({canvasId, ...me.cachedCamera, windowId});
+        me.pendingCameraCapture && await me.pendingCameraCapture;
+
+        if (!me.isDestroyed && sent === me.scenesSent && me.cachedCamera) {
+            let camera = me.cachedCamera;
+
+            me.cachedCamera = null;
+            await me.renderer.setCamera?.({canvasId, ...camera, windowId})
+        }
+
+        if (me.isDestroyed || sent !== me.scenesSent) {
+            return
+        }
 
         let drawn = await me.renderer.whenDrawn({canvasId, windowId});
 
