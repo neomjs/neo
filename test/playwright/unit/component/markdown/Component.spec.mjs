@@ -22,7 +22,6 @@ import * as core                           from '../../../../../src/core/_export
 import DomApiVnodeCreator                  from '../../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 import VdomHelper                          from '../../../../../src/vdom/Helper.mjs';
 import {resolveAction, STRUCTURAL_ACTIONS} from '../../../../../src/vdom/util/DeltaGrammar.mjs';
-import Catalog                             from '../../../../../src/localization/Catalog.mjs';
 import deCatalog                           from '../../../../../src/localization/catalogs/de.mjs';
 import esCatalog                           from '../../../../../src/localization/catalogs/es.mjs';
 import frCatalog                           from '../../../../../src/localization/catalogs/fr.mjs';
@@ -198,7 +197,15 @@ test.describe('Neo.component.markdown.Component — streaming deltas', () => {
 });
 
 test.describe('Neo.component.markdown.Component — syntax highlighting, copy, and localization', () => {
-    let component, originalHljs, originalWriteClipboard, runId = 0;
+    let component, originalHljs, originalWriteClipboardDescriptor, runId = 0;
+
+    const restoreDescriptor = (target, key, descriptor) => {
+        if (descriptor) {
+            Object.defineProperty(target, key, descriptor)
+        } else {
+            delete target[key]
+        }
+    };
 
     const textOf = nodes => nodes.map(node =>
         node.vtype === 'text' ? node.text : textOf(node.cn ?? [])
@@ -223,21 +230,16 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
     test.beforeEach(async () => {
         await Promise.resolve();
         runId++;
-        originalHljs           = HighlightJs.hljs;
-        originalWriteClipboard = Neo.main.DomAccess.writeClipboardText;
-        HighlightJs.hljs       = realHljs;
-
-        Catalog.registerEngineCatalog('de', deCatalog);
-        Catalog.registerEngineCatalog('es', esCatalog);
-        Catalog.registerEngineCatalog('fr', frCatalog)
+        originalHljs                     = HighlightJs.hljs;
+        originalWriteClipboardDescriptor = Object.getOwnPropertyDescriptor(Neo.main.DomAccess, 'writeClipboardText');
+        HighlightJs.hljs                 = realHljs
     });
 
     test.afterEach(() => {
         component?.destroy();
-        component                             = null;
-        HighlightJs.hljs                      = originalHljs;
-        Neo.main.DomAccess.writeClipboardText = originalWriteClipboard;
-        Catalog.clearEngineCatalogs()
+        component        = null;
+        HighlightJs.hljs = originalHljs;
+        restoreDescriptor(Neo.main.DomAccess, 'writeClipboardText', originalWriteClipboardDescriptor)
     });
 
     test('1,000-line streaming highlight perf benchmark stays under 200ms total with real bundle', async () => {
@@ -344,7 +346,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         HighlightJs.hljs = null;
 
         let resolveLoad;
-        const origLoad = HighlightJs.load.bind(HighlightJs);
+        const loadDescriptor = Object.getOwnPropertyDescriptor(HighlightJs, 'load');
 
         HighlightJs.load = () => new Promise(resolve => {
             resolveLoad = () => {
@@ -401,7 +403,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
             expect(component.vdom.cn[1].id).toBe(codeBefore.id);
             expect(getCodeNode(component.vdom.cn[1]).cls).toEqual(['language-js', 'hljs'])
         } finally {
-            HighlightJs.load = origLoad
+            restoreDescriptor(HighlightJs, 'load', loadDescriptor)
         }
     });
 
@@ -467,7 +469,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
     test('unknown languages and failed highlight.js loads fall back cleanly to plain text without throwing', async () => {
         HighlightJs.hljs = null;
 
-        const origLoad = HighlightJs.load.bind(HighlightJs);
+        const loadDescriptor = Object.getOwnPropertyDescriptor(HighlightJs, 'load');
 
         HighlightJs.load = async () => {
             throw new Error('simulated bundle load failure')
@@ -499,7 +501,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
             expect(getCodeNode(component.vdom.cn[0]).cls).toEqual(['language-c++']);
             expect(getCodeNode(component.vdom.cn[1]).cls).toEqual(['language-js', 'hljs'])
         } finally {
-            HighlightJs.load = origLoad
+            restoreDescriptor(HighlightJs, 'load', loadDescriptor)
         }
     });
 
@@ -507,7 +509,10 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         component = Neo.create(MarkdownComponent, {
             appName,
             id            : `markdown-locale-test-${runId}`,
-            localeProvider: {locale: 'en'},
+            localeProvider: {
+                catalogs: {de: deCatalog, es: esCatalog, fr: frCatalog},
+                locale  : 'en'
+            },
             value         : 'Lead paragraph.\n\n```js\nconst x = 1;\n```\n',
             virtualize    : false
         });
@@ -535,7 +540,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         HighlightJs.hljs = null;
 
         let resolveLoad;
-        const origLoad = HighlightJs.load.bind(HighlightJs);
+        const loadDescriptor = Object.getOwnPropertyDescriptor(HighlightJs, 'load');
 
         HighlightJs.load = () => new Promise(resolve => {
             resolveLoad = () => {
@@ -570,7 +575,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
             expect(component.vdom.cn.at(-2).id).toBe(tailBefore.id);
             expect(getCodeNode(component.vdom.cn.at(-2)).cls).toEqual(['language-js', 'hljs'])
         } finally {
-            HighlightJs.load = origLoad
+            restoreDescriptor(HighlightJs, 'load', loadDescriptor)
         }
     });
 
