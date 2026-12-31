@@ -17,7 +17,6 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
-import Catalog        from '../../../../src/localization/Catalog.mjs';
 import deCatalog      from '../../../../src/localization/catalogs/de.mjs';
 import esCatalog      from '../../../../src/localization/catalogs/es.mjs';
 import frCatalog      from '../../../../src/localization/catalogs/fr.mjs';
@@ -64,16 +63,9 @@ test.describe('Neo.code.Diff — unit contract', () => {
     let diff,
         seq = 0;
 
-    test.beforeEach(() => {
-        Catalog.registerEngineCatalog('de', deCatalog);
-        Catalog.registerEngineCatalog('es', esCatalog);
-        Catalog.registerEngineCatalog('fr', frCatalog)
-    });
-
     test.afterEach(() => {
         diff?.destroy();
-        diff = null;
-        Catalog.clearEngineCatalogs()
+        diff = null
     });
 
     test('reactive configs rebuild rows and preserve zero raw HTML', async () => {
@@ -250,7 +242,10 @@ test.describe('Neo.code.Diff — unit contract', () => {
             appName,
             height        : 220,
             id            : `code-diff-i18n-${++seq}`,
-            localeProvider: {locale: 'en'},
+            localeProvider: {
+                catalogs: {de: deCatalog, es: esCatalog, fr: frCatalog},
+                locale  : 'en'
+            },
             newText       : 'same\n',
             oldText       : 'same\n',
             width         : 800

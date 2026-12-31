@@ -220,12 +220,16 @@ test.describe('Neo.util.Diff — Myers engine, word diffing, patch parser, and r
     });
 
     test('real Highlight.js _emitter.rootNode splits multi-line tokens across lines and intersects word ranges', async () => {
-        await HighlightJs.load();
-        expect(HighlightJs.hljs).toBeTruthy();
+        const originalHljs = HighlightJs.hljs;
 
-        const diff = Neo.create(CodeDiff, {appName, id: 'util-diff-hljs-test'});
+        let diff = null;
 
         try {
+            await HighlightJs.load();
+            expect(HighlightJs.hljs).toBeTruthy();
+
+            diff = Neo.create(CodeDiff, {appName, id: 'util-diff-hljs-test'});
+
             const source = [
                 'class Widget extends Base {',
                 '    /* block comment line 1',
@@ -259,7 +263,8 @@ test.describe('Neo.util.Diff — Myers engine, word diffing, patch parser, and r
             expect(rendered.some(n => n.cls?.includes('hljs-string') && n.cls?.includes('neo-code-diff-word-change') && n.text === 'line')).toBe(true);
             expect(rendered.every(n => !('html' in n))).toBe(true)
         } finally {
-            diff.destroy()
+            diff?.destroy();
+            HighlightJs.hljs = originalHljs
         }
     })
 });
