@@ -229,7 +229,7 @@ export function setup(options = {}) {
 
     const domAccess = Neo.main.DomAccess ??= {};
 
-    domAccess.focus                 ??= () => {};
+    domAccess.focus                 ??= async () => {};
     domAccess.getBoundingClientRect ??= async ({id}) => {
         const rect = {width: 1000, height: 1000, x: 0, y: 0};
         if (Array.isArray(id)) {
