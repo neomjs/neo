@@ -21,9 +21,9 @@ import MarkdownParser from './Parser.mjs';
  * and walks highlight.js' internal `_emitter.root` token tree directly into VDOM `<span>` and
  * `{vtype: 'text'}` nodes (never reading `result.value`), styling tokens via the
  * `Neo.util.HighlightJs` theme sheets. While a fence is still open and streaming, highlighting
- * skips the trailing unfinished line and throttles full re-highlights to at most once per
- * {@link #highlightThrottleMs}, reusing already-colored prefix nodes so streamed code never
- * flickers.
+ * skips the trailing unfinished line, throttles updates to at most once per
+ * {@link #highlightThrottleMs}, reuses already-colored ground-state prefixes so streamed code
+ * stays linear without flickering, and reconciles incremental streams on close.
  *
  * **Image origin policy & redirect caveat:** images load automatically only from origins listed in
  * {@link #imageOrigins} (default `['self']`, resolved against the hosting window's page origin
@@ -219,6 +219,14 @@ class MarkdownComponent extends BaseComponent {
      */
     #highlightLoadPromise = null
     /**
+     * Whether the most recent default {@link #highlightCode} call returned to highlight.js' root
+     * mode stack (`result._top.length === 1`), `false` while inside an open multi-line construct,
+     * or `null` when an overridden `highlightCode` bypassed the default implementation.
+     * @member {Boolean|null} #lastHighlightAtGround=null
+     * @private
+     */
+    #lastHighlightAtGround = null
+    /**
      * The scrollTop reported by the previous scroll event — the direction-delta baseline.
      * @member {Number} lastScrollTop=0
      * @protected
@@ -238,8 +246,9 @@ class MarkdownComponent extends BaseComponent {
      */
     mountedBlocks = [0, 0]
     /**
-     * Per-block throttle cache `{language, nodes, text, timestamp}` for open streaming code
-     * blocks so throttled appends reuse the previously highlighted prefix without flicker.
+     * Per-block incremental throttle cache `{groundNodes, groundText, incremental, language, nodes, text, timestamp}`
+     * for open streaming code blocks so throttled appends reuse colored prefixes without flicker
+     * and ground-state checkpoints keep live re-highlighting linear across chunk cadences.
      * @member {Map<String, Object>} #openHighlightCache=new Map()
      * @private
      */
@@ -453,6 +462,37 @@ class MarkdownComponent extends BaseComponent {
     }
 
     /**
+     * Joins two token VDOM node arrays without mutating either input, merging adjacent boundary
+     * `{vtype: 'text'}` nodes so incremental chunks match contiguous text runs.
+     * @param {Object[]} prefix Leading token nodes
+     * @param {Object[]} suffix Trailing token nodes
+     * @returns {Object[]}
+     * @protected
+     */
+    concatTokenNodes(prefix, suffix) {
+        if (!prefix.length) {
+            return suffix
+        }
+
+        if (!suffix.length) {
+            return prefix
+        }
+
+        let last  = prefix.at(-1),
+            first = suffix[0];
+
+        if (last?.vtype === 'text' && first?.vtype === 'text') {
+            return [
+                ...prefix.slice(0, -1),
+                {vtype: 'text', text: last.text + first.text},
+                ...suffix.slice(1)
+            ]
+        }
+
+        return [...prefix, ...suffix]
+    }
+
+    /**
      * Builds the VDOM header for a fenced code block: optional language badge and localized
      * Copy button. Subclasses may override this seam to customize header chrome.
      * @param {String|null} language Fence language token, or `null` when omitted
@@ -591,7 +631,10 @@ class MarkdownComponent extends BaseComponent {
         me.#highlightFlushController = null;
 
         if (me.highlight && me.value && me._parser?.hasCode) {
-            me.#openHighlightCache.clear();
+            for (const entry of me.#openHighlightCache.values()) {
+                entry.timestamp = -Infinity
+            }
+
             me.renderWindow(me.parser.rebuildBlocks(block => block.hasCode && block.open), me.followMode)
         }
     }
@@ -621,6 +664,7 @@ class MarkdownComponent extends BaseComponent {
             return null
         }
 
+        me.#lastHighlightAtGround = Array.isArray(result._top) && result._top.length === 1;
         return me.tokenChildrenToVdom(root.children)
     }
 
@@ -932,9 +976,11 @@ class MarkdownComponent extends BaseComponent {
     }
 
     /**
-     * Parser bridge for `highlighter`: triggers lazy bundle loading when needed and applies
-     * {@link #highlightThrottleMs} throttling with zero-flicker prefix reuse for open unclosed
-     * streaming blocks while coloring closed/settled blocks immediately.
+     * Parser bridge for `highlighter`: triggers lazy bundle loading when needed, applies
+     * {@link #highlightThrottleMs} throttling with zero-flicker prefix reuse and ground-state
+     * incremental suffix highlighting for open streaming blocks, reuses exact single-pass open
+     * results on close, and runs one authoritative full pass when an incrementally highlighted
+     * block closes so cross-line grammar lookbacks settle identically to a fresh highlight.
      * @param {String}      text     Finished code lines
      * @param {String|null} language Fence language token
      * @returns {Object[]|null}
@@ -952,11 +998,11 @@ class MarkdownComponent extends BaseComponent {
             return null
         }
 
-        let block = me.parser.currentBlock;
+        let block  = me.parser.currentBlock,
+            cached = block ? me.#openHighlightCache.get(block.id) : null;
 
         if (block && block.open && !block.closed) {
-            let now    = performance.now(),
-                cached = me.#openHighlightCache.get(block.id);
+            let now = performance.now();
 
             if (cached && cached.language === language) {
                 if (cached.text === text) {
@@ -967,21 +1013,62 @@ class MarkdownComponent extends BaseComponent {
                     me.scheduleHighlightFlush();
 
                     if (text.startsWith(cached.text)) {
-                        return [...cached.nodes, {vtype: 'text', text: text.slice(cached.text.length)}]
+                        return me.concatTokenNodes(cached.nodes, [{vtype: 'text', text: text.slice(cached.text.length)}])
                     }
 
                     return null
                 }
             }
 
-            let nodes = me.highlightCode(text, language);
+            me.#highlightFlushController?.abort();
+            me.#highlightFlushController = null;
+
+            let useIncremental = Boolean(
+                    cached
+                    && cached.language === language
+                    && cached.groundText
+                    && text.startsWith(cached.groundText)
+                    && text.charCodeAt(cached.groundText.length) === 10
+                ),
+                nodes;
+
+            me.#lastHighlightAtGround = null;
+
+            if (useIncremental) {
+                let deltaNodes = me.highlightCode(text.slice(cached.groundText.length), language);
+
+                if (deltaNodes) {
+                    let atGround = me.#lastHighlightAtGround === true;
+
+                    nodes = me.concatTokenNodes(cached.groundNodes, deltaNodes);
+
+                    me.#openHighlightCache.set(block.id, {
+                        groundNodes: atGround ? nodes : cached.groundNodes,
+                        groundText : atGround ? text  : cached.groundText,
+                        incremental: true,
+                        language,
+                        nodes,
+                        text,
+                        timestamp  : now
+                    })
+                }
+
+                return nodes ?? null
+            }
+
+            nodes = me.highlightCode(text, language);
 
             if (nodes) {
+                let atGround = me.#lastHighlightAtGround === true;
+
                 me.#openHighlightCache.set(block.id, {
+                    groundNodes: atGround ? nodes : [],
+                    groundText : atGround ? text  : '',
+                    incremental: false,
                     language,
                     nodes,
                     text,
-                    timestamp: now
+                    timestamp  : now
                 })
             }
 
@@ -989,9 +1076,19 @@ class MarkdownComponent extends BaseComponent {
         }
 
         if (block) {
-            me.#openHighlightCache.delete(block.id)
+            me.#openHighlightCache.delete(block.id);
+
+            if (me.#openHighlightCache.size === 0) {
+                me.#highlightFlushController?.abort();
+                me.#highlightFlushController = null
+            }
+
+            if (cached && cached.language === language && cached.text === text && !cached.incremental) {
+                return cached.nodes
+            }
         }
 
+        me.#lastHighlightAtGround = null;
         return me.highlightCode(text, language)
     }
 

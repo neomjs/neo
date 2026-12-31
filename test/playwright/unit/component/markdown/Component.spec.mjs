@@ -242,10 +242,77 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         restoreDescriptor(Neo.main.DomAccess, 'writeClipboardText', originalWriteClipboardDescriptor)
     });
 
-    test('1,000-line streaming highlight perf benchmark stays under 200ms total with real bundle', async () => {
+    test('1,000-line streaming highlight stays linear and under 200ms on public value path across chunk cadences', async () => {
+        const lines = Array.from({length: 1000}, (_, i) =>
+            `export function compute_${i}(value) { return value * ${i + 1} + "row_${i}"; }`
+        );
+        const fullCode = lines.join('\n');
+
+        // 1. Cadence-forced path (every 100-line chunk triggers a live highlight — mirrors >=200ms LLM cadence)
         component = Neo.create(MarkdownComponent, {
             appName,
-            id        : `markdown-perf-test-${runId}`,
+            highlightThrottleMs: 0,
+            id                 : `markdown-perf-cadence-${runId}`,
+            value              : '',
+            virtualize         : false
+        });
+
+        await component.initVnode();
+        component.mounted = true;
+
+        let cadenceMs    = 0,
+            cadenceChars = 0,
+            cadenceCalls = 0;
+
+        const origCadence = component.highlightCode.bind(component);
+
+        component.highlightCode = (text, lang) => {
+            const start = performance.now(),
+                  out   = origCadence(text, lang);
+
+            cadenceMs    += performance.now() - start;
+            cadenceChars += text.length;
+            cadenceCalls++;
+            return out
+        };
+
+        let source = '```javascript\n';
+
+        for (let chunk = 0; chunk < 10; chunk++) {
+            source += lines.slice(chunk * 100, (chunk + 1) * 100).join('\n') + '\n';
+            component.value = source;
+            await component.promiseUpdate();
+            expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(lines.slice(0, (chunk + 1) * 100).join('\n') + '\n')
+        }
+
+        source += '```\n';
+        component.value = source;
+        await component.promiseUpdate();
+
+        console.log(
+            `[25210 perf cadence] 10x100 lines + close: ${cadenceMs.toFixed(2)}ms across ${cadenceCalls} calls (${cadenceChars} chars vs ${fullCode.length} source)`
+        );
+
+        expect(cadenceMs).toBeLessThan(200);
+        expect(cadenceCalls).toBe(11);
+        expect(cadenceChars).toBeLessThanOrEqual(fullCode.length * 2 + 20);
+        expect(getCodeNode(component.vdom.cn[0]).cls).toEqual(['language-javascript', 'hljs']);
+        expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode);
+        assertNoHtml(component.vdom.cn);
+
+        const stripIds = node => node.vtype === 'text'
+            ? {vtype: 'text', text: node.text}
+            : {tag: node.tag, cls: node.cls, cn: (node.cn ?? []).map(stripIds)};
+
+        const expectedFinal = origCadence(fullCode, 'javascript');
+
+        expect(getCodeNode(component.vdom.cn[0]).cn.map(stripIds)).toEqual(expectedFinal);
+
+        // 2. Single-pass open + close with identical text must not highlight the 1,000 lines twice
+        component.destroy();
+        component = Neo.create(MarkdownComponent, {
+            appName,
+            id        : `markdown-perf-single-${runId}`,
             value     : '',
             virtualize: false
         });
@@ -253,43 +320,100 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         await component.initVnode();
         component.mounted = true;
 
-        let totalHighlightMs = 0,
-            highlightCalls   = 0;
+        let singleMs    = 0,
+            singleChars = 0,
+            singleCalls = 0;
 
-        const origHighlightCode = component.highlightCode.bind(component);
+        const origSingle = component.highlightCode.bind(component);
 
         component.highlightCode = (text, lang) => {
             const start = performance.now(),
-                  out   = origHighlightCode(text, lang);
+                  out   = origSingle(text, lang);
 
-            totalHighlightMs += performance.now() - start;
-            highlightCalls++;
+            singleMs    += performance.now() - start;
+            singleChars += text.length;
+            singleCalls++;
             return out
         };
 
-        const lines = Array.from({length: 1000}, (_, i) =>
-            `export function compute_${i}(value) { return value * ${i + 1} + "row_${i}"; }`
-        );
-
-        let source = '```javascript\n';
-
-        for (let i = 0; i < lines.length; i++) {
-            source += lines[i] + '\n';
-            component.parser.update(source)
-        }
-
-        source += '```\n';
-        const finalBlocks = component.parser.update(source);
+        component.value = '```javascript\n' + fullCode + '\n';
+        await component.promiseUpdate();
+        component.value = '```javascript\n' + fullCode + '\n```\n';
+        await component.promiseUpdate();
 
         console.log(
-            `[25210 perf] 1,000-line streaming highlight: ${totalHighlightMs.toFixed(2)}ms total across ${highlightCalls} highlightCode() calls`
+            `[25210 perf single-pass close] 1,000 lines open->close: ${singleMs.toFixed(2)}ms across ${singleCalls} call (${singleChars} chars)`
         );
 
-        expect(totalHighlightMs).toBeLessThan(200);
-        expect(highlightCalls).toBeLessThan(20);
-        expect(getCodeNode(finalBlocks[0]).cls).toEqual(['language-javascript', 'hljs']);
-        expect(textOf(getCodeNode(finalBlocks[0]).cn)).toBe(lines.join('\n'));
-        assertNoHtml(finalBlocks)
+        expect(singleCalls).toBe(1);
+        expect(singleChars).toBe(fullCode.length);
+        expect(singleMs).toBeLessThan(200);
+        expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode)
+    });
+
+    test('incremental streaming preserves multi-line comments, template strings, and cross-line lookbacks on close', async () => {
+        component = Neo.create(MarkdownComponent, {
+            appName,
+            highlightThrottleMs: 0,
+            id                 : `markdown-multiline-${runId}`,
+            value              : '',
+            virtualize         : false
+        });
+
+        await component.initVnode();
+        component.mounted = true;
+
+        const inputs        = [];
+        const origHighlight = component.highlightCode.bind(component);
+
+        component.highlightCode = (text, lang) => {
+            inputs.push(text);
+            return origHighlight(text, lang)
+        };
+
+        // Chunk 1: ground state — sets checkpoint
+        const c1 = 'const stable = 1;\n';
+        // Chunk 2: opens a multi-line comment (non-ground state)
+        const c2 = '/* open comment\nstill inside comment\n';
+        // Chunk 3: closes the comment + opens template + cross-line extends lookback
+        const c3 = 'end comment */\nconst tpl = `a\n${stable + 1}`;\nclass Child extends\n';
+        // Chunk 4: finishes class + closes fence
+        const c4 = '    Parent {}\n';
+
+        let source = '```javascript\n' + c1;
+        component.value = source;
+        await component.promiseUpdate();
+
+        source += c2;
+        component.value = source;
+        await component.promiseUpdate();
+
+        // While open comment is live, lines inside it carry comment scope
+        const openCommentNodes = getCodeNode(component.vdom.cn[0]).cn;
+
+        expect(openCommentNodes.some(n => n.cls?.includes('hljs-comment') && textOf([n]).includes('still inside comment'))).toBe(true);
+
+        source += c3;
+        component.value = source;
+        await component.promiseUpdate();
+
+        // Chunk 3 re-highlighted from checkpoint (c2+c3), never re-processing c1
+        expect(inputs[2]).not.toContain('const stable = 1;');
+        expect(inputs[2]).toContain('/* open comment');
+        expect(inputs[2]).toContain('end comment */');
+
+        source += c4 + '```\n';
+        component.value = source;
+        await component.promiseUpdate();
+
+        const fullCode = (c1 + c2 + c3 + c4).slice(0, -1),
+              stripIds = node => node.vtype === 'text'
+                  ? {vtype: 'text', text: node.text}
+                  : {tag: node.tag, cls: node.cls, cn: (node.cn ?? []).map(stripIds)};
+
+        // Final closed block reconciles cross-line lookback (`extends\n    Parent`) bit-identically
+        expect(getCodeNode(component.vdom.cn[0]).cn.map(stripIds)).toEqual(origHighlight(fullCode, 'javascript'));
+        expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode)
     });
 
     test('10-language exact text fidelity, _emitter.root shape pin, scope mapping, and zero html/innerHTML', async () => {
