@@ -1206,7 +1206,45 @@ export default Neo.setupClass(Probe);`;
             {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.ME_ASSIGNED_CONST', line: 29},
             {file: probeFile, rule: 'no-screaming-snake-case', name: 'ERR_CODE', line: 32},
             {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#RUN_STEP', line: 37}
-        ])
+        ]);
+
+        // Pattern defaults (variable, catch, loop, nested declarations), counted once each.
+        expect(ruleFindings('no-screaming-snake-case', 'const {x = {BAD_KEY: 1}} = opts;').map(({name}) => name))
+            .toEqual(['BAD_KEY']);
+        expect(ruleFindings('no-screaming-snake-case', 'const {BAD_VAR = {BAD_KEY: 1}} = opts;').map(({name}) => name))
+            .toEqual(['BAD_VAR', 'BAD_KEY']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { try {} catch ({x = {BAD_KEY: 1}}) {} } }').map(({name}) => name))
+            .toEqual(['BAD_KEY']);
+        expect(ruleFindings('no-screaming-snake-case', 'for (let {x = {BAD_LOOP: 1}} of list) {}').map(({name}) => name))
+            .toEqual(['BAD_LOOP']);
+        expect(ruleFindings('no-screaming-snake-case', 'const {x = (() => { const BAD_INNER = 1; return BAD_INNER })()} = opts;').map(({name}) => name))
+            .toEqual(['BAD_INNER']);
+        expect(ruleFindings('no-screaming-snake-case', 'for (let {x = {BAD_FOR: 1}} = item; x; x = null) {}').map(({name}) => name))
+            .toEqual(['BAD_FOR']);
+
+        // Lexical `me` binding resolution: inner reassignment/shadowing, loop target rebinding, unmodified `for` alias.
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { let me = other; me = next; me.BAD_KEY = 1; } me.GOOD_TEST = 2; } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { let me = other; me.BAD_KEY = 1; } me.GOOD_TEST = 2; } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(others) { let me = this; for (me of others) me.AA_BB = 1; } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(obj) { let me = this; for (me in obj) me.AA_BB = 1; } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { for (let me = this, i = 0; i < 2; ++i) me.AA_BB = i; } }').map(({name}) => name))
+            .toEqual(['C.AA_BB']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(other) { for (let me = this, i = 0; i < 2; me = other, ++i) me.AA_BB = i; } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(other) { for (let me = this, i = 0; i < 2; ++i) { me = other; me.AA_BB = i; } } }').map(({name}) => name))
+            .toEqual([]);
+
+        // Order-independent indirect imported re-export, retaining the single-report local declaration control.
+        expect(ruleFindings('no-screaming-snake-case', "export {A_BB}; import {A_BB} from './x.mjs';").map(({name}) => name))
+            .toEqual(['A_BB']);
+        expect(ruleFindings('no-screaming-snake-case', "import {A_BB} from './x.mjs'; export {A_BB};").map(({name}) => name))
+            .toEqual(['A_BB']);
+        expect(ruleFindings('no-screaming-snake-case', 'const A_BB = 1; export {A_BB};').map(({name}) => name))
+            .toEqual(['A_BB'])
     });
 
     test('--since lists the findings added after a ref, without reading or writing the baseline', () => {
