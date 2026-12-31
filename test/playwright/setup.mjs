@@ -253,6 +253,18 @@ export function setup(options = {}) {
         waitForNextFrame  : async () => true
     };
 
+    // Production's App Worker always exposes the remote methods of `Neo.main.DomEvents`
+    // (`src/main/DomEvents.mjs#remote.app`). Filled per method so a pre-installed spy keeps
+    // its recorders while every sibling remote still exists across worker reuse.
+    const domEvents = Neo.main.DomEvents ??= {};
+
+    domEvents.addDomListener                ??= async () => {};
+    domEvents.registerDisabledInputChars    ??= async () => {};
+    domEvents.registerPreventDefaultKeys    ??= async () => {};
+    domEvents.registerPreventDefaultTargets ??= async () => {};
+    domEvents.unregisterDisabledInputChars  ??= async () => {};
+    domEvents.unregisterPreventDefaultKeys  ??= async () => {};
+
     // Production's App Worker always exposes the Stylesheet addon. Component-composition unit
     // specs need only its side-effect boundary (animated lists insert/delete owner-scoped rules),
     // while plugin-specific suites replace these no-ops with recording witnesses.

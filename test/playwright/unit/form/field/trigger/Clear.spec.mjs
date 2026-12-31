@@ -24,22 +24,6 @@ import NumberField     from '../../../../../../src/form/field/Number.mjs';
 import TextField       from '../../../../../../src/form/field/Text.mjs';
 
 test.describe('Neo.form.field.trigger.Clear', () => {
-    const removeMainStubs = [];
-
-    test.beforeAll(() => {
-        const main = Neo.ns('Neo.main', true);
-
-        // NumberField registers disabled input chars with the main thread
-        if (!main.DomEvents) {
-            main.DomEvents = {registerDisabledInputChars: () => {}, unregisterDisabledInputChars: () => {}};
-            removeMainStubs.push(() => delete main.DomEvents)
-        }
-    });
-
-    test.afterAll(() => {
-        removeMainStubs.splice(0).forEach(remove => remove())
-    });
-
     [
         {value: 5,    hidden: false},
         {value: 0,    hidden: false},

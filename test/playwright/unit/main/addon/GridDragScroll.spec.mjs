@@ -25,8 +25,9 @@ import * as core      from '../../../../../src/core/_export.mjs';
  * synchronous call and the test reads the state it leaves.
  */
 const
-    originalDocument = globalThis.document,
-    originalWindow   = globalThis.window,
+    originalDocument  = globalThis.document,
+    originalDomEvents = Neo.main.DomEvents,
+    originalWindow    = globalThis.window,
     originalRaf      = globalThis.requestAnimationFrame,
     originalCaf      = globalThis.cancelAnimationFrame,
     documentRef      = new EventTarget(),
@@ -62,6 +63,7 @@ const installGlobals = () => {
 };
 
 installGlobals();
+if (originalDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
 const {default: GridDragScroll} = await import('../../../../../src/main/addon/GridDragScroll.mjs');
 
@@ -128,8 +130,9 @@ test.describe('Neo.main.addon.GridDragScroll — the kinetic tail and a grid tha
     });
 
     test.afterAll(() => {
-        originalDocument === undefined ? delete globalThis.document              : globalThis.document              = originalDocument;
-        originalWindow   === undefined ? delete globalThis.window                : globalThis.window                = originalWindow;
+        originalDocument  === undefined ? delete globalThis.document              : globalThis.document              = originalDocument;
+        originalDomEvents === undefined ? delete Neo.main.DomEvents               : Neo.main.DomEvents               = originalDomEvents;
+        originalWindow    === undefined ? delete globalThis.window                : globalThis.window                = originalWindow;
         originalRaf      === undefined ? delete globalThis.requestAnimationFrame : globalThis.requestAnimationFrame = originalRaf;
         originalCaf      === undefined ? delete globalThis.cancelAnimationFrame  : globalThis.cancelAnimationFrame  = originalCaf
     });

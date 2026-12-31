@@ -8,22 +8,17 @@ import {test, expect} from '@playwright/test';
 import Circle         from '../../../../src/component/Circle.mjs';
 
 test.describe('Circle async lifecycle', () => {
-    let originalXhr;
+    let originalDragDrop, originalXhr;
 
     test.beforeEach(() => {
-        originalXhr = Neo.Xhr;
-        // Mock Neo.main.DomEvents
-        Neo.main = Neo.main || {};
-        Neo.main.DomEvents = {
-            registerPreventDefaultTargets: () => {}
-        };
+        originalDragDrop = Neo.main.addon.DragDrop;
+        originalXhr      = Neo.Xhr;
+        Neo.Xhr          = {promiseJson: () => new Promise(() => {})}
     });
 
     test.afterEach(() => {
-        if (originalXhr) {
-            Neo.Xhr = originalXhr;
-        }
-        delete Neo.main;
+        Neo.main.addon.DragDrop = originalDragDrop;
+        originalXhr === undefined ? delete Neo.Xhr : (Neo.Xhr = originalXhr)
     });
 
     test('loadData() should reject when destroyed during XHR', async () => {
@@ -60,12 +55,12 @@ test.describe('Circle async lifecycle', () => {
 
         let answer;
 
-        Neo.main.addon = {DragDrop: {
+        Neo.main.addon.DragDrop = {
             cancelDrag(data) {
                 requests.push(data);
                 return new Promise(resolve => { answer = resolve })
             }
-        }};
+        };
 
         circle.getItemEl = () => ({id: 'drag-item'});
         circle.dragZone  = {

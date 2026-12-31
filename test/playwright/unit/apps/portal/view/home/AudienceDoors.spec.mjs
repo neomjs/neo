@@ -257,17 +257,14 @@ test.describe('Portal.view.home.parts.AudienceDoors', () => {
             preventDefaultCalls  = [],
             scrollCalls          = [],
             originalBasePath     = Neo.config.basePath,
-            originalDomEvents    = Neo.main.DomEvents,
+            originalRegTargets   = Neo.main.DomEvents.registerPreventDefaultTargets,
             originalScrollIntoVw = Neo.main.DomAccess.scrollIntoView;
 
         Neo.main.DomAccess.scrollIntoView = async payload => {
             scrollCalls.push(payload)
         };
-        Neo.main.DomEvents = {
-            ...originalDomEvents,
-            registerPreventDefaultTargets(payload) {
-                preventDefaultCalls.push(payload)
-            }
+        Neo.main.DomEvents.registerPreventDefaultTargets = payload => {
+            preventDefaultCalls.push(payload)
         };
 
         const mockMain = Neo.create(MainContainer, {
@@ -319,9 +316,9 @@ test.describe('Portal.view.home.parts.AudienceDoors', () => {
                 {behavior: 'smooth', block: 'start', id: osStage.id,   windowId: mockMain.windowId}
             ])
         } finally {
-            Neo.config.basePath = originalBasePath;
-            originalDomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = originalDomEvents);
-            Neo.main.DomAccess.scrollIntoView = originalScrollIntoVw;
+            Neo.config.basePath                              = originalBasePath;
+            Neo.main.DomEvents.registerPreventDefaultTargets = originalRegTargets;
+            Neo.main.DomAccess.scrollIntoView                = originalScrollIntoVw;
             mockMain.destroy()
         }
     })

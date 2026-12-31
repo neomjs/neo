@@ -36,11 +36,13 @@ Neo.Main ??= {};
 
 originalSlot && delete Neo.main.addon.GoogleMaps;
 
-// The harness installs its own Neo.main.DomAccess; importing the real module on top of it collides
-// in unitTestMode, so the slot is vacated for the real singleton and restored afterwards.
-const originalDomAccess = Neo.main.DomAccess;
+// The harness installs its own Neo.main.DomAccess and Neo.main.DomEvents; importing the real
+// modules on top of them collides in unitTestMode, so both slots are vacated and restored afterwards.
+const originalDomAccess = Neo.main.DomAccess,
+      originalDomEvents = Neo.main.DomEvents;
 
 delete Neo.main.DomAccess;
+if (originalDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
 const {default: DomAccess}  = await import('../../../../../src/main/DomAccess.mjs'),
       {default: GoogleMaps} = await import('../../../../../src/main/addon/GoogleMaps.mjs');
@@ -291,5 +293,6 @@ test.afterAll(() => {
     globalThis.window   = originalWindow;
 
     Neo.main.DomAccess = originalDomAccess;
+    Neo.main.DomEvents = originalDomEvents;
     originalSlot && (Neo.main.addon.GoogleMaps = originalSlot)
 });

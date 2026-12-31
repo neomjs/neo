@@ -577,17 +577,11 @@ test.describe('grid.View single entry point for Container, locale updates, and C
     });
 
     test('CellEditing#repaintRow routes through View#flushRowUpdates in a locked grid', async () => {
-        const domAccess = Neo.main?.DomAccess,
-              domEvents = Neo.main?.DomEvents;
+        const domAccess = Neo.main?.DomAccess;
 
         Neo.ns('Neo.main', true).DomAccess = {
             selectNode: Neo.emptyFn,
             ...domAccess
-        };
-        Neo.ns('Neo.main', true).DomEvents = {
-            registerPreventDefaultKeys  : Neo.emptyFn,
-            unregisterPreventDefaultKeys: Neo.emptyFn,
-            ...domEvents
         };
 
         const {grid, store} = await createLockedGrid({
@@ -656,8 +650,7 @@ test.describe('grid.View single entry point for Container, locale updates, and C
             VdomHelper.updateBatch = originalUpdateBatch;
             !grid.isDestroyed  && grid.destroy();
             !store.isDestroyed && store.destroy();
-            Neo.main.DomAccess = domAccess;
-            domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents)
+            Neo.main.DomAccess = domAccess
         }
     })
 });

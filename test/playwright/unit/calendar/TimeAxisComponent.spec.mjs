@@ -32,16 +32,14 @@ import WeekSettingsContainer      from '../../../../src/calendar/view/settings/W
  * @summary Unit tests for Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h modes
  */
 test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode (#941)', () => {
-    let originalDomEvents, originalScrollBy;
+    let originalScrollBy;
 
     test.beforeEach(() => {
-        originalDomEvents = Neo.main.DomEvents;
-        originalScrollBy  = Neo.main.DomAccess.scrollBy
+        originalScrollBy = Neo.main.DomAccess.scrollBy
     });
 
     test.afterEach(() => {
-        Neo.main.DomAccess.scrollBy = originalScrollBy;
-        originalDomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = originalDomEvents)
+        Neo.main.DomAccess.scrollBy = originalScrollBy
     });
 
     test('defaults to 24h mode and switches between 12h, am/pm alias, custom options, and 24h', async () => {
@@ -95,11 +93,6 @@ test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode
 
     test('default en-US provider and real WeekSettingsContainer radio controls agree from initialization and switch to 24h without toggle-away workaround', async () => {
         Neo.main.DomAccess.scrollBy = async () => {};
-        Neo.main.DomEvents = {
-            ...originalDomEvents,
-            registerDisabledInputChars  : Neo.emptyFn,
-            unregisterDisabledInputChars: Neo.emptyFn
-        };
 
         const weekComponent = Neo.create(WeekComponent, {
             appName,
@@ -183,11 +176,6 @@ test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode
 
     test('provider updates synchronize WeekSettingsContainer selection, TimeAxisComponent, and WeekComponent events, while explicit timeAxisConfig.timeFormat overrides default binding', async () => {
         Neo.main.DomAccess.scrollBy = async () => {};
-        Neo.main.DomEvents = {
-            ...originalDomEvents,
-            registerDisabledInputChars  : Neo.emptyFn,
-            unregisterDisabledInputChars: Neo.emptyFn
-        };
 
         const weekComponent = Neo.create(WeekComponent, {
             appName,

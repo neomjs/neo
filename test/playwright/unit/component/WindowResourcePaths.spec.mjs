@@ -14,21 +14,17 @@ const assets = ['images/circle/flip.png', 'images/circle/pencil.png', 'images/ci
       second = '../../../resources/';
 
 test.describe('Window-relative component images', () => {
-    let windowConfigs, domEvents, xhr;
+    let windowConfigs, xhr;
 
     test.beforeEach(() => {
-        windowConfigs = Neo.windowConfigs;
-        domEvents     = Neo.main?.DomEvents;
-        xhr           = Neo.Xhr;
+        windowConfigs     = Neo.windowConfigs;
+        xhr               = Neo.Xhr;
         Neo.windowConfigs = {...windowConfigs, first: {resourcesPath: first}, second: {resourcesPath: second}};
-        Neo.main ||= {};
-        Neo.main.DomEvents = {registerPreventDefaultTargets() {}};
-        Neo.Xhr = {promiseJson: () => new Promise(() => {})}
+        Neo.Xhr           = {promiseJson: () => new Promise(() => {})}
     });
 
     test.afterEach(() => {
         Neo.windowConfigs = windowConfigs;
-        domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents);
         Neo.Xhr           = xhr
     });
 

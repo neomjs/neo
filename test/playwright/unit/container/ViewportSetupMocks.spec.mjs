@@ -155,4 +155,45 @@ test.describe('test/playwright/setup.mjs viewport mocks', () => {
         expect(Neo.Main).toBeUndefined();
         expect(Neo.main.addon.LocalStorage).toBeUndefined();
     });
+
+    test('setup() installs Neo.main.DomEvents remotes, heals own undefined, and preserves pre-installed spies', () => {
+        const previousDomEvents = Neo.main.DomEvents;
+
+        try {
+            // Heal an own undefined property left by a rogue teardown in the same worker
+            Neo.main.DomEvents = undefined;
+
+            setup({
+                appConfig: {
+                    name: appName
+                }
+            });
+
+            expect(Neo.main.DomEvents.addDomListener).toBeInstanceOf(Function);
+            expect(Neo.main.DomEvents.registerDisabledInputChars).toBeInstanceOf(Function);
+            expect(Neo.main.DomEvents.registerPreventDefaultKeys).toBeInstanceOf(Function);
+            expect(Neo.main.DomEvents.registerPreventDefaultTargets).toBeInstanceOf(Function);
+            expect(Neo.main.DomEvents.unregisterDisabledInputChars).toBeInstanceOf(Function);
+            expect(Neo.main.DomEvents.unregisterPreventDefaultKeys).toBeInstanceOf(Function);
+
+            // Preserve a partial pre-installed recorder while filling sibling remotes
+            const recorded = [],
+                  spy      = data => recorded.push(data);
+
+            Neo.main.DomEvents = {registerPreventDefaultKeys: spy};
+
+            setup({
+                appConfig: {
+                    name: appName
+                }
+            });
+
+            expect(Neo.main.DomEvents.registerPreventDefaultKeys).toBe(spy);
+            expect(Neo.main.DomEvents.unregisterPreventDefaultKeys).toBeInstanceOf(Function);
+            expect(Neo.main.DomEvents.registerDisabledInputChars).toBeInstanceOf(Function);
+            expect(Neo.main.DomEvents.registerPreventDefaultTargets).toBeInstanceOf(Function)
+        } finally {
+            Neo.main.DomEvents = previousDomEvents
+        }
+    });
 });

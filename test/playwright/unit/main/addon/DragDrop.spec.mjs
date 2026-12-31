@@ -20,6 +20,7 @@ import * as core      from '../../../../../src/core/_export.mjs';
 // add/remove/dispatch semantics while the tests drive only the addon's own prototype methods.
 const originalDocument  = globalThis.document,
       originalDomAccess = Neo.main.DomAccess,
+      originalDomEvents = Neo.main.DomEvents,
       originalDragDrop  = Neo.main.addon.DragDrop,
       originalWindow    = globalThis.window,
       documentRef       = new EventTarget(),
@@ -36,6 +37,7 @@ globalThis.window   = windowRef;
 Neo.Main ??= {};
 
 delete Neo.main.DomAccess;
+if (originalDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 delete Neo.main.addon.DragDrop;
 
 const {default: DomEvents} = await import('../../../../../src/main/DomEvents.mjs'),
@@ -47,6 +49,7 @@ const {default: DomEvents} = await import('../../../../../src/main/DomEvents.mjs
 // Every describe shares these imported singletons and their browser fixtures.
 test.beforeEach(() => {
     Neo.main.DomAccess      = DomAccess;
+    Neo.main.DomEvents      = DomEvents;
     Neo.main.addon.DragDrop = DragDrop;
     globalThis.document    = documentRef;
     globalThis.window      = windowRef
@@ -54,6 +57,7 @@ test.beforeEach(() => {
 
 test.afterAll(() => {
     originalDomAccess === undefined ? delete Neo.main.DomAccess : Neo.main.DomAccess = originalDomAccess;
+    originalDomEvents === undefined ? delete Neo.main.DomEvents : Neo.main.DomEvents = originalDomEvents;
     originalDragDrop  === undefined ? delete Neo.main.addon.DragDrop : Neo.main.addon.DragDrop = originalDragDrop;
     originalDocument === undefined ? delete globalThis.document : globalThis.document = originalDocument;
     originalWindow   === undefined ? delete globalThis.window   : globalThis.window   = originalWindow

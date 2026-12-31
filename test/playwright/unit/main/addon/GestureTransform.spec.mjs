@@ -29,6 +29,7 @@ globalThis.window   = windowRef;
 Neo.worker.Manager.on ??= () => {};
 
 delete Neo.main.DomAccess;
+if (originalRemotes.DomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
 const {default: Gesture}   = await import('../../../../../src/main/addon/Gesture.mjs'),
       {default: DomAccess} = await import('../../../../../src/main/DomAccess.mjs'),

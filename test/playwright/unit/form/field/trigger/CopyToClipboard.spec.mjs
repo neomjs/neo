@@ -24,22 +24,6 @@ import NumberField     from '../../../../../../src/form/field/Number.mjs';
 import TextField       from '../../../../../../src/form/field/Text.mjs';
 
 test.describe('Neo.form.field.trigger.CopyToClipboard', () => {
-    const removeMainStubs = [];
-
-    test.beforeAll(() => {
-        const main = Neo.ns('Neo.main', true);
-
-        // NumberField registers disabled input chars with the main thread
-        if (!main.DomEvents) {
-            main.DomEvents = {registerDisabledInputChars: () => {}, unregisterDisabledInputChars: () => {}};
-            removeMainStubs.push(() => delete main.DomEvents)
-        }
-    });
-
-    test.afterAll(() => {
-        removeMainStubs.splice(0).forEach(remove => remove())
-    });
-
     test('showOnHover false tracks the field value right away', () => {
         const field   = Neo.create(TextField, {appName, triggers: [{module: CopyToClipboard, showOnHover: false}]}),
               trigger = field.getTrigger('copyToClipboard');

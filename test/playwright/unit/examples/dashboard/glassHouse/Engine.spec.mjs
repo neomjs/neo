@@ -30,21 +30,11 @@ import SurfaceProjector    from '../../../../../../examples/dashboard/glassHouse
 import WorkspaceController from '../../../../../../examples/dashboard/glassHouse/WorkspaceController.mjs';
 
 test.describe('Glass House Engine (#23508)', () => {
-    let addedCanvasStub    = false,
-        addedDomEventsStub = false,
+    let addedCanvasStub = false,
         hostContainer, kernel, projector, protocol;
 
     test.beforeAll(() => {
-        const main   = Neo.ns('Neo.main', true);
         const worker = Neo.ns('Neo.worker', true);
-
-        if (!main.DomEvents) {
-            main.DomEvents = {
-                registerDisabledInputChars() {},
-                unregisterDisabledInputChars() {}
-            };
-            addedDomEventsStub = true
-        }
 
         if (!worker.Canvas) {
             worker.Canvas = {
@@ -55,10 +45,6 @@ test.describe('Glass House Engine (#23508)', () => {
     });
 
     test.afterAll(() => {
-        if (addedDomEventsStub && Neo.main?.DomEvents) {
-            delete Neo.main.DomEvents
-        }
-
         if (addedCanvasStub && Neo.worker?.Canvas) {
             delete Neo.worker.Canvas
         }

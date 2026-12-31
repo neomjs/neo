@@ -2,30 +2,12 @@ import { test, expect } from '@playwright/test';
 import { setup }        from '../../../../setup.mjs';
 
 test.describe('Neo.form.field.trigger.SpinUpDown', () => {
-    let installedStub = false;
-
     test.beforeAll(async () => {
         await import('../../../../../../src/Neo.mjs');
         await setup();
         await import('../../../../../../src/core/_export.mjs');
         await import('../../../../../../src/form/field/trigger/SpinUpDown.mjs');
         await import('../../../../../../src/form/field/Number.mjs');
-
-        // Install main-thread stub if missing to prevent DomEvents error
-        const main = Neo.ns('Neo.main', true);
-        if (!main.DomEvents) {
-            main.DomEvents = {
-                registerDisabledInputChars() {},
-                unregisterDisabledInputChars() {}
-            };
-            installedStub = true;
-        }
-    });
-
-    test.afterAll(() => {
-        if (installedStub) {
-            delete Neo.ns('Neo.main', true).DomEvents;
-        }
     });
 
     test("a NumberField's spin trigger vdom.cn has two buttons with correct default classes", async () => {

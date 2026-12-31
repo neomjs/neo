@@ -23,27 +23,6 @@ import InstanceManager  from "../../../../../src/manager/Instance.mjs";
 import Range            from "../../../../../src/form/field/Range.mjs";
 
 test.describe("Neo.form.field.Range", () => {
-  let installedDomEventsStub = false;
-
-  test.beforeAll(() => {
-    const main = Neo.ns("Neo.main", true);
-
-    if (!main.DomEvents) {
-      main.DomEvents = {
-        registerDisabledInputChars() {},
-        unregisterDisabledInputChars() {},
-      };
-      installedDomEventsStub = true;
-    }
-  });
-
-  test.afterAll(() => {
-    if (installedDomEventsStub) {
-      delete Neo.main.DomEvents;
-      installedDomEventsStub = false;
-    }
-  });
-
   test("prepends value to labelText when showResultInLabel is true", () => {
     const field = Neo.create(Range, {
       appName,

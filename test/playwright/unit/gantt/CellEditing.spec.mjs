@@ -70,31 +70,26 @@ async function editCell(gantt, id, dataField, value) {
 const iso = (gantt, id, field) => gantt.store.get(id)[field].toISOString();
 
 test.describe('Neo.gantt.plugin.CellEditing', () => {
-    let domAccess, domEvents;
+    let domAccess, originalRegKeys, originalUnregKeys;
 
-    // An open edit claims the View's Tab in the main thread, and the task editor is a modal dialog: unit tests have
-    // no main thread to send either to
+    // The task editor is a modal dialog, and several tests spy on Tab key claims: restore both between tests.
     test.beforeEach(() => {
-        domAccess = Neo.main?.DomAccess;
-        domEvents = Neo.main?.DomEvents;
+        domAccess         = Neo.main?.DomAccess;
+        originalRegKeys   = Neo.main.DomEvents.registerPreventDefaultKeys;
+        originalUnregKeys = Neo.main.DomEvents.unregisterPreventDefaultKeys;
 
         Neo.ns('Neo.main', true).DomAccess = {
             ...domAccess,
             selectNode() {},
             syncModalMask() {},
             trapFocus() {}
-        };
-
-        Neo.main.DomEvents = {
-            registerPreventDefaultKeys() {},
-            unregisterPreventDefaultKeys() {},
-            ...domEvents
         }
     });
 
     test.afterEach(() => {
-        Neo.main.DomAccess = domAccess;
-        domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents)
+        Neo.main.DomAccess                              = domAccess;
+        Neo.main.DomEvents.registerPreventDefaultKeys   = originalRegKeys;
+        Neo.main.DomEvents.unregisterPreventDefaultKeys = originalUnregKeys
     });
 
     test('a Gantt with cellEditing loads the Gantt plugin under the grid ntype', async () => {

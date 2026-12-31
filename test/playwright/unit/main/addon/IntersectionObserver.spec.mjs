@@ -30,6 +30,7 @@ test('content sections follow live heading positions when observer entries arriv
     const originalDocument  = globalThis.document,
           originalWindow    = globalThis.window,
           originalDomAccess = Neo.main.DomAccess,
+          originalDomEvents = Neo.main.DomEvents,
           earlierHeading    = createHeading('4', 'H3', -240),
           routeHeading      = createHeading('6', 'H2', 58.5),
           hiddenHeading     = createHeading('7', 'H3', 59, 0),
@@ -53,6 +54,7 @@ test('content sections follow live heading positions when observer entries arriv
     globalThis.document = documentRef;
     globalThis.window   = new EventTarget();
     delete Neo.main.DomAccess;
+    if (originalDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
     try {
         const {default: IntersectionObserverAddon} = await import('../../../../../src/main/addon/IntersectionObserver.mjs'),
@@ -76,7 +78,8 @@ test('content sections follow live heading positions when observer entries arriv
     } finally {
         originalDocument  === undefined ? delete globalThis.document : globalThis.document = originalDocument;
         originalWindow    === undefined ? delete globalThis.window : globalThis.window = originalWindow;
-        originalDomAccess === undefined ? delete Neo.main.DomAccess : Neo.main.DomAccess = originalDomAccess
+        originalDomAccess === undefined ? delete Neo.main.DomAccess : Neo.main.DomAccess = originalDomAccess;
+        originalDomEvents === undefined ? delete Neo.main.DomEvents : Neo.main.DomEvents = originalDomEvents
     }
 });
 
@@ -85,6 +88,7 @@ test('scrollend reports sections only while a registered observer has a selector
           originalObserver  = globalThis.IntersectionObserver,
           originalWindow    = globalThis.window,
           originalDomAccess = Neo.main.DomAccess,
+          originalDomEvents = Neo.main.DomEvents,
           id                = 'article',
           article           = {querySelectorAll: selector => {
               // Mirrors the DOM, which rejects an empty selector.
@@ -113,6 +117,7 @@ test('scrollend reports sections only while a registered observer has a selector
         observe() {}
     };
     delete Neo.main.DomAccess;
+    if (originalDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
     try {
         const {default: {prototype}} = await import('../../../../../src/main/addon/IntersectionObserver.mjs'),
@@ -155,20 +160,25 @@ test('scrollend reports sections only while a registered observer has a selector
         originalDocument  === undefined ? delete globalThis.document : globalThis.document = originalDocument;
         originalObserver  === undefined ? delete globalThis.IntersectionObserver : globalThis.IntersectionObserver = originalObserver;
         originalWindow    === undefined ? delete globalThis.window : globalThis.window = originalWindow;
-        originalDomAccess === undefined ? delete Neo.main.DomAccess : Neo.main.DomAccess = originalDomAccess
+        originalDomAccess === undefined ? delete Neo.main.DomAccess : Neo.main.DomAccess = originalDomAccess;
+        originalDomEvents === undefined ? delete Neo.main.DomEvents : Neo.main.DomEvents = originalDomEvents
     }
 });
 
 test('isMostInView reports targets filling most of the viewport even when taller than it', async () => {
-    const originalDocument = globalThis.document,
-          originalWindow   = globalThis.window,
-          messages         = [],
-          addon            = {sendMessage: message => messages.push(message)},
-          observer         = {rootId: 'home-main'},
-          makeTarget       = id => ({id, dataset: {}, parentElement: null});
+    const originalDocument  = globalThis.document,
+          originalWindow    = globalThis.window,
+          originalDomAccess = Neo.main.DomAccess,
+          originalDomEvents = Neo.main.DomEvents,
+          messages          = [],
+          addon             = {sendMessage: message => messages.push(message)},
+          observer          = {rootId: 'home-main'},
+          makeTarget        = id => ({id, dataset: {}, parentElement: null});
 
     globalThis.document = new EventTarget();
     globalThis.window   = new EventTarget();
+    if (originalDomAccess?.className !== 'Neo.main.DomAccess') delete Neo.main.DomAccess;
+    if (originalDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
     try {
         const {default: IntersectionObserverAddon} = await import('../../../../../src/main/addon/IntersectionObserver.mjs'),
@@ -189,7 +199,9 @@ test('isMostInView reports targets filling most of the viewport even when taller
 
         expect(messages.map(m => m.targetId)).toEqual(['tall-in-view', 'short-in-view'])
     } finally {
-        originalDocument === undefined ? delete globalThis.document : globalThis.document = originalDocument;
-        originalWindow   === undefined ? delete globalThis.window   : globalThis.window   = originalWindow
+        originalDocument  === undefined ? delete globalThis.document : globalThis.document = originalDocument;
+        originalWindow    === undefined ? delete globalThis.window   : globalThis.window   = originalWindow;
+        originalDomAccess === undefined ? delete Neo.main.DomAccess  : Neo.main.DomAccess  = originalDomAccess;
+        originalDomEvents === undefined ? delete Neo.main.DomEvents  : Neo.main.DomEvents  = originalDomEvents
     }
 });

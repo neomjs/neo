@@ -291,16 +291,9 @@ test.describe('Grid cellEditingReady', () => {
 });
 
 test.describe('CellEditing projection loss and overlapping holds', () => {
-    let grid, originalDomEvents, store;
+    let grid, store;
 
     test.beforeEach(async () => {
-        originalDomEvents = Neo.main?.DomEvents;
-        Neo.ns('Neo.main', true).DomEvents = {
-            registerPreventDefaultKeys() {},
-            unregisterPreventDefaultKeys() {},
-            ...originalDomEvents
-        };
-
         store = Neo.create(Store, {
             keyProperty: 'id',
             data       : [{id: 1, firstname: 'Tobias', lastname: 'Uhlig'}],
@@ -336,10 +329,7 @@ test.describe('CellEditing projection loss and overlapping holds', () => {
     test.afterEach(async () => {
         await grid.timeout(20);
         grid?.destroy();
-        store?.destroy();
-        if (Neo.main) {
-            originalDomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = originalDomEvents)
-        }
+        store?.destroy()
     });
 
     test('overlapping holdEdit calls await the first in-flight repaintRow and re-embed once on final release', async () => {

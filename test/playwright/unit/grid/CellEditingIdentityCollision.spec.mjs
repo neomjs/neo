@@ -74,26 +74,17 @@ async function prepareEditing(grid) {
 }
 
 test.describe('Grid cell editing under a business-key collision', () => {
-    let grid, store, domEvents;
+    let grid, store;
 
     test.beforeEach(() => {
-        ({grid, store} = createGrid());
-        // A unit run has no main-thread DomEvents; the editor registers its keys on it (the stub
-        // CellEditingFocusLeave.spec.mjs uses).
-        domEvents = Neo.main?.DomEvents;
-        Neo.ns('Neo.main', true).DomEvents = {
-            registerPreventDefaultKeys  () {},
-            unregisterPreventDefaultKeys() {},
-            ...domEvents
-        }
+        ({grid, store} = createGrid())
     });
 
     test.afterEach(() => {
         // A session left open would run its editor teardown against a grid already going away.
         grid?.getPlugin('grid-cell-editing')?.cancelEdit?.('test');
         grid?.destroy();
-        store?.destroy();
-        domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents)
+        store?.destroy()
     });
 
     test('a logical cell id resolves its own record, not a namesake business key', async () => {
