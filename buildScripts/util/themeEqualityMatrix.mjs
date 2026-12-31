@@ -254,6 +254,25 @@ export const COMPONENT_MATRIX = Object.freeze([
             '.neo-chat-part-unknown-toggle'
         ]
     },
+    {
+        id                 : 'chat-part-interrupt',
+        package            : 'chat',
+        cellId             : 'chat-part-interrupt',
+        stateTargetSelector: '.neo-chat-part-interrupt-deny',
+        states             : ['default', 'hover', 'focus'],
+        parts              : [
+            '.neo-chat-part-interrupt',
+            '.neo-chat-part-interrupt-heading',
+            '.neo-chat-part-interrupt-prompt',
+            '.neo-chat-part-interrupt-prompt-label',
+            '.neo-chat-part-interrupt-prompt-text',
+            '.neo-chat-part-interrupt-tool',
+            '.neo-chat-part-interrupt-tool-name',
+            '.neo-chat-part-interrupt-tool-args',
+            '.neo-chat-part-interrupt-deny',
+            '.neo-chat-part-interrupt-allow'
+        ]
+    },
     // code
     {
         id                 : 'live-preview',

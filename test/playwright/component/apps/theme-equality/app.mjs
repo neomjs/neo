@@ -9,6 +9,7 @@ import Calendar              from '../../../../../src/calendar/view/MainContaine
 import CardModel             from '../../../../../src/board/CardModel.mjs';
 import Carousel              from '../../../../../src/component/Carousel.mjs';
 import ChatComposer          from '../../../../../src/chat/Composer.mjs';
+import ChatInterruptPart     from '../../../../../src/chat/part/Interrupt.mjs';
 import ChatMessageView       from '../../../../../src/chat/MessageView.mjs';
 import ChatToolCallPart      from '../../../../../src/chat/part/ToolCall.mjs';
 import CheckBox              from '../../../../../src/form/field/CheckBox.mjs';
@@ -226,6 +227,29 @@ export const onStart = () => {
                         ],
                         role  : 'assistant',
                         status: 'streaming'
+                    }
+                }),
+                cell('chat-part-interrupt', {
+                    module: ChatInterruptPart,
+                    width : 380,
+                    record: {
+                        id   : 'eq-chat-int-msg',
+                        parts: [{
+                            args      : '{"cluster":"staging-eu-1"}',
+                            id        : 'eq-int-tc',
+                            name      : 'apply_migration',
+                            parsedArgs: {cluster: 'staging-eu-1', dryRun: false},
+                            status    : 'waiting',
+                            type      : 'toolCall'
+                        }]
+                    },
+                    part: {
+                        id        : 'eq-int-1',
+                        message   : 'Approve applying migration 2026.05.1 to staging-eu-1?',
+                        reason    : 'tool_call',
+                        resolution: null,
+                        toolCallId: 'eq-int-tc',
+                        type      : 'interrupt'
                     }
                 }),
 
