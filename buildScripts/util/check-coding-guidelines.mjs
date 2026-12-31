@@ -17,8 +17,9 @@ import {
     scopeBinding,
     visit
 } from '../docs/parser/index.mjs';
-import {checkMemberDoc, hasReactiveTag}                              from './codingGuidelinesJsdoc.mjs';
-import isEntryModule                                                 from './isEntryModule.mjs';
+import {checkMemberDoc, hasReactiveTag}            from './codingGuidelinesJsdoc.mjs';
+import {inspectScreamingSnakeCase, isSelfReceiver} from './codingGuidelinesNaming.mjs';
+import isEntryModule                               from './isEntryModule.mjs';
 
 const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
       BASELINE_DIR = 'buildScripts/util/check-coding-guidelines-baseline',
@@ -270,11 +271,6 @@ function usesFunctionKeyword(fnNode) {
         }
     });
     return found
-}
-
-/** @summary Reports whether a receiver expression denotes the current instance (`this` or an unshadowed `me = this` alias). */
-function isSelfReceiver(node, meIsInstance) {
-    return node?.type === 'ThisExpression' || meIsInstance && node?.type === 'Identifier' && node.name === 'me'
 }
 
 /** @summary Extracts `{key, right}` for a simple non-private, non-backing `this.k = expr` / `me.k = expr` assignment statement. */
@@ -597,93 +593,6 @@ function hasPositionalRestDodge(fnNode) {
 
     inspect(fnNode.body);
     return found
-}
-
-const screamingSnakePattern = /^_?[A-Z][A-Z0-9]*_[A-Z0-9_]+$/;
-
-/**
- * @summary Collects Identifier nodes bound by a declaration or parameter pattern, ignoring external source keys in renamed destructuring (`{EXT_KEY: localName}`).
- * @param {Object|null} pattern
- * @param {Object[]}    out
- */
-function collectBindingIdentifiers(pattern, out) {
-    if (!pattern) return;
-    if (pattern.type === 'Identifier') {
-        out.push(pattern)
-    } else if (pattern.type === 'ObjectPattern') {
-        for (const prop of pattern.properties) {
-            collectBindingIdentifiers(prop.type === 'RestElement' ? prop.argument : prop.value, out)
-        }
-    } else if (pattern.type === 'ArrayPattern') {
-        for (const element of pattern.elements) collectBindingIdentifiers(element, out)
-    } else if (pattern.type === 'AssignmentPattern') {
-        collectBindingIdentifiers(pattern.left, out)
-    } else if (pattern.type === 'RestElement') {
-        collectBindingIdentifiers(pattern.argument, out)
-    }
-}
-
-/**
- * @summary Reports every Neo-owned `SCREAMING_SNAKE_CASE` declaration, parameter, class member, re-export specifier, or unquoted object key.
- * @param {Object}   ast
- * @param {String}   file
- * @param {Map}      classes
- * @param {Map}      registrations
- * @param {Object[]} findings
- */
-function inspectScreamingSnakeCase(ast, file, classes, registrations, findings) {
-    const classStack = [],
-          report     = (name, node, owner = null) => {
-              if (!name || !screamingSnakePattern.test(name)) return;
-              findings.push({file, rule: 'no-screaming-snake-case', name: owner ? owner + '.' + name : name, line: node.loc.start.line})
-          },
-          reportPattern = pattern => {
-              const ids = [];
-              collectBindingIdentifiers(pattern, ids);
-              for (const id of ids) report(id.name, id)
-          };
-
-    function walk(node) {
-        if (!node || typeof node !== 'object') return;
-        const isClass = node.type === 'ClassDeclaration' || node.type === 'ClassExpression';
-        if (isClass) {
-            if (node.id) report(node.id.name, node.id);
-            classStack.push(registrations.get(node) ?? classes.get(node)?.name ?? node.id?.name ?? null)
-        } else if (node.type === 'VariableDeclarator') {
-            reportPattern(node.id)
-        } else if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
-            if (node.id) report(node.id.name, node.id);
-            for (const param of node.params) reportPattern(param)
-        } else if (node.type === 'CatchClause' && node.param) {
-            reportPattern(node.param)
-        } else if ((node.type === 'PropertyDefinition' || node.type === 'MethodDefinition') && !node.computed) {
-            const owner = classStack.at(-1);
-            if (node.key.type === 'Identifier') {
-                report(node.key.name, node.key, owner)
-            } else if (node.key.type === 'PrivateIdentifier' && screamingSnakePattern.test(node.key.name)) {
-                const memberName = '#' + node.key.name;
-                findings.push({file, rule: 'no-screaming-snake-case', name: owner ? owner + '.' + memberName : memberName, line: node.key.loc.start.line})
-            }
-        } else if (node.type === 'ObjectExpression') {
-            for (const prop of node.properties) {
-                if (prop.type === 'Property' && !prop.computed && prop.key.type === 'Identifier') {
-                    report(prop.key.name, prop.key)
-                }
-            }
-        } else if (node.type === 'ExportNamedDeclaration' && Array.isArray(node.specifiers)) {
-            for (const spec of node.specifiers) {
-                if (spec.type === 'ExportSpecifier' && spec.exported?.type === 'Identifier' &&
-                    (node.source !== null || spec.local?.name !== spec.exported.name)) {
-                    report(spec.exported.name, spec.exported)
-                }
-            }
-        }
-
-        forEachChild(node, walk);
-        if (isClass) classStack.pop()
-    }
-
-    walk(ast)
 }
 
 /** @summary Returns the findings, or null when the parser cannot inspect the source. */
@@ -1015,7 +924,7 @@ function main(args) {
     if (staged) {
         const changed = execFileSync('git', ['diff', '--cached', '--name-only', '--no-renames', '-z'], {cwd: root, encoding: 'utf8'}).split('\0');
         if (!changed.some(file => file.startsWith(BASELINE_DIR + '/') ||
-            ['buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs', 'buildScripts/docs/parser/index.mjs'].includes(file))) {
+            ['buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs', 'buildScripts/util/codingGuidelinesNaming.mjs', 'buildScripts/docs/parser/index.mjs'].includes(file))) {
             selected = new Set(changed)
         }
     } else if (paths.length) {

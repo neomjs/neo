@@ -8,14 +8,14 @@ import DependencyRouter from '../../../../src/gantt/DependencyRouter.mjs';
 setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false},
     appConfig: {name: 'GanttDependencyRouterTest', isMounted: () => true}});
 
-const {ARROW_STUB_PX, CORNER_RADIUS_PX, OBSTACLE_PAD_PX, SOFT_BYPASS_MAX_EXTRA_PX} = DependencyRouter;
+const {arrowStubPx, cornerRadiusPx, obstaclePadPx, softBypassMaxExtraPx} = DependencyRouter;
 
 const rowHeight = 24,
       points    = d => DependencyRouter.pathPoints(d),
       first     = list => list[0],
       last      = list => list[list.length - 1],
       // Whether a drop lane keeps the pad clearance from every box
-      isClear   = (x, boxes) => !boxes.some(box => x > box.left - OBSTACLE_PAD_PX && x < box.right + OBSTACLE_PAD_PX);
+      isClear   = (x, boxes) => !boxes.some(box => x > box.left - obstaclePadPx && x < box.right + obstaclePadPx);
 
 // Every run of a rounded route, corners included (corner start -> control point -> corner end), is horizontal or vertical
 const expectOrthogonal = d => {
@@ -26,7 +26,7 @@ const expectOrthogonal = d => {
 };
 
 test('the geometry constants keep their documented values', () => {
-    expect([ARROW_STUB_PX, CORNER_RADIUS_PX, OBSTACLE_PAD_PX, SOFT_BYPASS_MAX_EXTRA_PX]).toEqual([12, 4, 2, 120])
+    expect([arrowStubPx, cornerRadiusPx, obstaclePadPx, softBypassMaxExtraPx]).toEqual([12, 4, 2, 120])
 });
 
 test.describe('formatRoundedPath', () => {
@@ -53,9 +53,9 @@ test.describe('formatRoundedPath', () => {
         expect(format([[3, 0], [3, 7], [3, 20]])).toBe('M 3 0 L 3 20')
     });
 
-    test('an orthogonal turn gets a quadratic corner of CORNER_RADIUS_PX by default', () => {
+    test('an orthogonal turn gets a quadratic corner of cornerRadiusPx by default', () => {
         expect(format([[0, 0], [20, 0], [20, 20]])).toBe('M 0 0 L 16 0 Q 20 0 20 4 L 20 20');
-        expect(format([[0, 0], [20, 0], [20, 20]])).toBe(format([[0, 0], [20, 0], [20, 20]], CORNER_RADIUS_PX))
+        expect(format([[0, 0], [20, 0], [20, 20]])).toBe(format([[0, 0], [20, 0], [20, 20]], cornerRadiusPx))
     });
 
     test('an explicit radius is used while both runs are long enough', () => {
@@ -138,12 +138,12 @@ test.describe('buildPathD', () => {
 
         expect(first(list)).toEqual([300, 12]);
         expect(last(list)).toEqual([100, 60]);
-        // The arrow stub: the last run reaches the target travelling right from x2 - ARROW_STUB_PX
+        // The arrow stub: the last run reaches the target travelling right from x2 - arrowStubPx
         expect(list[list.length - 2][1]).toBe(60);
-        expect(list[list.length - 2][0]).toBeGreaterThanOrEqual(100 - ARROW_STUB_PX);
+        expect(list[list.length - 2][0]).toBeGreaterThanOrEqual(100 - arrowStubPx);
         expect(list[list.length - 2][0]).toBeLessThan(100);
         // It leaves to the right of the source first
-        expect(Math.max(...list.map(p => p[0]))).toBe(300 + ARROW_STUB_PX);
+        expect(Math.max(...list.map(p => p[0]))).toBe(300 + arrowStubPx);
         expectOrthogonal(d)
     });
 
@@ -153,7 +153,7 @@ test.describe('buildPathD', () => {
 
         // Down to the row boundary, left past the target stub, back up, then into the target
         expect(Math.max(...list.map(p => p[1]))).toBe(12 + rowHeight / 2);
-        expect(Math.min(...list.map(p => p[0]))).toBe(100 - ARROW_STUB_PX);
+        expect(Math.min(...list.map(p => p[0]))).toBe(100 - arrowStubPx);
         expect(list.slice(-2)).toEqual([[92, 12], [100, 12]]);
         expectOrthogonal(d)
     });
@@ -165,12 +165,12 @@ test.describe('buildPathD', () => {
         expect(first(list)).toEqual([100, 12]);
         expect(last(list)).toEqual([100, 12]);
         expect(list.slice(-2)).toEqual([[92, 12], [100, 12]]);
-        expect(Math.max(...list.map(p => p[0]))).toBe(100 + ARROW_STUB_PX);
+        expect(Math.max(...list.map(p => p[0]))).toBe(100 + arrowStubPx);
         expectOrthogonal(d)
     });
 
     test('FS with a target stub just past the source stub keeps the stair-step; a milestone source collapses it', () => {
-        // x2 - x1 = 14 < 2 * ARROW_STUB_PX: no midpoint lane, the lane is the target stub, left of the source stub
+        // x2 - x1 = 14 < 2 * arrowStubPx: no midpoint lane, the lane is the target stub, left of the source stub
         expect(build({type: 'FS', x1: 100, y1: 12, x2: 114, y2: 60}))
             .toBe('M 100 12 L 108 12 Q 112 12 112 16 L 112 20 Q 112 24 108 24 L 106 24 Q 102 24 102 28 L 102 56 Q 102 60 106 60 L 114 60');
         // The milestone's label stands right of its diamond: with the entry stub 6px past the exit stub the drop
@@ -204,7 +204,7 @@ test.describe('buildPathD', () => {
 
         expect(first(list)).toEqual([300, 12]);
         expect(last(list)).toEqual([100, 60]);
-        expect(list).toContainEqual([300 - ARROW_STUB_PX, 12]);
+        expect(list).toContainEqual([300 - arrowStubPx, 12]);
         expect(list.slice(-2)).toEqual([[108, 60], [100, 60]]);
         expectOrthogonal(d)
     });
@@ -215,9 +215,9 @@ test.describe('buildPathD', () => {
 
         expect(first(list)).toEqual([100, 12]);
         expect(last(list)).toEqual([300, 60]);
-        // It arrives from the right: the last run starts at x2 + ARROW_STUB_PX
+        // It arrives from the right: the last run starts at x2 + arrowStubPx
         expect(list.slice(-2)).toEqual([[308, 60], [300, 60]]);
-        expect(Math.min(...list.map(p => p[0]))).toBe(100 - ARROW_STUB_PX);
+        expect(Math.min(...list.map(p => p[0]))).toBe(100 - arrowStubPx);
         expectOrthogonal(d)
     });
 
@@ -240,8 +240,8 @@ test.describe('buildPathD', () => {
         expect(last(left)).toEqual([300, 60]);
         // Right of the target stub: down at the lane, back left along the row above the target, then enter
         expect(right).toContainEqual([400, 48]);
-        expect(right).toContainEqual([300 - ARROW_STUB_PX, 48]);
-        expect(right.slice(-2)).toEqual([[300 - ARROW_STUB_PX + CORNER_RADIUS_PX, 60], [300, 60]]);
+        expect(right).toContainEqual([300 - arrowStubPx, 48]);
+        expect(right.slice(-2)).toEqual([[300 - arrowStubPx + cornerRadiusPx, 60], [300, 60]]);
         expectOrthogonal(build({type: 'FS', x1: 100, y1: 12, x2: 300, y2: 60, dropX: 50}));
         expectOrthogonal(build({type: 'FS', x1: 100, y1: 12, x2: 300, y2: 60, dropX: 400}))
     });
@@ -316,8 +316,8 @@ test.describe('chooseDropX', () => {
 
     test('the pad clearance is exclusive: exactly pad pixels from the bar edge is clear', () => {
         const hard = [{left: 100, right: 120}];
-        expect(choose({preferredX: 100 - OBSTACLE_PAD_PX, hard})).toBe(98);
-        expect(choose({preferredX: 120 + OBSTACLE_PAD_PX, hard})).toBe(122);
+        expect(choose({preferredX: 100 - obstaclePadPx, hard})).toBe(98);
+        expect(choose({preferredX: 120 + obstaclePadPx, hard})).toBe(122);
         // Just inside the pad it has to move
         expect(choose({preferredX: 98.5, hard, x1: 0, x2: 100})).not.toBe(98.5)
     });
@@ -325,11 +325,11 @@ test.describe('chooseDropX', () => {
     test('goes around a leaf bar one stub clear of its nearer edge', () => {
         const hard = [{left: 90, right: 110}];
         // Left detour is cheaper: both anchors lie to its left
-        expect(choose({preferredX: 100, hard, x1: 0, x2: 100})).toBe(90 - ARROW_STUB_PX);
+        expect(choose({preferredX: 100, hard, x1: 0, x2: 100})).toBe(90 - arrowStubPx);
         // Right detour is cheaper: both anchors lie to its right
-        expect(choose({preferredX: 100, hard, x1: 120, x2: 200})).toBe(110 + ARROW_STUB_PX);
+        expect(choose({preferredX: 100, hard, x1: 120, x2: 200})).toBe(110 + arrowStubPx);
         // Between the anchors both detours cost the same; the left one wins the tie
-        expect(choose({preferredX: 100, hard, x1: 0, x2: 300})).toBe(90 - ARROW_STUB_PX)
+        expect(choose({preferredX: 100, hard, x1: 0, x2: 300})).toBe(90 - arrowStubPx)
     });
 
     test('never returns a lane inside a hard bar or its pad, across chained bars', () => {
@@ -343,8 +343,8 @@ test.describe('chooseDropX', () => {
     });
 
     test('a bypass that would run off the left edge of the axis goes right', () => {
-        // 5 - ARROW_STUB_PX < 2: the left lane is off the axis
-        expect(choose({preferredX: 10, hard: [{left: 5, right: 40}], x1: 0, x2: 20})).toBe(40 + ARROW_STUB_PX)
+        // 5 - arrowStubPx < 2: the left lane is off the axis
+        expect(choose({preferredX: 10, hard: [{left: 5, right: 40}], x1: 0, x2: 20})).toBe(40 + arrowStubPx)
     });
 
     test('a forward corridor limits the candidate lanes', () => {
@@ -366,14 +366,14 @@ test.describe('chooseDropX', () => {
         const hard = [{left: 100, right: 120}];
         expect(choose({preferredX: 110, hard, fallbackX: 288})).toBe(288);
         // A blocked fallback is not used
-        expect(choose({preferredX: 110, hard, fallbackX: 105, x1: 0, x2: 100})).toBe(100 - ARROW_STUB_PX)
+        expect(choose({preferredX: 110, hard, fallbackX: 105, x1: 0, x2: 100})).toBe(100 - arrowStubPx)
     });
 
-    test('a soft summary bracket is avoided while that costs at most SOFT_BYPASS_MAX_EXTRA_PX more than crossing it', () => {
+    test('a soft summary bracket is avoided while that costs at most softBypassMaxExtraPx more than crossing it', () => {
         // Crossing costs |20 - 10| + |20 - 40| = 30. The bracket ends at 88, so the way around is 100: cost 90 + 60 = 150,
         // which is exactly the crossing cost plus 120
         const soft = [{left: 5, right: 88}];
-        expect(SOFT_BYPASS_MAX_EXTRA_PX).toBe(120);
+        expect(softBypassMaxExtraPx).toBe(120);
         expect(choose({preferredX: 20, soft, x1: 10, x2: 40})).toBe(100);
         // One pixel further and the detour is too long: cross the bracket
         expect(choose({preferredX: 20, soft: [{left: 5, right: 89}], x1: 10, x2: 40})).toBe(20)

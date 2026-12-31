@@ -23,9 +23,9 @@ import TaskStore          from './TaskStore.mjs';
 import * as ganttColumn   from './column/_export.mjs';
 
 const GanttColumn = Column, GanttBody = Body,
-    MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000,
+    msPerMinute   = 60_000, msPerHour = 3_600_000, msPerDay = 86_400_000,
     // What a tree store recalculates for its tasks when it sorts, hides or reveals rows
-    TREE_VIEW_FIELDS = new Set(['childCount', 'collapsed', 'siblingCount', 'siblingIndex']);
+    treeViewFields = new Set(['childCount', 'collapsed', 'siblingCount', 'siblingIndex']);
 
 /**
  * @summary Task tree and dependency timeline with a single task-edit writer.
@@ -659,7 +659,7 @@ class Container extends SchedulerContainer {
     /**
      * @summary Binds record changes and keeps the overlay aligned.
      * @description An edited record re-projects the overlay: any field can feed a calculated date, a link's name or the
-     * `dependencyCreation` predicate. What a sort, a filter or an expansion writes to the tasks (`TREE_VIEW_FIELDS`) does
+     * `dependencyCreation` predicate. What a sort, a filter or an expansion writes to the tasks (`treeViewFields`) does
      * not, since the store's own event follows and re-projects once for all of them. A store batch (`updateRows()`)
      * re-projects once too, on its `rowsChange`. Its records' `recordChange` events and the filter or sort it reapplies
      * arrive first, while `store.isUpdatingRows` is true, and leave the overlay to that final event.
@@ -706,7 +706,7 @@ class Container extends SchedulerContainer {
                     })
                 },
                 recordChange = data => {
-                    if (Array.isArray(data?.fields) && data.fields.length && data.fields.every(field => TREE_VIEW_FIELDS.has(field?.name))) return;
+                    if (Array.isArray(data?.fields) && data.fields.length && data.fields.every(field => treeViewFields.has(field?.name))) return;
                     let dirty = placesBar(data);
                     if (publishing()) {
                         let cls = expected();
@@ -1035,7 +1035,7 @@ class Container extends SchedulerContainer {
 
         if ((updates[startField] || updates[endField]) && record.duration !== undefined) {
             let unit         = String(record.durationUnit || 'hour').toLowerCase(),
-                unitMs       = unit.startsWith('day') ? MS_PER_DAY : unit.startsWith('min') ? MS_PER_MINUTE : MS_PER_HOUR,
+                unitMs       = unit.startsWith('day') ? msPerDay : unit.startsWith('min') ? msPerMinute : msPerHour,
                 spanMs       = useWorking ? Math.max(0, axis.diffWorkingMs(startMs, endMs)) : (endMs - startMs),
                 nextDuration = Math.round((spanMs / unitMs) * 100) / 100;
 
@@ -1499,7 +1499,7 @@ class Container extends SchedulerContainer {
      * @protected
      */
     getMinimumTaskDuration({axis, isMilestone, record}) {
-        return (isMilestone ?? record.milestone) ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * MS_PER_MINUTE
+        return (isMilestone ?? record.milestone) ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * msPerMinute
     }
 
     /**
@@ -2160,7 +2160,7 @@ class Container extends SchedulerContainer {
                 endMs = startMs;
                 span  = [startMs, startMs]
             } else if (!isMilestone && !hasEndInput && endMs === startMs) {
-                let defaultMs = Math.max(request.minMs, useWorking ? 8 * MS_PER_HOUR : MS_PER_DAY);
+                let defaultMs = Math.max(request.minMs, useWorking ? 8 * msPerHour : msPerDay);
                 endMs = useWorking ? axis.addWorkingMs(startMs, defaultMs).getTime() : (startMs + defaultMs);
                 span  = [startMs, endMs];
                 request.hasEndInput = true;

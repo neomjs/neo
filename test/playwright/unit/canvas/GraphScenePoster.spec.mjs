@@ -21,10 +21,10 @@ import {
     computeMaxPointSize,
     computeMaxWorkingSize,
     exportPosterBlob,
-    MAX_TILE_PADDING,
-    MAX_TILE_SIZE,
-    MAX_TILES,
-    MIN_TILE_SIZE,
+    maxTilePadding,
+    maxTileSize,
+    maxTiles,
+    minTileSize,
     packPathSegments,
     packSegments,
     planTiles,
@@ -130,7 +130,7 @@ test.describe('GraphScene poster export helpers — namespace hygiene, validatio
     });
 
     test('validateTileOptions and planTiles reject malformed tile settings and excessive tile counts', () => {
-        for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 0, -64, 12.5, '512', MIN_TILE_SIZE - 1, MAX_TILE_SIZE + 1]) {
+        for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 0, -64, 12.5, '512', minTileSize - 1, maxTileSize + 1]) {
             expect(() => validateTileOptions({tileSize: bad})).toThrow(/tileSize must be an integer/);
             expect(() => planTiles({height: 4961, tileSize: bad, width: 7016})).toThrow(/tileSize must be an integer/)
         }
@@ -142,13 +142,13 @@ test.describe('GraphScene poster export helpers — namespace hygiene, validatio
         let tooManyErr;
 
         try {
-            planTiles({height: 4961, tileSize: MIN_TILE_SIZE, width: 7016})
+            planTiles({height: 4961, tileSize: minTileSize, width: 7016})
         } catch (error) {
             tooManyErr = error
         }
 
         expect(tooManyErr?.code).toBe('POSTER_TOO_MANY_TILES');
-        expect(tooManyErr?.tileCount).toBeGreaterThan(MAX_TILES)
+        expect(tooManyErr?.tileCount).toBeGreaterThan(maxTiles)
     });
 
     test('resolveTilePadding bounds FBO side to <= 2048 and promotes huge points to zero-pad billboards', () => {
@@ -156,13 +156,13 @@ test.describe('GraphScene poster export helpers — namespace hygiene, validatio
 
         expect(normal.useBillboards).toBe(false);
         expect(normal.pad).toBe(24);
-        expect(normal.maxTileInner + 2 * normal.pad).toBeLessThanOrEqual(MAX_TILE_SIZE);
+        expect(normal.maxTileInner + 2 * normal.pad).toBeLessThanOrEqual(maxTileSize);
 
-        const huge = resolveTilePadding({largestPoint: MAX_TILE_PADDING * 2 + 20, maxFboDim: 4096, singleTile: false, useBillboards: false});
+        const huge = resolveTilePadding({largestPoint: maxTilePadding * 2 + 20, maxFboDim: 4096, singleTile: false, useBillboards: false});
 
         expect(huge.useBillboards).toBe(true);
         expect(huge.pad).toBe(0);
-        expect(huge.maxTileInner).toBe(MAX_TILE_SIZE);
+        expect(huge.maxTileInner).toBe(maxTileSize);
 
         const tightDevice = resolveTilePadding({largestPoint: 40, maxFboDim: 512, singleTile: false, useBillboards: false});
 
@@ -307,7 +307,7 @@ test.describe('GraphScene poster export helpers — namespace hygiene, validatio
 
         expect(fboErr?.code).toBe('POSTER_FRAMEBUFFER_INCOMPLETE');
         expect(fboErr?.maxWorkingSize).toEqual({height: 512, width: 512});
-        expect(fboErr?.maxWorkingTileSize).toBeGreaterThanOrEqual(MIN_TILE_SIZE);
+        expect(fboErr?.maxWorkingTileSize).toBeGreaterThanOrEqual(minTileSize);
         expect(fboErr?.maxWorkingTileSize).toBeLessThan(512);
         expect(fboErr?.message).toMatch(/largest working size is 512x512, largest working tile size is \d+x\d+/);
 

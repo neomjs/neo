@@ -1,6 +1,6 @@
 import Base from '../core/Base.mjs';
 
-const dayMs            = 86_400_000, MS_PER_MINUTE = 60_000, dayKeyPattern = /^\d{4}-\d{2}-\d{2}$/,
+const dayMs            = 86_400_000, msPerMinute = 60_000, dayKeyPattern = /^\d{4}-\d{2}-\d{2}$/,
       fixedTickMinutes = {minute: 1, hour: 60, day: 1440, week: 10080};
 let lastZone, formatter;
 
@@ -430,7 +430,7 @@ class TimeAxis extends Base {
      * @returns {Number}
      */
     get totalMinutes() {
-        return this.totalMs / MS_PER_MINUTE
+        return this.totalMs / msPerMinute
     }
 
     /**
@@ -450,7 +450,7 @@ class TimeAxis extends Base {
      * @returns {Number}
      */
     get pxPerMs() {
-        return this.effectivePxPerMinute / MS_PER_MINUTE
+        return this.effectivePxPerMinute / msPerMinute
     }
 
     /**
@@ -473,7 +473,7 @@ class TimeAxis extends Base {
      */
     addTick(date, unit=this.tickUnit, step=this.tickStep) {
         if (unit === 'minute' || unit === 'hour') {
-            return new Date(+date + step * (unit === 'hour' ? 60 : 1) * MS_PER_MINUTE)
+            return new Date(+date + step * (unit === 'hour' ? 60 : 1) * msPerMinute)
         }
         if (unit !== 'day' && unit !== 'week' && unit !== 'month') return new Date(+date);
         let wall = this.wallTime(date);
@@ -844,7 +844,7 @@ class TimeAxis extends Base {
 
         // Keep ticks anchored to the original date, including month-end clamping.
         if (tickUnit === 'minute' || tickUnit === 'hour') {
-            let stepMs = (tickUnit === 'hour' ? 60 : 1) * stepCount * MS_PER_MINUTE;
+            let stepMs = (tickUnit === 'hour' ? 60 : 1) * stepCount * msPerMinute;
             if (visStart > axisStart) {
                 index  = Math.floor((visStart - axisStart) / stepMs);
                 cursor = new Date(axisStart + index * stepMs)
@@ -977,7 +977,7 @@ class TimeAxis extends Base {
             minMins  = Math.max(0, minDurationMinutes),
             isDayMin = minMins >= 1440 && minMins % 1440 === 0,
             daySteps = isDayMin ? (minMins / 1440) : 0,
-            minMs    = minMins * MS_PER_MINUTE,
+            minMs    = minMins * msPerMinute,
             axisMin  = me.start.getTime(),
             axisMax  = me.end.getTime(),
             rawStart = me.snap(me.offsetToDate(Math.min(startOffset, endOffset))).getTime(),
@@ -1015,14 +1015,14 @@ class TimeAxis extends Base {
             let
                 s       = this.start,
                 dayStep = mins / 1440,
-                steps   = Math.round((this.wallTime(d) - this.wallTime(s)) / (dayStep * 1440 * MS_PER_MINUTE));
+                steps   = Math.round((this.wallTime(d) - this.wallTime(s)) / (dayStep * 1440 * msPerMinute));
 
             return this.addTick(s, 'day', steps * dayStep)
         }
 
         let
             ms      = d.getTime(),
-            stepMs  = mins * MS_PER_MINUTE,
+            stepMs  = mins * msPerMinute,
             startMs = this.start.getTime(),
             snapped = startMs + Math.round((ms - startMs) / stepMs) * stepMs;
 

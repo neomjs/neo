@@ -1,6 +1,6 @@
 import Base from './Base.mjs';
 
-const ASCII_DIGITS_REGEX = /^\d+$/;
+const asciiDigitsRegex = /^\d+$/;
 
 /**
  * @summary A streaming parser for Server-Sent Events (`text/event-stream`) compliant with the WHATWG HTML Living Standard.
@@ -167,7 +167,7 @@ class EventStream extends Base {
                 me.#lastEventIdBuffer = value
             }
         } else if (field === 'retry') {
-            if (ASCII_DIGITS_REGEX.test(value)) {
+            if (asciiDigitsRegex.test(value)) {
                 me.retry = parseInt(value, 10)
             }
         }

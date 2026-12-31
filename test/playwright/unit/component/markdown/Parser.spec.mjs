@@ -1,5 +1,5 @@
-import {test, expect}                                  from '@playwright/test';
-import MarkdownParser, {BLOCK_TYPES, SAFE_DESTINATION} from '../../../../../src/component/markdown/Parser.mjs';
+import {test, expect}                                from '@playwright/test';
+import MarkdownParser, {blockTypes, safeDestination} from '../../../../../src/component/markdown/Parser.mjs';
 
 /**
  * @summary Pins the streaming markdown parser's id-stability, security, and segmentation contracts.
@@ -194,12 +194,12 @@ test.describe('MarkdownParser — transcript-grade security defaults', () => {
         // The contract is accept-known, so EVERY unknown scheme fails by construction —
         // including the ones incomplete denylists historically miss.
         ['javascript:alert(1)', 'data:text/html;base64,x', 'vbscript:msgbox(1)', 'file:///etc/passwd', 'intent://x']
-            .forEach(destination => expect(SAFE_DESTINATION.test(destination)).toBe(false));
+            .forEach(destination => expect(safeDestination.test(destination)).toBe(false));
 
-        expect(SAFE_DESTINATION.test('https://neomjs.com')).toBe(true);
-        expect(SAFE_DESTINATION.test('mailto:team@neomjs.com')).toBe(true);
-        expect(SAFE_DESTINATION.test('#fragment')).toBe(true);
-        expect(SAFE_DESTINATION.test('./relative/path')).toBe(true)
+        expect(safeDestination.test('https://neomjs.com')).toBe(true);
+        expect(safeDestination.test('mailto:team@neomjs.com')).toBe(true);
+        expect(safeDestination.test('#fragment')).toBe(true);
+        expect(safeDestination.test('./relative/path')).toBe(true)
     });
 
     test('raw HTML lines land in text nodes — inert by the engine textContent contract', () => {

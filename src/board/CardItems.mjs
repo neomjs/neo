@@ -28,16 +28,16 @@ class CardItems extends Base {
     }
 
     /**
-     * @member {Number} DAY_MS=86400000
+     * @member {Number} dayMs=86400000
      * @static
      */
-    static DAY_MS = 86_400_000
+    static dayMs = 86_400_000
 
     /**
-     * @member {String[]} DEFAULT_DONE_STATUSES
+     * @member {String[]} defaultDoneStatuses
      * @static
      */
-    static DEFAULT_DONE_STATUSES = ['done', 'completed', 'closed', 'shipped', 'published']
+    static defaultDoneStatuses = ['done', 'completed', 'closed', 'shipped', 'published']
 
     /**
      * The registry of card item renderers, keyed by `item.type`.
@@ -168,7 +168,7 @@ class CardItems extends Base {
                 let options       = item?.formatOptions || {month: 'short', day: 'numeric'},
                     formatted     = DateUtil.formatWall(item?.locale || 'en-US', options, parsed.wallDate),
                     today         = me.parseDueDate(item?.referenceDate ?? new Date()),
-                    dayDiff       = today ? Math.round((parsed.wallDate.getTime() - today.wallDate.getTime()) / CardItems.DAY_MS) : 0,
+                    dayDiff       = today ? Math.round((parsed.wallDate.getTime() - today.wallDate.getTime()) / CardItems.dayMs) : 0,
                     isDone        = me.isDoneRecord({card, item, record}),
                     isOverdue     = me.isCardOverdue({card, item, record}),
                     dueToday      = Boolean(!isOverdue && !isDone && item?.overdue !== false && today && dayDiff === 0),
@@ -280,7 +280,7 @@ class CardItems extends Base {
             return false
         }
 
-        let dayDiff = Math.round((parsed.wallDate.getTime() - today.wallDate.getTime()) / CardItems.DAY_MS);
+        let dayDiff = Math.round((parsed.wallDate.getTime() - today.wallDate.getTime()) / CardItems.dayMs);
 
         if (typeof item?.overdue === 'function') {
             return Boolean(item.overdue(record, {card, dayDiff, iso: parsed.iso, todayIso: today.iso}))
@@ -304,7 +304,7 @@ class CardItems extends Base {
 
         let statusField = item?.statusField || card?.board?.statusField || 'status',
             statusVal   = record?.[statusField],
-            doneList    = item?.doneStatuses || CardItems.DEFAULT_DONE_STATUSES;
+            doneList    = item?.doneStatuses || CardItems.defaultDoneStatuses;
 
         return statusVal != null && doneList.some(entry => String(entry).toLowerCase() === String(statusVal).toLowerCase())
     }

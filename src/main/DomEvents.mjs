@@ -323,11 +323,44 @@ class DomEvents extends Base {
             };
 
         switch (event.type) {
+            case 'dragover':
+                if (event.cancelable) {
+                    event.preventDefault()
+                }
+                break
+            case 'drop': {
+                let files = me.extractTransferFiles(event.dataTransfer);
+
+                if (files.length > 0) {
+                    config.data.files = files;
+
+                    if (event.cancelable) {
+                        event.preventDefault()
+                    }
+                }
+                break
+            }
             case 'mousemove':
             case 'pointerenter':
             case 'pointerleave':
                 Object.assign(config.data, me.getMouseEventData(event));
                 break
+            case 'paste': {
+                let files      = me.extractTransferFiles(event.clipboardData),
+                    isEditable = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || Boolean(target?.isContentEditable),
+                    plainText  = event.clipboardData?.getData?.('text/plain');
+
+                if (files.length > 0) {
+                    config.data.files = files;
+
+                    if (!plainText && event.cancelable) {
+                        event.preventDefault()
+                    }
+                } else if (!isEditable && event.cancelable) {
+                    event.preventDefault()
+                }
+                break
+            }
             default:
                 if (event.cancelable) {
                     event.preventDefault()
@@ -336,6 +369,29 @@ class DomEvents extends Base {
         }
 
         Neo.worker.Manager.sendMessage('app', config)
+    }
+
+    /**
+     * @summary Extracts dropped or pasted `File` entries from a `DataTransfer`, falling back to `items` when `files` is empty.
+     * @param {DataTransfer|null|undefined} transfer
+     * @returns {File[]}
+     * @protected
+     */
+    extractTransferFiles(transfer) {
+        if (!transfer) {
+            return []
+        }
+
+        let files = transfer.files ? Array.from(transfer.files) : [];
+
+        if (files.length === 0 && transfer.items) {
+            files = Array.from(transfer.items)
+                .filter(item => item?.kind === 'file')
+                .map(item => item.getAsFile?.())
+                .filter(Boolean)
+        }
+
+        return files
     }
 
     /**
@@ -422,13 +478,14 @@ class DomEvents extends Base {
      * @returns {Object}
      */
     getKeyboardEventData(event) {
-        let {altKey, code, ctrlKey, key, keyCode, metaKey, shiftKey} = event;
+        let {altKey, code, ctrlKey, isComposing, key, keyCode, metaKey, shiftKey} = event;
 
         return {
             ...this.getEventData(event),
             altKey,
             code,
             ctrlKey,
+            isComposing: Boolean(isComposing),
             key,
             keyCode,
             metaKey,
@@ -575,6 +632,33 @@ class DomEvents extends Base {
     getTouchCoords(event) {
         let {touches, changedTouches} = event;
         return touches?.[0] || changedTouches?.[0]
+    }
+
+    /**
+     * @summary Tests whether a registered prevent-default key rule matches the incoming keyboard event.
+     * Supports plain key strings (matching `event.key`) and modifier-qualified rule objects
+     * (`{key, altKey?, ctrlKey?, metaKey?, shiftKey?}`).
+     * @param {String|Object} entry
+     * @param {KeyboardEvent} event
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesPreventDefaultKey(entry, event) {
+        if (Neo.isString(entry)) {
+            return entry === event.key
+        }
+
+        if (!Neo.isObject(entry) || (entry.key !== undefined && entry.key !== event.key)) {
+            return false
+        }
+
+        for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+            if (entry[mod] !== undefined && Boolean(event[mod]) !== Boolean(entry[mod])) {
+                return false
+            }
+        }
+
+        return true
     }
 
     /**
@@ -740,7 +824,10 @@ class DomEvents extends Base {
             // A key the App Worker handles for this exact node: it still gets the event, only the default is gone.
             // The worker cannot cancel a default after the fact, so it registers the node before the key arrives.
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
-            let preventId = target === document.body ? (target.id || 'document.body') : target.id;
+            let isComposing    = Boolean(event.isComposing || event.keyCode === 229),
+                preventId      = target === document.body ? (target.id || 'document.body') : target.id,
+                registeredKeys = preventDefaultKeys[preventId],
+                matchesKeyRule = !isComposing && Boolean(registeredKeys?.some(entry => me.matchesPreventDefaultKey(entry, event)));
 
             let keyRegion          = target.closest?.('[data-neo-worker-keys]'),
                 ownsGridNavigation = keyRegion?.dataset?.neoOwnsGridNavigation === 'true',
@@ -750,7 +837,7 @@ class DomEvents extends Base {
                 regionKeys         = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey &&
                     !event.metaKey && !event.shiftKey && keyRegion?.dataset?.neoWorkerKeys;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(regionKey)) {
+            if (matchesKeyRule || !isComposing && regionKeys && regionKeys.split(' ').includes(regionKey)) {
                 event.preventDefault()
             }
 
@@ -1153,13 +1240,15 @@ class DomEvents extends Base {
     }
 
     /**
-     * Cancels the browser default of `keys` while the node `id` is the keydown target. Unlike
-     * {@link #registerDisabledInputChars} the event is still delivered to the App Worker, and the node need not be
-     * an input: this is for a key the worker handles itself on a focusable container, where letting the default
-     * through as well — Tab leaving the component, say — would undo what the handler does.
-     * @param {Object} data
-     * @param {String} data.id
-     * @param {String[]} data.keys `KeyboardEvent.key` values
+     * Cancels the browser default of `keys` while the node `id` is the keydown target, except during active IME
+     * composition (`event.isComposing || event.keyCode === 229`). Unlike {@link #registerDisabledInputChars} the
+     * event is still delivered to the App Worker, and the node need not be an input: this is for a key the worker
+     * handles itself on a focusable container, where letting the default through as well — Tab leaving the
+     * component, say — would undo what the handler does. Each entry in `keys` may be a `KeyboardEvent.key` string
+     * or a modifier-qualified rule object `{key, altKey?, ctrlKey?, metaKey?, shiftKey?}`.
+     * @param {Object}            data
+     * @param {String}            data.id
+     * @param {(String|Object)[]} data.keys `KeyboardEvent.key` strings or modifier-qualified rule objects
      */
     registerPreventDefaultKeys(data) {
         preventDefaultKeys[data.id] = data.keys

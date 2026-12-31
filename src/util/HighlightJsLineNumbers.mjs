@@ -26,12 +26,12 @@ class HighlightJsLineNumbers extends Base {
         singleton: true
     }
 
-    TABLE_NAME         = 'hljs-ln'
-    LINE_NAME          = 'hljs-ln-line'
-    CODE_BLOCK_NAME    = 'hljs-ln-code'
-    NUMBERS_BLOCK_NAME = 'hljs-ln-numbers'
-    NUMBER_LINE_NAME   = 'hljs-ln-n'
-    DATA_ATTR_NAME     = 'data-line-number'
+    tableName        = 'hljs-ln'
+    lineName         = 'hljs-ln-line'
+    codeBlockName    = 'hljs-ln-code'
+    numbersBlockName = 'hljs-ln-numbers'
+    numberLineName   = 'hljs-ln-n'
+    dataAttrName     = 'data-line-number'
 
     /**
      * @param {String} format
@@ -71,17 +71,17 @@ class HighlightJsLineNumbers extends Base {
                         '</td>',
                     '</tr>'
                 ].join(''), [
-                    me.LINE_NAME,
-                    me.NUMBERS_BLOCK_NAME,
-                    me.NUMBER_LINE_NAME,
-                    me.DATA_ATTR_NAME,
-                    me.CODE_BLOCK_NAME,
+                    me.lineName,
+                    me.numbersBlockName,
+                    me.numberLineName,
+                    me.dataAttrName,
+                    me.codeBlockName,
                     i + 1,
                     lines[i] + (breaks[i] || '').replace(/\r/g, '&#13;')
                 ])
             }
 
-            return me.format('<table class="{0}">{1}</table>', [me.TABLE_NAME, result])
+            return me.format('<table class="{0}">{1}</table>', [me.tableName, result])
         }
 
         return html

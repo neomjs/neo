@@ -52,7 +52,7 @@
  * Block-level grammar types the segmenter distinguishes.
  * @type {Object}
  */
-export const BLOCK_TYPES = Object.freeze({
+export const blockTypes = Object.freeze({
     break    : 'break',
     code     : 'code',
     heading  : 'heading',
@@ -69,17 +69,17 @@ export const BLOCK_TYPES = Object.freeze({
  * (`/path`, `./rel`, `#fragment`, `bare-word`) are inherently inert and pass.
  * @type {RegExp}
  */
-export const SAFE_DESTINATION = /^(?:https?:|mailto:)[^\s]*$|^[^\s:]*$|^#/;
+export const safeDestination = /^(?:https?:|mailto:)[^\s]*$|^[^\s:]*$|^#/;
 
 const
-    HEADING_KINDS = ['', 'ha', 'hb', 'hc', 'hd', 'he', 'hf'],
-    REGEX_BLANK   = /^[ \t]*$/,
+    headingKinds = ['', 'ha', 'hb', 'hc', 'hd', 'he', 'hf'],
+    regexBlank   = /^[ \t]*$/,
     // Checked BEFORE list items: `- - -` is a thematic break, not a list.
-    REGEX_BREAK      = /^[ \t]{0,3}([-_*])[ \t]*(?:\1[ \t]*){2,}$/,
-    REGEX_FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([\w-]*)[ \t]*$/,
-    REGEX_HEADING    = /^(#{1,6})[ \t]+(.*)$/,
-    REGEX_QUOTE      = /^[ \t]{0,3}>[ \t]?(.*)$/,
-    REGEX_TASK       = /^\[([ xX])\][ \t]+([\s\S]*)$/;
+    regexBreak     = /^[ \t]{0,3}([-_*])[ \t]*(?:\1[ \t]*){2,}$/,
+    regexFenceOpen = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([\w-]*)[ \t]*$/,
+    regexHeading   = /^(#{1,6})[ \t]+(.*)$/,
+    regexQuote     = /^[ \t]{0,3}>[ \t]?(.*)$/,
+    regexTask      = /^\[([ xX])\][ \t]+([\s\S]*)$/;
 
 /**
  * Inline tokenizer order matters: code spans are atomic (their interior is protected from
@@ -92,7 +92,7 @@ const
  * instead of at the first `)` it meets.
  * @type {RegExp}
  */
-const REGEX_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|(?<!~)~~(?!~)([^\s~](?:[^~]|(?<!~)~(?!~))*?[^\s~]|[^\s~])~~(?!~)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+const regexInline = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|(?<!~)~~(?!~)([^\s~](?:[^~]|(?<!~)~(?!~))*?[^\s~]|[^\s~])~~(?!~)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
 
 /**
  * @summary The per-component streaming markdown parser with a stable-id block ledger.
@@ -181,7 +181,7 @@ export default class MarkdownParser {
      */
     static countBlockUnits(raw) {
         switch (raw.type) {
-            case BLOCK_TYPES.list:
+            case blockTypes.list:
                 return raw.items.reduce((sum, item) => {
                     if (item.blocks.length === 0) {
                         return sum + 1
@@ -189,12 +189,12 @@ export default class MarkdownParser {
 
                     return sum + item.blocks.reduce((inner, block) => inner + MarkdownParser.countBlockUnits(block), 0)
                 }, 0);
-            case BLOCK_TYPES.quote:
+            case blockTypes.quote:
                 return Math.max(raw.lines.length, 1);
-            case BLOCK_TYPES.table:
+            case blockTypes.table:
                 return raw.rows.length + 1;
-            case BLOCK_TYPES.code:
-            case BLOCK_TYPES.paragraph:
+            case blockTypes.code:
+            case blockTypes.paragraph:
                 return Math.max(raw.lines.length, 1);
             default:
                 return 1
@@ -216,11 +216,11 @@ export default class MarkdownParser {
             return false
         }
 
-        if (last.type === BLOCK_TYPES.paragraph) {
+        if (last.type === blockTypes.paragraph) {
             return true
         }
 
-        if (last.type === BLOCK_TYPES.list) {
+        if (last.type === blockTypes.list) {
             const lastItem = last.items.at(-1);
 
             return Boolean(lastItem && MarkdownParser.endsWithParagraph(lastItem.blocks))
@@ -342,7 +342,7 @@ export default class MarkdownParser {
      * @static
      */
     static parseListMarker(line) {
-        if (REGEX_BREAK.test(line)) {
+        if (regexBreak.test(line)) {
             return null
         }
 
@@ -676,11 +676,11 @@ export default class MarkdownParser {
      */
     #canInterruptParagraph(line) {
         if (
-            REGEX_BLANK.test(line)      ||
-            REGEX_FENCE_OPEN.test(line) ||
-            REGEX_HEADING.test(line)    ||
-            REGEX_BREAK.test(line)      ||
-            REGEX_QUOTE.test(line)
+            regexBlank.test(line)     ||
+            regexFenceOpen.test(line) ||
+            regexHeading.test(line)   ||
+            regexBreak.test(line)     ||
+            regexQuote.test(line)
         ) {
             return true
         }
@@ -757,7 +757,7 @@ export default class MarkdownParser {
 
         let cursor = 0;
 
-        for (const match of content.matchAll(REGEX_INLINE)) {
+        for (const match of content.matchAll(regexInline)) {
             const [full, , codeSpan, label, destination, strike, strong, em] = match;
 
             text(content.slice(cursor, match.index));
@@ -835,7 +835,7 @@ export default class MarkdownParser {
                             ]
                         })
                     }
-                } else if (!SAFE_DESTINATION.test(destination)) {
+                } else if (!safeDestination.test(destination)) {
                     text(full)
                 } else {
                     const linkId = childId('a');
@@ -884,9 +884,9 @@ export default class MarkdownParser {
             inline  = content => me.#parseInline(content, {childId, state});
 
         switch (raw.type) {
-            case BLOCK_TYPES.break:
+            case blockTypes.break:
                 return {tag: 'hr', id};
-            case BLOCK_TYPES.code: {
+            case blockTypes.code: {
                 const codeId = childId('code');
 
                 return {
@@ -901,28 +901,28 @@ export default class MarkdownParser {
                     }]
                 }
             }
-            case BLOCK_TYPES.heading:
+            case blockTypes.heading:
                 return {
                     tag: `h${raw.level}`,
                     id,
                     cls: [`neo-h${raw.level}`],
                     cn : inline(raw.lines[0])
                 };
-            case BLOCK_TYPES.list:
+            case blockTypes.list:
                 return {
                     tag: raw.ordered ? 'ol' : 'ul',
                     id,
                     ...(raw.ordered && raw.start !== undefined && raw.start !== 1 ? {start: String(raw.start)} : {}),
                     cn : raw.items.map(item => me.#renderListItem(item, {childId, loose: raw.loose, state}))
                 };
-            case BLOCK_TYPES.quote:
+            case blockTypes.quote:
                 return {
                     tag: 'blockquote',
                     id,
                     cls: ['neo-md-quote'],
                     cn : raw.blocks.map(child => me.#renderNestedBlock(child, {childId, state}))
                 };
-            case BLOCK_TYPES.table: {
+            case blockTypes.table: {
                 const
                     theadId    = childId('thead'),
                     theadTrId  = `${theadId}-tr0`,
@@ -991,12 +991,12 @@ export default class MarkdownParser {
         let isTask = false;
 
         item.blocks.forEach((child, blockIndex) => {
-            if (child.type === BLOCK_TYPES.paragraph) {
+            if (child.type === blockTypes.paragraph) {
                 let text     = child.lines.map(line => line.trim()).join(' '),
                     checkbox = null;
 
                 if (blockIndex === 0) {
-                    const taskMatch = text.match(REGEX_TASK);
+                    const taskMatch = text.match(regexTask);
 
                     if (taskMatch) {
                         isTask   = true;
@@ -1063,12 +1063,12 @@ export default class MarkdownParser {
      * @private
      */
     #renderNestedBlock(child, {childId, state}) {
-        const kind = child.type === BLOCK_TYPES.break     ? 'hr' :
-                     child.type === BLOCK_TYPES.code      ? 'pre' :
-                     child.type === BLOCK_TYPES.heading   ? HEADING_KINDS[child.level] :
-                     child.type === BLOCK_TYPES.list      ? (child.ordered ? 'ol' : 'ul') :
-                     child.type === BLOCK_TYPES.quote     ? 'blockquote' :
-                     child.type === BLOCK_TYPES.table     ? 'table' :
+        const kind = child.type === blockTypes.break   ? 'hr' :
+                     child.type === blockTypes.code    ? 'pre' :
+                     child.type === blockTypes.heading ? headingKinds[child.level] :
+                     child.type === blockTypes.list    ? (child.ordered ? 'ol' : 'ul') :
+                     child.type === blockTypes.quote   ? 'blockquote' :
+                     child.type === blockTypes.table   ? 'table' :
                      'p';
 
         return this.#renderBlock(child, {id: childId(kind), state})
@@ -1134,7 +1134,7 @@ export default class MarkdownParser {
         while (index < lines.length) {
             const line = lines[index];
 
-            if (REGEX_BLANK.test(line)) {
+            if (regexBlank.test(line)) {
                 if (blocks.length > 0) {
                     sawBlankSinceLastBlock = true
                 }
@@ -1143,7 +1143,7 @@ export default class MarkdownParser {
                 continue
             }
 
-            const fence = line.match(REGEX_FENCE_OPEN);
+            const fence = line.match(regexFenceOpen);
 
             if (fence) {
                 const
@@ -1170,7 +1170,7 @@ export default class MarkdownParser {
                 }
 
                 push({
-                    type : BLOCK_TYPES.code,
+                    type : blockTypes.code,
                     lines: content,
                     lang : fence[2] || null,
                     // A closing marker on the unfinished last line can still grow into content
@@ -1180,13 +1180,13 @@ export default class MarkdownParser {
                 continue
             }
 
-            const heading = line.match(REGEX_HEADING);
+            const heading = line.match(regexHeading);
 
             if (heading) {
                 index++;
 
                 push({
-                    type  : BLOCK_TYPES.heading,
+                    type  : blockTypes.heading,
                     lines : [(heading[2] ?? '').trim()],
                     level : heading[1].length,
                     open  : isTopLevel && index >= lines.length,
@@ -1195,11 +1195,11 @@ export default class MarkdownParser {
                 continue
             }
 
-            if (REGEX_BREAK.test(line)) {
+            if (regexBreak.test(line)) {
                 index++;
 
                 push({
-                    type  : BLOCK_TYPES.break,
+                    type  : blockTypes.break,
                     open  : isTopLevel && index >= lines.length,
                     source: isTopLevel ? line : ''
                 });
@@ -1224,7 +1224,7 @@ export default class MarkdownParser {
 
                     let scan = index;
 
-                    while (scan < lines.length && REGEX_BLANK.test(lines[scan])) {
+                    while (scan < lines.length && regexBlank.test(lines[scan])) {
                         scan++
                     }
 
@@ -1258,7 +1258,7 @@ export default class MarkdownParser {
                         index++;
 
                         // CommonMark §5.2: a list item can begin with at most one blank line (Example 280).
-                        if (index < lines.length && !REGEX_BLANK.test(lines[index])) {
+                        if (index < lines.length && !regexBlank.test(lines[index])) {
                             const {columns} = MarkdownParser.measureIndent(lines[index]);
 
                             if (columns >= contentIndent) {
@@ -1278,12 +1278,12 @@ export default class MarkdownParser {
                     }
 
                     while (index < lines.length) {
-                        if (REGEX_BLANK.test(lines[index])) {
+                        if (regexBlank.test(lines[index])) {
                             const blankRunStart = index;
 
                             let next = index;
 
-                            while (next < lines.length && REGEX_BLANK.test(lines[next])) {
+                            while (next < lines.length && regexBlank.test(lines[next])) {
                                 next++
                             }
 
@@ -1313,7 +1313,7 @@ export default class MarkdownParser {
                         // item's open paragraph continues it unless it opens a list item or block.
                         if (
                             itemLines.length > 0                              &&
-                            !REGEX_BLANK.test(itemLines.at(-1))               &&
+                            !regexBlank.test(itemLines.at(-1))                &&
                             !MarkdownParser.parseListMarker(lines[index])     &&
                             !me.#canInterruptParagraph(lines[index])          &&
                             MarkdownParser.endsWithParagraph(me.#segmentBlocks(itemLines, false).blocks)
@@ -1336,7 +1336,7 @@ export default class MarkdownParser {
                 }
 
                 push({
-                    type  : BLOCK_TYPES.list,
+                    type  : blockTypes.list,
                     items,
                     loose,
                     ordered,
@@ -1348,20 +1348,20 @@ export default class MarkdownParser {
                 continue
             }
 
-            if (REGEX_QUOTE.test(line)) {
+            if (regexQuote.test(line)) {
                 const
                     start   = index,
                     content = [];
 
-                while (index < lines.length && REGEX_QUOTE.test(lines[index])) {
-                    content.push(lines[index].match(REGEX_QUOTE)[1]);
+                while (index < lines.length && regexQuote.test(lines[index])) {
+                    content.push(lines[index].match(regexQuote)[1]);
                     index++
                 }
 
                 const parsedQuote = me.#segmentBlocks(content, false);
 
                 push({
-                    type  : BLOCK_TYPES.quote,
+                    type  : blockTypes.quote,
                     blocks: parsedQuote.blocks,
                     lines : content,
                     open  : isTopLevel && reachesEnd(index),
@@ -1378,7 +1378,7 @@ export default class MarkdownParser {
 
                 index += 2; // header + delimiter row
 
-                while (index < lines.length && lines[index].includes('|') && !REGEX_BLANK.test(lines[index])) {
+                while (index < lines.length && lines[index].includes('|') && !regexBlank.test(lines[index])) {
                     // Pad / truncate body rows to the header's column count.
                     const cells = MarkdownParser.splitTableRow(lines[index]);
 
@@ -1391,7 +1391,7 @@ export default class MarkdownParser {
                 }
 
                 push({
-                    type  : BLOCK_TYPES.table,
+                    type  : blockTypes.table,
                     header,
                     rows,
                     open  : isTopLevel && reachesEnd(index),
@@ -1412,7 +1412,7 @@ export default class MarkdownParser {
             }
 
             push({
-                type : BLOCK_TYPES.paragraph,
+                type : blockTypes.paragraph,
                 lines: content,
                 // A paragraph is only "settled" once a terminator (blank line / next block
                 // opener) exists after it — the trailing paragraph stays open for appends.

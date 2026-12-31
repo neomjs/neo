@@ -17,12 +17,12 @@ import {
     computeMaxWorkingSize,
     createPosterError,
     fitText,
-    MAX_PIXELS,
-    MAX_SIDE,
-    MAX_TILE_PADDING,
-    MAX_TILE_SIZE,
-    MAX_TILES,
-    MIN_TILE_SIZE,
+    maxPixels,
+    maxSide,
+    maxTilePadding,
+    maxTileSize,
+    maxTiles,
+    minTileSize,
     packPathSegments,
     packSegments,
     parseBackground,
@@ -40,12 +40,12 @@ export {
     computeMaxWorkingSize,
     createPosterError,
     fitText,
-    MAX_PIXELS,
-    MAX_SIDE,
-    MAX_TILE_PADDING,
-    MAX_TILE_SIZE,
-    MAX_TILES,
-    MIN_TILE_SIZE,
+    maxPixels,
+    maxSide,
+    maxTilePadding,
+    maxTileSize,
+    maxTiles,
+    minTileSize,
     packPathSegments,
     packSegments,
     parseBackground,
@@ -58,18 +58,18 @@ export {
 };
 
 const
-    PNG_ASYNC_PIXELS       = 4_000_000,
-    RIBBON_QUAD            = new Float32Array([0, -0.5,  1, -0.5,  0, 0.5,  1, 0.5]),
-    RIBBON_SCALE_THRESHOLD = 1.25,
-    SEGMENT_CHUNK_SIZE     = 16_384,
-    UNIT_QUAD              = new Float32Array([-0.5, -0.5,  0.5, -0.5,  -0.5, 0.5,  0.5, 0.5]);
+    pngAsyncPixels       = 4_000_000,
+    ribbonQuad           = new Float32Array([0, -0.5,  1, -0.5,  0, 0.5,  1, 0.5]),
+    ribbonScaleThreshold = 1.25,
+    segmentChunkSize     = 16_384,
+    unitQuad             = new Float32Array([-0.5, -0.5,  0.5, -0.5,  -0.5, 0.5,  0.5, 0.5]);
 
 /**
  * Instanced screen-space circle billboards matching `GraphScene`'s round point SDF without
  * `ALIASED_POINT_SIZE_RANGE` clamping or tile-edge point-centre culling.
  * @type {Object}
  */
-const BILLBOARD_SHADERS = {
+const billboardShaders = {
     vertex: `#version 300 es
 layout(location = 0) in vec3  aPos;
 layout(location = 1) in vec3  aCol;
@@ -126,7 +126,7 @@ void main() {
  * clip space before mapping into each tile, keeping tile seams mathematically identical.
  * @type {Object}
  */
-const RIBBON_SHADERS = {
+const ribbonShaders = {
     vertex: `#version 300 es
 layout(location = 0) in vec3 aPosA;
 layout(location = 1) in vec3 aPosB;
@@ -368,8 +368,8 @@ function drawRibbonSegments({alpha, data, dim, dist, focusShare, fullSize, gl, l
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
 
-    for (let offset = 0; offset < total; offset += SEGMENT_CHUNK_SIZE) {
-        let count = Math.min(SEGMENT_CHUNK_SIZE, total - offset),
+    for (let offset = 0; offset < total; offset += segmentChunkSize) {
+        let count = Math.min(segmentChunkSize, total - offset),
             slice = offset === 0 && count === total ? data : data.subarray(offset * 16, (offset + count) * 16);
 
         gl.bufferData(gl.ARRAY_BUFFER, slice, gl.DYNAMIC_DRAW);
@@ -654,11 +654,11 @@ function allocatePosterSurface({className, height, useStreamingPng, width}) {
         });
 
         throw createPosterError(
-            `${className}: device could not allocate ${width}x${height} poster (policy ceiling ${MAX_SIDE} px / ${MAX_PIXELS} px); largest working size on this device is ${working.width}x${working.height}${cause ? ` (${cause.message})` : ''}`,
+            `${className}: device could not allocate ${width}x${height} poster (policy ceiling ${maxSide} px / ${maxPixels} px); largest working size on this device is ${working.width}x${working.height}${cause ? ` (${cause.message})` : ''}`,
             'POSTER_ALLOCATION_FAILED',
             {
                 maxWorkingSize: working,
-                policyLimit   : {maxPixels: MAX_PIXELS, maxSide: MAX_SIDE}
+                policyLimit   : {maxPixels, maxSide}
             }
         )
     }
@@ -691,20 +691,20 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
 
     let maxVp     = gl.getParameter(gl.MAX_VIEWPORT_DIMS),
         maxFboDim = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE), maxVp[0], maxVp[1]),
-        tileCap   = Math.min(MAX_TILE_SIZE, Math.floor(maxFboDim));
+        tileCap   = Math.min(maxTileSize, Math.floor(maxFboDim));
 
-    if (tileCap < MIN_TILE_SIZE) {
+    if (tileCap < minTileSize) {
         throw createPosterError(
-            `${renderer.className}: WebGL2 device framebuffer limit (${maxFboDim} px) is below minimum tile size (${MIN_TILE_SIZE} px); largest working size is 0x0`,
+            `${renderer.className}: WebGL2 device framebuffer limit (${maxFboDim} px) is below minimum tile size (${minTileSize} px); largest working size is 0x0`,
             'POSTER_FRAMEBUFFER_INCOMPLETE',
             {maxWorkingSize: {height: 0, width: 0}, maxWorkingTileSize: 0}
         )
     }
 
-    let deviceMaxSide   = Math.min(MAX_SIDE, tileCap * Math.floor(Math.sqrt(MAX_TILES))),
+    let deviceMaxSide   = Math.min(maxSide, tileCap * Math.floor(Math.sqrt(maxTiles))),
         dims            = validateDimensions({className: renderer.className, deviceMaxSide, height, width}),
         bg              = parseBackground(background),
-        useStreamingPng = type === 'image/png' && dims.width * dims.height > PNG_ASYNC_PIXELS && typeof CompressionStream === 'function';
+        useStreamingPng = type === 'image/png' && dims.width * dims.height > pngAsyncPixels && typeof CompressionStream === 'function';
 
     width  = dims.width;
     height = dims.height;
@@ -790,7 +790,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             sizes    : new Float32Array(startSurfaces.beads.count).fill(sceneStyle.beadSize)
         }) : 0,
         largestPoint    = Math.max(maxPointSize, beadMax),
-        useRibbons      = posterScale > RIBBON_SCALE_THRESHOLD,
+        useRibbons      = posterScale > ribbonScaleThreshold,
         shift           = tileOrigin && ((tileOrigin.x ?? 0) !== 0 || (tileOrigin.y ?? 0) !== 0),
         singleTile      = !shift && tileSize == null && width <= tileCap && height <= tileCap,
         paddingPlan     = resolveTilePadding({
@@ -839,7 +839,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                 workingMax        = {height: 0, width: 0},
                 workingTile       = 0;
 
-            if (workingAttachment >= MIN_TILE_SIZE) {
+            if (workingAttachment >= minTileSize) {
                 let tiledPadAtRequest = resolveTilePadding({
                         largestPoint,
                         maxFboDim,
@@ -850,8 +850,8 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                         ? {height: 0, width: 0}
                         : computeMaxWorkingSize({
                             height,
-                            maxPixels: MAX_PIXELS,
-                            maxSide  : Math.min(MAX_SIDE, workingAttachment),
+                            maxPixels,
+                            maxSide: Math.min(maxSide, workingAttachment),
                             width
                         }),
                     reducedRatio      = defaultCandidate.width > 0
@@ -868,15 +868,15 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                     requiredPad       = Math.max(tiledPadAtRequest, tiledPadAtReduced),
                     innerCandidate    = workingAttachment - 2 * requiredPad;
 
-                workingTile = innerCandidate >= MIN_TILE_SIZE ? Math.min(MAX_TILE_SIZE, innerCandidate) : 0;
+                workingTile = innerCandidate >= minTileSize ? Math.min(maxTileSize, innerCandidate) : 0;
                 workingMax  = shift
-                    ? (workingTile >= MIN_TILE_SIZE
-                        ? computeMaxWorkingSize({height, maxPixels: MAX_PIXELS, maxSide: Math.min(MAX_SIDE, workingTile), width})
+                    ? (workingTile >= minTileSize
+                        ? computeMaxWorkingSize({height, maxPixels, maxSide: Math.min(maxSide, workingTile), width})
                         : {height: 0, width: 0})
                     : defaultCandidate
             }
 
-            let tileHint = workingTile >= MIN_TILE_SIZE
+            let tileHint = workingTile >= minTileSize
                 ? `, largest working tile size is ${workingTile}x${workingTile}`
                 : '';
 
@@ -907,10 +907,10 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             let quadBuf = gl.createBuffer();
 
             gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-            gl.bufferData(gl.ARRAY_BUFFER, UNIT_QUAD, gl.STATIC_DRAW);
+            gl.bufferData(gl.ARRAY_BUFFER, unitQuad, gl.STATIC_DRAW);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
-            billboard = renderer.compile(BILLBOARD_SHADERS, ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uFullSize', 'uMvp', 'uScale', 'uTileRect']);
+            billboard = renderer.compile(billboardShaders, ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uFullSize', 'uMvp', 'uScale', 'uTileRect']);
             resources.buffers.push(quadBuf);
             resources.programs.push(billboard.id);
 
@@ -932,10 +932,10 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             let ribbonQuadBuf = gl.createBuffer();
 
             gl.bindBuffer(gl.ARRAY_BUFFER, ribbonQuadBuf);
-            gl.bufferData(gl.ARRAY_BUFFER, RIBBON_QUAD, gl.STATIC_DRAW);
+            gl.bufferData(gl.ARRAY_BUFFER, ribbonQuad, gl.STATIC_DRAW);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
-            let ribbonProgram = renderer.compile(RIBBON_SHADERS, ['uAlpha', 'uDim', 'uDist', 'uFocus', 'uFullSize', 'uLineWidth', 'uMvp', 'uTileRect']),
+            let ribbonProgram = renderer.compile(ribbonShaders, ['uAlpha', 'uDim', 'uDist', 'uFocus', 'uFullSize', 'uLineWidth', 'uMvp', 'uTileRect']),
                 ribbonVao     = createRibbonVao({gl, quadBuffer: ribbonQuadBuf});
 
             ribbon = {...ribbonVao, program: ribbonProgram};

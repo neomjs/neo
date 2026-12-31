@@ -4,7 +4,7 @@ import Base from './Base.mjs';
  * Input types that do not host native text selection or text editing.
  * @type {Set<String>}
  */
-const NON_TEXT_INPUT_TYPES = new Set([
+const nonTextInputTypes = new Set([
     'button',
     'checkbox',
     'color',
@@ -430,7 +430,7 @@ class Clipboard extends Base {
 
                 let inputType = String(node.type || node.getAttribute?.('type') || 'text').toLowerCase();
 
-                return !NON_TEXT_INPUT_TYPES.has(inputType)
+                return !nonTextInputTypes.has(inputType)
             }
 
             if (!contentEditableBlocked) {

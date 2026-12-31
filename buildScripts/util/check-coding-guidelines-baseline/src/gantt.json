@@ -1,25 +1,9 @@
 {
-  "src/gantt/Cascade.mjs": {
-    "no-screaming-snake-case": ["MS_PER_DAY","MS_PER_HOUR","MS_PER_MINUTE"]
-  },
-  "src/gantt/CascadeMotion.mjs": {
-    "no-screaming-snake-case": ["STEP_MS"]
-  },
   "src/gantt/Column.mjs": {
     "max-positional-params": ["Column.getDrawnSpan"]
   },
   "src/gantt/Container.mjs": {
-    "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveEvent","Container.moveTask","Container.relayTimelineConfig"],
-    "no-screaming-snake-case": ["MS_PER_DAY","MS_PER_HOUR","MS_PER_MINUTE","TREE_VIEW_FIELDS"]
-  },
-  "src/gantt/DependencyLayer.mjs": {
-    "no-screaming-snake-case": ["ARROW_STUB_PX","DEPART_INSET_PX","HIT_HALF_PX","LAG_GAP_PX","LAG_STACK_PX","OWN_VALUES_SYMBOL","TERMINAL_BUCKET_PX","TERMINAL_DOT"]
-  },
-  "src/gantt/DependencyRouter.mjs": {
-    "no-screaming-snake-case": ["DependencyRouter.ARROW_STUB_PX","DependencyRouter.CORNER_RADIUS_PX","DependencyRouter.OBSTACLE_PAD_PX","DependencyRouter.SOFT_BYPASS_MAX_EXTRA_PX"]
-  },
-  "src/gantt/TaskOperations.mjs": {
-    "no-screaming-snake-case": ["MS_PER_DAY"]
+    "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveEvent","Container.moveTask","Container.relayTimelineConfig"]
   },
   "src/gantt/TaskStore.mjs": {
     "max-positional-params": ["TaskStore.getRangeRecords","TaskStore.splice"]

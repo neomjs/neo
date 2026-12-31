@@ -1,7 +1,7 @@
 import Base            from '../core/Base.mjs';
 import TaskContextMenu from './TaskContextMenu.mjs';
 
-const MS_PER_DAY = 86_400_000;
+const msPerDay = 86_400_000;
 
 /**
  * @summary Task tree mutations and task context menu orchestration mixed into {@link Neo.gantt.Container}.
@@ -158,7 +158,7 @@ class TaskOperations extends Base {
                     anchorEnd   = anchor?.[endField]   != null ? new Date(anchor[endField]).getTime()   : NaN,
                     spanMs      = Number.isFinite(anchorStart) && Number.isFinite(anchorEnd) && anchorEnd > anchorStart
                         ? (anchorEnd - anchorStart)
-                        : MS_PER_DAY;
+                        : msPerDay;
 
                 data[endField] = new Date(startMs + spanMs)
             }
