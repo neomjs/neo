@@ -11,24 +11,14 @@ import * as core             from '../../../../src/core/_export.mjs';
 import ConfigFormatter       from '../../../../examples/workbench/ConfigFormatter.mjs';
 import ConfigurationViewport from '../../../../examples/ConfigurationViewport.mjs';
 
-let origDomEvents;
 let origApplyBodyCls;
 let origSetBodyCls;
-let hadDomEvents;
 let hadDomAccess;
 let hadApplyBodyCls;
 let hadSetBodyCls;
 
 test.beforeAll(() => {
     Neo.main ??= {};
-    hadDomEvents  = 'DomEvents' in Neo.main;
-    origDomEvents = Neo.main.DomEvents;
-    Neo.main.DomEvents ??= {
-        isSingleton                 : true,
-        registerDisabledInputChars  : () => {},
-        unregisterDisabledInputChars: () => {}
-    };
-
     hadDomAccess = 'DomAccess' in Neo.main;
     Neo.main.DomAccess ??= {};
 
@@ -42,29 +32,21 @@ test.beforeAll(() => {
 });
 
 test.afterAll(() => {
-    if (Neo.main) {
-        if (hadDomEvents) {
-            Neo.main.DomEvents = origDomEvents;
+    if (Neo.main?.DomAccess) {
+        if (hadApplyBodyCls) {
+            Neo.main.DomAccess.applyBodyCls = origApplyBodyCls;
         } else {
-            delete Neo.main.DomEvents;
+            delete Neo.main.DomAccess.applyBodyCls;
         }
 
-        if (Neo.main.DomAccess) {
-            if (hadApplyBodyCls) {
-                Neo.main.DomAccess.applyBodyCls = origApplyBodyCls;
-            } else {
-                delete Neo.main.DomAccess.applyBodyCls;
-            }
+        if (hadSetBodyCls) {
+            Neo.main.DomAccess.setBodyCls = origSetBodyCls;
+        } else {
+            delete Neo.main.DomAccess.setBodyCls;
+        }
 
-            if (hadSetBodyCls) {
-                Neo.main.DomAccess.setBodyCls = origSetBodyCls;
-            } else {
-                delete Neo.main.DomAccess.setBodyCls;
-            }
-
-            if (!hadDomAccess && Object.keys(Neo.main.DomAccess).length === 0) {
-                delete Neo.main.DomAccess;
-            }
+        if (!hadDomAccess && Object.keys(Neo.main.DomAccess).length === 0) {
+            delete Neo.main.DomAccess;
         }
     }
 });
@@ -171,9 +153,9 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
     });
 
     test('applies exampleContainerConfig only to the example container without mutating its style', async () => {
-        const style = {padding: '12px', overflow: 'hidden'},
+        const style    = {padding: '12px', overflow: 'hidden'},
               viewport = Neo.create(ButtonMainContainer, {
-                  autoMount: false,
+                  autoMount             : false,
                   exampleContainerConfig: {
                       layout   : 'fit',
                       reference: 'custom-example-container',
@@ -182,7 +164,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
               });
 
         try {
-            const stage = viewport.items[0],
+            const stage            = viewport.items[0],
                   exampleContainer = stage.items[1];
 
             expect(stage.reference).not.toBe('custom-example-container');
@@ -840,16 +822,14 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             import('../../../../examples/component/process/realWorldExample/MainContainer.mjs')
         ]);
 
-        const origFetch     = globalThis.fetch,
-              origRegTarget = Neo.main.DomEvents.registerPreventDefaultTargets,
-              origXhr       = Neo.Xhr;
+        const origFetch = globalThis.fetch,
+              origXhr   = Neo.Xhr;
 
         globalThis.fetch = async url => ({
             json: async () => String(url).includes('open-meteo')
                 ? {current_weather: {temperature: 17.2}}
                 : []
         });
-        Neo.main.DomEvents.registerPreventDefaultTargets ??= () => {};
         Neo.Xhr ??= {promiseJson: async () => ({json: []})};
 
         let circleViewport, realWorldViewport;
@@ -874,11 +854,6 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(realWorldViewport.down({flag: 'temperature'}).value).toBe(18);
         } finally {
             globalThis.fetch = origFetch;
-            if (origRegTarget !== undefined) {
-                Neo.main.DomEvents.registerPreventDefaultTargets = origRegTarget;
-            } else {
-                delete Neo.main.DomEvents.registerPreventDefaultTargets;
-            }
             if (origXhr !== undefined) {
                 Neo.Xhr = origXhr;
             } else {

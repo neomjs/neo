@@ -521,6 +521,12 @@ test.describe('test harness - Neo.main namespace defaults', () => {
         expect(typeof Neo.main.addon.Navigator.subscribe).toBe('function');
         expect(typeof Neo.main.addon.ResizeObserver.register).toBe('function');
         expect(typeof Neo.main.addon.Stylesheet.insertCssRules).toBe('function');
-        expect(typeof Neo.main.DomAccess.getBoundingClientRect).toBe('function')
+        expect(typeof Neo.main.DomAccess.getBoundingClientRect).toBe('function');
+        expect(typeof Neo.main.DomEvents.addDomListener).toBe('function');
+        expect(typeof Neo.main.DomEvents.registerDisabledInputChars).toBe('function');
+        expect(typeof Neo.main.DomEvents.registerPreventDefaultKeys).toBe('function');
+        expect(typeof Neo.main.DomEvents.registerPreventDefaultTargets).toBe('function');
+        expect(typeof Neo.main.DomEvents.unregisterDisabledInputChars).toBe('function');
+        expect(typeof Neo.main.DomEvents.unregisterPreventDefaultKeys).toBe('function')
     });
 });

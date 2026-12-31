@@ -37,6 +37,7 @@ const replacedRemotes = {
 };
 
 delete Neo.main.DomAccess;
+if (replacedRemotes.DomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
 const {default: DomAccess}    = await import('../../../../src/main/DomAccess.mjs'),
       {default: DeltaUpdates} = await import('../../../../src/main/DeltaUpdates.mjs'),
@@ -155,6 +156,7 @@ test.describe('Neo.main.DomEvents', () => {
 
     // The same objects the module-level install created: the singletons registered their listeners on them.
     test.beforeEach(() => {
+        Neo.main.DomEvents  = DomEvents;
         globalThis.document = documentRef;
         globalThis.window   = windowRef
     });
@@ -1158,6 +1160,7 @@ test.describe('Neo.main.DomEvents', () => {
 
             Neo.insideWorker = true;
             delete Neo.main.DomAccess;
+            delete Neo.main.DomEvents;
             delete Neo.worker.Manager;
 
             const {default: HashHistory} = await import('./src/util/HashHistory.mjs');

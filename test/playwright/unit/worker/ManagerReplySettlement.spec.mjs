@@ -40,6 +40,7 @@ const MANAGER_STUB = `
 
     Neo.insideWorker = true;
     delete Neo.main.DomAccess;
+    delete Neo.main.DomEvents;
     delete Neo.worker.Manager;
 
     const {default: WorkerManager} = await import('./src/worker/Manager.mjs');

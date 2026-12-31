@@ -29,6 +29,7 @@ globalThis.window   = windowRef;
 Neo.worker.Manager.on ??= () => {};
 
 delete Neo.main.DomAccess;
+if (originalRemotes.DomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
 const {default: Gesture}   = await import('../../../../../src/main/addon/Gesture.mjs'),
       {default: DomAccess} = await import('../../../../../src/main/DomAccess.mjs'),
@@ -61,7 +62,9 @@ test.afterEach(() => {
 test.afterAll(() => {
     globalThis.document = originalDocument;
     globalThis.window   = originalWindow;
-    Object.assign(Neo.main, originalRemotes)
+    Object.entries(originalRemotes).forEach(([key, value]) => {
+        value === undefined ? delete Neo.main[key] : (Neo.main[key] = value)
+    })
 });
 
 /**

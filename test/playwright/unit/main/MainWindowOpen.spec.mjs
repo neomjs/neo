@@ -59,6 +59,7 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
 
         Neo.insideWorker = true;
         delete Neo.main.DomAccess;
+        delete Neo.main.DomEvents;
         delete Neo.worker.Manager;
 
         const navigations = [], opens = [], resizes = [], storage = new Map();
