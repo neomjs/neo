@@ -1,0 +1,137 @@
+.earthquakes {
+    --earthquake-ground : var(--neo-color-background-canvas);
+    --earthquake-ink    : var(--neo-color-text-default);
+    --earthquake-muted  : var(--neo-color-text-muted);
+    --earthquake-line   : var(--neo-color-border-subtle);
+
+    background    : var(--earthquake-ground);
+    color         : var(--earthquake-ink);
+    container-type: size;
+    height        : 100%;
+    overflow      : hidden;
+    position      : relative;
+    width         : 100%;
+
+    .neo-container {
+        background: transparent;
+    }
+
+    h1, p {
+        margin: 0;
+    }
+}
+
+.earthquakes-bar {
+    border-bottom: 1px solid var(--earthquake-line);
+    gap          : 8px 18px;
+    padding      : 10px 16px;
+
+    .earthquakes-brand {
+        min-width: 200px;
+
+        h1 {
+            font-size  : clamp(18px, 2vw, 24px);
+            font-weight: 600;
+            line-height: 1.2;
+        }
+    }
+
+    .earthquakes-source {
+        color      : var(--earthquake-muted);
+        font-size  : 12px;
+        line-height: 1.35;
+        margin-top : 2px;
+    }
+
+    .earthquakes-strength {
+        flex           : 1 1 220px;
+        max-inline-size: 340px;
+        min-inline-size: 160px;
+        padding-block  : 0;
+    }
+
+    .earthquakes-wind {
+        gap: 10px;
+    }
+
+    .earthquakes-moment {
+        color               : var(--earthquake-muted);
+        font-family         : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size           : 12px;
+        font-variant-numeric: tabular-nums;
+        white-space         : nowrap;
+    }
+}
+
+.earthquakes-globe {
+    cursor      : grab;
+    display     : block;
+    height      : 100%;
+    min-height  : 0;
+    min-width   : 0;
+    touch-action: none;
+    width       : 100%;
+
+    &:active {
+        cursor: grabbing;
+    }
+
+    &:focus-visible {
+        outline       : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
+        outline-offset: -2px;
+    }
+}
+
+.earthquakes-grid {
+    height    : 100%;
+    min-height: 0;
+    min-width : 0;
+    width     : 100%;
+}
+
+.earthquakes-workspace {
+    height    : 100%;
+    min-height: 0;
+    min-width : 0;
+    width     : 100%;
+}
+
+.earthquakes-foot {
+    border-top: 1px solid var(--earthquake-line);
+    color     : var(--earthquake-muted);
+    font-size : 12px;
+    gap       : 4px 18px;
+    padding   : 6px 16px;
+
+    .earthquakes-announce {
+        max-width: 60%;
+    }
+
+    .earthquakes-chosen {
+        line-height: 1.4;
+    }
+}
+
+/* A narrow page wraps the controls onto their own rows and hides the moment's wordy readout */
+@container (width < 760px) {
+    .earthquakes-bar {
+        padding: 8px 12px;
+
+        .earthquakes-strength {
+            flex-basis: 100%;
+            order     : 1;
+        }
+
+        .earthquakes-wind {
+            order: 1;
+        }
+
+        .earthquakes-moment {
+            display: none;
+        }
+    }
+
+    .earthquakes-foot {
+        padding: 6px 12px;
+    }
+}
