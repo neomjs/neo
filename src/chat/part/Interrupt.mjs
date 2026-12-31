@@ -5,6 +5,7 @@ import CheckBox                  from '../../form/field/CheckBox.mjs';
 import Component                 from '../../component/Base.mjs';
 import Container                 from '../../container/Base.mjs';
 import FormContainer             from '../../form/Container.mjs';
+import NumberField               from '../../form/field/Number.mjs';
 import SelectField               from '../../form/field/Select.mjs';
 import SplitButton               from '../../button/Split.mjs';
 import TextArea                  from '../../form/field/TextArea.mjs';
@@ -13,8 +14,7 @@ import {isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
 
 const
     invisibleCharsRE = /[^\P{Cf}\u200C\u200D]|[\p{Zl}\p{Zp}]/gu,
-    maxTimeoutMs     = 2147483647,
-    numericInputRE   = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+    maxTimeoutMs     = 2147483647;
 
 /**
  * @summary Renders a chat interrupt card for tool approvals, confirmations, and structured or free-text user input.
@@ -203,26 +203,6 @@ class Interrupt extends Container {
     }
 
     /**
-     * @summary Applies mobile keyboard `inputmode` hints to schema-derived numeric text inputs.
-     * @protected
-     */
-    applyNumericInputHints() {
-        let me   = this,
-            form = me.getFormContainer();
-
-        if (!form || !me.schemaFields) return;
-
-        me.schemaFields.forEach(({prop}, index) => {
-            if (Array.isArray(prop.enum) || (prop.type !== 'number' && prop.type !== 'integer')) return;
-
-            let item  = form.items?.[index],
-                field = item instanceof BaseField ? item : item?.items?.[0];
-
-            field?.changeInputElKey?.('inputmode', prop.type === 'integer' ? 'numeric' : 'decimal', true)
-        })
-    }
-
-    /**
      * @summary Builds one Neo form field (or field + description group) config from a simple JSON Schema property.
      * @param {Object}  data             Field descriptor payload
      * @param {String}  [data.fieldName] Synthetic form field name isolating agent keys from `form.Container`
@@ -253,12 +233,18 @@ class Interrupt extends Container {
                 valueLabel    : description || label
             }
         } else if (prop.type === 'number' || prop.type === 'integer') {
+            // Bounds or a coarser step would correct the number as Submit takes the focus, so the validator checks the schema.
             config = {
-                module   : TextField, clearable: false, emptyValue: '', labelPosition: 'top', labelText: label,
-                name, required,
-                validator: field => me.validateNumericField(field, prop)
+                module                : NumberField, clearable: false, labelPosition: 'top', labelText: label, name, required,
+                errorTextInvalidNumber: me.t('neo.chat.part.interrupt.number.invalid'),
+                maxValue              : null,
+                minValue              : null,
+                stepSize              : Number.MIN_VALUE,
+                useLocalizedFormat    : true,
+                useSpinButtons        : false,
+                validator             : field => me.validateNumericField(field, prop)
             };
-            if (Neo.isNumber(prop.default) && Number.isFinite(prop.default)) config.value = String(prop.default)
+            if (Neo.isNumber(prop.default)) config.value = prop.default
         } else {
             config = {
                 module: TextField, clearable: false, emptyValue: '', labelPosition: 'top', labelText: label,
@@ -721,24 +707,19 @@ class Interrupt extends Container {
     }
 
     /**
-     * @summary Checks exact JSON Schema `multipleOf` divisibility using scaled `BigInt` decimal arithmetic.
-     * @param {Number} value Finite numeric value to check
-     * @param {Number} step  Positive finite `multipleOf` divisor
+     * @summary Checks `multipleOf` on exact decimals, because `0.3 % 0.1` isn't 0 for floating-point numbers.
+     * @param {Neo.form.field.Number} field Field holding the number
+     * @param {Number}                step  Positive `multipleOf` divisor
      * @returns {Boolean}
      * @protected
      */
-    isMultipleOf(value, step) {
-        let valueDec = this.parseDecimalParts(value),
-            stepDec  = this.parseDecimalParts(step),
-            minExp, scaledStep, scaledValue;
+    isMultipleOf(field, step) {
+        let value    = field.parseDecimal(field.value),
+            divisor  = field.parseDecimal(step),
+            exponent = Math.min(value.exponent, divisor.exponent),
+            scale    = decimal => decimal.coefficient * 10n ** BigInt(decimal.exponent - exponent);
 
-        if (!valueDec || !stepDec || stepDec.coefficient <= 0n) return false;
-
-        minExp      = Math.min(valueDec.exponent, stepDec.exponent);
-        scaledValue = valueDec.coefficient === 0n ? 0n : valueDec.coefficient * (10n ** BigInt(valueDec.exponent - minExp));
-        scaledStep  = stepDec.coefficient * (10n ** BigInt(stepDec.exponent - minExp));
-
-        return scaledValue % scaledStep === 0n
+        return scale(value) % scale(divisor) === 0n
     }
 
     /**
@@ -894,7 +875,7 @@ class Interrupt extends Container {
         let me            = this,
             {part}        = me,
             submitVersion = ++me.#submitVersion,
-            entries, field, form, isEmpty, isNum, parsed, payload, raw, valid, val, values;
+            entries, field, form, isEmpty, parsed, payload, raw, valid, val, values;
 
         if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
 
@@ -938,19 +919,12 @@ class Interrupt extends Container {
             entries = [];
 
             for (let {fieldName, prop, propKey, required} of me.schemaFields || []) {
-                isNum   = !Array.isArray(prop.enum) && (prop.type === 'number' || prop.type === 'integer');
                 val     = Object.hasOwn(values, fieldName) ? values[fieldName] : undefined;
                 isEmpty = Array.isArray(prop.enum) || prop.type === 'boolean'
                     ? (val === null || val === undefined)
-                    : (val === null || val === undefined || val === '' || (isNum && typeof val === 'string' && val.trim() === ''));
+                    : (val === null || val === undefined || val === '');
 
                 if (!required && isEmpty) continue;
-
-                if (isNum) {
-                    val = me.parseNumericValue(val);
-                    if (val === null) return
-                }
-
                 entries.push([propKey, val])
             }
 
@@ -958,45 +932,6 @@ class Interrupt extends Container {
         }
 
         me.emitResolve({payload, status: 'resolved'})
-    }
-
-    /**
-     * @summary Splits a finite number into an exact `{coefficient, exponent}` `BigInt` decimal pair.
-     * @param {Number} value Finite numeric value
-     * @returns {{coefficient: BigInt, exponent: Number}|null}
-     * @protected
-     */
-    parseDecimalParts(value) {
-        let match = String(value).match(/^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
-        if (!match) return null;
-
-        let [, sign, intPart, fracPart='', expPart='0'] = match,
-            coefficient                                = BigInt(intPart + fracPart),
-            exponent                                   = parseInt(expPart, 10) - fracPart.length;
-
-        return {coefficient: sign === '-' && coefficient !== 0n ? -coefficient : coefficient, exponent}
-    }
-
-    /**
-     * @summary Strictly parses a finite decimal or scientific-notation input into a JS `Number`, rejecting non-numeric text.
-     * @param {*} raw Raw field value
-     * @returns {Number|null}
-     * @protected
-     */
-    parseNumericValue(raw) {
-        let num, trimmed;
-
-        if (typeof raw === 'number') {
-            return Number.isFinite(raw) ? (raw === 0 ? 0 : raw) : null
-        }
-
-        if (typeof raw !== 'string') return null;
-
-        trimmed = raw.trim();
-        if (!trimmed || !numericInputRE.test(trimmed)) return null;
-
-        num = Number(trimmed);
-        return Number.isFinite(num) ? (num === 0 ? 0 : num) : null
     }
 
     /**
@@ -1081,7 +1016,12 @@ class Interrupt extends Container {
 
         if (items.length > 0) {
             details.add(items, true);
-            me.applyNumericInputHints();
+            me.schemaFields?.forEach(({fieldName, prop}) => {
+                // A phone shows only digits for a whole number
+                if (prop.type === 'integer' && !prop.enum) {
+                    me.down({name: fieldName}).changeInputElKey('inputmode', 'numeric', true)
+                }
+            });
             if (locked) {
                 me.disableFormFields(me.getFormContainer())
             }
@@ -1153,23 +1093,15 @@ class Interrupt extends Container {
     }
 
     /**
-     * @summary Validates a schema-derived numeric `TextField` without clamping or snapping the user's input.
-     * @param {Neo.form.field.Text} field Field instance being validated
-     * @param {Object}              prop  JSON Schema numeric property definition
+     * @summary Validates a number against its schema and leaves it as the person typed it.
+     * @param {Neo.form.field.Number} field Field holding the number
+     * @param {Object}                prop  JSON Schema numeric property definition
      * @returns {Boolean|String} `true` when valid, or a localized inline error message
      * @protected
      */
     validateNumericField(field, prop) {
         let me  = this,
-            raw = field.value,
-            num;
-
-        if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) {
-            return field.required ? field.errorTextRequired : true
-        }
-
-        num = me.parseNumericValue(raw);
-        if (num === null) return me.t('neo.chat.part.interrupt.number.invalid');
+            num = field.value;
 
         if (prop.type === 'integer' && !Number.isInteger(num)) {
             return me.t('neo.chat.part.interrupt.number.integer')
@@ -1201,7 +1133,7 @@ class Interrupt extends Container {
             }
         }
 
-        if (Neo.isNumber(prop.multipleOf) && Number.isFinite(prop.multipleOf) && prop.multipleOf > 0 && !me.isMultipleOf(num, prop.multipleOf)) {
+        if (Neo.isNumber(prop.multipleOf) && Number.isFinite(prop.multipleOf) && prop.multipleOf > 0 && !me.isMultipleOf(field, prop.multipleOf)) {
             return me.t('neo.chat.part.interrupt.number.multipleOf', {step: prop.multipleOf})
         }
 

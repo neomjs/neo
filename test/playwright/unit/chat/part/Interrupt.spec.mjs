@@ -23,6 +23,7 @@ import InterruptPart   from '../../../../../src/chat/part/Interrupt.mjs';
 import LocaleProvider  from '../../../../../src/localization/Provider.mjs';
 import MessagesStore   from '../../../../../src/chat/store/Messages.mjs';
 import MessageView     from '../../../../../src/chat/MessageView.mjs';
+import NumberField     from '../../../../../src/form/field/Number.mjs';
 import SelectField     from '../../../../../src/form/field/Select.mjs';
 import Session         from '../../../../../src/chat/Session.mjs';
 import SplitButton     from '../../../../../src/button/Split.mjs';
@@ -398,13 +399,13 @@ test.describe('Neo.chat.part.Interrupt', () => {
         form = instance.getReference('details').items[0];
         expect(form.items[0]).toBeInstanceOf(CheckBox);
         expect(form.items[1]).toBeInstanceOf(SelectField);
-        expect(form.items[2]).toBeInstanceOf(TextField);
-        expect(form.items[3]).toBeInstanceOf(TextField);
+        expect(form.items[2]).toBeInstanceOf(NumberField);
+        expect(form.items[3]).toBeInstanceOf(NumberField);
         expect(form.items[4]).toBeInstanceOf(TextField);
         expect(form.items[2].getInputEl().inputmode).toBe('decimal');
         expect(form.items[3].getInputEl().inputmode).toBe('numeric');
-        expect(form.items[2].value).toBe('0.25');
-        expect(form.items[3].value).toBe('3');
+        expect(form.items[2].value).toBe(0.25);
+        expect(form.items[3].value).toBe(3);
 
         // Missing required string field blocks submit
         await instance.onSubmitClick();
@@ -875,19 +876,19 @@ test.describe('Neo.chat.part.Interrupt', () => {
             'Optional operator memo'
         ]);
 
-        // Card-local TextField numeric path preserves arbitrary decimals without step snapping or native number quirks
+        // The number field keeps any decimal: it has no bounds and no step to correct one by
         const amountField  = fields[0],
               retriesField = fields[3];
 
-        expect(amountField).toBeInstanceOf(TextField);
+        expect(amountField).toBeInstanceOf(NumberField);
         expect(amountField.inputType).toBe('text');
         expect(amountField.getInputEl().inputmode).toBe('decimal');
-        expect(retriesField).toBeInstanceOf(TextField);
+        expect(retriesField).toBeInstanceOf(NumberField);
         expect(retriesField.getInputEl().inputmode).toBe('numeric');
 
-        amountField.value = '0.125';
+        amountField.onInputValueChange({value: '0.125'});
         amountField.onFocusLeave({oldPath: []});
-        expect(amountField.value).toBe('0.125');
+        expect(amountField.value).toBe(0.125);
 
         await instance.onSubmitClick();
 
@@ -897,7 +898,7 @@ test.describe('Neo.chat.part.Interrupt', () => {
         expect(Object.keys(events[0].payload)).toEqual(['amount']);
     });
 
-    test('card-local numeric TextField validates bounds, integer, multipleOf, non-numeric text, negatives, zero, scientific notation, and defaults without clamping', async () => {
+    test('a schema number is checked for bounds, integer, multipleOf, non-numeric text, negatives, zero, scientific notation, and defaults, and never corrected', async () => {
         const events = [];
 
         instance = Neo.create(InterruptPart, {
@@ -926,70 +927,71 @@ test.describe('Neo.chat.part.Interrupt', () => {
 
         const form                                                  = instance.getFormContainer(),
               fields                                                = await form.getFields(),
-              [bounded, count, delta, exclusive, optional, stepped] = fields;
+              [bounded, count, delta, exclusive, optional, stepped] = fields,
+              type                                                  = (field, value) => field.onInputValueChange({value});
 
-        // Initial default: 0 renders as '0'
-        expect(count.value).toBe('0');
+        // A default of 0 is a number, not an empty field
+        expect(count.value).toBe(0);
 
         // Typing 5000 when maximum: 500 MUST NOT clamp on blur and blocks submit
-        bounded.value = '5000';
+        type(bounded, '5000');
         bounded.onFocusLeave({oldPath: []});
-        expect(bounded.value).toBe('5000');
+        expect(bounded.value).toBe(5000);
         await instance.onSubmitClick();
         expect(events).toHaveLength(0);
         expect(bounded.error).toBe('Must be at most 500.');
 
         // Below minimum
-        bounded.value = '2';
+        type(bounded, '2');
         await instance.onSubmitClick();
         expect(events).toHaveLength(0);
         expect(bounded.error).toBe('Must be at least 10.');
 
         // Non-numeric text & Infinity/NaN rejected
         for (const bad of ['abc', '12abc', 'Infinity', '-Infinity', 'NaN', '1e309', '0x10']) {
-            bounded.value = bad;
+            type(bounded, bad);
             expect(bounded.validate(false)).toBe(false);
             expect(bounded.error).toBe('Enter a valid number.');
         }
 
         // Whitespace-only on required field fails; on optional field passes and is omitted
-        bounded.value  = '   ';
-        optional.value = '   ';
+        type(bounded, '   ');
+        type(optional, '   ');
         expect(bounded.validate(false)).toBe(false);
         expect(optional.validate(false)).toBe(true);
 
-        bounded.value = '42.5';
+        type(bounded, '42,5');
 
         // Integer rejects fractional inputs like 0.125 and 1.5
         for (const frac of ['0.125', '1.5']) {
-            count.value = frac;
+            type(count, frac);
             expect(count.validate(false)).toBe(false);
             expect(count.error).toBe('Enter a whole number.');
         }
-        count.value = '0';
+        type(count, '0');
 
         // exclusiveMinimum / exclusiveMaximum reject exact boundary values
-        exclusive.value = '0';
+        type(exclusive, '0');
         expect(exclusive.validate(false)).toBe(false);
         expect(exclusive.error).toBe('Must be greater than 0.');
 
-        exclusive.value = '10';
+        type(exclusive, '10');
         expect(exclusive.validate(false)).toBe(false);
         expect(exclusive.error).toBe('Must be less than 10.');
 
-        exclusive.value = '1.5e-2';
+        type(exclusive, '1.5e-2');
         expect(exclusive.validate(false)).toBe(true);
 
-        // Exact BigInt multipleOf: 0.3 passes multipleOf 0.1, 0.125 fails
-        stepped.value = '0.125';
+        // Exact decimals: 0,3 is a multiple of 0.1, although 0.3 % 0.1 isn't 0
+        type(stepped, '0.125');
         expect(stepped.validate(false)).toBe(false);
         expect(stepped.error).toBe('Must be a multiple of 0.1.');
 
-        stepped.value = '0.3';
+        type(stepped, '0,3');
         expect(stepped.validate(false)).toBe(true);
 
         // Negative decimal
-        delta.value = '-3.5';
+        type(delta, '-3.5');
         expect(delta.validate(false)).toBe(true);
 
         await instance.onSubmitClick();

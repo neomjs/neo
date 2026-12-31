@@ -1176,13 +1176,16 @@ test.describe('Neo.chat.part.Interrupt browser contract', () => {
             {error: 'Must be a multiple of 0.01.',  expected: null,           name: 'off multipleOf',    schema: {properties: {amount: {multipleOf: 0.01, title: 'Amount', type: 'number'}},                 required: ['amount'], type: 'object'}, typed: '0.125'},
             {error: 'Enter a valid number.',        expected: null,           name: 'non-numeric text',  schema: {properties: {amount: {title: 'Amount', type: 'number'}},                                   required: ['amount'], type: 'object'}, typed: '12abc'},
             {error: 'Enter a valid number.',        expected: null,           name: 'Infinity rejected', schema: {properties: {amount: {title: 'Amount', type: 'number'}},                                   required: ['amount'], type: 'object'}, typed: 'Infinity'},
+            {error: 'Must be at most 500.',         expected: null,           name: 'comma over maximum', schema: {properties: {amount: {maximum: 500, title: 'Amount', type: 'number'}},                     required: ['amount'], type: 'object'}, typed: '5000,5', shown: '5000.5'},
+            {error: null,                           expected: {amount: 12.5},  name: 'decimal comma',    schema: {properties: {amount: {title: 'Amount', type: 'number'}},                                   required: ['amount'], type: 'object'}, typed: '12,5'},
+            {error: null,                           expected: {amount: 0.3},   name: 'comma on a step',  schema: {properties: {amount: {multipleOf: 0.1, title: 'Amount', type: 'number'}},                  required: ['amount'], type: 'object'}, typed: '0,3'},
             {error: null,                           expected: {amount: 0.125}, name: 'valid decimal',    schema: {properties: {amount: {maximum: 500, minimum: 0, title: 'Amount', type: 'number'}},         required: ['amount'], type: 'object'}, typed: '0.125'},
             {error: null,                           expected: {amount: -3.5},  name: 'valid negative',   schema: {properties: {amount: {maximum: 0, minimum: -10, title: 'Amount', type: 'number'}},         required: ['amount'], type: 'object'}, typed: '-3.5'},
             {error: null,                           expected: {amount: 0},     name: 'valid zero',       schema: {properties: {amount: {maximum: 10, minimum: 0, title: 'Amount', type: 'integer'}},         required: ['amount'], type: 'object'}, typed: '0'}
         ];
 
         for (let i = 0; i < cases.length; i++) {
-            const {error, expected, name, schema, typed} = cases[i];
+            const {error, expected, name, schema, typed, shown=typed} = cases[i];
 
             const cardId = await page.evaluate(async ({idx, responseSchema}) => {
                 const res = await Neo.worker.App.createNeoInstance({
@@ -1222,7 +1225,7 @@ test.describe('Neo.chat.part.Interrupt browser contract', () => {
 
             if (expected === null) {
                 await expect(card, `case "${name}" must stay active`).toHaveAttribute('data-state', 'active');
-                await expect(input, `case "${name}" must preserve typed value`).toHaveValue(typed);
+                await expect(input, `case "${name}" must keep the typed number`).toHaveValue(shown);
                 await expect(card, `case "${name}" must show validation error`).toContainText(error);
                 expect(await appWorker.evaluate(() => globalThis.__numAnswers), `case "${name}" must not emit answer`).toEqual([])
             } else {
