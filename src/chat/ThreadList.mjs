@@ -121,9 +121,9 @@ class ThreadList extends Buffered {
         itemHeight: 64,
         /**
          * Optional clock function returning epoch ms, injectable for deterministic relative-time tests.
-         * @member {Function|null} nowFn={[isDescriptor]: true, blueprint: false, clone: 'none', value: null}
+         * @member {Function|null} nowFn={[isDescriptor]: true, clone: 'none', value: null}
          */
-        nowFn: {[isDescriptor]: true, blueprint: false, clone: 'none', value: null},
+        nowFn: {[isDescriptor]: true, clone: 'none', value: null},
         /**
          * Interval in ms for the single list-wide relative-time refresh timer (`0` or `null` disables).
          * @member {Number|null} relativeTimeInterval_=30000
@@ -135,11 +135,11 @@ class ThreadList extends Buffered {
          */
         role: 'listbox',
         /**
-         * Live filter query matched against thread title (or preview fallback when untitled); excluded from serialized blueprints.
-         * @member {String} search_={[isDescriptor]: true, blueprint: false, value: ''}
+         * Live filter query matched against thread title (or preview fallback when untitled).
+         * @member {String} search_=''
          * @reactive
          */
-        search_: {[isDescriptor]: true, blueprint: false, value: ''},
+        search_: '',
         /**
          * @member {Neo.selection.ListModel} selectionModel=ListModel
          * @reactive
@@ -723,8 +723,19 @@ class ThreadList extends Buffered {
         super.onConstructed();
 
         let me     = this,
-            plugin = me.getPlugin('plugin-list-swipe-actions')
-                || me.installPlugin({action: me.onSwipeDelete.bind(me), module: SwipeActions});
+            plugin = me.getPlugin('plugin-list-swipe-actions');
+
+        if (!plugin) {
+            let plugins = me.plugins || [];
+
+            plugins.push({
+                action: me.onSwipeDelete.bind(me),
+                module: SwipeActions
+            });
+
+            me.plugins = plugins;
+            plugin     = me.getPlugin('plugin-list-swipe-actions')
+        }
 
         if (plugin) {
             me.#unobserveSwipeSlot     = me.observeConfig(plugin, 'slotId',   me.onSwipePreviewChange, me);

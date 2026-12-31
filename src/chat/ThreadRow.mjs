@@ -94,105 +94,68 @@ class ThreadRow extends Component {
         baseCls: ['neo-chat-thread-row'],
         /**
          * True replaces the row title with an inline rename `<input>`.
-         * @member {Boolean} editing_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} editing_=false
          * @reactive
          */
-        editing_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : false
-        },
+        editing_: false,
         /**
          * True renders the pinned indicator on the row.
-         * @member {Boolean} pinned_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} pinned_=false
          * @reactive
          */
-        pinned_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : false
-        },
+        pinned_: false,
         /**
          * First-words preview shown when {@link #title} is empty.
-         * @member {String} preview_={[isDescriptor]: true, blueprint: false, value: ''}
+         * @member {String} preview_=''
          * @reactive
          */
-        preview_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : ''
-        },
+        preview_: '',
         /**
          * Owning record reference assigned by {@link Neo.list.Buffered#getPooledComponent}.
-         * @member {Object|null} record_={[isDescriptor]: true, blueprint: false, clone: 'none', value: null}
+         * @member {Object|null} record_={[isDescriptor]: true, clone: 'none', value: null}
          * @reactive
          */
         record_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'none',
             value         : null
         },
         /**
          * Primitive key identifying the currently bound thread record.
-         * @member {String|Number|null} recordId_={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {String|Number|null} recordId_=null
          * @reactive
          */
-        recordId_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        recordId_: null,
         /**
          * Pre-formatted localized relative timestamp string computed by {@link Neo.chat.ThreadList}.
-         * @member {String} relativeTime_={[isDescriptor]: true, blueprint: false, value: ''}
+         * @member {String} relativeTime_=''
          * @reactive
          */
-        relativeTime_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : ''
-        },
+        relativeTime_: '',
         /**
          * Thread execution status: `'idle'`, `'running'`, `'waiting'`, or `'failed'`.
-         * @member {String} status_={[isDescriptor]: true, blueprint: false, value: 'idle'}
+         * @member {String} status_='idle'
          * @reactive
          */
-        status_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : 'idle'
-        },
+        status_: 'idle',
         /**
          * Thread display title, always rendered via VDOM `text` (never `html`).
-         * @member {String} title_={[isDescriptor]: true, blueprint: false, value: ''}
+         * @member {String} title_=''
          * @reactive
          */
-        title_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : ''
-        },
+        title_: '',
         /**
          * True renders the unread indicator and high-emphasis title styling.
-         * @member {Boolean} unread_={[isDescriptor]: true, blueprint: false, value: false}
+         * @member {Boolean} unread_=false
          * @reactive
          */
-        unread_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : false
-        },
+        unread_: false,
         /**
          * Timestamp backing the `<time datetime>` attribute.
-         * @member {Date|Number|String|null} updatedAt_={[isDescriptor]: true, blueprint: false, value: null}
+         * @member {Date|Number|String|null} updatedAt_=null
          * @reactive
          */
-        updatedAt_: {
-            [isDescriptor]: true,
-            blueprint     : false,
-            value         : null
-        },
+        updatedAt_: null,
         /**
          * @member {Object} _vdom
          */

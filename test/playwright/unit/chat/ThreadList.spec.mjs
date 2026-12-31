@@ -167,9 +167,7 @@ test.describe('Neo.chat.ThreadList', () => {
         }
     });
 
-    test('search_ has blueprint: false (ADR 0050), matches title or untitled preview fallback, and cleans up on clear', async () => {
-        expect(ThreadList.configDescriptors.search.blueprint).toBe(false);
-
+    test('search_ matches title or untitled preview fallback and cleans up on clear', async () => {
         await createList({
             store: {
                 data: [
