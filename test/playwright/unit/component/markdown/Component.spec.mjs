@@ -513,8 +513,8 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
                 catalogs: {de: deCatalog, es: esCatalog, fr: frCatalog},
                 locale  : 'en'
             },
-            value         : 'Lead paragraph.\n\n```js\nconst x = 1;\n```\n',
-            virtualize    : false
+            value     : 'Lead paragraph.\n\n```js\nconst x = 1;\n```\n',
+            virtualize: false
         });
 
         await component.initVnode();
