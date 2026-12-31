@@ -721,4 +721,163 @@ test.describe('buildScripts/docs/seo/verifyLive.mjs readReleaseClocks (#25495)',
             await fs.rm(tmpDir, {force: true, recursive: true});
         }
     });
+
+    test('resolves wanted release from Pages main independently of a stale or lagging live index (RA-1)', async () => {
+        const PAGES_ROOT       = 'https://raw.githubusercontent.com/neomjs/pages/main/node_modules/neo.mjs/';
+        const PAGES_CONFIG_URL = `${PAGES_ROOT}apps/portal/neo-config.json`;
+        const PAGES_INDEX_URL  = `${PAGES_ROOT}apps/portal/resources/data/releases.json`;
+        const OLD_CHUNK_PATH   = 'chunk-2/v14.3.0.md';
+        const NEW_CHUNK_PATH   = 'chunk-3/v14.3.0.md';
+        const oldNote          = makeNote({paragraph: 'Old paragraph in chunk 2.'});
+        const newNote          = makeNote({paragraph: 'Corrected paragraph in chunk 3.'});
+        const pagesConfig      = () => makeResponse(JSON.stringify({releaseNotesBasePath: NOTES_BASE}), {contentType: 'application/json; charset=utf-8'});
+        const pagesIndex       = () => makeResponse(JSON.stringify([{id: '14.3.0', path: NEW_CHUNK_PATH}]), {contentType: 'application/json; charset=utf-8'});
+        const requestedUrls    = [];
+
+        const staleIndexFetch = async (url, init) => {
+            requestedUrls.push(url);
+            return makeFetch({
+                [RELEASES_URL]                                 : makeResponse(JSON.stringify([{id: '14.3.0', path: OLD_CHUNK_PATH}]), {contentType: 'application/json; charset=utf-8'}),
+                [`${ORIGIN}/${NOTES_BASE}${OLD_CHUNK_PATH}`]   : makeResponse(oldNote, {contentType: 'text/markdown; charset=utf-8'}),
+                [CRAWLER_URL]                                  : makeResponse(makeCrawlerHtml({paragraph: 'Old paragraph in chunk 2.'}), {contentType: 'text/html; charset=utf-8'}),
+                [PAGES_CONFIG_URL]                             : pagesConfig,
+                [PAGES_INDEX_URL]                              : pagesIndex,
+                [`${PAGES_ROOT}${NOTES_BASE}${NEW_CHUNK_PATH}`]: makeResponse(newNote, {contentType: 'text/markdown; charset=utf-8'})
+            })(url, init);
+        };
+
+        const staleResult = await readReleaseClocks({baseUrl: ORIGIN, fetchFn: staleIndexFetch, version: '14.3.0'});
+        expect(requestedUrls).toContain(`${PAGES_ROOT}${NOTES_BASE}${NEW_CHUNK_PATH}`);
+        expect(staleResult.people.state).toBe('old');
+        expect(staleResult.crawlers.state).toBe('old');
+
+        const missingLiveRes = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]                                 : makeResponse('[]', {contentType: 'application/json; charset=utf-8'}),
+                [CRAWLER_URL]                                  : makeResponse(makeCrawlerHtml({paragraph: 'Corrected paragraph in chunk 3.'}), {contentType: 'text/html; charset=utf-8'}),
+                [PAGES_CONFIG_URL]                             : pagesConfig,
+                [PAGES_INDEX_URL]                              : pagesIndex,
+                [`${PAGES_ROOT}${NOTES_BASE}${NEW_CHUNK_PATH}`]: makeResponse(newNote, {contentType: 'text/markdown; charset=utf-8'})
+            }),
+            version: '14.3.0'
+        });
+        expect(missingLiveRes.people.state).toBe('missing');
+        expect(missingLiveRes.crawlers.state).toBe('current');
+    });
+
+    test('preserves visible italic text and links while skipping decorative icons (RA-2)', async () => {
+        const wanted = [
+            '---',
+            'tagName: "14.3.0"',
+            'name: "Neo.mjs v14.3.0 Release Notes"',
+            '---',
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '## Read <i>Current</i>',
+            '',
+            'Details with <i><a href="/new-target">italic link</a></i>.'
+        ].join('\n');
+
+        const staleItalicHtml = [
+            '<!DOCTYPE html><html><head><title>Neo.mjs v14.3.0 Release Notes</title></head><body><article>',
+            '<h1>Neo.mjs v14.3.0 Release Notes</h1>',
+            '<h2>Read <i>Old</i></h2>',
+            '<p>Details with <i><a href="/old-target">italic link</a></i>.</p>',
+            '</article></body></html>'
+        ].join('\n');
+
+        const staleResult = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(wanted, {contentType: 'text/markdown; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(staleItalicHtml, {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted
+        });
+        expect(staleResult.crawlers.state).toBe('old');
+        expect(staleResult.crawlers.missing).toBe('Read Current');
+
+        const matchingWithIconHtml = [
+            '<!DOCTYPE html><html><head><title>Neo.mjs v14.3.0 Release Notes</title></head><body><article>',
+            '<h1>Neo.mjs v14.3.0 Release Notes</h1>',
+            '<h2>Read <i>Current</i> <i class="fa-solid fa-star"></i></h2>',
+            '<p>Details with <i><a href="/new-target">italic link</a></i>.<i aria-hidden="true">!</i></p>',
+            '</article></body></html>'
+        ].join('\n');
+
+        const iconResult = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(wanted, {contentType: 'text/markdown; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(matchingWithIconHtml, {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted
+        });
+        expect(iconResult.crawlers.state).toBe('current');
+    });
+
+    test('keeps invalid index shape and malformed frontmatter distinct from missing (RA-3)', async () => {
+        const wanted = makeNote();
+
+        const badShapeRes = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: makeResponse('{}', {contentType: 'application/json; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(makeCrawlerHtml(), {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted
+        });
+        expect(badShapeRes.people.state).toBe('unknown');
+
+        const emptyArrayRes = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: makeResponse('[]', {contentType: 'application/json; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(makeCrawlerHtml(), {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted
+        });
+        expect(emptyArrayRes.people.state).toBe('missing');
+
+        const badFrontmatter = '---\nname: [x\n---\n# Neo.mjs v14.3.0 Release Notes\n';
+        const badFmRes       = await readReleaseClocks({
+            baseUrl: ORIGIN,
+            fetchFn: makeFetch({
+                [RELEASES_URL]: releasesJson(),
+                [PEOPLE_URL]  : makeResponse(badFrontmatter, {contentType: 'text/markdown; charset=utf-8'}),
+                [CRAWLER_URL] : makeResponse(makeCrawlerHtml(), {contentType: 'text/html; charset=utf-8'})
+            }),
+            version: '14.3.0',
+            wanted : badFrontmatter
+        });
+        expect(badFmRes.people.state).toBe('current');
+        expect(badFmRes.crawlers.state).toBe('unknown');
+    });
+
+    test('computes minutesAfterChange for ISO string, Date, and numeric epoch ms changedAt (RA-4)', async () => {
+        const wanted  = makeNote();
+        const iso     = '2026-12-29T07:04:27Z';
+        const epochMs = Date.parse(iso);
+        const fetchFn = makeFetch({
+            [RELEASES_URL]: () => releasesJson(),
+            [PEOPLE_URL]  : () => makeResponse(wanted, {contentType: 'text/markdown; charset=utf-8', lastModified: PEOPLE_LM}),
+            [CRAWLER_URL] : () => makeResponse(makeCrawlerHtml(), {contentType: 'text/html; charset=utf-8', lastModified: PEOPLE_LM})
+        });
+
+        for (const changedAt of [iso, new Date(epochMs), epochMs]) {
+            const res = await readReleaseClocks({baseUrl: ORIGIN, changedAt, fetchFn, version: '14.3.0', wanted});
+            expect(res.people.minutesAfterChange).toBe(12);
+            expect(res.crawlers.minutesAfterChange).toBe(12);
+        }
+
+        const nanRes = await readReleaseClocks({baseUrl: ORIGIN, changedAt: Number.NaN, fetchFn, version: '14.3.0', wanted});
+        expect(nanRes.people.minutesAfterChange).toBeNull();
+    });
 });

@@ -33,7 +33,8 @@ const PORTAL_CONFIG_PATH  = '/apps/portal/neo-config.json';
 const RELEASES_INDEX_PATH = '/apps/portal/resources/data/releases.json';
 const RELEASE_VERSION_RE  = /^[0-9A-Za-z._-]+$/;
 const RELEASE_BLOCK_TAGS  = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'dt', 'dd', 'th', 'td', 'blockquote', 'pre', 'summary']);
-const RELEASE_SKIP_TAGS   = new Set(['script', 'style', 'svg', 'i']);
+const RELEASE_SKIP_TAGS   = new Set(['script', 'style', 'svg']);
+const FA_ICON_CLASS_RE    = /^(?:fa|fas|far|fal|fad|fab|fa-[a-z0-9-]+)$/;
 const MISSING_SNIPPET_MAX = 80;
 
 /**
@@ -271,7 +272,11 @@ function computeMinutesAfterChange(lastModified, changedAt=null) {
     }
 
     const observedMs = Date.parse(lastModified);
-    const changedMs  = changedAt instanceof Date ? changedAt.getTime() : Date.parse(String(changedAt));
+    const changedMs  = typeof changedAt === 'number'
+        ? (Number.isFinite(changedAt) ? changedAt : NaN)
+        : changedAt instanceof Date
+            ? changedAt.getTime()
+            : Date.parse(String(changedAt));
 
     if (Number.isNaN(observedMs) || Number.isNaN(changedMs)) {
         return null;
@@ -354,12 +359,30 @@ function isSafeRelativePath(relPath='', {requireMarkdown=false}={}) {
 }
 
 /**
- * @summary Returns plain text inside a `parse5` node, skipping comments, `<script>`, `<style>`, `<svg>`, and `<i>`.
+ * @summary Detects decorative icon `<i>` elements (e.g. FontAwesome or `aria-hidden="true"`) while preserving
+ * visible italic prose and links.
+ * @param {Object} node
+ * @returns {Boolean}
+ */
+function isDecorativeIcon(node) {
+    if (node?.tagName !== 'i') {
+        return false;
+    }
+
+    const ariaHidden = node.attrs?.find(attr => attr.name === 'aria-hidden')?.value;
+    const classAttr  = node.attrs?.find(attr => attr.name === 'class')?.value || '';
+    const classes    = classAttr.trim().split(/\s+/).filter(Boolean);
+
+    return ariaHidden === 'true' || (classes.length > 0 && classes.every(cls => FA_ICON_CLASS_RE.test(cls)));
+}
+
+/**
+ * @summary Returns plain text inside a `parse5` node, skipping comments, raw/SVG tags, and decorative icons.
  * @param {Object} node
  * @returns {String}
  */
 function collectNodeText(node) {
-    if (!node || node.nodeName === '#comment' || RELEASE_SKIP_TAGS.has(node.tagName)) {
+    if (!node || node.nodeName === '#comment' || RELEASE_SKIP_TAGS.has(node.tagName) || isDecorativeIcon(node)) {
         return '';
     }
 
@@ -459,7 +482,7 @@ function hasChildBlock(node) {
  * @returns {String[]}
  */
 function collectNodeLinks(node, expectedOrigin, out=[]) {
-    if (!node || RELEASE_SKIP_TAGS.has(node.tagName)) {
+    if (!node || RELEASE_SKIP_TAGS.has(node.tagName) || isDecorativeIcon(node)) {
         return out;
     }
 
@@ -488,7 +511,7 @@ function extractReleaseContentUnits(root, expectedOrigin) {
     const units = [];
 
     const walk = node => {
-        if (!node || node.nodeName === '#comment' || RELEASE_SKIP_TAGS.has(node.tagName) || isFrontmatterDetails(node)) {
+        if (!node || node.nodeName === '#comment' || RELEASE_SKIP_TAGS.has(node.tagName) || isDecorativeIcon(node) || isFrontmatterDetails(node)) {
             return;
         }
 
@@ -602,7 +625,13 @@ function compareCrawlerHtml(expectedMarkdown, actualHtml, expectedOrigin) {
         return {missing: null, state: 'unknown'};
     }
 
-    const {content, data} = matter(String(expectedMarkdown));
+    let content, data;
+
+    try {
+        ({content, data} = matter(String(expectedMarkdown)));
+    } catch {
+        return {missing: null, state: 'unknown'};
+    }
 
     if (typeof data?.name === 'string' && data.name.trim()) {
         const headNode    = findElement(document, 'head') || document;
@@ -699,15 +728,90 @@ function buildClockEntry(state, lastModified, changedAt, missing=null) {
 }
 
 /**
+ * @summary Resolves a release note's repository-relative Markdown path from an origin's own
+ * `neo-config.json` and `releases.json`, keeping invalid responses distinct from absence.
+ * @param {String} originBaseUrl Base URL with trailing slash (deployed site or Pages `main` raw root).
+ * @param {String} cleanVersion Version without leading `v`.
+ * @param {Object} options
+ * @param {Function} options.fetchFn
+ * @param {Object<String, String>} options.headers
+ * @param {Number} options.timeoutMs
+ * @returns {Promise<{path: (String|null), state: String}>}
+ */
+async function resolveReleasePath(originBaseUrl, cleanVersion, {fetchFn, headers, timeoutMs}) {
+    const resolveFromOrigin = routePath => new URL(routePath.replace(/^\/+/, ''), originBaseUrl).toString();
+    const [configProbe, releasesProbe] = await Promise.all([
+        probeUrl(resolveFromOrigin(PORTAL_CONFIG_PATH),  {fetchFn, headers, timeoutMs}),
+        probeUrl(resolveFromOrigin(RELEASES_INDEX_PATH), {fetchFn, headers, timeoutMs})
+    ]);
+
+    let releaseNotesBasePath = null;
+
+    if (!configProbe.error && configProbe.status === 200) {
+        try {
+            const portalConfig = JSON.parse(configProbe.body);
+            const rawBasePath  = typeof portalConfig?.releaseNotesBasePath === 'string'
+                ? portalConfig.releaseNotesBasePath.trim().replace(/\/?$/, '/')
+                : '';
+
+            if (isSafeRelativePath(rawBasePath)) {
+                releaseNotesBasePath = rawBasePath;
+            }
+        } catch {
+            releaseNotesBasePath = null;
+        }
+    }
+
+    if (releasesProbe.error) {
+        return {path: null, state: 'unknown'};
+    }
+
+    if (releasesProbe.status === 404 || releasesProbe.status === 410) {
+        return {path: null, state: 'missing'};
+    }
+
+    if (releasesProbe.status !== 200) {
+        return {path: null, state: 'unknown'};
+    }
+
+    let entries;
+
+    try {
+        entries = JSON.parse(releasesProbe.body);
+    } catch {
+        return {path: null, state: 'unknown'};
+    }
+
+    if (!Array.isArray(entries)) {
+        return {path: null, state: 'unknown'};
+    }
+
+    const match = entries.find(entry => String(entry?.id || '').trim().replace(/^v/, '') === cleanVersion);
+
+    if (!match) {
+        return {path: null, state: 'missing'};
+    }
+
+    if (!releaseNotesBasePath || !isSafeRelativePath(match.path, {requireMarkdown: true})) {
+        return {path: null, state: 'unknown'};
+    }
+
+    return {
+        path : `${releaseNotesBasePath}${match.path}`,
+        state: 'ok'
+    };
+}
+
+/**
  * @summary Observes whether people (raw release-note Markdown) and crawlers (Googlebot SSR HTML)
  * are serving the expected release note, keeping `unknown` (request/parse failures) distinct from `old`.
  * @param {Object} [options={}]
  * @param {String} options.version Release version (with or without leading `v`, e.g. `'14.3.0'`).
  * @param {String} [options.baseUrl='https://neomjs.com'] Origin serving the site and crawler SSR pages.
- * @param {String|null} [options.wanted=null] Expected release-note Markdown; when omitted, fetched from `neomjs/pages` `main`.
+ * @param {String|null} [options.wanted=null] Expected release-note Markdown; when omitted, resolved and fetched from `neomjs/pages` `main`.
  * @param {Function} [options.fetchFn=globalThis.fetch] Fetch implementation (injectable for offline tests).
  * @param {Number} [options.timeoutMs=15000] Per-request timeout in milliseconds.
- * @param {String|Number|Date|null} [options.changedAt=null] Optional change timestamp for computing `minutesAfterChange`.
+ * @param {String|Number|Date|null} [options.changedAt=null] Optional change timestamp (ISO string, `Date`, or epoch ms) for computing `minutesAfterChange`.
  * @returns {Promise<{crawlers: {lastModified: (String|null), minutesAfterChange: (Number|null), missing: (String|null), state: String}, people: {lastModified: (String|null), minutesAfterChange: (Number|null), missing: (String|null), state: String}}>}
  */
 export async function readReleaseClocks(options={}) {
@@ -738,78 +842,35 @@ export async function readReleaseClocks(options={}) {
     const expectedOrigin    = new URL(normalizedBaseUrl).origin;
     const resolveTargetUrl  = routePath => new URL(routePath.replace(/^\/+/, ''), normalizedBaseUrl).toString();
     const verifierHeaders   = {'User-Agent': VERIFIER_USER_AGENT};
+    const needsPagesWanted  = wanted === null || wanted === undefined;
 
-    const [configProbe, releasesProbe, crawlerProbe] = await Promise.all([
-        probeUrl(resolveTargetUrl(PORTAL_CONFIG_PATH),  {fetchFn, headers: verifierHeaders, timeoutMs}),
-        probeUrl(resolveTargetUrl(RELEASES_INDEX_PATH), {fetchFn, headers: verifierHeaders, timeoutMs}),
+    const [liveResolution, pagesResolution, crawlerProbe] = await Promise.all([
+        resolveReleasePath(normalizedBaseUrl, cleanVersion, {fetchFn, headers: verifierHeaders, timeoutMs}),
+        needsPagesWanted
+            ? resolveReleasePath(PAGES_RAW_ROOT_URL, cleanVersion, {fetchFn, headers: verifierHeaders, timeoutMs})
+            : Promise.resolve(null),
         probeUrl(resolveTargetUrl(`/news/releases/${cleanVersion}`), {fetchFn, headers: GOOGLEBOT_HEADERS, timeoutMs})
     ]);
 
-    let releaseNotesBasePath = null;
-    let releasePath          = null;
-    let indexLookupState     = null;
-
-    if (!configProbe.error && configProbe.status === 200) {
-        try {
-            const portalConfig = JSON.parse(configProbe.body);
-            const rawBasePath  = typeof portalConfig?.releaseNotesBasePath === 'string'
-                ? portalConfig.releaseNotesBasePath.trim().replace(/\/?$/, '/')
-                : '';
-
-            if (isSafeRelativePath(rawBasePath)) {
-                releaseNotesBasePath = rawBasePath;
-            }
-        } catch {
-            releaseNotesBasePath = null;
-        }
-    }
-
-    if (releasesProbe.error) {
-        indexLookupState = 'unknown';
-    } else if (releasesProbe.status === 404 || releasesProbe.status === 410) {
-        indexLookupState = 'missing';
-    } else if (releasesProbe.status !== 200) {
-        indexLookupState = 'unknown';
-    } else {
-        try {
-            const entries = JSON.parse(releasesProbe.body);
-            const match   = Array.isArray(entries)
-                ? entries.find(entry => String(entry?.id || '').trim().replace(/^v/, '') === cleanVersion)
-                : null;
-
-            if (!match) {
-                indexLookupState = 'missing';
-            } else if (!releaseNotesBasePath) {
-                indexLookupState = 'unknown';
-            } else if (isSafeRelativePath(match.path, {requireMarkdown: true})) {
-                releasePath = `${releaseNotesBasePath}${match.path}`;
-            } else {
-                indexLookupState = 'unknown';
-            }
-        } catch {
-            indexLookupState = 'unknown';
-        }
-    }
-
-    let expectedMarkdown = wanted !== null && wanted !== undefined ? String(wanted) : null;
+    let expectedMarkdown = needsPagesWanted ? null : String(wanted);
 
     const [peopleProbe, wantedProbe] = await Promise.all([
-        releasePath
-            ? probeUrl(resolveTargetUrl(`/${releasePath}`), {fetchFn, headers: verifierHeaders, timeoutMs})
+        liveResolution.path
+            ? probeUrl(resolveTargetUrl(`/${liveResolution.path}`), {fetchFn, headers: verifierHeaders, timeoutMs})
             : Promise.resolve(null),
-        expectedMarkdown === null && releasePath
-            ? probeUrl(`${PAGES_RAW_ROOT_URL}${releasePath}`, {fetchFn, headers: verifierHeaders, timeoutMs})
+        needsPagesWanted && pagesResolution?.path
+            ? probeUrl(`${PAGES_RAW_ROOT_URL}${pagesResolution.path}`, {fetchFn, headers: verifierHeaders, timeoutMs})
             : Promise.resolve(null)
     ]);
 
-    if (expectedMarkdown === null && wantedProbe && !wantedProbe.error && wantedProbe.status === 200) {
+    if (needsPagesWanted && wantedProbe && !wantedProbe.error && wantedProbe.status === 200) {
         expectedMarkdown = wantedProbe.body;
     }
 
     let people;
 
     if (!peopleProbe) {
-        people = buildClockEntry(indexLookupState || 'unknown', null, changedAt);
+        people = buildClockEntry(liveResolution.state, null, changedAt);
     } else {
         const lastModified = parseLastModified(peopleProbe.lastModified);
         const isHtmlShell  = /text\/html/i.test(peopleProbe.contentType) && /^\s*<!doctype\s+html/i.test(peopleProbe.body);
