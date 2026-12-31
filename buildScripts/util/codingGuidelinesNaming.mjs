@@ -18,20 +18,78 @@ export function isSelfReceiver(node, meIsInstance) {
 }
 
 /**
+ * @summary Collects direct lexical `me` declarations (`let`, `const`, `function`, `class`) in a statement list.
+ * @param {Object[]} statements
+ * @returns {Object[]}
+ */
+function collectLexicalMeDeclarations(statements) {
+    const declarations = [];
+    for (const stmt of statements || []) {
+        if (stmt?.type === 'VariableDeclaration' && stmt.kind !== 'var') {
+            for (const decl of stmt.declarations) {
+                if (bindingNames(decl.id).includes('me')) {
+                    declarations.push({
+                        decl,
+                        isSelfInit: decl.id.type === 'Identifier' && decl.init?.type === 'ThisExpression',
+                        isVar     : false
+                    })
+                }
+            }
+        } else if ((stmt?.type === 'FunctionDeclaration' || stmt?.type === 'ClassDeclaration') && stmt.id?.name === 'me') {
+            declarations.push({decl: null, isSelfInit: false, isVar: false})
+        }
+    }
+    return declarations
+}
+
+/**
+ * @summary Collects function/program-hoisted `var me` declarations without crossing nested function or static-block boundaries.
+ * @param {Object[]} roots
+ * @returns {Object[]}
+ */
+function findHoistedVarMe(roots) {
+    const declarations = [];
+
+    function scan(node) {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' ||
+            node.type === 'ArrowFunctionExpression' || node.type === 'StaticBlock') return;
+        if (/^For(In|Of)Statement$/.test(node.type) && node.left?.type === 'VariableDeclaration' && node.left.kind === 'var') {
+            for (const decl of node.left.declarations) {
+                if (bindingNames(decl.id).includes('me')) {
+                    declarations.push({decl, isSelfInit: false, isVar: true})
+                }
+            }
+            scan(node.right);
+            scan(node.body);
+            return
+        }
+        if (node.type === 'VariableDeclaration' && node.kind === 'var') {
+            for (const decl of node.declarations) {
+                if (bindingNames(decl.id).includes('me')) {
+                    declarations.push({
+                        decl,
+                        isSelfInit: decl.id.type === 'Identifier' && decl.init?.type === 'ThisExpression',
+                        isVar     : true
+                    })
+                }
+            }
+        }
+        forEachChild(node, scan)
+    }
+
+    for (const root of roots || []) scan(root);
+    return declarations
+}
+
+/**
  * @summary Reports whether a statement list directly declares a local `me` binding.
  * @param {Object[]} statements
  * @param {Boolean}  [includeVar=false]
  * @returns {Boolean}
  */
 function declaresMe(statements, includeVar = false) {
-    for (const stmt of statements || []) {
-        if (stmt?.type === 'VariableDeclaration' && (includeVar || stmt.kind !== 'var')) {
-            if (stmt.declarations.some(decl => bindingNames(decl.id).includes('me'))) return true
-        } else if (stmt?.type === 'FunctionDeclaration' || stmt?.type === 'ClassDeclaration') {
-            if (stmt.id?.name === 'me') return true
-        }
-    }
-    return false
+    return collectLexicalMeDeclarations(statements).length > 0 || includeVar && findHoistedVarMe(statements).length > 0
 }
 
 /**
@@ -158,47 +216,64 @@ export function inspectScreamingSnakeCase(ast, file, classes, registrations, fin
         }
     }
 
-    function walkStatements(statements, scopeRoots, meIsInstance, meOwner, fnBody) {
-        let blockMe      = meIsInstance,
-            blockMeOwner = meOwner;
-
-        for (const stmt of statements) {
-            if (stmt?.type === 'VariableDeclaration') {
-                const isVar = stmt.kind === 'var';
-                for (const decl of stmt.declarations) {
-                    walkPattern(decl.id, blockMe, blockMeOwner, fnBody);
-                    walk(decl.init, blockMe, blockMeOwner, fnBody);
-                    if (bindingNames(decl.id).includes('me')) {
-                        const mutated = hasMeMutation(isVar ? fnBody : scopeRoots, {isVar, selfDecl: decl});
-                        blockMe       = !mutated && decl.id.type === 'Identifier' && decl.init?.type === 'ThisExpression';
-                        blockMeOwner  = blockMe ? classStack.at(-1) ?? null : null
-                    }
-                }
-                continue
+    /**
+     * @summary Resolves the lexical `me` binding for a scope before walking any statement or closure inside it.
+     * @param {Object[]}    statements
+     * @param {Object}      options
+     * @param {Object[]}    options.scopeRoots
+     * @param {Object[]}    options.fnBody
+     * @param {Boolean}     options.includeVar
+     * @param {Boolean}     options.meIsInstance
+     * @param {String|null} options.meOwner
+     * @returns {{me: Boolean, owner: String|null}}
+     */
+    function resolveScopeMe(statements, {scopeRoots, fnBody, includeVar, meIsInstance, meOwner}) {
+        const declarations = collectLexicalMeDeclarations(statements);
+        if (includeVar) declarations.push(...findHoistedVarMe(fnBody));
+        if (!declarations.length) return {me: meIsInstance, owner: meOwner};
+        if (declarations.length === 1 && declarations[0].isSelfInit) {
+            const {decl, isVar} = declarations[0];
+            if (!hasMeMutation(isVar ? fnBody : scopeRoots, {isVar, selfDecl: decl})) {
+                return {me: true, owner: classStack.at(-1) ?? null}
             }
-            walk(stmt, blockMe, blockMeOwner, fnBody)
         }
-        return {me: blockMe, owner: blockMeOwner}
+        return {me: false, owner: null}
+    }
+
+    function walkScope(statements, scopeRoots, meIsInstance, meOwner, fnBody, includeVar) {
+        const {me: blockMe, owner: blockMeOwner} = resolveScopeMe(statements, {
+            fnBody,
+            includeVar,
+            meIsInstance,
+            meOwner,
+            scopeRoots
+        });
+        for (const stmt of statements || []) walk(stmt, blockMe, blockMeOwner, fnBody)
     }
 
     function walk(node, meIsInstance = false, meOwner = null, fnBody = ast.body || []) {
         if (!node || typeof node !== 'object') return;
         if (node.type === 'Program' || node.type === 'StaticBlock') {
-            walkStatements(node.body, node.body, meIsInstance, meOwner, node.body);
+            walkScope(node.body, node.body, meIsInstance, meOwner, node.body, true);
             return
         }
         if (node.type === 'BlockStatement') {
-            walkStatements(node.body, node.body, meIsInstance, meOwner, fnBody);
+            walkScope(node.body, node.body, meIsInstance, meOwner, fnBody, false);
             return
         }
         if (node.type === 'SwitchStatement') {
             walk(node.discriminant, meIsInstance, meOwner, fnBody);
-            const switchRoots = node.cases.flatMap(branch => branch.consequent);
-            let   switchMe    = meIsInstance,
-                  switchOwner = meOwner;
+            const switchRoots                        = node.cases.flatMap(branch => branch.consequent),
+                  {me: switchMe, owner: switchOwner} = resolveScopeMe(switchRoots, {
+                      fnBody,
+                      includeVar: false,
+                      meIsInstance,
+                      meOwner,
+                      scopeRoots: switchRoots
+                  });
             for (const branch of node.cases) {
                 walk(branch.test, switchMe, switchOwner, fnBody);
-                ({me: switchMe, owner: switchOwner} = walkStatements(branch.consequent, switchRoots, switchMe, switchOwner, fnBody))
+                for (const stmt of branch.consequent) walk(stmt, switchMe, switchOwner, fnBody)
             }
             return
         }
@@ -209,7 +284,11 @@ export function inspectScreamingSnakeCase(ast, file, classes, registrations, fin
                   nextOwner  = shadowsMe ? null : meOwner,
                   nextFnBody = node.body?.type === 'BlockStatement' ? node.body.body : [node.body];
             for (const param of node.params) walkPattern(param, nextMe, nextOwner, nextFnBody);
-            walk(node.body, nextMe, nextOwner, nextFnBody);
+            if (node.body?.type === 'BlockStatement') {
+                walkScope(node.body.body, node.body.body, nextMe, nextOwner, node.body.body, true)
+            } else {
+                walk(node.body, nextMe, nextOwner, nextFnBody)
+            }
             return
         }
         if (node.type === 'CatchClause') {
@@ -229,26 +308,26 @@ export function inspectScreamingSnakeCase(ast, file, classes, registrations, fin
                 walkPattern(decl.id, nextMe, nextOwner, fnBody);
                 walk(decl.init, nextMe, nextOwner, fnBody)
             }
-            walk(node.right, meIsInstance, meOwner, fnBody);
+            walk(node.right, node.left.kind === 'var' ? meIsInstance : nextMe, node.left.kind === 'var' ? meOwner : nextOwner, fnBody);
             walk(node.body, nextMe, nextOwner, fnBody);
             return
         }
-        if (node.type === 'ForStatement' && node.init?.type === 'VariableDeclaration') {
-            const isVar = node.init.kind === 'var',
-                  decls = node.init.declarations;
-            let   forMe  = meIsInstance,
-                  forOwn = meOwner;
+        if (node.type === 'ForStatement' && node.init?.type === 'VariableDeclaration' && node.init.kind !== 'var') {
+            const decls   = node.init.declarations,
+                  meDecls = decls.filter(decl => bindingNames(decl.id).includes('me'));
+            let forMe  = meIsInstance,
+                forOwn = meOwner;
 
-            for (let i = 0; i < decls.length; i++) {
-                const decl = decls[i];
+            if (meDecls.length) {
+                const only   = meDecls.length === 1 ? meDecls[0] : null,
+                      isSelf = Boolean(only && only.id.type === 'Identifier' && only.init?.type === 'ThisExpression' &&
+                          !hasMeMutation([node.init, node.test, node.update, node.body], {isVar: false, selfDecl: only}));
+                forMe  = isSelf;
+                forOwn = isSelf ? classStack.at(-1) ?? null : null
+            }
+            for (const decl of decls) {
                 walkPattern(decl.id, forMe, forOwn, fnBody);
-                walk(decl.init, forMe, forOwn, fnBody);
-                if (bindingNames(decl.id).includes('me')) {
-                    const roots   = isVar ? fnBody : [...decls.slice(i + 1), node.test, node.update, node.body],
-                          mutated = hasMeMutation(roots, {isVar, selfDecl: decl});
-                    forMe  = !mutated && decl.id.type === 'Identifier' && decl.init?.type === 'ThisExpression';
-                    forOwn = forMe ? classStack.at(-1) ?? null : null
-                }
+                walk(decl.init, forMe, forOwn, fnBody)
             }
             walk(node.test, forMe, forOwn, fnBody);
             walk(node.update, forMe, forOwn, fnBody);
@@ -261,11 +340,16 @@ export function inspectScreamingSnakeCase(ast, file, classes, registrations, fin
             return
         }
 
-        const isClass = node.type === 'ClassDeclaration' || node.type === 'ClassExpression';
-        if (isClass) {
+        if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
             if (node.id) report(node.id.name, node.id);
-            classStack.push(registrations.get(node) ?? classes.get(node)?.name ?? node.id?.name ?? null)
-        } else if (node.type === 'ImportDeclaration') {
+            classStack.push(registrations.get(node) ?? classes.get(node)?.name ?? node.id?.name ?? null);
+            walk(node.superClass, meIsInstance, meOwner, fnBody);
+            const shadowsMe = node.id?.name === 'me';
+            walk(node.body, shadowsMe ? false : meIsInstance, shadowsMe ? null : meOwner, fnBody);
+            classStack.pop();
+            return
+        }
+        if (node.type === 'ImportDeclaration') {
             for (const spec of node.specifiers) {
                 if (spec.type === 'ImportDefaultSpecifier' || spec.type === 'ImportNamespaceSpecifier') {
                     report(spec.local?.name, spec.local)
@@ -304,8 +388,7 @@ export function inspectScreamingSnakeCase(ast, file, classes, registrations, fin
             report(node.exported.name, node.exported)
         }
 
-        forEachChild(node, child => walk(child, meIsInstance, meOwner, fnBody));
-        if (isClass) classStack.pop()
+        forEachChild(node, child => walk(child, meIsInstance, meOwner, fnBody))
     }
 
     walk(ast)

@@ -1237,6 +1237,23 @@ export default Neo.setupClass(Probe);`;
             .toEqual([]);
         expect(ruleFindings('no-screaming-snake-case', 'class C { f(other) { for (let me = this, i = 0; i < 2; ++i) { me = other; me.AA_BB = i; } } }').map(({name}) => name))
             .toEqual([]);
+        // Lexical block/switch/function/loop-header shadowing owns the entire scope, including closures before the inner declaration.
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { const run = () => me.AA_BB = 1; let me = other; run() } } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { const run = () => me.AA_BB = 1; let me = this; run() } }').map(({name}) => name))
+            .toEqual(['C.AA_BB']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { const run = () => me.AA_BB = 1; let me = this; me = other; run() } me.GOOD_TEST = 2; } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { const run = () => me.AA_BB = 1; function me() {} run() } me.GOOD_TEST = 2; } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(x) { let me = this; switch (x) { case 1: { const run = () => me.AA_BB = 1; run() } break; case 2: let me = other; break; } } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(ok) { let me = this; const a = () => { const run = () => me.AA_BB = 1; if (ok) { var me = other } run() }; a() } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; for (let run = () => me.AA_BB = 1, me = other, i = 0; i < 1; ++i) run() } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; const K = class me { m() { me.AA_BB = 1 } }; me.GOOD_TEST = 2; return K } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
 
         // Order-independent indirect imported re-export, retaining the single-report local declaration control.
         expect(ruleFindings('no-screaming-snake-case', "export {A_BB}; import {A_BB} from './x.mjs';").map(({name}) => name))
