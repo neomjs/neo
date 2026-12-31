@@ -180,6 +180,8 @@
  "Neo.canvas.Header": "Neo.canvas.Base",
  "Neo.canvas.RoundTable": "Neo.canvas.Base",
  "Neo.canvas.Sparkline": "Neo.core.Base",
+ "Neo.chat.Composer": "Neo.container.Base",
+ "Neo.chat.ComposerFiles": "Neo.component.Base",
  "Neo.chat.EventReducer": "Neo.core.Base",
  "Neo.chat.EventReducerSnapshot": "Neo.core.Base",
  "Neo.chat.MessageList": "Neo.container.Base",

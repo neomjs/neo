@@ -1,13 +1,13 @@
-import Component         from '../../../src/component/Base.mjs';
-import Container         from '../../../src/container/Base.mjs';
-import Viewport          from '../../../src/container/Viewport.mjs';
-import Toolbar           from '../../../src/toolbar/Base.mjs';
-import Segmented         from '../../../src/button/Segmented.mjs';
-import SearchField       from '../../../src/form/field/Search.mjs';
-import ComboBox          from '../../../src/form/field/ComboBox.mjs';
-import {ROLE_CATEGORIES} from '../../../src/util/Theme.mjs';
-import Controller        from './ViewportController.mjs';
-import ThemeSwitcher     from '../../../src/button/ThemeSwitcher.mjs';
+import Component        from '../../../src/component/Base.mjs';
+import Container        from '../../../src/container/Base.mjs';
+import Viewport         from '../../../src/container/Viewport.mjs';
+import Toolbar          from '../../../src/toolbar/Base.mjs';
+import Segmented        from '../../../src/button/Segmented.mjs';
+import SearchField      from '../../../src/form/field/Search.mjs';
+import ComboBox         from '../../../src/form/field/ComboBox.mjs';
+import {roleCategories} from '../../../src/util/Theme.mjs';
+import Controller       from './ViewportController.mjs';
+import ThemeSwitcher    from '../../../src/button/ThemeSwitcher.mjs';
 
 /**
  * @summary Explores semantic theme roles and component CSS hooks.
@@ -94,7 +94,7 @@ class VariablesViewport extends Viewport {
                 labelText    : 'Role category',
                 queryMode    : 'local',
                 reference    : 'role-filter',
-                store        : [{id: 'all', text: 'All categories'}, ...ROLE_CATEGORIES.map(category => ({id: category, text: category}))],
+                store        : [{id: 'all', text: 'All categories'}, ...roleCategories.map(category => ({id: category, text: category}))],
                 triggerAction: 'all',
                 useFilter    : false,
                 value        : 'all',

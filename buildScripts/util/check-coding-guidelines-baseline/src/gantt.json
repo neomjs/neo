@@ -5,9 +5,6 @@
   "src/gantt/Container.mjs": {
     "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveEvent","Container.moveTask","Container.relayTimelineConfig"]
   },
-  "src/gantt/DependencyRouter.mjs": {
-    "no-screaming-snake-case": ["DependencyRouter.ARROW_STUB_PX","DependencyRouter.CORNER_RADIUS_PX","DependencyRouter.OBSTACLE_PAD_PX","DependencyRouter.SOFT_BYPASS_MAX_EXTRA_PX"]
-  },
   "src/gantt/TaskStore.mjs": {
     "max-positional-params": ["TaskStore.getRangeRecords","TaskStore.splice"]
   }

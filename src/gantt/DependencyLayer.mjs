@@ -9,7 +9,7 @@ import TaskStore        from './TaskStore.mjs';
 import TimeAxis         from '../timeline/TimeAxis.mjs';
 import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
-const arrowStubPx = DependencyRouter.ARROW_STUB_PX,
+const arrowStubPx = DependencyRouter.arrowStubPx,
       // Space between a lag label and the arrowhead of a link that drops onto or rises to its target
       lagGapPx         = 4,
       // Vertical step between the lag labels of links that arrive at the same point
@@ -321,12 +321,12 @@ class DependencyLayer extends Component {
 
     /**
      * @summary Formats an orthogonal polyline as a rounded SVG path via {@link Neo.gantt.DependencyRouter.formatRoundedPath}.
-     * @param {Number[][]} points                                     Ordered `[x, y]` vertices
-     * @param {Number}     [radius=DependencyRouter.CORNER_RADIUS_PX] Maximum corner radius in pixels
+     * @param {Number[][]} points                                   Ordered `[x, y]` vertices
+     * @param {Number}     [radius=DependencyRouter.cornerRadiusPx] Maximum corner radius in pixels
      * @returns {String}
      * @protected
      */
-    static formatRoundedPath(points, radius=DependencyRouter.CORNER_RADIUS_PX) {
+    static formatRoundedPath(points, radius=DependencyRouter.cornerRadiusPx) {
         return DependencyRouter.formatRoundedPath(points, radius)
     }
 

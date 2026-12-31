@@ -260,8 +260,10 @@ test.describe('Neo.main.addon.NativeDragSource', () => {
 
     test('the sensor declines a gesture the addon claims — and claims the same gesture once unregistered', async () => {
         // importing the sensor constructs the DomEvents singleton, which expects a window
-        const originalWindow = globalThis.window;
-        globalThis.window    = new EventTarget();
+        const originalDomEvents = Neo.main.DomEvents,
+              originalWindow    = globalThis.window;
+        globalThis.window       = new EventTarget();
+        if (originalDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
         const {default: Pointer} = await import('../../../../../src/main/draggable/sensor/Pointer.mjs');
 
@@ -301,6 +303,7 @@ test.describe('Neo.main.addon.NativeDragSource', () => {
         } finally {
             clearTimeout(sensor.pointerDownTimeout);
             delete Neo.main.addon.NativeDragSource;
+            originalDomEvents === undefined ? delete Neo.main.DomEvents : Neo.main.DomEvents = originalDomEvents;
             originalWindow === undefined ? delete globalThis.window : globalThis.window = originalWindow
         }
     });

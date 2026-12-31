@@ -17,12 +17,12 @@ import {
     computeMaxWorkingSize,
     createPosterError,
     fitText,
-    MAX_PIXELS,
-    MAX_SIDE,
-    MAX_TILE_PADDING,
-    MAX_TILE_SIZE,
-    MAX_TILES,
-    MIN_TILE_SIZE,
+    maxPixels,
+    maxSide,
+    maxTilePadding,
+    maxTileSize,
+    maxTiles,
+    minTileSize,
     packPathSegments,
     packSegments,
     parseBackground,
@@ -40,12 +40,12 @@ export {
     computeMaxWorkingSize,
     createPosterError,
     fitText,
-    MAX_PIXELS,
-    MAX_SIDE,
-    MAX_TILE_PADDING,
-    MAX_TILE_SIZE,
-    MAX_TILES,
-    MIN_TILE_SIZE,
+    maxPixels,
+    maxSide,
+    maxTilePadding,
+    maxTileSize,
+    maxTiles,
+    minTileSize,
     packPathSegments,
     packSegments,
     parseBackground,
@@ -654,11 +654,11 @@ function allocatePosterSurface({className, height, useStreamingPng, width}) {
         });
 
         throw createPosterError(
-            `${className}: device could not allocate ${width}x${height} poster (policy ceiling ${MAX_SIDE} px / ${MAX_PIXELS} px); largest working size on this device is ${working.width}x${working.height}${cause ? ` (${cause.message})` : ''}`,
+            `${className}: device could not allocate ${width}x${height} poster (policy ceiling ${maxSide} px / ${maxPixels} px); largest working size on this device is ${working.width}x${working.height}${cause ? ` (${cause.message})` : ''}`,
             'POSTER_ALLOCATION_FAILED',
             {
                 maxWorkingSize: working,
-                policyLimit   : {maxPixels: MAX_PIXELS, maxSide: MAX_SIDE}
+                policyLimit   : {maxPixels, maxSide}
             }
         )
     }
@@ -691,17 +691,17 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
 
     let maxVp     = gl.getParameter(gl.MAX_VIEWPORT_DIMS),
         maxFboDim = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE), maxVp[0], maxVp[1]),
-        tileCap   = Math.min(MAX_TILE_SIZE, Math.floor(maxFboDim));
+        tileCap   = Math.min(maxTileSize, Math.floor(maxFboDim));
 
-    if (tileCap < MIN_TILE_SIZE) {
+    if (tileCap < minTileSize) {
         throw createPosterError(
-            `${renderer.className}: WebGL2 device framebuffer limit (${maxFboDim} px) is below minimum tile size (${MIN_TILE_SIZE} px); largest working size is 0x0`,
+            `${renderer.className}: WebGL2 device framebuffer limit (${maxFboDim} px) is below minimum tile size (${minTileSize} px); largest working size is 0x0`,
             'POSTER_FRAMEBUFFER_INCOMPLETE',
             {maxWorkingSize: {height: 0, width: 0}, maxWorkingTileSize: 0}
         )
     }
 
-    let deviceMaxSide   = Math.min(MAX_SIDE, tileCap * Math.floor(Math.sqrt(MAX_TILES))),
+    let deviceMaxSide   = Math.min(maxSide, tileCap * Math.floor(Math.sqrt(maxTiles))),
         dims            = validateDimensions({className: renderer.className, deviceMaxSide, height, width}),
         bg              = parseBackground(background),
         useStreamingPng = type === 'image/png' && dims.width * dims.height > pngAsyncPixels && typeof CompressionStream === 'function';
@@ -839,7 +839,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                 workingMax        = {height: 0, width: 0},
                 workingTile       = 0;
 
-            if (workingAttachment >= MIN_TILE_SIZE) {
+            if (workingAttachment >= minTileSize) {
                 let tiledPadAtRequest = resolveTilePadding({
                         largestPoint,
                         maxFboDim,
@@ -850,8 +850,8 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                         ? {height: 0, width: 0}
                         : computeMaxWorkingSize({
                             height,
-                            maxPixels: MAX_PIXELS,
-                            maxSide  : Math.min(MAX_SIDE, workingAttachment),
+                            maxPixels,
+                            maxSide: Math.min(maxSide, workingAttachment),
                             width
                         }),
                     reducedRatio      = defaultCandidate.width > 0
@@ -868,15 +868,15 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                     requiredPad       = Math.max(tiledPadAtRequest, tiledPadAtReduced),
                     innerCandidate    = workingAttachment - 2 * requiredPad;
 
-                workingTile = innerCandidate >= MIN_TILE_SIZE ? Math.min(MAX_TILE_SIZE, innerCandidate) : 0;
+                workingTile = innerCandidate >= minTileSize ? Math.min(maxTileSize, innerCandidate) : 0;
                 workingMax  = shift
-                    ? (workingTile >= MIN_TILE_SIZE
-                        ? computeMaxWorkingSize({height, maxPixels: MAX_PIXELS, maxSide: Math.min(MAX_SIDE, workingTile), width})
+                    ? (workingTile >= minTileSize
+                        ? computeMaxWorkingSize({height, maxPixels, maxSide: Math.min(maxSide, workingTile), width})
                         : {height: 0, width: 0})
                     : defaultCandidate
             }
 
-            let tileHint = workingTile >= MIN_TILE_SIZE
+            let tileHint = workingTile >= minTileSize
                 ? `, largest working tile size is ${workingTile}x${workingTile}`
                 : '';
 

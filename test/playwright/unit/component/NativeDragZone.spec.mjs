@@ -8,29 +8,27 @@ import {test, expect} from '@playwright/test';
 import Component      from '../../../../src/component/Base.mjs';
 
 test.describe('Neo.component.Base#nativeDragZone lifecycle', () => {
-    let calls, instance;
+    let calls, instance, originalNativeDragSource;
 
     const zone = () => ({delegate: '.entity', types: {'text/plain': 'entity:{data-record-id}'}});
 
     test.beforeEach(() => {
-        calls = [];
+        calls                    = [];
+        originalNativeDragSource = Neo.main.addon.NativeDragSource;
 
-        Neo.main = Neo.main || {};
-        Neo.main.DomEvents = {registerPreventDefaultTargets: () => {}};
-        Neo.main.addon     = {
-            NativeDragSource: {
-                claimsEvent: () => false,
-                register   : data => calls.push(['register',   data.windowId, data.ownerId, data.delegate]),
-                unregister : data => calls.push(['unregister', data.windowId, data.ownerId])
-            }
+        Neo.main.addon.NativeDragSource = {
+            claimsEvent: () => false,
+            register   : data => calls.push(['register',   data.windowId, data.ownerId, data.delegate]),
+            unregister : data => calls.push(['unregister', data.windowId, data.ownerId])
         }
     });
 
     test.afterEach(() => {
         instance?.destroy();
         instance = null;
-        delete Neo.main.addon;
-        delete Neo.main.DomEvents
+        originalNativeDragSource === undefined
+            ? delete Neo.main.addon.NativeDragSource
+            : (Neo.main.addon.NativeDragSource = originalNativeDragSource)
     });
 
     test('the declaration reaches the addon on mount, not before', () => {

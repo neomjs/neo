@@ -24,30 +24,6 @@ import Currency       from '../../../../../src/form/field/Currency.mjs';
 test.describe('Neo.form.field.Currency', () => {
     const createField = () => Neo.create(Currency, {appName});
 
-    let addedDomEventsStub = false;
-
-    // Number fields communicate with the main thread during initialization.
-    // Install a temporary stub only when the real service is unavailable.
-    test.beforeAll(() => {
-        const main = Neo.ns('Neo.main', true);
-
-        if (!main.DomEvents) {
-            main.DomEvents = {
-                registerDisabledInputChars() {},
-                unregisterDisabledInputChars() {}
-            };
-
-            addedDomEventsStub = true;
-        }
-    });
-
-    // Remove only the stub installed by this test suite.
-    test.afterAll(() => {
-        if (addedDomEventsStub) {
-            delete Neo.ns('Neo.main', true).DomEvents;
-        }
-    });
-
     test('inputValueAdjustor returns null for an empty string', () => {
         const field = createField();
 

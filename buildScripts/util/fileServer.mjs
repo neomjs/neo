@@ -1,18 +1,18 @@
 /* global EventSource */
-import {spawn}                                                                                 from 'node:child_process';
-import fs                                                                                      from 'node:fs';
-import http                                                                                    from 'node:http';
-import net                                                                                     from 'node:net';
-import os                                                                                      from 'node:os';
-import path                                                                                    from 'node:path';
-import {pipeline}                                                                              from 'node:stream';
-import {Command}                                                                               from 'commander';
-import {getEngineReleaseNotesRoot}                                                             from './contentRoot.mjs';
-import {createDevelopmentThemeFreshness}                                                       from './developmentThemeFreshness.mjs';
-import {createDevWatcher, isCompiledDistributionPath}                                          from './devWatcher.mjs';
-import isEntryModule                                                                           from './isEntryModule.mjs';
-import {isManagedRoutePath, isNamedRoutePath, normalizeRoutePathname, STATIC_ASSET_EXTENSIONS} from '../../src/util/Route.mjs';
-import {recordGestures}                                                                        from '../../test/playwright/gestureRecorder.mjs';
+import {spawn}                                                                               from 'node:child_process';
+import fs                                                                                    from 'node:fs';
+import http                                                                                  from 'node:http';
+import net                                                                                   from 'node:net';
+import os                                                                                    from 'node:os';
+import path                                                                                  from 'node:path';
+import {pipeline}                                                                            from 'node:stream';
+import {Command}                                                                             from 'commander';
+import {getEngineReleaseNotesRoot}                                                           from './contentRoot.mjs';
+import {createDevelopmentThemeFreshness}                                                     from './developmentThemeFreshness.mjs';
+import {createDevWatcher, isCompiledDistributionPath}                                        from './devWatcher.mjs';
+import isEntryModule                                                                         from './isEntryModule.mjs';
+import {isManagedRoutePath, isNamedRoutePath, normalizeRoutePathname, staticAssetExtensions} from '../../src/util/Route.mjs';
+import {recordGestures}                                                                      from '../../test/playwright/gestureRecorder.mjs';
 
 /**
  * @module buildScripts/util/fileServer
@@ -731,7 +731,7 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
             const index = path.join(app.directory, 'index.html'), indexStat = await fs.promises.stat(index).catch(() => null);
             return indexStat?.isFile() ? sendPage(request, response, index, indexStat) : send(response, 404, 'Not Found')
         }
-        if (STATIC_ASSET_EXTENSIONS.has(path.posix.extname(decoded).slice(1).toLowerCase())) {
+        if (staticAssetExtensions.has(path.posix.extname(decoded).slice(1).toLowerCase())) {
             return send(response, 404, 'Not Found')
         }
         if (rootDirectory && decoded === '/' && !isRootRouted) {

@@ -12,28 +12,28 @@ import Base from '../core/Base.mjs';
 class DependencyRouter extends Base {
     /**
      * Horizontal exit/entry stub length in pixels.
-     * @member {Number} ARROW_STUB_PX=12
+     * @member {Number} arrowStubPx=12
      * @static
      */
-    static ARROW_STUB_PX = 12
+    static arrowStubPx = 12
     /**
      * Maximum corner radius for orthogonal turns in pixels, clamped dynamically to half the shorter adjacent segment.
-     * @member {Number} CORNER_RADIUS_PX=4
+     * @member {Number} cornerRadiusPx=4
      * @static
      */
-    static CORNER_RADIUS_PX = 4
+    static cornerRadiusPx = 4
     /**
      * Clearance outside intermediate bar edges when evaluating candidate vertical drop lanes.
-     * @member {Number} OBSTACLE_PAD_PX=2
+     * @member {Number} obstaclePadPx=2
      * @static
      */
-    static OBSTACLE_PAD_PX = 2
+    static obstaclePadPx = 2
     /**
      * Maximum extra horizontal detour tolerated to avoid crossing a summary bracket (soft obstacle).
-     * @member {Number} SOFT_BYPASS_MAX_EXTRA_PX=120
+     * @member {Number} softBypassMaxExtraPx=120
      * @static
      */
-    static SOFT_BYPASS_MAX_EXTRA_PX = 120
+    static softBypassMaxExtraPx = 120
 
     static config = {
         /**
@@ -64,7 +64,7 @@ class DependencyRouter extends Base {
      * @returns {String}
      */
     static buildPathD({depart=null, dropX=null, entry=null, fork=null, fromMilestone=false, rowHeight, startOffsetY=0, type='FS', x1, x2, y1, y2}) {
-        let stub     = DependencyRouter.ARROW_STUB_PX,
+        let stub     = DependencyRouter.arrowStubPx,
             normType = String(type || 'FS').toUpperCase(),
             round    = value => Math.round(value * 100) / 100,
             r1       = round(x1),
@@ -141,7 +141,7 @@ class DependencyRouter extends Base {
 
         // When a milestone's target entry stub sits within a couple pixels past `outX`, drop straight down at `outX`
         // instead of emitting a tiny stair-step jog at the row boundary (still clear of the milestone label to the right).
-        if (fromMilestone && dropX === null && laneX >= outX && laneX - outX < DependencyRouter.CORNER_RADIUS_PX * 2) {
+        if (fromMilestone && dropX === null && laneX >= outX && laneX - outX < DependencyRouter.cornerRadiusPx * 2) {
             laneX = outX
         }
 
@@ -163,7 +163,7 @@ class DependencyRouter extends Base {
      * @description Prefers `preferredX` or an open forward corridor when clear of intermediate leaf bars and summary
      * brackets, then tries `fallbackX` (typically `inX`), and otherwise bypasses the blocking bar cluster left or right
      * by minimum detour cost. Avoids summary brackets (`soft`) whenever doing so costs no more than
-     * {@link #SOFT_BYPASS_MAX_EXTRA_PX} beyond the leaf-only bypass.
+     * {@link #softBypassMaxExtraPx} beyond the leaf-only bypass.
      * @param {Object}   data
      * @param {Number}   [data.corridorMax=null] Optional forward corridor upper x bound
      * @param {Number}   [data.corridorMin=null] Optional forward corridor lower x bound
@@ -180,8 +180,8 @@ class DependencyRouter extends Base {
             return preferredX
         }
 
-        let stub    = DependencyRouter.ARROW_STUB_PX,
-            pad     = DependencyRouter.OBSTACLE_PAD_PX,
+        let stub    = DependencyRouter.arrowStubPx,
+            pad     = DependencyRouter.obstaclePadPx,
             all     = [...hard, ...soft],
             isClear = (x, boxes) => !boxes.some(box => x > box.left - pad && x < box.right + pad),
             cost    = x => Math.abs(x - x1) + Math.abs(x - x2),
@@ -237,7 +237,7 @@ class DependencyRouter extends Base {
             hardCandidate = fallbackX
         }
 
-        if (cost(allCandidate) <= cost(hardCandidate) + DependencyRouter.SOFT_BYPASS_MAX_EXTRA_PX) {
+        if (cost(allCandidate) <= cost(hardCandidate) + DependencyRouter.softBypassMaxExtraPx) {
             return allCandidate
         }
 
@@ -298,11 +298,11 @@ class DependencyRouter extends Base {
 
     /**
      * @summary Formats an orthogonal polyline as an SVG `M`/`L`/`Q` path with dynamically clamped corner rounding.
-     * @param {Number[][]} points                                      Ordered `[x, y]` vertices
-     * @param {Number}     [radius=DependencyRouter.CORNER_RADIUS_PX]  Maximum corner radius in pixels
+     * @param {Number[][]} points                                    Ordered `[x, y]` vertices
+     * @param {Number}     [radius=DependencyRouter.cornerRadiusPx]  Maximum corner radius in pixels
      * @returns {String}
      */
-    static formatRoundedPath(points, radius=DependencyRouter.CORNER_RADIUS_PX) {
+    static formatRoundedPath(points, radius=DependencyRouter.cornerRadiusPx) {
         let round = value => Math.round(value * 100) / 100,
             dedup = [];
 

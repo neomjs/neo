@@ -8,9 +8,9 @@
  * every guard and report classifies `--neo-*` and foreign custom properties from one definition.
  */
 
-import {isThemeRole, ROLE_CATEGORIES} from '../../src/util/Theme.mjs';
+import {isThemeRole, roleCategories} from '../../src/util/Theme.mjs';
 
-export {ROLE_CATEGORIES};
+export {roleCategories};
 
 /**
  * The active scheme property declared per theme class (`light` or `dark`).
@@ -60,7 +60,7 @@ export const PALETTE_EXTRAS = new Set([
  * may use any of these words.
  * @type {Set<String>}
  */
-export const ROLE_SECOND_SEGMENTS = new Set(ROLE_CATEGORIES.map(category => category.split('-')[0]));
+export const ROLE_SECOND_SEGMENTS = new Set(roleCategories.map(category => category.split('-')[0]));
 
 /**
  * Temporary fourth-kind second-segment words for the legacy `Global.css` token skeleton, allowed behind

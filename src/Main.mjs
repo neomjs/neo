@@ -1,14 +1,14 @@
-import Neo                        from './Neo.mjs';
-import * as core                  from './core/_export.mjs';
-import {CANVAS_GROUP_STORAGE_KEY} from './worker/CanvasGroups.mjs';
-import {parseQueryParams}         from './util/Route.mjs';
-import {generateUUID}             from './util/UUID.mjs';
-import ClassHierarchyManager      from './manager/ClassHierarchy.mjs';
-import DomAccess                  from './main/DomAccess.mjs'; // has to get imported before DeltaUpdates
-import DeltaUpdates               from './main/DeltaUpdates.mjs';
-import DomEvents                  from './main/DomEvents.mjs';
-import Observable                 from './core/Observable.mjs';
-import WorkerManager              from './worker/Manager.mjs';
+import Neo                     from './Neo.mjs';
+import * as core               from './core/_export.mjs';
+import {canvasGroupStorageKey} from './worker/CanvasGroups.mjs';
+import {parseQueryParams}      from './util/Route.mjs';
+import {generateUUID}          from './util/UUID.mjs';
+import ClassHierarchyManager   from './manager/ClassHierarchy.mjs';
+import DomAccess               from './main/DomAccess.mjs'; // has to get imported before DeltaUpdates
+import DeltaUpdates            from './main/DeltaUpdates.mjs';
+import DomEvents               from './main/DomEvents.mjs';
+import Observable              from './core/Observable.mjs';
+import WorkerManager           from './worker/Manager.mjs';
 
 /**
  * @summary Applies the workers' DOM updates in the main thread and does the window work they ask for.
@@ -1606,7 +1606,7 @@ class Main extends core.Base {
             // A delayed approval can start with fresh storage. Restore the live
             // opener's canvas group before the same-origin destination boots.
             if (stagedUrl && href !== 'about:blank' && WorkerManager.canvasGroup && openedWindow.opener === window) {
-                openedWindow.sessionStorage.setItem(CANVAS_GROUP_STORAGE_KEY, WorkerManager.canvasGroup)
+                openedWindow.sessionStorage.setItem(canvasGroupStorageKey, WorkerManager.canvasGroup)
             }
         } catch {/* Cross-origin or unavailable storage: the child boots as a fresh root. */}
 

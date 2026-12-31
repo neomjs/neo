@@ -59,6 +59,7 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
 
         Neo.insideWorker = true;
         delete Neo.main.DomAccess;
+        delete Neo.main.DomEvents;
         delete Neo.worker.Manager;
 
         const navigations = [], opens = [], resizes = [], storage = new Map();
@@ -86,7 +87,7 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
 
         const {default: Main} = await import('${REPO_ROOT}/src/Main.mjs');
 
-        const {CANVAS_GROUP_STORAGE_KEY} = await import('${REPO_ROOT}/src/worker/CanvasGroups.mjs');
+        const {canvasGroupStorageKey} = await import('${REPO_ROOT}/src/worker/CanvasGroups.mjs');
         const stage = Main.stageWindowOpen, staged = [];
         Main.stageWindowOpen = function(win, request) {
             staged.push(request.windowName);
@@ -131,7 +132,7 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
             hide(false);
             lifetime.push(closes)
         }
-        const canvasGroup = storage.get(CANVAS_GROUP_STORAGE_KEY);
+        const canvasGroup = storage.get(canvasGroupStorageKey);
         console.log('PROBE ' + JSON.stringify({lifetime, loading, canvasGroup, navigations, opened, opens, resizes, resumed, duplicate, staged}));
         process.exit(0)
     `;

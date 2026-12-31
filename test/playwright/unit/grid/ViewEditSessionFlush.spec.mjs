@@ -117,7 +117,7 @@ async function createGrid({cellEditing=true, columns, rowCount=50}={}) {
 test.describe('grid.View editSession handling in flushRowUpdates and syncBodies', () => {
     const owned = [];
 
-    let origDomAccess, origDomEvents;
+    let origDomAccess;
 
     const track = ({grid, store}) => {
         owned.push({grid, store});
@@ -126,16 +126,10 @@ test.describe('grid.View editSession handling in flushRowUpdates and syncBodies'
 
     test.beforeEach(() => {
         origDomAccess = Neo.main?.DomAccess;
-        origDomEvents = Neo.main?.DomEvents;
 
         Neo.ns('Neo.main', true).DomAccess = {
             selectNode: Neo.emptyFn,
             ...origDomAccess
-        };
-        Neo.ns('Neo.main', true).DomEvents = {
-            registerPreventDefaultKeys  : Neo.emptyFn,
-            unregisterPreventDefaultKeys: Neo.emptyFn,
-            ...origDomEvents
         }
     });
 
@@ -150,8 +144,7 @@ test.describe('grid.View editSession handling in flushRowUpdates and syncBodies'
             store && !store.isDestroyed && store.destroy()
         }
 
-        Neo.main.DomAccess = origDomAccess;
-        Neo.main.DomEvents = origDomEvents
+        Neo.main.DomAccess = origDomAccess
     });
 
     test('gridContainer.editSession returns null when plugin is absent or idle and returns the live session during an edit', async () => {

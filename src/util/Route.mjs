@@ -1,10 +1,10 @@
-const DISALLOWED_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const disallowedQueryKeys = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
  * File extensions treated as static assets rather than SPA routes in `'pathname'` mode.
  * @type {Set<String>}
  */
-export const STATIC_ASSET_EXTENSIONS = new Set([
+export const staticAssetExtensions = new Set([
     'avif', 'bmp', 'cjs', 'css', 'csv', 'eot', 'gif', 'glb', 'gltf',
     'gz', 'htm', 'html', 'ico', 'jpeg', 'jpg', 'js', 'json', 'jsonl',
     'map', 'md', 'mjs', 'mp3', 'mp4', 'ogg', 'otf', 'pdf', 'png',
@@ -55,7 +55,7 @@ export function isManagedRoutePath(pathname='', routerIgnorePaths=[], routerBase
             lastSegment = rawPath.slice(rawPath.lastIndexOf('/') + 1),
             dotIndex    = lastSegment.lastIndexOf('.');
 
-        if (dotIndex > 0 && STATIC_ASSET_EXTENSIONS.has(lastSegment.slice(dotIndex + 1).toLowerCase())) {
+        if (dotIndex > 0 && staticAssetExtensions.has(lastSegment.slice(dotIndex + 1).toLowerCase())) {
             return false
         }
     }
@@ -136,7 +136,7 @@ export function parseQueryParams(search='') {
             isBracketArray = rawKey.endsWith('[]'),
             key            = isBracketArray ? rawKey.slice(0, -2) : rawKey;
 
-        if (!key || DISALLOWED_QUERY_KEYS.has(key) || DISALLOWED_QUERY_KEYS.has(rawKey)) {
+        if (!key || disallowedQueryKeys.has(key) || disallowedQueryKeys.has(rawKey)) {
             continue
         }
 

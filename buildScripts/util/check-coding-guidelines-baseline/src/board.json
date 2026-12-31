@@ -3,9 +3,6 @@
     "max-positional-params": ["CardEditor.parseFieldValue"],
     "prefer-me-alias": ["CardEditor.afterSetCard"]
   },
-  "src/board/CardItems.mjs": {
-    "no-screaming-snake-case": ["CardItems.DAY_MS","CardItems.DEFAULT_DONE_STATUSES"]
-  },
   "src/board/Column.mjs": {
     "method-jsdoc": ["Column.updateSpacers"],
     "method-order": ["Column.afterSetCollapsed","Column.applyBodyScroll","Column.applyColor","Column.createHeaderNodes","Column.measureWindow","Column.onBodyScroll","Column.scheduleWindowMeasurement"],

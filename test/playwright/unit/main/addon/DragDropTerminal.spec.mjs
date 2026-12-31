@@ -9,7 +9,7 @@ import '../../../../../src/vdom/util/StringFromVnode.mjs';
 import VdomHelper from '../../../../../src/vdom/Helper.mjs';
 
 const savedDocument  = globalThis.document, savedWindow = globalThis.window,
-      savedDomAccess = Neo.main.DomAccess, savedDragDrop = Neo.main.addon.DragDrop,
+      savedDomAccess = Neo.main.DomAccess, savedDomEvents = Neo.main.DomEvents, savedDragDrop = Neo.main.addon.DragDrop,
       documentRef    = Object.assign(new EventTarget(), {
           body: {}, documentElement: {},
           getElementById() {return null},
@@ -21,11 +21,13 @@ Neo.worker.Manager.on ??= () => {};
 Neo.main.render ??= {};
 Neo.main.render.StringBasedRenderer ??= {};
 delete Neo.main.DomAccess;
+if (savedDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 delete Neo.main.addon.DragDrop;
 const {default: DragDrop}     = await import('../../../../../src/main/addon/DragDrop.mjs'),
       {default: DeltaUpdates} = await import('../../../../../src/main/DeltaUpdates.mjs'),
       {default: DomAccess}    = await import('../../../../../src/main/DomAccess.mjs');
 Neo.main.DomAccess = savedDomAccess;
+Neo.main.DomEvents = savedDomEvents;
 Neo.main.addon.DragDrop = savedDragDrop;
 
 test.beforeEach(() => {
