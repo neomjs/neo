@@ -338,7 +338,7 @@ test.describe('CellEditing projection loss and overlapping holds', () => {
         grid?.destroy();
         store?.destroy();
         if (Neo.main) {
-            Neo.main.DomEvents = originalDomEvents
+            originalDomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = originalDomEvents)
         }
     });
 

@@ -160,7 +160,7 @@ test.describe('Neo.component.Video', () => {
                 {id: ghostId, windowId: 'video-window'}
             ])
         } finally {
-            Neo.main.DomEvents = originalDomEvents;
+            originalDomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = originalDomEvents);
             if (!video.isDestroyed) {
                 video.destroy()
             }

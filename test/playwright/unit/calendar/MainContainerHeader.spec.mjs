@@ -49,8 +49,8 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
     test.afterEach(async () => {
         await new Promise(resolve => setTimeout(resolve, 25));
         calendar?.destroy();
-        calendar           = null;
-        Neo.main.DomEvents = originalDomEvents
+        calendar = null;
+        originalDomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = originalDomEvents)
     });
 
     test('formats Day, Week, Month and hides in Year view', async () => {

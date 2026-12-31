@@ -61,7 +61,9 @@ test.afterEach(() => {
 test.afterAll(() => {
     globalThis.document = originalDocument;
     globalThis.window   = originalWindow;
-    Object.assign(Neo.main, originalRemotes)
+    Object.entries(originalRemotes).forEach(([key, value]) => {
+        value === undefined ? delete Neo.main[key] : (Neo.main[key] = value)
+    })
 });
 
 /**

@@ -94,7 +94,7 @@ test.describe('Neo.gantt.plugin.CellEditing', () => {
 
     test.afterEach(() => {
         Neo.main.DomAccess = domAccess;
-        Neo.main.DomEvents = domEvents
+        domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents)
     });
 
     test('a Gantt with cellEditing loads the Gantt plugin under the grid ntype', async () => {

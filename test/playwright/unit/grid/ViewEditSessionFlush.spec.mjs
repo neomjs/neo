@@ -151,7 +151,7 @@ test.describe('grid.View editSession handling in flushRowUpdates and syncBodies'
         }
 
         Neo.main.DomAccess = origDomAccess;
-        Neo.main.DomEvents = origDomEvents
+        origDomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = origDomEvents)
     });
 
     test('gridContainer.editSession returns null when plugin is absent or idle and returns the live session during an edit', async () => {

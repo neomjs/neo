@@ -319,8 +319,8 @@ test.describe('Portal.view.home.parts.AudienceDoors', () => {
                 {behavior: 'smooth', block: 'start', id: osStage.id,   windowId: mockMain.windowId}
             ])
         } finally {
-            Neo.config.basePath               = originalBasePath;
-            Neo.main.DomEvents                = originalDomEvents;
+            Neo.config.basePath = originalBasePath;
+            originalDomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = originalDomEvents);
             Neo.main.DomAccess.scrollIntoView = originalScrollIntoVw;
             mockMain.destroy()
         }

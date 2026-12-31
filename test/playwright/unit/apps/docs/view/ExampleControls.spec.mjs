@@ -94,7 +94,7 @@ test.afterEach(() => {
     article.isDestroyed || article.destroy();
 
     Object.assign(Neo.currentWorker, {importApp});
-    Object.assign(Neo.main, {DomEvents});
+    DomEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = DomEvents);
     Object.assign(Neo, {windowConfigs})
 });
 

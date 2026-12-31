@@ -93,7 +93,7 @@ test.describe('Grid cell editing under a business-key collision', () => {
         grid?.getPlugin('grid-cell-editing')?.cancelEdit?.('test');
         grid?.destroy();
         store?.destroy();
-        Neo.main.DomEvents = domEvents
+        domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents)
     });
 
     test('a logical cell id resolves its own record, not a namesake business key', async () => {

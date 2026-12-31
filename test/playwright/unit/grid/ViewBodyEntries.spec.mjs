@@ -657,7 +657,7 @@ test.describe('grid.View single entry point for Container, locale updates, and C
             !grid.isDestroyed  && grid.destroy();
             !store.isDestroyed && store.destroy();
             Neo.main.DomAccess = domAccess;
-            Neo.main.DomEvents = domEvents
+            domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents)
         }
     })
 });

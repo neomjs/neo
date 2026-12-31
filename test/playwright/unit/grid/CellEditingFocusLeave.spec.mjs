@@ -83,6 +83,6 @@ test('a delayed leave preserves the draft until the projected editor mounts', as
     } finally {
         grid.destroy();
         store.destroy();
-        Neo.main.DomEvents = domEvents
+        domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents)
     }
 });

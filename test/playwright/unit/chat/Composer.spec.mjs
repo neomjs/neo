@@ -62,6 +62,45 @@ function findVdomNodes(node, predicate, out=[]) {
     return out
 }
 
+/**
+ * Temporarily installs `registerPreventDefaultKeys` / `unregisterPreventDefaultKeys` recorders on
+ * `Neo.main.DomEvents` (tolerating an absent or own-`undefined` property) and returns a `restore`
+ * callback that reinstates exact prior property presence.
+ * @summary Installs a scoped `Neo.main.DomEvents` preventDefault key stub with exact restoration.
+ * @returns {{registered: Object[], restore: Function, unregistered: Object[]}}
+ */
+function stubDomEvents() {
+    const hadDomEvents      = Object.hasOwn(Neo.main, 'DomEvents'),
+          originalDomEvents = Neo.main.DomEvents;
+
+    if (!originalDomEvents) {
+        Neo.main.DomEvents = {}
+    }
+
+    const registered   = [],
+          unregistered = [],
+          hasReg       = Object.hasOwn(Neo.main.DomEvents, 'registerPreventDefaultKeys'),
+          hasUnreg     = Object.hasOwn(Neo.main.DomEvents, 'unregisterPreventDefaultKeys'),
+          oldReg       = Neo.main.DomEvents.registerPreventDefaultKeys,
+          oldUnreg     = Neo.main.DomEvents.unregisterPreventDefaultKeys;
+
+    Neo.main.DomEvents.registerPreventDefaultKeys   = data => registered.push(data);
+    Neo.main.DomEvents.unregisterPreventDefaultKeys = data => unregistered.push(data);
+
+    return {
+        registered,
+        unregistered,
+        restore() {
+            if (!originalDomEvents) {
+                hadDomEvents ? (Neo.main.DomEvents = originalDomEvents) : delete Neo.main.DomEvents
+            } else {
+                hasReg   ? (Neo.main.DomEvents.registerPreventDefaultKeys   = oldReg)   : delete Neo.main.DomEvents.registerPreventDefaultKeys;
+                hasUnreg ? (Neo.main.DomEvents.unregisterPreventDefaultKeys = oldUnreg) : delete Neo.main.DomEvents.unregisterPreventDefaultKeys
+            }
+        }
+    }
+}
+
 test.describe('Neo.chat.Composer', () => {
     const created = [];
 
@@ -310,21 +349,9 @@ test.describe('Neo.chat.Composer', () => {
     });
 
     test('honors IME composition, Shift+Enter, sendOnEnter modes, and touch / touch-laptop fallback', () => {
-        const hadDomEvents = Object.hasOwn(Neo.main, 'DomEvents');
-
-        if (!hadDomEvents) {
-            Neo.main.DomEvents = {}
-        }
-
-        const registered   = [],
-              unregistered = [],
-              oldReg       = Neo.main.DomEvents.registerPreventDefaultKeys,
-              oldUnreg     = Neo.main.DomEvents.unregisterPreventDefaultKeys,
-              oldTouch     = Neo.config.hasTouchEvents,
-              oldMouse     = Neo.config.hasMouseEvents;
-
-        Neo.main.DomEvents.registerPreventDefaultKeys   = data => registered.push(data);
-        Neo.main.DomEvents.unregisterPreventDefaultKeys = data => unregistered.push(data);
+        const {registered, restore, unregistered} = stubDomEvents(),
+              oldTouch                            = Neo.config.hasTouchEvents,
+              oldMouse                            = Neo.config.hasMouseEvents;
 
         try {
             Neo.config.hasMouseEvents = true;
@@ -397,12 +424,7 @@ test.describe('Neo.chat.Composer', () => {
             expect(createComposer().sendOnEnter).toBe(false);
             expect(createComposer({sendOnEnter: true}).sendOnEnter).toBe(true)
         } finally {
-            if (!hadDomEvents) {
-                delete Neo.main.DomEvents
-            } else {
-                Neo.main.DomEvents.registerPreventDefaultKeys   = oldReg;
-                Neo.main.DomEvents.unregisterPreventDefaultKeys = oldUnreg
-            }
+            restore();
             Neo.config.hasTouchEvents = oldTouch;
             Neo.config.hasMouseEvents = oldMouse
         }
@@ -551,5 +573,33 @@ test.describe('Neo.chat.Composer', () => {
         expect(composer.submit()).toBe(true);
         expect(sent).toEqual(['Goodbye']);
         expect(composer.isDestroyed).toBe(true)
+    });
+
+    test('handles a pre-existing own undefined Neo.main.DomEvents property cleanly', () => {
+        const hadDomEvents      = Object.hasOwn(Neo.main, 'DomEvents'),
+              originalDomEvents = Neo.main.DomEvents;
+
+        Neo.main.DomEvents = undefined;
+
+        try {
+            const {registered, restore, unregistered} = stubDomEvents();
+
+            try {
+                const composer = createComposer({windowId: 1}),
+                      inputId  = composer.getField().getInputElId();
+
+                composer.mounted = true;
+                expect(registered.at(-1).id).toBe(inputId);
+                composer.destroy();
+                expect(unregistered.at(-1)).toEqual({id: inputId, windowId: 1})
+            } finally {
+                restore()
+            }
+
+            expect(Object.hasOwn(Neo.main, 'DomEvents')).toBe(true);
+            expect(Neo.main.DomEvents).toBeUndefined()
+        } finally {
+            hadDomEvents ? (Neo.main.DomEvents = originalDomEvents) : delete Neo.main.DomEvents
+        }
     });
 });

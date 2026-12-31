@@ -27,9 +27,9 @@ test.describe('Window-relative component images', () => {
     });
 
     test.afterEach(() => {
-        Neo.windowConfigs  = windowConfigs;
-        Neo.main.DomEvents = domEvents;
-        Neo.Xhr            = xhr
+        Neo.windowConfigs = windowConfigs;
+        domEvents === undefined ? delete Neo.main.DomEvents : (Neo.main.DomEvents = domEvents);
+        Neo.Xhr           = xhr
     });
 
     for (const custom of [false, true]) {
