@@ -82,16 +82,6 @@ test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode
     });
 
     test('default en-US provider and real WeekSettingsContainer radio controls agree from initialization and switch to 24h without toggle-away workaround', async () => {
-        const originalScrollBy  = Neo.main.DomAccess.scrollBy;
-        const originalDomEvents = Neo.main.DomEvents;
-
-        Neo.main.DomAccess.scrollBy = async () => {};
-        Neo.main.DomEvents = {
-            ...originalDomEvents,
-            registerDisabledInputChars  : Neo.emptyFn,
-            unregisterDisabledInputChars: Neo.emptyFn
-        };
-
         const weekComponent = Neo.create(WeekComponent, {
             appName,
             calendarStoreConfig: {
@@ -169,22 +159,10 @@ test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode
         expect(getEventTimes()).toEqual({start: '13:30', end: '15:00'});
 
         weekSettings.destroy();
-        weekComponent.destroy();
-        Neo.main.DomAccess.scrollBy = originalScrollBy;
-        Neo.main.DomEvents          = originalDomEvents;
+        weekComponent.destroy()
     });
 
     test('provider updates synchronize WeekSettingsContainer selection, TimeAxisComponent, and WeekComponent events, while explicit timeAxisConfig.timeFormat overrides default binding', async () => {
-        const originalScrollBy  = Neo.main.DomAccess.scrollBy;
-        const originalDomEvents = Neo.main.DomEvents;
-
-        Neo.main.DomAccess.scrollBy = async () => {};
-        Neo.main.DomEvents = {
-            ...originalDomEvents,
-            registerDisabledInputChars  : Neo.emptyFn,
-            unregisterDisabledInputChars: Neo.emptyFn
-        };
-
         const weekComponent = Neo.create(WeekComponent, {
             appName,
             calendarStoreConfig: {
@@ -278,8 +256,6 @@ test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode
 
         customAxis.destroy();
         weekSettings.destroy();
-        weekComponent.destroy();
-        Neo.main.DomAccess.scrollBy = originalScrollBy;
-        Neo.main.DomEvents          = originalDomEvents;
+        weekComponent.destroy()
     });
 });

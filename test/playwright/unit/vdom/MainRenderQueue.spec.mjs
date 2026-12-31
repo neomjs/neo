@@ -65,6 +65,7 @@ async function runRenderQueueProbe(hidden, probeForwarding=false, fire='first') 
 
         Neo.insideWorker = true;
         delete Neo.main.DomAccess;
+        delete Neo.main.DomEvents;
         delete Neo.worker.Manager;
 
         const {default: Main}          = await import('./src/Main.mjs');
@@ -220,11 +221,11 @@ test.describe('Neo.Main render queue scheduling', () => {
         const result = await runRenderQueueProbe(false, false, 'both');
 
         expect(result).toMatchObject({
-            applied       : 1,
-            cancelled     : [{id: 2, kind: 'task'}],
-            renderFrames  : 1,
-            resolved      : {settled: true},
-            running       : false
+            applied     : 1,
+            cancelled   : [{id: 2, kind: 'task'}],
+            renderFrames: 1,
+            resolved    : {settled: true},
+            running     : false
         })
     });
 

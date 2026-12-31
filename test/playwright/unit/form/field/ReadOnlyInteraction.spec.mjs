@@ -59,8 +59,7 @@ function stubPickerMount(field) {
 
 test.describe('Neo.form.field readOnly and disabled interaction contract', () => {
     let instances               = [],
-        installedDomAccessAlign = false,
-        installedDomEventsStub  = false;
+        installedDomAccessAlign = false;
 
     const track = instance => {
         instances.push(instance);
@@ -70,28 +69,16 @@ test.describe('Neo.form.field readOnly and disabled interaction contract', () =>
     test.beforeAll(() => {
         const main = Neo.ns('Neo.main', true);
 
-        if (!main.DomEvents) {
-            main.DomEvents = {
-                registerDisabledInputChars() {},
-                unregisterDisabledInputChars() {}
-            };
-            installedDomEventsStub = true
-        }
-
         main.DomAccess ||= {};
 
         if (!main.DomAccess.align) {
-            main.DomAccess.align   = async () => {};
+            main.DomAccess.align    = async () => {};
             installedDomAccessAlign = true
         }
     });
 
     test.afterAll(() => {
         const main = Neo.ns('Neo.main', true);
-
-        if (installedDomEventsStub) {
-            delete main.DomEvents
-        }
 
         if (installedDomAccessAlign) {
             delete main.DomAccess.align

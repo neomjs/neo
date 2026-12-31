@@ -31,6 +31,7 @@ async function runCase(body) {
         globalThis.document    = Object.assign(new EventTarget(), {body: new EventTarget(), documentElement: {}});
 
         delete Neo.worker.App;
+        delete Neo.main.DomEvents;
         Neo.apps          = {};
         Neo.Main          = {getWindowData: async () => null};
         Neo.windowConfigs = {};

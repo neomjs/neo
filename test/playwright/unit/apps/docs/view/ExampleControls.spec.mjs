@@ -54,15 +54,12 @@ const
     // Its example is the button, and a button does not have the configs of this class
     trigger  = {id: 'Neo.form.field.trigger.Clear', examples: button.examples, members: button.members};
 
-let article, DomEvents, importApp, reader, windowConfigs;
+let article, importApp, reader, windowConfigs;
 
 test.beforeEach(() => {
-    ({DomEvents}     = Neo.main);
     ({importApp}     = Neo.currentWorker);
     ({windowConfigs} = Neo);
 
-    // A number field registers the keys it does not accept
-    Neo.main.DomEvents          = {registerDisabledInputChars() {}, unregisterDisabledInputChars() {}};
     Neo.currentWorker.importApp = path => import(`../../../../../../${path}`);
     Neo.windowConfigs           = {[windowId]: {mainThreadAddons: ['DragDrop', 'Stylesheet']}};
 
@@ -94,7 +91,6 @@ test.afterEach(() => {
     article.isDestroyed || article.destroy();
 
     Object.assign(Neo.currentWorker, {importApp});
-    Object.assign(Neo.main, {DomEvents});
     Object.assign(Neo, {windowConfigs})
 });
 

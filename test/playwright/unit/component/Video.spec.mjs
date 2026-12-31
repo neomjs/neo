@@ -125,15 +125,14 @@ test.describe('Neo.component.Video', () => {
     });
 
     test('registers delegated click/keydown listeners and Space preventDefault on mount', () => {
-        const video             = Neo.create(Video, {appName, windowId: 'video-window'}),
-              originalDomEvents = Neo.main.DomEvents,
-              registered        = [],
-              unregistered      = [];
+        const video         = Neo.create(Video, {appName, windowId: 'video-window'}),
+              originalReg   = Neo.main.DomEvents.registerPreventDefaultKeys,
+              originalUnreg = Neo.main.DomEvents.unregisterPreventDefaultKeys,
+              registered    = [],
+              unregistered  = [];
 
-        Neo.main.DomEvents = {
-            registerPreventDefaultKeys  : data => registered.push(data),
-            unregisterPreventDefaultKeys: data => unregistered.push(data)
-        };
+        Neo.main.DomEvents.registerPreventDefaultKeys   = data => registered.push(data);
+        Neo.main.DomEvents.unregisterPreventDefaultKeys = data => unregistered.push(data);
 
         try {
             const listeners = video.domListeners.filter(item => item.delegate === '.neo-video-ghost');
@@ -160,7 +159,8 @@ test.describe('Neo.component.Video', () => {
                 {id: ghostId, windowId: 'video-window'}
             ])
         } finally {
-            Neo.main.DomEvents = originalDomEvents;
+            Neo.main.DomEvents.registerPreventDefaultKeys   = originalReg;
+            Neo.main.DomEvents.unregisterPreventDefaultKeys = originalUnreg;
             if (!video.isDestroyed) {
                 video.destroy()
             }

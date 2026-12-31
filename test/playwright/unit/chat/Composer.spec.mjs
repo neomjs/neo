@@ -310,12 +310,6 @@ test.describe('Neo.chat.Composer', () => {
     });
 
     test('honors IME composition, Shift+Enter, sendOnEnter modes, and touch / touch-laptop fallback', () => {
-        const hadDomEvents = Object.hasOwn(Neo.main, 'DomEvents');
-
-        if (!hadDomEvents) {
-            Neo.main.DomEvents = {}
-        }
-
         const registered   = [],
               unregistered = [],
               oldReg       = Neo.main.DomEvents.registerPreventDefaultKeys,
@@ -397,12 +391,8 @@ test.describe('Neo.chat.Composer', () => {
             expect(createComposer().sendOnEnter).toBe(false);
             expect(createComposer({sendOnEnter: true}).sendOnEnter).toBe(true)
         } finally {
-            if (!hadDomEvents) {
-                delete Neo.main.DomEvents
-            } else {
-                Neo.main.DomEvents.registerPreventDefaultKeys   = oldReg;
-                Neo.main.DomEvents.unregisterPreventDefaultKeys = oldUnreg
-            }
+            Neo.main.DomEvents.registerPreventDefaultKeys   = oldReg;
+            Neo.main.DomEvents.unregisterPreventDefaultKeys = oldUnreg;
             Neo.config.hasTouchEvents = oldTouch;
             Neo.config.hasMouseEvents = oldMouse
         }

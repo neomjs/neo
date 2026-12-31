@@ -162,10 +162,12 @@ function makeEntry(node) {
 // stubs out for this file and back in afterAll — with worker-process reuse, later spec
 // files (the grid suite reads the mock's fixed 1000x1000 rects) must find what they expect.
 const stubAddonNamespace     = Neo.main.addon.ResizeObserver,
-      stubDomAccessNamespace = Neo.main.DomAccess;
+      stubDomAccessNamespace = Neo.main.DomAccess,
+      stubDomEventsNamespace = Neo.main.DomEvents;
 
 delete Neo.main.addon.ResizeObserver;
 delete Neo.main.DomAccess;
+if (stubDomEventsNamespace?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
 const {default: AddonClass} = await import('../../../../../src/main/addon/ResizeObserver.mjs');
 
@@ -239,6 +241,7 @@ test.describe('Neo.main.addon.ResizeObserver — rendering-starvation contract',
     test.afterAll(() => {
         Neo.main.addon.ResizeObserver = stubAddonNamespace;
         Neo.main.DomAccess            = stubDomAccessNamespace;
+        Neo.main.DomEvents            = stubDomEventsNamespace;
 
         const restore = (key, value) => {
             value === undefined ? delete globalThis[key] : globalThis[key] = value

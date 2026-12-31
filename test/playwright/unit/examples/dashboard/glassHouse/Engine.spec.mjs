@@ -30,21 +30,11 @@ import SurfaceProjector    from '../../../../../../examples/dashboard/glassHouse
 import WorkspaceController from '../../../../../../examples/dashboard/glassHouse/WorkspaceController.mjs';
 
 test.describe('Glass House Engine (#23508)', () => {
-    let addedCanvasStub    = false,
-        addedDomEventsStub = false,
+    let addedCanvasStub = false,
         hostContainer, kernel, projector, protocol;
 
     test.beforeAll(() => {
-        const main   = Neo.ns('Neo.main', true);
         const worker = Neo.ns('Neo.worker', true);
-
-        if (!main.DomEvents) {
-            main.DomEvents = {
-                registerDisabledInputChars() {},
-                unregisterDisabledInputChars() {}
-            };
-            addedDomEventsStub = true
-        }
 
         if (!worker.Canvas) {
             worker.Canvas = {
@@ -55,10 +45,6 @@ test.describe('Glass House Engine (#23508)', () => {
     });
 
     test.afterAll(() => {
-        if (addedDomEventsStub && Neo.main?.DomEvents) {
-            delete Neo.main.DomEvents
-        }
-
         if (addedCanvasStub && Neo.worker?.Canvas) {
             delete Neo.worker.Canvas
         }
@@ -534,8 +520,8 @@ test.describe('Glass House Engine (#23508)', () => {
         expect(firstBegin.result.opened).toBe(true);
 
         const refused = await kernel.runTransaction({
-            name     : 'nested-second',
-            ops      : [{
+            name: 'nested-second',
+            ops : [{
                 method: 'set_instance_properties',
                 params: {id: headlineId, properties: {text: 'MUST NOT EXECUTE'}}
             }],
@@ -549,8 +535,8 @@ test.describe('Glass House Engine (#23508)', () => {
         // Abort open tx, run a committed tx + hold lock, then verify kernel.destroy() releases leases & sweeps stacks
         await kernel.executeRpc({method: 'abort_transaction', params: {}, writerKey: 'gpt'});
         const committed = await kernel.runTransaction({
-            name        : 'real-tx',
-            ops         : [{
+            name: 'real-tx',
+            ops : [{
                 method: 'set_instance_properties',
                 params: {id: headlineId, properties: {text: 'Committed text'}}
             }],

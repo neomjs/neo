@@ -38,8 +38,7 @@ const describeNode = ({cls, cn, componentId, tag, width}) => componentId
     : {cls, cn: cn?.map(describeNode), tag, width};
 
 test.describe('Neo.form.field: a field whose triggers change looks like one created that way', () => {
-    let fields = [],
-        hasStub;
+    let fields = [];
 
     const createField = (Field, config) => {
         const field = Neo.create(Field, {appName, labelWidth: 80, width: 300, ...config});
@@ -49,23 +48,6 @@ test.describe('Neo.form.field: a field whose triggers change looks like one crea
     };
 
     const inputArea = field => describeNode(field.vdom.cn[2]);
-
-    // Number fields register their disabled characters with the main thread, which Node does not have
-    test.beforeAll(() => {
-        const main = Neo.ns('Neo.main', true);
-
-        hasStub = !main.DomEvents;
-
-        if (hasStub) {
-            main.DomEvents = {registerDisabledInputChars() {}, unregisterDisabledInputChars() {}}
-        }
-    });
-
-    test.afterAll(() => {
-        if (hasStub) {
-            delete Neo.ns('Neo.main', true).DomEvents
-        }
-    });
 
     test.afterEach(() => {
         fields.forEach(field => field.destroy());

@@ -27,30 +27,6 @@ import NumberField    from '../../../../../src/form/field/Number.mjs';
 test.describe('Neo.form.field.Number', () => {
     const createField = (config={}) => Neo.create(NumberField, {appName, ...config});
 
-    let addedDomEventsStub = false;
-
-    // Number fields communicate with the main thread during initialization.
-    // Install a temporary stub only when the real service is unavailable.
-    test.beforeAll(() => {
-        const main = Neo.ns('Neo.main', true);
-
-        if (!main.DomEvents) {
-            main.DomEvents = {
-                registerDisabledInputChars() {},
-                unregisterDisabledInputChars() {}
-            };
-
-            addedDomEventsStub = true;
-        }
-    });
-
-    // Remove only the stub installed by this test suite.
-    test.afterAll(() => {
-        if (addedDomEventsStub) {
-            delete Neo.ns('Neo.main', true).DomEvents;
-        }
-    });
-
     test('fitsStepSize returns true for null values', () => {
         const field = createField({stepSize: 0.1});
 

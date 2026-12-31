@@ -41,6 +41,7 @@ async function registrationProbe() {
         globalThis.SharedWorker = class {};
         Neo.insideWorker = true;
         delete Neo.main.DomAccess;
+        delete Neo.main.DomEvents;
         delete Neo.worker.Manager;
 
         const {default: Manager} = await import('./src/worker/Manager.mjs');

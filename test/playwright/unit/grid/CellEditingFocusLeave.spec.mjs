@@ -18,9 +18,8 @@ import Store          from '../../../../src/data/Store.mjs';
 import GridContainer  from '../../../../src/grid/Container.mjs';
 
 test('a delayed leave preserves the draft until the projected editor mounts', async () => {
-    const domEvents = Neo.main?.DomEvents,
-          store     = Neo.create(Store, {data: [{name: 'Saved'}], model: {fields: [{name: 'name', type: 'String'}]}}),
-          grid      = Neo.create(GridContainer, {
+    const store = Neo.create(Store, {data: [{name: 'Saved'}], model: {fields: [{name: 'name', type: 'String'}]}}),
+          grid  = Neo.create(GridContainer, {
               appName,
               cellEditing: true,
               columns    : [{dataField: 'name', editable: true, text: 'Name', width: 150}],
@@ -28,12 +27,6 @@ test('a delayed leave preserves the draft until the projected editor mounts', as
               store,
               width      : 300
           });
-
-    Neo.ns('Neo.main', true).DomEvents = {
-        registerPreventDefaultKeys() {},
-        unregisterPreventDefaultKeys() {},
-        ...domEvents
-    };
 
     try {
         await grid.initVnode();
@@ -82,7 +75,6 @@ test('a delayed leave preserves the draft until the projected editor mounts', as
         expect(record.get('name')).toBe('Draft')
     } finally {
         grid.destroy();
-        store.destroy();
-        Neo.main.DomEvents = domEvents
+        store.destroy()
     }
 });

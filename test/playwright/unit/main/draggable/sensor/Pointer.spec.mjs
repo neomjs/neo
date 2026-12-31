@@ -20,8 +20,9 @@ import * as core      from '../../../../../../src/core/_export.mjs';
 // the spec drives trusted-shaped synthetic events through it. Each test gets a FRESH document and
 // window: attach() registers per-sensor listeners, and a stale surface would let one test's sensor
 // answer another test's press.
-const originalDocument = globalThis.document,
-      originalWindow   = globalThis.window;
+const originalDocument  = globalThis.document,
+      originalDomEvents = Neo.main.DomEvents,
+      originalWindow    = globalThis.window;
 
 let bodyClasses, captureCalls, documentRef, hitNode, windowRef;
 
@@ -86,6 +87,7 @@ function installGlobals() {
 }
 
 installGlobals();
+if (originalDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
 const {default: Pointer} = await import('../../../../../../src/main/draggable/sensor/Pointer.mjs');
 
@@ -174,8 +176,9 @@ test.beforeEach(() => {
 });
 
 test.afterAll(() => {
-    originalDocument === undefined ? delete globalThis.document : globalThis.document = originalDocument;
-    originalWindow   === undefined ? delete globalThis.window   : globalThis.window   = originalWindow
+    originalDocument  === undefined ? delete globalThis.document : globalThis.document = originalDocument;
+    originalDomEvents === undefined ? delete Neo.main.DomEvents  : Neo.main.DomEvents  = originalDomEvents;
+    originalWindow    === undefined ? delete globalThis.window   : globalThis.window   = originalWindow
 });
 
 /**
