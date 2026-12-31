@@ -1,0 +1,415 @@
+import Base       from '../core/Base.mjs';
+import GraphScene from './GraphScene.mjs';
+
+/**
+ * @summary Canvas SharedWorker singleton registry that owns one independent {@link Neo.canvas.GraphScene}
+ * instance per `canvasId` and routes App Worker remote calls to the matching canvas.
+ *
+ * `Neo.canvas.GraphScene` remains a non-singleton, single-canvas renderer so existing subclasses and worker
+ * tests continue to extend it unchanged. `Neo.component.GraphScene` targets this registry so multiple
+ * graph scenes on the same page (or across windows sharing a Canvas Worker) keep isolated WebGL2 contexts,
+ * cameras, scenes, and lifecycle cleanup.
+ *
+ * @class Neo.canvas.GraphSceneRegistry
+ * @extends Neo.core.Base
+ * @singleton
+ */
+class GraphSceneRegistry extends Base {
+    static config = {
+        /**
+         * @member {String} className='Neo.canvas.GraphSceneRegistry'
+         * @protected
+         */
+        className: 'Neo.canvas.GraphSceneRegistry',
+        /**
+         * @member {Object} remote
+         * @protected
+         */
+        remote: {
+            app: [
+                'clearGraph',
+                'fit',
+                'flyTo',
+                'frameScene',
+                'getStats',
+                'initGraph',
+                'isSupported',
+                'loseContext',
+                'pause',
+                'pick',
+                'restoreContext',
+                'resume',
+                'setCamera',
+                'setFocus',
+                'setLabelStyle',
+                'setPalette',
+                'setScene',
+                'setSceneStyle',
+                'setTheme',
+                'setTime',
+                'setView',
+                'toBlob',
+                'updateMouseState',
+                'updateSize',
+                'whenDrawn'
+            ]
+        },
+        /**
+         * @member {Boolean} singleton=true
+         * @protected
+         */
+        singleton: true
+    }
+
+    /**
+     * Per-canvas `Neo.canvas.GraphScene` renderer instances keyed by `canvasId`.
+     * @member {Map<String, Neo.canvas.GraphScene>} instances=new Map()
+     * @protected
+     */
+    instances = new Map()
+
+    /**
+     * @summary Clears GPU resources for `data.canvasId`, destroys its renderer instance, and removes it from the registry.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @param {String} [data.windowId]
+     */
+    clearGraph(data) {
+        let me       = this,
+            canvasId = data?.canvasId,
+            instance = canvasId && me.instances.get(canvasId);
+
+        if (!instance || !instance.matchesGraph(data)) {
+            return
+        }
+
+        instance.clearGraph(data);
+        instance.destroy();
+        me.instances.delete(canvasId)
+    }
+
+    /**
+     * @summary Destroys all registered renderer instances when the registry itself is destroyed.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        for (let [canvasId, instance] of me.instances) {
+            instance.clearGraph({canvasId});
+            instance.destroy()
+        }
+
+        me.instances.clear();
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Frames the scene for `data.canvasId` and requests a redraw.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    fit(data) {
+        let instance = this.getInstance(data);
+
+        if (instance) {
+            instance.fit();
+            instance.requestFrame()
+        }
+    }
+
+    /**
+     * @summary Eases the camera of `data.canvasId` to a node index.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    flyTo(data) {
+        this.getInstance(data)?.flyTo(data)
+    }
+
+    /**
+     * @summary Flies the camera of `data.canvasId` back to the fitted overview.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    frameScene(data) {
+        this.getInstance(data)?.frameScene(data)
+    }
+
+    /**
+     * @summary Returns the renderer instance registered for `data.canvasId`, or `null` when absent.
+     * @param {Object} [data]
+     * @param {String} [data.canvasId]
+     * @returns {Neo.canvas.GraphScene|null}
+     * @protected
+     */
+    getInstance(data) {
+        let canvasId = data?.canvasId;
+
+        return canvasId ? this.instances.get(canvasId) || null : null
+    }
+
+    /**
+     * @summary Returns diagnostic stats for `data.canvasId`, or `null` when unregistered.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @returns {Object|null}
+     */
+    getStats(data) {
+        return this.getInstance(data)?.getStats() ?? null
+    }
+
+    /**
+     * @summary Creates (or replaces) the dedicated `Neo.canvas.GraphScene` instance for `canvasId` and initializes it.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @param {String} [data.windowId]
+     */
+    initGraph(data) {
+        let me       = this,
+            canvasId = data?.canvasId,
+            existing = canvasId && me.instances.get(canvasId),
+            instance;
+
+        if (!canvasId) {
+            return
+        }
+
+        if (existing) {
+            existing.clearGraph({canvasId});
+            existing.destroy();
+            me.instances.delete(canvasId)
+        }
+
+        instance = Neo.create(GraphScene);
+
+        try {
+            instance.initGraph(data)
+        } catch (error) {
+            instance.destroy();
+            throw error
+        }
+
+        me.instances.set(canvasId, instance)
+    }
+
+    /**
+     * @summary Returns whether WebGL2 context acquisition succeeded for `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @returns {Boolean}
+     */
+    isSupported(data) {
+        return this.getInstance(data)?.isSupported() ?? true
+    }
+
+    /**
+     * @summary Simulates a WebGL2 context loss on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    loseContext(data) {
+        this.getInstance(data)?.loseContext()
+    }
+
+    /**
+     * @summary Pauses the render loop for `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    pause(data) {
+        this.getInstance(data)?.pause(data)
+    }
+
+    /**
+     * @summary Returns the node index under `(x, y)` on `data.canvasId`, or `-1`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @returns {Number}
+     */
+    pick(data) {
+        return this.getInstance(data)?.pick(data) ?? -1
+    }
+
+    /**
+     * @summary Restores a simulated WebGL2 context loss on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    restoreContext(data) {
+        this.getInstance(data)?.restoreContext()
+    }
+
+    /**
+     * @summary Resumes the render loop for `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    resume(data) {
+        this.getInstance(data)?.resume(data)
+    }
+
+    /**
+     * @summary Restores camera state on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    setCamera(data) {
+        let instance = this.getInstance(data);
+
+        if (instance) {
+            let {canvasId, windowId, ...camera} = data;
+
+            instance.setCamera(camera)
+        }
+    }
+
+    /**
+     * @summary Updates the focus set on `data.canvasId` and returns the resolved node indices.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @returns {Uint32Array|Array}
+     */
+    setFocus(data) {
+        let instance = this.getInstance(data);
+
+        if (!instance) {
+            return new Uint32Array(0)
+        }
+
+        let {canvasId, ...rest} = data;
+
+        return instance.setFocus(rest)
+    }
+
+    /**
+     * @summary Updates label styling on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    setLabelStyle(data) {
+        let instance = this.getInstance(data);
+
+        if (instance) {
+            let {canvasId, windowId, ...style} = data;
+
+            instance.setLabelStyle(style)
+        }
+    }
+
+    /**
+     * @summary Applies host-resolved palette colors to `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    setPalette(data) {
+        this.getInstance(data)?.setPalette(data)
+    }
+
+    /**
+     * @summary Uploads a new scene to `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    setScene(data) {
+        let instance = this.getInstance(data);
+
+        if (instance) {
+            let {canvasId, ...rest} = data;
+
+            instance.setScene(rest)
+        }
+    }
+
+    /**
+     * @summary Updates scene look styling on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    setSceneStyle(data) {
+        let instance = this.getInstance(data);
+
+        if (instance) {
+            let {canvasId, windowId, ...style} = data;
+
+            instance.setSceneStyle(style)
+        }
+    }
+
+    /**
+     * @summary Sets the light/dark theme hint on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    setTheme(data) {
+        this.getInstance(data)?.setTheme(data)
+    }
+
+    /**
+     * @summary Sets simulation time on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    setTime(data) {
+        let instance = this.getInstance(data);
+
+        if (instance) {
+            instance.setTime(data.time)
+        }
+    }
+
+    /**
+     * @summary Updates the partial viewport rect on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    setView(data) {
+        let instance = this.getInstance(data);
+
+        if (instance) {
+            let {canvasId, ...rest} = data;
+
+            instance.setView(rest)
+        }
+    }
+
+    /**
+     * @summary Renders `data.canvasId` to an image Blob without altering its live state.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @returns {Promise<Blob>|null}
+     */
+    toBlob(data) {
+        return this.getInstance(data)?.toBlob(data) ?? null
+    }
+
+    /**
+     * @summary Forwards pointer state to `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    updateMouseState(data) {
+        this.getInstance(data)?.updateMouseState(data)
+    }
+
+    /**
+     * @summary Updates the drawing-buffer size on `data.canvasId`.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     */
+    updateSize(data) {
+        this.getInstance(data)?.updateSize(data)
+    }
+
+    /**
+     * @summary Resolves once `data.canvasId` has drawn its latest pending frame.
+     * @param {Object} data
+     * @param {String} data.canvasId
+     * @returns {Promise<Boolean>}
+     */
+    whenDrawn(data) {
+        return this.getInstance(data)?.whenDrawn() ?? Promise.resolve(false)
+    }
+}
+
+export default Neo.setupClass(GraphSceneRegistry);

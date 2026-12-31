@@ -1589,6 +1589,24 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Returns whether WebGL2 context acquisition succeeded (or has not yet run).
+     * @returns {Boolean}
+     */
+    isSupported() {
+        return !this.canvas || Boolean(this.context)
+    }
+
+    /**
+     * @summary Simulates a WebGL2 context loss via `WEBGL_lose_context` for diagnostics and testing.
+     */
+    loseContext() {
+        let me = this;
+
+        me.loseExtension = me.gl?.getExtension('WEBGL_lose_context') ?? null;
+        me.loseExtension?.loseContext()
+    }
+
+    /**
      * @summary The floor a node's drawn size has now, in drawing-buffer pixels: `nearStyle.floor` at the drawing
      * buffer's pixel ratio, as far as the near look has arrived.
      * @returns {Number}
@@ -1968,6 +1986,52 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Restores a WebGL2 context lost via {@link #loseContext}.
+     */
+    restoreContext() {
+        this.loseExtension?.restoreContext()
+    }
+
+    /**
+     * @summary Remote entry restoring camera framing across window transfers.
+     * @param {Object} camera
+     * @param {Number} [camera.dist]
+     * @param {Number} [camera.pitch]
+     * @param {Number[]} [camera.target]
+     * @param {Boolean} [camera.touched]
+     * @param {Number} [camera.yaw]
+     */
+    setCamera(camera) {
+        if (!camera) {
+            return
+        }
+
+        let me = this;
+
+        if (Number.isFinite(camera.dist)) {
+            me.camera.dist = camera.dist
+        }
+
+        if (Number.isFinite(camera.pitch)) {
+            me.camera.pitch = Math.min(1.45, Math.max(-1.45, camera.pitch))
+        }
+
+        if (Number.isFinite(camera.yaw)) {
+            me.camera.yaw = camera.yaw
+        }
+
+        if (Array.isArray(camera.target) && camera.target.length === 3) {
+            me.camera.target = [...camera.target]
+        }
+
+        if (camera.touched !== undefined) {
+            me.camera.touched = Boolean(camera.touched)
+        }
+
+        me.requestFrame()
+    }
+
+    /**
      * @summary Remote entry: brings nodes forward ({@link #focus}) and answers the nodes in focus, so an app can list
      * them. `{nodes, depth = 1}` focuses the nodes and everything within `depth` edges of them, `{path: [from, to]}`
      * the shortest path between two nodes; the rest dims to `focusStyle.dim` over `focusStyle.duration`. `null`, or a
@@ -1990,6 +2054,19 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Remote entry: updates label styling and rebuilds label atlases when needed.
+     * @param {Object} [style]
+     */
+    setLabelStyle(style) {
+        let me = this;
+
+        me.labelStyle = {...me.constructor.config.labelStyle, ...style};
+        me.surfaces?.labels && me.uploadLabels();
+        me.surfaces?.names  && me.disposeAtlas('names');
+        me.requestFrame()
+    }
+
+    /**
      * @summary Remote entry: the App Worker hands over a scene (see `normalizeScene`), or `null` to clear
      * the surface. It uploads, frames an untouched camera and owes a frame. A call carrying only its routing
      * key clears too. A focus stays and is searched again in the new scene, at once.
@@ -1998,7 +2075,7 @@ class GraphScene extends Base {
      * @throws {Error} when `normalizeScene` refuses the scene: the call rejects and the drawn scene stays
      */
     setScene(scene) {
-        let me = this, {windowId, ...content} = scene ?? {};
+        let me = this, {canvasId, windowId, ...content} = scene ?? {};
 
         me.scene  = Object.keys(content).length ? me.normalizeScene(content) : null;
         me.sphere = me.constructor.boundingSphere(me.scene?.positions ?? new Float32Array(0));
@@ -2010,6 +2087,26 @@ class GraphScene extends Base {
         me.upload();
         me.fit();
         me.requestFrame()
+    }
+
+    /**
+     * @summary Remote entry: updates scene look alphas and bead styling without re-uploading geometry.
+     * @param {Object} [style]
+     */
+    setSceneStyle(style) {
+        let me = this;
+
+        me.sceneStyle = {...me.constructor.config.sceneStyle, ...style};
+        me.requestFrame()
+    }
+
+    /**
+     * @summary Remote entry: updates simulation time and requests a frame.
+     * @param {Number} time
+     */
+    setTime(time) {
+        this.time = Number.isFinite(time) ? time : 0;
+        this.requestFrame()
     }
 
     /**
