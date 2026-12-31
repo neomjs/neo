@@ -5,11 +5,11 @@ import path            from 'node:path';
 import {promisify}     from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {
-    STATIC_ASSET_EXTENSIONS,
     isManagedRoutePath,
     isNamedRoutePath,
     normalizeRoutePathname,
-    parseQueryParams
+    parseQueryParams,
+    staticAssetExtensions
 } from '../../../../src/util/Route.mjs';
 
 const
@@ -32,7 +32,7 @@ test.describe('Neo.util.Route', () => {
         ], {cwd: root, encoding: 'utf8', timeout: 10000});
 
         expect(JSON.parse(stdout.trim())).toEqual({
-            exports: ['STATIC_ASSET_EXTENSIONS', 'isManagedRoutePath', 'isNamedRoutePath', 'normalizeRoutePathname', 'parseQueryParams'],
+            exports: ['isManagedRoutePath', 'isNamedRoutePath', 'normalizeRoutePathname', 'parseQueryParams', 'staticAssetExtensions'],
             hasNeo : false
         })
     });
@@ -44,8 +44,8 @@ test.describe('Neo.util.Route', () => {
             '^/docs/'
         ];
 
-        expect(STATIC_ASSET_EXTENSIONS.has('html')).toBe(true);
-        expect(STATIC_ASSET_EXTENSIONS.has('mjs')).toBe(true);
+        expect(staticAssetExtensions.has('html')).toBe(true);
+        expect(staticAssetExtensions.has('mjs')).toBe(true);
 
         // AC-1 core trio: '/examples/tree' managed, '/examples/tree/' ignored by '^/examples/[^/]+/', '/examples/tree/index.html' static .html
         expect(isManagedRoutePath('/examples/tree', ignore)).toBe(true);

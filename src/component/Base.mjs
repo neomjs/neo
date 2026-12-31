@@ -1,15 +1,15 @@
-import Abstract                                                          from './Abstract.mjs';
-import ClassSystemUtil                                                   from '../util/ClassSystem.mjs';
-import ComponentManager                                                  from '../manager/Component.mjs';
-import KeyNavigation                                                     from '../util/KeyNavigation.mjs';
-import Logger                                                            from '../util/Logger.mjs';
-import NeoArray                                                          from '../util/Array.mjs';
-import Rectangle                                                         from '../util/Rectangle.mjs';
-import Style                                                             from '../util/Style.mjs';
-import VDomUpdate                                                        from '../manager/VDomUpdate.mjs';
-import VDomUtil                                                          from '../util/VDom.mjs';
-import {isDescriptor}                                                    from '../core/ConfigSymbols.mjs';
-import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
+import Abstract                                                        from './Abstract.mjs';
+import ClassSystemUtil                                                 from '../util/ClassSystem.mjs';
+import ComponentManager                                                from '../manager/Component.mjs';
+import KeyNavigation                                                   from '../util/KeyNavigation.mjs';
+import Logger                                                          from '../util/Logger.mjs';
+import NeoArray                                                        from '../util/Array.mjs';
+import Rectangle                                                       from '../util/Rectangle.mjs';
+import Style                                                           from '../util/Style.mjs';
+import VDomUpdate                                                      from '../manager/VDomUpdate.mjs';
+import VDomUtil                                                        from '../util/VDom.mjs';
+import {isDescriptor}                                                  from '../core/ConfigSymbols.mjs';
+import {getStartTheme, isThemeClass, needsThemeScope, themeScopeClass} from '../util/Theme.mjs';
 
 const
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
@@ -557,8 +557,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
-        me.syncInlineThemeScope(vdomRoot, value?.includes(THEME_SCOPE_CLASS) ||
-            (vdom === vdomRoot && me.wrapperCls.includes(THEME_SCOPE_CLASS)));
+        me.syncInlineThemeScope(vdomRoot, value?.includes(themeScopeClass) ||
+            (vdom === vdomRoot && me.wrapperCls.includes(themeScopeClass)));
         me.update()
     }
 
@@ -1394,8 +1394,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
-        me.syncInlineThemeScope(vdom, value.includes(THEME_SCOPE_CLASS) ||
-            (vdom === vdomRoot && me.cls.includes(THEME_SCOPE_CLASS)));
+        me.syncInlineThemeScope(vdom, value.includes(themeScopeClass) ||
+            (vdom === vdomRoot && me.cls.includes(themeScopeClass)));
         me.update()
     }
 
@@ -2321,12 +2321,12 @@ class Component extends Abstract {
         if (needsScope || managed) {
             let cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
 
-            if (needsScope && !cls.includes(THEME_SCOPE_CLASS)) {
+            if (needsScope && !cls.includes(themeScopeClass)) {
                 (this.#inlineThemeScopes ??= new WeakSet()).add(node);
-                node.cls = [...cls, THEME_SCOPE_CLASS]
+                node.cls = [...cls, themeScopeClass]
             } else if (!needsScope) {
                 this.#inlineThemeScopes.delete(node);
-                node.cls = cls.filter(name => name !== THEME_SCOPE_CLASS)
+                node.cls = cls.filter(name => name !== themeScopeClass)
             }
         }
     }

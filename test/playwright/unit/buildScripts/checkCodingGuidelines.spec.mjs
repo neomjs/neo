@@ -1112,9 +1112,29 @@ class Probe extends Base {
     readBoundary(gl, externalObj) {
         let {FOO_BAR: fooBar, NESTED: [innerValue]} = externalObj,
             buffer                                  = gl.ARRAY_BUFFER,
-            envMode                                 = globalThis.process?.env?.NODE_ENV;
+            envMode                                 = globalThis.process?.env?.NODE_ENV,
+            me                                      = externalObj;
         this.normalField = LEGACY_CONST;
+        me.EXTERNAL_PROP = 1;
         return [fooBar, innerValue, buffer, envMode, legacyOther, wireMap['RUN_STARTED']]
+    }
+
+    reassignedMe(externalObj) {
+        let me = this;
+        me = externalObj;
+        me.EXTERNAL_PROP = 2
+    }
+
+    shadowedMe(externalObj) {
+        let me = this;
+        {
+            let me = externalObj;
+            me.EXTERNAL_PROP = 3
+        }
+        return [1].map(me => {
+            me.EXTERNAL_PROP = 4;
+            return me
+        })
     }
 }
 export default Neo.setupClass(Probe);`;
@@ -1124,9 +1144,10 @@ export default Neo.setupClass(Probe);`;
         const badSource = `${baseImport}
 import MAX_ROWS from './maxRows.mjs';
 import * as NS_ROWS from './maxRows.mjs';
-import {maxRows as ALIAS_ROWS} from './maxRows.mjs';
+import {maxRows as ALIAS_ROWS, LEGACY_REEXPORT} from './maxRows.mjs';
 export * as ALL_ROWS from './maxRows.mjs';
 export {MAX_PIXELS} from './PosterPlan.mjs';
+export {LEGACY_REEXPORT};
 const DESK_ROLES = {},
       A_B        = 1,
       _LEAD_FLAG = true,
@@ -1139,11 +1160,16 @@ class Probe extends Base {
     #PRIVATE_FLAG = false
 
     GET_DATA(MAX_RETRY, externalObj) {
-        let {BAD_DESTRUCT} = externalObj,
+        let me             = this,
+            {BAD_DESTRUCT} = externalObj,
             [ARR_ITEM]     = [1],
             wire           = {RUN_STARTED: 'onRunStarted'},
-            fn             = (ARROW_ARG) => ARROW_ARG;
+            fn             = (ARROW_ARG) => {
+                me.ME_ARROW_CONST = ARROW_ARG;
+                return ARROW_ARG
+            };
         this.ASSIGNED_CONST = 5;
+        me.ME_ASSIGNED_CONST = 6;
         try {
             return [MAX_ROWS, NS_ROWS, ALIAS_ROWS, DESK_ROLES, A_B, _LEAD_FLAG, BAD_DESTRUCT, ARR_ITEM, wire, fn(MAX_RETRY)]
         } catch (ERR_CODE) {
@@ -1161,23 +1187,81 @@ export default Neo.setupClass(Probe);`;
             {file: probeFile, rule: 'no-screaming-snake-case', name: 'ALIAS_ROWS', line: 4},
             {file: probeFile, rule: 'no-screaming-snake-case', name: 'ALL_ROWS', line: 5},
             {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_PIXELS', line: 6},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'DESK_ROLES', line: 7},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'A_B', line: 8},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: '_LEAD_FLAG', line: 9},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_EXPORT', line: 11},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.DAY_MS', line: 14},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.PREVIEW_SCHEMA', line: 15},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#PRIVATE_FLAG', line: 16},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.GET_DATA', line: 18},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_RETRY', line: 18},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_DESTRUCT', line: 19},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARR_ITEM', line: 20},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'RUN_STARTED', line: 21},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARROW_ARG', line: 22},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.ASSIGNED_CONST', line: 23},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ERR_CODE', line: 26},
-            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#RUN_STEP', line: 31}
-        ])
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'LEGACY_REEXPORT', line: 7},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'DESK_ROLES', line: 8},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'A_B', line: 9},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: '_LEAD_FLAG', line: 10},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_EXPORT', line: 12},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.DAY_MS', line: 15},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.PREVIEW_SCHEMA', line: 16},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#PRIVATE_FLAG', line: 17},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.GET_DATA', line: 19},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'MAX_RETRY', line: 19},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'BAD_DESTRUCT', line: 21},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARR_ITEM', line: 22},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'RUN_STARTED', line: 23},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ARROW_ARG', line: 24},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.ME_ARROW_CONST', line: 25},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.ASSIGNED_CONST', line: 28},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.ME_ASSIGNED_CONST', line: 29},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'ERR_CODE', line: 32},
+            {file: probeFile, rule: 'no-screaming-snake-case', name: 'Probe.#RUN_STEP', line: 37}
+        ]);
+
+        // Pattern defaults (variable, catch, loop, nested declarations), counted once each.
+        expect(ruleFindings('no-screaming-snake-case', 'const {x = {BAD_KEY: 1}} = opts;').map(({name}) => name))
+            .toEqual(['BAD_KEY']);
+        expect(ruleFindings('no-screaming-snake-case', 'const {BAD_VAR = {BAD_KEY: 1}} = opts;').map(({name}) => name))
+            .toEqual(['BAD_VAR', 'BAD_KEY']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { try {} catch ({x = {BAD_KEY: 1}}) {} } }').map(({name}) => name))
+            .toEqual(['BAD_KEY']);
+        expect(ruleFindings('no-screaming-snake-case', 'for (let {x = {BAD_LOOP: 1}} of list) {}').map(({name}) => name))
+            .toEqual(['BAD_LOOP']);
+        expect(ruleFindings('no-screaming-snake-case', 'const {x = (() => { const BAD_INNER = 1; return BAD_INNER })()} = opts;').map(({name}) => name))
+            .toEqual(['BAD_INNER']);
+        expect(ruleFindings('no-screaming-snake-case', 'for (let {x = {BAD_FOR: 1}} = item; x; x = null) {}').map(({name}) => name))
+            .toEqual(['BAD_FOR']);
+
+        // Lexical `me` binding resolution: inner reassignment/shadowing, loop target rebinding, unmodified `for` alias.
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { let me = other; me = next; me.BAD_KEY = 1; } me.GOOD_TEST = 2; } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { let me = other; me.BAD_KEY = 1; } me.GOOD_TEST = 2; } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(others) { let me = this; for (me of others) me.AA_BB = 1; } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(obj) { let me = this; for (me in obj) me.AA_BB = 1; } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { for (let me = this, i = 0; i < 2; ++i) me.AA_BB = i; } }').map(({name}) => name))
+            .toEqual(['C.AA_BB']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(other) { for (let me = this, i = 0; i < 2; me = other, ++i) me.AA_BB = i; } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(other) { for (let me = this, i = 0; i < 2; ++i) { me = other; me.AA_BB = i; } } }').map(({name}) => name))
+            .toEqual([]);
+        // Lexical block/switch/function/loop-header shadowing owns the entire scope, including closures before the inner declaration.
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { const run = () => me.AA_BB = 1; let me = other; run() } } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { const run = () => me.AA_BB = 1; let me = this; run() } }').map(({name}) => name))
+            .toEqual(['C.AA_BB']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { const run = () => me.AA_BB = 1; let me = this; me = other; run() } me.GOOD_TEST = 2; } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; { const run = () => me.AA_BB = 1; function me() {} run() } me.GOOD_TEST = 2; } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(x) { let me = this; switch (x) { case 1: { const run = () => me.AA_BB = 1; run() } break; case 2: let me = other; break; } } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f(ok) { let me = this; const a = () => { const run = () => me.AA_BB = 1; if (ok) { var me = other } run() }; a() } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; for (let run = () => me.AA_BB = 1, me = other, i = 0; i < 1; ++i) run() } }').map(({name}) => name))
+            .toEqual([]);
+        expect(ruleFindings('no-screaming-snake-case', 'class C { f() { let me = this; const K = class me { m() { me.AA_BB = 1 } }; me.GOOD_TEST = 2; return K } }').map(({name}) => name))
+            .toEqual(['C.GOOD_TEST']);
+
+        // Order-independent indirect imported re-export, retaining the single-report local declaration control.
+        expect(ruleFindings('no-screaming-snake-case', "export {A_BB}; import {A_BB} from './x.mjs';").map(({name}) => name))
+            .toEqual(['A_BB']);
+        expect(ruleFindings('no-screaming-snake-case', "import {A_BB} from './x.mjs'; export {A_BB};").map(({name}) => name))
+            .toEqual(['A_BB']);
+        expect(ruleFindings('no-screaming-snake-case', 'const A_BB = 1; export {A_BB};').map(({name}) => name))
+            .toEqual(['A_BB'])
     });
 
     test('--since lists the findings added after a ref, without reading or writing the baseline', () => {

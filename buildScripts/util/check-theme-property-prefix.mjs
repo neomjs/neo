@@ -20,9 +20,9 @@ import {
     FOREIGN_PROPERTIES,
     OLD_SKELETON_PREFIXES,
     PALETTE_EXTRAS,
-    ROLE_CATEGORIES,
     ROLE_SECOND_SEGMENTS,
-    kindOf
+    kindOf,
+    roleCategories
 } from './themeNameShapes.mjs';
 
 export {FOREIGN_PROPERTIES, PALETTE_EXTRAS, kindOf};
@@ -53,7 +53,7 @@ const
     JS_NEO_PROP_RE    = /(?<![<!A-Za-z0-9_-])(--neo-[A-Za-z0-9_-]*)/g,
     KEBAB_STEM_RE     = /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
     LEGACY_STEM_SET   = new Set(OLD_SKELETON_PREFIXES),
-    ROLE_CATEGORY_SET = new Set(ROLE_CATEGORIES),
+    ROLE_CATEGORY_SET = new Set(roleCategories),
     SOURCE_DIRS       = Object.freeze(['src', 'apps', 'examples', 'test']);
 
 /**
@@ -89,7 +89,7 @@ function isAllowedNeoStemPrefix(prefix) {
         return false
     }
 
-    if (ROLE_CATEGORY_SET.has(stem) || ROLE_CATEGORIES.some(cat => stem.startsWith(`${cat}-`))) {
+    if (ROLE_CATEGORY_SET.has(stem) || roleCategories.some(cat => stem.startsWith(`${cat}-`))) {
         return true
     }
 
