@@ -156,6 +156,44 @@ test.describe('test/playwright/setup.mjs viewport mocks', () => {
         expect(Neo.main.addon.LocalStorage).toBeUndefined();
     });
 
+    test('setup() installs Neo.main.DomAccess.scrollBy, heals own undefined methods, and preserves pre-installed spies', () => {
+        const previousDomAccess = Neo.main.DomAccess;
+
+        try {
+            // Heal an own undefined property left by a rogue teardown in the same worker
+            Neo.main.DomAccess = {scrollBy: undefined};
+
+            setup({
+                appConfig: {
+                    name: appName
+                }
+            });
+
+            expect(Neo.main.DomAccess.scrollBy).toBeInstanceOf(Function);
+            expect(Neo.main.DomAccess.scrollIntoView).toBeInstanceOf(Function);
+            expect(Neo.main.DomAccess.scrollTo).toBeInstanceOf(Function);
+            expect(Neo.main.DomAccess.getBoundingClientRect).toBeInstanceOf(Function);
+
+            // Preserve a partial pre-installed recorder while filling sibling remotes
+            const scrollCalls = [],
+                  scrollSpy   = async data => scrollCalls.push(data);
+
+            Neo.main.DomAccess = {scrollBy: scrollSpy};
+
+            setup({
+                appConfig: {
+                    name: appName
+                }
+            });
+
+            expect(Neo.main.DomAccess.scrollBy).toBe(scrollSpy);
+            expect(Neo.main.DomAccess.scrollTo).toBeInstanceOf(Function);
+            expect(Neo.main.DomAccess.waitForNextFrame).toBeInstanceOf(Function)
+        } finally {
+            Neo.main.DomAccess = previousDomAccess
+        }
+    });
+
     test('setup() installs Neo.main.DomEvents remotes, heals own undefined, and preserves pre-installed spies', () => {
         const previousDomEvents = Neo.main.DomEvents;
 

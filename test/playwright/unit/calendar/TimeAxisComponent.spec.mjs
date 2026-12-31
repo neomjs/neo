@@ -32,16 +32,6 @@ import WeekSettingsContainer      from '../../../../src/calendar/view/settings/W
  * @summary Unit tests for Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h modes
  */
 test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode (#941)', () => {
-    let originalScrollBy;
-
-    test.beforeEach(() => {
-        originalScrollBy = Neo.main.DomAccess.scrollBy
-    });
-
-    test.afterEach(() => {
-        Neo.main.DomAccess.scrollBy = originalScrollBy
-    });
-
     test('defaults to 24h mode and switches between 12h, am/pm alias, custom options, and 24h', async () => {
         const timeAxis = Neo.create(TimeAxisComponent, {
             appName,
@@ -92,8 +82,6 @@ test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode
     });
 
     test('default en-US provider and real WeekSettingsContainer radio controls agree from initialization and switch to 24h without toggle-away workaround', async () => {
-        Neo.main.DomAccess.scrollBy = async () => {};
-
         const weekComponent = Neo.create(WeekComponent, {
             appName,
             calendarStoreConfig: {
@@ -175,8 +163,6 @@ test.describe('Neo.calendar.view.week.TimeAxisComponent 12h (am/pm) and 24h mode
     });
 
     test('provider updates synchronize WeekSettingsContainer selection, TimeAxisComponent, and WeekComponent events, while explicit timeAxisConfig.timeFormat overrides default binding', async () => {
-        Neo.main.DomAccess.scrollBy = async () => {};
-
         const weekComponent = Neo.create(WeekComponent, {
             appName,
             calendarStoreConfig: {
