@@ -144,55 +144,6 @@ class Timer extends Component {
     }
 
     /**
-     * @summary Parses a duration config into positive milliseconds, or returns null when invalid.
-     * @static
-     * @param {Number|String} value
-     * @returns {Number|null}
-     */
-    static _parseDuration(value) {
-        if (typeof value === 'number') {
-            return Number.isFinite(value) && value > 0 ? value : null;
-        }
-
-        if (!Neo.isString(value)) {
-            return null;
-        }
-
-        let trimmed = value.trim(),
-            match   = trimmed.match(/^(\d+(?:\.\d+)?)([sm])?$/);
-
-        if (!match) {
-            return null;
-        }
-
-        let amount = Number(match[1]);
-
-        if (!Number.isFinite(amount) || amount <= 0) {
-            return null;
-        }
-
-        if (match[2] === 'm') {
-            return amount * 60 * 1000;
-        }
-
-        if (match[2] === 's') {
-            return amount * 1000;
-        }
-
-        return amount;
-    }
-
-    /**
-     * @summary Returns the display value for a valid duration without mutating the config.
-     * @static
-     * @param {Number|String} value
-     * @returns {String}
-     */
-    static _formatDurationInput(value) {
-        return Neo.isString(value) ? value.trim() : String(value);
-    }
-
-    /**
      * @summary Validates and normalizes the duration before updating the input or CSS.
      * @param {Number|String} value
      * @param {Number|String} oldValue
@@ -201,20 +152,24 @@ class Timer extends Component {
      */
     beforeSetDuration(value, oldValue) {
         let me            = this,
-            parsed        = me.constructor._parseDuration(value),
-            previous      = me.constructor._parseDuration(oldValue),
+            parsed        = me.parseDuration(value),
+            previous      = me.parseDuration(oldValue),
             defaultValue  = me.constructor.config.duration,
-            defaultParsed = me.constructor._parseDuration(defaultValue);
+            defaultParsed = me.parseDuration(defaultValue),
+            fallback      = previous !== null ? previous : (defaultParsed !== null ? defaultParsed : 600000);
 
         if (parsed === null) {
             if (previous === null) {
-                me.updateInputField(me.constructor._formatDurationInput(defaultValue));
+                let fallbackInput = defaultParsed !== null ? defaultValue : '10m';
+
+                me.updateInputField(me.formatDurationInput(fallbackInput));
+                me.updateProperties({full: fallback});
             }
 
-            return previous !== null ? previous : (defaultParsed !== null ? defaultParsed : 600000);
+            return fallback;
         }
 
-        me.updateInputField(me.constructor._formatDurationInput(value));
+        me.updateInputField(me.formatDurationInput(value));
         me.updateProperties({full: parsed});
 
         return parsed;
@@ -238,6 +193,16 @@ class Timer extends Component {
         }
 
         super.destroy(updateParentVdom, silent)
+    }
+
+    /**
+     * @summary Returns the display value for a valid duration without mutating the config.
+     * @param {Number|String} value
+     * @returns {String}
+     * @protected
+     */
+    formatDurationInput(value) {
+        return Neo.isString(value) ? value.trim() : String(value);
     }
 
     /**
@@ -319,11 +284,45 @@ class Timer extends Component {
     onTimerInput(data) {
         let me = this;
 
-        if (data.value) {
+        if (data.value !== undefined) {
             me.timer.entry = data.value
         } else if (me.timer.entry !== undefined && me.timer.entry !== null && me.timer.entry !== '') {
             me.duration = me.timer.entry
         }
+    }
+
+    /**
+     * @summary Parses a duration config into positive milliseconds, or returns null when invalid.
+     * @param {Number|String} value
+     * @returns {Number|null}
+     * @protected
+     */
+    parseDuration(value) {
+        if (typeof value === 'number') {
+            return Number.isFinite(value) && value > 0 ? value : null;
+        }
+
+        if (!Neo.isString(value)) {
+            return null;
+        }
+
+        let trimmed = value.trim(),
+            match   = trimmed.match(/^(\d+(?:\.\d+)?)([sm])?$/);
+
+        if (!match) {
+            return null;
+        }
+
+        let amount = Number(match[1]);
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            return null;
+        }
+
+        let multiplier = match[2] === 'm' ? 60 * 1000 : match[2] === 's' ? 1000 : 1,
+            ms         = amount * multiplier;
+
+        return Number.isFinite(ms) && ms > 0 ? ms : null;
     }
 
     /**
