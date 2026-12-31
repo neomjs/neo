@@ -1293,11 +1293,12 @@ export default class MarkdownParser {
      */
     #segment(source) {
         const
-            lines             = source.split('\n'),
+            rawLines          = source.split('\n'),
+            lines             = rawLines.map(line => line.endsWith('\r') ? line.slice(0, -1) : line),
             {blocks, settled} = this.#segmentBlocks(lines, true);
 
-        // A settled block ends before the last line, so a newline follows its text
-        return {blocks, settledEnd: settled && lines.slice(0, settled).join('\n').length + 1}
+        // A settled block ends before the last line, so a newline follows its raw text
+        return {blocks, settledEnd: settled && rawLines.slice(0, settled).join('\n').length + 1}
     }
 
     /**

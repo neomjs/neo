@@ -761,4 +761,76 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         expect(getCodeNode(block).cn[0].cls).toEqual(['custom-tok']);
         expect(textOf(getCodeNode(block).cn)).toBe('const x = 1;')
     });
+
+    test('character-by-character CRLF streaming closes fences cleanly and keeps getCodeText isolated for info strings, c++, and c#', async () => {
+        const cases = [
+            {
+                code  : 'first\nlast',
+                lang  : 'js',
+                source: ['```js title.txt', 'first', 'last', '```', '', 'next'].join('\r\n')
+            },
+            {
+                code  : 'int main() { return 0; }',
+                lang  : 'c++',
+                source: ['```c++', 'int main() { return 0; }', '```', '', 'next'].join('\r\n')
+            },
+            {
+                code  : 'var x = 1;',
+                lang  : 'c#',
+                source: ['```c#', 'var x = 1;', '```', '', 'next'].join('\r\n')
+            }
+        ];
+
+        for (const {code, lang, source} of cases) {
+            component?.destroy();
+            component = Neo.create(MarkdownComponent, {
+                appName,
+                id        : `markdown-crlf-${lang.replace(/[^a-z]/g, 'x')}-${runId}`,
+                value     : '',
+                virtualize: false
+            });
+
+            await component.initVnode();
+            component.mounted = true;
+
+            let initialBlockId = null;
+
+            for (let i = 1; i <= source.length; i++) {
+                component.value = source.slice(0, i);
+                await component.promiseUpdate();
+
+                if (!initialBlockId && component.vdom.cn[0]?.cls?.includes('neo-md-code-block')) {
+                    initialBlockId = component.vdom.cn[0].id
+                }
+            }
+
+            expect(component.vdom.cn).toHaveLength(2);
+            expect(component.vdom.cn[0].cls).toEqual(['neo-md-code-block']);
+            expect(component.vdom.cn[0].id).toBe(initialBlockId);
+            expect(component.parser.getCodeText(component.vdom.cn[0].id)).toBe(code);
+            expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(code);
+            expect(component.vdom.cn[1].tag).toBe('p');
+            expect(textOf(component.vdom.cn[1].cn)).toBe('next')
+        }
+
+        // A trailing CR followed by non-LF characters on a candidate closing fence must not settle early
+        component.destroy();
+        component = Neo.create(MarkdownComponent, {
+            appName,
+            id        : `markdown-cr-non-lf-${runId}`,
+            value     : '',
+            virtualize: false
+        });
+
+        await component.initVnode();
+        component.mounted = true;
+
+        component.value = '```js\nfirst\n```\r';
+        await component.promiseUpdate();
+        component.value = '```js\nfirst\n```\rx\n```\n';
+        await component.promiseUpdate();
+
+        expect(component.vdom.cn).toHaveLength(1);
+        expect(component.parser.getCodeText(component.vdom.cn[0].id)).toBe('first\n```\rx')
+    });
 });

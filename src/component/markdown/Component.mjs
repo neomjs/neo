@@ -22,8 +22,9 @@ import MarkdownParser from './Parser.mjs';
  * `{vtype: 'text'}` nodes (never reading `result.value`), styling tokens via the
  * `Neo.util.HighlightJs` theme sheets. While a fence is still open and streaming, highlighting
  * skips the trailing unfinished line, throttles updates to at most once per
- * {@link #highlightThrottleMs}, reuses already-colored ground-state prefixes so streamed code
- * stays linear without flickering, and reconciles incremental streams on close.
+ * {@link #highlightThrottleMs}, reuses already-colored ground-state prefixes (falling back to
+ * the last ground checkpoint while inside an unclosed multi-line construct), and reconciles
+ * cross-line lookbacks on close.
  *
  * **Image origin policy & redirect caveat:** images load automatically only from origins listed in
  * {@link #imageOrigins} (default `['self']`, resolved against the hosting window's page origin
@@ -248,7 +249,7 @@ class MarkdownComponent extends BaseComponent {
     /**
      * Per-block incremental throttle cache `{groundNodes, groundText, language, needsFullClose, nodes, text, timestamp}`
      * for open streaming code blocks so throttled appends reuse colored prefixes without flicker
-     * and ground-state checkpoints keep live re-highlighting 1x-linear across chunk cadences.
+     * and ground-state checkpoints avoid re-highlighting settled prefixes across chunk cadences.
      * @member {Map<String, Object>} #openHighlightCache=new Map()
      * @private
      */
