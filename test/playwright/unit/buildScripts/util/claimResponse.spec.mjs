@@ -3726,7 +3726,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                 AsyncFunction = Object.getPrototypeOf(async function () {}).constructor,
                 runStep       = new AsyncFunction('github', 'context', 'core', scriptBlock),
                 prevWorkspace = process.env.GITHUB_WORKSPACE,
-                staleAt       = new Date(Date.now() - (LEGACY_CLAIM_WINDOW_DAYS + 2) * DAY_MS).toISOString(),
+                staleAt       = daysAfter(CLAIM_24H_SINCE, -1),
                 staleAssignAt = new Date(Date.parse(staleAt) + 10_000).toISOString(),
                 freshAt       = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
@@ -3894,12 +3894,14 @@ test.describe('buildScripts/util/claimResponse', () => {
                 expect(run2.unassigned).toEqual([]);
                 expect(run2.created).toEqual([]);
 
-                // 3. Pre-write race re-check preserves hold on new comment, re-assignment, new open PR, permission promotion, closure, or second-read failure
-                for (const raceKind of ['comment', 'reassigned', 'open-pr', 'team-perm', 'closed', 'incomplete-read']) {
+                // 3. Only the earlier promise lets a progress comment renew an expired claim on the second read.
+                for (const raceKind of ['legacy-comment', 'current-comment', 'reassigned', 'open-pr', 'team-perm', 'closed', 'incomplete-read']) {
                     const
+                        claimAt      = raceKind === 'current-comment' ? CLAIM_24H_SINCE : staleAt,
+                        assignedAt   = new Date(Date.parse(claimAt) + 10_000).toISOString(),
                         raceIssues   = new Map([[22260, openGfiIssue({assignees: [{login: 'racer', type: 'User'}], number: 22260})]]),
-                        raceComments = new Map([[22260, [comment('racer', staleAt, '/claim')]]]),
-                        raceEvents   = new Map([[22260, [assignedEv('racer', staleAssignAt)]]]);
+                        raceComments = new Map([[22260, [comment('racer', claimAt, '/claim')]]]),
+                        raceEvents   = new Map([[22260, [assignedEv('racer', assignedAt)]]]);
                     let
                         reads     = 0,
                         permReads = 0;
@@ -3912,7 +3914,9 @@ test.describe('buildScripts/util/claimResponse', () => {
                         graphqlHandler: async () => {
                             reads++;
                             if (reads === 1) {
-                                if (raceKind === 'comment')    raceComments.set(22260, [...raceComments.get(22260), comment('racer', new Date().toISOString(), 'Pushing tests now')]);
+                                if (raceKind.endsWith('-comment')) {
+                                    raceComments.set(22260, [...raceComments.get(22260), comment('racer', new Date().toISOString(), 'Pushing tests now')])
+                                }
                                 if (raceKind === 'reassigned') raceEvents.set(22260, [...raceEvents.get(22260), assignedEv('racer', new Date().toISOString())]);
                                 if (raceKind === 'closed')     raceIssues.set(22260, openGfiIssue({assignees: [{login: 'racer', type: 'User'}], number: 22260, state: 'closed'}));
                                 return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
@@ -3926,6 +3930,12 @@ test.describe('buildScripts/util/claimResponse', () => {
                     });
 
                     expect(reads, raceKind).toBe(2);
+                    if (raceKind === 'current-comment') {
+                        expect(raceRun.unassigned).toEqual([{assignees: ['racer'], issue_number: 22260, owner: 'neomjs', repo: 'neo'}]);
+                        expect(raceRun.created).toHaveLength(1);
+                        expect(raceRun.created[0].body).toContain(`after ${CLAIM_WINDOW_HOURS} hours`);
+                        continue
+                    }
                     expect(raceRun.unassigned, raceKind).toEqual([]);
                     expect(raceRun.created, raceKind).toEqual([])
                 }
