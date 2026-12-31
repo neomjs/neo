@@ -246,9 +246,9 @@ class MarkdownComponent extends BaseComponent {
      */
     mountedBlocks = [0, 0]
     /**
-     * Per-block incremental throttle cache `{groundNodes, groundText, incremental, language, nodes, text, timestamp}`
+     * Per-block incremental throttle cache `{groundNodes, groundText, language, needsFullClose, nodes, text, timestamp}`
      * for open streaming code blocks so throttled appends reuse colored prefixes without flicker
-     * and ground-state checkpoints keep live re-highlighting linear across chunk cadences.
+     * and ground-state checkpoints keep live re-highlighting 1x-linear across chunk cadences.
      * @member {Map<String, Object>} #openHighlightCache=new Map()
      * @private
      */
@@ -637,6 +637,41 @@ class MarkdownComponent extends BaseComponent {
 
             me.renderWindow(me.parser.rebuildBlocks(block => block.hasCode && block.open), me.followMode)
         }
+    }
+
+    /**
+     * Checks whether joining two lines across an incremental chunk boundary alters highlight.js'
+     * `_emitter.root` token tree (never reading `result.value`), plus guards multi-line openers
+     * whose closing delimiter arrives on a later line (e.g. `<tag`, `<<HEREDOC`).
+     * @param {Object} data
+     * @param {String} data.language Fence language token
+     * @param {String} data.nextLine First line after the boundary
+     * @param {String} data.prevLine Final line before the boundary
+     * @returns {Boolean}
+     * @protected
+     */
+    hasBoundaryLookback({language, nextLine, prevLine}) {
+        if ((prevLine.includes('<') && !prevLine.includes('>')) || prevLine.includes('<<')) {
+            return true
+        }
+
+        let me     = this,
+            {hljs} = HighlightJs;
+
+        if (!hljs || !hljs.getLanguage(language)) {
+            return true
+        }
+
+        let joined = hljs.highlight(`${prevLine}\n${nextLine}\n`, {language})?._emitter?.root?.children,
+            left   = hljs.highlight(prevLine, {language})?._emitter?.root?.children,
+            right  = hljs.highlight(`\n${nextLine}\n`, {language})?._emitter?.root?.children;
+
+        if (!Array.isArray(joined) || !Array.isArray(left) || !Array.isArray(right)) {
+            return true
+        }
+
+        return JSON.stringify(me.tokenChildrenToVdom(joined))
+            !== JSON.stringify(me.concatTokenNodes(me.tokenChildrenToVdom(left), me.tokenChildrenToVdom(right)))
     }
 
     /**
@@ -1035,7 +1070,13 @@ class MarkdownComponent extends BaseComponent {
             me.#lastHighlightAtGround = null;
 
             if (useIncremental) {
-                let deltaNodes = me.highlightCode(text.slice(cached.groundText.length), language);
+                let prevNl         = cached.groundText.lastIndexOf('\n'),
+                    prevLine       = prevNl === -1 ? cached.groundText : cached.groundText.slice(prevNl + 1),
+                    delta          = text.slice(cached.groundText.length),
+                    nextNl         = delta.indexOf('\n', 1),
+                    nextLine       = nextNl === -1 ? delta.slice(1) : delta.slice(1, nextNl),
+                    needsFullClose = cached.needsFullClose || me.hasBoundaryLookback({language, nextLine, prevLine}),
+                    deltaNodes     = me.highlightCode(delta, language);
 
                 if (deltaNodes) {
                     let atGround = me.#lastHighlightAtGround === true;
@@ -1043,13 +1084,13 @@ class MarkdownComponent extends BaseComponent {
                     nodes = me.concatTokenNodes(cached.groundNodes, deltaNodes);
 
                     me.#openHighlightCache.set(block.id, {
-                        groundNodes: atGround ? nodes : cached.groundNodes,
-                        groundText : atGround ? text  : cached.groundText,
-                        incremental: true,
+                        groundNodes   : atGround ? nodes : cached.groundNodes,
+                        groundText    : atGround ? text  : cached.groundText,
                         language,
+                        needsFullClose: needsFullClose || !atGround,
                         nodes,
                         text,
-                        timestamp  : now
+                        timestamp     : now
                     })
                 }
 
@@ -1062,13 +1103,13 @@ class MarkdownComponent extends BaseComponent {
                 let atGround = me.#lastHighlightAtGround === true;
 
                 me.#openHighlightCache.set(block.id, {
-                    groundNodes: atGround ? nodes : [],
-                    groundText : atGround ? text  : '',
-                    incremental: false,
+                    groundNodes   : atGround ? nodes : [],
+                    groundText    : atGround ? text  : '',
                     language,
+                    needsFullClose: !atGround,
                     nodes,
                     text,
-                    timestamp  : now
+                    timestamp     : now
                 })
             }
 
@@ -1083,8 +1124,28 @@ class MarkdownComponent extends BaseComponent {
                 me.#highlightFlushController = null
             }
 
-            if (cached && cached.language === language && cached.text === text && !cached.incremental) {
-                return cached.nodes
+            if (cached && cached.language === language && !cached.needsFullClose) {
+                if (cached.text === text) {
+                    return cached.nodes
+                }
+
+                if (cached.groundText && text.startsWith(cached.groundText) && text.charCodeAt(cached.groundText.length) === 10) {
+                    let prevNl   = cached.groundText.lastIndexOf('\n'),
+                        prevLine = prevNl === -1 ? cached.groundText : cached.groundText.slice(prevNl + 1),
+                        delta    = text.slice(cached.groundText.length),
+                        nextNl   = delta.indexOf('\n', 1),
+                        nextLine = nextNl === -1 ? delta.slice(1) : delta.slice(1, nextNl);
+
+                    if (!me.hasBoundaryLookback({language, nextLine, prevLine})) {
+                        me.#lastHighlightAtGround = null;
+
+                        let deltaNodes = me.highlightCode(delta, language);
+
+                        if (deltaNodes) {
+                            return me.concatTokenNodes(cached.groundNodes, deltaNodes)
+                        }
+                    }
+                }
             }
         }
 

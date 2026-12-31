@@ -219,11 +219,21 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         return (node.children ?? []).map(flattenEmitter).join('')
     };
 
-    const assertNoHtml = nodes => nodes.forEach(node => {
-        expect(node.html).toBeUndefined();
-        expect(node.innerHTML).toBeUndefined();
-        node.cn && assertNoHtml(node.cn)
-    });
+    const collectRawHtml = (nodes, hits = []) => {
+        for (const node of nodes) {
+            if ('html' in node || 'innerHTML' in node) {
+                hits.push(node)
+            }
+
+            node.cn && collectRawHtml(node.cn, hits)
+        }
+
+        return hits
+    };
+
+    const assertNoHtml = nodes => {
+        expect(collectRawHtml(nodes)).toEqual([])
+    };
 
     const getCodeNode = block => block.cn[1].cn[0];
 
@@ -294,8 +304,8 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         );
 
         expect(cadenceMs).toBeLessThan(200);
-        expect(cadenceCalls).toBe(11);
-        expect(cadenceChars).toBeLessThanOrEqual(fullCode.length * 2 + 20);
+        expect(cadenceCalls).toBe(10);
+        expect(cadenceChars).toBe(fullCode.length);
         expect(getCodeNode(component.vdom.cn[0]).cls).toEqual(['language-javascript', 'hljs']);
         expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode);
         assertNoHtml(component.vdom.cn);
@@ -304,9 +314,12 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
             ? {vtype: 'text', text: node.text}
             : {tag: node.tag, cls: node.cls, cn: (node.cn ?? []).map(stripIds)};
 
-        const expectedFinal = origCadence(fullCode, 'javascript');
+        const expectedFinal = origCadence(fullCode, 'javascript'),
+              actualFinal   = getCodeNode(component.vdom.cn[0]).cn.map(stripIds),
+              firstDiffIdx  = actualFinal.findIndex((node, idx) => JSON.stringify(node) !== JSON.stringify(expectedFinal[idx]));
 
-        expect(getCodeNode(component.vdom.cn[0]).cn.map(stripIds)).toEqual(expectedFinal);
+        expect(actualFinal.length).toBe(expectedFinal.length);
+        expect(firstDiffIdx, firstDiffIdx === -1 ? '' : `diff@${firstDiffIdx}: ${JSON.stringify(actualFinal[firstDiffIdx])} vs ${JSON.stringify(expectedFinal[firstDiffIdx])}`).toBe(-1);
 
         // 2. Single-pass open + close with identical text must not highlight the 1,000 lines twice
         component.destroy();
@@ -413,7 +426,34 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
 
         // Final closed block reconciles cross-line lookback (`extends\n    Parent`) bit-identically
         expect(getCodeNode(component.vdom.cn[0]).cn.map(stripIds)).toEqual(origHighlight(fullCode, 'javascript'));
-        expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode)
+        expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode);
+
+        // Also verify YAML block scalar, XML multi-line tag, and Markdown Setext lookbacks reconcile on close
+        for (const [lang, chunks] of [
+            ['yaml',     ['service:\n  desc: |\n', '    line 1\n    line 2\n  name: neo\n']],
+            ['xml',      ['<div\n', '  class="a"\n  data-x="1"\n>\n  <span>ok</span>\n</div>\n']],
+            ['markdown', ['# Heading\n\nFoo\n', '===\n\nTail\n']]
+        ]) {
+            component.value = '';
+            await component.promiseUpdate();
+
+            let s = `\`\`\`${lang}\n`;
+
+            for (const ch of chunks) {
+                s += ch;
+                component.value = s;
+                await component.promiseUpdate()
+            }
+
+            s += '```\n';
+            component.value = s;
+            await component.promiseUpdate();
+
+            const expectedCode = chunks.join('').slice(0, -1);
+
+            expect(getCodeNode(component.vdom.cn[0]).cn.map(stripIds)).toEqual(origHighlight(expectedCode, lang));
+            expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(expectedCode)
+        }
     });
 
     test('10-language exact text fidelity, _emitter.root shape pin, scope mapping, and zero html/innerHTML', async () => {
