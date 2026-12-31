@@ -182,6 +182,8 @@
  "Neo.canvas.Sparkline": "Neo.core.Base",
  "Neo.chat.Composer": "Neo.container.Base",
  "Neo.chat.ComposerFiles": "Neo.component.Base",
+ "Neo.chat.Container": "Neo.container.Base",
+ "Neo.chat.ContainerController": "Neo.controller.Component",
  "Neo.chat.EventReducer": "Neo.core.Base",
  "Neo.chat.EventReducerSnapshot": "Neo.core.Base",
  "Neo.chat.MessageList": "Neo.container.Base",

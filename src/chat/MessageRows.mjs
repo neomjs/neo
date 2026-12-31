@@ -183,6 +183,12 @@ class MessageRows extends ComponentList {
      */
     #focusedRecordId = null
     /**
+     * Last real DOM `clientHeight` observed in {@link #onScrollCapture}.
+     * @member {Number} #lastObservedClientHeight=0
+     * @private
+     */
+    #lastObservedClientHeight = 0
+    /**
      * Last real DOM `scrollHeight` observed in {@link #onScrollCapture}.
      * @member {Number} #lastObservedScrollHeight=0
      * @private
@@ -361,6 +367,7 @@ class MessageRows extends ComponentList {
         });
 
         me.#focusedRecordId          = null;
+        me.#lastObservedClientHeight = 0;
         me.#lastObservedScrollHeight = 0;
         me.#lastObservedScrollTop    = 0;
         me.#measureSequence++;
@@ -1157,6 +1164,11 @@ class MessageRows extends ComponentList {
             realClient         = Number(data.clientHeight ?? data.target?.clientHeight ?? me.viewportHeight),
             hasRealExtents     = Number.isFinite(realHeight) && realHeight > 0 && Number.isFinite(realClient) && realClient > 0,
             distanceFromBottom = hasRealExtents ? Math.max(0, realHeight - realClient - realTop) : null,
+            contentGrew        = hasRealExtents && me.#lastObservedScrollHeight > 0 && realHeight > me.#lastObservedScrollHeight + 0.5,
+            viewportShrank     = hasRealExtents && (
+                (me.#lastObservedClientHeight > 0 && realClient < me.#lastObservedClientHeight - 0.5)
+                || (me.viewportHeight > 0 && realClient < me.viewportHeight - 0.5)
+            ),
             scrolledUpward     = hasRealExtents
                 && me.#lastObservedScrollHeight > 0
                 && realHeight >= me.#lastObservedScrollHeight
@@ -1164,12 +1176,22 @@ class MessageRows extends ComponentList {
                 && distanceFromBottom > 0;
 
         me.#lastObservedScrollTop = realTop;
-        if (hasRealExtents) me.#lastObservedScrollHeight = realHeight;
+        if (hasRealExtents) {
+            me.#lastObservedClientHeight = realClient;
+            me.#lastObservedScrollHeight = realHeight
+        }
 
         me.scrollTop = realTop;
 
         if (distanceFromBottom !== null) {
-            me.followEnd = scrolledUpward ? false : distanceFromBottom <= me.followEndThreshold
+            if (scrolledUpward) {
+                me.followEnd = false
+            } else if (me.followEnd && (contentGrew || viewportShrank)) {
+                me.scrollTop = me.getMaxScrollTop();
+                me.syncDomScrollTop(me.scrollTop, true)
+            } else {
+                me.followEnd = distanceFromBottom <= me.followEndThreshold
+            }
         }
 
         !me.followEnd && me.captureScrollAnchor();

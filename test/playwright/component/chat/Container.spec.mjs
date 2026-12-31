@@ -1,0 +1,397 @@
+import {test, expect} from '@playwright/test';
+
+let createdIds = [];
+
+test.afterEach(async ({page}) => {
+    if (createdIds.length === 0) {
+        return
+    }
+
+    for (const id of createdIds.reverse()) {
+        const result = await page.evaluate(targetId => Neo.worker.App.destroyNeoInstance(targetId), id);
+        expect(result.success).toBe(true)
+    }
+
+    createdIds = []
+});
+
+/**
+ * Computes WCAG contrast ratios on rendered DOM elements.
+ * @param {import('@playwright/test').Page} page
+ * @param {Object<String, String>} selectors
+ * @returns {Promise<Object<String, Number>>}
+ */
+async function measureContrast(page, selectors) {
+    return page.evaluate(targets => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext('2d', {willReadFrequently: true});
+
+        const parseColor = str => {
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = str;
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+            return [r, g, b, a / 255]
+        };
+        const effectiveBg = node => {
+            const layers = [];
+
+            for (let cur = node; cur; cur = cur.parentElement) {
+                const rgba = parseColor(getComputedStyle(cur).backgroundColor);
+                layers.push(rgba);
+                if (rgba[3] >= 1) break
+            }
+
+            let [r, g, b] = [255, 255, 255];
+
+            for (let i = layers.length - 1; i >= 0; i--) {
+                const [lr, lg, lb, la] = layers[i];
+                r = lr * la + r * (1 - la);
+                g = lg * la + g * (1 - la);
+                b = lb * la + b * (1 - la)
+            }
+
+            return [r, g, b, 1]
+        };
+        const lum = ([r, g, b]) => {
+            const ch = v => {
+                v /= 255;
+                return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+            };
+            return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+        };
+        const contrast = (fg, bg) => {
+            const l1 = lum(fg), l2 = lum(bg);
+            return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+        };
+
+        const out = {};
+
+        for (const [key, selector] of Object.entries(targets)) {
+            const el = document.querySelector(selector);
+            const bg = effectiveBg(el);
+            const fg = parseColor(getComputedStyle(el).color);
+            out[key] = contrast(fg, bg)
+        }
+
+        return out
+    }, selectors)
+}
+
+/**
+ * Waits for the App worker on the current page.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<import('@playwright/test').Worker>}
+ */
+async function getAppWorker(page) {
+    await expect.poll(() => page.workers().some(worker => worker.url().includes('/worker/App'))).toBe(true);
+    return page.workers().find(worker => worker.url().includes('/worker/App'))
+}
+
+test.describe('Neo.chat.Container browser contract', () => {
+    test('AC-1 & AC-3: standalone replay page runs declaratively and signals waitingFirstToken within 100 ms', async ({page}) => {
+        await page.goto('examples/chat/container/index.html');
+
+        const containerEl = page.locator('.neo-chat-container');
+        await expect(containerEl).toBeVisible();
+        await expect(page.locator('.neo-chat-container-empty .neo-empty-state-title')).toHaveText('Start a conversation');
+        await expect(page.locator('.neo-chat-container-suggestion')).toHaveCount(2);
+
+        const appWorker = await getAppWorker(page);
+
+        // Speed up playback after verifying the initial < 100 ms waiting indicator
+        await appWorker.evaluate(() => {
+            const cmp = Neo.manager.Component.findFirst({ntype: 'chat-container'});
+            cmp.session.agent.speed = 8
+        });
+
+        const startedAt = Date.now();
+        await page.locator('.neo-chat-container-suggestion').first().click();
+
+        // Status indicator must report activity within 100 ms of sending
+        const statusEl = page.locator('.neo-chat-container-status');
+        await expect(statusEl).toBeVisible({timeout: 100});
+        const elapsedMs = Date.now() - startedAt;
+
+        expect(elapsedMs).toBeLessThan(150);
+
+        // Replay finishes streaming long-answer.jsonl into the message list
+        await expect(containerEl).toHaveAttribute('data-state', 'idle', {timeout: 10000});
+        await expect(page.locator('.neo-chat-message-view')).toHaveCount(2);
+        await expect(page.locator('.neo-chat-container-suggestions')).toBeHidden();
+
+        // Send a second turn via the composer -> replays tool-calls.jsonl
+        const textarea = page.locator('.neo-chat-composer textarea.neo-textfield-input');
+        await textarea.click();
+        await page.keyboard.type('Inspect tool calls');
+        await page.keyboard.press('Enter');
+
+        await expect(containerEl).toHaveAttribute('data-state', 'idle', {timeout: 10000});
+        await expect(page.locator('.neo-chat-part-tool-call').first()).toBeVisible()
+    });
+
+    test('AC-2: two containers sharing one Session mirror tokens and destroying one does not end the answer', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        await page.evaluate(async () => {
+            await Neo.worker.App.setConfigs({
+                id    : 'component-test-viewport',
+                layout: {align: 'stretch', ntype: 'hbox'},
+                style : {gap: '12px', padding: '12px'}
+            })
+        });
+
+        const ids = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            globalThis.__sharedRun = null;
+
+            const session = Neo.create(Session, {
+                agent: {
+                    run(input, {onEvents, signal}) {
+                        return new Promise(resolve => {
+                            globalThis.__sharedRun = {
+                                aborted: false,
+                                emit(events) {
+                                    onEvents(Array.isArray(events) ? events : [events])
+                                },
+                                finish: resolve,
+                                input
+                            };
+                            signal?.addEventListener('abort', () => {
+                                globalThis.__sharedRun.aborted = true;
+                                resolve()
+                            }, {once: true})
+                        })
+                    }
+                }
+            });
+            globalThis.__sharedSession = session;
+
+            const vp = Neo.getComponent('component-test-viewport');
+            const c1 = vp.add({flex: 1, module: ChatContainer, session});
+            const c2 = vp.add({flex: 1, module: ChatContainer, session});
+
+            return [c1.id, c2.id]
+        });
+
+        createdIds.push(...ids);
+
+        const [id1, id2] = ids;
+        await expect(page.locator(`#${id1}`)).toBeVisible();
+        await expect(page.locator(`#${id2}`)).toBeVisible();
+
+        // Send in container 1 -> appears in both and both enter waitingFirstToken immediately
+        const textarea1 = page.locator(`#${id1} textarea.neo-textfield-input`);
+        await textarea1.click();
+        await page.keyboard.type('Synced prompt');
+        await page.keyboard.press('Enter');
+
+        await expect(page.locator(`#${id1}`)).toHaveAttribute('data-state', 'waitingFirstToken');
+        await expect(page.locator(`#${id2}`)).toHaveAttribute('data-state', 'waitingFirstToken');
+        await expect(page.locator(`#${id2} .neo-chat-message-view`)).toContainText('Synced prompt');
+
+        // Emit first token -> visible in both
+        await appWorker.evaluate(() => {
+            const run = globalThis.__sharedRun;
+            run.emit([
+                {runId: run.input.runId, threadId: globalThis.__sharedSession.threadId, type: 'RUN_STARTED'},
+                {messageId: 'shared-a1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'Token one ', messageId: 'shared-a1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(page.locator(`#${id1} .neo-chat-part-text`).last()).toContainText('Token one');
+        await expect(page.locator(`#${id2} .neo-chat-part-text`).last()).toContainText('Token one');
+
+        // Destroy container 1 mid-answer -> container 2 keeps receiving tokens and completes
+        const destroyRes = await page.evaluate(targetId => Neo.worker.App.destroyNeoInstance(targetId), id1);
+        expect(destroyRes.success).toBe(true);
+        createdIds = [id2];
+
+        await appWorker.evaluate(() => {
+            const run = globalThis.__sharedRun;
+            run.emit([
+                {delta: 'and token two!', messageId: 'shared-a1', type: 'TEXT_MESSAGE_CONTENT'},
+                {messageId: 'shared-a1', type: 'TEXT_MESSAGE_END'},
+                {runId: run.input.runId, threadId: globalThis.__sharedSession.threadId, type: 'RUN_FINISHED'}
+            ]);
+            run.finish()
+        });
+
+        await expect(page.locator(`#${id2}`)).toHaveAttribute('data-state', 'idle');
+        await expect(page.locator(`#${id2} .neo-chat-part-text`).last()).toContainText('Token one and token two!');
+        expect(await appWorker.evaluate(() => globalThis.__sharedRun.aborted)).toBe(false);
+
+        await appWorker.evaluate(() => {
+            globalThis.__sharedSession?.destroy();
+            delete globalThis.__sharedSession;
+            delete globalThis.__sharedRun
+        })
+    });
+
+    test('AC-4 & AC-5: failed run keeps typed draft and messages with Try again; session swap replaces messages and drafts', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            let attempts = 0;
+
+            const sessionA = Neo.create(Session, {
+                agent: {
+                    run(input, {onEvents}) {
+                        attempts++;
+
+                        if (attempts === 1) {
+                            return Promise.reject(new Error('Connection interrupted by upstream gateway. Extra detail omitted.'))
+                        }
+
+                        onEvents([
+                            {runId: input.runId, threadId: sessionA.threadId, type: 'RUN_STARTED'},
+                            {messageId: 'rec-a2', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                            {delta: 'Retry succeeded cleanly.', messageId: 'rec-a2', type: 'TEXT_MESSAGE_CONTENT'},
+                            {messageId: 'rec-a2', type: 'TEXT_MESSAGE_END'},
+                            {runId: input.runId, threadId: sessionA.threadId, type: 'RUN_FINISHED'}
+                        ]);
+                        return Promise.resolve()
+                    }
+                }
+            });
+
+            const sessionB = Neo.create(Session, {
+                agent: {run: () => Promise.resolve()}
+            });
+            sessionB.store.add({
+                id    : 'b-msg-1',
+                parts : [{id: 'b-p1', text: 'Second session transcript', type: 'text'}],
+                role  : 'assistant',
+                status: 'complete'
+            });
+
+            globalThis.__swapSessions = {sessionA, sessionB};
+
+            const vp  = Neo.getComponent('component-test-viewport');
+            const cmp = vp.add({flex: 1, module: ChatContainer, session: sessionA});
+
+            return cmp.id
+        });
+        createdIds.push(id);
+
+        const textarea = page.locator(`#${id} textarea.neo-textfield-input`);
+        await textarea.click();
+        await page.keyboard.type('First request');
+        await page.keyboard.press('Enter');
+
+        // Failure banner shows one sentence, preserves messages, and keeps a typed follow-up draft
+        await expect(page.locator(`#${id}`)).toHaveAttribute('data-state', 'failed');
+        await expect(page.locator(`#${id} .neo-chat-message-view`).first()).toContainText('First request');
+        await expect(page.locator(`#${id} .neo-chat-container-empty .neo-empty-state-description`)).toHaveText('Connection interrupted by upstream gateway.');
+
+        await textarea.click();
+        await page.keyboard.type('Unsent follow-up draft');
+        await expect(textarea).toHaveValue('Unsent follow-up draft');
+
+        // Clicking "Try again" retries cleanly while preserving the typed draft
+        await page.locator(`#${id} .neo-chat-container-empty .neo-empty-state-action`).click();
+
+        await expect(page.locator(`#${id}`)).toHaveAttribute('data-state', 'idle');
+        await expect(page.locator(`#${id} .neo-chat-message-view`).last()).toContainText('Retry succeeded cleanly.');
+        await expect(textarea).toHaveValue('Unsent follow-up draft');
+
+        // Swap to session B -> messages and draft switch cleanly
+        await appWorker.evaluate(targetId => {
+            Neo.getComponent(targetId).session = globalThis.__swapSessions.sessionB
+        }, id);
+
+        await expect(page.locator(`#${id} .neo-chat-message-view`)).toHaveCount(1);
+        await expect(page.locator(`#${id} .neo-chat-message-view`)).toContainText('Second session transcript');
+        await expect(textarea).toHaveValue('');
+
+        // Swap back to session A -> restores original draft and transcript
+        await appWorker.evaluate(targetId => {
+            Neo.getComponent(targetId).session = globalThis.__swapSessions.sessionA
+        }, id);
+
+        await expect(textarea).toHaveValue('Unsent follow-up draft');
+        await expect(page.locator(`#${id} .neo-chat-message-view`).last()).toContainText('Retry succeeded cleanly.');
+
+        await appWorker.evaluate(() => {
+            globalThis.__swapSessions?.sessionA?.destroy();
+            globalThis.__swapSessions?.sessionB?.destroy();
+            delete globalThis.__swapSessions
+        })
+    });
+
+    for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
+        test(`AC-6 (${theme}): zero overflow from 320px phone (including open keyboard height) to desktop, and >= 4.5:1 WCAG contrast`, async ({page}) => {
+            await page.goto('examples/chat/container/index.html');
+            await expect(page.locator('.neo-chat-container')).toBeVisible();
+
+            const appWorker = await getAppWorker(page);
+
+            await appWorker.evaluate(activeTheme => {
+                const vp = Neo.manager.Component.findFirst({ntype: 'viewport'});
+                vp.theme = activeTheme
+            }, theme);
+
+            await expect(page.locator(`.neo-viewport.${theme}`)).toBeVisible();
+
+            // Check WCAG AA contrast on empty state, suggestions, and composer
+            const ratios = await measureContrast(page, {
+                emptyDesc : '.neo-chat-container-empty .neo-empty-state-description',
+                emptyTitle: '.neo-chat-container-empty .neo-empty-state-title',
+                suggestion: '.neo-chat-container-suggestion .neo-button-text'
+            });
+
+            for (const [key, ratio] of Object.entries(ratios)) {
+                expect(ratio, `${theme} ${key} contrast`).toBeGreaterThanOrEqual(4.5)
+            }
+
+            // Responsive checks: 320px phone, 320x340 phone with software keyboard open, 1280x800 desktop
+            const viewports = [
+                {height: 568, name: 'phone-320',          width: 320},
+                {height: 340, name: 'phone-keyboard-320', width: 320},
+                {height: 800, name: 'desktop-1280',       width: 1280}
+            ];
+
+            for (const vp of viewports) {
+                await page.setViewportSize({height: vp.height, width: vp.width});
+
+                const metrics = await page.evaluate(() => {
+                    const root     = document.querySelector('.neo-chat-container'),
+                          composer = document.querySelector('.neo-chat-composer'),
+                          rootRect = root.getBoundingClientRect(),
+                          compRect = composer.getBoundingClientRect();
+
+                    return {
+                        composerBottom: compRect.bottom,
+                        composerHeight: compRect.height,
+                        composerRight : compRect.right,
+                        docScrollWidth: document.documentElement.scrollWidth,
+                        rootRight     : rootRect.right
+                    }
+                });
+
+                expect(metrics.docScrollWidth, `${theme} ${vp.name} horizontal overflow`).toBeLessThanOrEqual(vp.width);
+                expect(metrics.rootRight,      `${theme} ${vp.name} root width`).toBeLessThanOrEqual(vp.width + 0.5);
+                expect(metrics.composerRight,  `${theme} ${vp.name} composer right`).toBeLessThanOrEqual(vp.width + 0.5);
+                expect(metrics.composerBottom, `${theme} ${vp.name} composer visible above keyboard`).toBeLessThanOrEqual(vp.height + 1);
+                expect(metrics.composerHeight, `${theme} ${vp.name} composer non-zero height`).toBeGreaterThan(40)
+            }
+        })
+    }
+});

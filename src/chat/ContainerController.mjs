@@ -1,0 +1,115 @@
+import ComponentController from '../controller/Component.mjs';
+
+/**
+ * @summary Wires {@link Neo.chat.Container} user actions (`send`, `stop`, `retry`, `resolve`, suggestions) to the active {@link Neo.chat.Session}.
+ *
+ * Keeps all session-mutation glue off the view class so subclasses can override any single method
+ * (`send`, `stop`, `retry`, `resolve`, or `onSuggestionClick`) to intercept or customize one connection
+ * without duplicating container markup or lifecycle wiring.
+ *
+ * @class Neo.chat.ContainerController
+ * @extends Neo.controller.Component
+ */
+class ContainerController extends ComponentController {
+    static config = {
+        /**
+         * @member {String} className='Neo.chat.ContainerController'
+         * @protected
+         */
+        className: 'Neo.chat.ContainerController',
+        /**
+         * @member {String} ntype='chat-container-controller'
+         * @protected
+         */
+        ntype: 'chat-container-controller'
+    }
+
+    /**
+     * @summary Sends the prompt carried by a clicked suggestion button through {@link #send}.
+     * @param {Object} data Button click event payload
+     * @returns {Promise<{reason?: String, success: Boolean}>|{reason: String, success: Boolean}}
+     */
+    onSuggestionClick(data) {
+        let button = data?.component,
+            text   = button?.suggestionText ?? button?.text ?? '';
+
+        return this.send({files: [], text})
+    }
+
+    /**
+     * @summary Forwards an interrupt resolution or cancellation from {@link Neo.chat.part.Interrupt} to `session.resolveInterrupt()`.
+     * @param {Object}                 data             Interrupt resolve event payload
+     * @param {String}                 data.interruptId Identifier of the interrupt part
+     * @param {*}                      [data.payload]   Optional user response payload
+     * @param {'resolved'|'cancelled'} [data.status]    Resolution outcome
+     * @returns {Promise<{reason?: String, success: Boolean}>|{reason: String, success: Boolean}}
+     */
+    resolve(data) {
+        let session     = this.component?.session,
+            interruptId = data?.interruptId;
+
+        if (!session || !interruptId) {
+            return {reason: !session ? 'no-session' : 'unknown', success: false}
+        }
+
+        return session.resolveInterrupt(interruptId, {
+            payload: data.payload,
+            status : data.status
+        })
+    }
+
+    /**
+     * @summary Retries either the message record that fired `retry` or the latest failed/retryable turn on the active session.
+     * @param {Object} [data] Retry event payload (from {@link Neo.chat.MessageView} or {@link Neo.component.EmptyState})
+     * @returns {Promise<{reason?: String, success: Boolean}>|{reason: String, success: Boolean}}
+     */
+    retry(data) {
+        let me        = this,
+            view      = me.component,
+            session   = view?.session,
+            messageId = data?.record?.id ?? data?.messageId ?? view?.getRetryMessageId();
+
+        if (!session || !messageId) {
+            return {reason: !session ? 'no-session' : 'unknown', success: false}
+        }
+
+        let promise = session.retry(messageId);
+
+        view?.getList()?.scrollToEnd?.();
+        return promise
+    }
+
+    /**
+     * @summary Submits a composed message to `session.send()`, aborting the composer submit (keeping typed text) when no session exists or while `running`/`waiting`.
+     * @param {Object}   data         Composer `send` event payload
+     * @param {Boolean}  [data.abort] Set to `true` when submission is refused so the composer preserves its draft
+     * @param {File[]}   [data.files] Attached files
+     * @param {String}   [data.text]  Message text
+     * @returns {Promise<{reason?: String, success: Boolean}>|{reason: String, success: Boolean}}
+     */
+    send(data) {
+        let session = this.component?.session;
+
+        if (!session || session.status === 'running' || session.status === 'waiting') {
+            if (data) {
+                data.abort = true
+            }
+
+            return {reason: !session ? 'no-session' : session.status, success: false}
+        }
+
+        let promise = session.send(data?.text ?? '', {files: data?.files ?? []});
+
+        this.component?.getList()?.scrollToEnd?.();
+        return promise
+    }
+
+    /**
+     * @summary Aborts the active run on the container's {@link Neo.chat.Session}.
+     */
+    stop() {
+        this.component?.session?.stop()
+    }
+}
+
+export default Neo.setupClass(ContainerController);

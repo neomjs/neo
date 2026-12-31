@@ -9,6 +9,7 @@ import Calendar              from '../../../../../src/calendar/view/MainContaine
 import CardModel             from '../../../../../src/board/CardModel.mjs';
 import Carousel              from '../../../../../src/component/Carousel.mjs';
 import ChatComposer          from '../../../../../src/chat/Composer.mjs';
+import ChatContainer         from '../../../../../src/chat/Container.mjs';
 import ChatInterruptPart     from '../../../../../src/chat/part/Interrupt.mjs';
 import ChatMessageView       from '../../../../../src/chat/MessageView.mjs';
 import ChatThreadList        from '../../../../../src/chat/ThreadList.mjs';
@@ -196,6 +197,13 @@ export const onStart = () => {
                 }, 'Calendar'),
 
                 // chat
+                cell('chat-container', {
+                    module     : ChatContainer,
+                    height     : 240,
+                    session    : {agent: {run: () => {}}},
+                    suggestions: [{label: 'Summarize changes'}],
+                    width      : 380
+                }),
                 cell('chat-composer', {
                     module: ChatComposer,
                     width : 380,

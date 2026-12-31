@@ -219,6 +219,14 @@ export const COMPONENT_MATRIX = Object.freeze([
     },
     // chat
     {
+        id                 : 'chat-container',
+        package            : 'chat',
+        cellId             : 'chat-container',
+        stateTargetSelector: '.neo-chat-container-suggestion',
+        states             : ['default', 'hover', 'focus'],
+        parts              : ['.neo-chat-container', '.neo-chat-container-body', '.neo-chat-container-empty', '.neo-chat-container-suggestions', '.neo-chat-container-suggestion', '.neo-chat-composer']
+    },
+    {
         id                 : 'chat-composer',
         package            : 'chat',
         cellId             : 'chat-composer',

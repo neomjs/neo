@@ -99,6 +99,12 @@ class Interrupt extends Container {
          */
         detailsConfig: {[isDescriptor]: true, merge: 'deep', value: null},
         /**
+         * Optional shared `Map<String, Object>` keyed by interrupt ID preserving half-typed form values across
+         * pooled row recycling until the interrupt is resolved or cancelled.
+         * @member {Map<String, Object>|null} drafts={[isDescriptor]: true, clone: 'none', cloneOnGet: 'none', isEqual: (a, b) => a === b, value: null}
+         */
+        drafts: {[isDescriptor]: true, clone: 'none', cloneOnGet: 'none', isEqual: (a, b) => a === b, value: null},
+        /**
          * Keyed composite layout (`message`, `details`, `actions`) merged via `[mergeFrom]`.
          * @member {Object} items
          * @reactive
@@ -203,6 +209,52 @@ class Interrupt extends Container {
     }
 
     /**
+     * @summary Applies saved draft values onto newly built schema, text, or JSON input configs.
+     * @param {Object} fieldConfig Field or field-group config produced by {@link #buildSchemaFormConfig}
+     * @param {Object} saved       Saved draft values keyed by field name
+     * @protected
+     */
+    applySavedDraftToConfig(fieldConfig, saved) {
+        let target = Array.isArray(fieldConfig?.items) ? fieldConfig.items[0] : fieldConfig,
+            name   = target?.name;
+
+        if (!target || !name || !Object.hasOwn(saved, name)) return;
+
+        if (target.module === CheckBox) {
+            target.checked = Boolean(saved[name])
+        } else {
+            target.value = saved[name]
+        }
+    }
+
+    /**
+     * @summary Tracks live user edits on form fields inside {@link #drafts} so pooled row recycling preserves half-typed answers.
+     * @param {Neo.container.Base|null} container Form or nested field-group container
+     * @param {String}                  partId    Active interrupt identifier
+     * @protected
+     */
+    bindDraftFields(container, partId) {
+        let me = this;
+
+        if (!container || !me.drafts || !partId) return;
+
+        container.items?.forEach(item => {
+            if (item instanceof BaseField) {
+                item.on('change', () => {
+                    if (me.isDestroyed || me.part?.id !== partId || me.part?.resolution != null) return;
+
+                    let next = {...(me.drafts.get(partId) || {})};
+
+                    next[item.name] = item instanceof CheckBox ? Boolean(item.checked) : item.value;
+                    me.drafts.set(partId, next)
+                })
+            } else if (item instanceof Container) {
+                me.bindDraftFields(item, partId)
+            }
+        })
+    }
+
+    /**
      * @summary Builds one Neo form field (or field + description group) config from a simple JSON Schema property.
      * @param {Object}  data             Field descriptor payload
      * @param {String}  [data.fieldName] Synthetic form field name isolating agent keys from `form.Container`
@@ -276,7 +328,8 @@ class Interrupt extends Container {
      * @protected
      */
     buildSchemaFormConfig(schema) {
-        let me = this,
+        let me    = this,
+            saved = me.part?.id ? me.drafts?.get(me.part.id) : null,
             items, requiredSet;
 
         me.schemaFields = null;
@@ -306,6 +359,10 @@ class Interrupt extends Container {
                 labelText      : me.t('neo.chat.part.interrupt.json.label'), name: 'json',
                 placeholderText: me.t('neo.chat.part.interrupt.json.placeholder'), required: true, rows: 4
             }]
+        }
+
+        if (saved && Neo.isObject(saved)) {
+            items.forEach(item => me.applySavedDraftToConfig(item, saved))
         }
 
         return {module: FormContainer, baseCls: ['neo-chat-part-interrupt-form', 'neo-form-container'], layout: 'base', items}
@@ -399,6 +456,7 @@ class Interrupt extends Container {
         }
 
         me.#lockedInterruptId = part.id;
+        me.drafts?.delete(part.id);
         me.clearExpiryTimer();
         me.lockControls();
 
@@ -1025,6 +1083,8 @@ class Interrupt extends Container {
             });
             if (locked) {
                 me.disableFormFields(me.getFormContainer())
+            } else if (part?.id && me.getCardState(part) === 'active') {
+                me.bindDraftFields(me.getFormContainer(), part.id)
             }
         }
 

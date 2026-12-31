@@ -33,6 +33,14 @@ class MessageView extends Container {
      */
     static autoOpenedByExpandedParts = new WeakMap()
     /**
+     * Associates each shared {@link #expandedParts} Set with a companion `Map<String, Object>` of
+     * half-typed {@link Neo.chat.part.Interrupt} form values so unsent answers survive pooled row recycling.
+     * @member {WeakMap<Set<String>, Map<String, Object>>} interruptDraftsByExpandedParts
+     * @protected
+     * @static
+     */
+    static interruptDraftsByExpandedParts = new WeakMap()
+    /**
      * @member {Object} i18n English defaults and translator context for chat message chrome and actions.
      */
     static i18n = {
@@ -447,6 +455,29 @@ class MessageView extends Container {
     }
 
     /**
+     * @summary Returns the shared interrupt-draft `Map` associated with {@link #expandedParts}.
+     * @returns {Map<String, Object>|null}
+     * @protected
+     */
+    getInterruptDrafts() {
+        let {expandedParts} = this;
+
+        if (!expandedParts) {
+            return null
+        }
+
+        let map    = MessageView.interruptDraftsByExpandedParts,
+            drafts = map.get(expandedParts);
+
+        if (!drafts) {
+            drafts = new Map();
+            map.set(expandedParts, drafts)
+        }
+
+        return drafts
+    }
+
+    /**
      * @summary Resolves the component config for a message part from {@link #partModules}, falling back to
      * {@link Neo.chat.part.Unknown} and stripping any message-derived `id` or `reference`.
      * @param {Object|null} part Message part object
@@ -691,10 +722,11 @@ class MessageView extends Container {
             nextParts         = Array.isArray(record?.parts) ? record.parts : [],
             nextLen           = nextParts.length,
             autoOpenedParts   = me.getAutoOpenedParts(),
+            interruptDrafts   = me.getInterruptDrafts(),
             explicitInstances = new Set(),
             kept              = new Set(),
             structureDirty    = false,
-            canReuse, child, config, configChanged, hasAutoOpened, hasExpanded, i, insertConfig,
+            canReuse, child, config, configChanged, hasAutoOpened, hasDrafts, hasExpanded, i, insertConfig,
             isExpanded, nextConfig, part, partKey, patch, prevEntry, recordSwitched,
             targetClass, targetClassName, tracksDisclosure;
 
@@ -717,6 +749,7 @@ class MessageView extends Container {
             child            = partsContainer.items[i];
             partKey          = me.getPartKey({index: i, part, record});
             hasAutoOpened    = Boolean(autoOpenedParts && targetClass?.config && 'autoOpenedParts' in targetClass.config);
+            hasDrafts        = Boolean(interruptDrafts && targetClass?.config && 'drafts' in targetClass.config);
             hasExpanded      = me.hasExpandedConfig(targetClass);
             tracksDisclosure = Boolean(hasExpanded && partKey && me.expandedParts);
             isExpanded       = tracksDisclosure && me.expandedParts.has(partKey);
@@ -743,6 +776,10 @@ class MessageView extends Container {
 
                     if (hasAutoOpened && nextConfig.autoOpenedParts === undefined) {
                         nextConfig.autoOpenedParts = autoOpenedParts
+                    }
+
+                    if (hasDrafts && nextConfig.drafts === undefined) {
+                        nextConfig.drafts = interruptDrafts
                     }
 
                     if (tracksDisclosure) {
@@ -807,6 +844,10 @@ class MessageView extends Container {
 
                 if (hasAutoOpened && insertConfig.autoOpenedParts === undefined) {
                     insertConfig.autoOpenedParts = autoOpenedParts
+                }
+
+                if (hasDrafts && insertConfig.drafts === undefined) {
+                    insertConfig.drafts = interruptDrafts
                 }
 
                 if (tracksDisclosure) {
