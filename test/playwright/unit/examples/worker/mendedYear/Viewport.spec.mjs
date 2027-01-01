@@ -487,4 +487,106 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         await new Promise(resolve => setTimeout(resolve));
         expect(host.pointed).toBeNull()
     });
+
+    test('lets the last gesture win when a tap answer arrives late', async () => {
+        const picks = [];
+
+        stand({
+            pick   : () => new Promise(resolve => picks.push(resolve)),
+            whereIs: ({id}) => ({turn: id, up: .5})
+        });
+
+        // Tap starts, pointer leaves, ArrowRight picks id 1, then the late tap resolves with id 3
+        const tap = host.onTap({x: 1, y: 1});
+        host.onPointerLeave();
+        host.onKeyRight();
+        await Promise.resolve();
+        expect(host.chosen).toBe(1);
+
+        picks.shift()(3);
+        await tap;
+        expect(host.chosen).toBe(1);
+
+        // Two taps whose answers arrive in order: the second wins
+        host.chosen = null;
+        const firstInOrder  = host.onTap({x: 1, y: 1});
+        const secondInOrder = host.onTap({x: 2, y: 2});
+
+        picks.shift()(1);
+        await firstInOrder;
+        expect(host.chosen).toBeNull();
+
+        picks.shift()(2);
+        await secondInOrder;
+        expect(host.chosen).toBe(2);
+
+        // Two taps whose answers arrive swapped: the second still wins
+        host.chosen = null;
+        const firstSwapped  = host.onTap({x: 1, y: 1});
+        const secondSwapped = host.onTap({x: 2, y: 2});
+        const resolveFirst  = picks.shift();
+        const resolveSecond = picks.shift();
+
+        resolveSecond(2);
+        await secondSwapped;
+        expect(host.chosen).toBe(2);
+
+        resolveFirst(1);
+        await firstSwapped;
+        expect(host.chosen).toBe(2);
+
+        // Closing the card while an answer is open leaves it closed (both from a chosen bug and from null)
+        const closingFromChosen = host.onTap({x: 1, y: 1});
+        host.chosen = null;
+        picks.shift()(3);
+        await closingFromChosen;
+        expect(host.chosen).toBeNull();
+
+        const closingFromNull = host.onTap({x: 1, y: 1});
+        host.onKeyEscape();
+        picks.shift()(3);
+        await closingFromNull;
+        expect(host.chosen).toBeNull();
+
+        // A tap still commits when nothing is pointing (touch devices)
+        host.isPointing = false;
+        const touchTap = host.onTap({x: 1, y: 1});
+        picks.shift()(4);
+        await touchTap;
+        expect(host.chosen).toBe(4);
+
+        // Changing the day or letting the year run cancels an open tap
+        const duringDate = host.onTap({x: 1, y: 1});
+        host.date = 100;
+        picks.shift()(2);
+        await duringDate;
+        expect(host.chosen).toBe(4);
+
+        const duringRun = host.onTap({x: 1, y: 1});
+        host.running = true;
+        picks.shift()(2);
+        await duringRun;
+        expect(host.chosen).toBe(4)
+    });
+
+    test('does not turn the bowl back when an earlier show() answers late', async () => {
+        const places = [];
+
+        stand({whereIs: () => new Promise(resolve => places.push(resolve))});
+
+        const first         = host.show(1);
+        const second        = host.show(2);
+        const resolveFirst  = places.shift();
+        const resolveSecond = places.shift();
+
+        resolveSecond({turn: 2, up: 1});
+        await second;
+        expect(host.turn).toBe(2);
+        expect(host.tilt).toBeCloseTo(.6, 9);
+
+        resolveFirst({turn: .5, up: .2});
+        await first;
+        expect(host.turn).toBe(2);
+        expect(host.tilt).toBeCloseTo(.6, 9)
+    });
 });

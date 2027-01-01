@@ -136,6 +136,12 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
+     * Counts every choice and every change that lets one go, so an answer that arrives after a later gesture is dropped.
+     * @member {Number} choicesSent=0
+     * @protected
+     */
+    choicesSent = 0
+    /**
      * Whether the canvas worker has the bugs. Before, it can show no day.
      * @member {Boolean} hasCracks=false
      * @protected
@@ -173,6 +179,7 @@ class BowlCanvas extends MotionCanvas {
      * @protected
      */
     afterSetChosen(value, oldValue) {
+        oldValue !== undefined && this.choicesSent++;
         this.paint()
     }
 
@@ -195,6 +202,7 @@ class BowlCanvas extends MotionCanvas {
     afterSetDate(value, oldValue) {
         let me = this;
 
+        oldValue !== undefined && me.choicesSent++;
         me.turn = value / me.days * Math.PI * 2;
         me.paint()
     }
@@ -238,7 +246,10 @@ class BowlCanvas extends MotionCanvas {
      * @protected
      */
     afterSetRunning(value, oldValue) {
-        value && this.onPointerLeave()
+        if (value) {
+            this.choicesSent++;
+            this.onPointerLeave()
+        }
     }
 
     /**
@@ -379,9 +390,10 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     *
+     * @summary Lets the chosen bug go and drops any choice still on its way from the worker.
      */
     onKeyEscape() {
+        this.choicesSent++;
         this.chosen = null
     }
 
@@ -496,13 +508,14 @@ class BowlCanvas extends MotionCanvas {
      * @protected
      */
     async onTap({x, y}) {
-        let me = this,
+        let me     = this,
+            choice = ++me.choicesSent,
             id;
 
         me.fire('grab');
         id = await me.pick({x, y});
 
-        if (!me.isDestroyed) {
+        if (!me.isDestroyed && choice === me.choicesSent) {
             me.chosen = id === me.chosen ? null : id
         }
     }
@@ -593,14 +606,15 @@ class BowlCanvas extends MotionCanvas {
      */
     async show(id) {
         let me = this,
-            place;
+            choice, place;
 
         me.fire('grab');
         me.set({chosen: id, pointed: null});
+        choice = ++me.choicesSent;
 
         place = me.hasCracks && await me.renderer.whereIs({canvasId: me.getCanvasId(), id, windowId: me.windowId});
 
-        if (place && !me.isDestroyed) {
+        if (place && !me.isDestroyed && choice === me.choicesSent) {
             me.set({tilt: .7 * place.up - .1, turn: place.turn})
         }
     }

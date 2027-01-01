@@ -103,6 +103,7 @@ test.describe('examples/worker/mendedYear', () => {
 
             await page.mouse.click(x, y);
             await expect(card).toContainText(longest.title);
+            await expect.poll(async () => (await shown(page)).chosen).toBe(longest.id);
             await page.mouse.move(20, 700);
             await expect(card).toContainText(longest.title);
 
