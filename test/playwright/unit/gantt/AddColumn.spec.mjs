@@ -35,11 +35,6 @@ test.describe('Neo.gantt.Container add-column control', () => {
         }),
         fields  = (chart=gantt) => chart.columns.items.map(col => col.dataField);
 
-    test.beforeEach(() => {
-        Neo.ns('Neo.main.addon.DragDrop', true);
-        Neo.main.addon.DragDrop = {setConfigs: async () => ({})}
-    });
-
     test.afterEach(() => {
         host?.destroy();
         host = null;
