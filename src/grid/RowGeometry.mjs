@@ -49,8 +49,8 @@ class RowGeometry extends Base {
         getRecordId: null,
         /**
          * The ordered Collection whose current items the rows follow; a {@link Neo.data.Store} is also accepted.
-         * Geometry reads `items` and `count`, and uses Observable `on`/`un` to follow `mutate`, `sort`, `filter`
-         * and `load` (emitted by Stores). The caller owns membership and ordering changes and supplies
+         * Geometry reads `items` and `count`, and uses Observable `on`/`un` to follow `mutate`, `sort`, `filter`,
+         * `load` and `updateKey` (emitted by Stores). The caller owns membership and ordering changes and supplies
          * {@link #getRecordId}; geometry never mutates the input. Replacing it clears known and extra heights; null
          * is empty.
          * @member {Neo.collection.Base|null} store_=null
@@ -173,7 +173,7 @@ class RowGeometry extends Base {
      */
     afterSetStore(value, oldValue) {
         let me        = this,
-            listeners = {filter: me.onStoreChange, load: me.onStoreChange, mutate: me.onStoreChange, sort: me.onStoreChange, scope: me};
+            listeners = {filter: me.onStoreChange, load: me.onStoreChange, mutate: me.onStoreChange, sort: me.onStoreChange, updateKey: me.onStoreUpdateKey, scope: me};
 
         oldValue?.un(listeners);
         // Ahead of the View's store listeners: the View re-rendering rows on the same event must read fresh offsets
@@ -311,6 +311,44 @@ class RowGeometry extends Base {
      */
     onStoreChange() {
         this.#orderStale = true
+    }
+
+    /**
+     * Moves known heights, extra heights, and live row indexes when a record changes key and the geometry
+     * tracks canonical keys rather than stable internal record ids.
+     * @param {Object}        data
+     * @param {Object}        [data.item]
+     * @param {Number|String} data.newKey
+     * @param {Number|String} data.oldKey
+     * @protected
+     */
+    onStoreUpdateKey({item, newKey, oldKey}) {
+        let me = this;
+
+        if (oldKey === newKey || !me.getRecordId) return;
+        if (item && me.getRecordId(item) !== newKey) return;
+
+        if (me.#heights.has(oldKey)) {
+            let height = me.#heights.get(oldKey);
+
+            me.#heights.delete(oldKey);
+            if (me.#heights.has(newKey)) me.#heightSum -= me.#heights.get(newKey);
+            me.#heights.set(newKey, height)
+        }
+
+        if (me.#extraHeights.has(oldKey)) {
+            let extra = me.#extraHeights.get(oldKey);
+
+            me.#extraHeights.delete(oldKey);
+            me.#extraHeights.set(newKey, extra)
+        }
+
+        if (me.#indexed && !me.#orderStale && me.#indexes.has(oldKey)) {
+            let index = me.#indexes.get(oldKey);
+
+            me.#indexes.delete(oldKey);
+            me.#indexes.set(newKey, index)
+        }
     }
 
     /**

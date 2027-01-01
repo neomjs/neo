@@ -263,7 +263,8 @@ class MessageList extends Container {
             me.#storeListeners = {
                 mutate      : me.onStoreMutate,
                 recordChange: me.onStoreRecordChange,
-                scope       : me
+                scope       : me,
+                updateKey   : me.onStoreUpdateKey
             };
             value.on(me.#storeListeners)
         }
@@ -499,6 +500,58 @@ class MessageList extends Container {
         if (statusField && statusField.oldValue === 'streaming' && statusField.value !== 'streaming') {
             me.announceFinishedMessage(record)
         }
+    }
+
+    /**
+     * @summary Follows a message's canonical key change across announcement tracking and shared card state,
+     * including offscreen rows whose DOM slot is not currently mounted.
+     * @param {Object}        data
+     * @param {Number|String} data.newKey
+     * @param {Number|String} data.oldKey
+     * @protected
+     */
+    onStoreUpdateKey({newKey, oldKey}) {
+        let me = this;
+
+        if (oldKey === newKey) return;
+
+        let oldId = String(oldKey),
+            newId = String(newKey);
+
+        if (me.#announcedIds.delete(oldId)) {
+            me.#announcedIds.add(newId)
+        }
+
+        let {expandedParts} = me;
+
+        if (!expandedParts) return;
+
+        let rekeySet = set => {
+            if (!set?.size) return;
+
+            let updates = [];
+
+            for (const entry of set) {
+                try {
+                    let parsed = JSON.parse(entry);
+
+                    if (Array.isArray(parsed) && parsed[0] === oldId) {
+                        parsed[0] = newId;
+                        updates.push([entry, JSON.stringify(parsed)])
+                    }
+                } catch {
+                    // Ignore non-tuple keys added by custom part renderers.
+                }
+            }
+
+            for (const [prev, next] of updates) {
+                set.delete(prev);
+                set.add(next)
+            }
+        };
+
+        rekeySet(expandedParts);
+        rekeySet(MessageView.autoOpenedByExpandedParts.get(expandedParts))
     }
 
     /**

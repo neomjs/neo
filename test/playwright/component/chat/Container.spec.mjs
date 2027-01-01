@@ -845,4 +845,205 @@ test.describe('Neo.chat.Container browser contract', () => {
             }
         })
     }
+
+    test('streaming answer updates the mounted reasoning row after Store#updateKey', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            globalThis.__rekeyRun = null;
+
+            const session = Neo.create(Session, {
+                agent: {
+                    run(input, {onEvents}) {
+                        return new Promise(resolve => {
+                            globalThis.__rekeyRun = {
+                                emit(events) {
+                                    onEvents(Array.isArray(events) ? events : [events])
+                                },
+                                finish: resolve
+                            }
+                        })
+                    }
+                }
+            });
+
+            const vp = Neo.getComponent('component-test-viewport');
+            const c  = vp.add({height: 500, module: ChatContainer, session, width: 600});
+
+            globalThis.__rekeySession = session;
+            return c.id
+        });
+
+        createdIds.push(id);
+
+        const container = page.locator(`#${id}`);
+        const textarea  = container.locator('textarea.neo-textfield-input');
+
+        await textarea.click();
+        await page.keyboard.type('Explain isolation');
+        await page.keyboard.press('Enter');
+
+        // Mount reasoning row under a temporary message id first.
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {messageId: 'r-temp-1', type: 'REASONING_START'},
+                {delta: 'Checking worker model', messageId: 'r-temp-1', type: 'REASONING_MESSAGE_CONTENT'}
+            ])
+        });
+
+        const assistantRow = container.locator('.neo-chat-message-view').nth(1);
+        await expect(assistantRow).toBeVisible();
+
+        // Now deliver text under the final message id, triggering Store#updateKey.
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {type: 'REASONING_END', messageId: 'r-temp-1'},
+                {messageId: 'msg-final-1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'First part. ', messageId: 'msg-final-1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(assistantRow).toContainText('First part.');
+        await expect(container.locator('.neo-chat-message-view')).toHaveCount(2);
+
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {delta: 'Second part.', messageId: 'msg-final-1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(assistantRow).toContainText('First part. Second part.');
+        await expect(container.locator('[data-record-id="msg-final-1"]')).toHaveCount(1);
+        await expect(container.locator('[data-record-id="r-temp-1"]')).toHaveCount(0);
+
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {messageId: 'msg-final-1', type: 'TEXT_MESSAGE_END'},
+                {type: 'RUN_FINISHED'}
+            ]);
+            globalThis.__rekeyRun.finish();
+            globalThis.__rekeySession?.destroy();
+            delete globalThis.__rekeyRun;
+            delete globalThis.__rekeySession
+        })
+    });
+
+    test('AC-2: staged approval after Store#updateKey renders immediately without resize and one click resumes once', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            globalThis.__approvalResumes = 0;
+            globalThis.__approvalRun     = null;
+
+            const session = Neo.create(Session, {
+                agent: {
+                    run(input, {onEvents}) {
+                        if (input?.resume) {
+                            globalThis.__approvalResumes++;
+                            onEvents([
+                                {messageId: 'msg-resumed', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                {delta: 'Migration applied.', messageId: 'msg-resumed', type: 'TEXT_MESSAGE_CONTENT'},
+                                {messageId: 'msg-resumed', type: 'TEXT_MESSAGE_END'},
+                                {type: 'RUN_FINISHED'}
+                            ]);
+                            return Promise.resolve()
+                        }
+
+                        return new Promise(resolve => {
+                            globalThis.__approvalRun = {
+                                emit(events) {
+                                    onEvents(Array.isArray(events) ? events : [events])
+                                },
+                                finish: resolve
+                            }
+                        })
+                    }
+                }
+            });
+
+            const vp = Neo.getComponent('component-test-viewport');
+            const c  = vp.add({height: 500, module: ChatContainer, session, width: 600});
+
+            globalThis.__approvalSession = session;
+            return c.id
+        });
+
+        createdIds.push(id);
+
+        const container = page.locator(`#${id}`);
+        const textarea  = container.locator('textarea.neo-textfield-input');
+
+        await textarea.click();
+        await page.keyboard.type('Apply migration');
+        await page.keyboard.press('Enter');
+
+        // Stage 1: reasoning row mounts under a temporary id.
+        await appWorker.evaluate(() => {
+            globalThis.__approvalRun.emit([
+                {messageId: 'r-approval-tmp', type: 'REASONING_START'},
+                {delta: 'Checking staging target', messageId: 'r-approval-tmp', type: 'REASONING_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(container.locator('.neo-chat-message-view')).toHaveCount(2);
+
+        // Stage 2: final message id + interrupt arrive without any resize or scroll.
+        await appWorker.evaluate(() => {
+            globalThis.__approvalRun.emit([
+                {messageId: 'r-approval-tmp', type: 'REASONING_END'},
+                {messageId: 'msg-approval-final', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'Ready to apply migration.', messageId: 'msg-approval-final', type: 'TEXT_MESSAGE_CONTENT'},
+                {messageId: 'msg-approval-final', type: 'TEXT_MESSAGE_END'},
+                {
+                    outcome: {
+                        interrupts: [{
+                            id     : 'int-approve-staged',
+                            message: 'Apply migration 2026.05.1?',
+                            reason : 'confirmation'
+                        }],
+                        type: 'interrupt'
+                    },
+                    type: 'RUN_FINISHED'
+                }
+            ]);
+            globalThis.__approvalRun.finish()
+        });
+
+        const card = container.locator('.neo-chat-part-interrupt');
+        await expect(card).toBeVisible();
+        await expect(card).toContainText('Apply migration 2026.05.1?');
+
+        const yesBtn = card.locator('.neo-chat-part-interrupt-yes');
+        await expect(yesBtn).toBeEnabled();
+        await yesBtn.click();
+
+        await expect(container).toContainText('Migration applied.');
+
+        const resumes = await appWorker.evaluate(() => {
+            const count = globalThis.__approvalResumes;
+            globalThis.__approvalSession?.destroy();
+            delete globalThis.__approvalRun;
+            delete globalThis.__approvalSession;
+            delete globalThis.__approvalResumes;
+            return count
+        });
+
+        expect(resumes).toBe(1)
+    })
 });

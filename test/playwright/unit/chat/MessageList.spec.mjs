@@ -24,6 +24,7 @@ import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs
 import Localization       from '../../../../src/localization/Provider.mjs';
 import MessageList        from '../../../../src/chat/MessageList.mjs';
 import MessageRows        from '../../../../src/chat/MessageRows.mjs';
+import MessageView        from '../../../../src/chat/MessageView.mjs';
 import MessagesStore      from '../../../../src/chat/store/Messages.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 import {isDescriptor}     from '../../../../src/core/ConfigSymbols.mjs';
@@ -600,6 +601,173 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
             rows.onFocusChange({oldPath: [{id: rows.id}]});
             await rows.syncRovingTabIndex();
             expect(rows.vdom.tabIndex).toBe(-1)
+        } finally {
+            if (origFocus) Neo.main.DomAccess.focus = origFocus;
+            else delete Neo.main.DomAccess.focus
+        }
+    });
+
+    test('follows Store#updateKey in slot map, VDOM, expandedParts, and ignores replaced stores', async () => {
+        let store = Neo.create(MessagesStore, {
+            data: [
+                {id: 'user-1', parts: [{text: 'Hi', type: 'text'}], role: 'user', status: 'complete'},
+                {id: 'r-tmp', parts: [{id: 'p-1', startedAt: 1, text: 'Thinking...', type: 'reasoning'}], role: 'assistant', status: 'streaming'}
+            ]
+        });
+        created.push(store);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height    : 400,
+            itemConfig: {module: MessageView},
+            listConfig: {estimatedItemHeight: 60},
+            store
+        });
+        created.push(list);
+
+        let rows = list.getList();
+
+        await rows.createItems();
+        expect(rows.recordSlotMap.has('r-tmp')).toBe(true);
+
+        // Mark a reasoning card expanded before its canonical id changes.
+        let oldExpandedKey = JSON.stringify(['r-tmp', 'p-1']),
+            newExpandedKey = JSON.stringify(['msg-final', 'p-1']);
+
+        list.expandedParts.add(oldExpandedKey);
+
+        let record = store.get('r-tmp');
+
+        store.updateKey(record, 'msg-final');
+        expect(rows.recordSlotMap.has('r-tmp')).toBe(false);
+        expect(rows.recordSlotMap.has('msg-final')).toBe(true);
+        expect(list.expandedParts.has(oldExpandedKey)).toBe(false);
+        expect(list.expandedParts.has(newExpandedKey)).toBe(true);
+
+        let slot = rows.recordSlotMap.get('msg-final');
+
+        expect(rows.slotRecordIds[slot]).toBe('msg-final');
+
+        let rowNode = rows.getVdomRoot().cn.find(node => node?.data?.poolIndex === slot);
+
+        expect(rowNode.data.recordId).toBe('msg-final');
+
+        // Replacing the store detaches listeners from the old store.
+        let nextStore = Neo.create(MessagesStore, {
+            data: [{id: 'other-1', parts: [{text: 'Next', type: 'text'}], role: 'user', status: 'complete'}]
+        });
+        created.push(nextStore);
+        list.store = nextStore;
+        await rows.createItems();
+
+        store.updateKey(record, 'msg-stale');
+        expect(rows.recordSlotMap.has('msg-stale')).toBe(false);
+        expect(rows.recordSlotMap.has('other-1')).toBe(true)
+    });
+
+    test('toggling a mounted reasoning card after Store#updateKey before any parts update stores the new key', async () => {
+        let store = Neo.create(MessagesStore, {
+            data: [
+                {id: 'r-tmp', parts: [{id: 'p-1', startedAt: 1, text: 'Thinking...', type: 'reasoning'}], role: 'assistant', status: 'streaming'}
+            ]
+        });
+        created.push(store);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height    : 400,
+            itemConfig: {module: MessageView},
+            listConfig: {estimatedItemHeight: 60},
+            store
+        });
+        created.push(list);
+
+        let rows = list.getList();
+
+        await rows.createItems();
+
+        let slot      = rows.recordSlotMap.get('r-tmp'),
+            view      = rows.items[slot],
+            reasoning = view.getPartsContainer().items[0],
+            record    = store.get('r-tmp');
+
+        // Rename record key without any subsequent parts update.
+        store.updateKey(record, 'msg-final');
+
+        // Open card -> must record under msg-final, not stale r-tmp.
+        reasoning.onToggleClick();
+        expect(list.expandedParts.has(JSON.stringify(['msg-final', 'p-1']))).toBe(true);
+        expect(list.expandedParts.has(JSON.stringify(['r-tmp', 'p-1']))).toBe(false);
+
+        // Close card -> must remove msg-final.
+        reasoning.onToggleClick();
+        expect(list.expandedParts.has(JSON.stringify(['msg-final', 'p-1']))).toBe(false);
+
+        // Reverse path: open BEFORE updateKey, then close as the first toggle AFTER updateKey (no parts update).
+        reasoning.onToggleClick();
+        expect(list.expandedParts.has(JSON.stringify(['msg-final', 'p-1']))).toBe(true);
+
+        store.updateKey(record, 'msg-final-2');
+        expect(list.expandedParts.has(JSON.stringify(['msg-final-2', 'p-1']))).toBe(true);
+
+        reasoning.onToggleClick();
+        expect(list.expandedParts.has(JSON.stringify(['msg-final-2', 'p-1']))).toBe(false)
+    });
+
+    test('AC-3 & AC-5: offscreen updateKey keeps mounted pool unchanged, migrates expandedParts, and mounted focus survives updateKey + rebuild', async () => {
+        let data = createMessages(40, 'msg');
+
+        data[0].parts = [{id: 'p-off', startedAt: 1, text: 'Offscreen thinking', type: 'reasoning'}];
+
+        let store = Neo.create(MessagesStore, {data});
+        created.push(store);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height    : 300,
+            listConfig: {estimatedItemHeight: 60},
+            store
+        });
+        created.push(list);
+
+        let rows = list.getList();
+
+        await rows.createItems();
+
+        // Offscreen record msg-0 is not mounted while pinned at the end of 40 messages.
+        expect(rows.recordSlotMap.has('msg-0')).toBe(false);
+        list.expandedParts.add(JSON.stringify(['msg-0', 'p-off']));
+
+        let mountedBefore = rows.recordSlotMap.size;
+
+        store.updateKey(store.get('msg-0'), 'msg-0-final');
+        expect(rows.recordSlotMap.size).toBe(mountedBefore);
+        expect(rows.recordSlotMap.has('msg-0-final')).toBe(false);
+        expect(list.expandedParts.has(JSON.stringify(['msg-0', 'p-off']))).toBe(false);
+        expect(list.expandedParts.has(JSON.stringify(['msg-0-final', 'p-off']))).toBe(true);
+
+        // Mounted focus survives Store#updateKey and a subsequent createItems() rebuild (e.g. resize).
+        let lastKey    = 'msg-39',
+            lastSlot   = rows.recordSlotMap.get(lastKey),
+            slotId     = rows.getSlotId(lastSlot),
+            focusCalls = [],
+            origFocus  = Neo.main?.DomAccess?.focus;
+
+        if (!Neo.main) Neo.main = {};
+        if (!Neo.main.DomAccess) Neo.main.DomAccess = {};
+        Neo.main.DomAccess.focus = opts => { focusCalls.push(opts); return Promise.resolve() };
+
+        try {
+            rows.mounted          = true;
+            rows.promiseUpdate    = () => Promise.resolve();
+            rows.vnodeInitialized = true;
+            rows.onFocusChange({path: [{id: 'reasoning-btn'}, {id: slotId}, {id: rows.id}]});
+            store.updateKey(store.get(lastKey), 'msg-39-final');
+            await rows.createItems();
+
+            // Focus must NOT fall back to list root because #focusedRecordId followed msg-39 -> msg-39-final.
+            expect(focusCalls.some(call => call.id === rows.id)).toBe(false);
+            expect(rows.recordSlotMap.has('msg-39-final')).toBe(true)
         } finally {
             if (origFocus) Neo.main.DomAccess.focus = origFocus;
             else delete Neo.main.DomAccess.focus

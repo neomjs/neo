@@ -15,6 +15,7 @@ import Catalog           from '../../../../../src/localization/Catalog.mjs';
 import LocaleProvider    from '../../../../../src/localization/Provider.mjs';
 import MarkdownComponent from '../../../../../src/component/markdown/Component.mjs';
 import MessageView       from '../../../../../src/chat/MessageView.mjs';
+import {internalId}      from '../../../../../src/core/ConfigSymbols.mjs';
 import Reasoning         from '../../../../../src/chat/part/Reasoning.mjs';
 
 class CustomLabelReasoning extends Reasoning {
@@ -507,5 +508,46 @@ test.describe('Neo.chat.part.Reasoning', () => {
         expect(reasoning.expanded).toBe(true);
         expect(reasoning.getReference('body').hidden).toBe(false);
         expect(reasoning.getReference('body').items[0].value).toBe('Checking **record 1** reasoning')
+    });
+
+    test('keeps announcement identity stable when record.id changes while internalId stays the same', () => {
+        const activePart = {
+                  endedAt  : null,
+                  id       : 'r-stream',
+                  startedAt: '2026-12-29T10:00:00.000Z',
+                  text     : 'Thinking...',
+                  type     : 'reasoning'
+              },
+              finishedPart = {
+                  endedAt  : '2026-12-29T10:00:04.000Z',
+                  id       : 'r-stream',
+                  startedAt: '2026-12-29T10:00:00.000Z',
+                  text     : 'Done thinking',
+                  type     : 'reasoning'
+              },
+              record = {
+                  [internalId]: 'record-internal-1',
+                  id          : 'tmp-1',
+                  parts       : [activePart],
+                  role        : 'assistant',
+                  status      : 'streaming'
+              };
+
+        const cmp = track(Neo.create(FixedClockReasoning, {
+            appName,
+            part  : activePart,
+            record
+        }));
+
+        const keyBefore = cmp.getIdentityKey(activePart);
+
+        record.id = 'msg-final';
+        cmp.part  = finishedPart;
+
+        const keyAfter = cmp.getIdentityKey(finishedPart);
+
+        expect(keyAfter).toBe(keyBefore);
+        expect(readHeaderNodes(cmp).labelNode.text).toBe('Thought for 4 s');
+        expect(readHeaderNodes(cmp).liveNode.text).toBe('Thought for 4 s')
     })
 });
