@@ -624,5 +624,104 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
 
         expect(afterRecycle.allRetained).toBe(true);
         expect(Math.abs(afterRecycle.newLeft - syncedLeft)).toBeLessThanOrEqual(2)
+    });
+
+    test('arrow keys, Home, and End keep the focused row completely in view in both split and unified modes', async ({page, neo}) => {
+        await page.setViewportSize({height: 600, width: 1200});
+
+        const oldLines      = Array.from({length: 400}, (_, i) => `const line_${i} = ${i};`),
+              overflowLines = [...oldLines],
+              shortLines    = [...oldLines];
+
+        for (let i = 4; i < 400; i += 80) {
+            overflowLines[i] = `const line_${i} = "updated_value_with_extra_length_for_horizontal_overflow_${'x'.repeat(80)}";`;
+            shortLines[i]    = `const line_${i} = "updated_${i}";`
+        }
+
+        const root = page.locator(`#${DIFF_ID}`);
+
+        const readFocusState = () => root.evaluate(el => {
+            const active     = document.activeElement,
+                  rootRect   = el.getBoundingClientRect(),
+                  borderTop  = parseFloat(getComputedStyle(el).borderTopWidth) || 0,
+                  strip      = el.querySelector('.neo-code-diff-split-scrollbars'),
+                  stripRect  = strip?.getBoundingClientRect?.(),
+                  visibleTop = rootRect.top + borderTop,
+                  visibleBot = stripRect ? Math.min(visibleTop + el.clientHeight, stripRect.top) : visibleTop + el.clientHeight,
+                  actRect    = active?.getBoundingClientRect?.(),
+                  logicalIdx = active?.dataset?.logicalIndex;
+
+            return {
+                actBottom   : actRect ? Math.round(actRect.bottom) : null,
+                actTop      : actRect ? Math.round(actRect.top) : null,
+                hasStrip    : Boolean(stripRect),
+                inView      : Boolean(actRect && actRect.top >= visibleTop - 1 && actRect.bottom <= visibleBot + 1),
+                logicalIndex: logicalIdx !== undefined ? Number(logicalIdx) : null,
+                scrollTop   : Math.round(el.scrollTop),
+                visibleBot  : Math.round(visibleBot),
+                visibleTop  : Math.round(visibleTop)
+            }
+        });
+
+        const waitFrames = (count = 5) => page.evaluate(n => new Promise(resolve => {
+            let   left = n;
+            const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick));
+            requestAnimationFrame(tick)
+        }), count);
+
+        const cases = [
+            {expectStrip: true,  label: 'split (overflow)', mode: 'split',   newText: overflowLines.join('\n') + '\n'},
+            {expectStrip: false, label: 'split (short)',    mode: 'split',   newText: shortLines.join('\n') + '\n'},
+            {expectStrip: false, label: 'unified',          mode: 'unified', newText: overflowLines.join('\n') + '\n'}
+        ];
+
+        for (const {expectStrip, label, mode, newText} of cases) {
+            await neo.setConfig(DIFF_ID, {
+                context : 30,
+                language: null,
+                mode,
+                newText,
+                oldText : oldLines.join('\n') + '\n',
+                patch   : null
+            });
+
+            await expect(root).toHaveClass(new RegExp(`neo-code-diff-${mode}`));
+            await root.evaluate(el => { el.scrollTop = 0 });
+            await root.locator('.neo-code-diff-hunk').first().focus();
+            await expect.poll(readFocusState).toMatchObject({hasStrip: expectStrip, inView: true, logicalIndex: 0});
+
+            for (let i = 1; i <= 50; i++) {
+                await page.keyboard.press('ArrowDown');
+                await expect.poll(readFocusState, {intervals: [16, 25, 50, 100], message: `${label} ArrowDown #${i}`}).toMatchObject({hasStrip: expectStrip, inView: true});
+                if (i === 27 || i === 50) {
+                    await waitFrames(5);
+                    expect((await readFocusState()).inView, `${label} ArrowDown #${i} after settle`).toBe(true)
+                }
+            }
+            expect((await readFocusState()).logicalIndex, `${label} moved down 50 rows`).toBeGreaterThanOrEqual(45);
+
+            for (let i = 1; i <= 50; i++) {
+                await page.keyboard.press('ArrowUp');
+                await expect.poll(readFocusState, {intervals: [16, 25, 50, 100], message: `${label} ArrowUp #${i}`}).toMatchObject({inView: true})
+            }
+            await waitFrames(5);
+            const afterUp = await readFocusState();
+            expect(afterUp.inView, `${label} returned to top in view`).toBe(true);
+            expect(afterUp.logicalIndex, `${label} walked back near top`).toBeLessThanOrEqual(5);
+
+            await page.keyboard.press('End');
+            await expect.poll(readFocusState, {intervals: [16, 25, 50, 100], message: `${label} End`}).toMatchObject({inView: true});
+            await waitFrames(5);
+            const afterEnd = await readFocusState();
+            expect(afterEnd.logicalIndex, `${label} End moved focus`).toBeGreaterThan(0);
+            expect(afterEnd.inView, `${label} End after settle`).toBe(true);
+
+            await page.keyboard.press('Home');
+            await expect.poll(readFocusState, {intervals: [16, 25, 50, 100], message: `${label} Home`}).toMatchObject({inView: true});
+            await waitFrames(5);
+            const afterHome = await readFocusState();
+            expect(afterHome.logicalIndex, `${label} Home moved focus up`).toBeLessThan(afterEnd.logicalIndex);
+            expect(afterHome.inView, `${label} Home after settle`).toBe(true)
+        }
     })
 });
