@@ -433,9 +433,45 @@ function assertPullRequestIdentity(pullRequest, {requireClosedAt = false} = {}) 
     if (requireClosedAt && !Number.isFinite(Date.parse(pullRequest?.closed_at))) throw new Error(`Pull request #${pullRequest.number} has an invalid closed_at timestamp`)
 }
 
-/** @summary True when `reply` came from this repository's workflow bot account. */
+/** @summary True when a comment or reaction came from the workflow bot account. */
 function isWorkflowBotComment(reply) {
     return reply?.user?.type === 'Bot' && reply.user.login === 'github-actions[bot]'
+}
+
+/**
+ * @summary Matches the responder's eyes on this request only. An edit that starts a new claim
+ * leaves old reactions attached, so a count or a reaction before the effective request cannot settle it.
+ * @param {Object} comment Issue comment with reactions read from its own endpoint
+ * @param {Object} effective Result of effectiveClaimTimestamp
+ * @param {Number} atMs Last observable instant
+ * @returns {Boolean}
+ */
+function hasQuietRefusal(comment, effective, atMs) {
+    return effective.status === 'exact' && Array.isArray(comment.claimReactions) && comment.claimReactions.some(reaction => {
+        const time = parseStrictIsoMs(reaction?.created_at);
+        return reaction?.content === 'eyes' && isWorkflowBotComment(reaction) && time >= effective.ms && time <= atMs
+    })
+}
+
+/**
+ * @summary An uncurated notice names a login only. Keep ambiguous requests pending and leave later retries alone.
+ * @param {Object} claim Candidate comment
+ * @param {Object} effective Result of effectiveClaimTimestamp
+ * @param {Object[]} ownComments Comments from the same claimant
+ * @param {Object[]} botComments Workflow replies through the observation time
+ * @returns {Boolean}
+ */
+function hasUncuratedNotice(claim, effective, ownComments, botComments) {
+    if (effective.status !== 'exact' || !isExplicitSlashClaim(claim.body)) return false;
+    const marker = uncuratedMarker(claim.user.login);
+    return botComments.some(reply => reply.body?.trimEnd().endsWith(marker) && follows(reply, claim) &&
+        Date.parse(reply.created_at) >= effective.ms &&
+        !ownComments.some(other => other.id !== claim.id && isExplicitSlashClaim(other.body) && follows(reply, other)))
+}
+
+/** @summary Identifies a workflow reply deferring a request for an uncurated issue to maintainer triage. */
+function uncuratedMarker(login) {
+    return `${MARKER_PREFIX}uncurated:@${lower(login)} -->`
 }
 
 /** @summary Only this workflow's bot can issue a claim receipt or own a refusal to update. */
@@ -795,7 +831,8 @@ export function evaluateClaimState({acceptedBefore, at, claimant, comments = [],
         if (!isOutsideHuman(c) || !isClaim(c.body)) continue;
         const eff = effectiveClaimTimestamp(c);
         if (eff.status === 'unknown') return {policy: '24h', reason: 'incomplete-edit-history', status: 'unknown'};
-        if (eff.ms < epochMs || eff.ms > atMs || botComments.some(reply => isRefusalCovering(reply, loginLower, c)) ||
+        if (eff.ms < epochMs || eff.ms > atMs || hasQuietRefusal(c, eff, atMs) || hasUncuratedNotice(c, eff, ownComments, botComments) ||
+            botComments.some(reply => isRefusalCovering(reply, loginLower, c)) ||
             hasWithdrawalAfter(ownComments, loginLower, c, eff.ms) || hasUnassignedAfter(sortedEvents, loginLower, eff.ms)) continue;
         liveClaims.push({comment: c, effectiveAt: eff.at, effectiveId: eff.editId ?? c.id, effectiveMs: eff.ms})
     }
@@ -1326,7 +1363,7 @@ export function decideUncuratedClaim({candidates = [], comment, comments = [], i
     if (issue?.state !== 'open' || issue.pull_request || curatedLabel(issue, offeredLabels || throughput?.offeredLabels) || (issue.assignees || []).length > 0 ||
         !comment?.user?.login || !isOutsideHuman(comment) || isOwnUncuratedIssue(issue, comment.user) || !isExplicitSlashClaim(comment.body)) return null;
 
-    const marker = `${MARKER_PREFIX}uncurated:@${lower(comment.user.login)} -->`;
+    const marker = uncuratedMarker(comment.user.login);
     if (comments.some(other => isWorkflowBotComment(other) && other.body?.includes(marker))) {
         return throughput?.quietRefusals ? {assign: false, reactOnly: true, reaction: 'eyes', reason: 'already-refused-on-ticket'} : null
     }
@@ -1413,7 +1450,8 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
 
     const claimant = comment.user.login, self = lower(claimant),
           eff      = effectiveClaimTimestamp(comment), epochMs = latestReopenEpochMs(events);
-    if (eff.status !== 'exact' || eff.ms < epochMs ||
+    if (eff.status !== 'exact' || eff.ms < epochMs || hasQuietRefusal(comment, eff, Infinity) ||
+        hasUncuratedNotice(comment, eff, comments.filter(c => lower(c.user?.login) === self), comments.filter(isWorkflowBotComment)) ||
         hasWithdrawalAfter(comments, self, comment, eff.ms) || hasUnassignedAfter(events, self, eff.ms)) return null;
 
     const repository = new URL(repoUrl).pathname.slice(1),
