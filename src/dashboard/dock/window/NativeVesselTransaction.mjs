@@ -385,7 +385,9 @@ class NativeVesselTransaction extends Base {
      * found, and the participant stays empty in the Group snapshot the close was decided in (`snapshot`,
      * else the current one). The clear carries the binding's lineage token, so a same-Group successor that
      * bound in the window keeps its carrier; a binding without a token is refused. A pane arriving while
-     * the clear is in flight leaves the window open with its carrier restored.
+     * the clear is in flight leaves the window open with its carrier restored. One arriving after the close
+     * request gets a new window: the binding is released with the request, and the window's own report of its
+     * departure changes nothing any more.
      * @param {Neo.dashboard.dock.window.WorkspaceSet} workspaceSet
      * @param {String} workspaceId
      * @param {Object} [options={}]
@@ -406,7 +408,10 @@ class NativeVesselTransaction extends Base {
         if (!windowId || !binding || !generationToken || !bound() || !emptied()) return false;
         try {
             if (await Neo.Main.clearTopologyIdentity({generationToken, groupId: group.id, windowId}) !== true) return false;
-            if (bound() && emptied()) return await Neo.Main.closeTopologyWindow({windowId}) === true;
+            if (bound() && emptied()) {
+                manager.release(windowId);
+                return await Neo.Main.closeTopologyWindow({windowId}) === true
+            }
             // The source changed during the clear: the still-bound window stays and gets its identity back;
             // `onlyIfEmpty` leaves a successor's carrier untouched.
             bound() && await Neo.Main.setTopologyIdentity({

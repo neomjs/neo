@@ -913,30 +913,49 @@ test.describe('Neo.dashboard.dock.window.NativeVesselTransaction workspace retur
         target   : {operation: 'restoreTab', tabsNodeId: 'tabs', home: {parentId: 'shell', slot: 'center'}}
     }, {provenance: {origin: 'human'}});
 
-    test('an undo that empties a bound popup closes its window, and the redo embodies one again', async () => {
-        const owner = createHost({sourceItems: []});
-        await popOut(owner);
-        owner.calls.length = 0;
+    for (const moment of ['before the window answers', 'while the window is closing', 'after the window has gone']) {
+        test(`an undo that empties a popup closes its window, and a redo ${moment} opens another`, async () => {
+            const owner  = createHost({sourceItems: []}),
+                  answer = Promise.withResolvers(),
+                  named  = (...names) => owner.calls.map(call => call.name).filter(name => names.includes(name)),
+                  report = () => TransactionManager.release('native-return-floating');
 
-        const undone = await TransactionManager.undo({groupId: owner.groupId});
-        await expect.poll(() => owner.effects.length).toBe(1);
-        expect(owner.source.document.items).toEqual({});
-        expect(owner.calls.map(call => call.name).filter(name => name !== 'project'), 'no blank window stays on screen').toEqual(['clear', 'close']);
-        expect(owner.effects[0]).toMatchObject({kind: 'native', id: SOURCE, transactionId: undone.transactionId, observation: {closed: true}});
+            await popOut(owner);
+            owner.calls.length  = 0;
+            owner.answers.close = () => answer.promise;
+            owner.answers.open  = data => { owner.rebind(data.topologyIdentity, 'native-return-reopened'); return true };
 
-        // The platform answers the close: the window departs and its binding releases
-        await owner.release();
-        expect(owner.source.windowId).toBeNull();
-        owner.answers.open = data => { owner.rebind(data.topologyIdentity, 'native-return-reopened'); return true };
-        owner.calls.length = 0;
+            const undone = await TransactionManager.undo({groupId: owner.groupId});
+            await expect.poll(() => named('open', 'clear', 'close'), 'no blank window stays on screen').toEqual(['clear', 'close']);
+            expect(owner.source.document.items).toEqual({});
 
-        await TransactionManager.redo({groupId: owner.groupId});
-        await expect.poll(() => owner.effects.length).toBe(2);
-        expect(Object.keys(owner.source.document.items)).toEqual(['anchor']);
-        expect(owner.effects[1].observation.opened).toBe(true);
-        expect(owner.calls.findIndex(call => call.name === 'open'), 'the window exists before the pane is projected into it').toBeLessThan(
-            owner.calls.findIndex(call => call.name === 'project' && call.key === SOURCE))
-    });
+            if (moment !== 'before the window answers') {
+                answer.resolve(true);
+                await expect.poll(() => owner.effects.length).toBe(1)
+            }
+
+            moment === 'after the window has gone' && report();
+            owner.calls.length = 0;
+
+            const redone = await TransactionManager.redo({groupId: owner.groupId});
+            answer.resolve(true);
+
+            await expect.poll(() => owner.effects.map(({observation, transactionId}) => ({observation, transactionId})), 'each step has its own effect')
+                .toEqual(expect.arrayContaining([
+                    {observation: {closed: true, errors: []}, transactionId: undone.transactionId},
+                    {observation: {opened: true, errors: []}, transactionId: redone.transactionId}
+                ]));
+            expect(owner.source.windowId).toBe('native-return-reopened');
+            expect(owner.calls.findIndex(call => call.name === 'open'), 'the window exists before the pane is projected into it').toBeLessThan(
+                owner.calls.findIndex(call => call.name === 'project' && call.key === SOURCE));
+
+            expect(report(), 'the old window has nothing left to release').toBe(false);
+            expect(Object.keys(owner.source.document.items), 'the pane stays where the redo put it').toEqual(['anchor']);
+
+            const {history} = TransactionManager.get(owner.groupId);
+            expect([history.count, history.cursor], 'undo and redo stay one step').toEqual([1, 0])
+        })
+    }
 
     test('a replay that leaves a popup its other panes keeps the window, and the root window is never closed', async () => {
         const owner = createHost();
@@ -953,18 +972,16 @@ test.describe('Neo.dashboard.dock.window.NativeVesselTransaction workspace retur
     });
 
     test('an emptied re-opened window closes through its Group binding outside replay, and only while bound', async () => {
-        const owner = await reopenedAndEmptied();
+        const owner             = await reopenedAndEmptied(),
+              {generationToken} = TransactionManager.getBinding(owner.groupId, FLOATING),
+              windowId          = 'native-return-reopened';
 
         expect(await NativeVesselTransaction.closeWorkspaceWindow(owner.set, SOURCE)).toBe(true);
-        expect(owner.calls.map(call => call.name)).toEqual(['clear', 'close']);
-        expect(owner.calls[0].data, 'the clear names the bound lineage').toEqual({
-            generationToken: TransactionManager.getBinding(owner.groupId, FLOATING).generationToken,
-            groupId        : owner.groupId,
-            windowId       : 'native-return-reopened'
-        });
-        expect(owner.calls[1].data).toEqual({windowId: 'native-return-reopened'});
+        expect(owner.calls.filter(call => call.name !== 'detach'), 'the clear names the bound lineage').toEqual([
+            {name: 'clear', data: {generationToken, groupId: owner.groupId, windowId}},
+            {name: 'close', data: {windowId}}
+        ]);
 
-        owner.source.windowId = null;
         owner.calls.length = 0;
         expect(await NativeVesselTransaction.closeWorkspaceWindow(owner.set, SOURCE), 'no bound window, nothing to close').toBe(false);
         expect(owner.calls).toEqual([])
