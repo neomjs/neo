@@ -39,7 +39,7 @@ class Base extends CoreBase {
      * @protected
      */
     formatRunError(error, fallback='Run failed') {
-        let me          = this,
+        let me = this,
             body,
             contentType,
             rawBody,
