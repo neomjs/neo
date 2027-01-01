@@ -12,10 +12,33 @@ import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
  * of the path's 20 nodes, and a name, its index, on every node; its renderer's near look has a 6 px floor.
  */
 const
-    EXAMPLE = '/examples/component/graphScene/index.html',
-    SCENE   = {nodes: 240, edges: 458, paths: 1};
+    EXAMPLE            = '/examples/component/graphScene/index.html',
+    SCENE              = {nodes: 240, edges: 458, paths: 1},
+    channelTolerance   = 2,
+    maxMismatchSamples = 10,
+    maxOutlierChannels = 16,
+    maxOutlierDelta    = 16;
 
 let reads = 0;
+
+/**
+ * @summary Formats top-left pixel coordinates and both RGBA colours when whole vs parts buffers diverge.
+ * @param {Object} diff
+ * @param {Number} diff.errors Channels outside `channelTolerance`
+ * @param {Number} diff.max Maximum per-channel difference
+ * @param {Number} diff.pixelCount Pixels with at least one channel outside `channelTolerance`
+ * @param {Object[]} diff.samples Up to ten worst `{delta, parts, whole, x, y}` entries
+ * @returns {String}
+ */
+function formatPixelMismatch({errors, max, pixelCount, samples}) {
+    const places = samples.map(({delta, parts, whole, x, y}) =>
+        `(${x}, ${y}) whole=[${whole.join(', ')}] parts=[${parts.join(', ')}] Δ=${delta}`
+    ).join('\n  ');
+
+    return `${errors} channels (${pixelCount} pixels) outside <= ${channelTolerance} tolerance ` +
+        `(max Δ=${max}; limit: <= ${maxOutlierChannels} channels, max <= ${maxOutlierDelta})` +
+        (places ? `:\n  ${places}` : '')
+}
 
 /**
  * @summary Clicks "Read stats" and waits for that read's JSON on the stats line.
@@ -82,7 +105,7 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
 
         expect(worker, page.workers().map(item => item.url()).join(', ')).toBeTruthy();
 
-        const {errors, images, max, scales, seam} = await worker.evaluate(async () => {
+        const {diff, images, scales, seam, shiftedDiff} = await worker.evaluate(async ({channelTolerance, maxMismatchSamples}) => {
             const
                 renderer = Neo.examples.component.graphScene.RendererRegistry.instances.values().next().value,
                 {gl}     = renderer,
@@ -93,18 +116,57 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
                 parts    = new Uint8Array(width * height * 4),
                 scales   = [],
                 // Read in one worker task before a host resize or buffer presentation can intervene.
-                draw     = (width, height, view) => {
+                draw     = (width, height, view, recordScale = true) => {
                     renderer.updateSize({width, height});
                     renderer.setView(view);
                     renderer.render();
-                    scales.push(renderer.pointScale());
+                    recordScale && scales.push(renderer.pointScale());
 
                     const pixels = new Uint8Array(width * height * 4);
 
                     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
                     return pixels
                 },
-                whole = draw(width, height, null);
+                compare  = (expected, actual) => {
+                    let   errors  = 0, max = 0, pixelCount = 0;
+                    const samples = [];
+
+                    for (let row = 0; row < height; row++) {
+                        const y = height - 1 - row;
+
+                        for (let x = 0; x < width; x++) {
+                            const i        = (row * width + x) * 4;
+                            let   pixelMax = 0;
+
+                            for (let c = 0; c < 4; c++) {
+                                const delta = Math.abs(expected[i + c] - actual[i + c]);
+
+                                if (delta > max) max = delta;
+                                if (delta > pixelMax) pixelMax = delta;
+                                if (delta > channelTolerance) errors++
+                            }
+
+                            if (pixelMax > channelTolerance) {
+                                pixelCount++;
+
+                                if (samples.length < maxMismatchSamples || pixelMax > samples[samples.length - 1].delta) {
+                                    samples.push({
+                                        delta: pixelMax,
+                                        parts: [actual[i], actual[i + 1], actual[i + 2], actual[i + 3]],
+                                        whole: [expected[i], expected[i + 1], expected[i + 2], expected[i + 3]],
+                                        x,
+                                        y
+                                    });
+                                    samples.sort((a, b) => b.delta - a.delta || a.y - b.y || a.x - b.x);
+                                    if (samples.length > maxMismatchSamples) samples.pop()
+                                }
+                            }
+                        }
+                    }
+
+                    return {errors, max, pixelCount, samples}
+                },
+                whole    = draw(width, height, null);
 
             for (const y of [0, h]) {
                 for (const x of [0, w]) {
@@ -117,14 +179,16 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
                 }
             }
 
-            let max = 0, errors = 0;
+            const
+                diff         = compare(whole, parts),
+                shiftedParts = parts.slice(),
+                shiftedQuad  = draw(w, h, {height, width, x: w + 1, y: h}, false);
 
-            for (let i = 0; i < whole.length; i++) {
-                const delta = Math.abs(whole[i] - parts[i]);
-
-                max = Math.max(max, delta);
-                if (delta > 2) errors++
+            for (let row = 0; row < h; row++) {
+                shiftedParts.set(shiftedQuad.subarray(row * w * 4, (row + 1) * w * 4), (row * width + w) * 4)
             }
+
+            const shiftedDiff = compare(whole, shiftedParts);
 
             // Isolate a near name above a single point. Only glyphs can paint the rows above the gap.
             renderer.setScene({positions: [0, 0, 0], sizes: [4], names: {texts: ['Across the seam']}});
@@ -156,17 +220,31 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
                 return reader.readAsDataURL(await canvas.convertToBlob()).split(',')[1]
             }));
 
-            return {errors, images, max, scales, seam}
-        });
+            return {diff, images, scales, seam, shiftedDiff}
+        }, {channelTolerance, maxMismatchSamples});
 
         for (const [index, name] of ['whole', 'four-parts'].entries()) {
             await testInfo.attach(name, {body: Buffer.from(images[index], 'base64'), contentType: 'image/png'})
         }
 
-        testInfo.annotations.push({type: 'Maximum RGBA difference', description: String(max)});
+        const
+            mismatch        = formatPixelMismatch(diff),
+            shiftedMismatch = formatPixelMismatch(shiftedDiff);
+
+        testInfo.annotations.push({
+            type       : 'Maximum RGBA difference',
+            description: `${diff.max} (${diff.errors} channels > ${channelTolerance})`
+        });
         expect(scales).toEqual(Array(7).fill(1.5));
         expect(seam).toEqual([true, true]);
-        expect(max, `${errors} channels outside tolerance`).toBeLessThanOrEqual(2)
+        // Metal's float32 viewport transform shifts vertex 129 across x = 512 (2^9), flipping one gl.LINES
+        // subpixel tie-break (2 pixels / 8 channels, max Δ=11) on Apple GPUs; keep the bound tight so a
+        // real seam still fails both limits by orders of magnitude.
+        expect(diff.errors, mismatch).toBeLessThanOrEqual(maxOutlierChannels);
+        expect(diff.max, mismatch).toBeLessThanOrEqual(maxOutlierDelta);
+        expect(shiftedDiff.errors, shiftedMismatch).toBeGreaterThan(maxOutlierChannels);
+        expect(shiftedDiff.max, shiftedMismatch).toBeGreaterThan(maxOutlierDelta);
+        expect(shiftedMismatch).toMatch(/\(\d+, \d+\) whole=\[\d+, \d+, \d+, \d+\] parts=\[\d+, \d+, \d+, \d+\] Δ=\d+/)
     });
 
     test('a scene draws on arrival and nothing while idle; a drag orbits; the buffer is the size times the ratio', async ({page}) => {
