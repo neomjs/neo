@@ -182,15 +182,22 @@ test.describe('Neo.form.field.TextArea', () => {
         })
     }
 
-    test('a growing text area below its label is as tall as its minHeight, and not taller', async ({page}) => {
-        fieldsetId = await createFormWithGrowingTextArea(page, {id: 'textarea-min-probe', labelPosition: 'top', minHeight: 120});
+    for (const [name, config, minBlockSize] of [
+        ['minHeight',                 {minHeight: 120},                                 ['',      '']],
+        ['min-block-size',            {style: {minBlockSize: '120px'}},                 ['120px', '']],
+        ['min-block-size !important', {style: {'min-block-size': '120px !important'}}, ['120px', 'important']]
+    ]) {
+        test(`a growing text area below its label is as tall as the minimum it was given, and not taller: ${name}`, async ({page}) => {
+            fieldsetId = await createFormWithGrowingTextArea(page, {id: 'textarea-min-probe', labelPosition: 'top', ...config});
 
-        const field = page.locator('#textarea-min-probe');
+            const field = page.locator('#textarea-min-probe');
 
-        await field.locator('textarea').fill('one line');
-        await expect.poll(() => page.evaluate(() => Neo.worker.App.getConfigs({id: 'textarea-min-probe', keys: 'value'}))).toBe('one line');
-        expect((await field.boundingBox()).height).toBe(120)
-    });
+            await field.locator('textarea').fill('one line');
+            await expect.poll(() => page.evaluate(() => Neo.worker.App.getConfigs({id: 'textarea-min-probe', keys: 'value'}))).toBe('one line');
+            expect((await field.boundingBox()).height).toBe(120);
+            expect(await field.evaluate(({style}) => [style.minBlockSize, style.getPropertyPriority('min-block-size')])).toEqual(minBlockSize)
+        })
+    }
 
     test('a Clear button which comes at run time keeps the typed text, empties it, and can go again', async ({page}) => {
         fieldsetId = await createFieldsetWithTextArea(page, {id: 'textarea-clear-probe'});
