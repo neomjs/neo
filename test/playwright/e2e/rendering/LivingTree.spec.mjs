@@ -379,6 +379,19 @@ test.describe('examples/worker/livingTree', () => {
 
             await expectSamePixels(appWorker, [page, popup], 'after a drag in the second window');
             expect(decodePng(await page.screenshot({style: hideWords})).pixels.equals(before), 'the first window turned too').toBe(false);
+
+            // day follows into the second window, and both show the same day
+            const {frames} = await readStats(appWorker);
+
+            await page.locator('.living-tree-themes').click();
+            await expect(popup.locator('.living-tree')).toHaveClass(/neo-theme-vega-light/);
+            await expect.poll(async () => (await readStats(appWorker)).frames).toBeGreaterThan(frames);
+            await expectSamePixels(appWorker, [page, popup], 'by day');
+            expect((await readStats(appWorker)).uploads).toBe(1);
+
+            // the tree goes on without the second window, and nothing is uploaded again
+            await popup.close();
+            await expect.poll(async () => (await readStats(appWorker)).windows.length).toBe(1);
             expect((await readStats(appWorker)).uploads).toBe(1)
         })
     });
