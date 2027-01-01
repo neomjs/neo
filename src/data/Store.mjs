@@ -2317,32 +2317,16 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Writes a batch of row edits as one change: Turbo Mode rows stay raw, and the batch publishes once.
-     *
-     * A raw row is written in place, as its own data for those fields: nothing is hydrated, and the values Soft
-     * Hydration kept on it derive again from the new data. Rows that already are records adopt their values together
-     * ({@link Neo.data.RecordFactory#applyPreparedFields}) and publish `recordChange` with `isBatch: true`. An opted-in
-     * filter or sorter (`reapplyOnRecordChange`) that reads a field the batch wrote then reapplies once, and
-     * `rowsChange` fires once.
-     *
-     * Keys go through {@link #getCanonicalKey}, and {@link #getRow} finds the rows: one the store does not hold is
-     * skipped, a filtered-out row is held, and so is a `Neo.data.TreeStore` row under a collapsed parent. Changes to
-     * one row merge, the later value winning. The key field, a calculated or an undeclared field, or a row of another
-     * model ({@link #modelOf}) throws before any row is written.
-     * @param {Object[]} changes
-     * @param {Number|String} changes[].key
-     * @param {Object} changes[].values Model field names (dotted for nested fields) and their values
-     * @returns {{errors: Error[], missing: Array}} The errors subscribers threw while the records published, and
-     * the keys the store does not hold
-     * @fires rowsChange
+     * @summary Shared batch routine for {@link #updateRows} and {@link Neo.data.StoreOffline#updateRowsReviewed}.
+     * @param {Object[]}    changes
+     * @param {Object|null} [reviewed=null]
+     * @returns {{errors: Error[], missing: Array}}
+     * @protected
      */
-    updateRows(changes) {
+    updateRowBatch(changes, reviewed=null) {
         let me          = this,
             keyProperty = me.getKeyProperty(),
-            model       = me.model,
-            errors      = [],
-            missing     = [], reviewed = me.bindReviewedChanges(changes),
-            rows        = new Map();
+            model       = me.model, errors = [], missing = [], rows = new Map();
 
         for (const {key, values} of changes) {
             let item = me.getRow(key), row, rowKey;
@@ -2410,6 +2394,30 @@ class Store extends Collection {
         }
 
         return {errors, missing}
+    }
+
+    /**
+     * @summary Writes a batch of row edits as one change: Turbo Mode rows stay raw, and the batch publishes once.
+     *
+     * A raw row is written in place, as its own data for those fields: nothing is hydrated, and the values Soft
+     * Hydration kept on it derive again from the new data. Rows that already are records adopt their values together
+     * ({@link Neo.data.RecordFactory#applyPreparedFields}) and publish `recordChange` with `isBatch: true`. An opted-in
+     * filter or sorter (`reapplyOnRecordChange`) that reads a field the batch wrote then reapplies once, and
+     * `rowsChange` fires once.
+     *
+     * Keys go through {@link #getCanonicalKey}, and {@link #getRow} finds the rows: one the store does not hold is
+     * skipped, a filtered-out row is held, and so is a `Neo.data.TreeStore` row under a collapsed parent. Changes to
+     * one row merge, the later value winning. The key field, a calculated or an undeclared field, or a row of another
+     * model ({@link #modelOf}) throws before any row is written.
+     * @param {Object[]} changes
+     * @param {Number|String} changes[].key
+     * @param {Object} changes[].values Model field names (dotted for nested fields) and their values
+     * @returns {{errors: Error[], missing: Array}} The errors subscribers threw while the records published, and
+     * the keys the store does not hold
+     * @fires rowsChange
+     */
+    updateRows(changes) {
+        return this.updateRowBatch(changes)
     }
 
     /**

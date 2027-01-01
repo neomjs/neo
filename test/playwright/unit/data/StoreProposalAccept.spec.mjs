@@ -856,7 +856,7 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
 
             didReplace = false;
 
-            updateRows(changes) {
+            writeRows(rows) {
                 let me = this;
 
                 if (!me.didReplace) {
@@ -865,7 +865,7 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
                     me.add({amount: 9001, id: 'south', owner: 'Kai', title: 'South'})
                 }
 
-                return super.updateRows(changes)
+                return super.writeRows(rows)
             }
         }
 
@@ -1077,145 +1077,74 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
         store.destroy()
     });
 
-    test('RA-1 follow-up: forwarding slice override and pre-read nested updateRows stay bound to the outer batch', () => {
-        class SliceForwardStore extends Store {
+    test('RA-1 follow-up: explicit reviewed batch path isolates updateRows overrides and nested writeRows calls', () => {
+        class CopiedEntriesStore extends Store {
             static config = {
-                className: 'Test.StoreProposalAccept.SliceForwardStore'
+                className: 'Test.StoreProposalAccept.CopiedEntriesStore'
             }
+
+            ordinaryCalls = 0;
 
             updateRows(changes) {
-                return super.updateRows(changes.slice())
+                this.ordinaryCalls++;
+                return super.updateRows(changes.map(entry => ({...entry})))
             }
         }
 
-        SliceForwardStore = Neo.setupClass(SliceForwardStore);
+        CopiedEntriesStore = Neo.setupClass(CopiedEntriesStore);
 
-        let sliceStore = Neo.create(SliceForwardStore, {
-                autoInitRecords: false,
-                data           : [
-                    {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
-                    {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
-                ],
-                history: {module: StoreHistory},
-                model  : AcceptDealModel
-            }),
-            sliceNotif = 0;
+        for (const mode of ['raw', 'mixed', 'hydrated']) {
+            let copiedStore = Neo.create(CopiedEntriesStore, {
+                    autoInitRecords: mode === 'hydrated',
+                    data           : [
+                        {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                        {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+                    ],
+                    history: {module: StoreHistory},
+                    model  : AcceptDealModel
+                }),
+                copiedNotif = 0;
 
-        sliceStore.get('north');
-        sliceStore.on('rowsChange', () => sliceNotif++);
+            if (mode === 'mixed') copiedStore.get('north');
+            copiedStore.on('rowsChange', () => copiedNotif++);
 
-        let sliceProp = Neo.create(StoreProposal, {
-                store  : sliceStore,
-                changes: [
-                    {key: 'north', values: {owner: 'Lee'}},
-                    {key: 'south', values: {owner: 'Lee'}}
-                ]
-            }),
-            sliceRes  = sliceProp.accept();
+            let copiedProp = Neo.create(StoreProposal, {
+                    store  : copiedStore,
+                    changes: [
+                        {key: 'north', values: {owner: 'Lee'}},
+                        {key: 'south', values: {owner: 'Lee'}}
+                    ]
+                }),
+                copiedRes  = copiedProp.accept();
 
-        expect(sliceRes.status).toBe('committed');
-        expect(sliceRes.step).toBeTruthy();
-        expect(readOwner(sliceStore, 'north')).toBe('Lee');
-        expect(readOwner(sliceStore, 'south')).toBe('Lee');
-        expect(sliceNotif).toBe(1);
-        expect(sliceStore.history.sequence).toBe(1);
-        expect(sliceStore.history.undo().status).toBe('committed');
-        expect(readOwner(sliceStore, 'north')).toBe('Kai');
-        expect(readOwner(sliceStore, 'south')).toBe('Kai');
-        sliceStore.destroy();
+            expect(copiedRes.status).toBe('committed');
+            expect(copiedRes.step).toBeTruthy();
+            expect(copiedStore.ordinaryCalls).toBe(0);
+            expect(readOwner(copiedStore, 'north')).toBe('Lee');
+            expect(readOwner(copiedStore, 'south')).toBe('Lee');
+            expect(copiedNotif).toBe(1);
+            expect(copiedStore.history.sequence).toBe(1);
+            expect(copiedStore.history.undo().status).toBe('committed');
+            expect(readOwner(copiedStore, 'north')).toBe('Kai');
+            expect(readOwner(copiedStore, 'south')).toBe('Kai');
 
-        class PreReadNestedStore extends Store {
+            // Ordinary updateRows still runs the subclass override cleanly.
+            let callsBefore = copiedStore.ordinaryCalls;
+            copiedStore.updateRows([{key: 'north', values: {title: 'Updated'}}]);
+            expect(copiedStore.ordinaryCalls).toBe(callsBefore + 1);
+            expect(readTitle(copiedStore, 'north')).toBe('Updated');
+            copiedStore.destroy()
+        }
+
+        // Removing a target row in writeRows before super.writeRows must refuse with zero partial writes.
+        class RemoveInWriteRowsStore extends Store {
             static config = {
-                className: 'Test.StoreProposalAccept.PreReadNestedStore'
-            }
-
-            didNested   = false;
-            nestedError = null;
-            readKeys    = null;
-            dispatchMode = 'this';
-            readerMode   = 'map';
-
-            updateRows(changes) {
-                let me = this;
-
-                if (!me.didNested) {
-                    me.didNested = true;
-                    me.readKeys  = me.readerMode === 'arrayFrom'
-                        ? Array.from(changes, row => row.key)
-                        : changes.map(row => row.key);
-
-                    try {
-                        if (me.dispatchMode === 'super') {
-                            super.updateRows([{key: 'south', values: {title: 'Nested Title'}}])
-                        } else {
-                            me.updateRows([{key: 'south', values: {title: 'Nested Title'}}])
-                        }
-                    } catch (error) {
-                        me.nestedError = error
-                    }
-                }
-
-                return super.updateRows(changes)
-            }
-        }
-
-        PreReadNestedStore = Neo.setupClass(PreReadNestedStore);
-
-        for (const dispatchMode of ['this', 'super']) {
-            for (const readerMode of ['map', 'arrayFrom']) {
-                for (const mode of ['raw', 'mixed', 'hydrated']) {
-                    let store = Neo.create(PreReadNestedStore, {
-                        autoInitRecords: mode === 'hydrated',
-                        data           : [
-                            {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
-                            {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
-                        ],
-                        dispatchMode,
-                        history: {module: StoreHistory},
-                        model  : AcceptDealModel,
-                        readerMode
-                    });
-
-                    if (mode === 'mixed') {
-                        store.get('north')
-                    }
-
-                    let proposal = Neo.create(StoreProposal, {
-                            store,
-                            changes: [
-                                {key: 'north', values: {owner: 'Lee'}},
-                                {key: 'south', values: {owner: 'Lee'}}
-                            ]
-                        }),
-                        res      = proposal.accept();
-
-                    expect(store.readKeys).toEqual(['north', 'south']);
-                    expect(store.nestedError).toBeNull();
-                    expect(res.status).toBe('committed');
-                    expect(res.step).toBeTruthy();
-                    expect(store.history.sequence).toBe(2);
-                    expect(readOwner(store, 'north')).toBe('Lee');
-                    expect(readOwner(store, 'south')).toBe('Lee');
-                    expect(readTitle(store, 'south')).toBe('Nested Title');
-                    expect(store.history.isNextUndo(res.step)).toBe(true);
-                    expect(store.history.undo().status).toBe('committed');
-                    expect(readOwner(store, 'north')).toBe('Kai');
-                    expect(readOwner(store, 'south')).toBe('Kai');
-                    expect(readTitle(store, 'south')).toBe('Nested Title');
-                    store.destroy()
-                }
-            }
-        }
-
-        // Removing a target row before forwarding the original batch must refuse with zero partial writes.
-        class RemoveBeforeForwardStore extends Store {
-            static config = {
-                className: 'Test.StoreProposalAccept.RemoveBeforeForwardStore'
+                className: 'Test.StoreProposalAccept.RemoveInWriteRowsStore'
             }
 
             didRemove = false;
 
-            updateRows(changes) {
+            writeRows(rows) {
                 let me = this;
 
                 if (!me.didRemove) {
@@ -1223,14 +1152,14 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
                     me.remove(me.getRow('south'))
                 }
 
-                return super.updateRows(changes)
+                return super.writeRows(rows)
             }
         }
 
-        RemoveBeforeForwardStore = Neo.setupClass(RemoveBeforeForwardStore);
+        RemoveInWriteRowsStore = Neo.setupClass(RemoveInWriteRowsStore);
 
         for (const mode of ['raw', 'mixed', 'hydrated']) {
-            let store = Neo.create(RemoveBeforeForwardStore, {
+            let store = Neo.create(RemoveInWriteRowsStore, {
                     autoInitRecords: mode === 'hydrated',
                     data           : [
                         {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
@@ -1261,8 +1190,8 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
             store.destroy()
         }
 
-        // An independent nested batch writing the exact same owner fields to "Other" must run as an ordinary write,
-        // then the outer reviewed batch refuses on stale base values.
+        // An independent nested batch writing the exact same owner fields to "Other" inside writeRows
+        // must run as an ordinary write, then the outer reviewed batch refuses on stale base values.
         class SameFieldsNestedStore extends Store {
             static config = {
                 className: 'Test.StoreProposalAccept.SameFieldsNestedStore'
@@ -1271,14 +1200,14 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
             didNested   = false;
             nestedError = null;
 
-            updateRows(changes) {
+            writeRows(rows) {
                 let me = this;
 
                 if (!me.didNested) {
                     me.didNested = true;
 
                     try {
-                        super.updateRows([
+                        me.updateRows([
                             {key: 'north', values: {owner: 'Other'}},
                             {key: 'south', values: {owner: 'Other'}}
                         ])
@@ -1287,37 +1216,41 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
                     }
                 }
 
-                return super.updateRows(changes)
+                return super.writeRows(rows)
             }
         }
 
         SameFieldsNestedStore = Neo.setupClass(SameFieldsNestedStore);
 
-        let sameStore = Neo.create(SameFieldsNestedStore, {
-            autoInitRecords: false,
-            data           : [
-                {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
-                {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
-            ],
-            history: {module: StoreHistory},
-            model  : AcceptDealModel
-        });
+        for (const mode of ['raw', 'mixed', 'hydrated']) {
+            let sameStore = Neo.create(SameFieldsNestedStore, {
+                autoInitRecords: mode === 'hydrated',
+                data           : [
+                    {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                    {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+                ],
+                history: {module: StoreHistory},
+                model  : AcceptDealModel
+            });
 
-        let sameProp = Neo.create(StoreProposal, {
-                store  : sameStore,
-                changes: [
-                    {key: 'north', values: {owner: 'Lee'}},
-                    {key: 'south', values: {owner: 'Lee'}}
-                ]
-            }),
-            sameRes  = sameProp.accept();
+            if (mode === 'mixed') sameStore.get('north');
 
-        expect(sameStore.nestedError).toBeNull();
-        expect(sameRes.status).toBe('refused');
-        expect(sameRes.reason).toBe('admission-failed');
-        expect(readOwner(sameStore, 'north')).toBe('Other');
-        expect(readOwner(sameStore, 'south')).toBe('Other');
-        expect(sameStore.history.sequence).toBe(1);
-        sameStore.destroy()
+            let sameProp = Neo.create(StoreProposal, {
+                    store  : sameStore,
+                    changes: [
+                        {key: 'north', values: {owner: 'Lee'}},
+                        {key: 'south', values: {owner: 'Lee'}}
+                    ]
+                }),
+                sameRes  = sameProp.accept();
+
+            expect(sameStore.nestedError).toBeNull();
+            expect(sameRes.status).toBe('refused');
+            expect(sameRes.reason).toBe('admission-failed');
+            expect(readOwner(sameStore, 'north')).toBe('Other');
+            expect(readOwner(sameStore, 'south')).toBe('Other');
+            expect(sameStore.history.sequence).toBe(0);
+            sameStore.destroy()
+        }
     })
 });
