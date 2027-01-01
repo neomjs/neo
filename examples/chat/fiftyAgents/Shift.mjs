@@ -208,7 +208,7 @@ class Shift extends Base {
             lamps               = script.products.filter(({name}) => !job.products || job.products.includes(name)),
             {cost, name, price} = me.pick(lamps);
 
-        return me.fill({...job, decision: mayAsk ? job.decision : null}, {
+        return me.fill({from: entry.team.from, ...job, decision: mayAsk ? job.decision : null}, {
             customer: me.pick(script.customers),
             few     : 3 + Math.floor(me.#random() * 7),
             lower   : Math.round(price * .085) * 10 - 1,
@@ -310,16 +310,15 @@ class Shift extends Base {
     }
 
     /**
-     * @summary Counts who works and who waits for an answer.
-     * @returns {{running: Number, waiting: Number}}
+     * @summary Counts who works, who waits for an answer, and who is between two jobs.
+     * @returns {{idle: Number, running: Number, waiting: Number}}
      */
     getCounts() {
-        let states = this.#entries.map(({session}) => session.status);
+        let counts = {idle: 0, running: 0, waiting: 0};
 
-        return {
-            running: states.filter(status => status === 'running').length,
-            waiting: states.filter(status => status === 'waiting').length
-        }
+        this.#entries.forEach(({session}) => {counts[session.status]++});
+
+        return counts
     }
 
     /**
@@ -344,6 +343,22 @@ class Shift extends Base {
     }
 
     /**
+     * @summary Returns the last message somebody wrote to an agent.
+     * @param {Neo.chat.Session} session
+     * @returns {Neo.data.Record|undefined}
+     * @protected
+     */
+    getRequest({store}) {
+        let index = store.count - 1;
+
+        while (index > 0 && store.getAt(index).role !== 'user') {
+            index--
+        }
+
+        return store.getAt(index)
+    }
+
+    /**
      * @summary Returns the conversation of one agent.
      * @param {String} id
      * @returns {Neo.chat.Session|null}
@@ -365,7 +380,7 @@ class Shift extends Base {
             text;
 
         if (last?.type === 'toolCall') {
-            return `→ ${last.name}`
+            return `Tool: ${last.name}`
         }
 
         text = parts.filter(({type}) => type === 'text').map(({text}) => text).join(' ').replace(markdownRegex, '');
@@ -379,16 +394,8 @@ class Shift extends Base {
      * @returns {Boolean}
      * @protected
      */
-    isVisitorTurn({job, session}) {
-        let {store} = session,
-            last    = store.last(),
-            index   = store.count - 1;
-
-        while (index > 0 && store.getAt(index).role !== 'user') {
-            index--
-        }
-
-        return last?.status === 'stopped' || store.getAt(index)?.parts[0]?.text !== job.ask
+    isVisitorTurn({session}) {
+        return session.store.last()?.status === 'stopped' || !this.getRequest(session)?.metadata.from
     }
 
     /**
@@ -446,7 +453,9 @@ class Shift extends Base {
         agent.headStart = !isFirst ? 0 : startsWithQuestion ? 1 : me.#random() * .9;
         agent.jobs.push(entry.job);
 
-        session.send(entry.job.ask)
+        session.send(entry.job.ask);
+
+        me.getRequest(session).metadata = {from: entry.job.from}
     }
 
     /**

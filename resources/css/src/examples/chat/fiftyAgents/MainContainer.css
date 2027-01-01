@@ -36,7 +36,7 @@
 
     .fifty-agents-count {
         flex : none;
-        width: 200px;
+        width: 280px;
     }
 
     .fifty-agents-pause {
@@ -49,13 +49,12 @@
         border-bottom: 1px solid var(--neo-color-border-subtle);
         display      : flex;
         flex         : none;
-        gap          : var(--neo-space-4);
+        gap          : var(--neo-space-8);
         padding      : 0 var(--neo-space-5) var(--neo-space-3);
     }
 
     .fifty-agents-stats {
         display: flex;
-        flex   : 1;
         gap    : var(--neo-space-2) var(--neo-space-8);
         margin : 0;
     }
@@ -158,6 +157,13 @@
 
         .fifty-agents-count {
             flex: 1;
+
+            /* The label above leaves the whole width to the track */
+            .neo-sliderfield-body {
+                align-items   : stretch;
+                flex-direction: column;
+                gap           : 0;
+            }
         }
 
         .fifty-agents-meter {
@@ -170,7 +176,12 @@
 
         .fifty-agents-stats {
             display              : grid;
+            flex                 : 1;
             grid-template-columns: repeat(3, auto);
+
+            .fifty-agents-stat:last-child {
+                display: none;
+            }
         }
 
         .fifty-agents-body {

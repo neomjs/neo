@@ -70,14 +70,14 @@ class MainContainer extends Viewport {
                             }
                         },
                         count: {
-                            module       : SliderField,
-                            cls          : ['fifty-agents-count'],
-                            labelPosition: 'top',
-                            labelText    : 'Agents',
-                            listeners    : {change: 'onCountChange'},
-                            maxValue     : 200,
-                            minValue     : 1,
-                            value        : 50
+                            module    : SliderField,
+                            bind      : {labelText: ({count}) => `Agents: ${count}`},
+                            cls       : ['fifty-agents-count'],
+                            labelWidth: 76,
+                            listeners : {change: 'onCountChange'},
+                            maxValue  : 200,
+                            minValue  : 1,
+                            value     : 50
                         },
                         pause: {
                             module: Button,
@@ -108,6 +108,7 @@ class MainContainer extends Viewport {
                             items       : {
                                 running       : {bind: {value: ({running})        => running},        label: 'Running'},
                                 waiting       : {bind: {value: ({waiting})        => waiting},        label: 'Waiting for you'},
+                                idle          : {bind: {value: ({idle})           => idle},           label: 'Idle'},
                                 wordsPerSecond: {bind: {value: ({wordsPerSecond}) => wordsPerSecond}, label: 'Words per second'},
                                 slowestFrame  : {bind: {value: ({slowestFrame})   => slowestFrame},   label: 'Slowest frame'},
                                 longTasks     : {bind: {value: ({longTasks})      => longTasks},      label: 'Long tasks'},
@@ -117,8 +118,9 @@ class MainContainer extends Viewport {
                         reset: {
                             module : Button,
                             handler: 'onMeterResetClick',
+                            size   : 'small',
                             text   : 'Measure again',
-                            ui     : 'ghost'
+                            ui     : 'secondary'
                         }
                     }
                 },

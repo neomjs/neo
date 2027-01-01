@@ -50,7 +50,7 @@ test.describe('examples/chat/fiftyAgents: the shift', () => {
 
         expect(agents.count).toBe(50);
         expect(threads.count).toBe(50);
-        expect(shift.getCounts()).toEqual({running: 47, waiting: 3});
+        expect(shift.getCounts()).toEqual({idle: 0, running: 47, waiting: 3});
 
         let asking = agents.items.filter(({question}) => question);
 
@@ -65,7 +65,11 @@ test.describe('examples/chat/fiftyAgents: the shift', () => {
     test('goes on for hours when nobody answers, and never more than three wait', async () => {
         for (let i = 0; i < 60; i++) {
             await pass(2000);
-            expect(shift.getCounts().waiting).toBe(3)
+
+            let {idle, running, waiting} = shift.getCounts();
+
+            expect(waiting).toBe(3);
+            expect(idle + running + waiting).toBe(50)
         }
 
         agents.forEach(({id}) => {
@@ -128,6 +132,12 @@ test.describe('examples/chat/fiftyAgents: the shift', () => {
         shift.updateAgent('agent-001', {held: false});
         count += 2;
         expect(session.store.count).toBe(count);
+
+        // A question of the shop names who asked. The visitor's own has no name, so it says "You".
+        let from = session.store.items.filter(({role}) => role === 'user').map(({metadata}) => metadata.from);
+
+        expect(from.at(-1)).toBe(undefined);
+        from.slice(0, -1).forEach(name => expect(script.customers).toContain(name));
 
         await pass(0);
         await pass(shift.visitorRest - 1);

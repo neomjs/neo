@@ -229,6 +229,7 @@ test.describe('examples/chat/fiftyAgents', () => {
 
         await row.click();
         await expect(conversation).toBeVisible();
+        await expect(conversation).toContainText('Warehouse');
         await expect(conversation).toContainText('Refund');
 
         // The same agent again, after the way back

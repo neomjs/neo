@@ -24,6 +24,7 @@ class MainContainerStateProvider extends StateProvider {
          */
         data: {
             count         : 50,
+            idle          : 0,
             longTasks     : '–',
             measuredFor   : '–',
             paused        : false,

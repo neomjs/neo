@@ -1,6 +1,7 @@
 import Button        from '../../../src/button/Base.mjs';
 import ChatContainer from '../../../src/chat/Container.mjs';
 import Component     from '../../../src/component/Base.mjs';
+import ShiftMessage  from './ShiftMessage.mjs';
 
 /**
  * @summary The conversation of one agent, with its name on top and a window of its own.
@@ -52,6 +53,10 @@ class Conversation extends ChatContainer {
                 tag      : 'h2'
             }]
         },
+        /**
+         * @member {Object} listConfig={itemConfig:{module:ShiftMessage}}
+         */
+        listConfig: {itemConfig: {module: ShiftMessage}},
         /**
          * @member {String} windowUrl='./child/index.html'
          */

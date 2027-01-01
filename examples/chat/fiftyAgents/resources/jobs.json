@@ -14,6 +14,7 @@
     "teams": [
         {
             "name": "Customers",
+            "from": "{customer}",
             "jobs": [
                 {
                     "title": "Where is order {order}?",
@@ -43,6 +44,7 @@
         },
         {
             "name": "Returns",
+            "from": "Warehouse",
             "jobs": [
                 {
                     "title": "Refund for order {order}",
@@ -62,6 +64,7 @@
                 },
                 {
                     "title": "A broken shade",
+                    "from": "{customer}",
                     "products": ["Fennel pendant", "Juniper lantern"],
                     "ask": "The glass shade of my {product} arrived in pieces. I've attached a photo. What now? {customer}",
                     "steps": [
@@ -73,6 +76,7 @@
         },
         {
             "name": "Translations",
+            "from": "Day shift",
             "jobs": [
                 {
                     "title": "{product} in French",
@@ -102,6 +106,7 @@
         },
         {
             "name": "Product texts",
+            "from": "Day shift",
             "jobs": [
                 {
                     "title": "New text for the {product}",
@@ -130,6 +135,7 @@
         },
         {
             "name": "Stock",
+            "from": "Warehouse",
             "jobs": [
                 {
                     "title": "{product}: {few} left",
@@ -151,13 +157,14 @@
                     "ask": "Please compare what shelf C should hold with what the night count found.",
                     "steps": [
                         {"tool": "read_count", "args": {"shelf": "C"}, "result": {"rows": 4, "counted": "00:40"}},
-                        "| Place | Lamp | Book | Shelf |\n|---|---|---|---|\n| C1 | Moth | 42 | 42 |\n| C2 | Pinto | 18 | 17 |\n| C3 | Tansy | 65 | 65 |\n| C4 | glass shades | 7 | 9 |\n\nTwo places differ. One Pinto is missing: it's the one that hangs in the shop window since Tuesday, and nobody wrote it down. And there are two shades too many. They came back with the returns of last night.\n\nI corrected both and added a line that says why."
+                        "I compared the two, place by place.\n\n| Place | Lamp | Book | Shelf |\n|---|---|---|---|\n| C1 | Moth | 42 | 42 |\n| C2 | Pinto | 18 | 17 |\n| C3 | Tansy | 65 | 65 |\n| C4 | glass shades | 7 | 9 |\n\nTwo places differ. One Pinto is missing: it's the one that hangs in the shop window since Tuesday, and nobody wrote it down. And there are two shades too many. They came back with the returns of last night.\n\nI corrected both and added a line that says why."
                     ]
                 }
             ]
         },
         {
             "name": "Prices",
+            "from": "Day shift",
             "jobs": [
                 {
                     "title": "Winter price, {product}",
@@ -187,6 +194,7 @@
         },
         {
             "name": "Reviews",
+            "from": "Day shift",
             "jobs": [
                 {
                     "title": "Two stars for the {product}",
@@ -208,6 +216,7 @@
         },
         {
             "name": "Invoices",
+            "from": "Bookkeeping",
             "jobs": [
                 {
                     "title": "{order} was paid twice",
@@ -236,6 +245,7 @@
         },
         {
             "name": "Shipping",
+            "from": "Warehouse",
             "jobs": [
                 {
                     "title": "Snow on the passes",
@@ -257,6 +267,7 @@
         },
         {
             "name": "Photos",
+            "from": "Day shift",
             "jobs": [
                 {
                     "title": "Words for four photos",

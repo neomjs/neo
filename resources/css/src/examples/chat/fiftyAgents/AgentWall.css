@@ -114,6 +114,15 @@
         min-height     : 0;
         overflow       : hidden;
         overflow-wrap  : anywhere;
+        position       : relative;
+
+        &::before {
+            background: linear-gradient(var(--neo-color-background-surface), transparent);
+            content   : '';
+            height    : 1.5em;
+            inset     : 0 0 auto;
+            position  : absolute;
+        }
     }
 
     .fifty-agents-question {
