@@ -3,7 +3,7 @@ import {test, expect}                  from '@playwright/test';
 import * as yaml                       from 'js-yaml';
 import {decideScheduledExpiry}         from '../../../../../buildScripts/util/claimExpiry.mjs';
 import {waitsOn}                       from '../../../../../buildScripts/util/claimGuidance.mjs';
-import {claimReceiptMarker}            from '../../../../../buildScripts/util/claimResponse.mjs';
+import {claimReceiptMarker, holders}   from '../../../../../buildScripts/util/claimResponse.mjs';
 import {evaluateContributorThroughput} from '../../../../../buildScripts/util/contributorThroughput.mjs';
 import {
     HELD_WAIT_MAINTAINER_MARKER, hasAcceptedIssueClaim, parsePrAdmission, prAdmissionMarker,
@@ -157,7 +157,7 @@ function fixture({age = 25, claimed = true, claimHour = null, other = 0, repoNam
         github = {
             async graphql(query) {
                 if (query.includes('closedByPullRequestsReferences(first: $first')) {
-                    return {repository: {issue: {...links, closedByPullRequestsReferences: page([])}}}
+                    return {repository: {issue: {closedByPullRequestsReferences: page([]), ...links}}}
                 }
                 if (query.includes('query ContributorThroughputIssues')) {
                     const repository = {};
@@ -384,6 +384,71 @@ test('AC-1: valid prior accepted claim receives the CI handoff once across all f
         expect(f.read()).toMatchObject({outcome: 'admitted', handledCommandId: null, admissionId: f.comments[0].id});
         expect(f.comments[0].body).toContain('#25901')
     }
+});
+
+for (const entry of ['opening', 'return']) {
+    test(`a later quiet refusal cannot displace the accepted claimant on ${entry}`, async () => {
+        const f      = opening(),
+              other  = {id: 77002, login: 'other', type: 'User'},
+              rival  = {...target, actorId: other.id, pr: target.pr - 1},
+              notice = prAdmissionMarker({...rival, outcome: 'held'});
+
+        f.ticket.labels = [{name: 'help wanted'}];
+        f.ticketComments.unshift(row(7000000001, -1, '/claim'));
+        f.ticketComments.push(row(7000000003, -0.5, '/claim', other));
+        f.links.closedByPullRequestsReferences = {
+            nodes: [{
+                author    : {__typename: 'User', databaseId: other.id, login: other.login},
+                comments  : {nodes: [{author: {__typename: 'Bot', login: 'github-actions'}, body: notice, createdAt: time(-0.4), databaseId: 8000000000}]},
+                createdAt : time(-0.6),
+                merged    : false,
+                number    : rival.pr,
+                repository: {nameWithOwner: repo},
+                state     : 'OPEN'
+            }],
+            pageInfo: {hasNextPage: false}
+        };
+
+        if (entry === 'opening') {
+            await f.run()
+        } else {
+            const retry = row(command.id, 0.5, '/claim');
+            f.comments.push(hold, retry);
+            await runJob(f, f.service(retry).context, 1)
+        }
+
+        expect(f.read()).toMatchObject({outcome: 'admitted', handledCommandId: entry === 'opening' ? null : command.id});
+        expect(f.writes.map(([kind]) => kind)).toEqual(['reply', 'admitted_pr', 'admitted_head']);
+        expect(f.ticket.assignees).toEqual([author])
+    })
+}
+
+test('only a current acceptance settles competing claims and PRs, and never another assignee', () => {
+    const other    = {id: 77002, login: 'other', type: 'User'},
+          request  = row(7000000001, 0, '/claim'),
+          accepted = acceptedClaimComment(25901, {h: 0}),
+          later    = row(7000000003, 2, '/claim', other),
+          base     = {
+              claimant: author.login, comment: row(11, 3, ''), comments: [request, accepted, later],
+              issue   : issue(), repository: repo
+          },
+          pending  = [{kind: 'earlier-claim', login: other.login, id: other.id}],
+          steward  = {id: 77003, login: 'steward', type: 'User'},
+          extra    = {...row(12, 4, `/extend-claim @${author.login} until ${time(30)}`, steward), author_association: 'MEMBER'};
+
+    expect(holders(base)).toEqual([]);
+    expect(holders({...base, issue: {...base.issue, assignees: [other]}})).toEqual([{kind: 'assignee', login: other.login, id: other.id}]);
+    expect(holders({...base, comments: [request, accepted], openPullRequests: [{number: 17, author: other.login, repository: repo}]})).toEqual([]);
+    expect(holders({...base, claimant: ''})[0].login).toBe(author.login);
+    expect(holders({...base, comments: [request, later]})).toEqual(pending);
+    expect(holders({...base, comments: [request, accepted, later, row(13, 2.5, '/unclaim')]})).toEqual(pending);
+    expect(holders({...base, events: [{event: 'unassigned', assignee: author, created_at: time(1)}]})).toEqual(pending);
+    expect(holders({...base, events: [{event: 'reopened', created_at: time(1)}]})).toEqual(pending);
+    expect(holders({...base, comments: [{...request, editsIncomplete: true}, accepted, later]})).toEqual(pending);
+    expect(holders({...base, openPullRequests: [{number: 19, author: author.login, repository: repo, historyIncomplete: true}]})).toEqual(pending);
+    expect(holders({...base, comments: [request, {...accepted, user: other}, later]})).toEqual(pending);
+    expect(holders({...base, comment: command})).toEqual(pending);
+    expect(holders({...base, comment: command, comments: [...base.comments, extra]})).toEqual([])
 });
 
 test('a first-in-line accepted claim without GitHub assignee still opens and returns cleanly', async () => {

@@ -30,6 +30,7 @@
 
 import {
     CLAIM_24H_SINCE,
+    LIVE_CLAIM_STATUSES,
     REPO_PATTERN,
     WAITING_REFUSAL,
     claimRecords,
@@ -748,7 +749,7 @@ export function hasAcceptedIssueClaim({
         openPullRequests: Array.isArray(openPullRequests) ? openPullRequests : [], policySince: claim24hSince, repository: repo
     });
     if (assigned && state.status === 'team') return true;
-    return Boolean(assigned || state.receiptId) && ['active', 'extended', 'protected-pr', 'review-response-active'].includes(state.status)
+    return Boolean(assigned || state.receiptId) && LIVE_CLAIM_STATUSES.includes(state.status)
 }
 
 /**

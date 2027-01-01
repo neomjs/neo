@@ -54,6 +54,9 @@ const OUTSIDE_PERMISSIONS = Object.freeze(['triage', 'read', 'none']);
  */
 export const CLAIM_WINDOW_HOURS = 24;
 
+/** @summary Claim states that affirm current priority. Unknown history can block a rival but cannot confer priority. */
+export const LIVE_CLAIM_STATUSES = Object.freeze(['active', 'extended', 'protected-pr', 'review-response-active']);
+
 /**
  * Canonical post-activation claim window in whole days (1 day = 24 hours).
  * @member {Number} CLAIM_WINDOW_DAYS
@@ -989,14 +992,14 @@ export function earlierClaim({claimant, comment, comments = [], events = [], iss
         }
         const state = states.get(login);
         if (state.commentId && state.commentId !== entry.comment.id) continue;
-        if (['active', 'extended', 'protected-pr', 'review-response-active', 'unknown'].includes(state.status)) return entry.comment
+        if (state.status === 'unknown' || LIVE_CLAIM_STATUSES.includes(state.status)) return entry.comment
     }
 
     return null
 }
 
 /**
- * Whether `login` is an outside contributor on `issue` rather than a team assignee.
+ * @summary Check outside status on the claimant's comments, falling back to issue authorship only without comments.
  * @param {String} login Lowercased login
  * @param {Object} options
  * @param {Object[]} [options.comments=[]]
@@ -1007,17 +1010,9 @@ export function earlierClaim({claimant, comment, comments = [], events = [], iss
 function isOutsideAssignee(login, {comments = [], issue}) {
     const ownComments = comments.filter(other => String(other.user?.login).toLowerCase() === login);
 
-    if (ownComments.some(other => !isOutsideHuman(other))) {
-        return false
-    }
-
-    if (ownComments.length > 0) {
-        return true
-    }
-
-    return String(issue?.user?.login).toLowerCase() === login &&
-        issue?.user?.type !== 'Bot' &&
-        !TEAM_ASSOCIATIONS.includes(issue?.author_association)
+    return ownComments.length > 0
+        ? ownComments.every(isOutsideHuman)
+        : String(issue?.user?.login).toLowerCase() === login && isOutsideHuman(issue)
 }
 
 /**
@@ -1087,10 +1082,9 @@ export function staleAssignees({comment, comments = [], events = [], issue, open
 }
 
 /**
- * What holds the issue for everyone except `claimant`: a live assignee (team assignees unconditionally; outside
- * assignees with an active, extended, protected-PR, or unknown-history claim), a qualified open pull request into
- * `repository` that resolves it (excluding speculative PRs opened after `claimant`'s claim or unqualified PRs), or a
- * live earlier claim. Each person is named once, and the claimant's own pull request holds nothing against them.
+ * @summary List current assignees and, until the claimant has a live acceptance, competing PRs and earlier claims.
+ * The bot weighed competing requests before issuing the receipt. Repeating that comparison at PR time would
+ * count a later, quietly refused request as earlier than the accepted one.
  * @param {Object} options
  * @param {String} options.claimant
  * @param {Object} options.comment The claim itself: `id`, `created_at`
@@ -1110,16 +1104,18 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
         policySinceMs = resolvePolicySinceMs(policySince),
         lapsed        = new Set(staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository}).map(lower)),
         named         = new Set(),
-        result        = [],
-        earlier       = (!issue || curatedLabel(issue))
-            ? earlierClaim({claimant, comment, comments, events, issue, openPullRequests, policySince, repository})
-            : null;
+        result        = [];
 
     for (const assignee of issue?.assignees || []) {
         const login = lower(assignee.login);
         if (lapsed.has(login)) continue;
         named.add(login);
         result.push({kind: 'assignee', login: assignee.login, ...(isPositiveInt(assignee.id) ? {id: assignee.id} : {})})
+    }
+
+    if (self && Number.isFinite(atMs)) {
+        const state = evaluateClaimState({at: atMs, claimant, comments, events, issue, openPullRequests, policySince, repository});
+        if (state.receiptId && LIVE_CLAIM_STATUSES.includes(state.status)) return result
     }
 
     for (const pullRequest of openPullRequests) {
@@ -1136,7 +1132,7 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
             });
             const hasOwnClaim = authorState.status !== 'none';
             const evalPr      = hasOwnClaim
-                ? {qualified: ['active', 'extended', 'protected-pr', 'review-response-active', 'unknown'].includes(authorState.status), unknown: authorState.status === 'unknown'}
+                ? {qualified: LIVE_CLAIM_STATUSES.includes(authorState.status), unknown: authorState.status === 'unknown'}
                 : evaluatePullRequestQualification(pullRequest, {atMs, claimantLogin: pullRequest.author, deadlineMs: Infinity, issueNumber: issue?.number, repository});
             if (!evalPr.qualified && !evalPr.unknown) continue
         }
@@ -1144,6 +1140,10 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
         named.add(lower(pullRequest.author));
         result.push({kind: 'pull-request', login: pullRequest.author, number: pullRequest.number})
     }
+
+    const earlier = !issue || curatedLabel(issue)
+        ? earlierClaim({claimant, comment, comments, events, issue, openPullRequests, policySince, repository})
+        : null;
 
     if (earlier && !named.has(lower(earlier.user.login))) {
         result.push({kind: 'earlier-claim', login: earlier.user.login, ...(isPositiveInt(earlier.user?.id) ? {id: earlier.user.id} : {})})
