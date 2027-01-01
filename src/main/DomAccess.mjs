@@ -1138,9 +1138,7 @@ class DomAccess extends Base {
         target[data.autoGrow ? 'addEventListener' : 'removeEventListener']('input', me.monitorAutoGrowHandler);
 
         // Fix the height up immediately too
-        data.autoGrow && me.monitorAutoGrowHandler({
-            target
-        })
+        data.autoGrow && me.monitorAutoGrowHandler({target})
     }
 
     /**
@@ -1153,23 +1151,20 @@ class DomAccess extends Base {
         let target = data.target || this.getElement(data.id);
 
         if (target) {
-            let {style}             = target,
-                field               = target.closest('.neo-textarea'),
-                {style: fieldStyle} = field,
-                {minHeight}         = fieldStyle;
+            let {style}                           = target,
+                {offsetHeight, style: fieldStyle} = target.closest('.neo-textarea');
 
-            // If the field folded with its text area, a scroller there would lose scroll range, and the browser would move it
-            fieldStyle.minHeight = `${field.offsetHeight + 1}px`;
+            // If the field folded with its text area, a scroller there would lose scroll range, and the browser would move it.
+            // For this moment `minBlockSize` wins over a `min-height` of the app, which stays as it is
+            fieldStyle.minBlockSize = `${offsetHeight + 1}px`;
 
             // Measure the scrollHeight when forced to overflow, then set height to encompass the scrollHeight.
             // Below its label, a text area would otherwise fill the height which the field keeps
             style.flex   = 'none';
             style.height = style.minHeight = 0;
             fieldStyle.setProperty('--neo-textfield-input-height', `${target.scrollHeight + 5}px`);
-            fieldStyle.setProperty('height', '');
-            style.flex = style.height = style.minHeight = '';
 
-            fieldStyle.minHeight = minHeight
+            style.flex = style.height = style.minHeight = fieldStyle.height = fieldStyle.minBlockSize = ''
         }
     }
 
