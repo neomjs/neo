@@ -11,6 +11,7 @@ import Carousel              from '../../../../../src/component/Carousel.mjs';
 import ChatComposer          from '../../../../../src/chat/Composer.mjs';
 import ChatInterruptPart     from '../../../../../src/chat/part/Interrupt.mjs';
 import ChatMessageView       from '../../../../../src/chat/MessageView.mjs';
+import ChatThreadList        from '../../../../../src/chat/ThreadList.mjs';
 import ChatToolCallPart      from '../../../../../src/chat/part/ToolCall.mjs';
 import CheckBox              from '../../../../../src/form/field/CheckBox.mjs';
 import Chip                  from '../../../../../src/component/Chip.mjs';
@@ -250,6 +251,19 @@ export const onStart = () => {
                         resolution: null,
                         toolCallId: 'eq-int-tc',
                         type      : 'interrupt'
+                    }
+                }),
+                cell('chat-thread-list', {
+                    module: ChatThreadList,
+                    height: 192,
+                    nowFn : () => Date.parse('2024-07-21T12:05:00.000Z'),
+                    width : 320,
+                    store : {
+                        data: [
+                            {id: 'eq-th-1', pinned: true, status: 'waiting', title: 'Approve rollout', unread: true, updatedAt: '2024-07-21T12:01:00.000Z'},
+                            {id: 'eq-th-2', status: 'running', title: 'Audit tokens', updatedAt: '2024-07-21T11:45:00.000Z'},
+                            {id: 'eq-th-3', preview: 'First message fallback', status: 'idle', title: '', updatedAt: '2024-07-21T10:00:00.000Z'}
+                        ]
                     }
                 }),
 

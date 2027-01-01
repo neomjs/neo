@@ -82,6 +82,13 @@ class Buffered extends ComponentList {
      */
     anchorOffset = 0
     /**
+     * Logical record key that most recently owned DOM focus in this list, used to keep focus on
+     * the same record when Store re-sorts or filters shift its index before the next render.
+     * @member {String|Number|null} focusedRecordId=null
+     * @protected
+     */
+    focusedRecordId = null
+    /**
      * Currently mounted logical Store range `[start, endExclusive]`.
      * @member {Number[]} mountedRange=[0,0]
      * @readonly
@@ -135,7 +142,9 @@ class Buffered extends ComponentList {
         me.addDomListeners({
             resize: me.onResize,
             scope : me
-        })
+        });
+
+        me.on('itemNavigate', me.onItemNavigateFocus, me)
     }
 
     /**
@@ -160,6 +169,27 @@ class Buffered extends ComponentList {
      */
     afterSetBufferRowRange(value, oldValue) {
         this.isConstructed && this.createItems()
+    }
+
+    /**
+     * @summary Tracks the logical record identity targeted by programmatic `focusIndex` writes.
+     * @param {Number|Object|null} value
+     * @param {Number|Object|null} oldValue
+     * @protected
+     */
+    afterSetFocusIndex(value, oldValue) {
+        let me = this;
+
+        if (value === null) {
+            me.focusedRecordId = null
+        } else if (me.store) {
+            let index  = Neo.isNumber(value) ? value : me.store.indexOf(value),
+                record = index > -1 ? me.store.getAt(index) : null;
+
+            me.focusedRecordId = record ? me.getRecordId(record) : null
+        }
+
+        super.afterSetFocusIndex(value, oldValue)
     }
 
     /**
@@ -201,11 +231,12 @@ class Buffered extends ComponentList {
         me.recordSlotMap.clear();
 
         Object.assign(me, {
-            anchorOffset  : 0,
-            anchorRecordId: null,
-            mountedRange  : [0, 0],
-            scrollTop     : 0,
-            slotRecordIds : []
+            anchorOffset   : 0,
+            anchorRecordId : null,
+            focusedRecordId: null,
+            mountedRange   : [0, 0],
+            scrollTop      : 0,
+            slotRecordIds  : []
         });
 
         me.#slotBindings = [];
@@ -328,13 +359,39 @@ class Buffered extends ComponentList {
             return null
         }
 
-        let
-            logicalIndex = Neo.isNumber(focusIndex) ? focusIndex : store.indexOf(focusIndex),
-            record       = logicalIndex < 0 ? focusIndex : store.getAt(logicalIndex),
-            recordId     = record && me.getRecordId(record),
-            slot         = recordId === null || recordId === undefined
-                ? undefined
-                : me.recordSlotMap.get(me.toRecordMapKey(recordId));
+        let [mountedStart, mountedEnd] = me.mountedRange,
+            logicalIndex, record, recordId, slot;
+
+        if (Neo.isNumber(focusIndex)) {
+            if (me.focusedRecordId !== null && me.focusedRecordId !== undefined) {
+                slot = me.recordSlotMap.get(me.toRecordMapKey(me.focusedRecordId));
+
+                if (slot !== undefined) {
+                    return {
+                        focusIndex,
+                        logicalIndex: mountedStart + slot,
+                        recordId    : me.focusedRecordId,
+                        slot
+                    }
+                }
+            }
+
+            if (focusIndex >= mountedStart && focusIndex < mountedEnd) {
+                slot     = focusIndex - mountedStart;
+                recordId = me.slotRecordIds[slot];
+
+                if (recordId !== null && recordId !== undefined) {
+                    return {focusIndex, logicalIndex: focusIndex, recordId, slot}
+                }
+            }
+        }
+
+        logicalIndex = Neo.isNumber(focusIndex) ? focusIndex : store.indexOf(focusIndex);
+        record       = logicalIndex < 0 ? focusIndex : store.getAt(logicalIndex);
+        recordId     = record && me.getRecordId(record);
+        slot         = recordId === null || recordId === undefined
+            ? undefined
+            : me.recordSlotMap.get(me.toRecordMapKey(recordId));
 
         return slot === undefined ? null : {focusIndex, logicalIndex, recordId, slot}
     }
@@ -590,6 +647,17 @@ class Buffered extends ComponentList {
     }
 
     /**
+     * @summary Records the logical record key that received browser focus from Navigator.
+     * @param {Object} data
+     * @protected
+     */
+    onItemNavigateFocus(data) {
+        let me = this;
+
+        me.focusedRecordId = data?.record ? me.getRecordId(data.record) : null
+    }
+
+    /**
      * Main-thread resize delivery.
      * @param {Object} data
      * @protected
@@ -703,7 +771,8 @@ class Buffered extends ComponentList {
             logicalIndex;
 
         if (!store || mountedStart === mountedEnd) {
-            me._focusIndex = null;
+            me._focusIndex     = null;
+            me.focusedRecordId = null;
             return
         }
 
@@ -718,6 +787,10 @@ class Buffered extends ComponentList {
             let targetRecord = store.getAt(logicalIndex);
 
             slot = targetRecord && me.recordSlotMap.get(me.toRecordMapKey(me.getRecordId(targetRecord)))
+        }
+
+        if (slot !== undefined) {
+            me.focusedRecordId = me.slotRecordIds[slot]
         }
 
         let retargeted = slot !== undefined && me.toRecordMapKey(me.slotRecordIds[slot]) !== me.toRecordMapKey(state.recordId);

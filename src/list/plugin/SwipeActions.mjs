@@ -107,7 +107,7 @@ class SwipeActions extends Base {
 
         if (typeof receipt?.undo === 'function') {
             ToastManager.createToast({
-                action  : {text: 'Undo', handler: receipt.undo},
+                action  : {text: receipt.undoText || 'Undo', handler: receipt.undo},
                 appName : owner.appName,
                 msg     : receipt.message || 'Action applied',
                 position: 'bottom-center',
