@@ -21,6 +21,7 @@ import Neo                from '../../../../src/Neo.mjs';
 import * as core          from '../../../../src/core/_export.mjs';
 import Component          from '../../../../src/component/Base.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
+import EventReducer       from '../../../../src/chat/EventReducer.mjs';
 import Localization       from '../../../../src/localization/Provider.mjs';
 import MessageList        from '../../../../src/chat/MessageList.mjs';
 import MessageRows        from '../../../../src/chat/MessageRows.mjs';
@@ -545,6 +546,129 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
 
         expect(list.getReference('jumpToLatest').text).toBe('Zum Neuesten springen (2 neu)');
         expect(list.getList().vdom['aria-label']).toBe('Nachrichtenverlauf')
+    });
+
+    test('follows a re-keyed streaming record to its final id in the slot map, DOM id, focus, anchor, and geometry', async () => {
+        let store   = Neo.create(MessagesStore),
+            reducer = Neo.create(EventReducer, {store});
+        created.push(store, reducer);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height    : 300,
+            itemConfig: {module: CustomRow},
+            listConfig: {bufferRowRange: 1, estimatedItemHeight: 60},
+            store
+        });
+        created.push(list);
+        await list.initVnode();
+
+        let rows = list.getList();
+
+        store.add({
+            id    : 'user-1',
+            parts : [{id: 'user-1-p', text: 'How do Neo.mjs workers work?', type: 'text'}],
+            role  : 'user',
+            status: 'complete'
+        });
+
+        reducer.apply([
+            {type: 'RUN_STARTED', runId: 'r-rekey'},
+            {type: 'REASONING_START', messageId: 'reason-long-1'},
+            {type: 'REASONING_MESSAGE_START', messageId: 'reason-long-1', role: 'reasoning'},
+            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'reason-long-1', delta: 'Thinking about workers.'}
+        ]);
+
+        await rows.createItems();
+
+        let reasoningId = 'reason-long-1',
+            slot        = rows.recordSlotMap.get(reasoningId),
+            rowNode     = rows.getVdomRoot().cn.find(node => node?.data?.recordId === reasoningId),
+            userSlot    = rows.recordSlotMap.get('user-1'),
+            userUpdates = rows.items[userSlot].updateCount;
+
+        expect(slot).toBeDefined();
+        expect(rowNode?.data?.recordId).toBe(reasoningId);
+
+        rows.geometry.setHeights(new Map([[reasoningId, 140]]));
+        expect(rows.geometry.heightAt(1)).toBe(140);
+
+        rows.anchorRecordId = reasoningId;
+        rows.anchorOffset   = 12;
+        rows.onFocusChange({path: [{id: rows.getSlotId(slot)}, {id: rows.id}]});
+
+        // The answer arrives under the final id and adopts the reasoning row
+        reducer.apply([
+            {type: 'TEXT_MESSAGE_START', messageId: 'msg-final', role: 'assistant'},
+            {type: 'TEXT_MESSAGE_CONTENT', messageId: 'msg-final', delta: 'Partial one. '}
+        ]);
+
+        expect(store.get(reasoningId)).toBeNull();
+        expect(store.get('msg-final')).not.toBeNull();
+        expect(rows.recordSlotMap.has(reasoningId)).toBe(false);
+        expect(rows.recordSlotMap.get('msg-final')).toBe(slot);
+        expect(rows.slotRecordIds[slot]).toBe('msg-final');
+        expect(rows.getVdomRoot().cn.find(node => node?.data?.poolIndex === slot)?.data?.recordId).toBe('msg-final');
+        expect(rows.anchorRecordId).toBe('msg-final');
+        expect(rows.geometry.hasHeight(reasoningId)).toBe(false);
+        expect(rows.geometry.hasHeight('msg-final')).toBe(true);
+        expect(rows.geometry.heightAt(1)).toBe(140);
+        expect(rows.items[userSlot].updateCount).toBe(userUpdates);
+        expect(rows.items[slot].text).toBe('msg-final:closed:Thinking about workers.');
+        expect(store.get('msg-final').parts.map(part => part.text)).toEqual(['Thinking about workers.', 'Partial one. ']);
+
+        // A later token keeps updating that same row under its final id
+        reducer.apply([{type: 'TEXT_MESSAGE_CONTENT', messageId: 'msg-final', delta: 'Partial two.'}]);
+
+        expect(store.get('msg-final').parts.map(part => part.text)).toEqual(['Thinking about workers.', 'Partial one. Partial two.']);
+        expect(rows.items[slot].text).toBe('msg-final:closed:Thinking about workers.');
+
+        // Focus survives the rekey: the offscreen buffer row stays non-inert because it still holds focus
+        rows.followEnd     = false;
+        rows.scrollTop     = 0;
+        rows.viewportHeight = 50;
+        await rows.createItems();
+
+        expect(rows.getVdomRoot().cn.find(node => node?.data?.poolIndex === slot)?.inert).toBeUndefined()
+    });
+
+    test('a re-keyed unmounted record updates the anchor, and a replaced Store detaches the updateKey listener', async () => {
+        let storeA = Neo.create(MessagesStore, {data: createMessages(60, 'a')}),
+            storeB = Neo.create(MessagesStore, {data: createMessages(3, 'b')});
+        created.push(storeA, storeB);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height    : 300,
+            listConfig: {bufferRowRange: 1, estimatedItemHeight: 60},
+            store     : storeA
+        });
+        created.push(list);
+        await list.initVnode();
+
+        let rows = list.getList();
+
+        await list.scrollToMessage('a-59');
+        rows.followEnd      = false;
+        rows.anchorRecordId = 'a-0';
+
+        let endSlot = rows.recordSlotMap.get('a-59');
+
+        storeA.updateKey(storeA.get('a-0'), 'a-0-renamed');
+
+        expect(rows.anchorRecordId).toBe('a-0-renamed');
+        expect(rows.recordSlotMap.has('a-0-renamed')).toBe(false);
+        expect(rows.recordSlotMap.get('a-59')).toBe(endSlot);
+
+        list.store = storeB;
+
+        let oldRecord = storeA.get('a-59');
+
+        storeA.updateKey(oldRecord, 'a-59-renamed');
+
+        expect(rows.store).toBe(storeB);
+        expect(rows.recordSlotMap.has('a-59-renamed')).toBe(false);
+        expect(rows.recordSlotMap.has('b-2')).toBe(true)
     });
 
     test('onFocusChange tracks focused nested controls, spares them from inert, and moves focus to list root on slot eviction', async () => {

@@ -787,6 +787,194 @@ test.describe('Neo.chat.Container browser contract', () => {
         })
     });
 
+    test('a reasoning row re-keyed by the first text batch grows visibly while running, and a staged approval prompt stays reachable', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            globalThis.__stagedRuns = [];
+
+            const session = Neo.create(Session, {
+                agent: {
+                    run(input, {onEvents, signal}) {
+                        return new Promise(resolve => {
+                            globalThis.__stagedRuns.push({input, onEvents, resolve})
+                        })
+                    }
+                }
+            });
+            globalThis.__stagedSession = session;
+
+            const vp  = Neo.getComponent('component-test-viewport'),
+                  cmp = vp.add({flex: 1, module: ChatContainer, session});
+
+            return cmp.id
+        });
+        createdIds.push(id);
+
+        const containerEl   = page.locator(`#${id}`),
+              textarea      = page.locator(`#${id} textarea.neo-textfield-input`),
+              assistantRows = page.locator(`#${id} .neo-chat-message-view.neo-chat-role-assistant`);
+        await expect(containerEl).toBeVisible();
+        await textarea.click();
+        await page.keyboard.type('How do Neo.mjs workers keep the main thread free?');
+        await page.keyboard.press('Enter');
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__stagedRuns.length)).toBe(1);
+
+        // Batch 1: reasoning delta only. Its synthetic carrier id is on screen before any answer text arrives.
+        await appWorker.evaluate(() => {
+            const run = globalThis.__stagedRuns[0];
+            run.onEvents([
+                {runId: run.input.runId, threadId: globalThis.__stagedSession.threadId, type: 'RUN_STARTED'},
+                {messageId: 'reason-long-1', type: 'REASONING_START'},
+                {messageId: 'reason-long-1', role: 'reasoning', type: 'REASONING_MESSAGE_START'},
+                {delta: 'Outline batch coalescing.', messageId: 'reason-long-1', type: 'REASONING_MESSAGE_CONTENT'}
+            ])
+        });
+        await expect(containerEl).toHaveAttribute('data-state', 'running');
+        await expect(assistantRows).toHaveCount(1);
+        await expect(assistantRows.first()).toContainText('Outline batch coalescing.');
+
+        // Batch 2: text starts under the final id, adopting the reasoning carrier record
+        await appWorker.evaluate(() => {
+            const run = globalThis.__stagedRuns[0];
+            run.onEvents([
+                {messageId: 'msg-long-1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'Coalescing streaming deltas ', messageId: 'msg-long-1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+        await expect(containerEl).toHaveAttribute('data-state', 'running');
+        await expect(assistantRows).toHaveCount(1);
+        await expect(assistantRows.first()).toContainText('Coalescing streaming deltas');
+
+        // The mounted slot, its DOM id, and its measured geometry all follow the record to its final id
+        const rekeyed = await appWorker.evaluate(() => {
+            const rows = Neo.manager.Component.findFirst({ntype: 'chat-container'}).getList().getList();
+            return {
+                finalSlot: rows.recordSlotMap.get('msg-long-1') ?? null,
+                oldInMap : rows.recordSlotMap.has('reason-long-1'),
+                hasHeight: rows.geometry.hasHeight('msg-long-1'),
+                oldHeight: rows.geometry.hasHeight('reason-long-1')
+            };
+        });
+
+        expect(rekeyed.finalSlot).not.toBeNull();
+        expect(rekeyed.oldInMap).toBe(false);
+        expect(rekeyed.hasHeight).toBe(true);
+        expect(rekeyed.oldHeight).toBe(false);
+
+        await expect(page.locator(`#${id} li.neo-chat-message-row[data-record-id="msg-long-1"]`)).toHaveCount(1);
+        await expect(page.locator(`#${id} li.neo-chat-message-row[data-record-id="reason-long-1"]`)).toHaveCount(0);
+
+        // Batch 3: a second partial answer grows in the same visible article before finish
+        await appWorker.evaluate(() => {
+            const run = globalThis.__stagedRuns[0];
+            run.onEvents([
+                {delta: 'avoids redundant layout work.', messageId: 'msg-long-1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+        await expect.poll(() => page.evaluate(sel => document.querySelector(sel)?.innerText ?? '', `#${id} .neo-chat-message-view.neo-chat-role-assistant`))
+            .toContain('Coalescing streaming deltas avoids redundant layout work.');
+        await expect(containerEl).toHaveAttribute('data-state', 'running');
+        await appWorker.evaluate(() => {
+            const run = globalThis.__stagedRuns[0];
+            run.onEvents([
+                {messageId: 'msg-long-1', type: 'TEXT_MESSAGE_END'},
+                {runId: run.input.runId, threadId: globalThis.__stagedSession.threadId, type: 'RUN_FINISHED'}
+            ]);
+            run.resolve()
+        });
+        await expect(containerEl).toHaveAttribute('data-state', 'idle');
+        await expect(assistantRows).toHaveCount(1);
+        await expect(assistantRows.first()).toContainText('Coalescing streaming deltas avoids redundant layout work.');
+
+        // Second turn: approval recording delivered in stages, no resize, scroll or new message before clicking
+        await textarea.click();
+        await page.keyboard.type('Apply the migration');
+        await page.keyboard.press('Enter');
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__stagedRuns.length)).toBe(2);
+        await appWorker.evaluate(() => {
+            const run = globalThis.__stagedRuns[1];
+            run.onEvents([
+                {runId: run.input.runId, threadId: globalThis.__stagedSession.threadId, type: 'RUN_STARTED'},
+                {messageId: 'reason-approval-1', type: 'REASONING_START'},
+                {messageId: 'reason-approval-1', role: 'reasoning', type: 'REASONING_MESSAGE_START'},
+                {delta: 'Applying a cluster migration changes live staging state.', messageId: 'reason-approval-1', type: 'REASONING_MESSAGE_CONTENT'},
+                {messageId: 'reason-approval-1', type: 'REASONING_MESSAGE_END'},
+                {messageId: 'reason-approval-1', type: 'REASONING_END'}
+            ])
+        });
+        await appWorker.evaluate(() => {
+            const run = globalThis.__stagedRuns[1];
+            run.onEvents([
+                {messageId: 'msg-approval-1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'I have prepared migration `2026.05.1` for cluster `staging-eu-1`. ', messageId: 'msg-approval-1', type: 'TEXT_MESSAGE_CONTENT'},
+                {delta: 'Please approve execution before I apply the schema change.', messageId: 'msg-approval-1', type: 'TEXT_MESSAGE_CONTENT'},
+                {messageId: 'msg-approval-1', type: 'TEXT_MESSAGE_END'},
+                {toolCallId: 'tc-apply-migration', toolCallName: 'apply_migration', parentMessageId: 'msg-approval-1', type: 'TOOL_CALL_START'},
+                {delta: '{"cluster":"staging-eu-1","version":"2026.05.1","dryRun":false}', toolCallId: 'tc-apply-migration', type: 'TOOL_CALL_ARGS'},
+                {toolCallId: 'tc-apply-migration', type: 'TOOL_CALL_END'}
+            ])
+        });
+        await appWorker.evaluate(() => {
+            const run = globalThis.__stagedRuns[1];
+            run.onEvents([
+                {type: 'STATE_DELTA', delta: [{op: 'replace', path: '/phase', value: 'awaiting_approval'}]},
+                {
+                    type   : 'RUN_FINISHED',
+                    outcome: {
+                        type      : 'interrupt',
+                        interrupts: [{
+                            id            : 'int-approve-migration',
+                            reason        : 'approval_required',
+                            message       : 'Apply migration 2026.05.1 to staging-eu-1?',
+                            toolCallId    : 'tc-apply-migration',
+                            responseSchema: {type: 'object', properties: {approved: {type: 'boolean'}}, required: ['approved']},
+                            metadata      : {risk: 'medium'}
+                        }]
+                    },
+                    metadata: {finishReason: 'interrupt'}
+                }
+            ]);
+            run.resolve()
+        });
+        await expect(containerEl).toHaveAttribute('data-state', 'waiting');
+
+        const card = page.locator(`#${id} .neo-chat-part-interrupt`);
+        await expect(card).toBeVisible();
+        await expect(card).toHaveAttribute('data-state', 'active');
+        await expect(card).toContainText('Apply migration 2026.05.1 to staging-eu-1?');
+        await expect(card.locator('.neo-chat-part-interrupt-cancel')).toBeEnabled();
+        await expect(card.locator('.neo-chat-part-interrupt-submit')).toBeEnabled();
+
+        // Answering resumes exactly once, without any resize, scroll, or new message first
+        await card.locator('.neo-checkbox-label').click();
+        await card.locator('.neo-chat-part-interrupt-submit').click();
+        await expect(card).toHaveAttribute('data-state', 'resolved');
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__stagedRuns.length)).toBe(3);
+
+        const resume = await appWorker.evaluate(() => globalThis.__stagedRuns[2].input.resume);
+        expect(resume).toEqual([{interruptId: 'int-approve-migration', payload: {approved: true}, status: 'resolved'}]);
+        await appWorker.evaluate(() => {
+            const run = globalThis.__stagedRuns[2];
+            run.onEvents([{runId: run.input.runId, threadId: globalThis.__stagedSession.threadId, type: 'RUN_FINISHED'}]);
+            run.resolve()
+        });
+        await expect(containerEl).toHaveAttribute('data-state', 'idle');
+        await appWorker.evaluate(() => {
+            globalThis.__stagedSession?.destroy();
+            delete globalThis.__stagedSession;
+            delete globalThis.__stagedRuns
+        })
+    });
+
     for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         test(`AC-6 (${theme}): zero overflow from 320px phone (including open keyboard height) to desktop, and >= 4.5:1 WCAG contrast`, async ({page}) => {
             await page.goto('examples/chat/container/index.html');

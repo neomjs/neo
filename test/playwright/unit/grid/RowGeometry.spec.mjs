@@ -439,6 +439,40 @@ test.describe('Neo.grid.RowGeometry', () => {
         expect([0, 1, 2].map(index => geometry.extraHeightAt(index))).toEqual([0, 100, 0])
     });
 
+    test('a re-keyed record carries its known and extra heights to its new key, leaving other rows untouched', () => {
+        geometry.setHeights(new Map([[1, 100]]));
+        geometry.setExtraHeights(new Map([[1, 30]]));
+        expect(geometry.totalHeight).toBe(290);
+
+        store.updateKey(store.get(1), 9);
+
+        expect(geometry.hasHeight(1)).toBe(false);
+        expect(geometry.hasHeight(9)).toBe(true);
+        expect([0, 1, 2, 3, 4].map(index => geometry.heightAt(index))).toEqual([40, 130, 40, 40, 40]);
+        expect(geometry.extraHeightAt(1)).toBe(30);
+        expect(geometry.totalHeight).toBe(290);
+
+        // A later measurement under the new key lands on the same row, offsets still agree
+        geometry.setHeights(new Map([[9, 70]]));
+        expect([0, 1, 2, 3, 4, 5].map(index => geometry.offsetAt(index))).toEqual([0, 40, 140, 180, 220, 260]);
+        expect(geometry.measuredMean).toBe(70)
+    });
+
+    test('a re-keyed record with no known height only moves its resolved index', () => {
+        geometry.setHeights(new Map([[0, 80]]));
+        expect(geometry.totalHeight).toBe(240);
+
+        store.updateKey(store.get(4), 8);
+
+        expect(geometry.hasHeight(4)).toBe(false);
+        expect(geometry.hasHeight(8)).toBe(false);
+        expect([0, 1, 2, 3, 4].map(index => geometry.heightAt(index))).toEqual([80, 40, 40, 40, 40]);
+
+        geometry.setHeights(new Map([[8, 120]]));
+        expect(geometry.heightAt(4)).toBe(120);
+        expect(geometry.totalHeight).toBe(320)
+    });
+
     test('a store listener bound before the geometry already reads the new order', () => {
         let reads = [],
             other = createStore(3),
