@@ -93,6 +93,7 @@ class MainContainerController extends ComponentController {
             agents      : provider.getStore('agents'),
             count       : provider.getData('count'),
             listeners   : {leave: me.onLeave, scope: me},
+            paused      : provider.getData('paused'),
             script,
             threads     : provider.getStore('threads'),
             tickInterval: Neo.config.prefersReducedMotion ? 1200 : 100
@@ -120,13 +121,13 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @summary Lets an agent wait while a visitor writes to it.
-     * @param {Object}  data
-     * @param {String}  data.agentId
-     * @param {Boolean} data.isWriting
+     * @summary Keeps what a visitor writes with the agent, because the view that shows it can change or go.
+     * @param {Object} data
+     * @param {String} data.agentId
+     * @param {String} data.draft
      */
-    onDraft({agentId, isWriting}) {
-        this.shift.updateAgent(agentId, {held: isWriting})
+    onDraft({agentId, draft}) {
+        this.shift.updateAgent(agentId, {draft})
     }
 
     /**
@@ -157,7 +158,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @summary Stops all texts, or lets them go on.
+     * @summary Stops all texts, or lets them go on. Before the jobs are there, the shift starts that way.
      */
     onPauseClick() {
         let me       = this,
@@ -165,7 +166,10 @@ class MainContainerController extends ComponentController {
             paused   = !provider.getData('paused');
 
         provider.setData('paused', paused);
-        me.shift.paused = paused
+
+        if (me.shift) {
+            me.shift.paused = paused
+        }
     }
 
     /**
@@ -176,7 +180,7 @@ class MainContainerController extends ComponentController {
             conversations = me.getReference('conversations');
 
         conversations.items.filter(item => item.hidden && !item.isDetached()).forEach(item => {
-            item.agentId && me.shift.updateAgent(item.agentId, {held: false, watched: false});
+            item.agentId && me.shift.updateAgent(item.agentId, {watched: false});
             conversations.remove(item)
         });
 
@@ -209,6 +213,7 @@ class MainContainerController extends ComponentController {
             {shift}       = me,
             conversations = me.getReference('conversations'),
             record        = me.getStore('agents').get(agentId),
+            draft         = shift.getDraft(agentId), // before the view changes sides, which empties its composer
             detached      = conversations.items.find(item => item.agentId === agentId && item.isDetached()),
             view          = detached || conversations.items.find(item => !item.isDetached());
 
@@ -218,8 +223,9 @@ class MainContainerController extends ComponentController {
         });
 
         if (view.agentId !== agentId) {
-            view.agentId && shift.updateAgent(view.agentId, {held: false, watched: false});
-            view.set({agentId, agentName: record.name, session: shift.getSession(agentId)})
+            view.agentId && shift.updateAgent(view.agentId, {watched: false});
+            view.set({agentId, agentName: record.name, session: shift.getSession(agentId)});
+            view.getComposer().draft = {text: draft}
         }
 
         shift.updateAgent(agentId, {watched: true});

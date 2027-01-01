@@ -122,14 +122,14 @@ test.describe('examples/chat/fiftyAgents: the shift', () => {
 
         await expect.poll(() => session.status).toBe('idle');
 
-        shift.updateAgent('agent-001', {held: true});
+        shift.updateAgent('agent-001', {draft: 'Who are', watched: true});
         let {count} = session.store;
 
         await pass(60000);
         expect(session.store.count).toBe(count);
 
         await session.send('Who are you?');
-        shift.updateAgent('agent-001', {held: false});
+        shift.updateAgent('agent-001', {draft: ''});
         count += 2;
         expect(session.store.count).toBe(count);
 

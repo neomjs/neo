@@ -178,7 +178,7 @@ class Shift extends Base {
 
         return {
             agent,
-            held     : false,
+            draft    : '',
             id       : `agent-${String(index + 1).padStart(3, '0')}`,
             job      : null,
             name     : `${team.name} ${round + 1}`,
@@ -319,6 +319,15 @@ class Shift extends Base {
         this.#entries.forEach(({session}) => {counts[session.status]++});
 
         return counts
+    }
+
+    /**
+     * @summary Returns what a visitor wrote to an agent and hasn't sent yet.
+     * @param {String} id
+     * @returns {String}
+     */
+    getDraft(id) {
+        return this.getEntry(id).draft
     }
 
     /**
@@ -466,7 +475,7 @@ class Shift extends Base {
             now = Date.now();
 
         me.#entries.forEach(entry => {
-            if (entry.session.status !== 'idle' || entry.held) {
+            if (entry.session.status !== 'idle' || entry.watched && entry.draft.trim()) {
                 entry.restUntil = null
             } else if (!me.paused) {
                 entry.restUntil ??= now + (me.isVisitorTurn(entry) ? me.visitorRest : 400 + me.#random() * 800);
@@ -482,7 +491,7 @@ class Shift extends Base {
      * @summary Tells the shift what a visitor does with an agent.
      * @param {String}  id
      * @param {Object}  data
-     * @param {Boolean} [data.held]    True while the visitor writes to it: the agent starts no new job
+     * @param {String}  [data.draft]   What the visitor wrote and hasn't sent. While they look at it, no new job starts
      * @param {Boolean} [data.watched] True while its conversation is open: the messages stay
      */
     updateAgent(id, data) {

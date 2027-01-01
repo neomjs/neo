@@ -195,6 +195,84 @@ test.describe('examples/chat/fiftyAgents', () => {
         await expect(page.locator('.fifty-agents-conversation .neo-chat-part-text').last()).toBeVisible()
     });
 
+    test('a text nobody sent yet stays with its agent, whichever window shows it', async ({page}) => {
+        await page.goto(pageUrl);
+
+        const composer = page.locator('.neo-chat-composer textarea'),
+              name     = page.locator('.fifty-agents-conversation-name');
+
+        const openAgent = async agentName => {
+            await getTile(page, agentName).locator('.fifty-agents-open').click();
+            await expect(name).toHaveText(agentName)
+        };
+
+        await openAgent('Stock 1');
+        await composer.fill('How many are left?');
+        await openAgent('Customers 1');
+        await expect(composer).toHaveValue('');
+        await composer.fill('Who is it?');
+
+        const [popup] = await Promise.all([
+            page.waitForEvent('popup'),
+            page.getByRole('button', {name: 'Open in its own window'}).click()
+        ]);
+
+        popup.on('pageerror', ({message}) => errors.push(message));
+
+        const away = popup.locator('.neo-chat-composer textarea');
+
+        await expect(away).toHaveValue('Who is it?');
+        await away.fill('Who is it, and where?');
+
+        // Another conversation at home now, and it knows what was written in the one that left
+        await openAgent('Stock 1');
+        await expect(composer).toHaveValue('How many are left?');
+
+        await popup.close();
+        await openAgent('Customers 1');
+        await expect(composer).toHaveValue('Who is it, and where?');
+        await openAgent('Stock 1');
+        await expect(composer).toHaveValue('How many are left?')
+    });
+
+    test('a pause counts, also while the jobs are still on their way', async ({context, page}) => {
+        const tiles = page.locator('.fifty-agents-tile'),
+              words = getStat(page, 'Words per second');
+        let release, report;
+
+        const asked    = new Promise(resolve => {report = resolve}),
+              released = new Promise(resolve => {release = resolve});
+
+        // The requests of a SharedWorker can't be held back from here, so this page gets a worker of its own
+        await context.route('**/fiftyAgents/neo-config.json*', async route => {
+            const response = await route.fetch();
+
+            await route.fulfill({json: {...await response.json(), useSharedWorkers: false}, response})
+        });
+
+        await context.route('**/fiftyAgents/resources/jobs.json', async route => {
+            report();
+            await released;
+            await route.continue()
+        });
+
+        await page.goto(pageUrl);
+        await asked;
+        await page.getByRole('button', {name: 'Pause'}).click();
+        await expect(page.getByRole('button', {name: 'Go on'})).toBeVisible();
+        await expect(tiles).toHaveCount(0);
+        release();
+
+        await expect(tiles).toHaveCount(50);
+        await expect(getStat(page, 'Measured for')).toHaveText('0:02');
+        await expect(words).toHaveText('0');
+        expect(await countSteps(page, 1000)).toBe(0);
+
+        await page.getByRole('button', {name: 'Go on'}).click();
+        await expect(page.getByRole('button', {name: 'Pause'})).toBeVisible();
+        await expect.poll(async () => Number(await words.textContent())).toBeGreaterThan(200)
+    });
+
     test('the slider calls agents in and sends them home, also those who are open', async ({page}) => {
         await page.goto(pageUrl);
 

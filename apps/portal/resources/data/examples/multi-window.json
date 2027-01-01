@@ -104,7 +104,7 @@
             "Desktop",
             "Mobile"
         ],
-        "feature": "Fifty agents write at the same time, and the page measures itself while they do.",
+        "feature": "Fifty agents are at work at the same time, and the page measures itself while they write.",
         "lookFor": "Scroll the wall while everybody writes. Answer a question right on its tile, open one conversation in its own window, then pull the slider up to 200.",
         "scope": "The answers are recorded, no model is connected. Allow popups for the second window. On a phone you get the list and one conversation.",
         "keywords": [

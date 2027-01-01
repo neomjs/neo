@@ -86,7 +86,7 @@ class Conversation extends ChatContainer {
     }
 
     /**
-     * @summary Passes on whether a visitor is writing, for the shift.
+     * @summary Passes on what a visitor writes, for the shift.
      * @param {Object} data
      * @param {Object} data.draft
      * @protected
@@ -95,11 +95,11 @@ class Conversation extends ChatContainer {
         /**
          * Fires while a visitor writes, and when the text is sent or gone.
          * @event draft
-         * @param {Object}  data
-         * @param {String}  data.agentId
-         * @param {Boolean} data.isWriting
+         * @param {Object} data
+         * @param {String} data.agentId
+         * @param {String} data.draft
          */
-        this.fire('draft', {agentId: this.agentId, isWriting: draft.text.trim() !== ''})
+        this.fire('draft', {agentId: this.agentId, draft: draft.text})
     }
 
     /**
