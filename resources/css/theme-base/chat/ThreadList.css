@@ -45,6 +45,10 @@
     --neo-chat-thread-status-waiting-background-color: var(--neo-color-background-warning-subtle);
     --neo-chat-thread-status-waiting-border-color    : var(--neo-color-border-warning);
     --neo-chat-thread-status-waiting-color           : var(--neo-color-text-warning);
+    --neo-chat-thread-swipe-delete-background-color  : var(--neo-color-background-danger);
+    --neo-chat-thread-swipe-delete-background-color-hover: var(--neo-color-background-danger-hover);
+    --neo-chat-thread-swipe-delete-color             : var(--neo-color-text-on-danger);
+    --neo-chat-thread-swipe-delete-width             : 80px;
     --neo-chat-thread-time-color                     : var(--neo-color-text-muted);
     --neo-chat-thread-title-color                    : var(--neo-color-text-default);
     --neo-chat-thread-title-font-size                : var(--neo-font-size-body);

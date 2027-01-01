@@ -194,6 +194,11 @@ class ThreadList extends Buffered {
      */
     #frameUsesRaf = false
     /**
+     * @member {Number} #menuTargetIndex=-1
+     * @private
+     */
+    #menuTargetIndex = -1
+    /**
      * @member {String|Number|null} #menuTargetRecordId=null
      * @private
      */
@@ -203,6 +208,11 @@ class ThreadList extends Buffered {
      * @private
      */
     #navigatorPaused = false
+    /**
+     * @member {String|Number|null} #pendingFocusRecordId=null
+     * @private
+     */
+    #pendingFocusRecordId = null
     /**
      * @member {Boolean} #pendingRefresh=false
      * @private
@@ -218,6 +228,11 @@ class ThreadList extends Buffered {
      * @private
      */
     #relativeTimeTimer = null
+    /**
+     * @member {Function|null} #unobserveMenuMounted=null
+     * @private
+     */
+    #unobserveMenuMounted = null
     /**
      * @member {Function|null} #unobserveSwipeDistance=null
      * @private
@@ -240,6 +255,7 @@ class ThreadList extends Buffered {
         me.vdom['aria-label'] ??= me.t('neo.chat.threadList.label');
 
         me.addDomListeners([
+            {bubble: false, click: me.onSwipeDeleteButtonClick, delegate: '.neo-chat-thread-swipe-delete', scope: me},
             {contextmenu: me.onRowContextMenu, delegate: `.${me.itemCls}`, scope: me},
             {keydown: me.onKeyDown, scope: me}
         ])
@@ -256,7 +272,14 @@ class ThreadList extends Buffered {
 
         if (oldValue !== undefined && me.isConstructed) {
             !value.rename && me.editingRecordId !== null && me.cancelRename(me.editingRecordId);
-            !value.delete && me.getPlugin('plugin-list-swipe-actions')?.clearPreview();
+
+            let plugin = me.getPlugin('plugin-list-swipe-actions');
+
+            if (plugin) {
+                plugin.action = value.delete ? me.onSwipeDelete.bind(me) : null;
+                !value.delete && plugin.clearPreview()
+            }
+
             me.createItems()
         }
     }
@@ -413,27 +436,50 @@ class ThreadList extends Buffered {
     }
 
     /**
+     * @summary Preserves an active swipe-reveal Delete button across pooled slot refreshes.
+     * @param {Object} item `{record, logicalIndex, poolIndex}`
+     * @returns {Object}
+     * @protected
+     */
+    createPooledItem(item) {
+        let me       = this,
+            node     = super.createPooledItem(item),
+            plugin   = me.getPlugin('plugin-list-swipe-actions'),
+            distance = plugin?.slotId === node.id ? (plugin.distance || 0) : 0;
+
+        if (distance > 0) {
+            NeoArray.add(node.cls, 'neo-swiping');
+            node.style = {...(node.style || {}), '--neo-chat-thread-swipe-distance': `${distance}px`};
+            me.syncSwipeRevealButton(node, true)
+        }
+
+        return node
+    }
+
+    /**
      * @summary Deletes a thread from the store and offers a single-use Undo restoration toast.
      *
      * Shared across keyboard `Delete`/`Backspace`, overflow/context menu, and touch swipe-left so all
      * delete entry points restore the exact removed record back into place through one code path.
-     * @param {Object|String|Number} recordOrId             Thread record or key to delete
-     * @param {Object}               [options]              Delete options
-     * @param {Boolean}              [options.showToast=true] True creates the Undo toast immediately
+     * @param {Object|String|Number} recordOrId                Thread record or key to delete
+     * @param {Object}               [options]                 Delete options
+     * @param {Boolean}              [options.restoreFocus=false] True focuses the neighbor row after deletion
+     * @param {Boolean}              [options.showToast=true]  True creates the Undo toast immediately
      * @returns {Object|null} Receipt `{message, record, undo, undoText}`, or `null` if disabled/missing
      */
-    deleteThread(recordOrId, {showToast=true}={}) {
+    deleteThread(recordOrId, {restoreFocus=false, showToast=true}={}) {
         let me     = this,
             record = me.isActionEnabled('delete') && me.store ? me.resolveRecord(recordOrId) : null;
 
         if (!record) return null;
 
-        let {store}      = me,
-            recordId     = me.getRecordId(record),
-            storeIndex   = store.indexOf(record),
-            wasSelected  = Boolean(me.selectionModel?.isSelected(me.getItemId(recordId))),
-            displayTitle = me.getRecordDisplayTitle(record),
-            undone       = false;
+        let {store}            = me,
+            recordId           = me.getRecordId(record),
+            storeIndex         = store.indexOf(record),
+            wasSelected        = Boolean(me.selectionModel?.isSelected(me.getItemId(recordId))),
+            shouldRestoreFocus = restoreFocus || (me.focusedRecordId != null && me.toRecordMapKey(me.focusedRecordId) === me.toRecordMapKey(recordId)),
+            displayTitle       = me.getRecordDisplayTitle(record),
+            undone             = false;
 
         if (me.editingRecordId !== null && me.toRecordMapKey(me.editingRecordId) === me.toRecordMapKey(recordId)) {
             me.editingRecordId = null;
@@ -441,13 +487,19 @@ class ThreadList extends Buffered {
         }
 
         store.remove(record);
+
+        if (shouldRestoreFocus && me.mounted && store.getCount() > 0) {
+            let nextRecord = store.getAt(Math.min(storeIndex, store.getCount() - 1));
+            me.#pendingFocusRecordId = nextRecord ? me.getRecordId(nextRecord) : null
+        }
+
         me.fire('threadDelete', {component: me, record});
 
         let undo = () => {
-                if (undone || me.isDestroyed || !me.store) return;
+                if (undone || me.isDestroyed || store.isDestroyed) return;
                 undone = true;
-                me.store.insert(Math.min(Math.max(0, storeIndex), me.store.getCount()), record);
-                wasSelected && me.selectItem(record);
+                store.insert(Math.min(Math.max(0, storeIndex), store.getCount()), record);
+                wasSelected && me.store === store && me.selectItem(record);
                 me.fire('threadRestore', {component: me, record})
             },
             message  = me.t('neo.chat.threadList.toast.deleted', {title: displayTitle}),
@@ -476,10 +528,13 @@ class ThreadList extends Buffered {
 
         me.stopRelativeTimeTimer();
         me.cancelFrameFlush();
+        me.#unobserveMenuMounted?.();
         me.#unobserveSwipeDistance?.();
         me.#unobserveSwipeSlot?.();
+        me.#unobserveMenuMounted   = null;
         me.#unobserveSwipeDistance = null;
         me.#unobserveSwipeSlot     = null;
+        me.#pendingFocusRecordId   = null;
         me.#actionMenu && !me.#actionMenu.isDestroyed && me.#actionMenu.destroy();
         me.#actionMenu = null;
         me.store && !me.store.isDestroyed && me.store.removeFilter({ownerRole: searchOwnerRole, property: null});
@@ -507,22 +562,33 @@ class ThreadList extends Buffered {
      * @summary Flushes any coalesced store updates as at most one list update for the current frame.
      */
     flushPendingUpdates() {
-        let me            = this,
-            needsRefresh  = me.#pendingRefresh,
-            restoreAnchor = me.#pendingRestoreAnchor,
-            dirtyRecords  = [...me.#dirtyRecords];
+        let me             = this,
+            needsRefresh   = me.#pendingRefresh,
+            restoreAnchor  = me.#pendingRestoreAnchor,
+            pendingFocusId = me.#pendingFocusRecordId,
+            dirtyRecords   = [...me.#dirtyRecords];
 
         me.#frameHandle          = null;
         me.#frameUsesRaf         = false;
         me.#pendingRefresh       = false;
         me.#pendingRestoreAnchor = false;
+        me.#pendingFocusRecordId = null;
         me.#dirtyRecords.clear();
 
         if (me.isDestroyed || !me.store) return;
 
         if (needsRefresh) {
             let restored = restoreAnchor && me.restoreScrollAnchor();
-            me.createItems().then(() => { restored && !me.isDestroyed && me.syncDomScrollTop() });
+
+            me.createItems().then(() => {
+                if (me.isDestroyed) return;
+                restored && me.syncDomScrollTop();
+
+                if (pendingFocusId !== null && me.editingRecordId === null) {
+                    let focusRecord = me.resolveRecord(pendingFocusId);
+                    focusRecord && me.updateItemFocus(focusRecord)
+                }
+            });
             return
         }
 
@@ -541,6 +607,11 @@ class ThreadList extends Buffered {
         if (updated) {
             me.selectionModel?.restoreSelection(true);
             me.update()
+        }
+
+        if (pendingFocusId !== null && me.editingRecordId === null) {
+            let focusRecord = me.resolveRecord(pendingFocusId);
+            focusRecord && me.updateItemFocus(focusRecord)
         }
     }
 
@@ -574,21 +645,21 @@ class ThreadList extends Buffered {
     /**
      * @summary Resolves the active thread record for keyboard shortcuts from an event path, focus, or selection.
      * @param {Object[]} [path] Optional DOM event path
-     * @returns {{record: Object, slotId: String|null}|null}
+     * @returns {{record: Object, targetId: String|null}|null}
      * @protected
      */
     getActiveTarget(path) {
         let me       = this,
             itemNode = Array.isArray(path) ? path.find(node => node?.cls?.includes(me.itemCls)) : null,
             record   = null,
-            slotId   = null;
+            targetId = null;
 
         if (itemNode?.id) {
             let id = me.getItemRecordId(itemNode.id);
 
             if (id !== null) {
-                record = me.resolveRecord(id);
-                slotId = itemNode.id
+                record   = me.resolveRecord(id);
+                targetId = itemNode.id
             }
         }
 
@@ -602,12 +673,12 @@ class ThreadList extends Buffered {
 
         if (!record) return null;
 
-        if (!slotId) {
+        if (!targetId) {
             let slot = me.recordSlotMap.get(me.toRecordMapKey(me.getRecordId(record)));
-            slotId = slot !== undefined ? me.getSlotId(slot) : null
+            targetId = slot !== undefined ? me.getSlotId(slot) : null
         }
 
-        return {record, slotId}
+        return {record, targetId}
     }
 
     /**
@@ -701,18 +772,64 @@ class ThreadList extends Buffered {
     }
 
     /**
-     * @summary Dispatches a chosen command from the floating row actions menu.
-     * @param {Object} data Menu `itemClick` payload
+     * @summary Restores keyboard focus to the opener row or its neighbor when the floating actions menu closes.
      * @protected
      */
-    onActionMenuItemClick(data) {
+    onActionMenuClose() {
+        let me             = this,
+            recordId       = me.#menuTargetRecordId,
+            targetIndex    = me.#menuTargetIndex,
+            pendingFocusId = me.#pendingFocusRecordId;
+
+        me.#menuTargetRecordId = null;
+        me.#menuTargetIndex    = -1;
+
+        if (me.isDestroyed || !me.mounted || me.editingRecordId !== null || !me.store) return;
+
+        if (pendingFocusId !== null) {
+            if (me.#frameHandle !== null) return;
+            me.#pendingFocusRecordId = null;
+            let focusRecord = me.resolveRecord(pendingFocusId);
+            focusRecord && me.updateItemFocus(focusRecord);
+            return
+        }
+
+        if (recordId === null) return;
+
+        let record = me.resolveRecord(recordId)
+            || (me.store.getCount() > 0 && targetIndex >= 0
+                ? me.store.getAt(Math.min(targetIndex, me.store.getCount() - 1))
+                : null);
+
+        record && me.updateItemFocus(record)
+    }
+
+    /**
+     * @summary Dispatches a chosen command from the floating row actions menu across both mouse and keyboard activation.
+     * @param {String} actionId Menu action key (`'rename'`, `'pin'`, or `'delete'`)
+     * @protected
+     */
+    onActionMenuCommand(actionId) {
         let me       = this,
-            method   = actionMethodMap[data?.record?.id],
+            method   = actionMethodMap[actionId],
             recordId = me.#menuTargetRecordId,
             record   = recordId !== null ? me.resolveRecord(recordId) : null;
 
         me.#menuTargetRecordId = null;
-        record && method && me[method](record)
+        me.#menuTargetIndex    = -1;
+
+        if (!record || !method) return;
+
+        if (actionId === 'rename') {
+            me.startRename(record)
+        } else if (actionId === 'delete') {
+            me.deleteThread(record, {restoreFocus: true})
+        } else if (actionId === 'pin') {
+            me.togglePin(record);
+            if (me.mounted) {
+                me.#pendingFocusRecordId = me.getRecordId(record)
+            }
+        }
     }
 
     /**
@@ -729,7 +846,7 @@ class ThreadList extends Buffered {
             let plugins = me.plugins || [];
 
             plugins.push({
-                action: me.onSwipeDelete.bind(me),
+                action: me.isActionEnabled('delete') ? me.onSwipeDelete.bind(me) : null,
                 module: SwipeActions
             });
 
@@ -738,8 +855,8 @@ class ThreadList extends Buffered {
         }
 
         if (plugin) {
-            me.#unobserveSwipeSlot     = me.observeConfig(plugin, 'slotId',   me.onSwipePreviewChange, me);
-            me.#unobserveSwipeDistance = me.observeConfig(plugin, 'distance', me.onSwipePreviewChange, me)
+            me.#unobserveSwipeSlot     = me.observeConfig(plugin, 'slotId',   () => me.onSwipePreviewChange());
+            me.#unobserveSwipeDistance = me.observeConfig(plugin, 'distance', () => me.onSwipePreviewChange())
         }
 
         me.search && me.syncSearchFilter()
@@ -773,7 +890,7 @@ class ThreadList extends Buffered {
         } else if (key === 'p' || key === 'P') {
             me.togglePin(target.record)
         } else if (key === 'Delete' || key === 'Backspace') {
-            me.deleteThread(target.record)
+            me.deleteThread(target.record, {restoreFocus: true})
         }
     }
 
@@ -897,7 +1014,17 @@ class ThreadList extends Buffered {
     }
 
     /**
-     * @summary Projects the active swipe reveal distance onto the swiped slot node.
+     * @summary Commits the revealed trailing swipe Delete button through {@link Neo.list.plugin.SwipeActions#commit}.
+     * @param {Object} data DOM click payload
+     * @protected
+     */
+    onSwipeDeleteButtonClick(data) {
+        let plugin = this.getPlugin('plugin-list-swipe-actions');
+        plugin?.commit(plugin.getBinding(data))
+    }
+
+    /**
+     * @summary Projects the active swipe reveal distance and trailing Delete button onto the swiped slot node.
      * @protected
      */
     onSwipePreviewChange() {
@@ -913,10 +1040,12 @@ class ThreadList extends Buffered {
             if (slotId && node.id === slotId && distance > 0) {
                 NeoArray.add(node.cls, 'neo-swiping');
                 node.style = {...(node.style || {}), '--neo-chat-thread-swipe-distance': `${distance}px`};
+                me.syncSwipeRevealButton(node, true);
                 changed    = true
-            } else if (node.cls.includes('neo-swiping')) {
+            } else if (node.cls.includes('neo-swiping') || me.syncSwipeRevealButton(node, false)) {
                 NeoArray.remove(node.cls, 'neo-swiping');
                 node.style && delete node.style['--neo-chat-thread-swipe-distance'];
+                me.syncSwipeRevealButton(node, false);
                 changed = true
             }
         }
@@ -942,13 +1071,19 @@ class ThreadList extends Buffered {
             ],
             items = defs
                 .filter(([id]) => me.isActionEnabled(id))
-                .map(([id, iconCls, i18nKey]) => ({iconCls, id, text: me.t(i18nKey)}));
+                .map(([id, iconCls, i18nKey]) => ({
+                    handler: () => me.onActionMenuCommand(id),
+                    iconCls,
+                    id,
+                    text   : me.t(i18nKey)
+                }));
 
         if (!items.length) return null;
 
         let menu = me.#actionMenu;
 
         if (!menu || menu.isDestroyed) {
+            me.#unobserveMenuMounted?.();
             menu = me.#actionMenu = Neo.create(MenuList, {
                 appName        : me.appName,
                 displayField   : 'text',
@@ -959,10 +1094,12 @@ class ThreadList extends Buffered {
                 useInternalId  : false,
                 windowId       : me.windowId
             });
-            menu.on('itemClick', me.onActionMenuItemClick, me)
+            me.#unobserveMenuMounted = me.observeConfig(menu, 'mounted', mounted => !mounted && me.onActionMenuClose())
         }
 
-        me.#menuTargetRecordId = me.getRecordId(record);
+        me.#menuTargetRecordId   = me.getRecordId(record);
+        me.#menuTargetIndex      = me.store ? me.store.indexOf(record) : -1;
+        me.#pendingFocusRecordId = null;
 
         menu.set({
             align   : {axisLock: true, constrainTo: 'document.body', edgeAlign: 't0-b0', target: targetId || me.id},
@@ -1047,12 +1184,15 @@ class ThreadList extends Buffered {
 
     /**
      * @summary Schedules a single frame-coalesced flush via `requestAnimationFrame` or `setTimeout`.
+     *
+     * Holds store-driven refreshes while inline rename is active; {@link #finishInlineEdit} catches up once
+     * the edit commits or cancels so typing is never interrupted by background thread reordering.
      * @protected
      */
     scheduleFrameFlush() {
         let me = this;
 
-        if (me.#frameHandle !== null || me.isDestroyed) return;
+        if (me.#frameHandle !== null || me.editingRecordId !== null || me.isDestroyed) return;
 
         if (typeof requestAnimationFrame === 'function') {
             me.#frameUsesRaf = true;
@@ -1150,6 +1290,50 @@ class ThreadList extends Buffered {
             reapplyOnRecordChange: true,
             value                : query
         })
+    }
+
+    /**
+     * @summary Adds or removes the revealed trailing Delete button inside a swiped list-item slot node.
+     * @param {Object}  node     Slot VDOM node
+     * @param {Boolean} revealed True keeps the trailing Delete button mounted on the slot
+     * @returns {Boolean} True when the slot's button child changed
+     * @protected
+     */
+    syncSwipeRevealButton(node, revealed) {
+        if (!Array.isArray(node?.cn)) return false;
+
+        let me    = this,
+            btnId = `${node.id}__swipe-delete`,
+            index = node.cn.findIndex(child => child?.id === btnId);
+
+        if (revealed) {
+            let label = me.t('neo.chat.threadList.action.delete');
+
+            if (index === -1) {
+                node.cn.push({
+                    cls : ['neo-chat-thread-swipe-delete'],
+                    id  : btnId,
+                    tag : 'button',
+                    text: label,
+                    type: 'button'
+                });
+                return true
+            }
+
+            if (node.cn[index].text !== label) {
+                node.cn[index].text = label;
+                return true
+            }
+
+            return false
+        }
+
+        if (index !== -1) {
+            node.cn.splice(index, 1);
+            return true
+        }
+
+        return false
     }
 
     /**

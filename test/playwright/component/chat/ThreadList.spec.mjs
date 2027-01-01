@@ -86,7 +86,7 @@ async function measureContrast(page, selectors) {
  * @param {Object} [options]
  * @returns {Promise<{appWorker: import('@playwright/test').Worker, id: String}>}
  */
-async function mountThreadList(page, {data, height=384, id=LIST_ID, theme='neo-theme-neo-light', width=340}={}) {
+async function mountThreadList(page, {actions, data, height=384, id=LIST_ID, theme='neo-theme-neo-light', width=340}={}) {
     await page.evaluate(async activeTheme => {
         await Neo.worker.App.setConfigs({
             id    : 'component-test-viewport',
@@ -98,6 +98,7 @@ async function mountThreadList(page, {data, height=384, id=LIST_ID, theme='neo-t
 
     const createdId = await page.evaluate(async cfg => {
         const result = await Neo.worker.App.createNeoInstance({
+            ...(cfg.actions !== undefined ? {actions: cfg.actions} : {}),
             flex      : 'none',
             height    : cfg.height,
             id        : cfg.id,
@@ -110,7 +111,7 @@ async function mountThreadList(page, {data, height=384, id=LIST_ID, theme='neo-t
 
         if (!result.success) throw new Error(result.error.message);
         return result.id
-    }, {data, height, id, width});
+    }, {actions, data, height, id, width});
 
     createdIds.push(createdId);
 
@@ -400,4 +401,235 @@ test.describe('Neo.chat.ThreadList browser contract', () => {
             expect(animName).toBe('none')
         })
     }
+
+    test('Shift+F10/contextmenu opens at row 3, Escape/Pin/Delete keep keyboard focus, and deleting last row focuses row above', async ({page}) => {
+        const now  = Date.parse('2026-12-29T12:05:00Z'),
+              data = Array.from({length: 6}, (_, i) => ({
+                  id       : `m-${i + 1}`,
+                  status   : 'idle',
+                  title    : `Thread ${i + 1}`,
+                  updatedAt: now - (i + 1) * 60_000
+              }));
+
+        const {id} = await mountThreadList(page, {data, height: 420, width: 340});
+
+        const row3 = page.locator(`#${id} .neo-list-item[data-record-id="m-3"]`),
+              row6 = page.locator(`#${id} .neo-list-item[data-record-id="m-6"]`),
+              menu = page.locator('.neo-menu-list');
+
+        // Focus row 3 and open menu via Shift+F10 -> aligned right at row 3, not below row 6
+        await row3.click();
+        await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.recordId ?? null)).toBe('m-3');
+        await page.keyboard.press('Shift+F10');
+        await expect(menu).toBeVisible();
+
+        const row3Box = await row3.boundingBox(),
+              row6Box = await row6.boundingBox(),
+              menuBox = await menu.boundingBox();
+
+        expect(Math.abs(menuBox.y - (row3Box.y + row3Box.height))).toBeLessThanOrEqual(24);
+        expect(menuBox.y).toBeLessThan(row6Box.y);
+
+        // Escape closes menu and returns focus to row 3
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.recordId ?? null)).toBe('m-3');
+
+        // Right-click on row 3 also opens menu at row 3
+        await row3.click({button: 'right'});
+        await expect(menu).toBeVisible();
+        const ctxBox = await menu.boundingBox();
+        expect(Math.abs(ctxBox.y - (row3Box.y + row3Box.height))).toBeLessThanOrEqual(24);
+
+        // Choose Pin via keyboard (ArrowDown from Rename -> Pin, Enter) -> m-3 moves to top and keeps focus
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(menu).toHaveCount(0);
+        await expect.poll(() => page.evaluate(listId =>
+            [...document.querySelectorAll(`#${listId} .neo-list-item`)].map(el => el.dataset.recordId)
+        , id)).toEqual(['m-3', 'm-1', 'm-2', 'm-4', 'm-5', 'm-6']);
+        await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.recordId ?? null)).toBe('m-3');
+
+        // Open menu on m-3 via Shift+F10 and choose Delete via keyboard -> focus lands on replacement row (m-1)
+        await page.keyboard.press('Shift+F10');
+        await expect(menu).toBeVisible();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(menu).toHaveCount(0);
+        await expect(page.locator(`#${id} .neo-list-item[data-record-id="m-3"]`)).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.recordId ?? null)).toBe('m-1');
+
+        // Focus the LAST thread (m-6) and press Delete -> focus moves to m-5 above (never document.body)
+        await row6.click();
+        await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.recordId ?? null)).toBe('m-6');
+        await page.keyboard.press('Delete');
+        await expect(page.locator(`#${id} .neo-list-item[data-record-id="m-6"]`)).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.recordId ?? null)).toBe('m-5')
+    });
+
+    test('typing survives live thread reordering, IME Enter does not close rename, and Undo restores into original store after store switch', async ({page}) => {
+        const now  = Date.parse('2026-12-29T12:05:00Z'),
+              data = [
+                  {id: 'ed-1', status: 'idle', title: 'Alpha', updatedAt: now - 60_000},
+                  {id: 'ed-2', status: 'idle', title: 'Beta',  updatedAt: now - 120_000},
+                  {id: 'ed-3', status: 'idle', title: 'Gamma', updatedAt: now - 180_000}
+              ];
+
+        const {appWorker, id} = await mountThreadList(page, {data});
+
+        // Start F2 rename on ed-2, type partial text, trigger ed-3 -> waiting (re-sorts store) mid-typing
+        await page.locator(`#${id} .neo-list-item[data-record-id="ed-2"]`).click();
+        await page.keyboard.press('F2');
+
+        const input = page.locator(`#${id} .neo-chat-thread-rename-input`);
+        await expect(input).toBeFocused();
+        await input.fill('Ship the');
+
+        await appWorker.evaluate(listId => {
+            Neo.getComponent(listId).store.get('ed-3').status = 'waiting'
+        }, id);
+
+        // Give two animation frames to verify input is not prematurely blurred or closed
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(input).toBeVisible();
+        await expect(input).toBeFocused();
+
+        // Dispatch IME composing Enter -> must stay open without committing
+        await input.evaluate(el => {
+            el.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, cancelable: true, isComposing: true, key: 'Enter'}))
+        });
+        await expect(input).toBeVisible();
+        await expect(input).toBeFocused();
+
+        // Finish typing and press real Enter -> full name saves AND deferred reorder applies
+        await input.type(' pipeline');
+        await page.keyboard.press('Enter');
+        await expect(input).toHaveCount(0);
+        await expect(page.locator(`#${id} .neo-list-item[data-record-id="ed-2"] .neo-chat-thread-title`)).toHaveText('Ship the pipeline');
+        await expect.poll(() => page.evaluate(listId =>
+            [...document.querySelectorAll(`#${listId} .neo-list-item`)].map(el => el.dataset.recordId)
+        , id)).toEqual(['ed-3', 'ed-1', 'ed-2']);
+
+        // Delete orig-1 from an externally owned store, switch list to a second store, click Undo -> orig-1 returns to original store only
+        await appWorker.evaluate(({listId, rows}) => {
+            const list   = Neo.getComponent(listId),
+                  Store  = list.store.constructor,
+                  storeA = Neo.create(Store, {data: rows}),
+                  storeB = Neo.create(Store, {data: [{id: 'alt-1', status: 'idle', title: 'Other store thread', updatedAt: Date.now()}]});
+
+            globalThis.__origThreadStore = storeA;
+            globalThis.__altThreadStore  = storeB;
+            list.store = storeA
+        }, {listId: id, rows: [
+            {id: 'orig-1', status: 'idle', title: 'Original workspace alpha', updatedAt: now - 60_000},
+            {id: 'orig-2', status: 'idle', title: 'Original workspace beta',  updatedAt: now - 120_000}
+        ]});
+
+        const origRow = page.locator(`#${id} .neo-list-item[data-record-id="orig-1"]`);
+        await expect(origRow).toBeVisible();
+        await origRow.click();
+        await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.recordId ?? null)).toBe('orig-1');
+        await page.keyboard.press('Delete');
+        await expect(origRow).toHaveCount(0);
+
+        await appWorker.evaluate(listId => {
+            Neo.getComponent(listId).store = globalThis.__altThreadStore
+        }, id);
+
+        await expect(page.locator(`#${id} .neo-list-item[data-record-id="alt-1"]`)).toBeVisible();
+
+        const undoBtn = page.locator('.neo-toast .neo-toast-action');
+        await expect(undoBtn).toBeVisible();
+        await undoBtn.click();
+
+        const storeCheck = await appWorker.evaluate(listId => {
+            const list = Neo.getComponent(listId),
+                  res  = {
+                      activeIds: list.store.items.map(r => r.id),
+                      origHas  : Boolean(globalThis.__origThreadStore.get('orig-1'))
+                  };
+
+            list.store = {data: []};
+            globalThis.__origThreadStore.destroy();
+            globalThis.__altThreadStore.destroy();
+            delete globalThis.__origThreadStore;
+            delete globalThis.__altThreadStore;
+            return res
+        }, id);
+
+        expect(storeCheck).toEqual({activeIds: ['alt-1'], origHas: true})
+    })
+});
+
+test.describe('Neo.chat.ThreadList real touch swipe', () => {
+    test.use({hasTouch: true, viewport: {width: 390, height: 844}});
+
+    test('short touch swipe reveals tappable Delete button, long touch swipe deletes with Undo, and delete: false blocks swipe', async ({page}) => {
+        const errors = [];
+        page.on('pageerror', err => errors.push(err.message));
+
+        const now  = Date.parse('2026-12-29T12:05:00Z'),
+              data = [
+                  {id: 't-1', status: 'idle', title: 'Swipe short target', updatedAt: now - 60_000},
+                  {id: 't-2', status: 'idle', title: 'Swipe long target',  updatedAt: now - 120_000},
+                  {id: 't-3', status: 'idle', title: 'Protected thread',   updatedAt: now - 180_000}
+              ];
+
+        const {appWorker, id} = await mountThreadList(page, {data, height: 320, width: 340});
+        await expect.poll(() => page.evaluate(() => Boolean(Neo.main.addon.Gesture))).toBe(true);
+
+        const cdp       = await page.context().newCDPSession(page),
+              swipeLeft = async (locator, steps) => {
+                  const box = await locator.boundingBox(),
+                        x   = Math.round(box.x + box.width * 0.7),
+                        y   = Math.round(box.y + box.height / 2);
+
+                  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{id: 1, x, y}]});
+                  for (const dx of steps) {
+                      await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{id: 1, x: x + dx, y}]})
+                  }
+                  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+              };
+
+        try {
+            // 1. Short swipe (-24, -43, -62) reveals 80px Delete button; tapping Delete removes row + offers Undo
+            const row1 = page.locator(`#${id} .neo-list-item[data-record-id="t-1"]`);
+            await swipeLeft(row1, [-24, -43, -62]);
+
+            const deleteBtn = row1.getByRole('button', {name: 'Delete', exact: true});
+            await expect(deleteBtn).toBeVisible();
+            await expect(row1).toHaveClass(/neo-swiping/);
+
+            await deleteBtn.click();
+            await expect(row1).toHaveCount(0);
+
+            const undoBtn = page.locator('.neo-toast .neo-toast-action');
+            await expect(undoBtn).toBeVisible();
+            await undoBtn.click();
+            await expect(row1).toBeVisible();
+            await expect(undoBtn).toBeHidden();
+
+            // 2. Long swipe (-29, -60, -91, -124) deletes directly + Undo restores
+            const row2 = page.locator(`#${id} .neo-list-item[data-record-id="t-2"]`);
+            await swipeLeft(row2, [-29, -60, -91, -124]);
+            await expect(row2).toHaveCount(0);
+            await expect(undoBtn).toBeVisible();
+            await undoBtn.click();
+            await expect(row2).toBeVisible();
+
+            // 3. With actions.delete: false, short swipe leaves row stationary with no Delete button
+            await appWorker.evaluate(listId => {
+                Neo.getComponent(listId).actions = {delete: false, pin: true, rename: true}
+            }, id);
+
+            const row3 = page.locator(`#${id} .neo-list-item[data-record-id="t-3"]`);
+            await swipeLeft(row3, [-24, -43, -62]);
+            await expect(row3).not.toHaveClass(/neo-swiping/);
+            await expect(row3.getByRole('button', {name: 'Delete', exact: true})).toHaveCount(0);
+            expect(errors).toEqual([])
+        } finally {
+            await cdp.detach()
+        }
+    })
 });

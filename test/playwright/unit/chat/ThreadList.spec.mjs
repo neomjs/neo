@@ -495,5 +495,87 @@ test.describe('Neo.chat.ThreadList', () => {
         expect(list.store.get('r2').title).toBe('Saved before recycle');
         expect(list.store.get('r3').title).toBe('Original Three');
         expect(list.editingRecordId).toBeNull()
+    });
+
+    test('swipe observer binding & delete toggle, menu targetId, IME/rename refresh hold, and cross-store Undo', async () => {
+        const originalStore = Neo.create(ThreadsStore, {
+            data: [
+                {id: 'x1', status: 'idle', title: 'Alpha', updatedAt: 3000},
+                {id: 'x2', status: 'idle', title: 'Beta',  updatedAt: 2000},
+                {id: 'x3', status: 'idle', title: 'Gamma', updatedAt: 1000}
+            ]
+        });
+        const nextStore = Neo.create(ThreadsStore, {
+            data: [{id: 'other-1', title: 'Other workspace', updatedAt: 5000}]
+        });
+
+        try {
+            await createList({store: originalStore});
+
+            // SwipeActions observers run bound and reveal/clear the trailing Delete button; delete: false clears plugin.action
+            const plugin = list.getPlugin('plugin-list-swipe-actions'),
+                  slot0  = list.getSlotId(0);
+
+            expect(typeof plugin.action).toBe('function');
+            plugin.set({distance: 80, slotId: slot0});
+
+            const slot0Node = list.vdom.cn.find(n => n?.id === slot0);
+            expect(slot0Node.cls).toContain('neo-swiping');
+            expect(slot0Node.cn.some(c => c?.id === `${slot0}__swipe-delete`)).toBe(true);
+
+            list.actions = {delete: false, pin: true, rename: true};
+            expect(plugin.action).toBeNull();
+            expect(plugin.distance).toBe(0);
+            expect(slot0Node.cls).not.toContain('neo-swiping');
+            expect(slot0Node.cn.some(c => c?.id === `${slot0}__swipe-delete`)).toBe(false);
+
+            list.actions = {delete: true, pin: true, rename: true};
+            expect(typeof plugin.action).toBe('function');
+
+            // getActiveTarget returns targetId (not slotId) so openActionMenu aligns to the row
+            const slot1  = list.getSlotId(1),
+                  target = list.getActiveTarget([{cls: ['neo-list-item'], id: slot1}]);
+
+            expect(target).toEqual({record: list.store.get('x2'), targetId: slot1});
+
+            const menu = list.openActionMenu(target);
+            expect(menu.align.target).toBe(slot1);
+            menu.unmount();
+
+            // IME composition Enter/Escape ignored while composing, and store updates hold while editingRecordId is set
+            list.mounted = true;
+            expect(list.startRename('x2')).toBe(true);
+            const editRow = list.getEditingRow();
+            editRow.onRenameInputChange({value: '日本語'});
+            editRow.onRenameInputKeyDown({isComposing: true, key: 'Enter'});
+            expect(list.editingRecordId).toBe('x2');
+            expect(list.store.get('x2').title).toBe('Beta');
+
+            list.store.get('x3').status = 'waiting';
+            expect(list.editingRecordId).toBe('x2');
+            expect(editRow.editing).toBe(true);
+
+            editRow.onRenameInputChange({value: 'Ship the pipeline'});
+            editRow.onRenameInputKeyDown({isComposing: false, key: 'Enter'});
+            expect(list.store.get('x2').title).toBe('Ship the pipeline');
+            expect(list.editingRecordId).toBeNull();
+
+            // Undo restores into the original store after switching list.store, leaving the new store untouched
+            const receipt = list.deleteThread('x1', {showToast: false});
+
+            expect(originalStore.get('x1')).toBeNull();
+
+            list.store = nextStore;
+            receipt.undo();
+
+            expect(originalStore.get('x1')?.title).toBe('Alpha');
+            expect(nextStore.get('x1')).toBeNull();
+            expect(nextStore.getCount()).toBe(1)
+        } finally {
+            list?.destroy();
+            list = null;
+            originalStore.destroy();
+            nextStore.destroy()
+        }
     })
 });

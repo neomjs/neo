@@ -19,6 +19,7 @@
         border-block-end: var(--neo-chat-thread-row-border-bottom);
         box-sizing      : border-box;
         display         : flex;
+        overflow        : hidden;
         padding         : 0;
         position        : relative;
         white-space     : normal;
@@ -45,9 +46,38 @@
             transform: translateX(calc(var(--neo-chat-thread-swipe-distance, 0px) * -1));
         }
     }
+
+    .neo-chat-thread-swipe-delete {
+        align-items     : center;
+        background-color: var(--neo-chat-thread-swipe-delete-background-color);
+        border          : none;
+        color           : var(--neo-chat-thread-swipe-delete-color);
+        cursor          : pointer;
+        display         : inline-flex;
+        font-family     : inherit;
+        font-size       : var(--neo-chat-thread-meta-font-size);
+        font-weight     : var(--neo-chat-thread-status-font-weight);
+        inset-block     : 0;
+        justify-content : center;
+        padding         : 0 var(--neo-space-2);
+        position        : absolute;
+        right           : 0;
+        width           : var(--neo-chat-thread-swipe-delete-width);
+        z-index         : 0;
+
+        &:hover {
+            background-color: var(--neo-chat-thread-swipe-delete-background-color-hover);
+        }
+
+        &:focus-visible {
+            outline       : var(--neo-chat-thread-focus-outline);
+            outline-offset: calc(var(--neo-chat-thread-focus-outline-offset) * -1);
+        }
+    }
 }
 
 .neo-chat-thread-row {
+    background-color   : inherit;
     border-inline-start: var(--neo-chat-thread-row-rail-width) solid transparent;
     box-sizing         : border-box;
     display            : flex;
@@ -57,7 +87,9 @@
     justify-content    : center;
     min-width          : 0;
     padding            : var(--neo-chat-thread-row-padding);
+    position           : relative;
     transition         : transform var(--neo-duration-fast) ease;
+    z-index            : 1;
 
     &.neo-unread .neo-chat-thread-title {
         color      : var(--neo-chat-thread-title-unread-color);

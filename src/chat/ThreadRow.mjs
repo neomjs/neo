@@ -588,11 +588,15 @@ class ThreadRow extends Component {
     onRenameInputClick() {}
 
     /**
-     * @summary Handles `Enter` (commit) and `Escape` (cancel) inside the inline rename `<input>`.
+     * @summary Handles `Enter` (commit) and `Escape` (cancel) inside the inline rename `<input>`, ignoring active IME composition.
      * @param {Object} data DOM keydown payload
      * @protected
      */
     onRenameInputKeyDown(data) {
+        if (data?.isComposing || data?.key === 'Process' || data?.keyCode === 229) {
+            return
+        }
+
         let key = data?.key;
 
         if (key === 'Enter') {
