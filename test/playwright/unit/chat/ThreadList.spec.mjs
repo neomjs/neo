@@ -88,8 +88,11 @@ test.describe('Neo.chat.ThreadList', () => {
         list = null;
         Catalog.clearEngineCatalogs();
 
+        // A mounted toast ends with its fade-out, and no browser ends one here
         for (const toast of [...ToastManager.items]) {
-            toast && !toast.isDestroyed && toast.destroy()
+            toast.mounted = false;
+            toast.removeCls('neo-toast-fade-out');
+            toast.destroy()
         }
     });
 
