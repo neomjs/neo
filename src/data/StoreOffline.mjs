@@ -140,7 +140,7 @@ class StoreOffline extends Base {
         let me       = this,
             depth    = me[deltaScopeDepthSymbol] || 0,
             state    = reviewedBatches.get(me),
-            reviewed = state?.armed && !state.final && !state.step && depth === state.depth ? state.admission : null,
+            reviewed = state && !state.final && !state.step && state.callDepth === 1 && depth === state.depth ? state.admission : null,
             stack    = stagedRowBatches.get(me);
 
         if (!stack) {
@@ -721,7 +721,7 @@ class StoreOffline extends Base {
         let me    = this,
             state = reviewedBatches.get(me);
 
-        if (state?.final && (me[deltaScopeDepthSymbol] || 0) === state.depth) {
+        if (state?.final && state.callDepth === 1 && (me[deltaScopeDepthSymbol] || 0) === state.depth) {
             state.admission.writeErrors = errors
         }
 
@@ -1555,24 +1555,23 @@ class StoreOffline extends Base {
 
         if (!changes.length || changes.some(({key}) => me.getRow(key) === undefined)) throw new Error(`${me.className}: reviewed batch target row is missing`);
 
-        let tracked = changes.slice(),
-            state   = {admission, armed: false, depth: 0, final: false, step: null};
+        let ownDesc    = Object.getOwnPropertyDescriptor(me, 'updateRows'),
+            updateImpl = me.updateRows,
+            state      = {admission, callDepth: 0, depth: (me[deltaScopeDepthSymbol] || 0) + 1, final: false, step: null};
 
-        Object.defineProperty(tracked, Symbol.iterator, {
-            value() {
-                if (!state.armed) { state.armed = true; state.depth = (me[deltaScopeDepthSymbol] || 0) + 1 }
-                return Array.prototype[Symbol.iterator].call(tracked)
-            }
+        Object.defineProperty(me, 'updateRows', {
+            configurable: true, writable: true,
+            value(...args) { state.callDepth++; try { return updateImpl.apply(this, args) } finally { state.callDepth-- } }
         });
-
         reviewedBatches.set(me, state);
 
         try {
-            let result = me.updateRows(tracked);
+            let result = me.updateRows(changes);
             if (result.missing.length || !state.final) throw new Error(`${me.className}: reviewed batch target row is missing`);
             return result
         } finally {
-            reviewedBatches.get(me) === state && reviewedBatches.delete(me)
+            reviewedBatches.get(me) === state && reviewedBatches.delete(me);
+            ownDesc ? Object.defineProperty(me, 'updateRows', ownDesc) : delete me.updateRows
         }
     }
 

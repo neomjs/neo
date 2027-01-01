@@ -1075,5 +1075,127 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
         expect(readOwner(store, 'north')).toBe('Kai');
         expect(readOwner(store, 'south')).toBe('Kai');
         store.destroy()
+    });
+
+    test('RA-1 follow-up: forwarding slice override and pre-read nested updateRows stay bound to the outer batch', () => {
+        class SliceForwardStore extends Store {
+            static config = {
+                className: 'Test.StoreProposalAccept.SliceForwardStore'
+            }
+
+            updateRows(changes) {
+                return super.updateRows(changes.slice())
+            }
+        }
+
+        SliceForwardStore = Neo.setupClass(SliceForwardStore);
+
+        let sliceStore = Neo.create(SliceForwardStore, {
+                autoInitRecords: false,
+                data           : [
+                    {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                    {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+                ],
+                history: {module: StoreHistory},
+                model  : AcceptDealModel
+            }),
+            sliceNotif = 0;
+
+        sliceStore.get('north');
+        sliceStore.on('rowsChange', () => sliceNotif++);
+
+        let sliceProp = Neo.create(StoreProposal, {
+                store  : sliceStore,
+                changes: [
+                    {key: 'north', values: {owner: 'Lee'}},
+                    {key: 'south', values: {owner: 'Lee'}}
+                ]
+            }),
+            sliceRes  = sliceProp.accept();
+
+        expect(sliceRes.status).toBe('committed');
+        expect(sliceRes.step).toBeTruthy();
+        expect(readOwner(sliceStore, 'north')).toBe('Lee');
+        expect(readOwner(sliceStore, 'south')).toBe('Lee');
+        expect(sliceNotif).toBe(1);
+        expect(sliceStore.history.sequence).toBe(1);
+        expect(sliceStore.history.undo().status).toBe('committed');
+        expect(readOwner(sliceStore, 'north')).toBe('Kai');
+        expect(readOwner(sliceStore, 'south')).toBe('Kai');
+        sliceStore.destroy();
+
+        class PreReadNestedStore extends Store {
+            static config = {
+                className: 'Test.StoreProposalAccept.PreReadNestedStore'
+            }
+
+            didNested   = false;
+            nestedError = null;
+            readKeys    = null;
+            readerMode  = 'map';
+
+            updateRows(changes) {
+                let me = this;
+
+                if (!me.didNested) {
+                    me.didNested = true;
+                    me.readKeys  = me.readerMode === 'arrayFrom'
+                        ? Array.from(changes, row => row.key)
+                        : changes.map(row => row.key);
+
+                    try {
+                        me.updateRows([{key: 'south', values: {title: 'Nested Title'}}])
+                    } catch (error) {
+                        me.nestedError = error
+                    }
+                }
+
+                return super.updateRows(changes)
+            }
+        }
+
+        PreReadNestedStore = Neo.setupClass(PreReadNestedStore);
+
+        for (const readerMode of ['map', 'arrayFrom']) {
+            for (const mode of ['raw', 'mixed', 'hydrated']) {
+                let store = Neo.create(PreReadNestedStore, {
+                    autoInitRecords: mode === 'hydrated',
+                    data           : [
+                        {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                        {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+                    ],
+                    history: {module: StoreHistory},
+                    model  : AcceptDealModel,
+                    readerMode
+                });
+
+                if (mode === 'mixed') {
+                    store.get('north')
+                }
+
+                let proposal = Neo.create(StoreProposal, {
+                        store,
+                        changes: [
+                            {key: 'north', values: {owner: 'Lee'}},
+                            {key: 'south', values: {owner: 'Lee'}}
+                        ]
+                    }),
+                    res      = proposal.accept();
+
+                expect(store.readKeys).toEqual(['north', 'south']);
+                expect(store.nestedError).toBeNull();
+                expect(res.status).toBe('committed');
+                expect(res.step).toBeTruthy();
+                expect(readOwner(store, 'north')).toBe('Lee');
+                expect(readOwner(store, 'south')).toBe('Lee');
+                expect(readTitle(store, 'south')).toBe('Nested Title');
+                expect(store.history.isNextUndo(res.step)).toBe(true);
+                expect(store.history.undo().status).toBe('committed');
+                expect(readOwner(store, 'north')).toBe('Kai');
+                expect(readOwner(store, 'south')).toBe('Kai');
+                expect(readTitle(store, 'south')).toBe('Nested Title');
+                store.destroy()
+            }
+        }
     })
 });
