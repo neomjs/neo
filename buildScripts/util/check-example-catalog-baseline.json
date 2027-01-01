@@ -12,6 +12,10 @@
         "why": "listed before the check"
     },
     {
+        "path": "examples/chat/container",
+        "why": "Standalone one-config replay page verifying Neo.chat.Container (#25208); the visitor-facing chat showcase lives in #25215."
+    },
+    {
         "path": "examples/component/canvas",
         "why": "listed before the check"
     },

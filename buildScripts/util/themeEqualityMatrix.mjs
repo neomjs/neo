@@ -219,6 +219,14 @@ export const COMPONENT_MATRIX = Object.freeze([
     },
     // chat
     {
+        id                 : 'chat-container',
+        package            : 'chat',
+        cellId             : 'chat-container',
+        stateTargetSelector: '.neo-chat-container-suggestion',
+        states             : ['default', 'hover', 'focus'],
+        parts              : ['.neo-chat-container', '.neo-chat-container-body', '.neo-chat-container-empty', '.neo-chat-container-suggestions', '.neo-chat-container-suggestion', '.neo-chat-composer']
+    },
+    {
         id                 : 'chat-composer',
         package            : 'chat',
         cellId             : 'chat-composer',
@@ -228,13 +236,7 @@ export const COMPONENT_MATRIX = Object.freeze([
             hover: ['.neo-chat-composer-attach-label', '.neo-chat-composer-send']
         },
         states: ['default', 'hover', 'focus'],
-        parts : [
-            '.neo-chat-composer',
-            '.neo-chat-composer-field .neo-textfield-input',
-            '.neo-chat-composer-files',
-            '.neo-chat-composer-attach-label',
-            '.neo-chat-composer-send'
-        ]
+        parts : ['.neo-chat-composer', '.neo-chat-composer-field .neo-textfield-input', '.neo-chat-composer-files', '.neo-chat-composer-attach-label', '.neo-chat-composer-send']
     },
     {
         id                 : 'chat-message-view',
@@ -242,17 +244,7 @@ export const COMPONENT_MATRIX = Object.freeze([
         cellId             : 'chat-message-view',
         stateTargetSelector: '.neo-chat-part-unknown-toggle',
         states             : ['default', 'hover', 'focus'],
-        parts              : [
-            '.neo-chat-message-view',
-            '.neo-chat-message-role',
-            '.neo-chat-message-status',
-            '.neo-chat-message-timestamp',
-            '.neo-chat-part-text',
-            '.neo-chat-part-tool-call',
-            '.neo-chat-part-tool-call-toggle',
-            '.neo-chat-part-unknown',
-            '.neo-chat-part-unknown-toggle'
-        ]
+        parts              : ['.neo-chat-message-view', '.neo-chat-message-role', '.neo-chat-message-status', '.neo-chat-message-timestamp', '.neo-chat-part-text', '.neo-chat-part-tool-call', '.neo-chat-part-tool-call-toggle', '.neo-chat-part-unknown', '.neo-chat-part-unknown-toggle']
     },
     {
         id                 : 'chat-part-interrupt',
@@ -260,18 +252,7 @@ export const COMPONENT_MATRIX = Object.freeze([
         cellId             : 'chat-part-interrupt',
         stateTargetSelector: '.neo-chat-part-interrupt-deny',
         states             : ['default', 'hover', 'focus'],
-        parts              : [
-            '.neo-chat-part-interrupt',
-            '.neo-chat-part-interrupt-heading',
-            '.neo-chat-part-interrupt-prompt',
-            '.neo-chat-part-interrupt-prompt-label',
-            '.neo-chat-part-interrupt-prompt-text',
-            '.neo-chat-part-interrupt-tool',
-            '.neo-chat-part-interrupt-tool-name',
-            '.neo-chat-part-interrupt-tool-args',
-            '.neo-chat-part-interrupt-deny',
-            '.neo-chat-part-interrupt-allow'
-        ]
+        parts              : ['.neo-chat-part-interrupt', '.neo-chat-part-interrupt-heading', '.neo-chat-part-interrupt-prompt', '.neo-chat-part-interrupt-prompt-label', '.neo-chat-part-interrupt-prompt-text', '.neo-chat-part-interrupt-tool', '.neo-chat-part-interrupt-tool-name', '.neo-chat-part-interrupt-tool-args', '.neo-chat-part-interrupt-deny', '.neo-chat-part-interrupt-allow']
     },
     {
         id                 : 'chat-thread-list',

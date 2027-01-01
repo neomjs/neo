@@ -352,11 +352,11 @@ class MessageList extends Container {
     }
 
     /**
-     * @summary Returns the inner {@link Neo.chat.MessageRows} instance.
+     * @summary Returns the inner {@link Neo.chat.MessageRows} child without colliding when a parent container keys this component as `list`.
      * @returns {Neo.chat.MessageRows|null}
      */
     getList() {
-        return this.getReference('list') || null
+        return this.items?.find(item => item.reference === 'list') || null
     }
 
     /**

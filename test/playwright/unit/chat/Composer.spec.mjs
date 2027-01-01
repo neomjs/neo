@@ -542,4 +542,46 @@ test.describe('Neo.chat.Composer', () => {
         expect(sent).toEqual(['Goodbye']);
         expect(composer.isDestroyed).toBe(true)
     });
+
+    test('disabled propagates to field, files, and send button and blocks submit, button clicks, and Enter key', () => {
+        const composer = createComposer({disabled: true}),
+              field    = composer.getField(),
+              filesCmp = composer.getFilesComponent(),
+              sendBtn  = composer.getSendButton(),
+              sent     = [],
+              stopped  = [];
+
+        composer.on('send', payload => sent.push(payload.text));
+        composer.on('stop', () => stopped.push(true));
+
+        expect(field.disabled).toBe(true);
+        expect(filesCmp.disabled).toBe(true);
+        expect(sendBtn.disabled).toBe(true);
+
+        composer.draft = {files: [], text: 'Blocked while disabled'};
+        expect(composer.canSend()).toBe(false);
+        expect(sendBtn.disabled).toBe(true);
+        expect(composer.submit()).toBe(false);
+
+        composer.onSendButtonClick();
+        composer.onFieldKeyDown({altKey: false, ctrlKey: false, isComposing: false, key: 'Enter', metaKey: false, shiftKey: false, target: {id: field.getInputElId()}});
+        expect(sent).toEqual([]);
+        expect(stopped).toEqual([]);
+
+        // Re-enabling unlocks children and allows submitting the preserved draft
+        composer.disabled = false;
+        expect(field.disabled).toBe(false);
+        expect(filesCmp.disabled).toBe(false);
+        expect(sendBtn.disabled).toBe(false);
+        expect(composer.canSend()).toBe(true);
+        expect(composer.submit()).toBe(true);
+        expect(sent).toEqual(['Blocked while disabled']);
+
+        // Toggling disabled back to true while running still disables the action button and blocks stop
+        composer.running  = true;
+        composer.disabled = true;
+        expect(sendBtn.disabled).toBe(true);
+        composer.onSendButtonClick();
+        expect(stopped).toEqual([])
+    });
 });
