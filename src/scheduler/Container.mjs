@@ -1,3 +1,4 @@
+import BarTooltip             from '../timeline/BarTooltip.mjs';
 import Catalog                from '../localization/Catalog.mjs';
 import ClassSystemUtil        from '../util/ClassSystem.mjs';
 import EventEditor            from '../timeline/EventEditor.mjs';
@@ -298,7 +299,7 @@ class Container extends GridContainer {
         /**
          * @member {Neo.core.Base[]} mixins
          */
-        mixins: [EventSelection],
+        mixins: [BarTooltip, EventSelection],
         /**
          * Field name on event records holding completion percentage (`0..100`).
          * @member {String} percentDoneField_='percentDone'
@@ -719,6 +720,7 @@ class Container extends GridContainer {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
         let me = this;
+        if (oldValue != null && me.barTooltipInstance) me.syncBarTooltip();
         me.keyboardNavigation?.closeEditMenu(true);
         if (me.eventDragZone) me.eventDragZone.windowId = value;
         if (me.eventEditor) me.eventEditor.windowId = value
@@ -1182,6 +1184,7 @@ class Container extends GridContainer {
         me.#axisCleanups.forEach(cleanup => cleanup());
         me.#axisCleanups = [];
         me.syncViewStartDateFromScroll.cancel?.();
+        me.destroyBarTooltip();
         me.unbindEventSelection(store);
         me.keyboardNavigation?.destroy();
         me.keyboardNavigation = null;
@@ -1765,6 +1768,7 @@ class Container extends GridContainer {
             return
         }
 
+        me.hideBarTooltip();
         me.barDragged = true;
         path                             = data.path || data.targetPath || [];
         ({barNode, resizeEdge, trackNode} = me.extractBarTarget(path));
@@ -1963,6 +1967,7 @@ class Container extends GridContainer {
 
         let me = this;
 
+        me.syncBarTooltip();
         me.bindViewportStateObservers();
         me.bindAxisMappingObservers();
         me.on('bodiesChange', me.bindViewportStateObservers, me);
@@ -2050,6 +2055,7 @@ class Container extends GridContainer {
 
         let resolvedBarId = barId || me.findBarId(record.id);
 
+        me.hideBarTooltip();
         return me.ensureEventEditor().openForRecord(record, resolvedBarId)
     }
 

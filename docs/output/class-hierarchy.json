@@ -677,6 +677,7 @@
  "Neo.table.header.plugin.Resizable": "Neo.plugin.Resizable",
  "Neo.table.plugin.CellEditing": "Neo.plugin.Base",
  "Neo.timeline.BarEditMenu": "Neo.menu.List",
+ "Neo.timeline.BarTooltip": "Neo.core.Base",
  "Neo.timeline.Column": "Neo.grid.column.Base",
  "Neo.timeline.EventEditor": "Neo.dialog.Base",
  "Neo.timeline.KeyboardNavigation": "Neo.core.Base",

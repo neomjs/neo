@@ -108,6 +108,7 @@ class StudioViewport extends Viewport {
             resourceColumns: [{dataField: 'name', text: 'Studio', width: 175, locked: 'start'}],
             store          : {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: rooms},
             eventStore     : {},
+            barTooltip     : {},
             barRenderer    : (bar, {vdom}) => {
                 let colors = ['violet', 'emerald', 'amber'];
                 vdom.cls.push(`neo-scheduler-bar-${colors[(Number(String(bar.resourceId).split('-').pop()) - 1) % colors.length]}`);

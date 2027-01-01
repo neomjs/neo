@@ -19,6 +19,58 @@ setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApi
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}});
 
 test.describe('Neo.scheduler.Container', () => {
+    test('bar details opt in, escape record text and resolve recycled targets against the current store', () => {
+        const booking = {
+            id: 0, resourceId: 'a', title: 'Quartet & friends', startDate: '2026-11-09T00:00Z', endDate: '2026-11-11T00:00Z'
+        },
+        scheduler = Neo.create(SchedulerContainer, {
+            appName,
+            eventStore: {data: [{...booking}]},
+            store     : {data: [{id: 'a', name: 'Studio & <hall>'}]},
+            timeAxis  : {start: '2026-11-09', end: '2026-11-12', timeZone: 'UTC'}
+        }),
+        bar  = {id: 'recycled', data: {eventId: '0'}},
+        data = {currentTarget: bar.id, path: [{id: 'label'}, bar]},
+        over = () => scheduler.barTooltipInstance.fire('targetOver', {data});
+
+        try {
+            expect(scheduler.barTooltipInstance).toBeNull();
+            scheduler.barTooltip = {};
+            const tooltip = scheduler.barTooltipInstance,
+                  record  = scheduler.resolveEventRecord(0),
+                  dates   = scheduler.timelineColumn.formatBarDates(record.startDate, record.endDate);
+
+            over();
+            expect(tooltip.html).toBe(`<strong>Quartet &amp; friends</strong>Studio &amp; &lt;hall&gt;<br>${dates}`);
+            expect(scheduler.renderBarTooltip({...booking, title: '<i>Title</i>'})).toContain('&lt;i&gt;Title&lt;/i&gt;');
+            expect(scheduler.renderBarTooltip({...booking, resourceId: 'missing'})).toBe('<strong>Quartet &amp; friends</strong>');
+            expect(scheduler.renderBarTooltip({...booking, endDate: null})).toBe('<strong>Quartet &amp; friends</strong>');
+
+            scheduler.eventStore = {data: [{...booking, title: 'Replacement'}]};
+            over();
+            expect(tooltip.html).toContain('<strong>Replacement</strong>');
+            bar.data.eventId = 'gone';
+            over();
+            expect(tooltip.html).toBe('');
+
+            scheduler.barTooltip = {renderer: event => `<em>${event.title}</em>`};
+            expect(tooltip.isDestroyed).toBe(true);
+            bar.data.eventId = '0';
+            over();
+            const custom = scheduler.barTooltipInstance;
+            expect(custom.html).toBe('<em>Replacement</em>');
+            scheduler.barTooltip = false;
+            expect(custom.isDestroyed).toBe(true);
+            expect(scheduler.barTooltipInstance).toBeNull();
+            scheduler.barTooltip = {};
+            const current = scheduler.barTooltipInstance;
+            scheduler.destroy();
+            expect(current.isDestroyed).toBe(true)
+        } finally {
+            if (!scheduler.isDestroyed) scheduler.destroy()
+        }
+    });
+
     test('binds one booking by key across row reuse, filtering, zoom and store replacement (#25134)', () => {
         const edits = [],
               data  = [

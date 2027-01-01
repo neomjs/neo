@@ -114,6 +114,11 @@ class Container extends SchedulerContainer {
          */
         barMarginPct: 14,
         /**
+         * @member {Object|Boolean} barTooltip={}
+         * @reactive
+         */
+        barTooltip: {},
+        /**
          * @member {String[]} baseCls=['neo-gantt','neo-grid-container']
          * @protected
          */
@@ -415,7 +420,6 @@ class Container extends SchedulerContainer {
         if (me.dependencyCreation && !me.barDraggable) me.ensureEventDragZone();
         me.bindTimelineSubscriptions();
         me.syncDependencyLayer();
-        me.syncBarTooltip();
         me.syncAddColumnControl();
         me.syncTaskContextMenu();
 
@@ -1294,7 +1298,6 @@ class Container extends SchedulerContainer {
         me.#dependencyCleanups.forEach(fn => fn());
         me.#assignmentCleanups.forEach(fn => fn());
         me.#resourceCleanups.forEach(fn => fn());
-        me.destroyBarTooltip();
         me.destroyTaskContextMenu();
         let assignments = me.assignmentStore,
             cascade     = me.cascade,

@@ -53,6 +53,11 @@ class SchedulerPane extends SchedulerContainer {
             return vdom
         },
         /**
+         * @member {Object} barTooltip
+         * @reactive
+         */
+        barTooltip: {},
+        /**
          * @member {String[]} cls
          */
         cls: ['workstation-data-pane', 'workstation-scheduler-pane'],
