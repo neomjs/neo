@@ -1,0 +1,10 @@
+{
+    "appPath"         : "examples/worker/livingTree/app.mjs",
+    "basePath"        : "../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": ["DragDrop", "Gesture", "Navigator", "ResizeObserver", "Stylesheet", "WindowPosition"],
+    "themes"          : ["neo-theme-vega-dark", "neo-theme-vega-light"],
+    "useCanvasWorker" : true,
+    "useSharedWorkers": true
+}
