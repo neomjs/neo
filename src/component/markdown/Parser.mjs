@@ -76,7 +76,9 @@ const
     regexBlank   = /^[ \t]*$/,
     // Checked BEFORE list items: `- - -` is a thematic break, not a list.
     regexBreak     = /^[ \t]{0,3}([-_*])[ \t]*(?:\1[ \t]*){2,}$/,
-    regexFenceOpen = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([\w-]*)[ \t]*$/,
+    // CommonMark §4.5: backtick fence info strings may not contain backticks; tilde fences may.
+    // The language token is the first non-whitespace word following the opening marker.
+    regexFenceOpen = /^[ \t]{0,3}(?:(`{3,})[ \t]*([^`\s]*)(?:[ \t]+[^`]*)?|(~{3,})[ \t]*(\S*)(?:[ \t]+.*)?)$/,
     regexHeading   = /^(#{1,6})[ \t]+(.*)$/,
     regexQuote     = /^[ \t]{0,3}>[ \t]?(.*)$/,
     regexTask      = /^\[([ xX])\][ \t]+([\s\S]*)$/;
@@ -102,13 +104,21 @@ const regexInline = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(((?:[^()
  */
 export default class MarkdownParser {
     /**
-     * Ordered ledger of parsed blocks: `{id, type, source, open, vdom}` — `source` is the raw
-     * slice the block was parsed from (the memo key), `open` marks the streaming tail the next
-     * append re-parses: the block that stops at the unfinished last line, and the one it starts.
+     * Ordered ledger of parsed blocks: `{codeEntries, hasCode, hasImageSyntax, id, images, level,
+     * open, ordered, raw, source, type, units, vdom}` — `source` is the raw slice the block was
+     * parsed from (the memo key), `open` marks the streaming tail the next append re-parses: the
+     * block that stops at the unfinished last line, and the one it starts.
      * @member {Object[]} #blocks
      * @private
      */
     #blocks = [];
+    /**
+     * Metadata snapshot `{closed, id, lang, open}` for the code block currently being rendered,
+     * exposed via {@link #currentBlock} during `codeHeader` and `highlighter` callbacks.
+     * @member {Object|null} #currentBlock
+     * @private
+     */
+    #currentBlock = null;
     /**
      * Monotonic block-id sequence. Never recycled — including across `reset()` — so a reset
      * cannot re-birth a previously-live block id (the cross-batch two-nodes-one-id defect class).
@@ -132,18 +142,30 @@ export default class MarkdownParser {
 
     /**
      * @param {Object}   [config]
-     * @param {Function} [config.getLoadImageLabel] Optional getter returning the localized
+     * @param {Function} [config.codeHeader=null]        Optional `(language) => vdomNode|null`
+     * factory rendering a header above each fenced code block.
+     * @param {Function} [config.getLoadImageLabel=null] Optional getter returning the localized
      * "Load image" button label for blocked-origin image placeholders.
-     * @param {String}   [config.idPrefix='neo-md'] Unique prefix (typically the owning component
+     * @param {Function} [config.highlighter=null]       Optional `(text, language) => vdomNodes|null`
+     * callback converting finished code lines into pure VDOM token nodes.
+     * @param {String}   [config.idPrefix='neo-md']      Unique prefix (typically the owning component
      * id) namespacing every emitted vdom id.
-     * @param {Function} [config.resolveImage]      Optional image policy callback
+     * @param {Function} [config.resolveImage=null]      Optional image policy callback
      * `(address) => {url, allowed, host?}|null`. When omitted, images render as inert text.
      */
-    constructor({getLoadImageLabel = null, idPrefix = 'neo-md', resolveImage = null} = {}) {
+    constructor({codeHeader = null, getLoadImageLabel = null, highlighter = null, idPrefix = 'neo-md', resolveImage = null} = {}) {
+        /**
+         * @member {Function|null} codeHeader
+         */
+        this.codeHeader = codeHeader;
         /**
          * @member {Function|null} getLoadImageLabel
          */
         this.getLoadImageLabel = getLoadImageLabel;
+        /**
+         * @member {Function|null} highlighter
+         */
+        this.highlighter = highlighter;
         /**
          * @member {String} idPrefix
          */
@@ -537,11 +559,64 @@ export default class MarkdownParser {
     }
 
     /**
+     * Metadata snapshot `{closed, id, lang, open}` for the code block currently being rendered
+     * inside `codeHeader` or `highlighter` callbacks, or `null` outside code-block rendering.
+     * @returns {Object|null}
+     */
+    get currentBlock() {
+        return this.#currentBlock
+    }
+
+    /**
+     * True when at least one parsed block (top-level or nested inside a list/blockquote) contains
+     * a fenced code block.
+     * @returns {Boolean}
+     */
+    get hasCode() {
+        return this.#blocks.some(block => block.hasCode)
+    }
+
+    /**
      * True when at least one parsed block contains markdown image syntax.
      * @returns {Boolean}
      */
     get hasImages() {
         return this.#blocks.some(block => block.hasImageSyntax)
+    }
+
+    /**
+     * Locates a fenced code block (top-level or nested inside a list/blockquote) and returns its
+     * raw text, code-block VDOM node, and owning top-level block metadata.
+     * @param {String} blockId The fenced code block's deterministic root id
+     * @returns {{blockVdom: Object, codeVdom: Object, text: String, topBlockId: String}|null}
+     */
+    getCodeBlockInfo(blockId) {
+        for (const block of this.#blocks) {
+            if (block.hasCode) {
+                const entry = block.codeEntries.get(blockId);
+
+                if (entry) {
+                    return {
+                        blockVdom : block.vdom,
+                        codeVdom  : entry.vdom,
+                        text      : entry.text,
+                        topBlockId: block.id
+                    }
+                }
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * Returns the exact raw source text of a fenced code block (open or settled, top-level or
+     * nested inside a list/blockquote), or `null` when `blockId` does not name a code block.
+     * @param {String} blockId The code block's deterministic root id
+     * @returns {String|null}
+     */
+    getCodeText(blockId) {
+        return this.getCodeBlockInfo(blockId)?.text ?? null
     }
 
     /**
@@ -553,14 +628,26 @@ export default class MarkdownParser {
      * @returns {Object[]} The ordered block vdom array
      */
     rebuildBlock(blockId) {
-        let me    = this,
-            index = me.#blocks.findIndex(block => block.id === blockId);
+        return this.rebuildBlocks(block => block.id === blockId)
+    }
 
-        if (index !== -1) {
-            let current = me.#blocks[index];
+    /**
+     * @summary Rebuilds every top-level block matching `predicate` in place under its existing id.
+     *
+     * Untouched blocks keep strict reference equality and `#seq` does not advance, so deferred
+     * syntax highlighting, reactive `highlight` / `imageOrigins` toggles, and locale switches
+     * never churn unrelated settled blocks.
+     * @param {Function} predicate Receives a ledger entry `{hasCode, hasImageSyntax, id, open, type, ...}`
+     * @returns {Object[]} The ordered block vdom array
+     */
+    rebuildBlocks(predicate) {
+        const me = this;
 
-            me.#blocks[index] = me.#createBlock(current.raw, current.id)
-        }
+        me.#blocks.forEach((block, index) => {
+            if (predicate(block)) {
+                me.#blocks[index] = me.#createBlock(block.raw, block.id)
+            }
+        });
 
         return me.#blocks.map(block => block.vdom)
     }
@@ -573,15 +660,7 @@ export default class MarkdownParser {
      * @returns {Object[]} The ordered block vdom array
      */
     rebuildImageBlocks() {
-        let me = this;
-
-        me.#blocks.forEach((block, index) => {
-            if (block.hasImageSyntax) {
-                me.#blocks[index] = me.#createBlock(block.raw, block.id)
-            }
-        });
-
-        return me.#blocks.map(block => block.vdom)
+        return this.rebuildBlocks(block => block.hasImageSyntax)
     }
 
     /**
@@ -707,22 +786,31 @@ export default class MarkdownParser {
 
     /**
      * Parses one top-level raw block slice into its ledger entry. Reusing `reuseId` preserves
-     * block identity for growing open tail blocks and targeted image-policy rebuilds
-     * (`rebuildBlock` / `rebuildImageBlocks`).
+     * block identity for growing open tail blocks and targeted rebuilds
+     * (`rebuildBlock` / `rebuildBlocks` / `rebuildImageBlocks`).
      * @param {Object}      raw            Raw block descriptor from `#segment()`
      * @param {String|null} [reuseId=null] Existing block id to preserve
-     * @returns {Object} The ledger entry `{hasImageSyntax, id, images, level, open, ordered, raw, source, type, units, vdom}`
+     * @returns {Object} The ledger entry `{codeEntries, hasCode, hasImageSyntax, id, images, level, open, ordered, raw, source, type, units, vdom}`
      * @private
      */
     #createBlock(raw, reuseId = null) {
         const
             me    = this,
             id    = reuseId ?? `${me.idPrefix}__md-${me.#seq++}`,
-            state = {blockId: id, hasImageSyntax: false, images: 0},
+            state = {
+                blockId       : id,
+                blockOpen     : Boolean(raw.open),
+                codeEntries   : new Map(),
+                hasCode       : false,
+                hasImageSyntax: false,
+                images        : 0
+            },
             vdom  = me.#renderBlock(raw, {id, state}),
             units = MarkdownParser.countBlockUnits(raw);
 
         return {
+            codeEntries   : state.codeEntries,
+            hasCode       : state.hasCode,
             hasImageSyntax: state.hasImageSyntax,
             id,
             images        : state.images,
@@ -886,21 +974,8 @@ export default class MarkdownParser {
         switch (raw.type) {
             case blockTypes.break:
                 return {tag: 'hr', id};
-            case blockTypes.code: {
-                const codeId = childId('code');
-
-                return {
-                    tag: 'pre',
-                    id,
-                    cls: ['neo-md-code'],
-                    cn : [{
-                        tag: 'code',
-                        id : codeId,
-                        ...(raw.lang ? {cls: [`language-${raw.lang}`]} : {}),
-                        cn : [{vtype: 'text', id: `${codeId}-t0`, text: raw.lines.join('\n')}]
-                    }]
-                }
-            }
+            case blockTypes.code:
+                return me.#renderCodeBlock(raw, {childId, id, state});
             case blockTypes.heading:
                 return {
                     tag: `h${raw.level}`,
@@ -969,6 +1044,115 @@ export default class MarkdownParser {
                     cn : inline(raw.lines.map(line => line.trim()).join(' '))
                 }
         }
+    }
+
+    /**
+     * Renders one fenced code block into its pure VDOM subtree (top-level or nested inside a list
+     * item / blockquote).
+     *
+     * When `codeHeader` returns a VDOM node, wraps `[header, pre]` in a `.neo-md-code-block`
+     * container under the block's root `id`; otherwise returns the bare `<pre>` under `id`.
+     * When `highlighter` returns VDOM children for finished lines, `<code>` carries `hljs` and
+     * deterministic parent-scoped ids are stamped recursively on every returned node. While an
+     * open fence is unclosed, only finished lines (`raw.lines.slice(0, -1)`) reach `highlighter`
+     * and the trailing open line lands as plain text so partial syntax never flickers.
+     * @param {Object}   raw             `{type, lines, lang, closed, open, source}` from the segmenter
+     * @param {Object}   context         Render context `{childId, id, state}`
+     * @param {Function} context.childId Parent-scoped child-id dispenser for `id`
+     * @param {String}   context.id      Deterministic block root id
+     * @param {Object}   context.state   Mutable block state
+     * @returns {Object} Block root VDOM node
+     * @private
+     */
+    #renderCodeBlock(raw, {childId, id, state}) {
+        const
+            me        = this,
+            isOpen    = Boolean(state.blockOpen && !raw.closed),
+            fullText  = raw.lines.join('\n'),
+            hasHeader = typeof me.codeHeader === 'function';
+
+        state.hasCode = true;
+
+        me.#currentBlock = {
+            closed: Boolean(raw.closed),
+            id,
+            lang  : raw.lang,
+            open  : Boolean(state.blockOpen)
+        };
+
+        let codeCn      = null,
+            headerVdom  = null,
+            highlighted = false,
+            preId, codeId, codeChild;
+
+        try {
+            if (hasHeader) {
+                const rawHeader = me.codeHeader(raw.lang);
+
+                if (rawHeader) {
+                    headerVdom = me.#stampIds(rawHeader, childId)
+                }
+            }
+
+            preId     = headerVdom ? childId('pre') : id;
+            codeId    = (headerVdom ? me.#childIdScope(preId) : childId)('code');
+            codeChild = me.#childIdScope(codeId);
+
+            if (typeof me.highlighter === 'function' && raw.lines.length > 0) {
+                const finishedLines = isOpen ? raw.lines.slice(0, -1) : raw.lines;
+
+                if (finishedLines.length > 0) {
+                    const finishedText = finishedLines.join('\n');
+
+                    if (finishedText.length > 0) {
+                        const nodes = me.highlighter(finishedText, raw.lang);
+
+                        if (Array.isArray(nodes)) {
+                            highlighted = true;
+                            codeCn      = nodes.map(node => me.#stampIds(node, codeChild));
+
+                            if (isOpen) {
+                                codeCn.push({vtype: 'text', id: codeChild('t'), text: '\n' + raw.lines.at(-1)})
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            me.#currentBlock = null
+        }
+
+        if (!codeCn) {
+            codeCn = [{vtype: 'text', id: codeChild('t'), text: fullText}]
+        }
+
+        const codeCls = [];
+
+        raw.lang    && codeCls.push(`language-${raw.lang}`);
+        highlighted && codeCls.push('hljs');
+
+        const preVdom = {
+            tag: 'pre',
+            id : preId,
+            cls: ['neo-md-code'],
+            cn : [{
+                tag: 'code',
+                id : codeId,
+                ...(codeCls.length > 0 ? {cls: codeCls} : {}),
+                cn : codeCn
+            }]
+        };
+
+        const result = headerVdom ? {
+            tag: 'div',
+            id,
+            cls: ['neo-md-code-block'],
+            cn : [headerVdom, preVdom]
+        } : preVdom;
+
+        state.codeEntries.set(id, {text: fullText, vdom: result});
+
+        return result
     }
 
     /**
@@ -1064,7 +1248,7 @@ export default class MarkdownParser {
      */
     #renderNestedBlock(child, {childId, state}) {
         const kind = child.type === blockTypes.break   ? 'hr' :
-                     child.type === blockTypes.code    ? 'pre' :
+                     child.type === blockTypes.code    ? (this.codeHeader ? 'codeblock' : 'pre') :
                      child.type === blockTypes.heading ? headingKinds[child.level] :
                      child.type === blockTypes.list    ? (child.ordered ? 'ol' : 'ul') :
                      child.type === blockTypes.quote   ? 'blockquote' :
@@ -1089,11 +1273,12 @@ export default class MarkdownParser {
      */
     #segment(source) {
         const
-            lines             = source.split('\n'),
+            rawLines          = source.split('\n'),
+            lines             = rawLines.map(line => line.endsWith('\r') ? line.slice(0, -1) : line),
             {blocks, settled} = this.#segmentBlocks(lines, true);
 
-        // A settled block ends before the last line, so a newline follows its text
-        return {blocks, settledEnd: settled && lines.slice(0, settled).join('\n').length + 1}
+        // A settled block ends before the last line, so a newline follows its raw text
+        return {blocks, settledEnd: settled && rawLines.slice(0, settled).join('\n').length + 1}
     }
 
     /**
@@ -1148,7 +1333,8 @@ export default class MarkdownParser {
             if (fence) {
                 const
                     fenceIndent = MarkdownParser.measureIndent(line).columns,
-                    marker      = fence[1],
+                    marker      = fence[1] || fence[3],
+                    lang        = (fence[2] || fence[4]) || null,
                     fenceChar   = marker[0],
                     fenceLen    = marker.length,
                     start       = index,
@@ -1170,9 +1356,10 @@ export default class MarkdownParser {
                 }
 
                 push({
-                    type : blockTypes.code,
-                    lines: content,
-                    lang : fence[2] || null,
+                    type  : blockTypes.code,
+                    lines : content,
+                    lang,
+                    closed,
                     // A closing marker on the unfinished last line can still grow into content
                     open  : isTopLevel && (!closed || index >= lines.length),
                     source: isTopLevel ? lines.slice(start, index).join('\n') : ''
@@ -1422,5 +1609,33 @@ export default class MarkdownParser {
         }
 
         return {blocks, hasDirectBlankBetweenBlocks, settled}
+    }
+
+    /**
+     * Clones a VDOM node tree and stamps a deterministic parent-scoped kind-prefixed id on every
+     * node so caller-provided header and highlighter subtrees obey the parser's stable-id contract
+     * without mutating cached inputs.
+     * @param {Object}   node    VDOM node (`{vtype: 'text', text}` or element node)
+     * @param {Function} childId Parent-scoped deterministic id dispenser
+     * @returns {Object}
+     * @private
+     */
+    #stampIds(node, childId) {
+        if (node.vtype === 'text') {
+            return {vtype: 'text', id: childId('t'), text: node.text}
+        }
+
+        const
+            tag   = node.tag || 'div',
+            id    = childId(tag),
+            clone = {...node, id};
+
+        if (Array.isArray(node.cn)) {
+            const ownChild = this.#childIdScope(id);
+
+            clone.cn = node.cn.map(child => this.#stampIds(child, ownChild))
+        }
+
+        return clone
     }
 }

@@ -463,7 +463,9 @@ test.describe('MarkdownParser — AC-3, AC-4 & units: settled stability, accessi
               settledPrefixIds   = collectIds(settledPrefixNodes),
               listId             = component.vdom.cn[3].id;
 
-        expect(settledPrefixNodes.map(n => n.tag)).toEqual(['h1', 'p', 'pre']);
+        expect(settledPrefixNodes.map(n => n.tag)).toEqual(['h1', 'p', 'div']);
+        expect(settledPrefixNodes[2].cls).toEqual(['neo-md-code-block']);
+        expect(settledPrefixNodes[2].cn[1].tag).toBe('pre');
         expect(component.vdom.cn[3].tag).toBe('ul');
 
         const steps = [

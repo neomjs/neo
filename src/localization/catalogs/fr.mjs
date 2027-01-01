@@ -126,6 +126,8 @@ export default {
     'neo.chat.part.unknown.toggleCollapse'                  : 'Masquer le JSON',
     'neo.chat.part.unknown.toggleExpand'                    : 'Afficher le JSON',
     'neo.chat.part.unknown.unnamedType'                     : 'inconnu',
+    'neo.component.markdown.code.copied'                    : 'Copié',
+    'neo.component.markdown.code.copy'                      : 'Copier',
     'neo.component.markdown.loadImage'                      : 'Charger l\'image',
     'neo.date.rangeDay.anchor'                              : '{date}, début de la période, choisissez une date de fin',
     'neo.date.rangeDay.end'                                 : '{date}, fin de la période',
