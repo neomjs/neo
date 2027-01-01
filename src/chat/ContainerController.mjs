@@ -26,12 +26,17 @@ class ContainerController extends ComponentController {
 
     /**
      * @summary Moves keyboard focus to the composer's message field when a transient action button hides.
+     *
+     * A tap on a touch device leaves focus alone so the software keyboard does not open over the answer.
+     * @param {Object} [domEvent] Click event that activated the button (`detail === 0` for keyboard activation)
      * @protected
      */
-    focusComposer() {
+    focusComposer(domEvent) {
         let field = this.component?.getComposer()?.getField?.();
 
-        field && !field.disabled && field.focus?.()
+        if (field && !field.disabled && !(Neo.config.hasTouchEvents && domEvent?.detail > 0)) {
+            field.focus?.()
+        }
     }
 
     /**
@@ -45,7 +50,7 @@ class ContainerController extends ComponentController {
             text   = button?.suggestionText ?? button?.text ?? '',
             result = me.send({files: [], text});
 
-        me.focusComposer();
+        me.focusComposer(data);
         return result
     }
 
@@ -89,7 +94,8 @@ class ContainerController extends ComponentController {
         let promise = session.retry(messageId);
 
         view?.getList()?.scrollToEnd?.();
-        me.focusComposer();
+        // Only the failure view passes its click and hides its button. The one in a message stays.
+        data?.domEvent && me.focusComposer(data.domEvent);
         return promise
     }
 

@@ -826,5 +826,59 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
             expect(es[key], `es missing ${key}`).toBeTruthy();
             expect(fr[key], `fr missing ${key}`).toBeTruthy()
         }
+    });
+
+    test('focusComposer skips touch taps and message-row retries while preserving desktop clicks and keyboard activation', async () => {
+        const {agent, runs} = createControllableAgent();
+        const container     = Neo.create(ChatContainer, {
+            appName,
+            session    : {agent},
+            suggestions: [{label: 'First'}, {label: 'Second'}, {label: 'Third'}]
+        });
+        created.push(container);
+
+        const field     = container.getComposer().getField(),
+              origTouch = Neo.config.hasTouchEvents;
+        let focusCalls = 0;
+
+        field.focus = () => { focusCalls++ };
+
+        try {
+            // 1. Touch tap (detail > 0) on suggestion does NOT pop software keyboard
+            Neo.config.hasTouchEvents = true;
+            const firstBtn = container.getSuggestionsContainer().items[0];
+            const run1     = container.controller.onSuggestionClick({component: firstBtn, detail: 1});
+            expect(focusCalls).toBe(0);
+            runs[0].fail(new Error('network error'));
+            await run1;
+
+            // 2. Touch tap (detail > 0) on failure banner Try again does NOT pop software keyboard
+            const run2 = container.controller.retry({component: container.getErrorState(), domEvent: {detail: 1}});
+            expect(focusCalls).toBe(0);
+            runs[1].fail(new Error('network error 2'));
+            await run2;
+
+            // 3. Keyboard activation (detail === 0) on touch device DOES move focus to composer
+            const run3 = container.controller.retry({component: container.getErrorState(), domEvent: {detail: 0}});
+            expect(focusCalls).toBe(1);
+            runs[2].fail(new Error('network error 3'));
+            await run3;
+
+            // 4. MessageView footer retry (no domEvent; button stays mounted) leaves focus alone
+            Neo.config.hasTouchEvents = false;
+            const retryRecord = container.session.store.getAt(0);
+            const run4        = container.controller.retry({component: {}, record: retryRecord});
+            expect(focusCalls).toBe(1);
+            runs[3].fail(new Error('network error 4'));
+            await run4;
+
+            // 5. Desktop click (hasTouchEvents: false, detail: 1) on failure banner DOES move focus
+            const run5 = container.controller.retry({component: container.getErrorState(), domEvent: {detail: 1}});
+            expect(focusCalls).toBe(2);
+            runs[4].finish();
+            await run5
+        } finally {
+            Neo.config.hasTouchEvents = origTouch
+        }
     })
 });
