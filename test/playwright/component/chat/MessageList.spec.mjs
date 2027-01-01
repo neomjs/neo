@@ -408,6 +408,59 @@ test.describe('Neo.chat.MessageList — variable-height 10k virtualization, scro
             .not.toBeNull()
     });
 
+    test('the same polite region publishes each finished reply once, even when the words repeat', async ({page}) => {
+        const app       = page.workers().find(worker => worker.url().includes('/worker/App.mjs')),
+              announcer = page.locator(`#${LIST_ID} .neo-chat-message-list-announcer`),
+              published = () => page.evaluate(() => window.announcements),
+              reply     = (id, text, status='complete') => ({id, parts: [{text, type: 'text'}], role: 'assistant', status}),
+              append    = record => app.evaluate(([id, message]) => {
+                  Neo.getComponent(id).store.add(message)
+              }, [LIST_ID, record]);
+
+        await expect(announcer).toHaveText('');
+        await announcer.evaluate(node => {
+            window.announcements = [];
+            new MutationObserver(() => {
+                if (node.textContent) {
+                    window.announcements.push(node.textContent)
+                }
+            }).observe(node, {characterData: true, childList: true, subtree: true})
+        });
+
+        await page.evaluate(() => ChatMessageListTestApp.HarnessApi.prependOlderBatch({count: 2}));
+        await append(reply('first', 'Hel', 'streaming'));
+        await app.evaluate(id => {
+            Neo.getComponent(id).store.get('first').set({parts: [{text: 'Hello', type: 'text'}]})
+        }, LIST_ID);
+        await settleFrames(page);
+        expect(await published()).toEqual([]);
+
+        await page.evaluate(() => ChatMessageListTestApp.HarnessApi.finishLastMessage());
+        await expect.poll(published).toEqual(['Assistant: Hello']);
+        await app.evaluate(id => {
+            Neo.getComponent(id).store.get('first').set({parts: [{text: 'Edited', type: 'text'}], status: 'complete'})
+        }, LIST_ID);
+        await append(reply('retry', 'Hello'));
+        await expect.poll(published).toEqual(['Assistant: Hello', 'Assistant: Hello']);
+        await append(reply('different', 'Bye'));
+        const expected = ['Assistant: Hello', 'Assistant: Hello', 'Assistant: Bye'];
+
+        await expect.poll(published).toEqual(expected);
+        await expect(announcer).toHaveRole('status');
+
+        // Switch before the duplicate's clear can settle. Neither the retry nor the next Store's history may speak.
+        await app.evaluate(([id, retry, history]) => {
+            const list = Neo.getComponent(id);
+
+            list.store.add(retry);
+            list.store = {data: [history], module: list.store.constructor}
+        }, [LIST_ID, reply('pending', 'Bye'), reply('history', 'Earlier')]);
+        await expect(page.locator(`#${ROWS_ID} li[data-record-id="history"]`)).toBeAttached();
+        await settleFrames(page);
+        await expect(announcer).toHaveText('');
+        expect(await published()).toEqual(expected)
+    });
+
     test('real wheel gesture on plain rows keeps every frame hole-free, monotonic, and bounded', async ({page}) => {
         await page.evaluate(() => ChatMessageListTestApp.HarnessApi.scrollToEnd());
         await settleFrames(page, 6);

@@ -316,9 +316,11 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
 
         storeA.add(createMessages(2, 'a-new'));
         expect(rows.unseenCount).toBe(2);
+        expect(list.getReference('announcer').text).toBe('Assistant: Message 1');
 
         list.store = storeB;
 
+        expect(list.getReference('announcer').text).toBe('');
         expect(rows.store).toBe(storeB);
         expect(rows.unseenCount).toBe(0);
         expect(rows.geometry.count).toBe(3);
@@ -457,6 +459,51 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
 
         germanStreaming.set({status: 'complete'});
         expect(announcer.text).toBe('Assistent: Guten Tag')
+    });
+
+    test('each list cancels a pending repeat on Store change, a newer answer or teardown', async () => {
+        let store  = Neo.create(MessagesStore),
+            first  = Neo.create(MessageList, {appName, store}),
+            second = Neo.create(MessageList, {appName, store}),
+            left   = first.getReference('announcer'),
+            right  = second.getReference('announcer'),
+            reply  = (id, text) => ({id, parts: [{text, type: 'text'}], role: 'assistant', status: 'complete'}),
+            clear  = Promise.withResolvers();
+
+        created.push(store, first, second);
+        await first.initVnode();
+        await second.initVnode();
+
+        // Hold only the render acknowledgement so both lists receive the same real Store events.
+        for (const announcer of [left, right]) {
+            announcer.mounted       = true;
+            announcer.promiseUpdate = () => clear.promise
+        }
+
+        store.add(reply('one', 'Hello'));
+        expect(left.text).toBe('Assistant: Hello');
+        expect(right.text).toBe('Assistant: Hello');
+        store.add(reply('two', 'Hello'));
+        expect(right.text).toBe('');
+        first.store = {module: MessagesStore, data: [reply('history', 'Earlier')]};
+        clear.resolve();
+        await clear.promise;
+        expect(left.text).toBe('');
+        expect(right.text).toBe('Assistant: Hello');
+
+        clear = Promise.withResolvers();
+        store.add(reply('three', 'Hello'));
+        store.add(reply('four', 'Newer'));
+        clear.resolve();
+        await clear.promise;
+        expect(right.text).toBe('Assistant: Newer');
+
+        clear = Promise.withResolvers();
+        store.add(reply('five', 'Newer'));
+        second.destroy();
+        clear.resolve();
+        await clear.promise;
+        expect(right.text).toBe('')
     });
 
     test('updates localized button and aria-label copy live via locale provider', async () => {
