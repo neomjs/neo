@@ -33,7 +33,9 @@ const eolLabels        = Object.freeze({'\n': 'LF', '\r': 'CR', '\r\n': 'CRLF'})
  *
  * Because off-screen rows are not mounted in the DOM, native text selection covers only mounted rows
  * (stripping gutters, signs, and chrome via `user-select: none`); call {@link #getText} with `'old'`
- * or `'new'` whenever the complete text of a side is needed.
+ * or `'new'` whenever the complete text of a side is needed when comparing full {@link #oldText} and
+ * {@link #newText} inputs (when rendering a {@link #patch}, `getText` returns only the supplied patch
+ * fragments for that side).
  *
  * @class Neo.code.Diff
  * @extends Neo.list.Buffered
@@ -49,7 +51,7 @@ class Diff extends Buffered {
         'neo.code.diff.added'      : {default: 'Added', context: 'Screen-reader label for an added line in a code diff'},
         'neo.code.diff.context'    : {default: 'Unchanged', context: 'Screen-reader label for an unchanged context line in a code diff'},
         'neo.code.diff.empty'      : {default: 'No differences', context: 'Notice shown when two compared texts are identical'},
-        'neo.code.diff.eolChanged' : {default: 'Line ending changed', context: 'Accessible label for a line whose line ending changed without text changes'},
+        'neo.code.diff.eolChanged' : {default: 'Line ending changed', context: 'Accessible label for a line whose line ending changed'},
         'neo.code.diff.expandAbove': {default: {one: 'Show {count} line above', other: 'Show {count} lines above'}, context: 'Button label expanding hidden context lines above the following hunk', params: ['count']},
         'neo.code.diff.expandAll'  : {default: {one: 'Show {count} hidden line', other: 'Show {count} hidden lines'}, context: 'Button label expanding all remaining hidden context lines in a gap', params: ['count']},
         'neo.code.diff.expandBelow': {default: {one: 'Show {count} line below', other: 'Show {count} lines below'}, context: 'Button label expanding hidden context lines below the preceding hunk', params: ['count']},
@@ -158,6 +160,10 @@ class Diff extends Buffered {
     #highlightRequestId = 0
     /** @member {Number[]} #hunkRowIndices=[] */
     #hunkRowIndices = []
+    /** @member {Boolean} #jumping=false */
+    #jumping = false
+    /** @member {Number} #jumpRequestId=0 */
+    #jumpRequestId = 0
     /** @member {Array<Object[]>|Object|null} #newTokens=null */
     #newTokens = null
     /** @member {Array<Object[]>|Object|null} #oldTokens=null */
@@ -179,6 +185,8 @@ class Diff extends Buffered {
         let me = this;
 
         if (Number.isFinite(me.width) && me.width > 0) me.viewportWidth = me.width;
+
+        me.navigator = {scrollIntoView: false, ...me.navigator};
 
         if (!me.store) {
             me.store = {module: Store, keyProperty: 'id', model: {fields: rowFields}}
@@ -276,6 +284,60 @@ class Diff extends Buffered {
      */
     afterSetPatch(value, oldValue) {
         this.isConstructed && this.refreshDiff()
+    }
+
+    /**
+     * Executes the scroll, buffered pool commit, and focus move for {@link #jumpToHunk} in order
+     * so consecutive keyboard jumps always land on the visible requested header.
+     * @param {Object} data
+     * @param {Object} data.record      Target hunk Store record
+     * @param {Number} data.requestId   Monotonic jump sequence token
+     * @param {Number} data.targetIndex Store index of the target hunk row
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async applyHunkJump({record, requestId, targetIndex}) {
+        let me      = this,
+            count   = me.store?.getCount() || 0,
+            maxTop  = me.getMaxScrollTop(count),
+            nextTop = Math.min(Math.max(0, targetIndex * me.itemHeight), maxTop);
+
+        me.#jumping = true;
+
+        try {
+            if (nextTop !== me.scrollTop || targetIndex < me.mountedRange[0] || targetIndex >= me.mountedRange[1]) {
+                me.scrollTop      = nextTop;
+                me.vdom.scrollTop = nextTop;
+                await me.createItems();
+
+                if (me.isDestroyed || requestId !== me.#jumpRequestId) return;
+
+                if (me.mounted && typeof Neo.main?.DomAccess?.scrollTo === 'function') {
+                    await Neo.main.DomAccess.scrollTo({
+                        direction: 'top',
+                        id       : me.id,
+                        value    : nextTop,
+                        windowId : me.windowId
+                    })
+                }
+
+                if (me.isDestroyed || requestId !== me.#jumpRequestId) return
+            }
+
+            if (me.mounted && typeof Neo.main?.addon?.Navigator?.navigateTo === 'function') {
+                let slot = me.recordSlotMap.get(me.toRecordMapKey(me.getRecordId(record)));
+
+                if (slot !== undefined) {
+                    await Neo.main.addon.Navigator.navigateTo({
+                        data    : {...me.navigator, scrollIntoView: false},
+                        target  : me.getSlotId(slot),
+                        windowId: me.windowId
+                    })
+                }
+            }
+        } finally {
+            if (requestId === me.#jumpRequestId) me.#jumping = false
+        }
     }
 
     /**
@@ -668,6 +730,8 @@ class Diff extends Buffered {
         let me = this;
 
         me.#highlightRequestId++;
+        me.#jumpRequestId++;
+        me.#jumping = false;
         me.#expandedGaps.clear();
         me.#diffResult = null;
         me.#oldTokens  = null;
@@ -737,7 +801,9 @@ class Diff extends Buffered {
     }
 
     /**
-     * Returns the full text of the `'old'` or `'new'` side, including rows outside the mounted buffer.
+     * Returns the full text of the `'old'` or `'new'` side when comparing {@link #oldText} and
+     * {@link #newText} (including rows outside the mounted buffer), or the supplied patch fragments
+     * for that side when rendering {@link #patch}.
      * @param {String} side `'old'` or `'new'`
      * @returns {String}
      */
@@ -779,16 +845,22 @@ class Diff extends Buffered {
     }
 
     /**
-     * Scrolls to and focuses a hunk row by logical store index.
+     * Scrolls to and focuses a hunk row by logical store index, awaiting buffered pool delivery
+     * before moving DOM focus so consecutive keyboard jumps always land on the visible header.
      * @param {Number} targetIndex Store index of the target hunk row
      * @returns {Number}
      * @protected
      */
     jumpToHunk(targetIndex) {
-        let me = this;
+        let me     = this,
+            record = me.store?.getAt(targetIndex);
 
-        if (me.focusIndex === targetIndex) me.updateItemFocus(targetIndex);
-        else me.focusIndex = targetIndex;
+        if (!record) return -1;
+
+        let requestId = ++me.#jumpRequestId;
+
+        me._focusIndex = targetIndex;
+        me.applyHunkJump({record, requestId, targetIndex});
         return targetIndex
     }
 
@@ -867,15 +939,18 @@ class Diff extends Buffered {
 
         if (!isNext && !isPrev) return;
 
-        let fromIndex,
-            path = data.path || [];
+        let fromIndex;
 
-        for (let i = 0; i < path.length; i++) {
-            let recordId = me.getItemRecordId(path[i]),
-                record   = recordId !== null ? me.store?.get(recordId) : null,
-                idx      = record ? me.store.indexOf(record) : -1;
+        if (!me.#jumping) {
+            let path = data.path || [];
 
-            if (idx >= 0) { fromIndex = idx; break }
+            for (let i = 0; i < path.length; i++) {
+                let recordId = me.getItemRecordId(path[i]),
+                    record   = recordId !== null ? me.store?.get(recordId) : null,
+                    idx      = record ? me.store.indexOf(record) : -1;
+
+                if (idx >= 0) { fromIndex = idx; break }
+            }
         }
 
         isNext ? me.nextHunk(fromIndex) : me.previousHunk(fromIndex)
@@ -914,6 +989,16 @@ class Diff extends Buffered {
                 me.rebuildRows()
             }
         }
+    }
+
+    /**
+     * Suppresses transient scroll-capture echoes while a programmatic hunk jump is settling so
+     * stale main-thread scroll events cannot recycle the pool away from the target header.
+     * @param {Object} data Serialized DOM scroll event payload
+     */
+    onScrollCapture(data) {
+        if (this.#jumping) return;
+        super.onScrollCapture(data)
     }
 
     /**

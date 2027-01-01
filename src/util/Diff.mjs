@@ -9,7 +9,7 @@ const defaultMaxD       = 2000,
       opAdd             = 1,
       opEqual           = 0,
       opRemove          = -1,
-      wordTokenRe       = /\w+|\s+|[^\w\s]/g;
+      wordTokenRe       = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu;
 
 /**
  * @summary Pure static diff engine implementing bounded Myers O(ND) comparison, intra-line word diffing,
@@ -61,12 +61,12 @@ class Diff extends Base {
                 let remLine = lines[remStart + p],
                     addLine = lines[addStart + p];
 
-                if (remLine.text === addLine.text) {
-                    if (remLine.eol !== addLine.eol) {
-                        remLine.eolChanged = true;
-                        addLine.eolChanged = true
-                    }
-                } else {
+                if (remLine.eol !== addLine.eol) {
+                    remLine.eolChanged = true;
+                    addLine.eolChanged = true
+                }
+
+                if (remLine.text !== addLine.text) {
                     let wordDiff = Diff.computeWordChanges(remLine.text, addLine.text);
                     remLine.changes = wordDiff.oldChanges;
                     addLine.changes = wordDiff.newChanges
@@ -366,6 +366,7 @@ class Diff extends Base {
 
         for (let i = 0; i < rawLines.length; i++) {
             let rawLine = rawLines[i].text,
+                rawEol  = rawLines[i].eol,
                 match   = hunkHeaderRe.exec(rawLine);
 
             if (match) {
@@ -395,7 +396,7 @@ class Diff extends Base {
             }
 
             let prefix = rawLine[0],
-                entry  = {eol: '\n', text: prefix === ' ' || prefix === '-' || prefix === '+' ? rawLine.slice(1) : ''};
+                entry  = {eol: rawEol || '\n', text: prefix === ' ' || prefix === '-' || prefix === '+' ? rawLine.slice(1) : ''};
 
             if (prefix === ' ' || rawLine === '') {
                 lines.push(Diff.createLine({entry, hunkIndex: currentHunk.index, newNumber: newNum++, oldNumber: oldNum++, type: 'context'}));

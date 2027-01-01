@@ -132,13 +132,21 @@ class MainContainer extends ConfigurationViewport {
          */
         autoMount: true,
         /**
-         * @member {Number} configItemLabelWidth=130
+         * @member {Number} configItemLabelWidth=110
          */
-        configItemLabelWidth: 130,
+        configItemLabelWidth: 110,
         /**
-         * @member {Number} configItemWidth=240
+         * @member {Number} configItemWidth=220
          */
-        configItemWidth: 240,
+        configItemWidth: 220,
+        /**
+         * @member {Number} configPanelMaxWidth=276
+         */
+        configPanelMaxWidth: 276,
+        /**
+         * @member {Number} configPanelMinWidth=260
+         */
+        configPanelMinWidth: 260,
         /**
          * @member {String} description='Compare two versions of a JavaScript module with virtualized rows, syntax tokens, word-level changes, collapsible context gaps, and hunk actions.'
          */
@@ -237,8 +245,16 @@ class MainContainer extends ConfigurationViewport {
             mode    : 'split',
             newText : newSource,
             oldText : oldSource,
-            width   : 780
+            style   : {width: '100%'}
         }
+    }
+
+    /**
+     * Requests the full-width workbench stage so split diffs display long lines without artificial compaction.
+     * @returns {Boolean}
+     */
+    isWideComponent() {
+        return true
     }
 
     /**

@@ -22,6 +22,7 @@
         cursor          : text;
         display         : flex;
         font-family     : inherit;
+        height          : var(--neo-code-diff-row-height);
         line-height     : var(--neo-code-diff-row-height);
         min-width       : 0;
         padding         : 0;
@@ -95,8 +96,13 @@
         width      : 50%;
 
         .neo-code-diff-code {
-            overflow     : hidden;
-            text-overflow: ellipsis;
+            overflow-x     : auto;
+            overflow-y     : hidden;
+            scrollbar-width: none;
+
+            &::-webkit-scrollbar {
+                display: none;
+            }
         }
 
         &.neo-code-diff-split-old {

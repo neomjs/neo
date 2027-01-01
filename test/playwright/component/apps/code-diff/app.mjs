@@ -44,11 +44,34 @@ export const onStart = () => Neo.app({
                 {action: 'accept', text: 'Accept'},
                 {action: 'reject', text: 'Reject'}
             ],
-            id      : 'code-diff-under-test',
-            language: 'javascript',
-            mode    : 'split',
-            newText : NEW_SAMPLE,
-            oldText : OLD_SAMPLE
+            id       : 'code-diff-under-test',
+            language : 'javascript',
+            listeners: {
+                createItems() {
+                    let vp = Neo.getComponent('code-diff-test-viewport');
+
+                    if (vp) {
+                        vp.lastOldText = this.getText('old');
+                        vp.lastNewText = this.getText('new')
+                    }
+                },
+                hunkAction(data) {
+                    let vp = Neo.getComponent('code-diff-test-viewport');
+
+                    if (vp) {
+                        vp.vdom['data-last-hunk-action'] = JSON.stringify({
+                            action   : data.action.action,
+                            header   : data.hunk.header,
+                            hunkIndex: data.hunkIndex,
+                            text     : data.action.text
+                        });
+                        vp.update()
+                    }
+                }
+            },
+            mode   : 'split',
+            newText: NEW_SAMPLE,
+            oldText: OLD_SAMPLE
         }]
     },
     name: 'CodeDiffComponentTestApp'

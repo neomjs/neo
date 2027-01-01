@@ -179,10 +179,39 @@ test.describe('Neo.util.Diff — Myers engine, word diffing, patch parser, and r
 
         expect(eofAdd.eol).toBe('');
         expect(eofAdd.noNewline).toBe(true);
-        expect(eofAdd.eolChanged).toBe(true)
+        expect(eofAdd.eolChanged).toBe(true);
+
+        // Combined content + EOL change sets BOTH word changes and eolChanged flags independently
+        const combo = Diff.compare('let x = 1;\r\n', 'let x = 2;\n');
+
+        expect(Diff.apply('let x = 1;\r\n', combo)).toBe('let x = 2;\n');
+        expect(combo.lines).toHaveLength(2);
+        expect(combo.lines[0]).toMatchObject({eol: '\r\n', eolChanged: true, type: 'remove'});
+        expect(combo.lines[1]).toMatchObject({eol: '\n', eolChanged: true, type: 'add'});
+        expect(combo.lines[0].changes.map(r => combo.lines[0].text.slice(r.start, r.end))).toEqual(['1']);
+        expect(combo.lines[1].changes.map(r => combo.lines[1].text.slice(r.start, r.end))).toEqual(['2'])
     });
 
-    test('parsePatch parses multi-hunk unified patches, single-line hunks, word changes, and no-newline markers', () => {
+    test('word changes stay on Unicode code-point boundaries without splitting surrogate pairs', () => {
+        for (const [oldText, newText, oldExpected, newExpected] of [
+            ['😀\n', '😄\n', ['😀'], ['😄']],
+            ['const mood = "😀";\n', 'const mood = "😄";\n', ['😀'], ['😄']]
+        ]) {
+            const result = Diff.compare(oldText, newText),
+                  rem    = result.lines.find(l => l.type === 'remove'),
+                  add    = result.lines.find(l => l.type === 'add'),
+                  remTok = rem.changes.map(r => rem.text.slice(r.start, r.end)),
+                  addTok = add.changes.map(r => add.text.slice(r.start, r.end));
+
+            expect(Diff.apply(oldText, result)).toBe(newText);
+            expect(remTok).toEqual(oldExpected);
+            expect(addTok).toEqual(newExpected);
+            expect(remTok.every(s => s.isWellFormed())).toBe(true);
+            expect(addTok.every(s => s.isWellFormed())).toBe(true)
+        }
+    });
+
+    test('parsePatch parses multi-hunk unified patches, preserves per-line EOLs, word changes, and no-newline markers', () => {
         const patch = [
             'diff --git a/demo.js b/demo.js',
             '--- a/demo.js',
@@ -215,6 +244,21 @@ test.describe('Neo.util.Diff — Myers engine, word diffing, patch parser, and r
 
         expect(lastLine.noNewline).toBe(true);
         expect(lastLine.eol).toBe('');
+
+        // Patch preserves CRLF vs LF per line alongside word changes
+        const eolPatch = Diff.parsePatch('@@ -1 +1 @@\n-let x = 1;\r\n+let x = 2;\n');
+
+        expect(eolPatch.lines).toHaveLength(2);
+        expect(eolPatch.lines[0]).toMatchObject({eol: '\r\n', eolChanged: true, noNewline: false, type: 'remove'});
+        expect(eolPatch.lines[1]).toMatchObject({eol: '\n', eolChanged: true, noNewline: false, type: 'add'});
+        expect(eolPatch.lines[0].changes.map(r => eolPatch.lines[0].text.slice(r.start, r.end))).toEqual(['1']);
+        expect(eolPatch.lines[1].changes.map(r => eolPatch.lines[1].text.slice(r.start, r.end))).toEqual(['2']);
+
+        // Patch preserves no-newline marker together with CRLF removal
+        const eofPatch = Diff.parsePatch('@@ -1 +1 @@\n-let x = 1;\r\n+let x = 2;\n\\ No newline at end of file\n');
+
+        expect(eofPatch.lines[0]).toMatchObject({eol: '\r\n', eolChanged: true, noNewline: false});
+        expect(eofPatch.lines[1]).toMatchObject({eol: '', eolChanged: true, noNewline: true});
 
         expect(Diff.parsePatch('')).toEqual({hunks: [], lines: [], simplified: false})
     });

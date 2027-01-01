@@ -192,7 +192,33 @@ test.describe('Neo.code.Diff — unit contract', () => {
 
         diff.patch = '@@ -1,3 +1,3 @@\n line1\n-old2\n+new2\n line3\n';
         expect(diff.getText('old')).toBe('line1\nold2\nline3\n');
-        expect(diff.getText('new')).toBe('line1\nnew2\nline3\n')
+        expect(diff.getText('new')).toBe('line1\nnew2\nline3\n');
+
+        // Patch preserves CRLF vs LF line endings in getText and renders both word spans and EOL badges
+        diff.patch = '@@ -1 +1 @@\n-let x = 1;\r\n+let x = 2;\n';
+        expect(diff.getText('old')).toBe('let x = 1;\r\n');
+        expect(diff.getText('new')).toBe('let x = 2;\n');
+
+        const remContent = diff.createItemContent(diff.store.items.find(r => r.line?.type === 'remove')),
+              addContent = diff.createItemContent(diff.store.items.find(r => r.line?.type === 'add'));
+
+        expect(remContent.cn.some(n => n.cls?.includes('neo-code-diff-eol-badge') && n.text === 'CRLF')).toBe(true);
+        expect(addContent.cn.some(n => n.cls?.includes('neo-code-diff-eol-badge') && n.text === 'LF')).toBe(true);
+
+        // Surrogate-pair edits keep every rendered word-change span well-formed
+        diff.set({newText: '😄\n', oldText: '😀\n', patch: null});
+
+        const emojiRem = diff.createItemContent(diff.store.items.find(r => r.line?.type === 'remove')),
+              emojiAdd = diff.createItemContent(diff.store.items.find(r => r.line?.type === 'add')),
+              remCode  = emojiRem.cn.find(n => n.tag === 'code'),
+              addCode  = emojiAdd.cn.find(n => n.tag === 'code'),
+              remMarks = remCode.cn.filter(n => n.cls?.includes('neo-code-diff-word-change')).map(n => n.text),
+              addMarks = addCode.cn.filter(n => n.cls?.includes('neo-code-diff-word-change')).map(n => n.text);
+
+        expect(remMarks).toEqual(['😀']);
+        expect(addMarks).toEqual(['😄']);
+        expect(remMarks.every(s => s.isWellFormed())).toBe(true);
+        expect(addMarks.every(s => s.isWellFormed())).toBe(true)
     });
 
     test('hunkActions click fires hunkAction with {action, component, hunk, hunkIndex} without mutating diff', async () => {
