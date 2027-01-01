@@ -14,23 +14,26 @@ for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
             const record = await app.callMethod(scheduler.id, 'resolveEventRecord', ['ev-3']);
             return [record.startDate, record.endDate, record.resourceId]
         };
-        const initial         = await read(), original = await bar.boundingBox();
-        const proxy           = page.locator('.neo-dragproxy');
+        const initial = await read(), original = await bar.boundingBox();
+        const proxy   = page.locator('.neo-dragproxy'),
+              tooltip         = page.locator('.neo-tooltip');
         const assertUnchanged = async () => expect(await read()).toEqual(initial);
 
         // A real pointer move (including sweeps completing inside Pointer#delay = 100ms) displays a displaced preview without committing the event.
         const x = original.x + original.width / 2, y = original.y + original.height / 2;
         await page.mouse.move(x, y);
+        await expect(tooltip).toContainText('Score mix');
         await page.mouse.down();
         await page.mouse.move(x + 60, y, {steps: 3});
         await expect(proxy).toBeVisible();
+        await expect(tooltip).not.toBeVisible();
         await expect.poll(async () => (await proxy.boundingBox())?.x).toBeGreaterThan(original.x + 20);
         expect((await proxy.boundingBox()).width).toBeCloseTo(original.width, 0);
         await assertUnchanged();
         await testInfo.attach(`scheduler-${theme}-move`, {body: await page.screenshot(), contentType: 'image/png'});
         await page.keyboard.press('Escape');
-        await page.mouse.up();
         await expect(proxy).toHaveCount(0);
+        await page.mouse.up();
         await assertUnchanged();
         await expect.poll(async () => (await bar.boundingBox())?.x).toBeCloseTo(original.x, 0);
 
@@ -38,16 +41,18 @@ for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         const handle = await bar.locator('.neo-resizable-end').boundingBox();
         const rx     = handle.x + handle.width / 2, ry = original.y + original.height * .8;
         await page.mouse.move(rx, ry);
+        await expect(tooltip).toContainText('Score mix');
         await page.mouse.down();
         await page.mouse.move(rx + 60, ry, {steps: 3});
         await expect(proxy).toBeVisible();
+        await expect(tooltip).not.toBeVisible();
         await expect.poll(async () => (await proxy.boundingBox())?.width).toBeGreaterThan(original.width + 20);
         expect((await proxy.boundingBox()).x).toBeCloseTo(original.x, 0);
         await assertUnchanged();
         await testInfo.attach(`scheduler-${theme}-resize`, {body: await page.screenshot(), contentType: 'image/png'});
         await page.keyboard.press('Escape');
-        await page.mouse.up();
         await expect(proxy).toHaveCount(0);
+        await page.mouse.up();
         await assertUnchanged();
         await expect.poll(async () => (await bar.boundingBox())?.width).toBeCloseTo(original.width, 0);
     });
@@ -355,4 +360,82 @@ test('read-only timeline keyboard navigation materializes horizontal and vertica
     await expect.poll(read).toEqual(baseline);
     await page.keyboard.press('Escape');
     await expect(view).toBeFocused()
+});
+
+test('focus follows the booking, the editor suppresses hover and each Escape returns one level', async ({page, neuralLink}) => {
+    await page.goto('/examples/scheduler/basic/index.html');
+    const view    = page.locator('.neo-grid-view'),
+          first   = page.locator('[data-event-id="ev-1"].neo-timeline-bar'),
+          second  = page.locator('[data-event-id="ev-2"].neo-timeline-bar'),
+          tooltip = page.locator('.neo-tooltip'),
+          editor  = page.locator('.neo-timeline-event-editor');
+
+    await expect(first).toBeVisible();
+    const app     = await neuralLink.connectToApp('SchedulerBasic'),
+          [owner] = await app.findInstances({className: 'Neo.scheduler.Container'}, ['id']),
+          booking = await app.callMethod(owner.id, 'resolveEventRecord', ['ev-1']);
+
+    await first.hover();
+    await expect(tooltip).toBeVisible();
+    const lines = (await tooltip.innerText()).split('\n');
+    expect(lines).toEqual([booking.title, 'Recording studio', expect.any(String)]);
+    await expect(first).toHaveAttribute('aria-label', `${lines[0]} (${lines[2]})`);
+
+    await page.mouse.move(0, 0);
+    await expect(tooltip).not.toBeVisible();
+    await view.focus();
+    await page.keyboard.press('Enter');
+    await expect(first).toBeFocused();
+    await expect(tooltip).toContainText(booking.title);
+    await page.keyboard.press('ArrowRight');
+    await expect(second).toBeFocused();
+    await expect(tooltip).toContainText('Piano overdubs');
+    await page.keyboard.press('Space');
+    await expect(editor).toBeVisible();
+    await expect(tooltip).not.toBeVisible();
+    const {x, y} = await first.boundingBox();
+    await page.mouse.move(x + 10, y + 5);
+    await page.waitForTimeout(400);
+    await expect(tooltip).not.toBeVisible();
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Escape');
+    await expect(second).toBeFocused();
+    await expect(tooltip).toContainText('Piano overdubs');
+    await page.keyboard.press('Escape');
+    await expect(tooltip).not.toBeVisible();
+    await expect(view).toBeFocused()
+});
+
+test('sorting and replacing bookings retire stale details even when the bar key survives', async ({page, neuralLink}) => {
+    await page.goto('/examples/scheduler/basic/index.html');
+    const bar     = page.locator('.neo-timeline-bar[data-event-id="ev-1"]'),
+          tooltip = page.locator('.neo-tooltip');
+
+    await bar.hover();
+    await expect(tooltip).toContainText('Quartet recording');
+    const app     = await neuralLink.connectToApp('SchedulerBasic'),
+          [owner] = await app.findInstances({className: 'Neo.scheduler.Container'}, ['id']);
+
+    await app.callMethod(owner.id, 'store.sort', [{property: 'name', direction: 'ASC'}]);
+    await expect(tooltip).not.toBeVisible();
+    await page.mouse.move(0, 0);
+    await bar.hover();
+    await expect(tooltip).toContainText('Quartet recording');
+    await app.setProperties(owner.id, {eventStore: {data: [{
+        id: 'ev-1', resourceId: 'r-1', title: 'New session', startDate: '2026-11-09T00:00Z', endDate: '2026-11-09T04:00Z'
+    }]}});
+    await expect(tooltip).not.toBeVisible();
+    await page.mouse.move(0, 0);
+    await bar.hover();
+    await expect(tooltip).toContainText('New session');
+    const {x, y, width} = await bar.boundingBox();
+    await page.mouse.move(x + width + 60, y + 10);
+    await expect(tooltip).not.toBeVisible();
+
+    await page.setViewportSize({width: 900, height: 400});
+    await bar.hover();
+    await expect(tooltip).toContainText('New session');
+    await page.mouse.wheel(400, 0);
+    await expect(bar).not.toBeInViewport();
+    await expect(tooltip).not.toBeVisible()
 });
