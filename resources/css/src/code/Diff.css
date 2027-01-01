@@ -218,6 +218,38 @@
         }
     }
 
+    .neo-code-diff-metric-probes {
+        display       : flex;
+        height        : 0;
+        inset-block   : 0 auto;
+        inset-inline  : 0;
+        list-style    : none;
+        margin        : 0;
+        overflow      : hidden;
+        padding       : 0;
+        pointer-events: none;
+        position      : absolute;
+        user-select   : none;
+        visibility    : hidden;
+    }
+
+    .neo-code-diff-metric-probe {
+        box-sizing : border-box;
+        font-family: inherit;
+        font-size  : inherit;
+        height     : 1px;
+        margin     : 0;
+        padding    : 0 var(--neo-code-diff-code-padding-inline);
+        position   : absolute;
+        width      : 100ch;
+    }
+
+    .neo-code-diff-code-width-probe {
+        flex     : 1 1 auto;
+        height   : 1px;
+        min-width: 0;
+    }
+
     .neo-code-diff-split-scrollbars {
         background-color  : var(--neo-code-diff-background-color);
         border-block-start: var(--neo-code-diff-gutter-border);
