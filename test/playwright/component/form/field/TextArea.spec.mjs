@@ -30,6 +30,30 @@ async function createFieldsetWithTextArea(page, config={}) {
     return result.id;
 }
 
+/**
+ * A form which is taller than its box, with a growing text area as its last field. No scroll anchoring, as in the Engine's own lists and grids.
+ */
+async function createFormWithGrowingTextArea(page, config) {
+    const result = await page.evaluate(config => Neo.worker.App.createNeoInstance({
+        importPath: '../container/Base.mjs',
+        ntype     : 'container',
+        parentId  : 'component-test-viewport',
+        flex      : 'none',
+        layout    : 'base',
+        style     : {height: '160px', overflowAnchor: 'none', overflowY: 'auto'},
+        items     : [
+            {ntype: 'component', style: {height: '400px'}},
+            {importPath: '../form/field/TextArea.mjs', ntype: 'textarea', autoGrow: true, labelText: 'Notes', rows: 1, ...config}
+        ]
+    }), config);
+
+    if (!result.success) {
+        throw new Error(`Component creation failed: ${result.error.message}`);
+    }
+
+    return result.id;
+}
+
 test.describe('Neo.form.field.TextArea', () => {
     test.beforeEach(async ({page}) => {
         await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
@@ -122,6 +146,50 @@ test.describe('Neo.form.field.TextArea', () => {
 
         await expect(input).toHaveValue('Undo that change.');
         expect(await valueWrites()).toEqual([''])
+    });
+
+    for (const labelPosition of ['left', 'top']) {
+        test(`typing into a growing text area leaves the scroller around it where it is, label: ${labelPosition}`, async ({page}) => {
+            // The minimum height is below one line, because a higher one would hide the fold
+            fieldsetId = await createFormWithGrowingTextArea(page, {id: 'textarea-grow-probe', labelPosition, maxHeight: 150, minHeight: 20});
+
+            const scroller = page.locator(`#${fieldsetId}`),
+                  field    = page.locator('#textarea-grow-probe'),
+                  input    = field.locator('textarea'),
+                  tall     = async () => (await field.boundingBox()).height;
+
+            await input.click();
+
+            const end = await scroller.evaluate(node => {
+                node.scrollTop = node.scrollHeight;
+                return node.scrollTop
+            });
+
+            expect(end).toBeGreaterThan(200);
+
+            await page.keyboard.type('one line');
+            await expect.poll(() => page.evaluate(() => Neo.worker.App.getConfigs({id: 'textarea-grow-probe', keys: 'value'}))).toBe('one line');
+            expect(await scroller.evaluate(node => node.scrollTop)).toBe(end);
+
+            // CONTROL: the field still grows up to its maximum, shrinks with its text, and keeps the minimum height it was given
+            const oneLine = await tall();
+
+            await input.fill(Array(12).fill('line').join('\n'));
+            await expect.poll(tall).toBe(150);
+            await input.fill('one line');
+            await expect.poll(tall).toBe(oneLine);
+            expect(await field.evaluate(node => node.style.minHeight)).toBe('20px')
+        })
+    }
+
+    test('a growing text area below its label is as tall as its minHeight, and not taller', async ({page}) => {
+        fieldsetId = await createFormWithGrowingTextArea(page, {id: 'textarea-min-probe', labelPosition: 'top', minHeight: 120});
+
+        const field = page.locator('#textarea-min-probe');
+
+        await field.locator('textarea').fill('one line');
+        await expect.poll(() => page.evaluate(() => Neo.worker.App.getConfigs({id: 'textarea-min-probe', keys: 'value'}))).toBe('one line');
+        expect((await field.boundingBox()).height).toBe(120)
     });
 
     test('a Clear button which comes at run time keeps the typed text, empties it, and can go again', async ({page}) => {

@@ -289,6 +289,51 @@ test.describe('Neo.chat.Container browser contract', () => {
         await expect(page.locator('.neo-chat-part-tool-call').first()).toBeVisible()
     });
 
+    for (const width of [390, 1600]) {
+        test(`typing leaves a conversation at its end, ${width} px wide`, async ({page}) => {
+            await page.setViewportSize({height: 900, width});
+            await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+            await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+            const appWorker = await getAppWorker(page);
+
+            const id = await appWorker.evaluate(async () => {
+                const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                    import('../chat/Container.mjs'),
+                    import('../chat/Session.mjs')
+                ]);
+
+                const session = Neo.create(Session, {agent: {run: () => Promise.resolve()}});
+
+                session.store.add(Array.from({length: 24}, (_, i) => ({
+                    id    : `msg-${i}`,
+                    parts : [{id: `msg-${i}-p0`, text: `Message ${i}, two lines.\nThis is the second one.`, type: 'text'}],
+                    role  : i % 2 ? 'assistant' : 'user',
+                    status: 'complete'
+                })));
+
+                return Neo.getComponent('component-test-viewport').add({flex: 1, module: ChatContainer, session}).id
+            });
+
+            createdIds.push(id);
+
+            const list       = page.locator(`#${id} .neo-chat-message-rows`),
+                  textarea   = page.locator(`#${id} textarea.neo-textfield-input`),
+                  fromTheEnd = () => list.evaluate(node => Math.round(node.scrollHeight - node.clientHeight - node.scrollTop));
+
+            await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(200);
+            await expect.poll(fromTheEnd).toBe(0);
+
+            await textarea.click();
+            await page.keyboard.type('Show me the orders');
+            await expect.poll(() => appWorker.evaluate(targetId => Neo.getComponent(targetId).getComposer().getText(), id)).toBe('Show me the orders');
+
+            expect(await fromTheEnd()).toBe(0);
+            expect(await appWorker.evaluate(targetId => Neo.getComponent(targetId).getList().getList().followEnd, id)).toBe(true);
+            await expect(page.locator(`#${id} .neo-chat-jump-to-latest`)).toBeHidden()
+        })
+    }
+
     test('AC-2: two containers sharing one Session mirror tokens and destroying one does not end the answer', async ({page}) => {
         await page.goto('test/playwright/component/apps/empty-viewport/index.html');
         await page.waitForSelector('#component-test-viewport', {state: 'attached'});
