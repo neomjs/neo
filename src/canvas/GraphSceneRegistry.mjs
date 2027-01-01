@@ -401,24 +401,27 @@ class GraphSceneRegistry extends Base {
      * @param {Number}   data.pixelRatio
      * @param {Object[]} data.windows    `{canvasId, height, width, windowId, x, y}` each
      * @param {Object}   data.world      `{height, width, x, y}`
-     * @throws {Error} when one of the canvases has a scene of its own: bound to WebGL, it can't take a copy any more
+     * @throws {Error} when the scene's name or one of the canvases belongs to another scene. A canvas that has a scene of
+     * its own is bound to WebGL and can't take a copy any more, and two scenes would copy over each other.
      */
     setWindows(data) {
-        let me         = this,
-            {canvasId} = data,
-            instance   = me.instances.get(canvasId),
-            taken      = [data, ...data.windows].find(item => {
-                let other = me.instances.get(item.canvasId);
+        let me                  = this,
+            {canvasId, windows} = data,
+            instance            = me.instances.get(canvasId),
+            taken;
 
-                return other && !other.graphWindows
-            });
-
-        if (!canvasId) {
-            throw new Error(`${me.className}: setWindows() needs a canvasId, the name of the scene`)
+        if (!canvasId || !Array.isArray(windows)) {
+            throw new Error(`${me.className}: setWindows() needs a canvasId, the name of the scene, and a list of windows`)
         }
 
+        taken = [data, ...windows].find((item, index) => {
+            let other = me.getInstance(item);
+
+            return other && (other !== instance || !other.graphWindows) || index > 0 && item.canvasId === canvasId
+        });
+
         if (taken) {
-            throw new Error(`${me.className}: setWindows() can't use ${taken.canvasId}: that canvas has a scene of its own. Name it here before its component mounts.`)
+            throw new Error(`${me.className}: setWindows() can't use ${taken.canvasId}: it belongs to a scene already. Name a canvas here before its component mounts, and in one scene only.`)
         }
 
         if (instance) {

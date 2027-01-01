@@ -18,11 +18,11 @@ import GraphSceneRegistry    from '../../../../src/canvas/GraphSceneRegistry.mjs
 import MultiWindowGraphScene from '../../../../src/canvas/MultiWindowGraphScene.mjs';
 
 const
-    GPU_LIMIT = 16384,
-    SCENE     = {edges: [0, 1], positions: [-1, 0, 0, 1, 0, 0, 0, 1, 0]},
-    WORLD     = {height: 400, width: 700, x: 100, y: 50},
-    A         = {canvasId: 'canvas-a', height: 300, width: 400, windowId: 'window-a', x: 100, y: 50},
-    B         = {canvasId: 'canvas-b', height: 300, width: 400, windowId: 'window-b', x: 400, y: 150};
+    gpuLimit = 16384,
+    SCENE    = {edges: [0, 1], positions: [-1, 0, 0, 1, 0, 0, 0, 1, 0]},
+    WORLD    = {height: 400, width: 700, x: 100, y: 50},
+    A        = {canvasId: 'canvas-a', height: 300, width: 400, windowId: 'window-a', x: 100, y: 50},
+    B        = {canvasId: 'canvas-b', height: 300, width: 400, windowId: 'window-b', x: 400, y: 150};
 
 /**
  * A canvas stand-in. Like a real one it stays with its first context type and answers `null` to another. The WebGL
@@ -50,10 +50,10 @@ class FakeCanvas extends EventTarget {
                 this.copies.push({numbers, smooth: this.imageSmoothingEnabled, source})
             }
         } : new Proxy({
-            canvas           : this,
-            getExtension     : () => null,
-            getParameter     : name => name === 'viewport' ? [GPU_LIMIT, GPU_LIMIT] : GPU_LIMIT,
-            MAX_VIEWPORT_DIMS: 'viewport'
+            canvas             : this,
+            getExtension       : () => null,
+            getParameter       : name => name === 'viewport' ? [gpuLimit, gpuLimit] : gpuLimit,
+            'MAX_VIEWPORT_DIMS': 'viewport'
         }, {
             get: (target, key) => key in target ? target[key] : () => ({})
         })
@@ -159,10 +159,10 @@ test.describe('Neo.canvas.MultiWindowGraphScene', () => {
     test('a desktop the GPU can not hold is drawn smaller, and the copy enlarges it', async () => {
         const {b} = await open({world: {...WORLD, width: 20000}}), copy = b.context.copies.at(-1);
 
-        expect(scene.canvas.width).toBeLessThanOrEqual(GPU_LIMIT);
-        expect(scene.canvas.width).toBeGreaterThan(GPU_LIMIT - 2);
+        expect(scene.canvas.width).toBeLessThanOrEqual(gpuLimit);
+        expect(scene.canvas.width).toBeGreaterThan(gpuLimit - 2);
         expect(copy.smooth).toBe(true);
-        expect(copy.numbers[2]).toBeCloseTo(400 * GPU_LIMIT / 20000, 5);
+        expect(copy.numbers[2]).toBeCloseTo(400 * gpuLimit / 20000, 5);
         expect(copy.numbers.slice(4)).toEqual([0, 0, 800, 600])
     });
 
@@ -384,7 +384,36 @@ test.describe('Neo.canvas.GraphSceneRegistry — one scene for several windows',
 
         expect(() => registry.setWindows(desk)).toThrow(/can't use canvas-a/);
         expect(() => registry.setWindows({...desk, canvasId: undefined})).toThrow(/needs a canvasId/);
+        expect(() => registry.setWindows({...desk, windows: undefined})).toThrow(/a list of windows/);
+        expect(() => registry.setWindows({...desk, canvasId: A.canvasId, windows: [B]})).toThrow(/can't use canvas-a/);
         expect(() => registry.setWindows({...desk, windows: [{...B, x: NaN}]})).toThrow(/finite numbers/);
         expect([...registry.instances.keys()]).toEqual([A.canvasId])
+    });
+
+    test('two scenes never share a canvas: the second one is refused and leaves nothing behind', () => {
+        const count = CanvasBase.instances.size, C = {...B, canvasId: 'canvas-c'};
+
+        arrive(A);
+        arrive(B);
+        registry.setWindows(desk);
+
+        for (const [change, name] of [
+            [{canvasId: 'second', windows: [C, B]},                          'canvas-b'],
+            [{canvasId: 'second', windows: [{...C, canvasId: 'desk'}]},      'desk'],
+            [{canvasId: A.canvasId, windows: [C]},                           'canvas-a'],
+            [{canvasId: 'second', windows: [C, {...C, canvasId: 'second'}]}, 'second']
+        ]) {
+            expect(() => registry.setWindows({...desk, ...change})).toThrow(`can't use ${name}:`)
+        }
+
+        expect([...registry.instances.keys()]).toEqual(['desk']);
+        // the scene and its two windows
+        expect(CanvasBase.instances.size).toBe(count + 3);
+
+        // given up by the first, the canvas is free for the second
+        registry.setWindows({...desk, windows: [A]});
+        registry.setWindows({...desk, canvasId: 'second', windows: [B]});
+        expect(registry.getStats({canvasId: B.canvasId}).windows).toHaveLength(1);
+        expect(registry.getInstance({canvasId: B.canvasId})).toBe(registry.instances.get('second'))
     })
 });

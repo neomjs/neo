@@ -84,7 +84,8 @@ class MultiWindowGraphScene extends GraphScene {
         me.canvas || me.mountCanvas(new OffscreenCanvas(1, 1));
 
         if (pixelRatio !== oldValue?.pixelRatio || world.height !== oldValue.world.height || world.width !== oldValue.world.width) {
-            let limit = me.gl?.getParameter(me.gl.MAX_TEXTURE_SIZE) ?? Infinity;
+            let {gl, program} = me,
+                limit         = gl ? Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), ...program?.viewport ?? []) : Infinity;
 
             me.updateSize({
                 // a desktop larger than the GPU can hold at this ratio is drawn at the largest it can
@@ -123,12 +124,12 @@ class MultiWindowGraphScene extends GraphScene {
             return null
         }
 
-        let {canvasId, className} = this,
-            {pixelRatio, world}   = value,
-            windows               = value.windows.map(({canvasId, height, width, windowId, x, y}) => ({canvasId, height, width, windowId, x, y})),
-            {height, width, x, y} = world;
+        let {canvasId, className, context, windowId} = this,
+            {pixelRatio, world}                      = value,
+            windows                                  = value.windows.map(({canvasId, height, width, windowId, x, y}) => ({canvasId, height, width, windowId, x, y})),
+            {height, width, x, y}                    = world;
 
-        if (!oldValue && canvasId) {
+        if (!oldValue && (context || windowId)) {
             throw new Error(`${className}: initGraph() bound this scene to the canvas ${canvasId}; one that fills several windows starts with setWindows()`)
         }
 
@@ -281,8 +282,8 @@ class MultiWindowGraphScene extends GraphScene {
     setWindows({canvasId, pixelRatio, windows, world}) {
         let me = this;
 
-        me.windows    = {pixelRatio, windows, world};
-        me.canvasId ??= canvasId ?? null
+        me.canvasId ??= canvasId ?? null;
+        me.windows    = {pixelRatio, windows, world}
     }
 
     /**

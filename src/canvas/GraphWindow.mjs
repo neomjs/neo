@@ -104,7 +104,7 @@ class GraphWindow extends Base {
 
         let {canvas}     = context,
             {pixelRatio} = scene.windows,
-            drawnRatio   = scene.canvasSize.devicePixelRatio,
+            drawnRatio   = scene.canvasSize.devicePixelRatio || 1,
             scale        = drawnRatio / pixelRatio,
             height       = Math.max(1, Math.round(part.height * pixelRatio)),
             width        = Math.max(1, Math.round(part.width  * pixelRatio));
