@@ -238,7 +238,7 @@ class Diff extends Buffered {
 
         if (me.isConstructed) {
             me.#expandedGaps.clear();
-            !me.hasPendingCompare() && me.rebuildRows()
+            me.rebuildRows()
         }
     }
 
@@ -275,7 +275,7 @@ class Diff extends Buffered {
             me.#splitScrollOld = 0;
             me.#splitScrollNew = 0;
             me.syncModeCls();
-            !me.hasPendingCompare() && me.rebuildRows()
+            me.rebuildRows()
         }
     }
 

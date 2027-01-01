@@ -421,7 +421,35 @@ test.describe('Neo.code.Diff — unit contract', () => {
             highlights = 0;
             diff.set({language: 'javascript'});
             expect(compares).toBe(0);
-            expect(highlights).toBe(2)
+            expect(highlights).toBe(2);
+
+            // Batching mode or context BEFORE language still rebuilds rows without losing the layout or context change
+            compares   = 0;
+            highlights = 0;
+            diff.set({mode: 'split', language: 'css'});
+            expect(compares).toBe(0);
+            expect(highlights).toBe(2);
+            expect(diff.store.items.some(r => r.type === 'split')).toBe(true);
+            expect(diff.store.items.some(r => r.type === 'line')).toBe(false);
+
+            compares   = 0;
+            highlights = 0;
+            diff.set({mode: 'unified', language: 'javascript'});
+            expect(compares).toBe(0);
+            expect(highlights).toBe(2);
+            expect(diff.store.items.some(r => r.type === 'line')).toBe(true);
+            expect(diff.store.items.some(r => r.type === 'split')).toBe(false);
+
+            const gapped = makeGappedFiles(25);
+            diff.set({context: 2, newText: gapped.newText, oldText: gapped.oldText});
+            const countAtContext2 = diff.store.getCount();
+
+            compares   = 0;
+            highlights = 0;
+            diff.set({context: 10, language: 'css'});
+            expect(compares).toBe(0);
+            expect(highlights).toBe(2);
+            expect(diff.store.getCount()).toBeGreaterThan(countAtContext2)
         } finally {
             HighlightJs.hljs = originalHljs
         }
