@@ -366,11 +366,16 @@ class RecordFactory extends Base {
                     }
 
                     /**
-                     * @summary Accepts the supplied fields as the new baseline, then applies their values.
+                     * @summary Restores tracked originals, or accepts supplied fields as the new baseline and applies them.
                      * A baseline-only reset can change dirty indicators without publishing a field change.
-                     * @param {Object} fields
+                     * @param {Object} [fields]
+                     * @throws {Error} When called without fields and the model does not track originals.
                      */
                     reset(fields) {
+                        if (fields === undefined) {
+                            return instance.restoreRecord(this, model)
+                        }
+
                         let version = this.version;
 
                         this.setOriginal(fields);
@@ -697,6 +702,44 @@ class RecordFactory extends Base {
         }
 
         return data
+    }
+
+    /**
+     * @summary Restores already converted values and publishes all changed fields in one write.
+     * @param {Object} record
+     * @param {Neo.data.Model} model
+     * @protected
+     */
+    restoreRecord(record, model) {
+        let me       = this,
+            original = record[originalDataSymbol],
+            fields   = [];
+
+        if (!model.trackModifiedFields) {
+            throw new Error('Record.reset() requires trackModifiedFields: true to restore original values')
+        }
+
+        if (me.#preparedFields?.has(record)) {
+            throw new Error('Record is adopting prepared fields')
+        }
+
+        model.fieldsMap.forEach((field, name) => {
+            if (field.virtual) return;
+
+            let oldValue = record[name],
+                value    = model.hasNestedFields ? Neo.ns(name, false, original) : original[name];
+
+            if (!Neo.isEqual(oldValue, value)) {
+                fields.push({name, oldValue, value})
+            }
+        });
+
+        if (fields.length) {
+            record[dataSymbol] = model.hasNestedFields ? Neo.clone(original, true) : {...original};
+            record[versionSymbol]++;
+            me.#bumpWriteEpoch(record);
+            me.onRecordChange({fields, model, record})
+        }
     }
 
     /**

@@ -42,6 +42,91 @@ test.describe('Neo.data.RecordFactory', () => {
         expect(record.version).toBe(1);
     });
 
+    test('reset() restores the latest baseline in one recordChange', () => {
+        const store = Neo.create(Store, {
+            model: {trackModifiedFields: true, fields: [{name: 'id'}, {name: 'name'}, {name: 'age'}]},
+            data : [{id: 1, name: 'Ada', age: 30}]
+        });
+
+        try {
+            const record  = store.get(1),
+                  changes = [];
+
+            record.reset({age: 31});
+            record.set({name: 'Grace', age: 32});
+            const version = record.version;
+
+            store.on('recordChange', ({fields}) => changes.push(fields));
+            record.reset();
+
+            expect(record.toJSON()).toEqual({id: 1, name: 'Ada', age: 31});
+            expect(record.isModified).toBe(false);
+            expect(record.version).toBe(version + 1);
+            expect(changes).toEqual([[
+                {name: 'name', oldValue: 'Grace', value: 'Ada'},
+                {name: 'age', oldValue: 32, value: 31}
+            ]]);
+        } finally {
+            store.destroy()
+        }
+    });
+
+    test('reset() restores an already converted value without calling convert again', () => {
+        let   calls   = 0;
+        const tracked = Neo.create(Model, {
+            trackModifiedFields: true,
+            fields             : [{name: 'amount', convert: value => {
+                calls++;
+                return value * 100
+            }}]
+        });
+
+        try {
+            const record = RecordFactory.createRecord(tracked, {amount: 2});
+
+            record.amount = 3;
+            expect(record.amount).toBe(300);
+            calls = 0;
+            record.reset();
+
+            expect(calls).toBe(0);
+            expect(record.amount).toBe(200);
+            expect(record.isModified).toBe(false);
+        } finally {
+            tracked.destroy()
+        }
+    });
+
+    test('reset() removes fields and nested scopes absent from the original data', () => {
+        const tracked = Neo.create(Model, {
+            trackModifiedFields: true,
+            fields             : [{name: 'name'}, {name: 'details', fields: [{name: 'city'}]}]
+        });
+
+        try {
+            const record = RecordFactory.createRecord(tracked, {});
+
+            record.set({name: 'Ada', 'details.city': 'London'});
+            expect(record.isModified).toBe(true);
+            record.reset();
+
+            expect(record.name).toBeUndefined();
+            expect(record['details.city']).toBeUndefined();
+            expect(record.toJSON()).toStrictEqual({});
+            expect(record.isModified).toBe(false);
+        } finally {
+            tracked.destroy()
+        }
+    });
+
+    test('reset() requires tracking while reset(fields) still accepts values without it', () => {
+        const record = RecordFactory.createRecord(model, {name: 'Ada'});
+
+        expect(() => record.reset()).toThrow(/trackModifiedFields/);
+        record.reset({name: 'Grace'});
+        expect(record.name).toBe('Grace');
+    });
+
     test('accepts tracked values without publishing business changes for baseline-only resets', () => {
         const initial = {id: 'a', name: 'Alpha', amount: 2, other: 3, details: {city: 'Berlin'}},
               store   = Neo.create(Store, {
