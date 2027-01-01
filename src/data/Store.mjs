@@ -2341,7 +2341,7 @@ class Store extends Collection {
             keyProperty = me.getKeyProperty(),
             model       = me.model,
             errors      = [],
-            missing     = [],
+            missing     = [], reviewed = me.bindReviewedChanges(changes),
             rows        = new Map();
 
         for (const {key, values} of changes) {
@@ -2379,8 +2379,8 @@ class Store extends Collection {
                 fields;
 
             rows = [...rows.values()];
+            me.beginDeltaScope(reviewed, missing);
             opens && history.admit();
-            me.beginDeltaScope();
 
             try {
                 me.#rowBatchDepth++;
@@ -2405,7 +2405,7 @@ class Store extends Collection {
                 me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin})
             } finally {
                 opens && (written ? history.deliver() : history.revert());
-                me.flushPendingDeltas(true)
+                me.flushPendingDeltas(true, reviewed)
             }
         }
 

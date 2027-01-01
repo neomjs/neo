@@ -137,16 +137,10 @@ class StoreOffline extends Base {
      * @protected
      */
     admitRowBatch({before, history, owner, rows}) {
-        let me      = this,
-            depth   = me[deltaScopeDepthSymbol] || 0,
-            state   = reviewedBatches.get(me),
-            matches = state && !state.final && !state.step && depth === state.depth
-                && rows.length === state.admission.expectedAdopted.size
-                && rows.every(({key, values}) => {
-                    let fields = state.admission.expectedAdopted.get(key), names = Object.keys(values);
-                    return fields && names.length === fields.size && names.every(name => fields.has(name))
-                }),
-            reviewed = matches ? state.admission : null,
+        let me       = this,
+            depth    = me[deltaScopeDepthSymbol] || 0,
+            state    = reviewedBatches.get(me),
+            reviewed = state && !state.final && !state.step && depth === state.depth ? state.admission : null,
             stack    = stagedRowBatches.get(me);
 
         if (!stack) {
@@ -513,10 +507,26 @@ class StoreOffline extends Base {
 
     /**
      * @summary Opens a nested delta-delivery scope so queued deltas deliver after the outermost publication settles.
+     * @param {Object|null} [reviewed=null] Active reviewed batch state bound by {@link #bindReviewedChanges}
+     * @param {Array}       [missing=null]  Missing target keys from `Store#updateRows`
      * @protected
      */
-    beginDeltaScope() {
-        this[deltaScopeDepthSymbol] = (this[deltaScopeDepthSymbol] || 0) + 1
+    beginDeltaScope(reviewed=null, missing=null) {
+        let me = this;
+        if (reviewed && missing?.length) throw new Error(`${me.className}: reviewed batch target row is missing`);
+        let depth = me[deltaScopeDepthSymbol] = (me[deltaScopeDepthSymbol] || 0) + 1; if (reviewed) reviewed.depth = depth
+    }
+
+    /**
+     * @summary Matches `changes` by entry identity to the active reviewed batch before missing keys are skipped.
+     * @param {Object[]} changes
+     * @returns {Object|null}
+     * @protected
+     */
+    bindReviewedChanges(changes) {
+        let state = reviewedBatches.get(this);
+        if (!state || state.final || state.step || state.depth || !Array.isArray(changes) || changes.length !== state.entries.size) return null;
+        return changes.every(entry => state.entries.has(entry)) ? state : null
     }
 
     /**
@@ -739,8 +749,10 @@ class StoreOffline extends Base {
      * @param {Boolean} [endScope=false] True when closing a scope opened by {@link #beginDeltaScope}
      * @protected
      */
-    flushPendingDeltas(endScope=false) {
+    flushPendingDeltas(endScope=false, reviewed=null) {
         let me = this;
+
+        if (reviewed) reviewed.depth = 0;
 
         if (endScope && me[deltaScopeDepthSymbol] > 0) {
             me[deltaScopeDepthSymbol]--
@@ -1561,7 +1573,7 @@ class StoreOffline extends Base {
 
         if (!changes.length || changes.some(({key}) => me.getRow(key) === undefined)) throw new Error(`${me.className}: reviewed batch target row is missing`);
 
-        let state = {admission, depth: (me[deltaScopeDepthSymbol] || 0) + 1, final: false, step: null};
+        let state = {admission, depth: 0, entries: new Set(changes), final: false, step: null};
 
         reviewedBatches.set(me, state);
 

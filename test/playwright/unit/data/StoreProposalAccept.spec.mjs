@@ -1206,5 +1206,118 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
                 }
             }
         }
+
+        // Removing a target row before forwarding the original batch must refuse with zero partial writes.
+        class RemoveBeforeForwardStore extends Store {
+            static config = {
+                className: 'Test.StoreProposalAccept.RemoveBeforeForwardStore'
+            }
+
+            didRemove = false;
+
+            updateRows(changes) {
+                let me = this;
+
+                if (!me.didRemove) {
+                    me.didRemove = true;
+                    me.remove(me.getRow('south'))
+                }
+
+                return super.updateRows(changes)
+            }
+        }
+
+        RemoveBeforeForwardStore = Neo.setupClass(RemoveBeforeForwardStore);
+
+        for (const mode of ['raw', 'mixed', 'hydrated']) {
+            let store = Neo.create(RemoveBeforeForwardStore, {
+                    autoInitRecords: mode === 'hydrated',
+                    data           : [
+                        {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                        {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+                    ],
+                    history: {module: StoreHistory},
+                    model  : AcceptDealModel
+                }),
+                notifs = 0;
+
+            if (mode === 'mixed') store.get('north');
+            store.on('rowsChange', () => notifs++);
+
+            let prop = Neo.create(StoreProposal, {
+                    store,
+                    changes: [
+                        {key: 'north', values: {owner: 'Lee'}},
+                        {key: 'south', values: {owner: 'Lee'}}
+                    ]
+                }),
+                res  = prop.accept();
+
+            expect(res.status).toBe('refused');
+            expect(res.reason).toBe('admission-failed');
+            expect(readOwner(store, 'north')).toBe('Kai');
+            expect(notifs).toBe(0);
+            expect(store.history.sequence).toBe(0);
+            store.destroy()
+        }
+
+        // An independent nested batch writing the exact same owner fields to "Other" must run as an ordinary write,
+        // then the outer reviewed batch refuses on stale base values.
+        class SameFieldsNestedStore extends Store {
+            static config = {
+                className: 'Test.StoreProposalAccept.SameFieldsNestedStore'
+            }
+
+            didNested   = false;
+            nestedError = null;
+
+            updateRows(changes) {
+                let me = this;
+
+                if (!me.didNested) {
+                    me.didNested = true;
+
+                    try {
+                        super.updateRows([
+                            {key: 'north', values: {owner: 'Other'}},
+                            {key: 'south', values: {owner: 'Other'}}
+                        ])
+                    } catch (error) {
+                        me.nestedError = error
+                    }
+                }
+
+                return super.updateRows(changes)
+            }
+        }
+
+        SameFieldsNestedStore = Neo.setupClass(SameFieldsNestedStore);
+
+        let sameStore = Neo.create(SameFieldsNestedStore, {
+            autoInitRecords: false,
+            data           : [
+                {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+            ],
+            history: {module: StoreHistory},
+            model  : AcceptDealModel
+        });
+
+        let sameProp = Neo.create(StoreProposal, {
+                store  : sameStore,
+                changes: [
+                    {key: 'north', values: {owner: 'Lee'}},
+                    {key: 'south', values: {owner: 'Lee'}}
+                ]
+            }),
+            sameRes  = sameProp.accept();
+
+        expect(sameStore.nestedError).toBeNull();
+        expect(sameRes.status).toBe('refused');
+        expect(sameRes.reason).toBe('admission-failed');
+        expect(readOwner(sameStore, 'north')).toBe('Other');
+        expect(readOwner(sameStore, 'south')).toBe('Other');
+        expect(sameStore.history.sequence).toBe(1);
+        sameStore.destroy()
     })
 });
