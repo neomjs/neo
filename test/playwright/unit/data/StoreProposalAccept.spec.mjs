@@ -1132,7 +1132,8 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
             didNested   = false;
             nestedError = null;
             readKeys    = null;
-            readerMode  = 'map';
+            dispatchMode = 'this';
+            readerMode   = 'map';
 
             updateRows(changes) {
                 let me = this;
@@ -1144,7 +1145,11 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
                         : changes.map(row => row.key);
 
                     try {
-                        me.updateRows([{key: 'south', values: {title: 'Nested Title'}}])
+                        if (me.dispatchMode === 'super') {
+                            super.updateRows([{key: 'south', values: {title: 'Nested Title'}}])
+                        } else {
+                            me.updateRows([{key: 'south', values: {title: 'Nested Title'}}])
+                        }
                     } catch (error) {
                         me.nestedError = error
                     }
@@ -1156,45 +1161,49 @@ test.describe('Neo.data.StoreProposal#accept (#25234)', () => {
 
         PreReadNestedStore = Neo.setupClass(PreReadNestedStore);
 
-        for (const readerMode of ['map', 'arrayFrom']) {
-            for (const mode of ['raw', 'mixed', 'hydrated']) {
-                let store = Neo.create(PreReadNestedStore, {
-                    autoInitRecords: mode === 'hydrated',
-                    data           : [
-                        {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
-                        {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
-                    ],
-                    history: {module: StoreHistory},
-                    model  : AcceptDealModel,
-                    readerMode
-                });
+        for (const dispatchMode of ['this', 'super']) {
+            for (const readerMode of ['map', 'arrayFrom']) {
+                for (const mode of ['raw', 'mixed', 'hydrated']) {
+                    let store = Neo.create(PreReadNestedStore, {
+                        autoInitRecords: mode === 'hydrated',
+                        data           : [
+                            {amount: 9000, id: 'north', owner: 'Kai', title: 'North'},
+                            {amount: 9001, id: 'south', owner: 'Kai', title: 'South'}
+                        ],
+                        dispatchMode,
+                        history: {module: StoreHistory},
+                        model  : AcceptDealModel,
+                        readerMode
+                    });
 
-                if (mode === 'mixed') {
-                    store.get('north')
+                    if (mode === 'mixed') {
+                        store.get('north')
+                    }
+
+                    let proposal = Neo.create(StoreProposal, {
+                            store,
+                            changes: [
+                                {key: 'north', values: {owner: 'Lee'}},
+                                {key: 'south', values: {owner: 'Lee'}}
+                            ]
+                        }),
+                        res      = proposal.accept();
+
+                    expect(store.readKeys).toEqual(['north', 'south']);
+                    expect(store.nestedError).toBeNull();
+                    expect(res.status).toBe('committed');
+                    expect(res.step).toBeTruthy();
+                    expect(store.history.sequence).toBe(2);
+                    expect(readOwner(store, 'north')).toBe('Lee');
+                    expect(readOwner(store, 'south')).toBe('Lee');
+                    expect(readTitle(store, 'south')).toBe('Nested Title');
+                    expect(store.history.isNextUndo(res.step)).toBe(true);
+                    expect(store.history.undo().status).toBe('committed');
+                    expect(readOwner(store, 'north')).toBe('Kai');
+                    expect(readOwner(store, 'south')).toBe('Kai');
+                    expect(readTitle(store, 'south')).toBe('Nested Title');
+                    store.destroy()
                 }
-
-                let proposal = Neo.create(StoreProposal, {
-                        store,
-                        changes: [
-                            {key: 'north', values: {owner: 'Lee'}},
-                            {key: 'south', values: {owner: 'Lee'}}
-                        ]
-                    }),
-                    res      = proposal.accept();
-
-                expect(store.readKeys).toEqual(['north', 'south']);
-                expect(store.nestedError).toBeNull();
-                expect(res.status).toBe('committed');
-                expect(res.step).toBeTruthy();
-                expect(readOwner(store, 'north')).toBe('Lee');
-                expect(readOwner(store, 'south')).toBe('Lee');
-                expect(readTitle(store, 'south')).toBe('Nested Title');
-                expect(store.history.isNextUndo(res.step)).toBe(true);
-                expect(store.history.undo().status).toBe('committed');
-                expect(readOwner(store, 'north')).toBe('Kai');
-                expect(readOwner(store, 'south')).toBe('Kai');
-                expect(readTitle(store, 'south')).toBe('Nested Title');
-                store.destroy()
             }
         }
     })

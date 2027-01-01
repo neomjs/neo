@@ -137,10 +137,16 @@ class StoreOffline extends Base {
      * @protected
      */
     admitRowBatch({before, history, owner, rows}) {
-        let me       = this,
-            depth    = me[deltaScopeDepthSymbol] || 0,
-            state    = reviewedBatches.get(me),
-            reviewed = state && !state.final && !state.step && state.callDepth === 1 && depth === state.depth ? state.admission : null,
+        let me      = this,
+            depth   = me[deltaScopeDepthSymbol] || 0,
+            state   = reviewedBatches.get(me),
+            matches = state && !state.final && !state.step && depth === state.depth
+                && rows.length === state.admission.expectedAdopted.size
+                && rows.every(({key, values}) => {
+                    let fields = state.admission.expectedAdopted.get(key), names = Object.keys(values);
+                    return fields && names.length === fields.size && names.every(name => fields.has(name))
+                }),
+            reviewed = matches ? state.admission : null,
             stack    = stagedRowBatches.get(me);
 
         if (!stack) {
@@ -721,7 +727,7 @@ class StoreOffline extends Base {
         let me    = this,
             state = reviewedBatches.get(me);
 
-        if (state?.final && state.callDepth === 1 && (me[deltaScopeDepthSymbol] || 0) === state.depth) {
+        if (state?.final && (me[deltaScopeDepthSymbol] || 0) === state.depth) {
             state.admission.writeErrors = errors
         }
 
@@ -1555,14 +1561,8 @@ class StoreOffline extends Base {
 
         if (!changes.length || changes.some(({key}) => me.getRow(key) === undefined)) throw new Error(`${me.className}: reviewed batch target row is missing`);
 
-        let ownDesc    = Object.getOwnPropertyDescriptor(me, 'updateRows'),
-            updateImpl = me.updateRows,
-            state      = {admission, callDepth: 0, depth: (me[deltaScopeDepthSymbol] || 0) + 1, final: false, step: null};
+        let state = {admission, depth: (me[deltaScopeDepthSymbol] || 0) + 1, final: false, step: null};
 
-        Object.defineProperty(me, 'updateRows', {
-            configurable: true, writable: true,
-            value(...args) { state.callDepth++; try { return updateImpl.apply(this, args) } finally { state.callDepth-- } }
-        });
         reviewedBatches.set(me, state);
 
         try {
@@ -1570,8 +1570,7 @@ class StoreOffline extends Base {
             if (result.missing.length || !state.final) throw new Error(`${me.className}: reviewed batch target row is missing`);
             return result
         } finally {
-            reviewedBatches.get(me) === state && reviewedBatches.delete(me);
-            ownDesc ? Object.defineProperty(me, 'updateRows', ownDesc) : delete me.updateRows
+            reviewedBatches.get(me) === state && reviewedBatches.delete(me)
         }
     }
 
