@@ -1074,6 +1074,33 @@ test.describe('Neo.chat.part.Interrupt', () => {
         expect(events).toHaveLength(3);
     });
 
+    test('afterSetRecord alone clears a stale lock: the same part object rebound to a distinct record re-enables the card despite the syncState cache', () => {
+        const part    = {id: 'int-shared', message: 'Alpha: proceed with the rollout?', reason: 'confirmation', resolution: null, type: 'interrupt'},
+              recordA = {id: 'msg-shared', parts: [part]},
+              recordB = {id: 'msg-shared', parts: [part]}; // same part object reference, distinct record object
+
+        instance = Neo.create(InterruptPart, {appName, part, record: recordA});
+
+        const events = [];
+        instance.on('resolve', data => events.push(data));
+
+        // Answer Alpha's question -> the lock is held for (recordA, 'int-shared') and the buttons are disabled
+        instance.onConfirmYesClick();
+        expect(events).toHaveLength(1);
+        expect(instance.getReference('actions').items.every(btn => btn.disabled)).toBe(true);
+
+        // Rebind ONLY the record (identical part object, no tool call reference): afterSetRecord must clear the
+        // stale lock and force a resync even though syncState's early-return cache would otherwise match
+        instance.record = recordB;
+
+        expect(instance.getReference('actions').items.every(btn => !btn.disabled)).toBe(true);
+
+        // The rebound card accepts an answer for the new record
+        instance.onDenyClick();
+        expect(events).toHaveLength(2);
+        expect(events[1]).toMatchObject({interruptId: 'int-shared', payload: {approved: false}, status: 'resolved'});
+    });
+
     test('control: a distinct interrupt id on a recycled record still unlocks the card', () => {
         const partA   = {id: 'int-control-a', message: 'First question?', reason: 'confirmation', resolution: null, type: 'interrupt'},
               partB   = {id: 'int-control-b', message: 'Second question?', reason: 'confirmation', resolution: null, type: 'interrupt'},
