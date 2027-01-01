@@ -1219,7 +1219,8 @@ test.describe('GraphScene native pointer origin', () => {
             canvasId = (Array.isArray(instances) ? instances[0] : instances)?.id;
             expect(canvasId, 'the actual example GraphScene component is discoverable without a stats-button click').toBeTruthy();
             const canvas = page.locator(`[id="${canvasId}"]`);
-            await expect.poll(async () => (stats = await read()).pointerOriginProbe?.marker,
+            // null until the scene has an instance in the registry, and a poll doesn't ask again after an error
+            await expect.poll(async () => (stats = await read())?.pointerOriginProbe?.marker,
                 {message: 'positive coverage: getStats from the actual canvas worker carries the routed marker'}).toBe(marker);
             expect(rendererHits).toBeGreaterThan(0);
 
