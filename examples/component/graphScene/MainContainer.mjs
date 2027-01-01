@@ -138,7 +138,7 @@ class MainContainer extends Viewport {
             reference: 'focus'
         }, {
             module   : GraphScene,
-            bind     : {focus: ({focused}) => focused === null ? null : {depth: 1, nodes: [focused]}},
+            bind     : {graphFocus: ({focused}) => focused === null ? null : {depth: 1, nodes: [focused]}},
             flex     : 1,
             listeners: {
                 graphFocusChange: 'up.onGraphFocusChange',

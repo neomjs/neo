@@ -7,7 +7,7 @@ const hasRaf = typeof requestAnimationFrame === 'function';
  * @summary A declarative WebGL2 graph-scene component backed by {@link Neo.canvas.GraphSceneRegistry} in the
  * Canvas SharedWorker.
  *
- * Consumers supply `scene`, `focus`, `time`, `sceneStyle`, and `labelStyle` as reactive configs and listen
+ * Consumers supply `scene`, `graphFocus`, `time`, `sceneStyle`, and `labelStyle` as reactive configs and listen
  * for `nodeClick`, `nodeEnter`, `nodeLeave`, `cameraChange`, and `unsupported` events without writing a
  * custom host or worker class.
  *
@@ -46,10 +46,10 @@ class GraphScene extends SharedCanvas {
         }],
         /**
          * Nodes to bring into focus (`{depth, nodes}` or `{path}`), or `null` to show all nodes uniformly.
-         * @member {Object|null} focus_=null
+         * @member {Object|null} graphFocus_=null
          * @reactive
          */
-        focus_: null,
+        graphFocus_: null,
         /**
          * Deep-merged label styling forwarded to the Canvas Worker renderer.
          * @member {Object} labelStyle_
@@ -191,12 +191,12 @@ class GraphScene extends SharedCanvas {
     scenesSent = 0
 
     /**
-     * @summary Propagates `focus` changes to the Canvas Worker renderer once ready.
+     * @summary Propagates `graphFocus` changes to the Canvas Worker renderer once ready.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
      */
-    afterSetFocus(value, oldValue) {
+    afterSetGraphFocus(value, oldValue) {
         let me = this;
 
         if (oldValue !== undefined && me.isCanvasReady && !me.isUnsupported) {
@@ -243,7 +243,7 @@ class GraphScene extends SharedCanvas {
         if (me.scene) {
             await me.sendScene()
         } else {
-            me.focus !== null && await me.sendFocus();
+            me.graphFocus !== null && await me.sendFocus();
             me.pendingCameraCapture && await me.pendingCameraCapture;
 
             if (!me.isDestroyed && me.isCanvasReady && me.cachedCamera) {
@@ -704,16 +704,16 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Sends `focus` to the renderer and fences stale async responses.
+     * @summary Sends `graphFocus` to the renderer and fences stale async responses.
      * @returns {Promise<Uint32Array|Array>}
      * @protected
      */
     async sendFocus() {
-        let me      = this,
-            sent    = ++me.focusesSent,
-            {focus} = me,
-            payload = focus ? {...focus, canvasId: me.getCanvasId(), windowId: me.windowId} : {canvasId: me.getCanvasId(), windowId: me.windowId},
-            answer  = await me.renderer.setFocus({...payload, windowId: me.windowId});
+        let me           = this,
+            sent         = ++me.focusesSent,
+            {graphFocus} = me,
+            payload      = graphFocus ? {...graphFocus, canvasId: me.getCanvasId(), windowId: me.windowId} : {canvasId: me.getCanvasId(), windowId: me.windowId},
+            answer       = await me.renderer.setFocus({...payload, windowId: me.windowId});
 
         if (me.isDestroyed || sent !== me.focusesSent) {
             return []
@@ -721,13 +721,13 @@ class GraphScene extends SharedCanvas {
 
         let nodes = Array.from(answer);
 
-        me.fire('graphFocusChange', {focus: me.focus, nodes});
+        me.fire('graphFocusChange', {graphFocus: me.graphFocus, nodes});
 
         return nodes
     }
 
     /**
-     * @summary Uploads `scene` to the renderer, reapplies `focus` and preserved `cachedCamera`, and updates `drawn`.
+     * @summary Uploads `scene` to the renderer, reapplies `graphFocus` and preserved `cachedCamera`, and updates `drawn`.
      * @returns {Promise<void>}
      * @protected
      */
@@ -745,7 +745,7 @@ class GraphScene extends SharedCanvas {
             return
         }
 
-        me.focus !== null && await me.sendFocus();
+        me.graphFocus !== null && await me.sendFocus();
         me.pendingCameraCapture && await me.pendingCameraCapture;
 
         if (!me.isDestroyed && sent === me.scenesSent && me.cachedCamera) {
@@ -804,10 +804,10 @@ class GraphScene extends SharedCanvas {
  */
 
 /**
- * Fires after a graph `focus` query resolves on the Canvas Worker.
+ * Fires after a `graphFocus` query resolves on the Canvas Worker.
  * @event graphFocusChange
  * @param {Object} data
- * @param {Object|null} data.focus
+ * @param {Object|null} data.graphFocus
  * @param {Number[]} data.nodes
  */
 
