@@ -139,6 +139,67 @@ test.describe('Neo.form.field.Text input value sync across a render in the air',
         expect(valueWrites(renders.batches)).toEqual([null])
     });
 
+    for (const [how, fill] of [
+        ['typed',       () => field.onInputValueChange({value: 'ab'})],
+        ['set in code', () => {field.value = 'xyz'}]
+    ]) {
+        test(`a text which was ${how} is emptied in code once, and no later render sends the blank again over new typing`, async () => {
+            // The chat composer's field. A clear button would add renders of its own
+            field.set({clearable: false, emptyValue: ''});
+            fill();
+            await field.promiseUpdate();
+
+            const clearing = recordRenders(false);
+
+            field.value = '';
+            await field.promiseUpdate();
+
+            expect(valueWrites(clearing.batches)).toEqual(['']);
+
+            const held = recordRenders(true);
+
+            // Any render at all. In an app it's the focus that comes back to the field
+            field.addCls('behind-the-clear');
+            await expect.poll(() => held.inFlight.length, {message: 'the render behind the clear collected its payload'}).toBe(1);
+
+            field.onInputValueChange({value: 'U'});
+            field.onInputValueChange({value: 'Un'});
+
+            const settled = recordRenders(false);
+
+            held.inFlight.shift()();
+
+            await expect.poll(() => settled.batches.length).toBeGreaterThan(0);
+            await field.promiseUpdate();
+
+            expect(field.value).toBe('Un');
+            expect(valueWrites([...held.batches, ...settled.batches]), 'the DOM held every value before any render wrote it').toEqual([])
+        })
+    }
+
+    test('CONTROL: a clear which is in the air while the user types empties the input, and the typed text comes back', async () => {
+        field.set({clearable: false, emptyValue: ''});
+        await field.promiseUpdate();
+
+        const held = recordRenders(true);
+
+        field.value = '';
+        await expect.poll(() => held.inFlight.length, {message: 'the clear collected its payload'}).toBe(1);
+
+        field.onInputValueChange({value: 'U'});
+        field.onInputValueChange({value: 'Un'});
+
+        const settled = recordRenders(false);
+
+        held.inFlight.shift()();
+
+        await expect.poll(() => settled.batches.length).toBeGreaterThan(0);
+        await field.promiseUpdate();
+
+        expect(valueWrites(held.batches)).toEqual(['']);
+        expect(valueWrites(settled.batches), 'the DOM shows a blank, so the next render writes what the user typed').toEqual(['Un'])
+    });
+
     test('CONTROL: a custom renderer can replace the native empty spelling', async () => {
         field.inputValueRenderer = value => value ?? 'empty marker';
 
