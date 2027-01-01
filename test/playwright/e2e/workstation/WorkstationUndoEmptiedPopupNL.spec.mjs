@@ -5,9 +5,10 @@ import {popOut}       from '../utils/workstationPopOut.mjs';
  * @summary An undo or redo keeps every popup's window in step with its document, so none stays on screen blank.
  *
  * Undoing a pop-out sends the pane home and empties its popup: the replay closes that window within a bound timed
- * from the Undo click, and the redo shows the same pane in a window again. With two popups open, the undo closes
- * only the one it empties, within the same bound. And after a popup is closed natively, its pane comes home as a
- * history row, so the next undo re-opens that popup with its pane while the other keeps its own.
+ * from the Undo click, and the redo shows the same pane in a window again, even while the old one is still
+ * closing. With two popups open, the undo closes only the one it empties, within the same bound. And after a
+ * popup is closed natively, its pane comes home as a history row, so the next undo re-opens that popup with its
+ * pane while the other keeps its own.
  */
 const
     CLOSE_BOUND = 1000, // ms from the Undo click: the emptied window must not stay visible longer
@@ -99,6 +100,43 @@ test.describe('Workstation — an undo or redo keeps popup windows in step with 
         await history(page, 'Redo');
         await expect((await reopened).locator(audit), 'the redo shows the emptied popup\'s pane in a window again').toBeVisible({timeout: 30000});
         await expect(first.locator(metrics), 'while the other popup keeps its own').toBeVisible()
+    });
+
+    test('a redo while the emptied popup is still closing shows the pane in a window again, and three quick steps leave none blank', async ({page, neuralLink}) => {
+        const context    = await boot({page, neuralLink}),
+              metrics    = await pane(context, 'metrics'),
+              {popup}    = await popOut({...context, itemId: 'metrics'}),
+              rows       = await historyCount(context),
+              openPopups = () => page.context().pages().filter(other => other !== page && !other.isClosed());
+
+        // A busy machine takes its time to close a window. `closed` answers at once, or Main takes the close for
+        // refused and blanks the page.
+        await popup.evaluate(() => {
+            const close = window.close.bind(window);
+
+            Object.defineProperty(window, 'closed', {get: () => true});
+            window.close = () => {
+                document.documentElement.dataset.closing = 'true';
+                setTimeout(close, 500)
+            }
+        });
+
+        const reopened = page.waitForEvent('popup', {timeout: 30000});
+        await history(page, 'Undo');
+        await expect(popup.locator('html[data-closing]'), 'the emptied popup is on its way out').toHaveCount(1, {timeout: 15000});
+        await history(page, 'Redo');
+
+        await expect((await reopened).locator(metrics), 'the redo shows the same pane in a window again').toBeVisible({timeout: 30000});
+        await expect.poll(() => openPopups().length, {message: 'the old window is gone, the new one stays', timeout: 15000}).toBe(1);
+        await expect(page.locator(metrics), 'and keeps its pane').toHaveCount(0);
+        expect(await historyCount(context), 'no step joins the history').toBe(rows);
+
+        for (const name of ['Undo', 'Redo', 'Undo']) {
+            await history(page, name)
+        }
+
+        await expect.poll(() => openPopups().length, {message: 'no window is left over', timeout: 15000}).toBe(0);
+        await expect(page.locator(metrics), 'the pane is home').toBeVisible({timeout: 15000})
     });
 
     test('after a native close returns its pane, the undo re-opens that popup and the other keeps its pane', async ({page, neuralLink}) => {
