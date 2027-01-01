@@ -1719,46 +1719,25 @@ class Collection extends Base {
 
         toAddArray = toAddArray && !Array.isArray(toAddArray) ? [toAddArray] : toAddArray;
 
-        if (toRemoveArray && (len = toRemoveArray.length) > 0) {
-            let found   = new Set(),
-                leaving = new Set(); // in the order of `toRemoveArray`
+        if (toRemoveArray?.length > 0) {
+            let leaving = new Set(); // in the order of `toRemoveArray`
 
-            for (i=0; i < len; i++) {
-                item = toRemoveArray[i];
-                key  = me.isItem(item) ? me.getKey(item) : item;
+            toRemoveArray.forEach(entry => {
+                key = me.isItem(entry) ? me.getKey(entry) : entry;
+                map.has(key) && leaving.add(map.get(key)) && map.delete(key)
+            });
 
-                if (map.has(key)) {
-                    leaving.add(map.get(key));
-                    map.delete(key)
-                }
-            }
-
+            // What only the map knew is not in the list, so it does not count as removed
             if (leaving.size > bulkRemovalSize) {
-                items = me._items = items.filter(item => {
-                    let stays = !leaving.has(item);
+                let found = new Set();
 
-                    stays || found.add(item);
-                    return stays
-                })
+                items        = me._items = items.filter(item => !leaving.has(item) || !found.add(item));
+                removedItems = [...leaving].filter(item => found.has(item))
             } else {
-                leaving.forEach(item => {
-                    if ((i = items.indexOf(item)) > -1) {
-                        items.splice(i, 1);
-                        found.add(item)
-                    }
-                })
+                removedItems = [...leaving].filter(item => (i = items.indexOf(item)) > -1 && items.splice(i, 1))
             }
 
-            // What only the map knew was never in the list, so it does not count as removed
-            leaving.forEach(item => {
-                if (found.has(item)) {
-                    removedItems.push(item);
-
-                    if (me.trackInternalId && (internalId = me.getInternalKey(item))) {
-                        me.internalIdMap.delete(internalId)
-                    }
-                }
-            })
+            me.trackInternalId && removedItems.forEach(item => me.internalIdMap.delete(me.getInternalKey(item)))
         } else if (removeCountAtIndex && removeCountAtIndex > 0) {
             // Optimization: If this is a full clear operation, use map.clear()
             if (index === 0 && removeCountAtIndex === me.count) {
