@@ -355,8 +355,8 @@ class TreeScene extends MultiWindowGraphScene {
 
                 return time > birth && origins[label] ? constructor.project(M, ...TreeLayout.pointAt({points}, {along: share}), width, height) : null
             }),
-            centres                                                = constructor.labelCentres({anchors, boxes, lift: labelStyle.lift * ratio}),
-            placed                                                 = constructor.placeLabels({anchors: centres, boxes, gap: labelStyle.gap * ratio, height, max: labelStyle.max, width});
+            centres                                                      = constructor.labelCentres({anchors, boxes, lift: labelStyle.lift * ratio}),
+            placed                                                       = constructor.placeLabels({anchors: centres, boxes, gap: labelStyle.gap * ratio, height, max: labelStyle.max, width});
 
         return {
             names: [],
@@ -550,7 +550,7 @@ class TreeScene extends MultiWindowGraphScene {
             {film, gl}      = me,
             {height, width} = gl.canvas,
             // Where pixels are small, two samples are enough, and the film takes half the memory
-            samples           = Math.min(me.canvasSize?.devicePixelRatio >= 2 ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES));
+            samples         = Math.min(me.canvasSize?.devicePixelRatio >= 2 ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES));
 
         [film.base, ...film.chain ?? []].forEach(layer => {
             if (layer) {

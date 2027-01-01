@@ -290,8 +290,8 @@ class TreeLayout extends Base {
         let me                                  = this,
             {birth, closing, index, kind, subs} = row,
             // The dice fall for a large one, too: one more sub must not move the rest of the tree
-            small                                 = Math.min(3.2, Math.exp(me.gauss() * .5)) * (kind === 'pull' ? 1.05 : .95),
-            spark                                 = (1.8 + me.random() * 2.4) * (me.random() < .045 ? 2.8 : 1);
+            small                               = Math.min(3.2, Math.exp(me.gauss() * .5)) * (kind === 'pull' ? 1.05 : .95),
+            spark                               = (1.8 + me.random() * 2.4) * (me.random() < .045 ? 2.8 : 1);
 
         me.addLight(index, {
             birth,
