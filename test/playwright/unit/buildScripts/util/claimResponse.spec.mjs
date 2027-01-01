@@ -2079,7 +2079,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(workflow.on.schedule).toEqual([{cron: '17 */6 * * *'}]);
             expect(workflow.on.workflow_call).toBeNull();
             expect(respondJob.if.replace(/\s+/g, ' ')).toContain(
-                `github.event_name == 'schedule' && contains(fromJSON('["neomjs/neo","neomjs/neo-agent-brain","neomjs/neo-agent-institution","neomjs/devindex","neomjs/create-app"]'), github.repository)`
+                `( github.event_name == 'schedule' && github.repository_owner == 'neomjs' )`
             );
 
             expect(respondJob.if.replace(/\s+/g, ' ')).toContain(
