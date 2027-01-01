@@ -100,21 +100,47 @@ test.describe('Neo.chat.Container browser contract', () => {
 
         const appWorker = await getAppWorker(page);
 
+        // Measure real browser click -> visible status latency in-page (excluding Playwright CDP IPC jitter)
+        await page.evaluate(() => {
+            window.__neoStatusTiming = new Promise(resolve => {
+                const container = document.querySelector('.neo-chat-container');
+                let   clickAt   = null;
+
+                const isStatusVisible = () => {
+                    const el = container?.querySelector('.neo-chat-container-status');
+                    return el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0
+                };
+
+                const finish = () => {
+                    if (clickAt !== null && isStatusVisible()) {
+                        observer.disconnect();
+                        resolve(performance.now() - clickAt)
+                    }
+                };
+
+                document.addEventListener('click', () => {
+                    if (clickAt === null) {
+                        clickAt = performance.now();
+                        finish()
+                    }
+                }, {capture: true});
+
+                const observer = new MutationObserver(finish);
+                observer.observe(container, {attributes: true, childList: true, subtree: true})
+            })
+        });
+
+        await page.locator('.neo-chat-container-suggestion').first().click();
+
+        // Status indicator must report activity within 100 ms of sending (measured in-page)
+        const inPageMs = await page.evaluate(() => window.__neoStatusTiming);
+        expect(inPageMs).toBeLessThan(100);
+
         // Speed up playback after verifying the initial < 100 ms waiting indicator
         await appWorker.evaluate(() => {
             const cmp = Neo.manager.Component.findFirst({ntype: 'chat-container'});
             cmp.session.agent.speed = 8
         });
-
-        const startedAt = Date.now();
-        await page.locator('.neo-chat-container-suggestion').first().click();
-
-        // Status indicator must report activity within 100 ms of sending
-        const statusEl = page.locator('.neo-chat-container-status');
-        await expect(statusEl).toBeVisible({timeout: 100});
-        const elapsedMs = Date.now() - startedAt;
-
-        expect(elapsedMs).toBeLessThan(150);
 
         // Replay finishes streaming long-answer.jsonl into the message list
         await expect(containerEl).toHaveAttribute('data-state', 'idle', {timeout: 10000});
