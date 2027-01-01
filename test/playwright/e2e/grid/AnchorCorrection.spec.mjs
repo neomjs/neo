@@ -296,6 +296,9 @@ test.describe('Grid content-sized height corrections', () => {
         await page.evaluate(() => window.trackRow(250, 'bottom'));
         await page.locator('#grid-anchor-jump').click();
 
+        // Still frames alone can also mean that the jump hasn't begun
+        await expect.poll(async () => !!rowOf(await gridState(page), 250)).toBe(true);
+
         state = await settle(page);
         row   = rowOf(state, 250);
 

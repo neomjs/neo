@@ -20,14 +20,19 @@ const makeScene = (xOffset = 0, edge = [0, 1]) => ({
 });
 
 test.describe('Neo.canvas.GraphSceneRegistry', () => {
+    let canvasWindowMap;
+
     test.beforeEach(() => {
-        Neo.currentWorker.canvasWindowMap ??= {}
+        canvasWindowMap = Neo.currentWorker.canvasWindowMap;
+        Neo.currentWorker.canvasWindowMap = {}
     });
 
     test.afterEach(() => {
         for (const canvasId of [...registry.instances.keys()]) {
             registry.clearGraph({canvasId})
         }
+
+        Neo.currentWorker.canvasWindowMap = canvasWindowMap
     });
 
     test('creates independent GraphScene instances per canvasId and isolates setScene, focus, and camera operations', () => {
