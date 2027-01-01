@@ -2,6 +2,7 @@ import BaseComponent  from '../Base.mjs';
 import Catalog        from '../../localization/Catalog.mjs';
 import HighlightJs    from '../../util/HighlightJs.mjs';
 import MarkdownParser from './Parser.mjs';
+import VDomUtil       from '../../util/VDom.mjs';
 
 /**
  * @summary Streaming-first markdown component rendering through pure VDOM block subtrees with syntax-highlighted code blocks, one-click copy, and origin-gated image loading.
@@ -23,8 +24,8 @@ import MarkdownParser from './Parser.mjs';
  * `Neo.util.HighlightJs` theme sheets. While a fence is still open and streaming, highlighting
  * skips the trailing unfinished line, throttles updates to at most once per
  * {@link #highlightThrottleMs}, reuses already-colored ground-state prefixes (falling back to
- * the last ground checkpoint while inside an unclosed multi-line construct), and reconciles
- * cross-line lookbacks on close.
+ * the last ground checkpoint while inside an unclosed multi-line construct), and highlights
+ * incrementally streamed or updated blocks once as a whole on close.
  *
  * **Image origin policy & redirect caveat:** images load automatically only from origins listed in
  * {@link #imageOrigins} (default `['self']`, resolved against the hosting window's page origin
@@ -247,7 +248,7 @@ class MarkdownComponent extends BaseComponent {
      */
     mountedBlocks = [0, 0]
     /**
-     * Per-block incremental throttle cache `{groundNodes, groundText, language, needsFullClose, nodes, text, timestamp}`
+     * Per-block incremental throttle cache `{groundNodes, groundText, incremental, language, nodes, text, timestamp}`
      * for open streaming code blocks so throttled appends reuse colored prefixes without flicker
      * and ground-state checkpoints avoid re-highlighting settled prefixes across chunk cadences.
      * @member {Map<String, Object>} #openHighlightCache=new Map()
@@ -579,37 +580,6 @@ class MarkdownComponent extends BaseComponent {
     }
 
     /**
-     * Locates the `.neo-md-code-copy` button VDOM node inside a code block subtree.
-     * @param {Object|null} node Root or descendant VDOM node
-     * @returns {Object|null}
-     * @protected
-     */
-    findCopyButton(node) {
-        if (!node || typeof node !== 'object') {
-            return null
-        }
-
-        if (node.cls?.includes('neo-md-code-copy')) {
-            return node
-        }
-
-        let children = node.cn,
-            i        = 0,
-            len      = children?.length ?? 0,
-            found;
-
-        for (; i < len; i++) {
-            found = this.findCopyButton(children[i]);
-
-            if (found) {
-                return found
-            }
-        }
-
-        return null
-    }
-
-    /**
      * Trailing flush invoked after {@link #highlightThrottleMs} so an open streaming code block
      * that goes idle receives full syntax coloring once the throttle window expires.
      * @param {AbortController} controller Cancellation handle for this flush wait
@@ -638,41 +608,6 @@ class MarkdownComponent extends BaseComponent {
 
             me.renderWindow(me.parser.rebuildBlocks(block => block.hasCode && block.open), me.followMode)
         }
-    }
-
-    /**
-     * Checks whether joining two lines across an incremental chunk boundary alters highlight.js'
-     * `_emitter.root` token tree (never reading `result.value`), plus guards multi-line openers
-     * whose closing delimiter arrives on a later line (e.g. `<tag`, `<<HEREDOC`).
-     * @param {Object} data
-     * @param {String} data.language Fence language token
-     * @param {String} data.nextLine First line after the boundary
-     * @param {String} data.prevLine Final line before the boundary
-     * @returns {Boolean}
-     * @protected
-     */
-    hasBoundaryLookback({language, nextLine, prevLine}) {
-        if ((prevLine.includes('<') && !prevLine.includes('>')) || prevLine.includes('<<')) {
-            return true
-        }
-
-        let me     = this,
-            {hljs} = HighlightJs;
-
-        if (!hljs || !hljs.getLanguage(language)) {
-            return true
-        }
-
-        let joined = hljs.highlight(`${prevLine}\n${nextLine}\n`, {language})?._emitter?.root?.children,
-            left   = hljs.highlight(prevLine, {language})?._emitter?.root?.children,
-            right  = hljs.highlight(`\n${nextLine}\n`, {language})?._emitter?.root?.children;
-
-        if (!Array.isArray(joined) || !Array.isArray(left) || !Array.isArray(right)) {
-            return true
-        }
-
-        return JSON.stringify(me.tokenChildrenToVdom(joined))
-            !== JSON.stringify(me.concatTokenNodes(me.tokenChildrenToVdom(left), me.tokenChildrenToVdom(right)))
     }
 
     /**
@@ -1015,8 +950,8 @@ class MarkdownComponent extends BaseComponent {
      * Parser bridge for `highlighter`: triggers lazy bundle loading when needed, applies
      * {@link #highlightThrottleMs} throttling with zero-flicker prefix reuse and ground-state
      * incremental suffix highlighting for open streaming blocks, reuses exact single-pass open
-     * results on close, and runs one authoritative full pass when an incrementally highlighted
-     * block closes so cross-line grammar lookbacks settle identically to a fresh highlight.
+     * results on close, and highlights incrementally streamed or updated blocks once as a whole
+     * when they close so final tokens match a fresh highlight across all languages.
      * @param {String}      text     Finished code lines
      * @param {String|null} language Fence language token
      * @returns {Object[]|null}
@@ -1071,13 +1006,7 @@ class MarkdownComponent extends BaseComponent {
             me.#lastHighlightAtGround = null;
 
             if (useIncremental) {
-                let prevNl         = cached.groundText.lastIndexOf('\n'),
-                    prevLine       = prevNl === -1 ? cached.groundText : cached.groundText.slice(prevNl + 1),
-                    delta          = text.slice(cached.groundText.length),
-                    nextNl         = delta.indexOf('\n', 1),
-                    nextLine       = nextNl === -1 ? delta.slice(1) : delta.slice(1, nextNl),
-                    needsFullClose = cached.needsFullClose || me.hasBoundaryLookback({language, nextLine, prevLine}),
-                    deltaNodes     = me.highlightCode(delta, language);
+                let deltaNodes = me.highlightCode(text.slice(cached.groundText.length), language);
 
                 if (deltaNodes) {
                     let atGround = me.#lastHighlightAtGround === true;
@@ -1085,13 +1014,13 @@ class MarkdownComponent extends BaseComponent {
                     nodes = me.concatTokenNodes(cached.groundNodes, deltaNodes);
 
                     me.#openHighlightCache.set(block.id, {
-                        groundNodes   : atGround ? nodes : cached.groundNodes,
-                        groundText    : atGround ? text  : cached.groundText,
+                        groundNodes: atGround ? nodes : cached.groundNodes,
+                        groundText : atGround ? text  : cached.groundText,
+                        incremental: true,
                         language,
-                        needsFullClose: needsFullClose || !atGround,
                         nodes,
                         text,
-                        timestamp     : now
+                        timestamp  : now
                     })
                 }
 
@@ -1104,13 +1033,13 @@ class MarkdownComponent extends BaseComponent {
                 let atGround = me.#lastHighlightAtGround === true;
 
                 me.#openHighlightCache.set(block.id, {
-                    groundNodes   : atGround ? nodes : [],
-                    groundText    : atGround ? text  : '',
+                    groundNodes: atGround ? nodes : [],
+                    groundText : atGround ? text  : '',
+                    incremental: false,
                     language,
-                    needsFullClose: !atGround,
                     nodes,
                     text,
-                    timestamp     : now
+                    timestamp  : now
                 })
             }
 
@@ -1125,28 +1054,8 @@ class MarkdownComponent extends BaseComponent {
                 me.#highlightFlushController = null
             }
 
-            if (cached && cached.language === language && !cached.needsFullClose) {
-                if (cached.text === text) {
-                    return cached.nodes
-                }
-
-                if (cached.groundText && text.startsWith(cached.groundText) && text.charCodeAt(cached.groundText.length) === 10) {
-                    let prevNl   = cached.groundText.lastIndexOf('\n'),
-                        prevLine = prevNl === -1 ? cached.groundText : cached.groundText.slice(prevNl + 1),
-                        delta    = text.slice(cached.groundText.length),
-                        nextNl   = delta.indexOf('\n', 1),
-                        nextLine = nextNl === -1 ? delta.slice(1) : delta.slice(1, nextNl);
-
-                    if (!me.hasBoundaryLookback({language, nextLine, prevLine})) {
-                        me.#lastHighlightAtGround = null;
-
-                        let deltaNodes = me.highlightCode(delta, language);
-
-                        if (deltaNodes) {
-                            return me.concatTokenNodes(cached.groundNodes, deltaNodes)
-                        }
-                    }
-                }
+            if (cached && cached.language === language && cached.text === text && !cached.incremental) {
+                return cached.nodes
             }
         }
 
@@ -1306,7 +1215,7 @@ class MarkdownComponent extends BaseComponent {
             return
         }
 
-        let button = me.findCopyButton(info.codeVdom),
+        let button = VDomUtil.find(info.codeVdom, {cls: 'neo-md-code-copy'}, false)?.vdom,
             label  = me.t(copied ? 'neo.component.markdown.code.copied' : 'neo.component.markdown.code.copy');
 
         if (button) {
@@ -1415,11 +1324,11 @@ class MarkdownComponent extends BaseComponent {
             lower    = Math.max(0, (page - me.bufferPages) * viewport),
             upper    = (page + 1 + me.bufferPages) * viewport;
 
-        let cursor = 0,
-            start  = 0,
-            end    = meta.length,
+        let cursor     = 0,
+            start      = 0,
+            end        = meta.length,
             startFound = false,
-            i = 0;
+            i          = 0;
 
         for (; i < meta.length; i++) {
             let next = cursor + me.estimateHeight(meta[i]);

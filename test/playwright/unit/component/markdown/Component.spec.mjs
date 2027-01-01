@@ -27,6 +27,7 @@ import esCatalog                           from '../../../../../src/localization
 import frCatalog                           from '../../../../../src/localization/catalogs/fr.mjs';
 import HighlightJs                         from '../../../../../src/util/HighlightJs.mjs';
 import MarkdownComponent                   from '../../../../../src/component/markdown/Component.mjs';
+import VDomUtil                            from '../../../../../src/util/VDom.mjs';
 import realHljs                            from '../../../../../dist/highlight/highlight.custom.js';
 
 class CustomCodeMarkdown extends MarkdownComponent {
@@ -235,6 +236,8 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         expect(collectRawHtml(nodes)).toEqual([])
     };
 
+    const findCopyButton = node => VDomUtil.find(node, {cls: 'neo-md-code-copy'}, false)?.vdom;
+
     const getCodeNode = block => block.cn[1].cn[0];
 
     test.beforeEach(async () => {
@@ -304,8 +307,8 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         );
 
         expect(cadenceMs).toBeLessThan(200);
-        expect(cadenceCalls).toBe(10);
-        expect(cadenceChars).toBe(fullCode.length);
+        expect(cadenceCalls).toBe(11);
+        expect(cadenceChars).toBe(fullCode.length * 2);
         expect(getCodeNode(component.vdom.cn[0]).cls).toEqual(['language-javascript', 'hljs']);
         expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode);
         assertNoHtml(component.vdom.cn);
@@ -428,11 +431,14 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         expect(getCodeNode(component.vdom.cn[0]).cn.map(stripIds)).toEqual(origHighlight(fullCode, 'javascript'));
         expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode);
 
-        // Also verify YAML block scalar, XML multi-line tag, and Markdown Setext lookbacks reconcile on close
-        for (const [lang, chunks] of [
-            ['yaml',     ['service:\n  desc: |\n', '    line 1\n    line 2\n  name: neo\n']],
-            ['xml',      ['<div\n', '  class="a"\n  data-x="1"\n>\n  <span>ok</span>\n</div>\n']],
-            ['markdown', ['# Heading\n\nFoo\n', '===\n\nTail\n']]
+        // Also verify YAML block scalars (including mid-line open splits and close-only splits),
+        // XML multi-line tags, and Markdown Setext lookbacks match one-shot highlighting on close.
+        for (const [lang, chunks, expectedCode] of [
+            ['yaml',     ['service:\n  desc: |\n', '    line 1\n    line 2\n  name: neo\n'], 'service:\n  desc: |\n    line 1\n    line 2\n  name: neo'],
+            ['yaml',     ['run: |\n  echo 1\n  ec', 'ho 2 3\n'],                              'run: |\n  echo 1\n  echo 2 3'],
+            ['yaml',     ['run: |\n  echo 1\n', '  echo 2 3\n'],                             'run: |\n  echo 1\n  echo 2 3'],
+            ['xml',      ['<div\n', '  class="a"\n  data-x="1"\n>\n  <span>ok</span>\n</div>\n'], '<div\n  class="a"\n  data-x="1"\n>\n  <span>ok</span>\n</div>'],
+            ['markdown', ['# Heading\n\nFoo\n', '===\n\nTail\n'],                            '# Heading\n\nFoo\n===\n\nTail']
         ]) {
             component.value = '';
             await component.promiseUpdate();
@@ -449,11 +455,21 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
             component.value = s;
             await component.promiseUpdate();
 
-            const expectedCode = chunks.join('').slice(0, -1);
-
             expect(getCodeNode(component.vdom.cn[0]).cn.map(stripIds)).toEqual(origHighlight(expectedCode, lang));
             expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(expectedCode)
         }
+
+        // Exact 2-step YAML repro: open chunk stops mid-line after first block-scalar line,
+        // closing chunk finishes the line and closes the fence in the same assignment.
+        component.value = '```yaml\nrun: |\n  echo 1\n  ec';
+        await component.promiseUpdate();
+        component.value = '```yaml\nrun: |\n  echo 1\n  echo 2 3\n```\n';
+        await component.promiseUpdate();
+
+        const yamlReproCode = 'run: |\n  echo 1\n  echo 2 3';
+
+        expect(getCodeNode(component.vdom.cn[0]).cn.map(stripIds)).toEqual(origHighlight(yamlReproCode, 'yaml'));
+        expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(yamlReproCode)
     });
 
     test('10-language exact text fidelity, _emitter.root shape pin, scope mapping, and zero html/innerHTML', async () => {
@@ -602,7 +618,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         expect(written.at(-1).text).toBe('const streaming = 2;\nconst partial');
         expect(component.vdom.cn[0]).toBe(headRef);
         expect(component.vdom.cn[1]).toBe(settledCodeRef);
-        expect(textOf(component.findCopyButton(component.vdom.cn[3]).cn)).toBe('Copied');
+        expect(textOf(findCopyButton(component.vdom.cn[3]).cn)).toBe('Copied');
 
         // 2. Copy the SETTLED top-level code block: preserves exact settled block object identity!
         const settledCopied = await component.onCopyCodeClick({
@@ -613,7 +629,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         expect(written.at(-1).text).toBe('const settled = 1;');
         expect(component.vdom.cn[0]).toBe(headRef);
         expect(component.vdom.cn[1]).toBe(settledCodeRef);
-        expect(textOf(component.findCopyButton(settledCodeRef).cn)).toBe('Copied');
+        expect(textOf(findCopyButton(settledCodeRef).cn)).toBe('Copied');
 
         // 3. Copy the NESTED code block inside the list item: copies raw source and updates button in place.
         const nestedCopied = await component.onCopyCodeClick({
@@ -623,11 +639,11 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         expect(nestedCopied).toBe(true);
         expect(written.at(-1).text).toBe('const nested = 3;');
         expect(component.vdom.cn[2]).toBe(listRef);
-        expect(textOf(component.findCopyButton(nestedCodeRef).cn)).toBe('Copied');
+        expect(textOf(findCopyButton(nestedCodeRef).cn)).toBe('Copied');
 
         // Wait for copyFeedbackDuration revert.
-        await expect.poll(() => textOf(component.findCopyButton(settledCodeRef).cn)).toBe('Copy');
-        await expect.poll(() => textOf(component.findCopyButton(nestedCodeRef).cn)).toBe('Copy')
+        await expect.poll(() => textOf(findCopyButton(settledCodeRef).cn)).toBe('Copy');
+        await expect.poll(() => textOf(findCopyButton(nestedCodeRef).cn)).toBe('Copy')
     });
 
     test('unknown languages and failed highlight.js loads fall back cleanly to plain text without throwing', async () => {
@@ -686,7 +702,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
 
         const [paraRef, codeBlock] = component.vdom.cn,
               codeBlockId          = codeBlock.id,
-              copyLabel            = () => textOf(component.findCopyButton(component.vdom.cn[1]).cn);
+              copyLabel            = () => textOf(findCopyButton(component.vdom.cn[1]).cn);
 
         expect(copyLabel()).toBe('Copy');
 

@@ -585,26 +585,6 @@ export default class MarkdownParser {
     }
 
     /**
-     * Returns the current VDOM root node for a top-level or nested code block in the ledger, or
-     * `null` when absent.
-     * @param {String} blockId The block's deterministic root id
-     * @returns {Object|null}
-     */
-    getBlockVdom(blockId) {
-        for (const block of this.#blocks) {
-            if (block.id === blockId) {
-                return block.vdom
-            }
-
-            if (block.hasCode && block.codeEntries.has(blockId)) {
-                return block.codeEntries.get(blockId).vdom
-            }
-        }
-
-        return null
-    }
-
-    /**
      * Locates a fenced code block (top-level or nested inside a list/blockquote) and returns its
      * raw text, code-block VDOM node, and owning top-level block metadata.
      * @param {String} blockId The fenced code block's deterministic root id
