@@ -1,3 +1,4 @@
+import http           from 'node:http';
 import {test, expect} from '@playwright/test';
 
 let createdIds = [];
@@ -88,6 +89,134 @@ async function getAppWorker(page) {
     await expect.poll(() => page.workers().some(worker => worker.url().includes('/worker/App'))).toBe(true);
     return page.workers().find(worker => worker.url().includes('/worker/App'))
 }
+
+/**
+ * Reads a request body before the loopback server answers.
+ * @param {http.IncomingMessage} req Node HTTP request
+ * @returns {Promise<String>} UTF-8 request body
+ */
+function readRequestBody(req) {
+    return new Promise((resolve, reject) => {
+        let chunks = [];
+        req.on('data', chunk => chunks.push(chunk));
+        req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        req.on('error', reject)
+    })
+}
+
+/**
+ * Formats events as SSE frames.
+ * @param {Object[]} events Events to serialize
+ * @param {Boolean} [includeDone=false] Whether to append the OpenAI done sentinel
+ * @returns {String} SSE payload
+ */
+function toSse(events, includeDone=false) {
+    let lines = events.map(event => `data: ${JSON.stringify(event)}\n\n`);
+    if (includeDone) lines.push('data: [DONE]\n\n');
+    return lines.join('')
+}
+
+/**
+ * Answers a retry with a minimal successful stream for the selected real adapter.
+ * @param {String} adapterName Adapter class name
+ * @param {http.ServerResponse} res Node HTTP response
+ * @param {Object} body Parsed request body
+ * @returns {void}
+ */
+function answerRefusalRetry(adapterName, res, body) {
+    res.writeHead(200, {'Content-Type': 'text/event-stream'});
+
+    if (adapterName === 'AgUi') {
+        let messageId = `message-${body.runId}`;
+        res.end(toSse([
+            {runId: body.runId, threadId: body.threadId, type: 'RUN_STARTED'},
+            {messageId, role: 'assistant', type: 'TEXT_MESSAGE_START'},
+            {delta: 'Recovered answer.', messageId, type: 'TEXT_MESSAGE_CONTENT'},
+            {messageId, type: 'TEXT_MESSAGE_END'},
+            {runId: body.runId, threadId: body.threadId, type: 'RUN_FINISHED'}
+        ]));
+        return
+    }
+
+    let id = `cmpl-${body.runId}`;
+    res.end(toSse([{
+        id,
+        choices: [{index: 0, delta: {content: 'Recovered answer.'}, finish_reason: 'stop'}]
+    }], true))
+}
+
+/**
+ * Starts a CORS-enabled loopback server which refuses the first POST and answers the retry.
+ * @param {String} adapterName Adapter class name
+ * @param {Object} refusal Refusal response configuration
+ * @param {Object[]} requests Parsed POST bodies
+ * @returns {Promise<{close: Function, url: String}>} Server cleanup and endpoint
+ */
+async function startRefusalServer(adapterName, refusal, requests) {
+    const server = http.createServer(async (req, res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || 'content-type, authorization');
+        res.setHeader('Access-Control-Allow-Private-Network', 'true');
+        res.setHeader('Cache-Control', 'no-store');
+
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204);
+            res.end();
+            return
+        }
+
+        try {
+            const body = JSON.parse(await readRequestBody(req));
+            requests.push(body);
+
+            if (requests.length === 1) {
+                res.writeHead(404, {'Content-Type': refusal.contentType});
+                res.end(refusal.body);
+                return
+            }
+
+            answerRefusalRetry(adapterName, res, body)
+        } catch {
+            res.writeHead(500, {'Content-Type': 'text/plain'});
+            res.end('Internal test server error')
+        }
+    });
+
+    await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+            server.off('error', reject);
+            resolve()
+        })
+    });
+
+    return {
+        close: async () => {
+            server.closeAllConnections();
+            await new Promise(resolve => server.close(resolve))
+        },
+        url: `http://127.0.0.1:${server.address().port}/chat`
+    }
+}
+
+test('refusal server returns a generic 500 without error details for malformed JSON', async () => {
+    const requests = [],
+          server   = await startRefusalServer('AgUi', {body: 'unused', contentType: 'text/plain'}, requests);
+
+    try {
+        const response = await fetch(server.url, {body: '{', method: 'POST'}),
+              text     = await response.text();
+
+        expect(response.status).toBe(500);
+        expect(text).toBe('Internal test server error');
+        expect(text).not.toContain('SyntaxError');
+        expect(text).not.toContain('Container.spec.mjs');
+        expect(requests).toHaveLength(0)
+    } finally {
+        await server.close()
+    }
+});
 
 test.describe('Neo.chat.Container browser contract', () => {
     test('AC-1 & AC-3: standalone replay page runs declaratively and signals waitingFirstToken within 100 ms', async ({page}) => {
@@ -370,6 +499,101 @@ test.describe('Neo.chat.Container browser contract', () => {
             delete globalThis.__swapSessions
         })
     });
+
+    for (const adapterName of ['AgUi', 'OpenAiCompatible']) {
+        for (const refusal of [{
+            body       : 'Model missing. Choose another.',
+            contentType: 'text/plain',
+            name       : 'plain-text'
+        }, {
+            body       : JSON.stringify({error: {message: 'Model missing. Choose another.'}}),
+            contentType: 'application/json',
+            name       : 'JSON'
+        }]) {
+            test(`real ${adapterName} ${refusal.name} refusal renders detail and Try again retries once`, async ({page}) => {
+                let appWorker,
+                    requests = [],
+                    server   = await startRefusalServer(adapterName, refusal, requests);
+
+                try {
+                    await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+                    await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+                    appWorker = await getAppWorker(page);
+
+                    const id = await appWorker.evaluate(async ({adapterName, url}) => {
+                        const [{default: ChatContainer}, {default: Session}, {default: AgUi}, {default: OpenAiCompatible}] = await Promise.all([
+                            import('../chat/Container.mjs'),
+                            import('../chat/Session.mjs'),
+                            import('../chat/agent/AgUi.mjs'),
+                            import('../chat/agent/OpenAiCompatible.mjs')
+                        ]);
+
+                        const Adapter = adapterName === 'AgUi' ? AgUi : OpenAiCompatible,
+                              agent   = Neo.create(Adapter, {url}),
+                              session = Neo.create(Session, {agent});
+
+                        globalThis.__refusalBrowser = {agent, session};
+
+                        const vp  = Neo.getComponent('component-test-viewport'),
+                              cmp = vp.add({flex: 1, module: ChatContainer, session});
+
+                        return cmp.id
+                    }, {adapterName, url: server.url});
+
+                    createdIds.push(id);
+
+                    const container   = page.locator(`#${id}`),
+                          textarea    = page.locator(`#${id} textarea.neo-textfield-input`),
+                          errorBanner = page.locator(`#${id} .neo-chat-container-error`),
+                          description = errorBanner.locator('.neo-empty-state-description');
+
+                    await textarea.click();
+                    await page.keyboard.type('Question');
+                    await page.keyboard.press('Enter');
+
+                    await expect(container).toHaveAttribute('data-state', 'failed');
+                    await expect(errorBanner).toBeVisible();
+                    await expect(description).toContainText('HTTP 404');
+                    await expect(description).toContainText('Model missing');
+                    await expect(description).not.toContainText('HTTP error!');
+                    if (refusal.contentType === 'application/json') {
+                        await expect(description).not.toContainText('{"error"')
+                    }
+
+                    await textarea.click();
+                    await page.keyboard.type('Keep this draft');
+                    await expect(textarea).toHaveValue('Keep this draft');
+
+                    const retry = errorBanner.locator('.neo-empty-state-action');
+                    await expect(retry).toContainText('Try again');
+                    await retry.click();
+
+                    await expect(container).toHaveAttribute('data-state', 'idle');
+                    await expect(container.locator('.neo-chat-message-view').last()).toContainText('Recovered answer.');
+                    await expect(textarea).toHaveValue('Keep this draft');
+                    await expect(textarea).toBeFocused();
+                    await expect(errorBanner).toBeHidden();
+
+                    expect(requests).toHaveLength(2);
+                    expect(requests[1].messages).toHaveLength(1);
+                    expect(requests[1].messages[0]).toMatchObject({content: 'Question', role: 'user'});
+                    expect(await appWorker.evaluate(targetId => Neo.getComponent(targetId).getErrorState().hidden, id)).toBe(true)
+                } finally {
+                    if (appWorker) {
+                        await appWorker.evaluate(() => {
+                            const fixture = globalThis.__refusalBrowser;
+                            if (fixture) {
+                                if (!fixture.session.isDestroyed) fixture.session.destroy();
+                                if (!fixture.agent.isDestroyed) fixture.agent.destroy()
+                            }
+                            delete globalThis.__refusalBrowser
+                        })
+                    }
+                    await server.close()
+                }
+            });
+        }
+    }
 
     test('session swap keeps a recycled interrupt card interactive when message and interrupt ids repeat', async ({page}) => {
         await page.goto('test/playwright/component/apps/empty-viewport/index.html');
