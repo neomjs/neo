@@ -129,8 +129,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
     async plant() {
         let me        = this,
             carrier   = me.getCarrierWindow(),
-            {tickets} = TreeState.stores,
-            scope;
+            {tickets} = TreeState.stores;
 
         if (!tickets.isLoaded) {
             // Another window may join while the first one still waits
@@ -138,9 +137,8 @@ class DeskCoordinator extends DeskCoordinatorBase {
             me.isWaiting = true
         } else if (!me.isPlanted && carrier) {
             me.isPlanted = true;
-            scope        = {canvasId: me.sceneId, windowId: carrier.windowId};
 
-            await carrier.canvas.renderer.setScene({...tickets.columns, ...scope});
+            await carrier.canvas.renderer.setScene({...tickets.columns, canvasId: me.sceneId, windowId: carrier.windowId});
             TreeState.grow()
         }
     }
