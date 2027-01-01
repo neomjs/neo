@@ -59,6 +59,12 @@ class DeskCoordinator extends DeskCoordinatorBase {
      */
     isPlanted = false
     /**
+     * Whether the tree is planted as soon as the history is there.
+     * @member {Boolean} isWaiting=false
+     * @protected
+     */
+    isWaiting = false
+    /**
      * The most pixels the picture may have. Two large screens would need more memory than a graphics card likes to give, so a
      * picture that is larger gets fewer pixels than the screens have. Drawing only what the windows show would be the better way.
      * @member {Number} maxPixels=12e6
@@ -127,7 +133,9 @@ class DeskCoordinator extends DeskCoordinatorBase {
             scope;
 
         if (!tickets.isLoaded) {
-            tickets.on({load: me.plant, once: true, scope: me})
+            // Another window may join while the first one still waits
+            me.isWaiting || tickets.on({load: me.plant, once: true, scope: me});
+            me.isWaiting = true
         } else if (!me.isPlanted && carrier) {
             me.isPlanted = true;
             scope        = {canvasId: me.sceneId, windowId: carrier.windowId};

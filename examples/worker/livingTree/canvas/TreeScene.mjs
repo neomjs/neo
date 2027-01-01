@@ -77,6 +77,12 @@ class TreeScene extends MultiWindowGraphScene {
      */
     glide = null
     /**
+     * The places of the rows at a time, for the next one who asks.
+     * @member {{positions: Float32Array, time: Number}|null} grown=null
+     * @protected
+     */
+    grown = null
+    /**
      * @member {Neo.examples.worker.livingTree.canvas.TreeLayout} layout
      */
     layout = Neo.create(TreeLayout)
@@ -366,6 +372,48 @@ class TreeScene extends MultiWindowGraphScene {
     }
 
     /**
+     * @summary Where the born rows are drawn right now. While the trunk is young it's thin, and its lights are closer to the middle: this
+     * is what `grown()` of the shader does, and the two have to agree, or a click finds another light than the one under it.
+     * @param {Number} born
+     * @returns {Float32Array}
+     * @protected
+     */
+    growPositions(born) {
+        let me                    = this,
+            {scene, time}         = me,
+            {forkTime, positions} = scene,
+            step                  = (low, high, value) => {
+                let share = Math.min(1, Math.max(0, (value - low) / (high - low)));
+
+                return share * share * (3 - 2 * share)
+            },
+            old                   = step(.9 * forkTime, 1.2 * forkTime, time),
+            thick                 = .24 + .76 * step(0, .95, time ** .8),
+            tip                   = .6 * Math.min(time / forkTime, 1),
+            axisX, axisZ, far, girth, x, y, z;
+
+        if (me.grown?.time !== time) {
+            me.grown = {positions: positions.slice(0, born * 3), time};
+
+            for (let i = 0; i < born * 3; i += 3) {
+                y     = positions[i + 1];
+                axisX = .03 * Math.sin(2.1 * y);
+                axisZ = .03 * Math.cos(1.7 * y) - .03;
+                x     = positions[i]     - axisX;
+                z     = positions[i + 2] - axisZ;
+                far   = step(.06, .42, Math.hypot(x, z));
+                girth = thick * (1 - .8 * step(tip - .24, tip + .01, y) * (1 - old));
+                girth = girth + (1 - girth) * far;
+
+                me.grown.positions[i]     = axisX + x * girth;
+                me.grown.positions[i + 2] = axisZ + z * girth
+            }
+        }
+
+        return me.grown.positions
+    }
+
+    /**
      * @summary Lights add up, so their order doesn't count.
      * @protected
      */
@@ -419,6 +467,8 @@ class TreeScene extends MultiWindowGraphScene {
 
         let {forkTime, lights, strands, ...scene} = this.layout.grow(history);
 
+        this.grown = null;
+
         return {...super.normalizeScene(scene), forkTime, lights, rows: history.days.length, strands, ways: scene.labels.ways}
     }
 
@@ -461,7 +511,7 @@ class TreeScene extends MultiWindowGraphScene {
         return born ? me.constructor.pickNearest({
             M        : me.matrix(false),
             height   : css.height,
-            positions: scene.positions.subarray(0, born * 3),
+            positions: me.growPositions(born),
             radius   : me.pickRadius,
             width    : css.width,
             x        : x + (css.x ?? 0),

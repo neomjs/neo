@@ -9,6 +9,7 @@ import {setup} from '../../../../setup.mjs';
 setup({appConfig: {name: 'LivingTreeSceneTest'}});
 
 import {expect, test} from '@playwright/test';
+import fs             from 'node:fs';
 import Neo            from '../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../src/core/_export.mjs';
 import GraphScene     from '../../../../../../src/canvas/GraphScene.mjs';
@@ -17,6 +18,7 @@ import {history}      from './fixtures/history.mjs';
 
 const
     desk  = {canvasId: 'canvas-a', height: 600, width: 1000, windowId: 'window-a', x: 100, y: 50},
+    file  = JSON.parse(fs.readFileSync(new URL('../../../../../../resources/examples/data/livingTree.json', import.meta.url), 'utf8')),
     frame = {height: 500, width: 400, x: 400, y: 150},
     rows  = Array.from(history.days.keys()),
     world = {height: 600, width: 1000, x: 100, y: 50},
@@ -54,6 +56,39 @@ function createContext(canvas) {
     }
 
     return quiet(gl)
+}
+
+/**
+ * @summary `smoothstep()` of GLSL.
+ * @param {Number} low
+ * @param {Number} high
+ * @param {Number} value
+ * @returns {Number}
+ */
+function smoothstep(low, high, value) {
+    const share = Math.min(1, Math.max(0, (value - low) / (high - low)));
+
+    return share * share * (3 - 2 * share)
+}
+
+/**
+ * @summary `grown()` of the vertex shader in `canvas/shaders.mjs`: where a light is drawn while the trunk is young.
+ * @param {Float32Array} place `x, y, z`
+ * @param {Number}       time
+ * @param {Number}       forkTime
+ * @returns {Number[]}
+ */
+function grown([x, y, z], time, forkTime) {
+    const
+        mix   = (a, b, share) => a + (b - a) * share,
+        axisX = .03 * Math.sin(2.1 * y),
+        axisZ = .03 * Math.cos(1.7 * y) - .03,
+        tip   = .6 * Math.min(time / forkTime, 1),
+        thin  = mix(1 - .8 * smoothstep(tip - .24, tip + .01, y), 1, smoothstep(.9 * forkTime, 1.2 * forkTime, time)),
+        girth = mix(.24, 1, smoothstep(0, .95, time ** .8)) * thin,
+        keep  = mix(girth, 1, smoothstep(.06, .42, Math.hypot(x - axisX, z - axisZ)));
+
+    return [axisX + (x - axisX) * keep, y, axisZ + (z - axisZ) * keep]
 }
 
 class FakeCanvas extends EventTarget {
@@ -143,9 +178,11 @@ test.describe('Neo.examples.worker.livingTree.canvas.TreeScene', () => {
         open();
         scene.setScene(history);
 
-        const {css}  = scene.picture,
-              pickAt = row => {
-                  const [x, y] = GraphScene.project(scene.matrix(false), ...scene.scene.positions.subarray(row * 3, row * 3 + 3), css.width, css.height);
+        const {css}                 = scene.picture,
+              {forkTime, positions} = scene.scene,
+              pickAt                = row => {
+                  const drawn  = grown(positions.subarray(row * 3, row * 3 + 3), scene.time, forkTime),
+                        [x, y] = GraphScene.project(scene.matrix(false), ...drawn, css.width, css.height);
 
                   return scene.pick({x: x - css.x, y: y - css.y})
               };
@@ -158,6 +195,48 @@ test.describe('Neo.examples.worker.livingTree.canvas.TreeScene', () => {
         scene.setTime(4 / 12);
         expect(rows.slice(0, 4).map(pickAt)).toEqual([0, 1, 2, 3]);
         expect(rows.slice(4).map(pickAt).filter(row => row >= 4)).toEqual([])
+    });
+
+    test('picks a light where the young trunk draws it', () => {
+        const wide = {height: 800, width: 1200, x: 0, y: 0};
+
+        open({frame: wide, windows: [{...desk, ...wide}], world: wide});
+        scene.setScene(file);
+
+        const {css}                 = scene.picture,
+              {forkTime, positions} = scene.scene,
+              pickAt                = (row, time) => {
+                  const drawn  = grown(positions.subarray(row * 3, row * 3 + 3), time, forkTime),
+                        [x, y] = GraphScene.project(scene.matrix(false), ...drawn, css.width, css.height);
+
+                  return scene.pick({x: x - css.x, y: y - css.y})
+              };
+
+        for (const time of [.1, .25]) {
+            scene.setTime(time);
+            expect([0, 100, 1000].map(row => pickAt(row, time)), `at ${time}`).toEqual([0, 100, 1000])
+        }
+    });
+
+    test('moves the born rows as the shader does', () => {
+        scene.setScene(file);
+
+        const {forkTime, positions, rows: count} = scene.scene;
+
+        for (const time of [.1, .25, .45, 1]) {
+            scene.setTime(time);
+
+            const born  = Math.round(time * count),
+                  moved = scene.growPositions(born),
+                  drawn = Array.from({length: born}, (value, row) => grown(positions.subarray(row * 3, row * 3 + 3), time, forkTime)).flat(),
+                  worst = drawn.reduce((most, value, i) => Math.max(most, Math.abs(moved[i] - value)), 0);
+
+            expect(moved).toHaveLength(born * 3);
+            expect(worst, `at ${time}`).toBeLessThan(1e-5)
+        }
+
+        // Of a grown tree every light is where the layout put it
+        expect(scene.growPositions(count).findIndex((value, i) => value !== positions[i])).toBe(-1)
     });
 
     test('brings a chosen row with its day and its strand, the row first', () => {

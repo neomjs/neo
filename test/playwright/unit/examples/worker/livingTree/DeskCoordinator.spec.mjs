@@ -76,7 +76,7 @@ test.describe('Neo.examples.worker.livingTree.DeskCoordinator', () => {
         [...DeskCoordinator.windows.keys()].forEach(windowId => DeskCoordinator.unregisterWindow(windowId));
         seen.forEach(windowId => WindowManager.unregister(windowId));
         seen.clear();
-        Object.assign(DeskCoordinator, {frame: null, isPlanted: false, seats: '', worldRect: null});
+        Object.assign(DeskCoordinator, {frame: null, isPlanted: false, isWaiting: false, seats: '', worldRect: null});
         emptyTree(TreeState);
         calls.length = 0;
         Neo.config.prefersReducedMotion = prefersReducedMotion
@@ -160,13 +160,14 @@ test.describe('Neo.examples.worker.livingTree.DeskCoordinator', () => {
     });
 
     test('sends the history to the worker once, however often plant() is called', async () => {
-        const {error} = console;
+        const errors  = [],
+              {error} = console;
 
         Neo.config.prefersReducedMotion = true;
         await join('main', {height: 800, width: 1000, x: 0, y: 0}, {isPrimary: true});
 
-        // Two calls before the file has arrived make the store report a second listener
-        console.error = () => {};
+        // A second window can join before the file has arrived
+        console.error = (...args) => errors.push(args.slice(0, 2).join(' '));
 
         try {
             DeskCoordinator.plant();
@@ -177,6 +178,8 @@ test.describe('Neo.examples.worker.livingTree.DeskCoordinator', () => {
         } finally {
             console.error = error
         }
+
+        expect(errors).toEqual([]);
 
         await DeskCoordinator.plant();
         await new Promise(resolve => setTimeout(resolve));
