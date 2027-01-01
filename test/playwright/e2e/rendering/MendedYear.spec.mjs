@@ -17,6 +17,13 @@ const canvasWorker = page => page.workers().find(worker => worker.url().includes
 
 /**
  * @param {Page} page
+ * @returns {Promise<Number|null>} The chosen bug. The card and the canvas worker name the one under the pointer first, so they can't tell
+ */
+const chosen = page => page.workers().find(worker => worker.url().includes('/worker/App')).evaluate(name =>
+    Neo.manager.Component.items.find(({className}) => className === name).chosen, 'Neo.examples.worker.mendedYear.BowlCanvas');
+
+/**
+ * @param {Page} page
  * @returns {Promise<Object>} What the canvas worker has on the canvas
  */
 const shown = page => canvasWorker(page).evaluate(name => {
@@ -102,7 +109,7 @@ test.describe('examples/worker/mendedYear', () => {
             await expect(card).not.toContainText(longest.title);
 
             await page.mouse.click(x, y);
-            await expect(card).toContainText(longest.title);
+            await expect.poll(() => chosen(page)).toBe(longest.id);
             await page.mouse.move(20, 700);
             await expect(card).toContainText(longest.title);
 
