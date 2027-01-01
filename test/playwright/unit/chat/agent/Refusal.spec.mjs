@@ -639,4 +639,39 @@ test.describe('Neo.chat refusal detail', () => {
             expect(signals.C.signal.aborted).toBe(false)
         }
     });
+
+    test('cancelling or destroying inside getRequestBody sends no request', async () => {
+        for (const {Adapter, name} of adapterCases) {
+            for (const action of ['complete', 'cancel', 'destroy']) {
+                let   posts  = 0;
+                const caller = new AbortController(),
+                      events  = [],
+                      server  = await trackServer(async (req, res) => {
+                          posts++;
+                          await readBody(req);
+                          res.writeHead(200, {'Content-Type': 'text/event-stream'});
+                          res.end(Adapter === AgUi
+                              ? toSse([{runId: 'r1', threadId: 't1', type: 'RUN_FINISHED'}])
+                              : `data: ${JSON.stringify({id: 'm1', choices: [{index: 0, delta: {content: 'Hi'}, finish_reason: 'stop'}]})}\n\n`)
+                      }),
+                      agent   = createAgent(Adapter, server.url),
+                      getBody = agent.getRequestBody;
+
+                agent.getRequestBody = function(input) {
+                    const body = getBody.call(this, input);
+                    if (action === 'cancel')  caller.abort();
+                    if (action === 'destroy') agent.destroy();
+                    return body
+                };
+
+                await agent.run({messages: [], runId: 'r1', threadId: 't1'}, {
+                    onEvents: batch => events.push(...batch),
+                    signal  : caller.signal
+                });
+
+                expect(posts, `${name} ${action}`).toBe(action === 'complete' ? 1 : 0);
+                expect(events.at(-1)?.type).toBe(action === 'complete' ? 'RUN_FINISHED' : undefined)
+            }
+        }
+    });
 });

@@ -158,6 +158,7 @@ class Base extends CoreBase {
 
         me.#activeRuns.add(controller);
         signal?.addEventListener('abort', onAbort, {once: true});
+        if (signal?.aborted) onAbort();
 
         return {
             controller,
