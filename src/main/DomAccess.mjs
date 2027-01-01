@@ -1150,22 +1150,23 @@ class DomAccess extends Base {
     monitorAutoGrowHandler(data) {
         let target = data.target || this.getElement(data.id);
 
-        if (target) {
-            let {style}                           = target,
-                {offsetHeight, style: fieldStyle} = target.closest('.neo-textarea');
+        if (!target) return;
 
-            // If the field folded with its text area, a scroller there would lose scroll range, and the browser would move it.
-            // For this moment `minBlockSize` wins over a `min-height` of the app, which stays as it is
-            fieldStyle.minBlockSize = `${offsetHeight + 1}px`;
+        let {style}                           = target,
+            {offsetHeight, style: fieldStyle} = target.closest('.neo-textarea'),
+            ownMinBlockSize                   = [fieldStyle.minBlockSize, fieldStyle.getPropertyPriority('min-block-size')];
 
-            // Measure the scrollHeight when forced to overflow, then set height to encompass the scrollHeight.
-            // Below its label, a text area would otherwise fill the height which the field keeps
-            style.flex   = 'none';
-            style.height = style.minHeight = 0;
-            fieldStyle.setProperty('--neo-textfield-input-height', `${target.scrollHeight + 5}px`);
+        // If the field folded with its text area, a scroller there would lose scroll range, and the browser would move it.
+        // For this moment `minBlockSize` wins over a `min-height` of the app, which stays as it is
+        fieldStyle.minBlockSize = `${offsetHeight + 1}px`;
 
-            style.flex = style.height = style.minHeight = fieldStyle.height = fieldStyle.minBlockSize = ''
-        }
+        // Measure the scrollHeight when forced to overflow, then set height to encompass the scrollHeight.
+        // Below its label, a text area would otherwise fill the height which the field keeps
+        Object.assign(style, {flex: 'none', height: 0, minHeight: 0});
+        fieldStyle.setProperty('--neo-textfield-input-height', `${target.scrollHeight + 5}px`);
+
+        style.flex = style.height = style.minHeight = fieldStyle.height = '';
+        fieldStyle.setProperty('min-block-size', ...ownMinBlockSize)
     }
 
     /**
