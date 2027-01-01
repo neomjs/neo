@@ -56,6 +56,7 @@ import {decideMergeComment}                                  from '../../../../.
 
 const
     HOUR_MS        = 60 * 60 * 1000,
+    NO_BLOCKERS    = {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
     REPO_FULL      = 'neomjs/neo',
     REPO_URL       = 'https://github.com/neomjs/neo',
     WORKFLOW_PATH  = path.resolve(process.cwd(), '.github/workflows/claim-responder.yml'),
@@ -686,7 +687,7 @@ test.describe('reconciled contributor policy, throughput limits, and pr-admissio
                     graphql : async query => {
                         if (query.includes('ContributorThroughputPrs')) return {repository: {}};
                         if (query.includes('ContributorThroughputIssues')) return {repository: {}};
-                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                     },
                     paginate: async fn => {
                         if (fn === github.rest.issues.listComments) return [...comments];
@@ -866,7 +867,7 @@ test.describe('reconciled contributor policy, throughput limits, and pr-admissio
                             }
                             return {repository: repoObj}
                         }
-                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                     },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return [...(commentsByKey.get(keyOf(args.repo, args.issue_number)) || [])];
@@ -1068,7 +1069,7 @@ test.describe('reconciled contributor policy, throughput limits, and pr-admissio
                             }
                             return {repository: repoObj}
                         }
-                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [bobPrNode], pageInfo: {endCursor: null, hasNextPage: false}}}}}
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [bobPrNode], pageInfo: {endCursor: null, hasNextPage: false}}}}}
                     },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return [...(commentsMap.get(args.issue_number) || [])];

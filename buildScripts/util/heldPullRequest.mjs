@@ -186,11 +186,17 @@ export function decideHeldReturn(state) {
             reopen : pr.state === 'closed'
         }
     }
+
     if (!throughput || throughput.unknown || !Array.isArray(assigned) || ![1, 2].includes(claimLimit)) return unread();
     if (throughput.paused) return wait('paused');
     if (label === 'good first issue' && !acceptedClaim && throughput.goodFirstIssueBlocked) {
         return throughput.goodFirstIssueUnknown ? unread() : retry('This ticket is reserved for newcomers. A maintainer can help you choose another ticket.')
     }
+
+    if (target.waiting && !acceptedClaim) {
+        return retry(`#${issue.number} waits on ${target.waiting}, so nobody can take it yet. This pull request stays here as it is. Once that is done, claim #${issue.number} there first and then comment \`/claim\` here.`, true)
+    }
+
     const others = assigned.filter(item => !item.pull_request && item.number !== issue.number &&
         curatedLabel(item, state.policyState.policy.offeredLabels));
     if (others.length >= claimLimit) {
@@ -340,19 +346,40 @@ export function decideOpeningPullRequest({
 
     if (prThroughput.paused) return hold('paused');
 
+    const target = singleState?.issue?.state === 'open' && !singleState.issue.pull_request ? singleState.issue : null;
+
     // Check active competing holder before over-limit so a reserved ticket never implies a quota slot grants access.
-    if (singleState?.issue && singleState.issue.state === 'open' && !singleState.issue.pull_request) {
+    if (target) {
         const boundary    = {id: Number.MAX_SAFE_INTEGER, created_at: at || pullRequest.created_at},
               activeOther = holders({
                   claimant        : author,
                   comment         : boundary,
                   comments        : singleState.comments || [],
                   events          : singleState.events || [],
-                  issue           : singleState.issue,
+                  issue           : target,
                   openPullRequests: singleState.openPullRequests || [],
                   repository      : repo
               }).filter(person => lower(person.login) !== lower(author));
         if (activeOther.length > 0) return hold('occupied', {holders: activeOther})
+    }
+
+    const
+        label         = target && curatedLabel(target, offered),
+        reserved      = label === 'good first issue' && prThroughput.goodFirstIssueBlocked,
+        acceptedClaim = Boolean(target) && hasAcceptedIssueClaim({
+            atMs,
+            comments        : singleState.comments || [],
+            events          : singleState.events || [],
+            issue           : target,
+            login           : author,
+            openPullRequests: singleState.openPullRequests || [],
+            policySince     : prThroughput.policySince || policySince,
+            repo
+        });
+
+    // Before the limits, because a free place wouldn't help here. Who isn't a newcomer hears that the ticket isn't for them.
+    if (label && singleState.waiting && !acceptedClaim) {
+        return reserved ? hold('good-first-issue') : hold('blocked-target', {waiting: singleState.waiting})
     }
 
     if (prThroughput.overLimit) return hold('over-limit');
@@ -370,17 +397,6 @@ export function decideOpeningPullRequest({
 
     const {issue} = singleState;
 
-    const acceptedClaim = hasAcceptedIssueClaim({
-        atMs,
-        comments        : singleState.comments || [],
-        events          : singleState.events || [],
-        issue,
-        login           : author,
-        openPullRequests: singleState.openPullRequests || [],
-        policySince     : prThroughput.policySince || policySince,
-        repo
-    });
-
     if (acceptedClaim) {
         return {action: 'admit-prior-claim', issueNumber: issue.number, reason: 'accepted-prior-claim'}
     }
@@ -390,9 +406,8 @@ export function decideOpeningPullRequest({
         return {action: 'skip', reason: 'self-found-bug-needs-maintainer-admission'}
     }
 
-    const label = curatedLabel(issue, offered);
     if (!label) return hold('uncurated-target');
-    if (label === 'good first issue' && prThroughput.goodFirstIssueBlocked) return hold('good-first-issue');
+    if (reserved) return hold('good-first-issue');
     if ([...new Set(heldByAuthor)].filter(n => n !== issue.number).length >= (claimLimit === 2 ? 2 : 1)) {
         return hold('repo-claim-cap')
     }

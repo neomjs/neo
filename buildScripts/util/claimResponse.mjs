@@ -370,7 +370,7 @@ function replyFooter(repoUrl, marker = '', {extra = '', kind = 'reply'} = {}) {
 
 /** @summary Shared markdown options block naming rotated claimable alternatives or the open-issues search link. */
 function alternativeOptions({alternatives = [], label, repoUrl}) {
-    const listUrl = `${repoUrl}/issues?q=${encodeURIComponent(`is:issue is:open label:"${label}" no:assignee -linked:pr`)}`;
+    const listUrl = `${repoUrl}/issues?q=${encodeURIComponent(`is:issue is:open label:"${label}" no:assignee -linked:pr -is:blocked`)}`;
 
     return alternatives.length > 0
         ? [`These \`${label}\` issues are open and nobody holds them:`, '', ...alternatives.map(number => `- #${number}`), '', `The [full list](${listUrl}) has the rest. Comment on one to claim it.`]
@@ -855,6 +855,13 @@ export function evaluateClaimState({acceptedBefore, at, claimant, comments = [],
     return {...origin, deadlineMs: effectiveDeadlineMs, policy: '24h', reason: 'expired-24h', status: 'expired'}
 }
 
+/**
+ * @summary Marks a refusal that came from a blocker and not from the claimant. It costs them nothing: it isn't counted among
+ * the day's refusals, and once nothing blocks the ticket any more, they get a full answer again.
+ * @member {String} WAITING_REFUSAL
+ */
+export const WAITING_REFUSAL = '<!-- claim-waits -->';
+
 /** @summary Recognises a bot refusal, including replies written before refusals had a separate marker. */
 function refusedClaim(reply, login) {
     if (!isClaimReply(reply, login)) return false;
@@ -1249,17 +1256,26 @@ function buildAssignedBodies(options) {
  * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`
  * @param {Boolean} [options.suppressAlternatives=false] Omit curated-start invitations (at rolling throughput ceiling or unknown history)
  * @param {String} [options.throughputNote=''] Optional inline throughput-limit note when `suppressAlternatives` is true
+ * @param {String|null} [options.waiting=null] What the issue waits on. Such a refusal carries {@link WAITING_REFUSAL}.
  * @param {Boolean} [options.welcomeBack=false] True when the claimant has a merged pull request across the organisation
  * @returns {String}
  */
-export function renderReply({assigned = false, claimant, claimLimit, commentId, heldByClaimant = [], holders: held = [], alternatives = [], label, repoUrl, suppressAlternatives = false, throughputNote = '', welcomeBack = false}) {
-    if (held.length < 1 && heldByClaimant.length < 1) {
+export function renderReply({assigned = false, claimant, claimLimit, commentId, heldByClaimant = [], holders: held = [], alternatives = [], label, repoUrl, suppressAlternatives = false, throughputNote = '', waiting = null, welcomeBack = false}) {
+    if (held.length < 1 && heldByClaimant.length < 1 && !waiting) {
         return renderAcceptedReply({assigned, claimant, repoUrl, welcomeBack})
     }
 
     const
         footer  = replyFooter(repoUrl, replyMarker(claimant)),
-        refusal = Number.isSafeInteger(commentId) ? `${footer}\n<!-- claim-refused:${commentId} -->` : footer;
+        refusal = Number.isSafeInteger(commentId) ? `${footer}\n<!-- claim-refused:${commentId} -->` : footer,
+        tail    = suppressAlternatives
+            ? (throughputNote ? ['', throughputNote] : [])
+            : ['', ...alternativeOptions({alternatives, label, repoUrl})];
+
+    if (waiting) return [
+        `Thanks, @${claimant}! This ticket waits on ${waiting}, so nobody can take it yet. This answer doesn't count against your limits. Once that is done, you can claim it here.`,
+        ...tail, '', `${refusal}\n${WAITING_REFUSAL}`
+    ].join('\n');
 
     if (held.length < 1) {
         const list = formatList(heldByClaimant.map(number => `#${number}`));
@@ -1280,10 +1296,7 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
             holder.kind === 'assignee'     ? `it's assigned to ${person(holder.login)}` :
             holder.kind === 'pull-request' ? `#${holder.number} is open for it` :
                                              `${person(holder.login)} asked first`
-        ),
-        tail    = suppressAlternatives
-            ? (throughputNote ? ['', throughputNote] : [])
-            : ['', ...alternativeOptions({alternatives, label, repoUrl})];
+        );
 
     return [
         `Thanks, @${claimant}! This one is taken: ${formatList(reasons)}.`,
@@ -1382,12 +1395,13 @@ export function decideIssueClaim({issue, comment, comments = [], repoUrl, welcom
  * @param {Number} [options.claimLimit] One by default, or two when the workflow verifies returning standing.
  * @param {String} options.repoUrl
  * @param {Object|null} [options.throughput=null] Optional rolling 24h throughput evaluation (`allowed`, `atCeiling`, `unknown`, `refusalsSilenced`, `refusalBody`, `inlineNote`)
+ * @param {String|null} [options.waiting=null] What the issue waits on. Who already holds it keeps it when a blocker is linked later.
  * @param {Boolean} [options.welcomeBack=false] True when the workflow verified a merged pull request across the
  * organisation (`standing(count).rung` is not null). The greetings then say "welcome back".
  * @returns {{assign: Boolean, assignedBody: (String|undefined), body: String, unassign: (String[]|undefined), updateCommentId: (Number|undefined)}|null}
  * A still-blocked retry updates the workflow's existing refusal and the comment ID it covers.
  */
-export function decideClaim({comment, issue, comments = [], events = [], openPullRequests = [], candidates = [], heldByClaimant = [], claimLimit, offeredLabels, policySince = CLAIM_24H_SINCE, repoUrl, throughput = null, welcomeBack = false}) {
+export function decideClaim({comment, issue, comments = [], events = [], openPullRequests = [], candidates = [], heldByClaimant = [], claimLimit, offeredLabels, policySince = CLAIM_24H_SINCE, repoUrl, throughput = null, waiting = null, welcomeBack = false}) {
     if (!comment?.user?.login || issue?.pull_request || !isOutsideHuman(comment)) return null;
 
     const label = curatedLabel(issue, offeredLabels || throughput?.offeredLabels);
@@ -1420,25 +1434,31 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
           held   = holders({claimant, comment, comments, events, issue, openPullRequests, policySince, repository});
 
     const otherHeld            = [...new Set(heldByClaimant)].filter(number => number !== issue.number).sort((a, b) => a - b),
+          full                 = otherHeld.length >= (claimLimit === 2 ? 2 : 1),
           gfiBlocked           = Boolean(label === 'good first issue' && throughput?.goodFirstIssueBlocked),
           throughputBlocked    = Boolean(throughput && (!throughput.allowed || throughput.unknown || throughput.paused)),
-          suppressAlternatives = Boolean(throughput && (throughput.atCeiling || throughput.unknown || !throughput.allowed || throughput.paused));
+          suppressAlternatives = Boolean(throughput && (throughput.atCeiling || throughput.unknown || !throughput.allowed || throughput.paused)),
+          // Who can't have the ticket anyway hears that, and not that it waits.
+          blocker              = held.length || gfiBlocked || throughput?.paused ? null : waiting,
+          // Only the same answer is given once. Who was refused for one reason hasn't heard of the other.
+          answered             = refused && reply.body.includes(WAITING_REFUSAL) === Boolean(blocker);
 
-    if (held.length || otherHeld.length >= (claimLimit === 2 ? 2 : 1) || throughputBlocked || gfiBlocked) {
+    if (held.length || blocker || full || throughputBlocked || gfiBlocked) {
         if (throughput?.quietRefusals) {
-            if (refused) return {assign: false, reactOnly: true, reaction: 'eyes', reason: 'already-refused-on-ticket'};
+            if (answered) return {assign: false, reactOnly: true, reaction: 'eyes', reason: 'already-refused-on-ticket'};
             if (throughput.refusalsSilenced) return {assign: false, reactOnly: true, reaction: 'eyes', reason: 'refusals-silenced'}
         } else if (throughput?.refusalsSilenced) return null;
 
-        const useDirectBody = !held.length && otherHeld.length < (claimLimit === 2 ? 2 : 1),
+        const useDirectBody = !held.length && !blocker && !full,
               body          = (useDirectBody && throughputBlocked && typeof throughput.refusalBody === 'string') ? throughput.refusalBody
                   : (useDirectBody && gfiBlocked && typeof throughput.goodFirstIssueRefusalBody === 'string') ? throughput.goodFirstIssueRefusalBody
                   : renderReply({
                       claimant, claimLimit, commentId: comment.id, heldByClaimant: otherHeld, holders: held, label, repoUrl,
-                      alternatives: held.length && !suppressAlternatives ? pickAlternatives({candidates, exclude: issue.number, seed: claimant}) : [],
-                      suppressAlternatives, throughputNote: suppressAlternatives ? (throughput.inlineNote || '') : ''
+                      alternatives        : held.length || blocker ? pickAlternatives({candidates, exclude: issue.number, seed: claimant}) : [],
+                      suppressAlternatives: suppressAlternatives || Boolean(blocker && full), waiting: blocker,
+                      throughputNote      : suppressAlternatives ? (throughput.inlineNote || '') : ''
                   });
-        return refused ? {assign: false, body, updateCommentId: reply.id} : {assign: false, body}
+        return answered ? {assign: false, body, updateCommentId: reply.id} : {assign: false, body}
     }
 
     const receiptMarker = (!legacy && isPositiveInt(comment.id) && isPositiveInt(issue.number) && REPO_PATTERN.test(repository))
@@ -1617,18 +1637,6 @@ export function closeTargets(body = '', repository = '') {
     }
 
     return targets
-}
-
-/**
- * Legacy `String|null` entry preserved for cross-repository callers (`neo-agent-brain`, `neo-agent-institution`) that
- * sparse-checkout this module from `neomjs/neo@dev`.
- * @param {Object} options See {@link decideClaim}
- * @returns {String|null}
- */
-export function decideReply(options) {
-    // Reply-only consumers cannot record a retry by editing the earlier refusal.
-    if (options.comments?.some(reply => isClaimReply(reply, options.comment?.user?.login))) return null;
-    return decideClaim(options)?.body || null
 }
 
 export {

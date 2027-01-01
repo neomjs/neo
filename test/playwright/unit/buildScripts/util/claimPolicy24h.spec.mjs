@@ -43,6 +43,7 @@ const
     REPO_FULL     = 'neomjs/neo',
     HOUR_MS       = 60 * 60 * 1000,
     MINUTE_MS     = 60 * 1000,
+    NO_BLOCKERS   = {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
     WORKFLOW_PATH = path.resolve(process.cwd(), '.github/workflows/claim-responder.yml');
 
 const addMs = (iso, deltaMs) => new Date(Date.parse(iso) + deltaMs).toISOString();
@@ -190,6 +191,7 @@ function createResponderHarness({
             return {
                 repository: {
                     issue: {
+                        blockedBy                     : NO_BLOCKERS,
                         closedByPullRequestsReferences: {
                             nodes   : linkedPrNodesMap.get(vars.number) || [],
                             pageInfo: {endCursor: null, hasNextPage: false}

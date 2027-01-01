@@ -11,6 +11,7 @@ import {
 
 const
     DAY_MS        = 24 * 60 * 60 * 1000,
+    NO_BLOCKERS   = {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
     WORKFLOW_PATH = path.resolve(process.cwd(), '.github/workflows/claim-responder.yml');
 
 /**
@@ -88,7 +89,9 @@ function createWorkflowHarness({
                 return {repository: repoObj}
             }
             graphqlCalls.push({query, vars});
-            return graphqlHandler(vars, graphqlCalls.length)
+            const answer = await graphqlHandler(vars, graphqlCalls.length), issue = answer?.repository?.issue;
+            // The same query reads the blockers. Unless a test names one, its issue has none
+            return issue ? {...answer, repository: {...answer.repository, issue: {blockedBy: NO_BLOCKERS, ...issue}}} : answer
         },
         paginate: async (fn, args) => {
             if (fn === github.rest.issues.listComments) {
@@ -235,6 +238,33 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
         expect(threePage.created[0].body).toContain('#21999');
     });
 
+    test('a /claim on a blocked ticket names the blocker and assigns nobody, without a further query', async () => {
+        const
+            claim = issueComment('newcomer', '2026-11-16T02:00:00Z', '/claim'),
+            run   = async (...nodes) => {
+                const harness = createWorkflowHarness({
+                    graphqlHandler: () => ({repository: {issue: {
+                        blockedBy                     : {nodes, pageInfo: {hasNextPage: false}, totalCount: nodes.length},
+                        closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}
+                    }}}),
+                    issueComments: new Map([[19143, [claim]]]),
+                    issues       : new Map([[19143, curatedIssue()]])
+                });
+                await harness.execute('issue_comment', {comment: claim, issue: {number: 19143}});
+                return harness
+            },
+            blocker = state => ({number: 156, repository: {isPrivate: false, nameWithOwner: 'neomjs/create-app'}, state}),
+            free    = await run(blocker('CLOSED')),
+            blocked = await run(blocker('OPEN'));
+
+        expect(free.assigned).toHaveLength(1);
+        expect(blocked.assigned).toEqual([]);
+        expect(blocked.created).toHaveLength(1);
+        expect(blocked.created[0].body).toContain('This ticket waits on neomjs/create-app#156, so nobody can take it yet');
+        expect(blocked.graphqlCalls).toHaveLength(free.graphqlCalls.length);
+        expect(blocked.graphqlCalls[0].query).toContain('blockedBy(first: 20)')
+    });
+
     test('AC-2: missing/malformed pagination metadata, non-advancing cursors, and page failures stop both handlers with zero writes', async () => {
         const
             claim = issueComment('newcomer', '2026-11-16T02:00:00Z', '/claim'),
@@ -247,6 +277,8 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
             },
             badResponses = [
                 () => ({repository: {issue: {}}}),
+                () => ({repository: {issue: {blockedBy: null, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                () => ({repository: {issue: {blockedBy: {nodes: []}, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
                 () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: 'invalid', pageInfo: {hasNextPage: false}}}}}),
                 () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: []}}}}),
                 () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: 'false'}}}}}),

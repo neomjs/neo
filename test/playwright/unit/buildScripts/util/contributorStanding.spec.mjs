@@ -33,7 +33,7 @@ const
     // A comment on a pull request needs the pull request's scope: GitHub refuses it under `issues: write`
     COMMENT_PERMISSIONS = /\npermissions:\n {2}contents: read .*\n {2}issues: read .*\n {2}pull-requests: write .*\n\njobs:/,
     REPO_URL = 'https://github.com/neomjs/neo',
-    LIST_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open no:assignee -linked:pr label:"good first issue","help wanted","help appreciated"')}`,
+    LIST_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open no:assignee -linked:pr -is:blocked label:"good first issue","help wanted","help appreciated"')}`,
     ENGINE   = ['src/grid/Body.mjs'],
     DOCS     = ['learn/guides/Intro.md'],
     // A Fleet app file: a sibling repository's `apps/` holds its own app, not the engine
@@ -913,9 +913,9 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             expect(calls.queries).toEqual([
                 'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
-                'repo:neomjs/neo-agent-institution is:issue is:open label:"good first issue" no:assignee',
-                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee',
-                'repo:neomjs/neo-agent-institution is:issue is:open label:"help appreciated" no:assignee'
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"good first issue" no:assignee -is:blocked',
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee -is:blocked',
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"help appreciated" no:assignee -is:blocked'
             ]);
             expect(calls.contents).toEqual(['neomjs/pages@main:badges/optout.json', 'neomjs/pages@main:badges/outside-dev-4242']);
             expect(calls.posted).toHaveLength(1);
@@ -975,9 +975,9 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             expect(calls.queries).toEqual([
                 'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
-                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee',
-                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee',
-                'repo:neomjs/neo is:issue is:open label:"help appreciated" no:assignee'
+                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee -is:blocked',
+                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee -is:blocked',
+                'repo:neomjs/neo is:issue is:open label:"help appreciated" no:assignee -is:blocked'
             ]);
             // A plus sign reaches the search as a space: an offset of `+00:00` became the search term `00:00`
             expect(calls.queries.filter(query => query.includes('+'))).toEqual([]);
