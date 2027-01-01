@@ -21,7 +21,8 @@ const charWidthPx      = 7.25,
           {name: 'message',        type: 'String'},  {name: 'noticeKind',     type: 'String'},
           {name: 'right',          type: 'Object'},  {name: 'type',           type: 'String'}
       ]),
-      splitGutterPx    = 66;
+      splitGutterPx        = 66,
+      splitScrollbarHeight = 13;
 
 /**
  * @summary Virtualized code diff view supporting unified and side-by-side modes, syntax coloring,
@@ -168,6 +169,8 @@ class Diff extends Buffered {
         useInternalId: false
     }
 
+    /** @member {Number} #clientHeight=0 */
+    #clientHeight = 0
     /** @member {Object|null} #diffResult=null */
     #diffResult = null
     /** @member {Map<String,Object>} #expandedGaps */
@@ -188,6 +191,10 @@ class Diff extends Buffered {
     #maxSplitOldCols = 0
     /** @member {Number} #maxUnifiedCols=0 */
     #maxUnifiedCols = 0
+    /** @member {Boolean} #navScrolling=false */
+    #navScrolling = false
+    /** @member {Number} #navScrollId=0 */
+    #navScrollId = 0
     /** @member {Array<Object[]>|Object|null} #newTokens=null */
     #newTokens = null
     /** @member {Array<Object[]>|Object|null} #oldTokens=null */
@@ -200,12 +207,6 @@ class Diff extends Buffered {
     #splitScrollOld = 0
     /** @member {Boolean} #textsChanged=false */
     #textsChanged = false
-    /**
-     * {@link #jumpToHunk} scrolls by itself, once the pool has delivered the row.
-     * @member {Object} navigator={scrollIntoView:false}
-     * @protected
-     */
-    navigator = {scrollIntoView: false}
     /**
      * Last measured viewport width in pixels (`null` before measurement when width is CSS-driven).
      * @member {Number|null} viewportWidth=null
@@ -333,7 +334,7 @@ class Diff extends Buffered {
     appendSplitScrollbars() {
         let me = this;
 
-        if (me.getEffectiveMode() !== 'split' || (!me.isSideOverflowing('old') && !me.isSideOverflowing('new'))) {
+        if (!me.hasSplitScrollbars()) {
             return
         }
 
@@ -757,7 +758,8 @@ class Diff extends Buffered {
             return Promise.resolve()
         }
 
-        let focusState = me.captureItemFocusState();
+        let focusState = me.#jumping ? null : me.captureItemFocusState(),
+            jumpId     = me.#jumpRequestId;
 
         super.createItems(true);
         me.appendSplitScrollbars();
@@ -765,7 +767,7 @@ class Diff extends Buffered {
         if (silent) return Promise.resolve();
 
         return me.promiseUpdate().then(data => {
-            me.restoreItemFocus(focusState);
+            !me.#jumping && jumpId === me.#jumpRequestId && me.restoreItemFocus(focusState);
             me.fire('createItems');
             return data
         })
@@ -883,11 +885,63 @@ class Diff extends Buffered {
         me.#highlightRequestId++;
         me.#jumpRequestId++;
         me.#jumping = false;
+        me.#navScrollId++;
+        me.#navScrolling = false;
         me.#expandedGaps.clear();
         me.#diffResult = null;
         me.#oldTokens  = null;
         me.#newTokens  = null;
         super.destroy(...args)
+    }
+
+    /**
+     * Scrolls the list so the logical row at `index` sits completely inside the visible code area
+     * (accounting for the sticky split scrollbar strip when present) once the buffered pool settles.
+     * @param {Number} index Logical Store index of the focused row
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async ensureRowVisible(index) {
+        let me        = this,
+            count     = me.store?.getCount() || 0,
+            rowTop    = index * me.itemHeight,
+            rowBottom = rowTop + me.itemHeight,
+            visible   = me.getVisibleCodeHeight(),
+            maxTop    = me.getMaxScrollTop(count),
+            nextTop   = me.scrollTop;
+
+        if (rowTop < nextTop) {
+            nextTop = rowTop
+        } else if (rowBottom > nextTop + visible) {
+            nextTop = Math.ceil(rowBottom - visible)
+        } else {
+            return
+        }
+
+        nextTop = Math.min(Math.max(0, nextTop), maxTop);
+
+        let requestId = ++me.#navScrollId;
+
+        me.#navScrolling  = true;
+        me.scrollTop      = nextTop;
+        me.vdom.scrollTop = nextTop;
+
+        try {
+            await me.createItems();
+
+            if (me.isDestroyed || requestId !== me.#navScrollId || me.#jumping) return;
+
+            if (me.mounted && typeof Neo.main?.DomAccess?.scrollTo === 'function') {
+                await Neo.main.DomAccess.scrollTo({
+                    direction: 'top',
+                    id       : me.id,
+                    value    : nextTop,
+                    windowId : me.windowId
+                })
+            }
+        } finally {
+            if (requestId === me.#navScrollId) me.#navScrolling = false
+        }
     }
 
     /**
@@ -954,6 +1008,19 @@ class Diff extends Buffered {
     }
 
     /**
+     * Accounts for the inner scrollable code area (including the sticky split scrollbar strip when shown)
+     * so bottom rows can scroll fully above it without clamping back underneath.
+     * @param {Number} [count=this.store?.getCount() || 0]
+     * @returns {Number}
+     * @protected
+     */
+    getMaxScrollTop(count=this.store?.getCount() || 0) {
+        let me = this;
+
+        return Math.ceil(Math.max(0, count * me.itemHeight - me.getVisibleCodeHeight()))
+    }
+
+    /**
      * Estimates or returns the measured pixel width of one split-mode code cell viewport.
      * @returns {Number}
      * @protected
@@ -989,6 +1056,20 @@ class Diff extends Buffered {
     }
 
     /**
+     * Returns the visible vertical code area height in pixels, excluding borders, native horizontal
+     * scrollbars, and the sticky split-mode horizontal scrollbar strip when present.
+     * @returns {Number}
+     * @protected
+     */
+    getVisibleCodeHeight() {
+        let me     = this,
+            client = me.#clientHeight > 0 ? me.#clientHeight : me.viewportHeight,
+            strip  = me.hasSplitScrollbars() ? splitScrollbarHeight : 0;
+
+        return Math.max(me.itemHeight, client - strip)
+    }
+
+    /**
      * Returns true when a batched `set()` still carries another changed comparison or language config.
      * @returns {Boolean}
      * @protected
@@ -998,6 +1079,17 @@ class Diff extends Buffered {
             symbol = me[configSymbol];
 
         return Boolean(symbol && comparedConfigs.some(name => Object.hasOwn(symbol, name) && symbol[name] !== me[`_${name}`]))
+    }
+
+    /**
+     * Returns true when the sticky bottom per-side horizontal scrollbar strip is rendered in split mode.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasSplitScrollbars() {
+        let me = this;
+
+        return me.getEffectiveMode() === 'split' && (me.isSideOverflowing('old') || me.isSideOverflowing('new'))
     }
 
     /**
@@ -1063,7 +1155,10 @@ class Diff extends Buffered {
 
         let requestId = ++me.#jumpRequestId;
 
-        me._focusIndex = targetIndex;
+        me.#navScrollId++;
+        me.#navScrolling   = false;
+        me._focusIndex     = targetIndex;
+        me.focusedRecordId = me.getRecordId(record);
         me.applyHunkJump({record, requestId, targetIndex});
         return targetIndex
     }
@@ -1160,6 +1255,25 @@ class Diff extends Buffered {
     }
 
     /**
+     * Keeps the navigated row completely within the visible code area after arrow, Home, or End keys.
+     * @param {Object} data Navigation payload emitted by the list selection model
+     * @protected
+     */
+    onItemNavigateFocus(data) {
+        super.onItemNavigateFocus(data);
+
+        let me = this;
+
+        if (me.#jumping || me.navigator?.scrollIntoView === false || !data?.record || !me.store) {
+            return
+        }
+
+        let index = me.store.indexOf(data.record);
+
+        index >= 0 && me.ensureRowVisible(index)
+    }
+
+    /**
      * Handles keyboard hunk jumping (`F7`, `Shift+F7`, `Alt+ArrowDown`, `Alt+ArrowUp`) while preserving
      * row arrow navigation and native copy shortcuts.
      * @param {Object} data Serialized DOM keydown event payload
@@ -1209,9 +1323,16 @@ class Diff extends Buffered {
      * @protected
      */
     onResize(data) {
-        let me    = this,
-            width = Number(data?.rect?.width ?? data?.contentRect?.width ?? data?.width),
-            prev  = me.getEffectiveMode();
+        let me            = this,
+            contentHeight = Number(data?.contentRect?.height ?? data?.contentBoxSize?.blockSize),
+            width         = Number(data?.rect?.width ?? data?.contentRect?.width ?? data?.width),
+            prev          = me.getEffectiveMode();
+
+        if (Number.isFinite(contentHeight) && contentHeight > 0) {
+            me.#clientHeight = contentHeight
+        } else if (data?.rect?.height !== undefined || data?.height !== undefined) {
+            me.#clientHeight = 0
+        }
 
         super.onResize(data);
 
@@ -1250,6 +1371,12 @@ class Diff extends Buffered {
                 sourceId   : data.target.id
             });
             return
+        }
+
+        if (me.#navScrolling) return;
+
+        if ((data?.target?.id === me.id || data?.target?.id === me.getVdomRoot()?.id) && Number(data.clientHeight) > 0) {
+            me.#clientHeight = Number(data.clientHeight)
         }
 
         super.onScrollCapture(data)

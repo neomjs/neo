@@ -455,7 +455,7 @@ test.describe('Neo.code.Diff — unit contract', () => {
         }
     });
 
-    test('declares store in static config and navigator as a class field so apps can inspect and replace them', () => {
+    test('declares store in static config and inherits navigator so apps can inspect and replace them', () => {
         expect(CodeDiff.config.store).toMatchObject({keyProperty: 'id', module: Store});
 
         const d1          = Neo.create(CodeDiff, {appName, id: `code-diff-decl-1-${++seq}`, newText: 'a\n', oldText: 'b\n'}),
@@ -464,7 +464,7 @@ test.describe('Neo.code.Diff — unit contract', () => {
               d3          = Neo.create(CodeDiff, {
                   appName,
                   id       : `code-diff-decl-3-${++seq}`,
-                  navigator: {scrollIntoView: true},
+                  navigator: {scrollIntoView: false},
                   store    : customStore
               });
 
@@ -472,9 +472,9 @@ test.describe('Neo.code.Diff — unit contract', () => {
             expect(d1.store).toBeInstanceOf(Store);
             expect(d2.store).toBeInstanceOf(Store);
             expect(d1.store).not.toBe(d2.store);
-            expect(d1.navigator).toEqual({scrollIntoView: false});
+            expect(d1.navigator).toEqual({});
             expect(d3.store).toBe(customStore);
-            expect(d3.navigator).toEqual({scrollIntoView: true})
+            expect(d3.navigator).toEqual({scrollIntoView: false})
         } finally {
             d1.destroy();
             d2.destroy();
