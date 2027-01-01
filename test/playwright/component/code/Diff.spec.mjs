@@ -664,7 +664,7 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
         });
 
         const waitFrames = (count = 5) => page.evaluate(n => new Promise(resolve => {
-            let left = n;
+            let   left = n;
             const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick));
             requestAnimationFrame(tick)
         }), count);
