@@ -1190,21 +1190,6 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
 }
 
 /**
- * The reply text for a claim, carrying its marker.
- * @param {Object} options
- * @param {Boolean} [options.assigned=false] True when the workflow verified `addAssignees` succeeded
- * @param {String} options.claimant
- * @param {Number[]} [options.heldByClaimant=[]] Other open curated issue numbers already assigned to `claimant`
- * @param {Number} [options.claimLimit] Engine standing allowance. Legacy callers keep the single-claim reply.
- * @param {Number} [options.commentId] Triggering claim's REST comment ID, used to identify a refusal on replay.
- * @param {Object[]} [options.holders=[]] From {@link holders}
- * @param {Number[]} [options.alternatives=[]] From {@link pickAlternatives}
- * @param {String} options.label The curated label the alternatives share
- * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`
- * @param {Boolean} [options.welcomeBack=false] True when the claimant has a merged pull request across the organisation
- * @returns {String}
- */
-/**
  * @summary Builds the versioned claim acceptance receipt marker recording effective claim timestamp and window.
  * @param {Object} options
  * @param {Number} options.commentId Triggering claim comment ID
@@ -1247,36 +1232,11 @@ function renderAcceptedReply({assigned = false, claimant, effectiveAt = '', lega
             ? `Your claim reserves this issue for ${LEGACY_CLAIM_WINDOW_DAYS} days (any comment here resets the clock).`
             : `Your claim reserves this issue for ${CLAIM_WINDOW_HOURS} hours${effectiveAt ? ` from ${effectiveAt}` : ''} to open a substantive, ready-for-review pull request linked to this issue. Once opened on time, your priority stays protected through CI, review, and merge waits; if changes are requested, a ${REVIEW_RESPONSE_WINDOW_HOURS}-hour response window starts from the review and renews on substantive file-changing commits (plain comments and empty pushes do not renew it).`;
 
-    if (assigned) {
-        return [
-            `Thanks for claiming this, @${claimant}, and ${greeting}! Assigned to you — you can start now.`,
-            '',
-            terms,
-            '',
-            replyFooter(repoUrl, markers)
-        ].join('\n')
-    }
+    const status   = assigned ? 'Assigned to you — you can start now.' : "You're first in line, so you can start now.",
+          followUp = assigned ? '' : " A maintainer confirms the assignment when one is online, and that can take a while — your priority follows your claim comment, so you don't need to wait for assignment.",
+          footer   = replyFooter(repoUrl, markers, {extra: assigned ? '' : 'A maintainer follows up.'});
 
-    return [
-        `Thanks for claiming this, @${claimant}, and ${greeting}! You're first in line, so you can start now.`,
-        '',
-        `${terms} A maintainer confirms the assignment when one is online, and that can take a while — your priority follows your claim comment, so you don't need to wait for assignment.`,
-        '',
-        replyFooter(repoUrl, markers, {extra: 'A maintainer follows up.'})
-    ].join('\n')
-}
-
-/**
- * @summary Renders both assigned and fallback acceptance reply bodies for an eligible claim.
- * @param {Object} options
- * @returns {{assignedBody: String, body: String}}
- * @private
- */
-function buildAssignedBodies(options) {
-    return {
-        assignedBody: renderAcceptedReply({...options, assigned: true}),
-        body        : renderAcceptedReply({...options, assigned: false})
-    }
+    return [`Thanks for claiming this, @${claimant}, and ${greeting}! ${status}`, terms + followUp, footer].join('\n\n')
 }
 
 /**
@@ -1317,13 +1277,10 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
     if (held.length < 1) {
         const list = formatList(heldByClaimant.map(number => `#${number}`));
 
-        return [
-            claimLimit === undefined
-                ? `Thanks, @${claimant}! You're already assigned to ${list} — please finish or step back from that issue before claiming another curated one, so other contributors get a turn too.`
-                : `Thanks, @${claimant}! You already hold ${list}.${claimLimit === 2 ? '' : ' From five merged pull requests you can hold two at once.'} Please claim this again once a slot opens.`,
-            '',
-            refusal
-        ].join('\n')
+        const message = claimLimit === undefined
+            ? `Thanks, @${claimant}! You're already assigned to ${list} — please finish or step back from that issue before claiming another curated one, so other contributors get a turn too.`
+            : `Thanks, @${claimant}! You already hold ${list}.${claimLimit === 2 ? '' : ' From five merged pull requests you can hold two at once.'} Please claim this again once a slot opens.`;
+        return [message, refusal].join('\n\n')
     }
 
     // Holders are linked, not mentioned: an assignee should not be notified each time someone else is redirected.
@@ -1503,12 +1460,14 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
         ? claimReceiptMarker({commentId: comment.id, effectiveAt: eff.at, issue: issue.number, login: claimant, repo: repository, windowHours: CLAIM_WINDOW_HOURS})
         : '';
 
+    const acceptance = {claimant, effectiveAt: eff.at, legacy, receiptMarker, repoUrl, welcomeBack};
     return {
-        assign     : true,
-        commentId  : comment.id,
-        effectiveAt: eff.at,
-        ...buildAssignedBodies({claimant, effectiveAt: eff.at, legacy, receiptMarker, repoUrl, welcomeBack}),
-        unassign   : staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository}).filter(login => lower(login) !== self)
+        assign      : true,
+        commentId   : comment.id,
+        effectiveAt : eff.at,
+        assignedBody: renderAcceptedReply({...acceptance, assigned: true}),
+        body        : renderAcceptedReply(acceptance),
+        unassign    : staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository}).filter(login => lower(login) !== self)
     }
 }
 
