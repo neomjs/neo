@@ -92,6 +92,15 @@ class CustomCompileRoutesLayer extends ReuseCachingLayer {
 
 CustomCompileRoutesLayer = Neo.setupClass(CustomCompileRoutesLayer);
 
+class CustomNtypeGanttContainer extends GanttContainer {
+    static config = {
+        className: 'Test.Unit.Gantt.CustomNtypeContainer',
+        ntype    : 'custom-gantt-container'
+    }
+}
+
+CustomNtypeGanttContainer = Neo.setupClass(CustomNtypeGanttContainer);
+
 test.describe('Neo.gantt.Container', () => {
     let gantt;
 
@@ -1213,6 +1222,131 @@ test.describe('Neo.gantt.Container', () => {
             expect(record.endDate).toBeNull()
         } finally {
             gantt.schedule = null;
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    });
+
+    test('a Gantt container subclass with its own ntype drag-creates dates on an empty track', async () => {
+        const
+            taskStore = Neo.create(TaskStore, {
+                data: [
+                    {id: 'unsched', parentId: null, isLeaf: true, title: 'Unscheduled', startDate: null, endDate: null}
+                ]
+            }),
+            dependencyStore = Neo.create(DependencyStore, {data: []});
+
+        gantt = Neo.create(CustomNtypeGanttContainer, {
+            appName,
+            dependencyStore,
+            store   : taskStore,
+            timeAxis: {
+                start      : '2026-11-09T00:00:00Z',
+                end        : '2026-11-09T12:00:00Z',
+                tickUnit   : 'hour',
+                tickStep   : 1,
+                pxPerMinute: 1,
+                snapMinutes: 15
+            },
+            viewportWidth: 400
+        });
+
+        try {
+            gantt.body.containerWidth  = 600;
+            gantt.view.availableHeight = 200;
+            gantt.timelineColumn.refreshMountedRows();
+
+            const
+                record    = taskStore.get('unsched'),
+                row       = gantt.body.items[0],
+                trackNode = {
+                    id  : `${row.id}__track`,
+                    cls : gantt.timelineColumn.cellRenderer({record, row}).cn[0].cls,
+                    rect: {left: 0, width: 600}
+                };
+
+            expect(trackNode.cls).toContain('neo-draggable');
+
+            await gantt.onBarDragStart({
+                axisOffset: 60,
+                clientX   : 60,
+                path      : [trackNode]
+            });
+
+            gantt.eventDragZone.onDragMove({
+                axisOffset: 120,
+                clientX   : 120,
+                path      : [trackNode]
+            });
+            gantt.eventDragZone.onDragEnd({
+                axisOffset: 120,
+                clientX   : 120,
+                path      : [trackNode]
+            });
+
+            expect(record.startDate.toISOString()).toBe('2026-11-09T01:00:00.000Z');
+            expect(record.endDate.toISOString()).toBe('2026-11-09T02:00:00.000Z')
+        } finally {
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    });
+
+    test('a derived parent phase does not start an empty-track drag-create', async () => {
+        const
+            taskStore = Neo.create(TaskStore, {
+                rollupParents: true,
+                data         : [
+                    {id: 'phase', parentId: null, isLeaf: false, title: 'Phase'},
+                    {
+                        id       : 'child',
+                        parentId : 'phase',
+                        isLeaf   : true,
+                        title    : 'Child',
+                        startDate: '2026-11-09T01:00:00Z',
+                        endDate  : '2026-11-09T03:00:00Z'
+                    }
+                ]
+            }),
+            dependencyStore = Neo.create(DependencyStore, {data: []});
+
+        gantt = Neo.create(CustomNtypeGanttContainer, {
+            appName,
+            dependencyStore,
+            store   : taskStore,
+            timeAxis: {
+                start      : '2026-11-09T00:00:00Z',
+                end        : '2026-11-09T12:00:00Z',
+                tickUnit   : 'hour',
+                tickStep   : 1,
+                pxPerMinute: 1,
+                snapMinutes: 15
+            },
+            viewportWidth: 400
+        });
+
+        try {
+            gantt.body.containerWidth  = 600;
+            gantt.view.availableHeight = 200;
+            gantt.timelineColumn.refreshMountedRows();
+
+            const
+                record    = taskStore.get('phase'),
+                row       = gantt.body.items[0],
+                trackNode = {
+                    id  : `${row.id}__track`,
+                    cls : ['neo-timeline-track', 'neo-draggable'],
+                    rect: {left: 0, width: 600}
+                };
+
+            await gantt.onBarDragStart({
+                axisOffset: 60,
+                clientX   : 60,
+                path      : [trackNode]
+            });
+
+            expect(gantt.eventDragZone?.initialSnapshot ?? null).toBeNull()
+        } finally {
             dependencyStore.destroy();
             taskStore.destroy()
         }

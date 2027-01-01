@@ -195,6 +195,36 @@ test.describe('Neo.scheduler.Container', () => {
     });
     test.afterEach(() => { scheduler?.destroy(); scheduler = null });
 
+    test('does not start an empty-track drag-create on a plain Scheduler', async () => {
+        const resources = Neo.create(Store, {keyProperty: 'id', model: {fields: [{name: 'id', type: 'String'}]}, data: [{id: 'r'}]});
+        const events    = Neo.create(EventStore, {data: [{id: 'e', resourceId: 'r', title: 'Booking',
+            startDate: '2026-11-09T01:00Z', endDate: '2026-11-09T02:00Z'}]});
+
+        scheduler = Neo.create(SchedulerContainer, {
+            appName,
+            store     : resources,
+            eventStore: events,
+            timeAxis  : {start: '2026-11-09T00:00Z', end: '2026-11-09T12:00Z', pxPerMinute: 1, snapMinutes: 15}
+        });
+
+        try {
+            await scheduler.onBarDragStart({
+                axisOffset: 60,
+                clientX   : 60,
+                path      : [{
+                    id  : 'plain-scheduler-track',
+                    cls : ['neo-timeline-track'],
+                    rect: {left: 0, width: 600}
+                }]
+            });
+
+            expect(scheduler.eventDragZone?.initialSnapshot ?? null).toBeNull()
+        } finally {
+            events.destroy();
+            resources.destroy()
+        }
+    });
+
     test('failed and cancelled starts leave no preview or edit and the next gesture works', async () => {
         const resources = Neo.create(Store, {keyProperty: 'id', model: {fields: [{name: 'id', type: 'String'}]}, data: [{id: 'r'}]});
         const events    = Neo.create(EventStore, {data: [{id: 'e', resourceId: 'r', title: 'Booking',
