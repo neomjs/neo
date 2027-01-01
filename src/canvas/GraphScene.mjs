@@ -1589,6 +1589,14 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Returns whether WebGL2 context acquisition succeeded (or has not yet run).
+     * @returns {Boolean}
+     */
+    isSupported() {
+        return !this.canvas || Boolean(this.context)
+    }
+
+    /**
      * @summary The floor a node's drawn size has now, in drawing-buffer pixels: `nearStyle.floor` at the drawing
      * buffer's pixel ratio, as far as the near look has arrived.
      * @returns {Number}
@@ -1968,6 +1976,47 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Remote entry restoring camera framing across window transfers.
+     * @param {Object} camera
+     * @param {Number} [camera.dist]
+     * @param {Number} [camera.pitch]
+     * @param {Number[]} [camera.target]
+     * @param {Boolean} [camera.touched]
+     * @param {Number} [camera.yaw]
+     */
+    setCamera(camera) {
+        if (!camera) {
+            return
+        }
+
+        let me = this;
+
+        me.flightPlan = null;
+
+        if (Number.isFinite(camera.dist)) {
+            me.camera.dist = camera.dist
+        }
+
+        if (Number.isFinite(camera.pitch)) {
+            me.camera.pitch = Math.min(1.45, Math.max(-1.45, camera.pitch))
+        }
+
+        if (Number.isFinite(camera.yaw)) {
+            me.camera.yaw = camera.yaw
+        }
+
+        if (Array.isArray(camera.target) && camera.target.length === 3) {
+            me.camera.target = [...camera.target]
+        }
+
+        if (camera.touched !== undefined) {
+            me.camera.touched = Boolean(camera.touched)
+        }
+
+        me.requestFrame()
+    }
+
+    /**
      * @summary Remote entry: brings nodes forward ({@link #focus}) and answers the nodes in focus, so an app can list
      * them. `{nodes, depth = 1}` focuses the nodes and everything within `depth` edges of them, `{path: [from, to]}`
      * the shortest path between two nodes; the rest dims to `focusStyle.dim` over `focusStyle.duration`. `null`, or a
@@ -1990,6 +2039,19 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Remote entry: updates label styling and rebuilds label atlases when needed.
+     * @param {Object} [style]
+     */
+    setLabelStyle(style) {
+        let me = this;
+
+        me.labelStyle = {...me.constructor.config.labelStyle, ...style};
+        me.surfaces?.labels && me.uploadLabels();
+        me.surfaces?.names  && me.disposeAtlas('names');
+        me.requestFrame()
+    }
+
+    /**
      * @summary Remote entry: the App Worker hands over a scene (see `normalizeScene`), or `null` to clear
      * the surface. It uploads, frames an untouched camera and owes a frame. A call carrying only its routing
      * key clears too. A focus stays and is searched again in the new scene, at once.
@@ -1998,7 +2060,7 @@ class GraphScene extends Base {
      * @throws {Error} when `normalizeScene` refuses the scene: the call rejects and the drawn scene stays
      */
     setScene(scene) {
-        let me = this, {windowId, ...content} = scene ?? {};
+        let me = this, {canvasId, windowId, ...content} = scene ?? {};
 
         me.scene  = Object.keys(content).length ? me.normalizeScene(content) : null;
         me.sphere = me.constructor.boundingSphere(me.scene?.positions ?? new Float32Array(0));
@@ -2010,6 +2072,31 @@ class GraphScene extends Base {
         me.upload();
         me.fit();
         me.requestFrame()
+    }
+
+    /**
+     * @summary Remote entry: updates scene look alphas and bead styling, re-uploading bead geometry when
+     * `beadSize` or `beadsPerLeg` changes.
+     * @param {Object} [style]
+     */
+    setSceneStyle(style) {
+        let me         = this,
+            prev       = me.sceneStyle,
+            next       = {...me.constructor.config.sceneStyle, ...style},
+            beadsDirty = prev.beadSize !== next.beadSize || prev.beadsPerLeg !== next.beadsPerLeg;
+
+        me.sceneStyle = next;
+        beadsDirty && me.surfaces && me.rebuildBeads();
+        me.requestFrame()
+    }
+
+    /**
+     * @summary Remote entry: updates simulation time and requests a frame.
+     * @param {Number} time
+     */
+    setTime(time) {
+        this.time = Number.isFinite(time) ? time : 0;
+        this.requestFrame()
     }
 
     /**
@@ -2558,6 +2645,34 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Rebuilds `surfaces.beads` from the current `sceneStyle` (`beadSize`, `beadsPerLeg`), disposing
+     * any previous bead GPU buffers and VAO first and re-binding focus attributes.
+     * @protected
+     */
+    rebuildBeads() {
+        let me = this, {gl, scene, sceneStyle, surfaces} = me;
+
+        if (!gl || me.contextLost || !scene || !surfaces) {
+            return
+        }
+
+        if (surfaces.beads) {
+            surfaces.beads.buffers.forEach(buffer => gl.deleteBuffer(buffer));
+            gl.deleteVertexArray(surfaces.beads.vao)
+        }
+
+        let {beadsPerLeg, beadSize}    = sceneStyle,
+            {colors, paths, positions} = scene,
+            beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
+            beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
+            beadSizes                  = new Float32Array(beadPositions.length / 3).fill(beadSize);
+
+        surfaces.beads = me.vertexArray(beadPositions, beadColors, beadSizes);
+        gl.bindVertexArray(null);
+        me.uploadFocus()
+    }
+
+    /**
      * @summary Moves the camera to where the flight is now ({@link Neo.canvas.GraphScene.flightStep}). The
      * flight's clock starts at its first step, and its last step lands exactly on the end and ends it.
      * @protected
@@ -2597,7 +2712,7 @@ class GraphScene extends Base {
      * @protected
      */
     upload() {
-        let me = this, {gl, scene, sceneStyle} = me;
+        let me = this, {gl, scene} = me;
 
         me.dispose();
 
@@ -2605,14 +2720,10 @@ class GraphScene extends Base {
             return
         }
 
-        let {beadsPerLeg, beadSize}    = sceneStyle,
-            {colors, paths, positions} = scene,
-            beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
-            beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
-            beadSizes                  = new Float32Array(beadPositions.length / 3).fill(beadSize);
+        let {colors, paths, positions} = scene;
 
         me.surfaces = {
-            beads   : me.vertexArray(beadPositions, beadColors, beadSizes),
+            beads   : null,
             bundles : scene.lod ? me.indexBuffer(scene.lod.bundles) : null,
             clusters: scene.lod ? me.vertexArray(scene.lod.centroids, scene.lod.colors, scene.lod.sizes) : null,
             nodes   : me.vertexArray(positions, colors, scene.sizes),
@@ -2623,7 +2734,7 @@ class GraphScene extends Base {
         };
 
         gl.bindVertexArray(null);
-        me.uploadFocus();
+        me.rebuildBeads();
         me.uploadLabels()
     }
 

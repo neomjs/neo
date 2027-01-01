@@ -1,10 +1,11 @@
-import Button        from '../../../src/button/Base.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import SceneCanvas   from './SceneCanvas.mjs';
-import StateProvider from '../../../src/state/Provider.mjs';
-import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
-import Toolbar       from '../../../src/toolbar/Base.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
+import Button                                  from '../../../src/button/Base.mjs';
+import Component                               from '../../../src/component/Base.mjs';
+import {createClusteredScene, createDemoScene} from './demoScene.mjs';
+import GraphScene                              from '../../../src/component/GraphScene.mjs';
+import StateProvider                           from '../../../src/state/Provider.mjs';
+import ThemeSwitcher                           from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar                                 from '../../../src/toolbar/Base.mjs';
+import Viewport                                from '../../../src/container/Viewport.mjs';
 
 /**
  * @summary A `Neo.canvas.GraphScene` on the canvas worker. Drag to orbit, scroll to zoom, click a node to bring it
@@ -132,14 +133,22 @@ class MainContainer extends Viewport {
             text     : 'drag orbits · wheel zooms'
         }, {
             module   : Component,
-            bind     : {text: ({focused, inFocus}) => focused === null ? 'click a node to bring it and its neighbours forward' : `#${focused} and its neighbours ${inFocus.filter(node => node !== focused).map(node => `#${node}`).join(', ') || '(none)'} · Escape ends the focus`},
+            bind     : {text: ({focused, inFocus = []}) => focused === null ? 'click a node to bring it and its neighbours forward' : `#${focused} and its neighbours ${inFocus.filter(node => node !== focused).map(node => `#${node}`).join(', ') || '(none)'} · Escape ends the focus`},
             flex     : 'none',
             reference: 'focus'
         }, {
-            module   : SceneCanvas,
-            bind     : {focused: 'focused'},
+            module   : GraphScene,
+            bind     : {focus: ({focused}) => focused === null ? null : {depth: 1, nodes: [focused]}},
             flex     : 1,
-            reference: 'canvas'
+            listeners: {
+                graphFocusChange: 'up.onGraphFocusChange',
+                groundClick     : 'up.onGroundClick',
+                nodeClick       : 'up.onNodeClick'
+            },
+            reference         : 'canvas',
+            rendererClassName : 'Neo.examples.component.graphScene.RendererRegistry',
+            rendererImportPath: 'examples/component/graphScene/canvas/RendererRegistry.mjs',
+            scene             : createDemoScene(240)
         }],
         /**
          * The node in focus, which the canvas and the focus line bind, and the nodes the renderer answered in focus.
@@ -190,25 +199,42 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @summary Starts the level-of-detail lap: every edge, far, mid and near, five seconds each; Read stats
+     * shows the frame rates as they arrive.
+     */
+    async onLodLapButton() {
+        let canvas = this.getReference('canvas');
+
+        if (canvas.isCanvasReady && !canvas.isUnsupported) {
+            await canvas.renderer.startLodLap({canvasId: canvas.getCanvasId(), seconds: 5, windowId: canvas.windowId})
+        }
+    }
+
+    /**
      * @summary Loses the WebGL context.
      */
     async onLoseContextButton() {
-        await this.getReference('canvas').loseContext()
+        let canvas = this.getReference('canvas');
+
+        if (canvas.isCanvasReady && !canvas.isUnsupported) {
+            await canvas.renderer.loseContext({canvasId: canvas.getCanvasId(), windowId: canvas.windowId})
+        }
     }
 
     /**
      * @summary Sends the 100k-node clustered scene, drawn through the level of detail.
      */
-    async onClusteredButton() {
-        await this.getReference('canvas').sendClusteredScene()
+    onClusteredButton() {
+        this.getReference('canvas').scene = createClusteredScene()
     }
 
     /**
-     * @summary Starts the level-of-detail lap: every edge, far, mid and near, five seconds each; Read stats
-     * shows the frame rates as they arrive.
+     * @summary Synchronizes the focus neighbour list from {@link Neo.component.GraphScene#event-graphFocusChange}.
+     * @param {Object} data
+     * @param {Number[]} data.nodes
      */
-    async onLodLapButton() {
-        await this.getReference('canvas').startLodLap(5)
+    onGraphFocusChange({nodes}) {
+        this.setState('inFocus', nodes)
     }
 
     /**
@@ -219,18 +245,38 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @summary Clears the active node focus when clicking empty ground.
+     */
+    onGroundClick() {
+        this.setState('focused', null)
+    }
+
+    /**
+     * @summary Focuses the clicked node and its neighbours.
+     * @param {Object} data
+     * @param {Number} data.index
+     */
+    onNodeClick({index}) {
+        this.setState('focused', index)
+    }
+
+    /**
      * @summary Sends a scene with the node count the button names.
      * @param {Object} data
      */
     onNodeCountButton(data) {
-        this.getReference('canvas').nodeCount = parseInt(data.component.text)
+        this.getReference('canvas').scene = createDemoScene(parseInt(data.component.text))
     }
 
     /**
      * @summary Restores the WebGL context.
      */
     async onRestoreContextButton() {
-        await this.getReference('canvas').restoreContext()
+        let canvas = this.getReference('canvas');
+
+        if (canvas.isCanvasReady && !canvas.isUnsupported) {
+            await canvas.renderer.restoreContext({canvasId: canvas.getCanvasId(), windowId: canvas.windowId})
+        }
     }
 
     /**
@@ -293,8 +339,26 @@ class MainContainer extends Viewport {
      */
     async onStatsButton() {
         let
-            me                                                                   = this,
-            stats                                                                = {...await me.getReference('canvas').getStats(), read: ++me.statsReads},
+            me        = this,
+            canvasRef = me.getReference('canvas'),
+            raw       = await canvasRef.getStats();
+
+        if (!raw) {
+            await new Promise(resolve => canvasRef.on('canvasReady', resolve, null, {once: true}));
+
+            if (me.isDestroyed) {
+                return
+            }
+
+            raw = await canvasRef.getStats()
+        }
+
+        if (!raw || me.isDestroyed) {
+            return
+        }
+
+        let
+            stats                                                                = {...raw, read: ++me.statsReads},
             line                                                                 = me.getReference('stats'),
             {camera, canvas, contextLost, counts, frames, lod, lodLap, restores} = stats;
 
