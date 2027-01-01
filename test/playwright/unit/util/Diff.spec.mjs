@@ -263,6 +263,129 @@ test.describe('Neo.util.Diff — Myers engine, word diffing, patch parser, and r
         expect(Diff.parsePatch('')).toEqual({hunks: [], lines: [], simplified: false})
     });
 
+    test('parsePatch ends hunks at format-patch signatures, GitHub multi-commit separators, and multi-file diff -u headers while preserving undercounted hunks', () => {
+        // 1. git format-patch trailing `-- ` signature and git version do not become removed/context lines
+        const formatPatch = [
+            'From 1111111111111111111111111111111111111111 Mon Sep 17 00:00:00 2001',
+            'Subject: [PATCH] demo',
+            '---',
+            ' a.js | 2 +-',
+            ' 1 file changed, 1 insertion(+), 1 deletion(-)',
+            '',
+            'diff --git a/a.js b/a.js',
+            '--- a/a.js',
+            '+++ b/a.js',
+            '@@ -1,2 +1,2 @@',
+            '-const a = 1;',
+            '+const a = 2;',
+            ' export default a;',
+            '-- ',
+            '2.47.0',
+            ''
+        ].join('\n');
+
+        const fp = Diff.parsePatch(formatPatch);
+        expect(fp.hunks).toHaveLength(1);
+        expect(fp.lines.map(l => `${l.type}:${l.text}`)).toEqual([
+            'remove:const a = 1;',
+            'add:const a = 2;',
+            'context:export default a;'
+        ]);
+
+        // 2. GitHub multi-commit .patch separates commits cleanly without turning `---` or diffstats into hunk lines
+        const ghMultiCommit = [
+            'From 1111111111111111111111111111111111111111 Mon Sep 17 00:00:00 2001',
+            'Subject: [PATCH 1/2] first',
+            '---',
+            ' a.js | 2 +-',
+            '',
+            'diff --git a/a.js b/a.js',
+            '--- a/a.js',
+            '+++ b/a.js',
+            '@@ -1,1 +1,1 @@',
+            '-old1',
+            '+new1',
+            '-- ',
+            '2.47.0',
+            '',
+            'From 2222222222222222222222222222222222222222 Mon Sep 17 00:00:00 2001',
+            'Subject: [PATCH 2/2] second',
+            '---',
+            ' b.js | 2 +-',
+            ' 1 file changed, 1 insertion(+), 1 deletion(-)',
+            '',
+            'diff --git a/b.js b/b.js',
+            '--- a/b.js',
+            '+++ b/b.js',
+            '@@ -5,1 +5,1 @@',
+            '-old2',
+            '+new2',
+            '-- ',
+            '2.47.0'
+        ].join('\n');
+
+        const gh = Diff.parsePatch(ghMultiCommit);
+        expect(gh.hunks).toHaveLength(2);
+        expect(gh.lines.map(l => `${l.type}:${l.text}`)).toEqual([
+            'remove:old1',
+            'add:new1',
+            'remove:old2',
+            'add:new2'
+        ]);
+
+        // 3. Multi-file plain `diff -u` (no `diff --git`) does not absorb the next file's `---`/`+++` headers
+        const plainDiffU = [
+            '--- a/first.js\t2027-01-01 00:00:00',
+            '+++ b/first.js\t2027-01-01 00:00:01',
+            '@@ -1,2 +1,2 @@',
+            ' keep1',
+            '-old1',
+            '+new1',
+            '--- a/second.js\t2027-01-01 00:00:00',
+            '+++ b/second.js\t2027-01-01 00:00:01',
+            '@@ -10,2 +10,2 @@',
+            '-old2',
+            '+new2',
+            ' keep2'
+        ].join('\n');
+
+        const du = Diff.parsePatch(plainDiffU);
+        expect(du.hunks).toHaveLength(2);
+        expect(du.lines.map(l => `${l.type}:${l.text}`)).toEqual([
+            'context:keep1',
+            'remove:old1',
+            'add:new1',
+            'remove:old2',
+            'add:new2',
+            'context:keep2'
+        ]);
+
+        // 4. Removed `---` / `-- ` lines INSIDE an unfinished hunk stay, and undercounted LLM hunks keep real diff lines
+        const insideAndUndercounted = [
+            '@@ -1,2 +1,1 @@',
+            '---',
+            '-- ',
+            ' keep',
+            '@@ -10,1 +10,1 @@',
+            '-extra1',
+            '-extra2',
+            '+replacement',
+            ' trailingContext'
+        ].join('\n');
+
+        const iu = Diff.parsePatch(insideAndUndercounted);
+        expect(iu.hunks).toHaveLength(2);
+        expect(iu.lines.map(l => `${l.type}:${l.text}`)).toEqual([
+            'remove:--',
+            'remove:- ',
+            'context:keep',
+            'remove:extra1',
+            'remove:extra2',
+            'add:replacement',
+            'context:trailingContext'
+        ])
+    });
+
     test('real Highlight.js _emitter.rootNode splits multi-line tokens across lines and intersects word ranges', async () => {
         const originalHljs = HighlightJs.hljs;
 

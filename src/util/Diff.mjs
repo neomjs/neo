@@ -2,6 +2,7 @@ import Base from '../core/Base.mjs';
 
 const defaultMaxD       = 2000,
       defaultMaxTimeMs  = 1500,
+      hunkEndRe         = /^(?:--- |---$|-- $|diff |From |Index: )/,
       hunkHeaderRe      = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/,
       maxWordBlockLines = 120,
       maxWordD          = 160,
@@ -362,7 +363,9 @@ class Diff extends Base {
             hunks       = [],
             currentHunk = null,
             oldNum      = 0,
-            newNum      = 0;
+            newNum      = 0,
+            oldEnd      = 0,
+            newEnd      = 0;
 
         for (let i = 0; i < rawLines.length; i++) {
             let rawLine = rawLines[i].text,
@@ -384,7 +387,14 @@ class Diff extends Base {
                     startIndex: lines.length
                 };
                 hunks.push(currentHunk);
+                oldEnd = oldNum + currentHunk.oldCount;
+                newEnd = newNum + currentHunk.newCount;
                 continue
+            }
+
+            // A complete hunk ends at the next file/commit header or blank separator; undercounted hunks still keep real diff lines.
+            if (currentHunk && oldNum >= oldEnd && newNum >= newEnd && (rawLine === '' || hunkEndRe.test(rawLine))) {
+                currentHunk = null
             }
 
             if (!currentHunk) continue;
@@ -407,7 +417,7 @@ class Diff extends Base {
             } else if (prefix === '+') {
                 lines.push(Diff.createLine({entry, hunkIndex: currentHunk.index, newNumber: newNum++, oldNumber: null, type: 'add'}));
                 currentHunk.endIndex = lines.length
-            } else if (rawLine.startsWith('diff ') || rawLine.startsWith('--- ') || rawLine.startsWith('+++ ')) {
+            } else if (rawLine.startsWith('diff ')) {
                 currentHunk = null
             }
         }

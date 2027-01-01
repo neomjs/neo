@@ -12,7 +12,7 @@ const oldSource = [
     'export function formatGreeting(userName, role = \'guest\') {',
     '\tconst title = `Welcome back,',
     '\t\t${userName} (${role})`;',
-    '\tconst stamp = new Date().toISOString();',
+    '\tconst stamp = new Date().toISOString(); // ISO-8601 UTC timestamp attached to every workspace greeting banner payload',
     '',
     '\treturn {',
     '\t\tmessage: title,',
@@ -54,7 +54,8 @@ const oldSource = [
     '\t\tif (line.type === \'remove\') removed++;',
     '\t}',
     '',
-    '\treturn `${added} added, ${removed} removed`;',
+    '\tconst summary = `Diff summary across all hunks: ${added} added lines, ${removed} removed lines, ${added + removed} total changed lines`;',
+    '\treturn summary;',
     '}'
 ].join('\n') + '\r\nexport const VERSION = \'1.0.0\';\n';
 
@@ -65,7 +66,7 @@ const newSource = [
     'export function formatGreeting(displayName, role = \'maintainer\') {',
     '\tconst title = `Welcome back,',
     '\t\t${displayName} [${role}]`;',
-    '\tconst createdAt = new Date().toISOString();',
+    '\tconst createdAt = new Date().toISOString(); // ISO-8601 UTC timestamp attached to every workspace greeting banner payload',
     '',
     '\treturn {',
     '\t\tcreatedAt,',
@@ -108,7 +109,8 @@ const newSource = [
     '\t\telse if (line.type === \'remove\') removed++;',
     '\t}',
     '',
-    '\treturn {added, removed, total: added + removed};',
+    '\tconst summary = `Diff summary across all hunks: ${added} insertions(+), ${removed} deletions(-), ${added + removed} changed lines total`;',
+    '\treturn {added, removed, summary, total: added + removed};',
     '}'
 ].join('\n') + '\nexport const VERSION = \'1.0.0\';';
 
@@ -224,7 +226,7 @@ class MainContainer extends ConfigurationViewport {
             module   : Label,
             reference: 'hunk-action-status',
             style    : {marginTop: '14px'},
-            text     : 'Click Accept or Reject on any hunk header.'
+            text     : 'Click Accept or Reject on a hunk.'
         }]
     }
 

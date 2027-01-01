@@ -21,6 +21,8 @@ import deCatalog      from '../../../../src/localization/catalogs/de.mjs';
 import esCatalog      from '../../../../src/localization/catalogs/es.mjs';
 import frCatalog      from '../../../../src/localization/catalogs/fr.mjs';
 import CodeDiff       from '../../../../src/code/Diff.mjs';
+import HighlightJs    from '../../../../src/util/HighlightJs.mjs';
+import Store          from '../../../../src/data/Store.mjs';
 
 /**
  * Recursively walks a VDOM tree and collects any node that defines raw `html` or `innerHTML`.
@@ -327,5 +329,128 @@ test.describe('Neo.code.Diff — unit contract', () => {
 
         diff.onKeyDown({altKey: true, key: 'ArrowUp', path: [], shiftKey: false});
         expect(diff.focusIndex).toBe(hunkIndices[1])
+    });
+
+    test('expandGap(id, "all") expands all 233 hidden lines in one call', async () => {
+        const {newText, oldText} = makeGappedFiles(237);
+
+        diff = Neo.create(CodeDiff, {
+            appName,
+            context: 2,
+            height : 220,
+            id     : `code-diff-gap-all-${++seq}`,
+            newText,
+            oldText,
+            width  : 800
+        });
+
+        await diff.initVnode();
+        diff.mounted = true;
+
+        const gap = diff.store.items.find(r => r.type === 'gap');
+        expect(gap.hiddenCount).toBe(233);
+
+        const countBefore = diff.store.getCount();
+        expect(diff.expandGap(gap.gapId, 'all')).toBe(true);
+        expect(diff.store.items.find(r => r.type === 'gap')).toBeUndefined();
+        expect(diff.store.getCount()).toBe(countBefore - 1 + 233)
+    });
+
+    test('compares and colors once per batched change and once on mount with language', async () => {
+        const originalHljs = HighlightJs.hljs;
+
+        let compares   = 0,
+            highlights = 0;
+
+        try {
+            await HighlightJs.load();
+
+            class SpyDiff extends CodeDiff {
+                static config = {className: 'Neo.test.SpyDiff'}
+
+                getLines() {
+                    compares++;
+                    return super.getLines()
+                }
+
+                highlightCode(text, language) {
+                    highlights++;
+                    return super.highlightCode(text, language)
+                }
+            }
+
+            const SpyClass = Neo.setupClass(SpyDiff);
+
+            diff = Neo.create(SpyClass, {
+                appName,
+                height  : 220,
+                id      : `code-diff-batch-${++seq}`,
+                language: 'javascript',
+                newText : 'const a = 2;\n',
+                oldText : 'const a = 1;\n',
+                width   : 800
+            });
+
+            await diff.initVnode();
+            diff.mounted = true;
+
+            expect(compares).toBe(1);
+            expect(highlights).toBe(2);
+
+            compares   = 0;
+            highlights = 0;
+            diff.set({newText: 'const b = 2;\n', oldText: 'const b = 1;\n'});
+            expect(compares).toBe(1);
+            expect(highlights).toBe(2);
+
+            compares   = 0;
+            highlights = 0;
+            diff.set({language: 'css', newText: '.a { color: blue; }\n', oldText: '.a { color: red; }\n'});
+            expect(compares).toBe(1);
+            expect(highlights).toBe(2);
+
+            // Unchanged key alongside a changed key in set() still triggers exactly one refresh
+            compares   = 0;
+            highlights = 0;
+            diff.set({newText: '.a { color: green; }\n', oldText: '.a { color: red; }\n'});
+            expect(compares).toBe(1);
+            expect(highlights).toBe(2);
+
+            // Language-only change re-colors without re-comparing
+            compares   = 0;
+            highlights = 0;
+            diff.set({language: 'javascript'});
+            expect(compares).toBe(0);
+            expect(highlights).toBe(2)
+        } finally {
+            HighlightJs.hljs = originalHljs
+        }
+    });
+
+    test('declares store in static config and navigator as a class field so apps can inspect and replace them', () => {
+        expect(CodeDiff.config.store).toMatchObject({keyProperty: 'id', module: Store});
+
+        const d1          = Neo.create(CodeDiff, {appName, id: `code-diff-decl-1-${++seq}`, newText: 'a\n', oldText: 'b\n'}),
+              d2          = Neo.create(CodeDiff, {appName, id: `code-diff-decl-2-${++seq}`, newText: 'a\n', oldText: 'b\n'}),
+              customStore = Neo.create(Store, {keyProperty: 'id', model: {fields: [{name: 'id', type: 'String'}]}}),
+              d3          = Neo.create(CodeDiff, {
+                  appName,
+                  id       : `code-diff-decl-3-${++seq}`,
+                  navigator: {scrollIntoView: true},
+                  store    : customStore
+              });
+
+        try {
+            expect(d1.store).toBeInstanceOf(Store);
+            expect(d2.store).toBeInstanceOf(Store);
+            expect(d1.store).not.toBe(d2.store);
+            expect(d1.navigator).toEqual({scrollIntoView: false});
+            expect(d3.store).toBe(customStore);
+            expect(d3.navigator).toEqual({scrollIntoView: true})
+        } finally {
+            d1.destroy();
+            d2.destroy();
+            d3.destroy()
+        }
     })
 });

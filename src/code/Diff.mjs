@@ -5,7 +5,11 @@ import HighlightJs from '../util/HighlightJs.mjs';
 import NeoArray    from '../util/Array.mjs';
 import Store       from '../data/Store.mjs';
 
-const eolLabels        = Object.freeze({'\n': 'LF', '\r': 'CR', '\r\n': 'CRLF'}),
+const charWidthPx      = 7.25,
+      codePaddingPx    = 16,
+      comparedConfigs  = Object.freeze(['language', 'newText', 'oldText', 'patch']),
+      configSymbol     = Symbol.for('configSymbol'),
+      eolLabels        = Object.freeze({'\n': 'LF', '\r': 'CR', '\r\n': 'CRLF'}),
       expandStep       = 20,
       narrowBreakpoint = 700,
       rowFields        = Object.freeze([
@@ -16,7 +20,8 @@ const eolLabels        = Object.freeze({'\n': 'LF', '\r': 'CR', '\r\n': 'CRLF'})
           {name: 'left',           type: 'Object'},  {name: 'line',           type: 'Object'},
           {name: 'message',        type: 'String'},  {name: 'noticeKind',     type: 'String'},
           {name: 'right',          type: 'Object'},  {name: 'type',           type: 'String'}
-      ]);
+      ]),
+      splitGutterPx    = 66;
 
 /**
  * @summary Virtualized code diff view supporting unified and side-by-side modes, syntax coloring,
@@ -140,11 +145,22 @@ class Diff extends Buffered {
         oldText_: '',
         /**
          * Unified diff patch text rendered instead of comparing {@link #oldText} and {@link #newText}.
+         * Shows the hunks of one file; a patch covering several files runs on without their file names.
          * Context gap expansion is unavailable for patches because full files are absent.
          * @member {String|null} patch_=null
          * @reactive
          */
         patch_: null,
+        /**
+         * Default row store holding projected diff line, hunk, gap, and notice records.
+         * @member {Object} store={keyProperty:'id',model:{fields:rowFields},module:Store}
+         * @reactive
+         */
+        store: {
+            keyProperty: 'id',
+            model      : {fields: rowFields},
+            module     : Store
+        },
         /**
          * Row records carry stable string ids as their canonical Store keys.
          * @member {Boolean} useInternalId=false
@@ -156,6 +172,8 @@ class Diff extends Buffered {
     #diffResult = null
     /** @member {Map<String,Object>} #expandedGaps */
     #expandedGaps = new Map()
+    /** @member {Boolean} #highlightPending=false */
+    #highlightPending = false
     /** @member {Number} #highlightRequestId=0 */
     #highlightRequestId = 0
     /** @member {Number[]} #hunkRowIndices=[] */
@@ -164,10 +182,30 @@ class Diff extends Buffered {
     #jumping = false
     /** @member {Number} #jumpRequestId=0 */
     #jumpRequestId = 0
+    /** @member {Number} #maxSplitNewCols=0 */
+    #maxSplitNewCols = 0
+    /** @member {Number} #maxSplitOldCols=0 */
+    #maxSplitOldCols = 0
+    /** @member {Number} #maxUnifiedCols=0 */
+    #maxUnifiedCols = 0
     /** @member {Array<Object[]>|Object|null} #newTokens=null */
     #newTokens = null
     /** @member {Array<Object[]>|Object|null} #oldTokens=null */
     #oldTokens = null
+    /** @member {Number} #splitCodeWidth=0 */
+    #splitCodeWidth = 0
+    /** @member {Number} #splitScrollNew=0 */
+    #splitScrollNew = 0
+    /** @member {Number} #splitScrollOld=0 */
+    #splitScrollOld = 0
+    /** @member {Boolean} #textsChanged=false */
+    #textsChanged = false
+    /**
+     * {@link #jumpToHunk} scrolls by itself, once the pool has delivered the row.
+     * @member {Object} navigator={scrollIntoView:false}
+     * @protected
+     */
+    navigator = {scrollIntoView: false}
     /**
      * Last measured viewport width in pixels (`null` before measurement when width is CSS-driven).
      * @member {Number|null} viewportWidth=null
@@ -176,7 +214,7 @@ class Diff extends Buffered {
     viewportWidth = null
 
     /**
-     * Initializes the internal row store, initial viewport width seed, and hunk keyboard listener.
+     * Initializes the initial viewport width seed and hunk keyboard listener.
      * @param {Object} config Component configuration
      */
     construct(config) {
@@ -185,12 +223,6 @@ class Diff extends Buffered {
         let me = this;
 
         if (Number.isFinite(me.width) && me.width > 0) me.viewportWidth = me.width;
-
-        me.navigator = {scrollIntoView: false, ...me.navigator};
-
-        if (!me.store) {
-            me.store = {module: Store, keyProperty: 'id', model: {fields: rowFields}}
-        }
 
         me.addDomListeners({keydown: me.onKeyDown, scope: me})
     }
@@ -206,7 +238,7 @@ class Diff extends Buffered {
 
         if (me.isConstructed) {
             me.#expandedGaps.clear();
-            me.rebuildRows()
+            !me.hasPendingCompare() && me.rebuildRows()
         }
     }
 
@@ -227,7 +259,7 @@ class Diff extends Buffered {
      * @protected
      */
     afterSetLanguage(value, oldValue) {
-        this.isConstructed && this.syncHighlighting()
+        this.refreshOnce()
     }
 
     /**
@@ -240,20 +272,25 @@ class Diff extends Buffered {
         let me = this;
 
         if (me.isConstructed) {
+            me.#splitScrollOld = 0;
+            me.#splitScrollNew = 0;
             me.syncModeCls();
-            me.rebuildRows()
+            !me.hasPendingCompare() && me.rebuildRows()
         }
     }
 
     /**
-     * Triggers lazy Highlight.js loading once mounted when a syntax language is configured.
+     * Triggers lazy Highlight.js loading once mounted when a syntax language is configured
+     * and syntax tokens have not yet been computed.
      * @param {Boolean} value    New mounted state
      * @param {Boolean} oldValue Previous mounted state
      * @protected
      */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         super.afterSetMounted(value, oldValue);
-        value && this.language && this.syncHighlighting()
+        value && me.language && me.#highlightPending && me.syncHighlighting()
     }
 
     /**
@@ -263,7 +300,8 @@ class Diff extends Buffered {
      * @protected
      */
     afterSetNewText(value, oldValue) {
-        this.isConstructed && this.refreshDiff()
+        this.#textsChanged = true;
+        this.refreshOnce()
     }
 
     /**
@@ -273,7 +311,8 @@ class Diff extends Buffered {
      * @protected
      */
     afterSetOldText(value, oldValue) {
-        this.isConstructed && this.refreshDiff()
+        this.#textsChanged = true;
+        this.refreshOnce()
     }
 
     /**
@@ -283,7 +322,43 @@ class Diff extends Buffered {
      * @protected
      */
     afterSetPatch(value, oldValue) {
-        this.isConstructed && this.refreshDiff()
+        this.#textsChanged = true;
+        this.refreshOnce()
+    }
+
+    /**
+     * Appends the sticky bottom per-side horizontal scrollbar strip in split mode whenever either side overflows.
+     * @protected
+     */
+    appendSplitScrollbars() {
+        let me = this;
+
+        if (me.getEffectiveMode() !== 'split' || (!me.isSideOverflowing('old') && !me.isSideOverflowing('new'))) {
+            return
+        }
+
+        let makeHalf = side => ({
+            cls: ['neo-code-diff-split-scrollbar-half', `neo-code-diff-split-scrollbar-${side}`],
+            cn : [
+                {cls: ['neo-code-diff-split-scrollbar-gutter']},
+                {
+                    cls       : ['neo-code-diff-hscroll', `neo-code-diff-hscroll-${side}`],
+                    data      : {splitSide: side},
+                    id        : `${me.id}__split-hscroll-${side}`,
+                    scrollLeft: side === 'old' ? me.#splitScrollOld : me.#splitScrollNew,
+                    cn        : [{cls: ['neo-code-diff-hscroll-track']}]
+                }
+            ]
+        });
+
+        me.getVdomRoot().cn.push({
+            'aria-hidden': true,
+            cls          : ['neo-code-diff-split-scrollbars'],
+            id           : `${me.id}__split-scrollbars`,
+            role         : 'presentation',
+            tag          : 'li',
+            cn           : [makeHalf('old'), makeHalf('new')]
+        })
     }
 
     /**
@@ -529,10 +604,13 @@ class Diff extends Buffered {
             lines    = me.#diffResult?.lines || [];
 
         if (!language || !HighlightJs.hljs) {
-            me.#oldTokens = null;
-            me.#newTokens = null;
+            me.#highlightPending = Boolean(language && !HighlightJs.hljs);
+            me.#oldTokens        = null;
+            me.#newTokens        = null;
             return
         }
+
+        me.#highlightPending = false;
 
         if (me.patch) {
             let oldTextLines = [],
@@ -667,6 +745,33 @@ class Diff extends Buffered {
     }
 
     /**
+     * Extends buffered pool rendering to append the sticky split-mode horizontal scrollbar strip
+     * whenever either split side overflows the viewport.
+     * @param {Boolean} [silent=false]
+     * @returns {Promise<*>}
+     */
+    createItems(silent=false) {
+        let me = this;
+
+        if (!me.store || !Number.isFinite(me.itemHeight) || me.itemHeight <= 0) {
+            return Promise.resolve()
+        }
+
+        let focusState = me.captureItemFocusState();
+
+        super.createItems(true);
+        me.appendSplitScrollbars();
+
+        if (silent) return Promise.resolve();
+
+        return me.promiseUpdate().then(data => {
+            me.restoreItemFocus(focusState);
+            me.fire('createItems');
+            return data
+        })
+    }
+
+    /**
      * Builds the VDOM child nodes for a unified row or one half of a split row, including non-selectable
      * gutters, sign, assistive label, syntax/word-diff code spans, and EOL/EOF badges.
      * @param {Object} line    Diff line entry
@@ -675,10 +780,11 @@ class Diff extends Buffered {
      * @protected
      */
     createLineSideNodes(line, {side, unified}) {
-        let me    = this,
-            sign  = line.type === 'add' ? '+' : line.type === 'remove' ? '-' : ' ',
-            srKey = line.type === 'add' ? 'neo.code.diff.added' : line.type === 'remove' ? 'neo.code.diff.removed' : 'neo.code.diff.context',
-            nodes = [];
+        let me     = this,
+            sign   = line.type === 'add' ? '+' : line.type === 'remove' ? '-' : ' ',
+            srKey  = line.type === 'add' ? 'neo.code.diff.added' : line.type === 'remove' ? 'neo.code.diff.removed' : 'neo.code.diff.context',
+            nodes  = [],
+            badges = [];
 
         if (unified) {
             nodes.push(
@@ -692,19 +798,64 @@ class Diff extends Buffered {
 
         nodes.push({tag: 'span', 'aria-hidden': true, cls: ['neo-code-diff-sign'], text: sign});
         line.type !== 'context' && nodes.push({tag: 'span', cls: ['neo-code-diff-sr-only'], text: `${me.t(srKey)} `});
-        nodes.push({tag: 'code', cls: ['neo-code-diff-code'], cn: me.renderCodeNodes(line, me.getLineTokens(line, side))});
 
         if (line.eolChanged && line.eol && eolLabels[line.eol]) {
             let eolLabel = eolLabels[line.eol];
-            nodes.push({tag: 'span', 'aria-label': `${me.t('neo.code.diff.eolChanged')}: ${eolLabel}`, cls: ['neo-code-diff-badge', 'neo-code-diff-eol-badge'], text: eolLabel, title: me.t('neo.code.diff.eolChanged')})
+            badges.push({tag: 'span', 'aria-label': `${me.t('neo.code.diff.eolChanged')}: ${eolLabel}`, cls: ['neo-code-diff-badge', 'neo-code-diff-eol-badge'], text: eolLabel, title: me.t('neo.code.diff.eolChanged')})
         }
 
         if (line.noNewline) {
             let noNewlineText = me.t('neo.code.diff.noNewline');
-            nodes.push({tag: 'span', 'aria-label': noNewlineText, cls: ['neo-code-diff-badge', 'neo-code-diff-eof-badge'], text: noNewlineText, title: noNewlineText})
+            badges.push({tag: 'span', 'aria-label': noNewlineText, cls: ['neo-code-diff-badge', 'neo-code-diff-eof-badge'], text: noNewlineText, title: noNewlineText})
+        }
+
+        let codeNodes = me.renderCodeNodes(line, me.getLineTokens(line, side));
+
+        if (unified) {
+            nodes.push({tag: 'code', cls: ['neo-code-diff-code'], cn: codeNodes}, ...badges)
+        } else {
+            let cols     = me.measureLineCols(line),
+                scrollX  = side === 'old' ? me.#splitScrollOld : me.#splitScrollNew,
+                wrapCls  = ['neo-code-diff-code-wrap'],
+                codeNode = {
+                    cls       : ['neo-code-diff-code'],
+                    cn        : [{cls: ['neo-code-diff-code-track'], cn: [...codeNodes, ...badges], tag: 'span'}],
+                    data      : {splitSide: side},
+                    scrollLeft: scrollX,
+                    tag       : 'code'
+                };
+
+            if (scrollX > 2 && cols > 0) wrapCls.push('neo-code-diff-cut-start');
+            if (me.isLineCutEnd(cols, scrollX)) wrapCls.push('neo-code-diff-cut-end');
+
+            nodes.push({cls: wrapCls, cn: [codeNode], data: {lineCols: String(cols)}})
         }
 
         return nodes
+    }
+
+    /**
+     * Stamps stable slot-owned IDs onto split-mode `<code>` scrollers so synchronized horizontal
+     * scrolling skips the actively scrolling element without emitting a backward delta.
+     * @param {Object} item `{record, logicalIndex, poolIndex}`
+     * @returns {Object}
+     * @protected
+     */
+    createPooledItem(item) {
+        let me   = this,
+            node = super.createPooledItem(item);
+
+        if (item.record?.type === 'split' && Array.isArray(node.cn)) {
+            for (let i = 0; i < node.cn.length; i++) {
+                let code = node.cn[i]?.cn?.find(n => n.cls?.includes('neo-code-diff-code-wrap'))?.cn?.[0];
+
+                if (code?.data?.splitSide) {
+                    code.id = `${me.id}__slot-${item.poolIndex}-${code.data.splitSide}-code`
+                }
+            }
+        }
+
+        return node
     }
 
     /**
@@ -740,8 +891,8 @@ class Diff extends Buffered {
     }
 
     /**
-     * Reveals up to 20 hidden unchanged lines inside a collapsed context gap.
-     * Disabled (returns `false`) while rendering a {@link #patch}.
+     * Reveals up to 20 hidden unchanged lines inside a collapsed context gap, or all hidden lines
+     * when `direction` is `'all'`. Disabled (returns `false`) while rendering a {@link #patch}.
      * @param {String} gapId             Identifier of the gap row to expand
      * @param {String} [direction='all'] `'up'` (above next hunk), `'down'` (below prior hunk), or `'all'`
      * @returns {Boolean}
@@ -752,7 +903,9 @@ class Diff extends Buffered {
         if (me.patch || !gapId) return false;
 
         let current = me.#expandedGaps.get(gapId) || {above: 0, below: 0},
-            next    = {above: current.above + (direction === 'up' ? expandStep : 0), below: current.below + (direction === 'up' ? 0 : expandStep)};
+            next    = direction === 'all'
+                ? {above: current.above, below: Infinity}
+                : {above: current.above + (direction === 'up' ? expandStep : 0), below: current.below + (direction === 'up' ? 0 : expandStep)};
 
         me.#expandedGaps.set(gapId, next);
         me.rebuildRows();
@@ -801,6 +954,18 @@ class Diff extends Buffered {
     }
 
     /**
+     * Estimates or returns the measured pixel width of one split-mode code cell viewport.
+     * @returns {Number}
+     * @protected
+     */
+    getSplitCodeWidth() {
+        let me = this;
+
+        if (me.#splitCodeWidth > 0) return me.#splitCodeWidth;
+        return me.viewportWidth > 0 ? Math.max(0, Math.floor(me.viewportWidth / 2) - splitGutterPx) : 0
+    }
+
+    /**
      * Returns the full text of the `'old'` or `'new'` side when comparing {@link #oldText} and
      * {@link #newText} (including rows outside the mounted buffer), or the supplied patch fragments
      * for that side when rendering {@link #patch}.
@@ -821,6 +986,18 @@ class Diff extends Buffered {
         }
 
         return out.join('')
+    }
+
+    /**
+     * Returns true when a batched `set()` still carries another changed comparison or language config.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasPendingCompare() {
+        let me     = this,
+            symbol = me[configSymbol];
+
+        return Boolean(symbol && comparedConfigs.some(name => Object.hasOwn(symbol, name) && symbol[name] !== me[`_${name}`]))
     }
 
     /**
@@ -845,6 +1022,33 @@ class Diff extends Buffered {
     }
 
     /**
+     * Returns true when a split-mode line of `cols` visual columns extends past the visible cell edge.
+     * @param {Number} cols    Visual column length from {@link #measureLineCols}
+     * @param {Number} scrollX Current horizontal scroll offset for the side in pixels
+     * @returns {Boolean}
+     * @protected
+     */
+    isLineCutEnd(cols, scrollX) {
+        let codeWidth = this.getSplitCodeWidth();
+
+        return codeWidth > 0 && cols * charWidthPx + codePaddingPx > scrollX + codeWidth + 1
+    }
+
+    /**
+     * Returns true when the widest line on a split side exceeds its visible code cell width.
+     * @param {String} side `'old'` or `'new'`
+     * @returns {Boolean}
+     * @protected
+     */
+    isSideOverflowing(side) {
+        let me        = this,
+            codeWidth = me.getSplitCodeWidth(),
+            maxCols   = side === 'old' ? me.#maxSplitOldCols : me.#maxSplitNewCols;
+
+        return codeWidth > 0 && maxCols * charWidthPx + codePaddingPx > codeWidth + 1
+    }
+
+    /**
      * Scrolls to and focuses a hunk row by logical store index, awaiting buffered pool delivery
      * before moving DOM focus so consecutive keyboard jumps always land on the visible header.
      * @param {Number} targetIndex Store index of the target hunk row
@@ -862,6 +1066,36 @@ class Diff extends Buffered {
         me._focusIndex = targetIndex;
         me.applyHunkJump({record, requestId, targetIndex});
         return targetIndex
+    }
+
+    /**
+     * Computes visual monospace column width for a diff line (4-column tabs, wide glyphs, and badges).
+     * @param {Object|null} line Diff line entry
+     * @returns {Number}
+     * @protected
+     */
+    measureLineCols(line) {
+        if (!line) return 0;
+
+        let text = line.text || '',
+            cols = 0;
+
+        for (let i = 0; i < text.length; i++) {
+            let code = text.charCodeAt(i);
+
+            if (code === 9) {
+                cols = (Math.floor(cols / 4) + 1) * 4
+            } else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < text.length) {
+                cols += 2;
+                i++
+            } else {
+                cols += code > 0x2E7F ? 2 : 1
+            }
+        }
+
+        if (line.eolChanged && line.eol && eolLabels[line.eol]) cols += 7;
+        if (line.noNewline) cols += 28;
+        return cols
     }
 
     /**
@@ -970,7 +1204,7 @@ class Diff extends Buffered {
 
     /**
      * Tracks viewport width alongside buffered height so viewports narrower than 700 px render
-     * unified without mutating {@link #mode}.
+     * unified without mutating {@link #mode}, and split overflow indicators stay accurate on width resize.
      * @param {Object} data Resize payload
      * @protected
      */
@@ -982,22 +1216,42 @@ class Diff extends Buffered {
         super.onResize(data);
 
         if (Number.isFinite(width) && width > 0 && width !== me.viewportWidth) {
-            me.viewportWidth = width;
+            me.viewportWidth   = width;
+            me.#splitCodeWidth = 0;
 
             if (me.getEffectiveMode() !== prev) {
+                me.#splitScrollOld = 0;
+                me.#splitScrollNew = 0;
                 me.syncModeCls();
                 me.rebuildRows()
+            } else if (me.getEffectiveMode() === 'split') {
+                me.createItems()
             }
         }
     }
 
     /**
-     * Suppresses transient scroll-capture echoes while a programmatic hunk jump is settling so
-     * stale main-thread scroll events cannot recycle the pool away from the target header.
+     * Suppresses transient scroll-capture echoes while a programmatic hunk jump is settling,
+     * and synchronizes horizontal scrolling across every row of the active split side.
      * @param {Object} data Serialized DOM scroll event payload
      */
     onScrollCapture(data) {
         if (this.#jumping) return;
+
+        let me   = this,
+            side = data?.target?.data?.splitSide;
+
+        if (side === 'old' || side === 'new') {
+            super.onScrollCapture(data);
+            me.syncSplitScroll({
+                clientWidth: Number(data.clientWidth) || 0,
+                scrollLeft : Number(data.scrollLeft) || 0,
+                side,
+                sourceId   : data.target.id
+            });
+            return
+        }
+
         super.onScrollCapture(data)
     }
 
@@ -1054,13 +1308,38 @@ class Diff extends Buffered {
     }
 
     /**
-     * Rebuilds the Store rows from the cached diff result without re-running Myers diffing.
+     * Rebuilds the Store rows from the cached diff result without re-running Myers diffing,
+     * publishing the widest visual line extents as CSS custom properties on the list root.
      * @protected
      */
     rebuildRows() {
-        let me = this;
+        let me   = this,
+            rows = me.buildDiffRows(),
+            mode = me.getEffectiveMode(),
+            uMax = 0,
+            oMax = 0,
+            nMax = 0;
 
-        if (me.store) me.store.data = me.buildDiffRows()
+        for (let i = 0; i < rows.length; i++) {
+            let row = rows[i];
+
+            if (row.type === 'line') {
+                let cols = me.measureLineCols(row.line);
+                if (cols > uMax) uMax = cols
+            } else if (row.type === 'split') {
+                let lCols = me.measureLineCols(row.left),
+                    rCols = me.measureLineCols(row.right);
+                if (lCols > oMax) oMax = lCols;
+                if (rCols > nMax) nMax = rCols
+            }
+        }
+
+        me.#maxUnifiedCols  = uMax;
+        me.#maxSplitOldCols = oMax;
+        me.#maxSplitNewCols = nMax;
+        me.syncContentWidths(mode);
+
+        if (me.store) me.store.data = rows
     }
 
     /**
@@ -1070,11 +1349,27 @@ class Diff extends Buffered {
     refreshDiff() {
         let me = this;
 
+        me.#textsChanged   = false;
+        me.#splitScrollOld = 0;
+        me.#splitScrollNew = 0;
         me.#expandedGaps.clear();
         me.#diffResult = me.getLines();
         me.computeHighlightTokens();
         me.rebuildRows();
-        me.language && !HighlightJs.hljs && me.mounted && me.syncHighlighting()
+        me.#highlightPending && me.mounted && me.syncHighlighting()
+    }
+
+    /**
+     * Compares and colors once when one `set()` updates several comparison or language configs:
+     * the last changed config in the batch performs the work.
+     * @protected
+     */
+    refreshOnce() {
+        let me = this;
+
+        if (!me.isConstructed || me.hasPendingCompare()) return;
+
+        me.#textsChanged ? me.refreshDiff() : me.syncHighlighting()
     }
 
     /**
@@ -1174,6 +1469,35 @@ class Diff extends Buffered {
     }
 
     /**
+     * Keeps root CSS custom properties aligned with the widest row across the full diff so
+     * horizontal scroll extents hold steady across virtualized row recycling.
+     * @param {String} mode Effective layout mode (`'unified'` or `'split'`)
+     * @protected
+     */
+    syncContentWidths(mode) {
+        let me    = this,
+            style = me.style ? {...me.style} : {};
+
+        if (mode === 'unified') {
+            style['--neo-code-diff-unified-width']   = me.#maxUnifiedCols > 0
+                ? `calc(var(--neo-code-diff-ln-width) * 2 + var(--neo-code-diff-sign-width) + var(--neo-code-diff-code-padding-inline) * 2 + ${me.#maxUnifiedCols + 4}ch)`
+                : null;
+            style['--neo-code-diff-split-old-width'] = null;
+            style['--neo-code-diff-split-new-width'] = null
+        } else {
+            style['--neo-code-diff-unified-width']   = null;
+            style['--neo-code-diff-split-old-width'] = me.#maxSplitOldCols > 0
+                ? `calc(${me.#maxSplitOldCols + 4}ch + var(--neo-code-diff-code-padding-inline) * 2)`
+                : null;
+            style['--neo-code-diff-split-new-width'] = me.#maxSplitNewCols > 0
+                ? `calc(${me.#maxSplitNewCols + 4}ch + var(--neo-code-diff-code-padding-inline) * 2)`
+                : null
+        }
+
+        me.style = style
+    }
+
+    /**
      * Ensures Highlight.js is loaded when {@link #language} is set, recomputes token spans, and repaints rows.
      * @returns {Promise<void>}
      */
@@ -1209,6 +1533,56 @@ class Diff extends Buffered {
         NeoArray.toggle(cls, 'neo-code-diff-split', isSplit);
         NeoArray.toggle(cls, 'neo-code-diff-unified', !isSplit);
         me.cls = cls
+    }
+
+    /**
+     * Synchronizes horizontal scroll offset and cut-line indicators across every mounted row
+     * and the bottom scrollbar track for one split side without snapping the actively scrolling node.
+     * @param {Object} data
+     * @param {Number} data.clientWidth Observed code viewport clientWidth in pixels
+     * @param {Number} data.scrollLeft  Observed scrollLeft in pixels
+     * @param {String} data.side        `'old'` or `'new'`
+     * @param {String} data.sourceId    DOM id of the element that initiated the scroll
+     * @protected
+     */
+    syncSplitScroll({clientWidth, scrollLeft, side, sourceId}) {
+        let me   = this,
+            prev = side === 'old' ? me.#splitScrollOld : me.#splitScrollNew;
+
+        if (clientWidth > 0) me.#splitCodeWidth = clientWidth;
+        if (Math.abs(scrollLeft - prev) < 0.5) return;
+
+        if (side === 'old') me.#splitScrollOld = scrollLeft;
+        else me.#splitScrollNew = scrollLeft;
+
+        let cellIdx = side === 'old' ? 0 : 1,
+            cn      = me.getVdomRoot()?.cn || [];
+
+        for (let i = 0; i < cn.length; i++) {
+            let item = cn[i];
+
+            if (item?.cls?.includes('neo-code-diff-split-scrollbars')) {
+                let hscroll = item.cn?.[cellIdx]?.cn?.[1];
+                if (hscroll && hscroll.id !== sourceId) hscroll.scrollLeft = scrollLeft;
+                continue
+            }
+
+            if (!item?.cls?.includes('neo-code-diff-split-row')) continue;
+
+            let cell = item.cn?.[cellIdx],
+                wrap = cell?.cn?.find(n => n.cls?.includes('neo-code-diff-code-wrap')),
+                code = wrap?.cn?.[0];
+
+            if (!wrap || !code) continue;
+
+            if (code.id !== sourceId) code.scrollLeft = scrollLeft;
+
+            let cols = Number(wrap.data?.lineCols) || 0;
+            NeoArray.toggle(wrap.cls, 'neo-code-diff-cut-start', scrollLeft > 2 && cols > 0);
+            NeoArray.toggle(wrap.cls, 'neo-code-diff-cut-end',   me.isLineCutEnd(cols, scrollLeft))
+        }
+
+        me.update()
     }
 }
 
