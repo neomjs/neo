@@ -41,6 +41,11 @@ class TicketCard extends Container {
             },
             tag   : 'p'
         }, {
+            module: Component,
+            cls   : ['living-tree-line'],
+            tag   : 'p',
+            text  : 'The dotted line is its day, from the twig down to the roots.'
+        }, {
             module      : Button,
             bind        : {url: ({ticket: {url}}) => url},
             cls         : ['living-tree-link'],

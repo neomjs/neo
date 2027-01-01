@@ -89,6 +89,11 @@
     font-variant-numeric: tabular-nums;
 }
 
+.living-tree .living-tree-card .living-tree-line {
+    color    : var(--neo-color-text-muted);
+    font-size: 13px;
+}
+
 .living-tree .living-tree-hint {
     color     : var(--neo-color-text-muted);
     margin-top: var(--neo-space-4);
@@ -103,8 +108,12 @@
     text-wrap     : pretty;
 }
 
+.living-tree-sum {
+    flex-basis: 100%;
+}
+
 /* The words that name a colour carry it */
-.living-tree-done::before, .living-tree-open::before {
+.living-tree-done::before, .living-tree-open::before, .living-tree-pull::before, .living-tree-ticket::before {
     background    : var(--living-tree-ticket);
     border-radius : 50%;
     content       : '';
@@ -116,6 +125,10 @@
 
 .living-tree-open::before {
     background: var(--living-tree-open);
+}
+
+.living-tree-pull::before {
+    background: var(--living-tree-pull);
 }
 
 .living-tree .living-tree-card {

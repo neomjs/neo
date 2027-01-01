@@ -20,7 +20,8 @@ class TreeState extends StateProvider {
         className: 'Neo.examples.worker.livingTree.TreeState',
         /**
          * `time` goes from 0 to 1, and every light takes the same moment of it. `count` are the lights that are born by then, `open` are
-         * those that weren't done yet on that day. `chosen` is the place of a row, or null, and `ticket` is what the page says about it.
+         * those that weren't done yet on that day, and `pulls`
+         * the pull requests among them. `chosen` is the place of a row, or null, and `ticket` is what the page says about it.
          * `isBlocked` is true once a browser didn't let another window open.
          * @member {Object} data
          */
@@ -34,6 +35,7 @@ class TreeState extends StateProvider {
             isLoaded : false,
             marks    : [],
             open     : 0,
+            pulls    : 0,
             ticket   : {id: null, isOpen: false, openedText: '', stateText: '', title: '', url: ''},
             time     : 0
         },
@@ -41,8 +43,10 @@ class TreeState extends StateProvider {
          * @member {Object} formulas
          */
         formulas: {
-            countText: ({count}) => TreeState.count(count),
-            openText : ({open}) => TreeState.count(open)
+            countText : ({count}) => TreeState.count(count),
+            openText  : ({open}) => TreeState.count(open),
+            pullText  : ({pulls}) => TreeState.count(pulls),
+            ticketText: ({count, pulls}) => TreeState.count(count - pulls)
         },
         /**
          * @member {Boolean} singleton=true
@@ -77,6 +81,12 @@ class TreeState extends StateProvider {
      * @member {Number} pace=11000
      */
     pace = 11000
+    /**
+     * How many of the first rows are pull requests, by the number of rows.
+     * @member {Number[]} pulls=[0]
+     * @protected
+     */
+    pulls = [0]
     /**
      * The time to which the growing tree has come. Any other one was set by somebody who wants to lead it.
      * @member {Number|null} reached=null
@@ -254,6 +264,8 @@ class TreeState extends StateProvider {
 
         me.closings = tickets.items.filter(({closed}) => closed !== null).map(({closed}) => tickets.timeOf(closed)).sort((a, b) => a - b);
 
+        me.pulls    = tickets.items.reduce((list, {state}, i) => {list.push(list[i] + !['I', 'i'].includes(state)); return list}, [0]);
+
         me.setData({asOf: me.dateText(1), isLoaded: true, marks: me.createMarks()});
         me.tell()
     }
@@ -281,7 +293,7 @@ class TreeState extends StateProvider {
             count     = Math.round(time * tickets.count),
             done      = me.closings.findIndex(closing => closing > time);
 
-        me.setData({count, dateText: me.dateText(time), open: count - (done < 0 ? me.closings.length : done)})
+        me.setData({count, dateText: me.dateText(time), open: count - (done < 0 ? me.closings.length : done), pulls: me.pulls[count]})
     }
 }
 

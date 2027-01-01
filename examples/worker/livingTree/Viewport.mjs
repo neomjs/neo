@@ -112,6 +112,17 @@ class Viewport extends BaseViewport {
                         items: [{
                             module: Component,
                             bind  : {text: ({countText}) => `${countText} lights`},
+                            cls   : ['living-tree-sum'],
+                            tag   : 'span'
+                        }, {
+                            module: Component,
+                            bind  : {text: ({ticketText}) => `${ticketText} tickets`},
+                            cls   : ['living-tree-ticket'],
+                            tag   : 'span'
+                        }, {
+                            module: Component,
+                            bind  : {text: ({pullText}) => `${pullText} pull requests`},
+                            cls   : ['living-tree-pull'],
                             tag   : 'span'
                         }, {
                             module: Component,

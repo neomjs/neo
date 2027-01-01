@@ -8,7 +8,7 @@ import {countPixelsUnlikeDominant, decodePng} from '../utils/pngPixels.mjs';
  * names the light one clicks, and stands as one tree behind two windows of the desk.
  *
  * What the page has to say is counted from the file of the tree itself. `TreeState.pace` is set low, so no test waits for the growth a
- * visitor sees.
+ * visitor sees, and only the test of that growth asks for motion at all: a runner without a GPU draws each frame slowly.
  */
 const
     file      = JSON.parse(fs.readFileSync(new URL('../../../../resources/examples/data/livingTree.json', import.meta.url), 'utf8')),
@@ -54,7 +54,7 @@ const openTree = async ({browser, page}) => {
 
     const appWorker = await attachPageSharedAppWorker({browser, page});
 
-    await appWorker.evaluate(() => {Neo.examples.worker.livingTree.TreeState.pace = 1500});
+    await appWorker.evaluate(() => {Neo.examples.worker.livingTree.TreeState.pace = 600});
 
     return appWorker
 };
@@ -88,7 +88,8 @@ const readState = appWorker => appWorker.evaluate(() => {
  */
 const atRest = async appWorker => {
     await expect.poll(async () => (await readState(appWorker)).time, {timeout: 20000}).toBe(1);
-    await expect.poll(async () => (await readStats(appWorker)).owed, {timeout: 10000}).toBe(false)
+    // frames can still queue for seconds after the last change on a slow GPU
+    await expect.poll(async () => (await readStats(appWorker)).owed, {timeout: 30000}).toBe(false)
 };
 
 /**
@@ -100,8 +101,8 @@ const recordCounts = page => page.addInitScript(() => {
     globalThis.counts = [];
 
     new MutationObserver(() => {
-        const text  = document.querySelector('.living-tree-count span')?.textContent,
-              count = text && Number(text.replace(/\D/g, ''));
+        const found = document.querySelector('.living-tree-count')?.textContent.match(/([\d,]+) lights/),
+              count = found && Number(found[1].replaceAll(',', ''));
 
         count && count !== globalThis.counts.at(-1) && globalThis.counts.push(count)
     }).observe(document, {characterData: true, childList: true, subtree: true})
@@ -216,7 +217,7 @@ const expectSamePixels = async (appWorker, pages, message) => {
         }
 
         return {differ, isLarge: area.width > 300 && area.height > 300}
-    }, {message, timeout: 10000}).toEqual({differ: 0, isLarge: true});
+    }, {message, timeout: 20000}).toEqual({differ: 0, isLarge: true});
 
     expect(countPixelsUnlikeDominant(picture).unlike, `${message}: and the area shows the tree`).toBeGreaterThan(5000)
 };
@@ -301,15 +302,15 @@ test.describe('examples/worker/livingTree', () => {
             await expect(page.locator('.living-tree-count')).toContainText(`${number(rows)} lights`, {timeout: 20000});
             await atRest(appWorker);
 
-            const card              = page.locator('.living-tree-card'),
-                  {x: left, y: top} = await page.locator('canvas.living-tree-canvas').boundingBox(),
-                  // the crown, right of the words
-                  crown       = Array.from({length: 325}, (_, i) => ({x: 600 + i % 25 * 20, y: 200 + Math.floor(i / 25) * 20})),
-                  light       = await pickFirst(appWorker, crown),
-                  ticket      = ticketOf(light.index);
+            // a light is looked for in the crown, right of the words
+            const box    = await page.locator('canvas.living-tree-canvas').boundingBox(),
+                  card   = page.locator('.living-tree-card'),
+                  crown  = Array.from({length: 325}, (_, i) => ({x: 600 + i % 25 * 20, y: 200 + Math.floor(i / 25) * 20})),
+                  light  = await pickFirst(appWorker, crown),
+                  ticket = ticketOf(light.index);
 
             await expect(card).toBeHidden();
-            await page.mouse.click(left + light.x, top + light.y);
+            await page.mouse.click(box.x + light.x, box.y + light.y);
             await expect(card.getByRole('heading', {level: 2})).toContainText(`${ticket.kind} #${ticket.id}`);
             await expect(card).toContainText(ticket.opened);
             await expect(card.getByRole('link', {name: 'Read it on GitHub'}))
@@ -321,10 +322,10 @@ test.describe('examples/worker/livingTree', () => {
             // the same light, but the pointer goes away and comes back 6 px short of it: a drag, which turns the tree
             const {yaw} = (await readStats(appWorker)).camera;
 
-            await page.mouse.move(left + light.x, top + light.y);
+            await page.mouse.move(box.x + light.x, box.y + light.y);
             await page.mouse.down();
-            await page.mouse.move(left + light.x + 60, top + light.y, {steps: 6});
-            await page.mouse.move(left + light.x + 6, top + light.y, {steps: 6});
+            await page.mouse.move(box.x + light.x + 60, box.y + light.y, {steps: 6});
+            await page.mouse.move(box.x + light.x + 6, box.y + light.y, {steps: 6});
             await page.mouse.up();
             await expect.poll(async () => (await readStats(appWorker)).camera.yaw).toBeGreaterThan(yaw);
             expect(await pickFirst(appWorker, [{x: light.x + 6, y: light.y}]), 'the drag ended on a light').not.toBeNull();
@@ -337,7 +338,7 @@ test.describe('examples/worker/livingTree', () => {
     });
 
     test.describe('on a desk with two windows', () => {
-        test.use({viewport: null});
+        test.use({contextOptions: {reducedMotion: 'reduce'}, viewport: null});
 
         test('two windows show one tree, which stays where it is while a window moves', async ({browser, page}) => {
             const main = {height: 860, left: 40, top: 40, width: 1200};
