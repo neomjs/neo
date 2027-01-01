@@ -549,6 +549,7 @@ test.describe('Neo.chat.Composer browser contract', () => {
             }, id);
 
             await expect(page.locator(`#${id} .neo-chat-composer-file-item`)).toHaveCount(1);
+            await expect(page.locator(`#${id} .neo-chat-composer-send`)).toBeEnabled();
 
             // Contrast in Send mode
             const sendRatios = await measureContrast(page, {
