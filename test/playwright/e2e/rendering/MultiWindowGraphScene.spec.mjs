@@ -84,7 +84,8 @@ const startedWindow = async page => {
 const shoot = (page, place, {height, width, x, y}) => page.screenshot({clip: {height, width, x: x - place.x, y: y - place.y}, scale: 'device'});
 
 /**
- * @summary Waits until two windows show the same pixels where they overlap, and something in them.
+ * @summary Waits until two windows show the same pixels where they overlap, and something in them. Before the browser has
+ * brought the first picture to the screen, both are empty and therefore equal, so one sample has to hold all of it.
  * @param {Array} first `[page, place]`
  * @param {Array} second
  * @param {String} message
@@ -109,10 +110,8 @@ const expectSamePixels = async ([pageA, placeA], [pageB, placeB], message) => {
             differ += a.pixels[i] !== b.pixels[i]
         }
 
-        return {differ, height: a.height, width: a.width}
-    }, {message, timeout: 10000}).toEqual({differ: 0, height: area.height * 2, width: area.width * 2});
-
-    expect(countPixelsUnlikeDominant(picture).unlike, `${message}: and the area is not empty`).toBeGreaterThan(5000);
+        return {differ, height: a.height, isEmpty: countPixelsUnlikeDominant(picture).unlike <= 5000, width: a.width}
+    }, {message, timeout: 10000}).toEqual({differ: 0, height: area.height * 2, isEmpty: false, width: area.width * 2});
 
     return picture
 };
