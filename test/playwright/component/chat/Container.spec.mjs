@@ -576,4 +576,94 @@ test.describe('Neo.chat.Container browser contract', () => {
             }
         })
     }
+
+    test('streaming answer updates the mounted reasoning row after Store#updateKey', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            globalThis.__rekeyRun = null;
+
+            const session = Neo.create(Session, {
+                agent: {
+                    run(input, {onEvents}) {
+                        return new Promise(resolve => {
+                            globalThis.__rekeyRun = {
+                                emit(events) {
+                                    onEvents(Array.isArray(events) ? events : [events])
+                                },
+                                finish: resolve
+                            }
+                        })
+                    }
+                }
+            });
+
+            const vp = Neo.getComponent('component-test-viewport');
+            const c  = vp.add({height: 500, module: ChatContainer, session, width: 600});
+
+            globalThis.__rekeySession = session;
+            return c.id
+        });
+
+        createdIds.push(id);
+
+        const container = page.locator(`#${id}`);
+        const textarea  = container.locator('textarea.neo-textfield-input');
+
+        await textarea.click();
+        await page.keyboard.type('Explain isolation');
+        await page.keyboard.press('Enter');
+
+        // Mount reasoning row under a temporary message id first.
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {messageId: 'r-temp-1', type: 'REASONING_START'},
+                {delta: 'Checking worker model', messageId: 'r-temp-1', type: 'REASONING_MESSAGE_CONTENT'}
+            ])
+        });
+
+        const assistantRow = container.locator('.neo-chat-message-view').nth(1);
+        await expect(assistantRow).toBeVisible();
+
+        // Now deliver text under the final message id, triggering Store#updateKey.
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {type: 'REASONING_END', messageId: 'r-temp-1'},
+                {messageId: 'msg-final-1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'First part. ', messageId: 'msg-final-1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(assistantRow).toContainText('First part.');
+        await expect(container.locator('.neo-chat-message-view')).toHaveCount(2);
+
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {delta: 'Second part.', messageId: 'msg-final-1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(assistantRow).toContainText('First part. Second part.');
+        await expect(container.locator('[data-record-id="msg-final-1"]')).toHaveCount(1);
+        await expect(container.locator('[data-record-id="r-temp-1"]')).toHaveCount(0);
+
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {messageId: 'msg-final-1', type: 'TEXT_MESSAGE_END'},
+                {type: 'RUN_FINISHED'}
+            ]);
+            globalThis.__rekeyRun.finish();
+            globalThis.__rekeySession?.destroy();
+            delete globalThis.__rekeyRun;
+            delete globalThis.__rekeySession
+        })
+    })
 });

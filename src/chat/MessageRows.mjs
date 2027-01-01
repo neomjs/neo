@@ -105,7 +105,8 @@ class MessageRows extends ComponentList {
          */
         unseenCount_: 0,
         /**
-         * Key message rows by canonical Store record id so scroll anchors and RowGeometry survive record hydration.
+         * Key message rows by canonical Store record id so reloading the same conversation keeps the reader's
+         * scroll anchor stable; {@link #onStoreUpdateKey} follows key changes in place.
          * @member {Boolean} useInternalId=false
          */
         useInternalId: false,
@@ -387,7 +388,7 @@ class MessageRows extends ComponentList {
 
         if (me.geometry) me.geometry.store = value;
 
-        me.#storeMutateListener = value ? {mutate: me.onStoreMutate, scope: me} : null;
+        me.#storeMutateListener = value ? {mutate: me.onStoreMutate, updateKey: me.onStoreUpdateKey, scope: me} : null;
         value?.on(me.#storeMutateListener);
         me.unseenCount = 0;
         if (oldValue && value) me.followEnd = true;
@@ -1322,6 +1323,49 @@ class MessageRows extends ComponentList {
      * @summary Store emits `load` before `sort`; no second rebuild needed.
      */
     onStoreSort() {}
+
+    /**
+     * @summary Follows a record's canonical key change in place across slot map, scroll anchor, focus key,
+     * and mounted row VDOM without rebuilding the row or losing focus.
+     * @param {Object}        data
+     * @param {Object}        [data.item]
+     * @param {Number|String} data.newKey
+     * @param {Number|String} data.oldKey
+     * @protected
+     */
+    onStoreUpdateKey({newKey, oldKey}) {
+        let me = this;
+
+        if (!me.store || oldKey === newKey || me.useInternalId) return;
+
+        let oldMapKey = me.toRecordMapKey(oldKey),
+            newMapKey = me.toRecordMapKey(newKey);
+
+        if (me.anchorRecordId != null && me.toRecordMapKey(me.anchorRecordId) === oldMapKey) {
+            me.anchorRecordId = newKey
+        }
+
+        if (me.#focusedRecordId === oldMapKey) {
+            me.#focusedRecordId = newMapKey
+        }
+
+        let poolIndex = me.recordSlotMap.get(oldMapKey);
+
+        if (poolIndex === undefined) return;
+
+        me.recordSlotMap.delete(oldMapKey);
+        me.recordSlotMap.set(newMapKey, poolIndex);
+        me.slotRecordIds[poolIndex] = newKey;
+
+        let logicalIndex = me.#slotLogicalIndices[poolIndex],
+            orderIndex   = logicalIndex - me.mountedRange[0],
+            rowNode      = orderIndex >= 0 ? me.getVdomRoot().cn?.[orderIndex + 1] : null;
+
+        if (rowNode?.data) {
+            rowNode.data.recordId = newKey;
+            me.mounted && me.update()
+        }
+    }
 
     /**
      * @summary Parses a binding-stamped slot id (`<id>__slot-<poolIndex>-<binding>`).

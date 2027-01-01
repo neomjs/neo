@@ -557,5 +557,62 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
             if (origFocus) Neo.main.DomAccess.focus = origFocus;
             else delete Neo.main.DomAccess.focus
         }
+    });
+
+    test('follows Store#updateKey in slot map, VDOM, expandedParts, and ignores replaced stores', async () => {
+        let store = Neo.create(MessagesStore, {
+            data: [
+                {id: 'user-1', parts: [{text: 'Hi', type: 'text'}], role: 'user', status: 'complete'},
+                {id: 'r-tmp', parts: [{id: 'p-1', startedAt: 1, text: 'Thinking...', type: 'reasoning'}], role: 'assistant', status: 'streaming'}
+            ]
+        });
+        created.push(store);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height    : 400,
+            listConfig: {estimatedItemHeight: 60},
+            store
+        });
+        created.push(list);
+
+        let rows = list.getList();
+
+        await rows.createItems();
+        expect(rows.recordSlotMap.has('r-tmp')).toBe(true);
+
+        // Mark a reasoning card expanded before its canonical id changes.
+        let oldExpandedKey = JSON.stringify(['r-tmp', 'p-1']),
+            newExpandedKey = JSON.stringify(['msg-final', 'p-1']);
+
+        list.expandedParts.add(oldExpandedKey);
+
+        let record = store.get('r-tmp');
+
+        store.updateKey(record, 'msg-final');
+        expect(rows.recordSlotMap.has('r-tmp')).toBe(false);
+        expect(rows.recordSlotMap.has('msg-final')).toBe(true);
+        expect(list.expandedParts.has(oldExpandedKey)).toBe(false);
+        expect(list.expandedParts.has(newExpandedKey)).toBe(true);
+
+        let slot = rows.recordSlotMap.get('msg-final');
+
+        expect(rows.slotRecordIds[slot]).toBe('msg-final');
+
+        let rowNode = rows.getVdomRoot().cn.find(node => node?.data?.poolIndex === slot);
+
+        expect(rowNode.data.recordId).toBe('msg-final');
+
+        // Replacing the store detaches listeners from the old store.
+        let nextStore = Neo.create(MessagesStore, {
+            data: [{id: 'other-1', parts: [{text: 'Next', type: 'text'}], role: 'user', status: 'complete'}]
+        });
+        created.push(nextStore);
+        list.store = nextStore;
+        await rows.createItems();
+
+        store.updateKey(record, 'msg-stale');
+        expect(rows.recordSlotMap.has('msg-stale')).toBe(false);
+        expect(rows.recordSlotMap.has('other-1')).toBe(true)
     })
 });

@@ -1,10 +1,10 @@
-import Button                    from '../../button/Base.mjs';
-import Catalog                   from '../../localization/Catalog.mjs';
-import Component                 from '../../component/Base.mjs';
-import Container                 from '../../container/Base.mjs';
-import {isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
-import StatusBadge               from '../../component/StatusBadge.mjs';
-import {resolveCallback}         from '../../util/Function.mjs';
+import Button                                from '../../button/Base.mjs';
+import Catalog                               from '../../localization/Catalog.mjs';
+import Component                             from '../../component/Base.mjs';
+import Container                             from '../../container/Base.mjs';
+import {internalId, isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
+import StatusBadge                           from '../../component/StatusBadge.mjs';
+import {resolveCallback}                     from '../../util/Function.mjs';
 
 /**
  * @summary Collapsible chat `toolCall` card with live status, elapsed timing, structured args, bounded result preview, and per-tool custom renderers.
@@ -546,11 +546,12 @@ class ToolCall extends Container {
     getIdentityKey(part) {
         if (!part) return null;
 
-        let recordId = this.record?.id ?? null,
+        let me       = this,
+            recordId = me.record?.[internalId] ?? me.record?.id ?? null,
             partId   = part.id ?? part.toolCallId ?? null;
 
         if (recordId === null && partId === null) {
-            return JSON.stringify([this.id, part.name ?? null, part.startedAt ?? null])
+            return JSON.stringify([me.id, part.name ?? null, part.startedAt ?? null])
         }
 
         return JSON.stringify([recordId, partId])
