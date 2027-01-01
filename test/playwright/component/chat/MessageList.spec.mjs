@@ -882,3 +882,112 @@ test.describe('Neo.chat.MessageList with real MessageView rows and real browser 
             .toBeGreaterThanOrEqual(1)
     })
 });
+
+test.describe('Neo.chat.MessageList places real MessageView rows by role', () => {
+    const messages = [
+        {id: 'short',  role: 'user',      text: 'Short one?'},
+        {id: 'answer', role: 'assistant', text: 'Yes.'},
+        {id: 'prose',  role: 'user',      text: 'A long question which wraps. '.repeat(20)},
+        {id: 'code',   role: 'user',      text: `\`\`\`js\nconst line = '${'x'.repeat(300)}';\n\`\`\``}
+    ].map(({text, ...message}) => ({...message, parts: [{text, type: 'text'}], status: 'complete'}));
+
+    /**
+     * Opens the harness with a list as wide as the page, which holds only the messages above.
+     * @param {Object} page
+     * @param {Number} width
+     * @param {String} [dir='ltr']
+     */
+    const openMessages = async (page, width, dir='ltr') => {
+        await page.setViewportSize({height: 720, width});
+        await page.goto('test/playwright/component/apps/chat-message-list/index.html?mode=messageView');
+        await page.waitForSelector(`#${ROWS_ID} .neo-chat-message-view`, {state: 'attached', timeout: 15000});
+        await page.evaluate(value => {document.documentElement.dir = value}, dir);
+
+        await page.workers().find(worker => worker.url().includes('/worker/App.mjs')).evaluate(([id, data]) => {
+            const list = Neo.getComponent(id);
+
+            list.set({store: {data, module: list.store.constructor}, width: '100%'})
+        }, [LIST_ID, messages]);
+
+        await expect(page.locator(`#${ROWS_ID} > li.neo-chat-message-row`)).toHaveCount(messages.length)
+    };
+
+    /**
+     * Measures a message against the content box of its row. Off screen its text is not laid out, so it scrolls first.
+     * @param {Object} page
+     * @param {String} id
+     * @returns {Promise<{endGap: Number, fitWidth: Number, maxWidth: Number, overflow: Number, rowWidth: Number, startGap: Number, width: Number}>}
+     */
+    const measureMessage = async (page, id) => {
+        const view = page.locator(`#${ROWS_ID} li[data-record-id="${id}"] .neo-chat-message-view`);
+
+        await view.scrollIntoViewIfNeeded();
+        await settleFrames(page, 6);
+
+        return view.evaluate(node => {
+            const row      = node.closest('li'),
+                  css      = getComputedStyle(row),
+                  rowRect  = row.getBoundingClientRect(),
+                  rect     = node.getBoundingClientRect(),
+                  textRect = node.querySelector('.neo-chat-part-text > *').getBoundingClientRect(),
+                  left     = rect.left - rowRect.left - parseFloat(css.paddingLeft),
+                  right    = rowRect.right - parseFloat(css.paddingRight) - rect.right,
+                  rowWidth = rowRect.width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+                  isRtl    = css.direction === 'rtl';
+
+            node.style.cssText = 'max-width: none; width: max-content';
+            const fitWidth = node.getBoundingClientRect().width;
+            node.style.cssText = '';
+
+            return {
+                endGap  : isRtl ? left : right,
+                fitWidth,
+                maxWidth: rowWidth * parseFloat(css.getPropertyValue('--neo-chat-message-user-max-width')) / 100,
+                overflow: Math.max(rect.left - textRect.left, textRect.right - rect.right, node.scrollWidth - node.clientWidth),
+                rowWidth,
+                startGap: isRtl ? right : left,
+                width   : rect.width
+            }
+        })
+    };
+
+    for (const width of [390, 1280]) {
+        for (const dir of ['ltr', 'rtl']) {
+            test(`user messages end at the padding of their row, ${width} px wide, ${dir}`, async ({page}) => {
+                await openMessages(page, width, dir);
+
+                for (const id of ['short', 'prose', 'code']) {
+                    const {endGap, startGap} = await measureMessage(page, id);
+
+                    expect(endGap, `${id}: gap at the end side`).toBeCloseTo(0, 0);
+                    expect(startGap, `${id}: gap at the start side`).toBeGreaterThan(20)
+                }
+            })
+        }
+
+        test(`user messages fit their content up to the maximum width, ${width} px wide`, async ({page}) => {
+            await openMessages(page, width);
+
+            const short = await measureMessage(page, 'short');
+
+            expect(short.fitWidth).toBeLessThan(short.maxWidth);
+            expect(short.width, 'short: as wide as its content').toBeCloseTo(short.fitWidth, 0);
+
+            for (const id of ['prose', 'code']) {
+                const long = await measureMessage(page, id);
+
+                expect(long.fitWidth).toBeGreaterThan(long.maxWidth);
+                expect(long.width, `${id}: stops at the maximum width`).toBeCloseTo(long.maxWidth, 0);
+                expect(long.overflow, `${id}: stays inside the message`).toBeLessThanOrEqual(0)
+            }
+        });
+
+        test(`assistant messages keep the full width of their row, ${width} px wide`, async ({page}) => {
+            await openMessages(page, width);
+
+            const answer = await measureMessage(page, 'answer');
+
+            expect(answer.width).toBeCloseTo(answer.rowWidth, 0)
+        })
+    }
+});

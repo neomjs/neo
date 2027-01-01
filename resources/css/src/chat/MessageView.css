@@ -23,11 +23,12 @@
     }
 
     &.neo-chat-role-user {
-        align-self            : flex-end;
         background-color      : var(--neo-chat-message-user-background-color);
         border-color          : var(--neo-chat-message-user-border-color);
         border-end-end-radius : var(--neo-chat-message-corner-anchor-radius);
+        margin-inline-start   : auto;
         max-width             : var(--neo-chat-message-user-max-width);
+        width                 : fit-content;
 
         .neo-chat-message-header {
             flex-direction: row-reverse;
