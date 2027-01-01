@@ -1,5 +1,6 @@
-import Base       from '../core/Base.mjs';
-import GraphScene from './GraphScene.mjs';
+import Base                  from '../core/Base.mjs';
+import GraphScene            from './GraphScene.mjs';
+import MultiWindowGraphScene from './MultiWindowGraphScene.mjs';
 
 /**
  * @summary Canvas SharedWorker singleton registry that owns one independent {@link Neo.canvas.GraphScene}
@@ -9,6 +10,9 @@ import GraphScene from './GraphScene.mjs';
  * tests continue to extend it unchanged. `Neo.component.GraphScene` targets this registry so multiple
  * graph scenes on the same page (or across windows sharing a Canvas Worker) keep isolated WebGL2 contexts,
  * cameras, scenes, and lifecycle cleanup.
+ *
+ * {@link #setWindows} registers one scene for the canvases of several windows, a
+ * {@link Neo.canvas.MultiWindowGraphScene}. A call that names one of these canvases reaches that scene.
  *
  * @class Neo.canvas.GraphSceneRegistry
  * @extends Neo.core.Base
@@ -46,6 +50,7 @@ class GraphSceneRegistry extends Base {
                 'setTheme',
                 'setTime',
                 'setView',
+                'setWindows',
                 'toBlob',
                 'updateMouseState',
                 'updateSize',
@@ -68,6 +73,7 @@ class GraphSceneRegistry extends Base {
 
     /**
      * @summary Clears GPU resources for `data.canvasId`, destroys its renderer instance, and removes it from the registry.
+     * One of several windows only leaves its scene.
      * @param {Object} data
      * @param {String} data.canvasId
      * @param {String} [data.windowId]
@@ -77,7 +83,12 @@ class GraphSceneRegistry extends Base {
             canvasId = data?.canvasId,
             instance = canvasId && me.instances.get(canvasId);
 
-        if (!instance || !instance.matchesGraph(data)) {
+        if (!instance) {
+            me.getInstance(data)?.clearGraph(data);
+            return
+        }
+
+        if (!instance.matchesGraph(data)) {
             return
         }
 
@@ -94,6 +105,16 @@ class GraphSceneRegistry extends Base {
      */
     createInstance() {
         return Neo.create(GraphScene)
+    }
+
+    /**
+     * @summary Instantiates the scene for several windows for {@link #setWindows}. Subclasses may override to provide a
+     * custom {@link Neo.canvas.MultiWindowGraphScene} subclass.
+     * @returns {Neo.canvas.MultiWindowGraphScene}
+     * @protected
+     */
+    createMultiWindowInstance() {
+        return Neo.create(MultiWindowGraphScene)
     }
 
     /**
@@ -145,16 +166,22 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Returns the renderer instance registered for `data.canvasId`, or `null` when absent.
+     * @summary Returns the renderer instance registered for `data.canvasId`, else the one that has this canvas among its
+     * windows, or `null` when absent.
      * @param {Object} [data]
      * @param {String} [data.canvasId]
      * @returns {Neo.canvas.GraphScene|null}
      * @protected
      */
     getInstance(data) {
-        let canvasId = data?.canvasId;
+        let {instances} = this,
+            canvasId    = data?.canvasId;
 
-        return canvasId ? this.instances.get(canvasId) || null : null
+        if (!canvasId) {
+            return null
+        }
+
+        return instances.get(canvasId) || [...instances.values()].find(instance => instance.graphWindows?.has(canvasId)) || null
     }
 
     /**
@@ -169,6 +196,7 @@ class GraphSceneRegistry extends Base {
 
     /**
      * @summary Creates (or replaces) the dedicated `Neo.canvas.GraphScene` instance for `canvasId` and initializes it.
+     * A canvas that {@link #setWindows} has named needs none: its scene waits for it already.
      * @param {Object} data
      * @param {String} data.canvasId
      * @param {String} [data.windowId]
@@ -179,7 +207,7 @@ class GraphSceneRegistry extends Base {
             existing = canvasId && me.instances.get(canvasId),
             instance;
 
-        if (!canvasId) {
+        if (!canvasId || !existing && me.getInstance(data)) {
             return
         }
 
@@ -365,6 +393,52 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
+     * @summary Lets one scene fill the canvases of several windows ({@link Neo.canvas.MultiWindowGraphScene#setWindows}),
+     * and creates it under `data.canvasId` by the first call. Every other method takes that name, or the `canvasId` of
+     * one of the windows. Name a canvas before its component mounts, or that component takes it for a scene of its own.
+     * @param {Object}   data
+     * @param {String}   data.canvasId   The scene's own name, not the id of a canvas
+     * @param {Number}   data.pixelRatio
+     * @param {Object[]} data.windows    `{canvasId, height, width, windowId, x, y}` each
+     * @param {Object}   data.world      `{height, width, x, y}`
+     * @throws {Error} when one of the canvases has a scene of its own: bound to WebGL, it can't take a copy any more
+     */
+    setWindows(data) {
+        let me         = this,
+            {canvasId} = data,
+            instance   = me.instances.get(canvasId),
+            taken      = [data, ...data.windows].find(item => {
+                let other = me.instances.get(item.canvasId);
+
+                return other && !other.graphWindows
+            });
+
+        if (!canvasId) {
+            throw new Error(`${me.className}: setWindows() needs a canvasId, the name of the scene`)
+        }
+
+        if (taken) {
+            throw new Error(`${me.className}: setWindows() can't use ${taken.canvasId}: that canvas has a scene of its own. Name it here before its component mounts.`)
+        }
+
+        if (instance) {
+            instance.setWindows(data);
+            return
+        }
+
+        instance = me.createMultiWindowInstance();
+
+        try {
+            instance.setWindows(data)
+        } catch (error) {
+            instance.destroy();
+            throw error
+        }
+
+        me.instances.set(canvasId, instance)
+    }
+
+    /**
      * @summary Renders `data.canvasId` to an image Blob without altering its live state.
      * @param {Object} data
      * @param {String} data.canvasId
@@ -387,7 +461,8 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Evicts all renderer instances owned by a departed `windowId`.
+     * @summary Evicts all renderer instances owned by a departed `windowId`. A scene behind several windows belongs to
+     * none of them and stays.
      * @param {String} windowId
      */
     unregisterWindow(windowId) {
@@ -398,7 +473,7 @@ class GraphSceneRegistry extends Base {
         let me = this;
 
         for (let [canvasId, instance] of [...me.instances.entries()]) {
-            if (instance.matchesGraph({canvasId, windowId})) {
+            if (instance.matchesGraph({windowId})) {
                 me.clearGraph({canvasId, windowId})
             }
         }
@@ -429,7 +504,7 @@ class GraphSceneRegistry extends Base {
      * @returns {Promise<Boolean>}
      */
     whenDrawn(data) {
-        return this.getInstance(data)?.whenDrawn() ?? Promise.resolve(false)
+        return this.getInstance(data)?.whenDrawn(data) ?? Promise.resolve(false)
     }
 }
 
