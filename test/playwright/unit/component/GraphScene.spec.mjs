@@ -88,11 +88,12 @@ function makePointerEvent(x, y, canvasId, extra={}) {
 }
 
 test.describe('Neo.component.GraphScene', () => {
-    let originalRegistry, created;
+    let canvasWindowMap, originalRegistry, created;
 
     test.beforeEach(() => {
         created = [];
-        Neo.currentWorker.canvasWindowMap ??= {};
+        canvasWindowMap = Neo.currentWorker.canvasWindowMap;
+        Neo.currentWorker.canvasWindowMap = {};
         originalRegistry = Neo.ns('Neo.canvas.GraphSceneRegistry')
     });
 
@@ -109,6 +110,8 @@ test.describe('Neo.component.GraphScene', () => {
         } else {
             delete canvasNs.GraphSceneRegistry
         }
+
+        Neo.currentWorker.canvasWindowMap = canvasWindowMap
     });
 
     const createComponent = async (config={}, mockRenderer=createMockRenderer()) => {
