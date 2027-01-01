@@ -32,7 +32,7 @@ class Base extends CoreBase {
      * @summary Formats a transport refusal as one status-led message with a short plain-text explanation.
      *
      * Only errors marked by the opt-in Stream refusal path are reformatted. JSON interpretation stays in this chat
-     * layer, and an application interceptor which replaces the rejection keeps its own message untouched.
+     * layer, and an application interceptor which replaces or edits the rejection keeps its own message untouched.
      * @param {*} error Caught run error
      * @param {String} [fallback='Run failed'] Message used when the error has no message of its own
      * @returns {String} The original message or `HTTP <status> — <detail>` with a status-only fallback
@@ -49,6 +49,10 @@ class Base extends CoreBase {
 
         if (!me.isTransportRefusal(error)) {
             return error?.message || String(error ?? fallback)
+        }
+
+        if (error.message !== error[streamRefusalSymbol]) {
+            return error.message
         }
 
         body        = error.body;
@@ -81,13 +85,13 @@ class Base extends CoreBase {
     }
 
     /**
-     * @summary Checks whether an error was marked by the opt-in Stream refusal path.
+     * @summary Checks whether an error carries the opt-in Stream refusal marker and original message.
      * @param {*} error Caught run error
      * @returns {Boolean} True only for errors marked by Stream before refusal metadata is read
      * @protected
      */
     isTransportRefusal(error) {
-        return Boolean(error && typeof error === 'object' && error[streamRefusalSymbol] === true)
+        return Boolean(error && typeof error === 'object' && typeof error[streamRefusalSymbol] === 'string')
     }
 
     /**

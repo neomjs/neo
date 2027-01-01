@@ -93,6 +93,10 @@ class RefusalInterceptor extends InterceptorBase {
             throw createReplacementError()
         }
 
+        if (this.mode === 'edit') {
+            error.message = 'Try the smaller model.'
+        }
+
         throw error
     }
 }
@@ -376,9 +380,9 @@ test.describe('Neo.chat refusal detail', () => {
         }
     });
 
-    test('responseError sees transport detail and replacement rejections keep their exact message', async () => {
+    test('responseError sees transport detail and preserves replacement or edited messages', async () => {
         for (const {Adapter} of adapterCases) {
-            for (const mode of ['inspect', 'replace']) {
+            for (const mode of ['inspect', 'replace', 'edit']) {
                 interceptorCalls = [];
                 replacementGetterReads = {body: 0, contentType: 0, status: 0};
                 const server = await trackServer(async (req, res) => {
@@ -400,6 +404,8 @@ test.describe('Neo.chat refusal detail', () => {
                 if (mode === 'replace') {
                     expect(error?.message).toBe('Try the smaller model.');
                     expect(replacementGetterReads).toEqual({body: 0, contentType: 0, status: 0})
+                } else if (mode === 'edit') {
+                    expect.soft(error?.message, `${Adapter.name}: same-object rethrow`).toBe('Try the smaller model.')
                 } else {
                     expect(error?.message).toContain('Model missing');
                     expect(error?.message).not.toContain('HTTP error!')

@@ -96,7 +96,7 @@ class Stream extends Base {
             return error
         }
 
-        Object.defineProperty(error, streamRefusalSymbol, {value: true});
+        Object.defineProperty(error, streamRefusalSymbol, {value: error.message});
 
         error.body   = '';
         error.status = response.status;
