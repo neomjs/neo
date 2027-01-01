@@ -1,5 +1,8 @@
 import Base from './Base.mjs';
 
+const errorBodyByteLimit  = 4096,
+      errorBodyDeadlineMs = 250;
+
 /**
  * @summary A transport layer implementation that opens a network request via fetch and returns the raw byte stream.
  *
@@ -35,6 +38,13 @@ class Stream extends Base {
          */
         ntype: 'connection-stream',
         /**
+         * Internal opt-in for reading a bounded refusal body before the request is cleaned up.
+         * Ordinary connections keep the historical status error and never touch the body.
+         * @member {Boolean} captureErrorBody=false
+         * @protected
+         */
+        captureErrorBody: false,
+        /**
          * Set the compression algorithm to use for the stream.
          * Valid values: 'gzip', 'deflate', null.
          * @member {String|null} compression=null
@@ -60,6 +70,137 @@ class Stream extends Base {
         for (let controller of this.abortControllers || []) {
             controller.abort()
         }
+    }
+
+    /**
+     * @summary Creates a non-OK response error, optionally capturing a bounded UTF-8 refusal body.
+     *
+     * The default path returns the historical error without reading `response.body`. Opted-in connections keep
+     * their request controller registered until this method settles, so caller abort and destruction still cancel
+     * the read. Byte and deadline limits cancel only the body reader; they never abort the request controller.
+     * `maxBytes` and `timeoutMs` are protected test inputs, not public connection settings.
+     * @param {Response} response Non-OK fetch response
+     * @param {Object} [options={}] Capture options
+     * @param {AbortSignal} [options.signal] Signal for the tracked request
+     * @param {Number} [options.maxBytes=4096] Maximum number of body bytes to read
+     * @param {Number} [options.timeoutMs=250] Maximum body-read time in milliseconds
+     * @returns {Promise<Error>} The status error, with `body`, `status`, and `contentType` when opted in
+     * @protected
+     */
+    async createHttpError(response, {signal, maxBytes=errorBodyByteLimit, timeoutMs=errorBodyDeadlineMs}={}) {
+        let me    = this,
+            error = new Error(`HTTP error! status: ${response.status}`);
+
+        if (!me.captureErrorBody) {
+            return error
+        }
+
+        error.body   = '';
+        error.status = response.status;
+
+        try {
+            error.contentType = response.headers?.get?.('content-type') ?? null
+        } catch {
+            error.contentType = null
+        }
+
+        if (signal?.aborted) {
+            throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+        }
+
+        let body;
+        try {
+            body = response.body
+        } catch {
+            return error
+        }
+
+        if (!body) {
+            return error
+        }
+
+        let reader, cancelReader = () => {}, decoder = new TextDecoder('utf-8', {fatal: false}),
+            text = '', byteLength = 0, complete = false, failed = false, limited = false, cancelled = false,
+            timer, onAbort, abortPromise, deadlinePromise;
+
+        try {
+            reader = body.getReader();
+            cancelReader = () => {
+                if (cancelled) return;
+                cancelled = true;
+
+                try {
+                    let cancellation = reader.cancel();
+                    cancellation?.catch?.(() => {})
+                } catch {}
+            };
+
+            abortPromise = new Promise((resolve, reject) => {
+                onAbort = () => {
+                    cancelReader();
+                    reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'))
+                };
+
+                signal?.addEventListener('abort', onAbort, {once: true});
+                if (signal?.aborted) onAbort()
+            });
+
+            deadlinePromise = new Promise((resolve, reject) => {
+                if (Number.isFinite(timeoutMs) && timeoutMs >= 0) {
+                    timer = setTimeout(() => {
+                        limited = true;
+                        cancelReader();
+                        reject(new Error('Refusal body deadline exceeded'))
+                    }, timeoutMs)
+                }
+            });
+
+            while (!complete && !limited && !failed) {
+                let result = await Promise.race([reader.read(), abortPromise, deadlinePromise]);
+
+                if (signal?.aborted) {
+                    throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+                }
+                if (limited || failed) break;
+
+                if (result.done) {
+                    complete = true;
+                    text += decoder.decode()
+                } else {
+                    let value  = typeof result.value === 'string' ? new TextEncoder().encode(result.value) : result.value,
+                        length = value?.byteLength ?? 0;
+
+                    if (byteLength + length > maxBytes) {
+                        limited = true;
+                        cancelReader();
+                        break
+                    }
+
+                    byteLength += length;
+                    text += decoder.decode(value, {stream: true})
+                }
+            }
+        } catch (cause) {
+            if (signal?.aborted) {
+                throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+            }
+            if (cause?.name === 'AbortError' && !limited) {
+                throw cause
+            }
+            failed = true
+        } finally {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', onAbort);
+            if (!complete) cancelReader();
+            await Promise.resolve();
+            try {reader?.releaseLock?.()} catch {}
+        }
+
+        if (complete && !failed && !limited) {
+            error.body = text
+        }
+
+        return error
     }
 
     /**
@@ -126,7 +267,7 @@ class Stream extends Base {
             let response = await fetch(me.resolveUrl(url), {body, headers, method, signal});
 
             if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`)
+                throw await me.createHttpError(response, {signal})
             }
 
             if (!response.body) {

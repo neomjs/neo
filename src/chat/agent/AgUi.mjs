@@ -56,8 +56,9 @@ class AgUi extends Base {
             merge         : 'deep',
             value         : {
                 connection: {
-                    method: 'POST',
-                    module: StreamConnection
+                    captureErrorBody: true,
+                    method          : 'POST',
+                    module          : StreamConnection
                 },
                 parser: {
                     json  : true,
@@ -270,7 +271,7 @@ class AgUi extends Base {
                 me.emitEvents({
                     events: [{
                         code   : error?.code ?? null,
-                        message: error?.message || String(error ?? 'AG-UI stream failed'),
+                        message: me.formatRunError(error, 'AG-UI stream failed'),
                         ...(runId ? {runId} : {}),
                         type   : 'RUN_ERROR'
                     }],

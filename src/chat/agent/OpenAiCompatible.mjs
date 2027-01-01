@@ -122,8 +122,9 @@ class OpenAiCompatible extends Base {
             merge         : 'deep',
             value         : {
                 connection: {
-                    method: 'POST',
-                    module: StreamConnection
+                    captureErrorBody: true,
+                    method          : 'POST',
+                    module          : StreamConnection
                 },
                 parser: {
                     json  : true,
@@ -654,7 +655,7 @@ class OpenAiCompatible extends Base {
             me.emitEvents({
                 events: [{
                     code   : error?.code ?? null,
-                    message: error?.message || String(error ?? 'OpenAI-compatible stream failed'),
+                    message: me.formatRunError(error, 'OpenAI-compatible stream failed'),
                     type   : 'RUN_ERROR'
                 }],
                 onEvents,
