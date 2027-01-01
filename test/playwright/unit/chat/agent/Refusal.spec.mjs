@@ -532,4 +532,146 @@ test.describe('Neo.chat refusal detail', () => {
             expect(container.state).toBe('idle')
         }
     });
+
+    test('destroy during a held stream or incomplete 404 resolves without a late event', async () => {
+        for (const {Adapter} of adapterCases) {
+            for (const refuse of [false, true]) {
+                let markReady, releaseRest;
+                const ready  = new Promise(resolve => {markReady = resolve}),
+                      rest   = new Promise(resolve => {releaseRest = resolve}),
+                      closed = Promise.withResolvers(),
+                      server = await trackServer(async (req, res) => {
+                          await readBody(req);
+                          req.on('close', closed.resolve);
+                          res.on('close', closed.resolve);
+
+                          if (refuse) {
+                              res.writeHead(404, {'Content-Type': 'text/plain'});
+                              res.write('Model missing.');
+                              markReady();
+                              await rest;
+                              return
+                          }
+
+                          res.writeHead(200, {'Content-Type': 'text/event-stream'});
+                          res.write(Adapter === AgUi
+                              ? toSse([
+                                  {runId: 'r1', threadId: 't1', type: 'RUN_STARTED'},
+                                  {messageId: 'm1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                  {delta: 'Hi', messageId: 'm1', type: 'TEXT_MESSAGE_CONTENT'}
+                              ])
+                              : `data: ${JSON.stringify({id: 'm1', choices: [{index: 0, delta: {content: 'Hi'}, finish_reason: null}]})}\n\n`);
+                          markReady();
+                          await rest;
+                          if (!res.writableEnded) res.end()
+                      }),
+                      agent  = createAgent(Adapter, server.url),
+                      events = [];
+                let markChunk;
+                const chunk = new Promise(resolve => {markChunk = resolve});
+
+                const runPromise = agent.run({messages: [], runId: 'r1', threadId: 't1'}, {
+                    onEvents: batch => {
+                        events.push(...batch);
+                        if (batch.some(event => event.type === 'TEXT_MESSAGE_CONTENT')) markChunk()
+                    }
+                });
+
+                await ready;
+                if (refuse) await new Promise(resolve => setTimeout(resolve, 50));
+                else await chunk;
+
+                const seen = events.length;
+                agent.destroy();
+                await Promise.all([runPromise, closed.promise]);
+                if (refuse) await new Promise(resolve => setTimeout(resolve, 300));
+                releaseRest();
+                expect(events.length).toBe(seen)
+            }
+        }
+    });
+
+    test('cancelling one of three runs leaves the others live until destroy', async () => {
+        for (const {Adapter} of adapterCases) {
+            const proceed = {A: Promise.withResolvers(), B: Promise.withResolvers(), C: Promise.withResolvers()},
+                  server  = await trackServer(async (req, res) => {
+                      const body = JSON.parse(await readBody(req)),
+                            id   = body.runId || body.messages[0].content;
+
+                      res.writeHead(200, {'Content-Type': 'text/event-stream'});
+                      res.write(Adapter === AgUi
+                          ? toSse([{delta: `${id}1`, messageId: id, type: 'TEXT_MESSAGE_CONTENT'}])
+                          : `data: ${JSON.stringify({id, choices: [{index: 0, delta: {content: `${id}1`}, finish_reason: null}]})}\n\n`);
+                      await proceed[id].promise;
+                      if (!res.writableEnded) {
+                          res.write(Adapter === AgUi
+                              ? toSse([{delta: `${id}2`, messageId: id, type: 'TEXT_MESSAGE_CONTENT'}])
+                              : `data: ${JSON.stringify({id, choices: [{index: 0, delta: {content: `${id}2`}, finish_reason: null}]})}\n\n`)
+                      }
+                  }),
+                  signals = {A: new AbortController(), B: new AbortController(), C: new AbortController()},
+                  got     = {A: [], B: [], C: []},
+                  first   = {A: Promise.withResolvers(), B: Promise.withResolvers(), C: Promise.withResolvers()},
+                  second  = {B: Promise.withResolvers(), C: Promise.withResolvers()},
+                  agent   = createAgent(Adapter, server.url),
+                  runs    = {};
+
+            for (const id of ['A', 'B', 'C']) {
+                runs[id] = agent.run({messages: [{content: id, id, role: 'user'}], runId: id, threadId: id}, {
+                    onEvents: batch => {
+                        got[id].push(...batch);
+                        if (got[id].some(event => event.delta === `${id}1`)) first[id].resolve();
+                        if (got[id].some(event => event.delta === `${id}2`)) second[id]?.resolve()
+                    },
+                    signal: signals[id].signal
+                })
+            }
+
+            await Promise.all([first.A.promise, first.B.promise, first.C.promise]);
+            signals.A.abort();
+            await runs.A;
+            proceed.B.resolve();
+            proceed.C.resolve();
+            await Promise.all([second.B.promise, second.C.promise]);
+            agent.destroy();
+            await Promise.all([runs.B, runs.C]);
+            expect(signals.B.signal.aborted).toBe(false);
+            expect(signals.C.signal.aborted).toBe(false)
+        }
+    });
+
+    test('cancelling or destroying inside getRequestBody sends no request', async () => {
+        for (const {Adapter, name} of adapterCases) {
+            for (const action of ['complete', 'cancel', 'destroy']) {
+                let   posts  = 0;
+                const caller = new AbortController(),
+                      events  = [],
+                      server  = await trackServer(async (req, res) => {
+                          posts++;
+                          await readBody(req);
+                          res.writeHead(200, {'Content-Type': 'text/event-stream'});
+                          res.end(Adapter === AgUi
+                              ? toSse([{runId: 'r1', threadId: 't1', type: 'RUN_FINISHED'}])
+                              : `data: ${JSON.stringify({id: 'm1', choices: [{index: 0, delta: {content: 'Hi'}, finish_reason: 'stop'}]})}\n\n`)
+                      }),
+                      agent   = createAgent(Adapter, server.url),
+                      getBody = agent.getRequestBody;
+
+                agent.getRequestBody = function(input) {
+                    const body = getBody.call(this, input);
+                    if (action === 'cancel')  caller.abort();
+                    if (action === 'destroy') agent.destroy();
+                    return body
+                };
+
+                await agent.run({messages: [], runId: 'r1', threadId: 't1'}, {
+                    onEvents: batch => events.push(...batch),
+                    signal  : caller.signal
+                });
+
+                expect(posts, `${name} ${action}`).toBe(action === 'complete' ? 1 : 0);
+                expect(events.at(-1)?.type).toBe(action === 'complete' ? 'RUN_FINISHED' : undefined)
+            }
+        }
+    });
 });
