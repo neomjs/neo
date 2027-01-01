@@ -1,0 +1,281 @@
+{
+    "customers": ["Lena Fischer", "Tomás Ribeiro", "Amina Diallo", "Noah Berg", "Yuki Tanaka", "Priya Nair", "Oskar Lind", "Maja Kowalska", "Elif Demir", "Ben Carter", "Inès Moreau", "Jonas Weber", "Chiara Conti", "Owen Hughes", "Sofia Marin", "Mateo Vega"],
+    "products": [
+        {"name": "Moth night light",      "price": 39,  "cost": 14},
+        {"name": "Kelda table lamp",      "price": 129, "cost": 48},
+        {"name": "Bramble floor lamp",    "price": 189, "cost": 71},
+        {"name": "Pinto clip light",      "price": 45,  "cost": 16},
+        {"name": "Tansy string lights",   "price": 29,  "cost": 9},
+        {"name": "Otter reading light",   "price": 79,  "cost": 27},
+        {"name": "Fennel pendant",        "price": 149, "cost": 55},
+        {"name": "Juniper lantern",       "price": 64,  "cost": 22}
+    ],
+    "visitor": ["Nobody reads this here. ", "Every answer on this page comes from a script, and mine has no line for what you wrote.\n\n", "What is real is how you see it: each word is streamed, drawn and measured in your browser while all the others keep writing. ", "To hear a real answer, give this window a model of your own."],
+    "teams": [
+        {
+            "name": "Customer replies",
+            "jobs": [
+                {
+                    "title": "Where is order {order}?",
+                    "ask": "Hello, I ordered a {product} last week and it hasn't come yet. The order number is {order}. Where is it?\n\n{customer}",
+                    "steps": [
+                        {"tool": "track_parcel", "args": {"order": "{order}"}, "result": {"status": "on its way", "lastSeen": "Leipzig, 01:14", "expected": "Thursday, 10 to 14"}},
+                        "Hello {customer},\n\nyour {product} left us on Monday and went through Leipzig tonight at 01:14. The carrier means to bring it on **Thursday between 10 and 14**.\n\nIf that doesn't suit you, answer with another day and I'll change it. You can also have it left with a neighbour. Just tell me the name on the door.\n\nGood night from the lamp shop"
+                    ]
+                },
+                {
+                    "title": "Which bulb fits?",
+                    "products": ["Kelda table lamp", "Bramble floor lamp", "Fennel pendant"],
+                    "ask": "Which bulb does the {product} need? The old one says E14, and I can't find the wattage anywhere.",
+                    "steps": [
+                        "E14 is right, that's the small screw thread. For the {product} I'd look for these three things on the box:\n\n1. **E14**, and no more than 4 watts as an LED.\n2. **2700 K** for warm light. With 4000 K the same lamp looks like an office.\n3. The word *dimmable*, if you use the switch on the cable.\n\nA bulb in the shape of a candle fits best, because a round one touches the shade. If you'd rather not search, number 2 in our shop is the one we put in ourselves."
+                    ]
+                },
+                {
+                    "title": "A light for the nursery",
+                    "ask": "We're looking for a light for the nursery. Bright enough to find the dummy, dark enough that nobody wakes up properly.",
+                    "steps": [
+                        {"tool": "search_shop", "args": {"room": "nursery", "maxLumen": 20}, "result": {"found": 2, "best": "Moth night light"}},
+                        "Then I'd take the **Moth night light**. On its lowest step it gives about as much light as a candle in the next room, and it's amber, so your eyes don't wake up either.\n\nYou switch it on by touching it anywhere, which matters at three in the morning with a child on your arm. It stays cool, and it has no loose cable a small hand could pull.\n\nIf you want to read aloud beside the bed as well, the Otter reading light is the better one. It throws its light on the page and leaves the cot dark."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Returns",
+            "jobs": [
+                {
+                    "title": "Refund for order {order}",
+                    "products": ["Moth night light", "Kelda table lamp", "Otter reading light", "Juniper lantern"],
+                    "ask": "Order {order} came back tonight. {customer} wrote that the {product} flickers.",
+                    "steps": [
+                        {"tool": "find_order", "args": {"order": "{order}"}, "result": {"item": "{product}", "paid": "{price} €", "returned": "complete"}},
+                        "The {product} is back and nothing is missing. I know this fault: the first batch flickers on its lowest step. So {customer} is right, and the return shouldn't cost anything either. I'd pay back the full {price} € and put the lamp on the repair shelf."
+                    ],
+                    "decision": {
+                        "tool": "refund_order",
+                        "args": {"order": "{order}", "amount": "{price} €"},
+                        "question": "Refund {price} € to {customer}?",
+                        "allowed": "Done. The {price} € are on their way and arrive within three days. I wrote {customer} a short note, and the lamp lies on the repair shelf with a slip that says what's wrong with it.",
+                        "denied": "All right, no refund tonight. I put order {order} aside for the morning and told {customer} that somebody will look at it in person."
+                    }
+                },
+                {
+                    "title": "A broken shade",
+                    "products": ["Fennel pendant", "Juniper lantern"],
+                    "ask": "The glass shade of my {product} arrived in pieces. I've attached a photo. What now? {customer}",
+                    "steps": [
+                        {"tool": "check_spare_parts", "args": {"part": "glass shade", "lamp": "{product}"}, "result": {"left": 7, "shelf": "C4"}},
+                        "I'm sorry, {customer}. Please don't send anything back, that only makes a second parcel with broken glass in it.\n\nA new shade goes out tomorrow morning, free of charge. We have seven left. It hangs from three small screws, and you can turn them by hand.\n\nPlease wrap the pieces in newspaper before you throw them away. And thank you for the photo: it shows that the corner of the box was wet, so I'm passing it on to the carrier."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Translations",
+            "jobs": [
+                {
+                    "title": "{product} in French",
+                    "products": ["Moth night light", "Juniper lantern"],
+                    "ask": "Please translate the page of the {product} into French. Short sentences, no superlatives.",
+                    "steps": [
+                        "## {product}\n\nUne petite lumière pour les longues nuits. Elle éclaire assez pour trouver le chemin, et trop peu pour réveiller quelqu'un.\n\n- Lumière chaude, 1800 K\n- Câble en tissu, 1,8 m\n- Trois niveaux, sans application et sans compte\n\nL'abat-jour se démonte à la main. Un chiffon humide suffit.\n\n**Livraison en deux à quatre jours.** Si elle ne vous plaît pas, renvoyez-la dans les trente jours."
+                    ]
+                },
+                {
+                    "title": "{product} in Spanish",
+                    "products": ["Moth night light", "Juniper lantern"],
+                    "ask": "Please translate the page of the {product} into Spanish. It should sound like somebody talking.",
+                    "steps": [
+                        "## {product}\n\nUna luz pequeña para las noches largas. Alumbra lo justo para encontrar el camino y no despierta a nadie.\n\n- Luz cálida, 1800 K\n- Cable de tela, 1,8 m\n- Tres niveles, sin aplicación y sin cuenta\n\nLa pantalla se quita con la mano. Basta con un paño húmedo.\n\n**Llega en dos a cuatro días.** Si no te gusta, devuélvela en los primeros treinta días."
+                    ]
+                },
+                {
+                    "title": "{product} in German",
+                    "products": ["Moth night light", "Juniper lantern"],
+                    "ask": "Please translate the page of the {product} into German. Address people with Sie.",
+                    "steps": [
+                        "## {product}\n\nEin kleines Licht für lange Nächte. Es ist hell genug, um den Weg zu finden, und zu dunkel, um jemanden zu wecken.\n\n- Warmes Licht, 1800 K\n- Kabel aus Stoff, 1,8 m\n- Drei Stufen, ohne App und ohne Konto\n\nDen Schirm nehmen Sie mit der Hand ab. Ein feuchtes Tuch genügt.\n\n**Lieferung in zwei bis vier Tagen.** Gefällt sie Ihnen nicht, schicken Sie sie innerhalb von dreißig Tagen zurück."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Product texts",
+            "jobs": [
+                {
+                    "title": "New text for the {product}",
+                    "products": ["Kelda table lamp", "Bramble floor lamp"],
+                    "ask": "The text of the {product} says \"timeless design\" three times. Please write a new one that says what the lamp does.",
+                    "steps": [
+                        {"tool": "read_page", "args": {"product": "{product}"}, "result": {"words": 148, "timeless": 3}},
+                        "**{product}, {price} €**\n\nIt stands on a cast iron foot, so a cat can walk past it. The shade is linen and lets a third of the light through to the sides. That makes the wall behind it part of the lamp.\n\nYou turn it on at the cable, 40 cm from the plug, where your hand is anyway when you sit beside it.\n\nIt isn't made for reading. For that, take the Otter."
+                    ],
+                    "decision": {
+                        "tool": "publish_text",
+                        "args": {"product": "{product}", "language": "en"},
+                        "question": "Publish the new text for the {product}?",
+                        "allowed": "It's online. I kept the old text in the history, in case somebody misses it. I'll look at the numbers again in two weeks.",
+                        "denied": "Then it stays a draft. I left it beside the old text, so that you can compare the two over a coffee."
+                    }
+                },
+                {
+                    "title": "How to clean linen shades",
+                    "ask": "People keep asking how to clean our linen shades. Please write five lines for the help page.",
+                    "steps": [
+                        "### Cleaning a linen shade\n\n1. Pull the plug and let the bulb cool down.\n2. Take the shade off and brush it from top to bottom with a dry, soft brush.\n3. For a stain, use cold water and a white cloth. Dab, don't rub: rubbing leaves a shine.\n4. Let it dry standing, away from the heater, or the glue along the edge gets loose.\n5. Never put it into the washing machine. We have seen what comes out.\n\nIf a stain stays, write to us. A new shade costs less than a new lamp."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Stock",
+            "jobs": [
+                {
+                    "title": "{product}: {few} left",
+                    "ask": "The {product} is running low. Please check whether we have to order.",
+                    "steps": [
+                        {"tool": "check_stock", "args": {"product": "{product}"}, "result": {"left": "{few}", "soldPerWeek": 11, "deliveryDays": 9}},
+                        "There are {few} left, and we sell about eleven a week. The workshop needs nine days, so without an order the shelf is empty before the weekend after next.\n\nSixty would last until the middle of February. That's {sixty} €, and from sixty on they pay the shipping."
+                    ],
+                    "decision": {
+                        "tool": "order_from_workshop",
+                        "args": {"product": "{product}", "count": 60, "cost": "{sixty} €"},
+                        "question": "Order 60 pieces for {sixty} €?",
+                        "allowed": "Ordered. Sixty pieces, {sixty} €, and the workshop has confirmed it for the ninth. On the page it now says \"back in nine days\" as soon as the last one is sold.",
+                        "denied": "I didn't order anything. The page will say \"sold out\" once the last one is gone, and I'll remind you when there are three left."
+                    }
+                },
+                {
+                    "title": "Counting shelf C",
+                    "ask": "Please compare what shelf C should hold with what the night count found.",
+                    "steps": [
+                        {"tool": "read_count", "args": {"shelf": "C"}, "result": {"rows": 4, "counted": "00:40"}},
+                        "| Place | Lamp | Book | Shelf |\n|---|---|---|---|\n| C1 | Moth | 42 | 42 |\n| C2 | Pinto | 18 | 17 |\n| C3 | Tansy | 65 | 65 |\n| C4 | glass shades | 7 | 9 |\n\nTwo places differ. One Pinto is missing: it's the one that hangs in the shop window since Tuesday, and nobody wrote it down. And there are two shades too many. They came back with the returns of last night.\n\nI corrected both and added a line that says why."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Prices",
+            "jobs": [
+                {
+                    "title": "Winter price, {product}",
+                    "products": ["Kelda table lamp", "Bramble floor lamp", "Otter reading light"],
+                    "ask": "Should we lower the {product} for the rest of the winter? Please look at what the others charge.",
+                    "steps": [
+                        {"tool": "compare_prices", "args": {"product": "{product}"}, "result": {"shops": 6, "lowest": "{lower} €", "ours": "{price} €"}},
+                        "Six shops sell something like it. The cheapest asks {lower} €, and we ask {price} €. Theirs has a plastic foot, so I wouldn't race them all the way down.\n\nBut between Christmas and March people buy light, not lamps. At {lower} € we would still earn on each one, and the forty from autumn would leave the shelf."
+                    ],
+                    "decision": {
+                        "tool": "change_price",
+                        "args": {"product": "{product}", "from": "{price} €", "to": "{lower} €"},
+                        "question": "Lower it from {price} € to {lower} €?",
+                        "allowed": "The {product} costs {lower} € from now on. The page shows the old price beside it, and on the first of March it goes back by itself.",
+                        "denied": "Then it stays at {price} €. I'd look again at the end of January, when the others start their sales."
+                    }
+                },
+                {
+                    "title": "Two cents in the basket",
+                    "ask": "{customer} writes that three lamps cost two cents more in the basket than on the page. Is that so?",
+                    "steps": [
+                        {"tool": "add_up_basket", "args": {"order": "{order}"}, "result": {"page": "117.00 €", "basket": "117.02 €"}},
+                        "It's true. The page rounds each lamp, and the basket rounds the sum, so with three lamps the two drift apart by two cents.\n\nIt isn't much money. It's only that somebody who finds two cents starts to check the rest as well, and I would too.\n\nI wrote it down for the developers with this basket as the example, and {customer} gets the two cents back, with our thanks."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Reviews",
+            "jobs": [
+                {
+                    "title": "Two stars for the {product}",
+                    "products": ["Kelda table lamp", "Bramble floor lamp", "Otter reading light", "Pinto clip light"],
+                    "ask": "\"Nice lamp, but the cable is far too short. Two stars.\" Please answer this review.",
+                    "steps": [
+                        "Hello, and thank you for writing it down.\n\nYou're right about the cable. It's 1.8 m long, and behind a sofa a good part of that is gone before it reaches the floor. We hear that about once a week now.\n\nFrom the spring on the {product} gets 2.5 m. Until then we'll send you an extension in the same fabric, free of charge. Just write us your order number.\n\nAnd if the lamp still isn't worth more than two stars with a longer cable, then they stay where they are."
+                    ]
+                },
+                {
+                    "title": "What people said this week",
+                    "ask": "Please sum up this week's reviews. Three things they like, and three they don't.",
+                    "steps": [
+                        {"tool": "read_reviews", "args": {"days": 7}, "result": {"reviews": 38, "average": 4.4}},
+                        "38 reviews, 4.4 stars on average.\n\n**They like**\n- the warm light of the Moth, nine times\n- that there's no app, seven times\n- the handwritten card, five times\n\n**They don't like**\n- short cables, six times\n- the plastic bag inside the box, four times\n- that the Fennel pendant comes without a hook, three times\n\nThe bag would be the quickest to change. Paper costs us four cents more per lamp."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Invoices",
+            "jobs": [
+                {
+                    "title": "{order} was paid twice",
+                    "ask": "The bank shows two payments for order {order}. Please find out which one belongs where.",
+                    "steps": [
+                        {"tool": "find_payments", "args": {"order": "{order}"}, "result": {"payments": 2, "each": "{price} €", "apart": "40 seconds"}},
+                        "Both payments come from {customer}, {price} € each, forty seconds apart. There's only one order. It looks like a slow page and a second click, and not like a second lamp."
+                    ],
+                    "decision": {
+                        "tool": "send_money_back",
+                        "args": {"to": "{customer}", "amount": "{price} €"},
+                        "question": "Send {price} € back to {customer}?",
+                        "allowed": "The second {price} € are on their way back. I told {customer} about it before they had to ask.",
+                        "denied": "I leave both payments as they are and ask {customer} first. Perhaps it was meant to be a second lamp after all."
+                    }
+                },
+                {
+                    "title": "An invoice with a company name",
+                    "ask": "{customer} needs the invoice for order {order} again, with the name of their company on it.",
+                    "steps": [
+                        {"tool": "write_invoice", "args": {"order": "{order}", "kind": "corrected"}, "result": {"number": "R-{order}-2", "pages": 1}},
+                        "Here it is. The new invoice has the number **R-{order}-2** and names the company in the first line. The old one is cancelled, so please only keep this one.\n\nFor the next order there's a field called *Company* under the address. It's easy to miss because it's grey. I said so to the people who can change that.\n\nThe file is attached, one page."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Shipping",
+            "jobs": [
+                {
+                    "title": "Snow on the passes",
+                    "ask": "The carrier reports snow. Which parcels are late, and do their people know?",
+                    "steps": [
+                        {"tool": "find_late_parcels", "args": {"region": "Alps"}, "result": {"late": 14, "written": 0}},
+                        "Fourteen parcels stand in Innsbruck and wait for the road. None of the people who ordered them has heard about it yet.\n\nI wrote to all fourteen: where the lamp is, that it's dry and warm, and that it goes on as soon as the pass opens, most likely tomorrow around noon.\n\nTwo of them are presents for the weekend. For those I asked the carrier for the train, which is running. It costs 9 € each, and I think it's worth it."
+                    ]
+                },
+                {
+                    "title": "Packing list for the morning",
+                    "ask": "Please write the packing list for the early shift. They start at six.",
+                    "steps": [
+                        {"tool": "open_orders", "args": {"before": "06:00"}, "result": {"orders": 31, "lamps": 44}},
+                        "Good morning! 31 orders, 44 lamps.\n\n1. Start with the **six express orders**. They lie on top, with a red slip.\n2. Then everything from shelf A, those are 19 lamps and one walk.\n3. The Bramble floor lamps go last. They need two people and the big boxes.\n4. Box size M runs out at about order 20. New ones stand behind the door.\n\nThe carrier comes at 08:15. There's coffee, somebody filled the machine last night."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Photos",
+            "jobs": [
+                {
+                    "title": "Words for four photos",
+                    "products": ["Kelda table lamp"],
+                    "ask": "The four new photos of the {product} have no alternative text. Please write one for each.",
+                    "steps": [
+                        {"tool": "look_at_photos", "args": {"product": "{product}"}, "result": {"photos": 4}},
+                        "1. *{product} on a bedside table at night. Its light reaches the edge of an open book and no further.*\n2. *The same lamp from below. One sees the linen weave and the seam.*\n3. *A hand on the switch, which hangs on the cable a little above the floor.*\n4. *Three of them in a row, in dark green, sand and brick red.*\n\nI left out \"photo of\" and \"beautiful\". A screen reader says the first by itself, and the second one everybody decides alone."
+                    ]
+                },
+                {
+                    "title": "Which photo comes first?",
+                    "products": ["Kelda table lamp", "Bramble floor lamp", "Otter reading light", "Juniper lantern"],
+                    "ask": "We have five photos of the {product}. Which one should people see first?",
+                    "steps": [
+                        "The third one, where the lamp is switched on and the room is dark.\n\nNow the first one is the lamp on white paper. It shows the shape very well, and it could be any lamp. In the third one you see what you buy: a warm corner, a chair, and an evening.\n\nI'd keep the white one as number two, for everybody who wants to know how high it is. And I'd drop the fifth. The plant in front of it gets more light than the lamp."
+                    ]
+                }
+            ]
+        }
+    ]
+}
