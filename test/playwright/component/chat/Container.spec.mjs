@@ -371,6 +371,93 @@ test.describe('Neo.chat.Container browser contract', () => {
         })
     });
 
+    test('session swap keeps a recycled interrupt card interactive when message and interrupt ids repeat', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            const makeSession = () => Neo.create(Session, {agent: {run: () => Promise.resolve()}});
+
+            // Distinct sessions with distinct record objects but EQUAL message and interrupt ids
+            const sessionA = makeSession();
+            sessionA.store.add({
+                id    : 'shared-msg-1',
+                parts : [{id: 'shared-int-1', message: 'Session A: proceed with the rollout?', reason: 'confirmation', resolution: null, type: 'interrupt'}],
+                role  : 'assistant',
+                status: 'complete'
+            });
+
+            const sessionB = makeSession();
+            sessionB.store.add({
+                id    : 'shared-msg-1',
+                parts : [{id: 'shared-int-1', message: 'Session B: proceed with the rollback?', reason: 'confirmation', resolution: null, type: 'interrupt'}],
+                role  : 'assistant',
+                status: 'complete'
+            });
+
+            globalThis.__lockSwapSessions = {sessionA, sessionB};
+
+            const vp  = Neo.getComponent('component-test-viewport'),
+                  cmp = vp.add({flex: 1, module: ChatContainer, session: sessionA});
+
+            return cmp.id
+        });
+        createdIds.push(id);
+
+        const card = page.locator(`#${id} .neo-chat-part-interrupt`);
+        await expect(card).toBeVisible();
+        await expect(card).toHaveAttribute('data-state', 'active');
+
+        const cardId = await appWorker.evaluate(() => Neo.manager.Component.findFirst({ntype: 'chat-part-interrupt'})?.id);
+
+        // Answer session A's question -> the card locks and session A applies the resolution in place
+        await card.locator('.neo-chat-part-interrupt-yes').click();
+        await expect(card).toHaveAttribute('data-state', 'resolved');
+
+        const resolutionA = await appWorker.evaluate(() => {
+            const record = globalThis.__lockSwapSessions.sessionA.store.get('shared-msg-1');
+            return record?.parts?.[0]?.resolution ?? null
+        });
+        expect(resolutionA).toMatchObject({payload: {approved: true}, status: 'resolved'});
+
+        // Swap to session B: the pooled row and its interrupt card are recycled onto session B's record
+        await appWorker.evaluate(targetId => {
+            Neo.getComponent(targetId).session = globalThis.__lockSwapSessions.sessionB
+        }, id);
+
+        await expect(card).toHaveAttribute('data-state', 'active');
+
+        const recycledId = await appWorker.evaluate(() => Neo.manager.Component.findFirst({ntype: 'chat-part-interrupt'})?.id);
+        expect(recycledId).toBe(cardId);
+
+        // Session B's unanswered card must render enabled permission buttons
+        await expect(card.locator('.neo-chat-part-interrupt-no')).toBeEnabled();
+        await expect(card.locator('.neo-chat-part-interrupt-yes')).toBeEnabled();
+
+        // Answering works and lands in session B's store, not session A's
+        await card.locator('.neo-chat-part-interrupt-no').click();
+        await expect(card).toHaveAttribute('data-state', 'resolved');
+
+        const resolutionB = await appWorker.evaluate(() => {
+            const record = globalThis.__lockSwapSessions.sessionB.store.get('shared-msg-1');
+            return record?.parts?.[0]?.resolution ?? null
+        });
+        expect(resolutionB).toMatchObject({payload: {approved: false}, status: 'resolved'});
+
+        await appWorker.evaluate(() => {
+            globalThis.__lockSwapSessions?.sessionA?.destroy();
+            globalThis.__lockSwapSessions?.sessionB?.destroy();
+            delete globalThis.__lockSwapSessions
+        })
+    });
+
     for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         test(`AC-6 (${theme}): zero overflow from 320px phone (including open keyboard height) to desktop, and >= 4.5:1 WCAG contrast`, async ({page}) => {
             await page.goto('examples/chat/container/index.html');
