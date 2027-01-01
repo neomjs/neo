@@ -162,7 +162,7 @@ jobs:
               decideScheduledExpiry, decideTargetRemoval, decideWithdrawal, renderExpiryNotice,
               renderScheduledExpirySummary
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimExpiry.mjs`);
-            const {decideClaimHint} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimGuidance.mjs`);
+            const {decideClaimHint, waitsOn} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimGuidance.mjs`);
             const {hasAcceptedIssueClaim} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorPolicy.mjs`);
             const {
               hasThroughputNotice, parsePrAdmission, renderClaimThroughputRefusal, renderGoodFirstIssueRefusal,
@@ -262,7 +262,8 @@ jobs:
               return /Not Found|Could not resolve to an Issue/i.test(String(error.message || ''))
             };
 
-            const loadCompleteLinkedPrRefs = async (issueNumber, {includeClosedPrs = false, pageSize = 50} = {}) => {
+            // One query for both: the pull requests that resolve an issue, and what it waits on.
+            const loadIssueLinks = async (issueNumber, {includeClosedPrs = false, pageSize = 50} = {}) => {
               const
                 collected   = [],
                 seenCursors = new Set();
@@ -274,6 +275,7 @@ jobs:
                   linked = await github.graphql(`query($owner: String!, $repo: String!, $number: Int!, $first: Int!, $after: String, $includeClosedPrs: Boolean!) {
                     repository(owner: $owner, name: $repo) {
                       issue(number: $number) {
+                        blockedBy(first: 20) { totalCount pageInfo { hasNextPage } nodes { number state repository { nameWithOwner isPrivate } } }
                         closedByPullRequestsReferences(first: $first, after: $after, includeClosedPrs: $includeClosedPrs) {
                           pageInfo { hasNextPage endCursor }
                           nodes {
@@ -345,9 +347,14 @@ jobs:
                 }
 
                 const
-                  refs     = linked?.repository?.issue?.closedByPullRequestsReferences,
-                  pageInfo = refs?.pageInfo,
-                  nodes    = refs?.nodes;
+                  blockedBy = linked?.repository?.issue?.blockedBy,
+                  refs      = linked?.repository?.issue?.closedByPullRequestsReferences,
+                  pageInfo  = refs?.pageInfo,
+                  nodes     = refs?.nodes;
+
+                if (!Array.isArray(blockedBy?.nodes) || typeof blockedBy.pageInfo?.hasNextPage !== 'boolean') {
+                  throw new Error(`Incomplete state read for #${issueNumber}: missing or malformed blockers`)
+                }
 
                 if (!refs || typeof refs !== 'object' || !Array.isArray(nodes) ||
                   !pageInfo || typeof pageInfo !== 'object' || typeof pageInfo.hasNextPage !== 'boolean' ||
@@ -370,7 +377,7 @@ jobs:
                 }
 
                 if (pageInfo.hasNextPage === false) {
-                  return collected
+                  return {pullRequests: collected, waiting: waitsOn(blockedBy, `${owner}/${repo}`)}
                 }
 
                 if (typeof pageInfo.endCursor !== 'string' || !pageInfo.endCursor ||
@@ -659,10 +666,10 @@ jobs:
               if (issue.pull_request) {
                 return {comments: [], events: [], issue, mergedPullRequests: [], openPullRequests: []}
               }
-              const [rawComments, events, linkedNodes] = await Promise.all([
+              const [rawComments, events, {pullRequests, waiting}] = await Promise.all([
                 github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: issueNumber, per_page: 100}),
                 github.paginate(github.rest.issues.listEvents,   {owner, repo, issue_number: issueNumber, per_page: 100}),
-                loadCompleteLinkedPrRefs(issueNumber, {includeClosedPrs, pageSize: 50})
+                loadIssueLinks(issueNumber, {includeClosedPrs, pageSize: 50})
               ]);
               if (!Array.isArray(rawComments) || !Array.isArray(events)) {
                 throw new Error(`Incomplete state read for #${issueNumber}`)
@@ -672,12 +679,13 @@ jobs:
                 comments,
                 events,
                 issue,
-                mergedPullRequests: linkedNodes
+                mergedPullRequests: pullRequests
                   .filter(pr => pr.merged === true)
                   .map(mapLinkedPrNode),
-                openPullRequests  : linkedNodes
+                openPullRequests  : pullRequests
                   .filter(pr => pr.state === 'OPEN')
-                  .map(mapLinkedPrNode)
+                  .map(mapLinkedPrNode),
+                waiting
               }
             };
 
@@ -1449,12 +1457,12 @@ jobs:
                 }
               }
 
-              const [events, linkedNodes] = await Promise.all([
+              const [events, {pullRequests}] = await Promise.all([
                 github.paginate(github.rest.issues.listEvents,   {owner, repo, issue_number: issue.number, per_page: 100}),
-                loadCompleteLinkedPrRefs(issue.number, {includeClosedPrs: false, pageSize: 50})
+                loadIssueLinks(issue.number, {includeClosedPrs: false, pageSize: 50})
               ]);
 
-              const openPullRequests = linkedNodes
+              const openPullRequests = pullRequests
                 .filter(pullRequest => pullRequest.state === 'OPEN')
                 .map(mapLinkedPrNode);
 
@@ -1572,13 +1580,13 @@ jobs:
             const mergedPrCount = standingRes.mergedPrCount;
             const welcomeBack   = standingRes.welcomeBack === null ? comment.author_association === 'CONTRIBUTOR' : standingRes.welcomeBack;
 
-            const [events, linkedNodes] = await Promise.all([
+            const [events, {pullRequests, waiting}] = await Promise.all([
               github.paginate(github.rest.issues.listEvents,   {owner, repo, issue_number: issue.number, per_page: 100}),
-              loadCompleteLinkedPrRefs(issue.number, {includeClosedPrs: false, pageSize: 50})
+              loadIssueLinks(issue.number, {includeClosedPrs: false, pageSize: 50})
             ]);
 
             // `repository` is each pull request's base: one inside a contributor's fork only mentions the issue
-            const openPullRequests = linkedNodes
+            const openPullRequests = pullRequests
               .filter(pullRequest => pullRequest.state === 'OPEN')
               .map(mapLinkedPrNode);
 
@@ -1659,6 +1667,7 @@ jobs:
               openPullRequests,
               repoUrl,
               throughput: throughputPayload,
+              waiting,
               welcomeBack
             });
 

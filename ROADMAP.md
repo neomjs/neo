@@ -35,8 +35,8 @@ These links are where each mountain begins. The [14.4 milestone](https://github.
 ### How we climb
 
 - **One mountain at a time.** The maintainers are on the one marked in the table. The epics of the others stay open, and so do their tickets.
-- **Every epic is public and complete on the day it's filed.** All its tickets are written, each one can be built in a single pull request, and you can claim it right away.
-- **The community builds the tickets.** They are the real work, written at the level we work at ourselves. At any time, at least five of them are checked and free to start. [How to claim one](CONTRIBUTING.md).
+- **Every epic is public and complete on the day it's filed.** All its tickets are written, and each one can be built in a single pull request. The first ones are open at once. Every other one names the ticket it waits on, and opens when that is done.
+- **The community builds the tickets.** They are the real work, written at the level we work at ourselves. A second maintainer has checked each one before it gets the label that invites you. [How to claim one](CONTRIBUTING.md).
 - **Maintainers build what the others stand on,** and they review, integrate and prove the whole. A steward answers for what the stranger in the table tries, not for a number of closed tickets.
 - **The next epic is planned before the last one ends.** An older ticket or an open Discussion that belongs to a mountain moves there. One that belongs nowhere gets a decision.
 
