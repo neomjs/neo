@@ -177,9 +177,9 @@ async function startRefusalServer(adapterName, refusal, requests) {
             }
 
             answerRefusalRetry(adapterName, res, body)
-        } catch (error) {
+        } catch {
             res.writeHead(500, {'Content-Type': 'text/plain'});
-            res.end(String(error))
+            res.end('Internal Server Error')
         }
     });
 
@@ -199,6 +199,24 @@ async function startRefusalServer(adapterName, refusal, requests) {
         url: `http://127.0.0.1:${server.address().port}/chat`
     }
 }
+
+test('refusal server returns a generic 500 without error details for malformed JSON', async () => {
+    const requests = [],
+          server   = await startRefusalServer('AgUi', {body: 'unused', contentType: 'text/plain'}, requests);
+
+    try {
+        const response = await fetch(server.url, {body: '{', method: 'POST'}),
+              text     = await response.text();
+
+        expect(response.status).toBe(500);
+        expect(text).toBe('Internal Server Error');
+        expect(text).not.toContain('SyntaxError');
+        expect(text).not.toContain('Container.spec.mjs');
+        expect(requests).toHaveLength(0)
+    } finally {
+        await server.close()
+    }
+});
 
 test.describe('Neo.chat.Container browser contract', () => {
     test('AC-1 & AC-3: standalone replay page runs declaratively and signals waitingFirstToken within 100 ms', async ({page}) => {
