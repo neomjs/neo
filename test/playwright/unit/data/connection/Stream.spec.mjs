@@ -111,8 +111,42 @@ test.describe('Neo.data.connection.Stream', () => {
                 const error = await connection.read({url: 'http://test.com/404'}).then(() => null, error => error);
                 expect(error.status).toBe(404);
                 expect(error.body.length).toBeLessThanOrEqual(4096);
-                if (size === 4096) expect(error.body).toHaveLength(expectedLength)
+                expect(error.body).toHaveLength(expectedLength)
             }
+        } finally {
+            globalThis.fetch = originalFetch
+        }
+    });
+
+    test('opt-in refusal byte limit cancels a continuing multi-chunk reader without Content-Length', async () => {
+        const originalFetch = globalThis.fetch,
+              headers       = new Headers({'Content-Type': 'text/plain'});
+        let cancelCount = 0, requestSignal;
+        connection.captureErrorBody = true;
+
+        globalThis.fetch = async (url, {signal}) => {
+            requestSignal = signal;
+            return new Response(new ReadableStream({
+                start(controller) {
+                    const encoder = new TextEncoder();
+                    controller.enqueue(encoder.encode('x'.repeat(2048)));
+                    controller.enqueue(encoder.encode('x'.repeat(2048)));
+                    controller.enqueue(encoder.encode('x'))
+                },
+                cancel() {
+                    cancelCount++
+                }
+            }), {status: 404, headers})
+        };
+
+        try {
+            const error = await connection.read({url: 'http://test.com/404'}).then(() => null, error => error);
+            expect(error.status).toBe(404);
+            expect(error.body).toBe('');
+            expect(cancelCount).toBe(1);
+            expect(requestSignal.aborted).toBe(false);
+            expect(headers.has('content-length')).toBe(false);
+            expect(connection.abortControllers.size).toBe(0)
         } finally {
             globalThis.fetch = originalFetch
         }
@@ -256,6 +290,65 @@ test.describe('Neo.data.connection.Stream', () => {
             globalThis.fetch = originalFetch
         }
     });
+
+    for (const action of ['abort', 'destroy']) {
+        test(`opt-in refusal connection ${action}() during a pending body read is silent`, async () => {
+            let   cancelCount   = 0, markReading, rejectRead, requestSignal;
+            const originalFetch = globalThis.fetch,
+                  reading       = new Promise(resolve => {markReading = resolve});
+            connection.captureErrorBody = true;
+
+            globalThis.fetch = async (url, {signal}) => {
+                requestSignal = signal;
+                return {
+                    ok     : false,
+                    status : 404,
+                    headers: new Headers({'Content-Type': 'text/plain'}),
+                    body   : {
+                        getReader() {
+                            return {
+                                read() {
+                                    markReading();
+                                    return new Promise((resolve, reject) => {rejectRead = reject})
+                                },
+                                cancel() {
+                                    cancelCount++;
+                                    rejectRead?.(new DOMException('Connection cancellation', 'AbortError'));
+                                    return Promise.resolve()
+                                },
+                                releaseLock() {}
+                            }
+                        }
+                    }
+                }
+            };
+
+            try {
+                const controllers = connection.abortControllers,
+                      pending     = connection.read({url: 'http://test.com/404'}),
+                      outcome     = pending.then(value => ({value}), error => ({error}));
+
+                await reading;
+                if (action === 'abort') {
+                    connection.abort()
+                } else {
+                    connection.destroy()
+                }
+
+                expect(await outcome).toEqual({value: {aborted: true}});
+                expect(cancelCount).toBe(1);
+                expect(requestSignal.aborted).toBe(true);
+                expect(controllers.size).toBe(0);
+                if (action === 'abort') {
+                    expect(connection.abortControllers.size).toBe(0)
+                } else {
+                    expect(connection.isDestroyed).toBe(true)
+                }
+            } finally {
+                globalThis.fetch = originalFetch
+            }
+        });
+    }
 
     test('abort() should abort the fetch request', async () => {
          const originalFetch = globalThis.fetch;

@@ -272,7 +272,7 @@ test.describe('Neo.chat refusal detail', () => {
         }
     });
 
-    test('both adapters fall back to status for empty, malformed, HTML, oversized, and stalled bodies', async () => {
+    test('both adapters fall back to status for empty, malformed, HTML, raw-object, oversized, and stalled bodies', async () => {
         const modes = [{
             body       : '',
             contentType: 'text/plain',
@@ -281,6 +281,14 @@ test.describe('Neo.chat refusal detail', () => {
             body       : '{"error":',
             contentType: 'application/json',
             name       : 'malformed'
+        }, {
+            body       : JSON.stringify({error: {message: {nested: 1}}}),
+            contentType: 'application/json',
+            name       : 'raw object message'
+        }, {
+            body       : '[object Object]',
+            contentType: 'text/plain',
+            name       : 'raw object string'
         }, {
             body       : '<html><body>Model missing</body></html>',
             contentType: 'text/html',
@@ -377,6 +385,66 @@ test.describe('Neo.chat refusal detail', () => {
             await new Promise(resolve => setTimeout(resolve, 30));
 
             expect(observed.filter(event => event.type === 'RUN_ERROR')).toHaveLength(0)
+        }
+    });
+
+    test('Session stop during a pending refusal returns to idle without late RUN_ERROR for both adapters', async () => {
+        const originalFetch = globalThis.fetch;
+
+        try {
+            for (const {Adapter} of adapterCases) {
+                let agentRunPromise, markReading, rejectRead;
+                const reading = new Promise(resolve => {markReading = resolve});
+
+                globalThis.fetch = async () => ({
+                    ok     : false,
+                    status : 404,
+                    headers: new Headers({'Content-Type': 'text/plain'}),
+                    body   : {
+                        getReader() {
+                            return {
+                                read() {
+                                    markReading();
+                                    return new Promise((resolve, reject) => {rejectRead = reject})
+                                },
+                                cancel() {
+                                    rejectRead?.(new DOMException('Stop cancellation', 'AbortError'));
+                                    return Promise.resolve()
+                                },
+                                releaseLock() {}
+                            }
+                        }
+                    }
+                });
+
+                const agent       = createAgent(Adapter, 'http://test.com/chat'),
+                      observed    = [],
+                      originalRun = agent.run.bind(agent);
+
+                agent.run = (input, options={}) => {
+                    agentRunPromise = originalRun(input, {
+                        ...options,
+                        onEvents: batch => {
+                            observed.push(...batch);
+                            options.onEvents?.(batch)
+                        }
+                    });
+                    return agentRunPromise
+                };
+
+                const session     = createSession(agent),
+                      sendPromise = session.send('Question');
+
+                await reading;
+                session.stop();
+
+                expect(await sendPromise).toEqual({success: true});
+                await agentRunPromise;
+                expect(session.status).toBe('idle');
+                expect(observed.filter(event => event.type === 'RUN_ERROR')).toHaveLength(0)
+            }
+        } finally {
+            globalThis.fetch = originalFetch
         }
     });
 

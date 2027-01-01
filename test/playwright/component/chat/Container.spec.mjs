@@ -179,7 +179,7 @@ async function startRefusalServer(adapterName, refusal, requests) {
             answerRefusalRetry(adapterName, res, body)
         } catch {
             res.writeHead(500, {'Content-Type': 'text/plain'});
-            res.end('Internal Server Error')
+            res.end('Internal test server error')
         }
     });
 
@@ -209,7 +209,7 @@ test('refusal server returns a generic 500 without error details for malformed J
               text     = await response.text();
 
         expect(response.status).toBe(500);
-        expect(text).toBe('Internal Server Error');
+        expect(text).toBe('Internal test server error');
         expect(text).not.toContain('SyntaxError');
         expect(text).not.toContain('Container.spec.mjs');
         expect(requests).toHaveLength(0)

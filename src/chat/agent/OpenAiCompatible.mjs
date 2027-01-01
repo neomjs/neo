@@ -113,6 +113,8 @@ class OpenAiCompatible extends Base {
         /**
          * Configuration used to build a per-run {@link Neo.data.Pipeline}.
          * Merged deeply so adding `interceptors` keeps `connection.Stream` (`POST`) and `parser.EventStream` (`json: true`).
+         * The default connection opts into bounded refusal capture with `captureErrorBody: true`; inherited
+         * {@link Neo.chat.agent.Base#formatRunError} formats marked errors for `RUN_ERROR` and preserves interceptor messages.
          * Read when a run starts.
          * @member {Object} pipelineConfig
          */
