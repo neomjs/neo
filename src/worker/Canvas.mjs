@@ -254,6 +254,7 @@ class Canvas extends Base {
             }
         }
 
+        Neo.canvas?.GraphSceneRegistry?.unregisterWindow?.(windowId);
         Neo.canvas?.Sparkline?.unregisterWindow?.(windowId);
         Neo.canvas?.Base?.releaseWindow?.(windowId)
     }
@@ -364,6 +365,7 @@ class Canvas extends Base {
         }
 
         if (removed || !windowId) {
+            Neo.canvas?.GraphSceneRegistry?.unregister?.({canvas: removed, canvasId: nodeId, windowId});
             Neo.canvas?.Sparkline?.unregister?.({canvas: removed, canvasId: nodeId, windowId});
             Neo.canvas?.Base?.releaseCanvas?.(nodeId, removed, windowId)
         }

@@ -118,6 +118,37 @@ test.describe('Neo.form.field.FileUpload', () => {
         await expect(field).toHaveClass(/neo-invalid/);
         await expect(filename).toHaveText('large.pdf');
         await expect(stateEl).toHaveText('1.5KB');
-        await expect(errorEl).toHaveText('File size exceeds 1KB')
+        await expect(errorEl).toHaveText('File size exceeds 1KB');
+        await expect(field.getByRole('button', {name: 'Remove file', exact: true})).toBeVisible()
+    });
+
+    test('the action button which takes focus on upload names the action of each state', async ({page}) => {
+        let pendingRoute;
+
+        await page.route('**/pending-upload', route => {pendingRoute = route});
+
+        componentId = await createFileUpload(page, {uploadUrl: '/pending-upload'});
+
+        const field        = page.locator(`#${componentId}`),
+              actionButton = field.locator('.neo-file-upload-action-button');
+
+        await field.locator('input.neo-file-upload-input').setInputFiles({
+            name    : 'report.pdf',
+            mimeType: 'application/pdf',
+            buffer  : Buffer.from('hello world')
+        });
+
+        await expect(field).toHaveClass(/neo-file-upload-state-uploading/);
+        await expect(actionButton).toBeFocused();
+        await expect(actionButton).toHaveAccessibleName('Cancel upload');
+
+        await expect.poll(() => Boolean(pendingRoute)).toBe(true);
+        await pendingRoute.fulfill({json: {success: false, message: 'Rejected'}});
+
+        await expect(field).toHaveClass(/neo-file-upload-state-upload-failed/);
+        await expect(actionButton).toHaveAccessibleName('Remove file');
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, state: 'not-downloadable'}), componentId);
+        await expect(actionButton).toHaveAccessibleName('Delete file')
     })
 });

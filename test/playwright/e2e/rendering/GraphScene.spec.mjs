@@ -1,5 +1,6 @@
-import {writeFileSync} from 'node:fs';
-import {expect, test}  from '../../fixtures.mjs';
+import {writeFileSync}             from 'node:fs';
+import {expect, test}              from '../../fixtures.mjs';
+import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
 
 /**
  * @summary `Neo.canvas.GraphScene` drawing a real WebGL2 scene on the canvas worker, read through the example's
@@ -83,7 +84,7 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
 
         const {errors, images, max, scales, seam} = await worker.evaluate(async () => {
             const
-                renderer = Neo.examples.component.graphScene.Renderer,
+                renderer = Neo.examples.component.graphScene.RendererRegistry.instances.values().next().value,
                 {gl}     = renderer,
                 width    = 800,
                 height   = 600,
@@ -289,17 +290,16 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         const worker = page.workers().find(item => item.url().includes('/worker/App')),
             canvasId = await page.locator('canvas').getAttribute('id');
         await worker.evaluate(id => {
-            const renderer = Neo.get(id).renderer, pick = renderer.pick.bind(renderer);
-            self.graphPicksCompleted = 0;
-            renderer.pick = async (...args) => {
-                const result = await pick(...args);
-                setTimeout(() => self.graphPicksCompleted++, 0);
-                return result
+            const comp = Neo.get(id), dbl = comp.onDoubleClick.bind(comp);
+            self.graphDblClicksCompleted = 0;
+            comp.onDoubleClick = async (...args) => {
+                await dbl(...args);
+                self.graphDblClicksCompleted++
             }
         }, canvasId);
         await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
-        await expect.poll(() => worker.evaluate(() => self.graphPicksCompleted),
-            {message: 'both clicks and the double-click finish their picks'}).toBe(3);
+        await expect.poll(() => worker.evaluate(() => self.graphDblClicksCompleted),
+            {message: 'the double-click handler finishes its pick'}).toBe(1);
 
         const after = await readStats(page);
 
@@ -315,7 +315,7 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
         await page.mouse.down();
         await page.mouse.move(box.x + 100, box.y + box.height / 2, {steps: 8});
         const worker = page.workers().find(item => item.url().includes('/worker/Canvas'));
-        await expect.poll(() => worker.evaluate(() => Neo.examples.component.graphScene.Renderer.mouse.x),
+        await expect.poll(() => worker.evaluate(() => Neo.examples.component.graphScene.RendererRegistry.instances.values().next().value.mouse.x),
             {message: 'the held move reaches the canvas worker'}).toBeCloseTo(100, 0);
         await page.mouse.up();
         await page.keyboard.up('Shift');
@@ -518,7 +518,7 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
 
         const result = await worker.evaluate(async () => {
             const
-                renderer = Neo.examples.component.graphScene.Renderer,
+                renderer = Neo.examples.component.graphScene.RendererRegistry.instances.values().next().value,
                 {gl}     = renderer,
                 width    = gl.canvas.width,
                 height   = gl.canvas.height;
@@ -648,7 +648,7 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
 
         const result = await worker.evaluate(async () => {
             const
-                renderer = Neo.examples.component.graphScene.Renderer,
+                renderer = Neo.examples.component.graphScene.RendererRegistry.instances.values().next().value,
                 width    = 7016,
                 height   = 4961,
                 bg       = '#101828';
@@ -909,7 +909,7 @@ test.describe('Neo.canvas.GraphScene — a WebGL2 scene on the canvas worker', (
 
         const result = await worker.evaluate(async () => {
             const
-                renderer = Neo.examples.component.graphScene.Renderer,
+                renderer = Neo.examples.component.graphScene.RendererRegistry.instances.values().next().value,
                 {gl}     = renderer,
                 width    = gl.canvas.width,
                 height   = gl.canvas.height,
@@ -1200,14 +1200,14 @@ test.describe('GraphScene native pointer origin', () => {
         page.on('console', message => {if (message.type() === 'error') errors.push(message.text())});
 
         // Installed before navigation, outside the other describe's beforeEach. Only expose inherited input;
-        // the example's real renderer, pointer handler, worker transport and scene remain the exercised path.
-        await context.route('**/examples/component/graphScene/canvas/Renderer.mjs*', async route => {
+        // the real GraphSceneRegistry, pointer handler, worker transport and scene remain the exercised path.
+        await context.route('**/src/canvas/GraphSceneRegistry.mjs*', async route => {
             const response = await route.fetch({maxRetries: 2}), source = await response.text(),
-                  needle   = 'return {...super.getStats(), lodLap:';
-            expect(source.split(needle), 'the served example still has exactly one getStats instrumentation site').toHaveLength(2);
+                  needle   = 'return this.getInstance(data)?.getStats() ?? null';
+            expect(source.split(needle), 'GraphSceneRegistry.getStats still has one instrumentation site').toHaveLength(2);
             rendererHits++;
             await route.fulfill({response, body: source.replace(needle,
-                `return {...super.getStats(), pointerOriginProbe: {marker: '${marker}', mouse: {...this.mouse}}, lodLap:`)})
+                `const instance = this.getInstance(data); return instance ? {...instance.getStats(), pointerOriginProbe: {marker: '${marker}', mouse: {...instance.mouse}}} : null`)})
         });
 
         const read = () => app.callMethod(canvasId, 'getStats', []);
@@ -1215,9 +1215,9 @@ test.describe('GraphScene native pointer origin', () => {
             await page.goto(EXAMPLE);
             await expect(page.locator('canvas')).toBeVisible({timeout: 30000});
             app = await neuralLink.connectToApp('Neo.examples.component.graphScene');
-            const instances = await app.findInstances({className: 'Neo.examples.component.graphScene.SceneCanvas'}, ['id']);
+            const instances = await app.findInstances({className: 'Neo.component.GraphScene'}, ['id']);
             canvasId = (Array.isArray(instances) ? instances[0] : instances)?.id;
-            expect(canvasId, 'the actual example SceneCanvas is discoverable without a stats-button click').toBeTruthy();
+            expect(canvasId, 'the actual example GraphScene component is discoverable without a stats-button click').toBeTruthy();
             const canvas = page.locator(`[id="${canvasId}"]`);
             await expect.poll(async () => (stats = await read()).pointerOriginProbe?.marker,
                 {message: 'positive coverage: getStats from the actual canvas worker carries the routed marker'}).toBe(marker);
@@ -1303,6 +1303,254 @@ test.describe('GraphScene native pointer origin', () => {
                 const node = document.getElementById(id);
                 if (node) node.style.transform = transform
             }, pane)
+        }
+    })
+});
+
+test.describe('Neo.component.GraphScene — public component, multi-instance, events & window transfer', () => {
+    test.use({deviceScaleFactor: 2, viewport: {width: 1000, height: 700}});
+
+    test.beforeEach(() => {
+        reads = 0
+    });
+
+    test('mounts without a custom host, isolates two instances, and cleans up on destroy', async ({page}) => {
+        await page.goto(EXAMPLE);
+        await expect(page.locator('canvas.neo-graph-scene')).toBeVisible({timeout: 30000});
+
+        const appWorker    = page.workers().find(item => item.url().includes('worker/App'));
+        const canvasWorker = page.workers().find(item => item.url().includes('worker/Canvas'));
+
+        expect(appWorker).toBeTruthy();
+        expect(canvasWorker).toBeTruthy();
+
+        const setup = await appWorker.evaluate(async () => {
+            const app   = Object.values(Neo.apps).find(item => item.name === 'Neo.examples.component.graphScene');
+            const first = app.mainView.getReference('canvas');
+
+            const second = Neo.create(Neo.component.GraphScene, {
+                appName: app.name,
+                flex   : 1,
+                scene  : {
+                    edges    : [0, 1, 1, 2],
+                    positions: [0, 0, 0, 2, 0, 0, 4, 0, 0]
+                }
+            });
+
+            app.mainView.add(second);
+
+            return {
+                firstClass: first.className,
+                firstId   : first.id,
+                secondId  : second.id
+            }
+        });
+
+        expect(setup.firstClass).toBe('Neo.component.GraphScene');
+
+        await expect.poll(() => canvasWorker.evaluate(() => ({
+            example: Neo.examples.component.graphScene.RendererRegistry.instances.size,
+            public : Neo.canvas.GraphSceneRegistry.instances.size
+        })), {timeout: 15000}).toEqual({example: 1, public: 1});
+        await expect.poll(() => appWorker.evaluate(id => Neo.get(id)?.drawn, setup.secondId), {timeout: 15000}).toBe(true);
+
+        const [stats1Before, stats2Before] = await appWorker.evaluate(ids => Promise.all(ids.map(id => Neo.get(id).getStats())), [setup.firstId, setup.secondId]);
+
+        expect(stats1Before.counts.nodes).toBe(240);
+        expect(stats2Before.counts.nodes).toBe(3);
+
+        // Camera change on instance 2 must not affect instance 1
+        const camEvents = await appWorker.evaluate(async id => {
+            const comp   = Neo.get(id);
+            const events = [];
+
+            comp.on('cameraChange', e => events.push(e.camera));
+            await comp.flyTo(2, {distance: 3, duration: 0});
+            await new Promise(resolve => setTimeout(resolve, 60));
+
+            return events
+        }, setup.secondId);
+
+        expect(camEvents.length).toBeGreaterThanOrEqual(1);
+
+        const [stats1After, stats2After] = await appWorker.evaluate(ids => Promise.all(ids.map(id => Neo.get(id).getStats())), [setup.firstId, setup.secondId]);
+
+        expect(stats1After.camera).toEqual(stats1Before.camera);
+        expect(stats2After.camera.target).toEqual([4, 0, 0]);
+
+        // Destroying instance 2 removes only its renderer
+        await appWorker.evaluate(id => Neo.get(id).destroy(), setup.secondId);
+        await expect.poll(() => canvasWorker.evaluate(() => ({
+            example: Neo.examples.component.graphScene.RendererRegistry.instances.size,
+            public : Neo.canvas.GraphSceneRegistry.instances.size
+        })), {timeout: 10000}).toEqual({example: 1, public: 0});
+
+        const stats1Remaining = await appWorker.evaluate(id => Neo.get(id).getStats(), setup.firstId);
+        expect(stats1Remaining.counts.nodes).toBe(240)
+    });
+
+    test('emits nodeClick with payload, suppresses clicks on drag, and deduplicates hover events', async ({page}) => {
+        await page.goto(EXAMPLE);
+        await expect(page.locator('canvas.neo-graph-scene')).toBeVisible({timeout: 30000});
+        await sizedSceneDrawn(page);
+
+        const appWorker = page.workers().find(item => item.url().includes('worker/App'));
+        expect(appWorker).toBeTruthy();
+        const compId = await appWorker.evaluate(() => {
+            const app  = Object.values(Neo.apps).find(item => item.name === 'Neo.examples.component.graphScene');
+            const comp = app.mainView.getReference('canvas');
+
+            globalThis.__graphSceneEvents = {clicks: [], enters: [], leaves: [], cameras: []};
+            comp.on('nodeClick',    e => globalThis.__graphSceneEvents.clicks.push({index: e.index, x: e.x, y: e.y}));
+            comp.on('nodeEnter',    e => globalThis.__graphSceneEvents.enters.push({index: e.index, x: e.x, y: e.y}));
+            comp.on('nodeLeave',    e => globalThis.__graphSceneEvents.leaves.push({index: e.index, x: e.x, y: e.y}));
+            comp.on('cameraChange', e => globalThis.__graphSceneEvents.cameras.push(e.camera));
+
+            return comp.id
+        });
+
+        // Fly to node 120 so it lands at the canvas center
+        await page.getByRole('button', {name: 'Fly to #120'}).click();
+        await statsWhen(page, stats => !stats.flying && stats.labels.drawn.some(label => label.index === 120), 'flight lands at #120');
+
+        const box     = await page.locator('canvas.neo-graph-scene').boundingBox();
+        const centerX = box.x + box.width / 2;
+        const centerY = box.y + box.height / 2;
+
+        // Hover onto node 120 and wiggle 1px: nodeEnter must fire once
+        await page.mouse.move(centerX, centerY);
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__graphSceneEvents.enters.length), {timeout: 5000}).toBe(1);
+        await page.mouse.move(centerX + 1, centerY + 1);
+        await page.waitForTimeout(80);
+        const entersAfterWiggle = await appWorker.evaluate(() => globalThis.__graphSceneEvents.enters);
+        expect(entersAfterWiggle).toHaveLength(1);
+        expect(entersAfterWiggle[0].index).toBe(120);
+
+        // Click on node 120 emits nodeClick with {index, x, y}
+        await page.mouse.click(centerX, centerY);
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__graphSceneEvents.clicks.length), {timeout: 5000}).toBe(1);
+        const clickPayload = await appWorker.evaluate(() => globalThis.__graphSceneEvents.clicks[0]);
+        expect(clickPayload.index).toBe(120);
+        expect(clickPayload.x).toBeCloseTo(box.width / 2, -1);
+        expect(clickPayload.y).toBeCloseTo(box.height / 2, -1);
+
+        // Leaving canvas emits nodeLeave once
+        await page.mouse.move(1, 1);
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__graphSceneEvents.leaves.length), {timeout: 5000}).toBe(1);
+
+        // Dragging does not emit nodeClick and emits cameraChange
+        const camerasBeforeDrag = await appWorker.evaluate(() => globalThis.__graphSceneEvents.cameras.length);
+        await page.mouse.move(centerX, centerY);
+        await page.mouse.down();
+        await page.mouse.move(centerX + 100, centerY + 25, {steps: 6});
+        await page.mouse.up();
+
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__graphSceneEvents.cameras.length), {timeout: 5000}).toBeGreaterThan(camerasBeforeDrag);
+        const clicksAfterDrag = await appWorker.evaluate(() => globalThis.__graphSceneEvents.clicks.length);
+        expect(clicksAfterDrag).toBe(1)
+    });
+
+    test('displays unsupported fallback and emits unsupported when WebGL2 is unavailable', async ({context, page}) => {
+        await context.route('**/src/canvas/GraphScene.mjs*', async route => {
+            const response = await route.fetch({maxRetries: 2}),
+                  body     = await response.text();
+
+            await route.fulfill({
+                response,
+                body: body.replace('return !this.canvas || Boolean(this.context)', 'return false')
+            })
+        });
+
+        await page.goto(EXAMPLE);
+
+        const fallback = page.locator('div.neo-graph-scene-unsupported');
+        await expect(fallback).toBeVisible({timeout: 30000});
+        await expect(fallback).toHaveText('WebGL2 is not supported in this browser.');
+        await expect(page.locator('canvas.neo-graph-scene')).toHaveCount(0);
+
+        const appWorker = page.workers().find(item => item.url().includes('worker/App'));
+        expect(appWorker).toBeTruthy();
+        const state = await appWorker.evaluate(() => {
+            const app  = Object.values(Neo.apps).find(item => item.name === 'Neo.examples.component.graphScene');
+            const comp = app.mainView.getReference('canvas');
+
+            return {drawn: comp.drawn, isUnsupported: comp.isUnsupported}
+        });
+
+        expect(state).toEqual({drawn: false, isUnsupported: true})
+    });
+
+    test('preserves scene and camera when moved between windows', async ({browser, context, page}) => {
+        await context.route('**/examples/component/graphScene/neo-config.json*', async route => {
+            const response = await route.fetch({maxRetries: 2}),
+                  json     = JSON.parse(await response.text());
+
+            json.useSharedWorkers = true;
+            await route.fulfill({response, body: JSON.stringify(json, null, 4)})
+        });
+
+        await page.goto(EXAMPLE);
+        await expect(page.locator('canvas.neo-graph-scene')).toBeVisible({timeout: 30000});
+        await sizedSceneDrawn(page);
+
+        const appWorker = await attachPageSharedAppWorker({browser, page});
+
+        // Orbit the camera so it has a non-default framing
+        const box = await page.locator('canvas.neo-graph-scene').boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 20, {steps: 6});
+        await page.mouse.up();
+
+        const before = await appWorker.evaluate(async () => {
+            const app   = Object.values(Neo.apps).find(item => item.name === 'Neo.examples.component.graphScene');
+            const comp  = app.mainView.getReference('canvas');
+            const stats = await comp.getStats();
+
+            return {camera: stats.camera, counts: stats.counts, windowId: comp.windowId}
+        });
+
+        let popup;
+        try {
+            [popup] = await Promise.all([
+                page.waitForEvent('popup'),
+                page.evaluate(() => Boolean(window.open('/examples/component/graphScene/index.html', 'graph-scene-transfer')))
+            ]);
+
+            await expect(popup.locator('canvas.neo-graph-scene')).toBeVisible({timeout: 30000});
+
+            const popupWindowId = await popup.evaluate(() => Neo.worker.Manager.windowId);
+            expect(popupWindowId).not.toBe(before.windowId);
+
+            // Move the first window's GraphScene component into the popup window's Viewport
+            await appWorker.evaluate(async ({fromWindowId, toWindowId}) => {
+                const fromApp = Neo.apps[fromWindowId];
+                const toApp   = Neo.apps[toWindowId];
+                const comp    = fromApp.mainView.getReference('canvas');
+                const target  = toApp.mainView.getReference('canvas');
+
+                fromApp.mainView.remove(comp, false);
+                toApp.mainView.remove(target, true);
+                toApp.mainView.add(comp)
+            }, {fromWindowId: before.windowId, toWindowId: popupWindowId});
+
+            await expect.poll(() => appWorker.evaluate(toWindowId => {
+                const comp = Neo.apps[toWindowId]?.mainView?.items?.find(item => item.className === 'Neo.component.GraphScene');
+                return comp ? {drawn: comp.drawn, ready: comp.isCanvasReady, windowId: comp.windowId} : null
+            }, popupWindowId), {timeout: 15000}).toEqual({drawn: true, ready: true, windowId: popupWindowId});
+
+            const after = await appWorker.evaluate(toWindowId => {
+                const comp = Neo.apps[toWindowId].mainView.items.find(item => item.className === 'Neo.component.GraphScene');
+                return comp.getStats()
+            }, popupWindowId);
+
+            expect(after.counts).toEqual(before.counts);
+            expect(after.camera.dist).toBeCloseTo(before.camera.dist, 4);
+            expect(after.camera.pitch).toBeCloseTo(before.camera.pitch, 4);
+            expect(after.camera.yaw).toBeCloseTo(before.camera.yaw, 4);
+            expect(after.camera.target).toEqual(before.camera.target)
+        } finally {
+            await popup?.close().catch(() => {})
         }
     })
 });
