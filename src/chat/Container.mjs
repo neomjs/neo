@@ -16,7 +16,7 @@ import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
  * prompt suggestions, {@link Neo.chat.MessageList}, {@link Neo.chat.MessageView}, and {@link Neo.chat.Composer}
  * through {@link Neo.chat.ContainerController}.
  *
- * All conversation children (`empty`, `suggestions`, `list`, `status`, `composer`) sit inside a single keyed
+ * All conversation children (`empty`, `suggestions`, `list`, `error`, `status`, `composer`) sit inside a single keyed
  * `body` container so multi-window popout mechanics can move the live conversation as one piece while preserving
  * scroll position, drafts, and open part disclosures. Applications customize the empty screen, message list, and
  * composer declaratively via {@link #emptyConfig}, {@link #listConfig}, and {@link #composerConfig} (`[mergeFrom]`)
@@ -47,16 +47,12 @@ class ChatContainer extends Container {
             context: 'Secondary guidance shown on the empty chat screen before any messages are sent',
             default: 'Send a message below or choose a suggestion to begin.'
         },
-        'neo.chat.container.emptyTitle': {
-            context: 'Primary heading shown on the empty chat screen before any messages are sent',
-            default: 'Start a conversation'
-        },
         'neo.chat.container.errorFallback': {
             context: 'Fallback one-sentence error description shown when an agent run fails without a specific error message',
             default: 'The agent could not finish the response. Please try again.'
         },
         'neo.chat.container.errorTitle': {
-            context: 'Heading shown on the chat failure banner or empty-state error view',
+            context: 'Heading shown on the chat failure banner when an agent run fails',
             default: 'Something went wrong'
         },
         'neo.chat.container.retry': {
@@ -67,17 +63,13 @@ class ChatContainer extends Container {
             context: 'Default state sentence when the conversation has no messages yet',
             default: 'Start a conversation'
         },
-        'neo.chat.container.state.failed': {
-            context: 'Default state sentence when the most recent agent run failed',
-            default: 'Something went wrong. Try again.'
-        },
         'neo.chat.container.state.running': {
             context: 'Live status sentence while the agent is streaming tokens',
             default: 'Responding…'
         },
         'neo.chat.container.state.waiting': {
-            context: 'Live status sentence while the agent is paused awaiting user approval or input',
-            default: 'Waiting for your response…'
+            context: 'Live status sentence telling the user to answer the interrupt prompt rendered in the conversation above',
+            default: 'Answer the question above to continue.'
         },
         'neo.chat.container.state.waitingFirstToken': {
             context: 'Immediate live status sentence shown between sending a message and receiving the first assistant token',
@@ -107,9 +99,10 @@ class ChatContainer extends Container {
         /**
          * Deep-merged configuration overrides applied to the `composer` slot ({@link Neo.chat.Composer}) via `[mergeFrom]`.
          * Construction-time config read when the child is created.
-         * @member {Object|null} composerConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         * @member {Object|null} composerConfig_={[isDescriptor]: true, merge: 'deep', value: null}
+         * @reactive
          */
-        composerConfig: {
+        composerConfig_: {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : null
@@ -122,15 +115,20 @@ class ChatContainer extends Container {
         /**
          * Deep-merged configuration overrides applied to the `empty` slot ({@link Neo.component.EmptyState}) via `[mergeFrom]`.
          * Construction-time config read when the child is created.
-         * @member {Object|null} emptyConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         * @member {Object} emptyConfig_={[isDescriptor]: true, clone: 'deep', merge: 'deep', value: {contentAlign: 'center', ui: 'plain'}}
+         * @reactive
          */
-        emptyConfig: {
+        emptyConfig_: {
             [isDescriptor]: true,
+            clone         : 'deep',
             merge         : 'deep',
-            value         : null
+            value         : {
+                contentAlign: 'center',
+                ui          : 'plain'
+            }
         },
         /**
-         * Keyed composite layout wrapping `empty`, `suggestions`, `list`, `status`, and `composer` inside one
+         * Keyed composite layout wrapping `empty`, `suggestions`, `list`, `error`, `status`, and `composer` inside one
          * inner `body` container so popout mechanics can move the whole conversation as a single unit.
          * @member {Object} items
          * @reactive
@@ -149,12 +147,12 @@ class ChatContainer extends Container {
                     weight   : 20,
                     items    : {
                         empty: {
-                            [mergeFrom]  : 'emptyConfig',
-                            actionHandler: 'retry',
-                            baseCls      : ['neo-chat-container-empty', 'neo-empty-state'],
-                            module       : EmptyState,
-                            reference    : 'empty',
-                            weight       : 10
+                            [mergeFrom]: 'emptyConfig',
+                            baseCls    : ['neo-chat-container-empty', 'neo-empty-state'],
+                            flex       : 1,
+                            module     : EmptyState,
+                            reference  : 'empty',
+                            weight     : 10
                         },
                         suggestions: {
                             cls      : ['neo-chat-container-suggestions'],
@@ -170,22 +168,19 @@ class ChatContainer extends Container {
                             [mergeFrom]: 'listConfig',
                             flex       : 1,
                             hidden     : true,
-                            itemConfig : {
-                                module: MessageView
-                            },
-                            listConfig : {
-                                itemDefaults: {
-                                    listeners  : {retry: 'retry'},
-                                    partModules: {
-                                        interrupt: {
-                                            listeners: {resolve: 'resolve'}
-                                        }
-                                    }
-                                }
-                            },
-                            module   : MessageList,
-                            reference: 'list',
-                            weight   : 30
+                            module     : MessageList,
+                            reference  : 'list',
+                            weight     : 30
+                        },
+                        error: {
+                            actionHandler: 'retry',
+                            baseCls      : ['neo-chat-container-error', 'neo-empty-state'],
+                            contentAlign : 'start',
+                            flex         : 'none',
+                            hidden       : true,
+                            module       : EmptyState,
+                            reference    : 'error',
+                            weight       : 33
                         },
                         status: {
                             cls      : ['neo-chat-container-status'],
@@ -220,13 +215,30 @@ class ChatContainer extends Container {
         },
         /**
          * Deep-merged configuration overrides applied to the `list` slot ({@link Neo.chat.MessageList}) via `[mergeFrom]`.
-         * Construction-time config read when the child is created.
-         * @member {Object|null} listConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         * Defaults to {@link Neo.chat.MessageView} with controller `retry` and `resolve` bindings so applications can
+         * supply `listConfig: {itemConfig: {module: CustomView}}` or partial overrides without losing defaults.
+         * @member {Object} listConfig_={[isDescriptor]: true, clone: 'deep', merge: 'deep', value: Object}
+         * @reactive
          */
-        listConfig: {
+        listConfig_: {
             [isDescriptor]: true,
+            clone         : 'deep',
             merge         : 'deep',
-            value         : null
+            value         : {
+                itemConfig: {
+                    module: MessageView
+                },
+                listConfig: {
+                    itemDefaults: {
+                        listeners  : {retry: 'retry'},
+                        partModules: {
+                            interrupt: {
+                                listeners: {resolve: 'resolve'}
+                            }
+                        }
+                    }
+                }
+            }
         },
         /**
          * Participates in its owning locale provider's `Set<Component>` registry.
@@ -283,6 +295,12 @@ class ChatContainer extends Container {
      */
     #interruptDrafts = new Map()
     /**
+     * Last localized default title/description applied to the `empty` slot so app-supplied overrides survive locale switches.
+     * @member {Object} #lastEmptyLabels={}
+     * @private
+     */
+    #lastEmptyLabels = {}
+    /**
      * Last observed `session.status` used to detect transitions into `'running'` for accurate first-token detection.
      * @member {String|null} #observedStatus=null
      * @private
@@ -301,11 +319,18 @@ class ChatContainer extends Container {
      */
     #ownedSession = null
     /**
-     * Store assistant-output signature captured when the active run started; cleared once the first new token/part arrives.
-     * @member {String|null} #runBaselineOutput=null
+     * Latches true once the active `'running'` turn has produced visible assistant output so intermediate tool calls
+     * and message transitions stay in `'running'` until `session.status` changes.
+     * @member {Boolean} #runHasOutput=false
      * @private
      */
-    #runBaselineOutput = null
+    #runHasOutput = false
+    /**
+     * Trailing record id observed when the active run started so retries and interrupt resumes wait for fresh output.
+     * @member {String|null} #runStartLastId=null
+     * @private
+     */
+    #runStartLastId = null
     /**
      * Per-session unsent composer drafts preserved across session swaps without leaking destroyed sessions.
      * @member {WeakMap<Neo.chat.Session, Object>} #sessionDrafts=new WeakMap()
@@ -568,16 +593,11 @@ class ChatContainer extends Container {
         }
 
         if (session.status === 'running') {
-            if (me.#runBaselineOutput === null) {
-                return me.hasStreamingAssistantOutput(store) ? 'running' : 'waitingFirstToken'
+            if (!me.#runHasOutput && me.hasRunOutput(store)) {
+                me.#runHasOutput = true
             }
 
-            if (me.getAssistantOutputSignature(store) !== me.#runBaselineOutput && me.hasAssistantTurnOutput(store)) {
-                me.#runBaselineOutput = null;
-                return 'running'
-            }
-
-            return 'waitingFirstToken'
+            return me.#runHasOutput ? 'running' : 'waitingFirstToken'
         }
 
         return count === 0 ? 'empty' : 'idle'
@@ -603,53 +623,7 @@ class ChatContainer extends Container {
     }
 
     /**
-     * @summary Builds a compact signature of the trailing assistant output to detect the first new token or part after a run starts.
-     * @param {Neo.data.Store|null} store
-     * @returns {String}
-     * @protected
-     */
-    getAssistantOutputSignature(store) {
-        if (!store || store.count === 0) {
-            return '0:'
-        }
-
-        let lastAssistant = null;
-
-        for (let i = store.count - 1; i >= 0; i--) {
-            let rec = store.getAt(i);
-
-            if (rec?.role === 'assistant') {
-                lastAssistant = rec;
-                break
-            }
-        }
-
-        if (!lastAssistant) {
-            return `${store.count}:none`
-        }
-
-        let parts = Array.isArray(lastAssistant.parts) ? lastAssistant.parts : [],
-            sig   = parts.map(part => {
-                if (!part) {
-                    return ''
-                }
-
-                if (part.type === 'text' || part.type === 'reasoning') {
-                    return `${part.type}:${typeof part.text === 'string' ? part.text.length : 0}`
-                }
-
-                if (part.type === 'toolCall') {
-                    return `toolCall:${part.id ?? ''}:${part.status ?? ''}:${part.args?.length ?? 0}:${part.result != null ? 1 : 0}`
-                }
-
-                return `${part.type}:${part.id ?? ''}:${part.resolution ? 1 : 0}`
-            }).join('|');
-
-        return `${store.count}:${lastAssistant.id}:${lastAssistant.status}:${sig}`
-    }
-
-    /**
-     * @summary Returns the inner conversation container holding `empty`, `suggestions`, `list`, `status`, and `composer`.
+     * @summary Returns the inner conversation container holding `empty`, `suggestions`, `list`, `error`, `status`, and `composer`.
      * @returns {Neo.container.Base|null}
      */
     getBody() {
@@ -683,6 +657,14 @@ class ChatContainer extends Container {
     }
 
     /**
+     * @summary Returns the {@link Neo.component.EmptyState} child in the `error` slot.
+     * @returns {Neo.component.EmptyState|null}
+     */
+    getErrorState() {
+        return this.getBodySlot('error')
+    }
+
+    /**
      * @summary Formats an error message from the failed turn as one clean sentence, falling back to localized copy.
      * @returns {String}
      * @protected
@@ -710,7 +692,7 @@ class ChatContainer extends Container {
         }
 
         let singleLine = rawError.replace(/\s+/g, ' '),
-            sentence   = singleLine.match(/^[^.!?]+[.!?]/)?.[0] || singleLine;
+            sentence   = singleLine.match(/^.+?[.!?](?=\s|$)/)?.[0] || singleLine;
 
         return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`
     }
@@ -816,7 +798,29 @@ class ChatContainer extends Container {
     }
 
     /**
-     * @summary Returns true when the trailing record is an assistant message currently streaming visible content.
+     * @summary Returns true once the active run has produced visible assistant output in `store`.
+     * @param {Neo.data.Store|null} store
+     * @returns {Boolean}
+     * @protected
+     */
+    hasRunOutput(store) {
+        if (!store || store.count === 0) {
+            return false
+        }
+
+        let last = store.getAt(store.count - 1);
+
+        if (!last || last.role !== 'assistant' || !this.hasAssistantTurnOutput(store)) {
+            return false
+        }
+
+        return last.id !== this.#runStartLastId ||
+            last.status === 'streaming' ||
+            last.parts.some(part => part?.type === 'toolCall' && part.status === 'running')
+    }
+
+    /**
+     * @summary Returns true when the trailing record is an assistant message currently streaming visible content or a running tool call.
      * @param {Neo.data.Store|null} store
      * @returns {Boolean}
      * @protected
@@ -828,7 +832,14 @@ class ChatContainer extends Container {
 
         let last = store.getAt(store.count - 1);
 
-        return Boolean(last?.role === 'assistant' && last.status === 'streaming' && this.hasAssistantTurnOutput(store))
+        if (!last || last.role !== 'assistant' || !Array.isArray(last.parts) || last.parts.length === 0) {
+            return false
+        }
+
+        let isStreaming = last.status === 'streaming' ||
+            last.parts.some(part => part?.type === 'toolCall' && part.status === 'running');
+
+        return isStreaming && this.hasAssistantTurnOutput(store)
     }
 
     /**
@@ -917,71 +928,59 @@ class ChatContainer extends Container {
             return
         }
 
-        let hasSession = Boolean(session),
-            isRunning  = session?.status === 'running',
-            field      = composer.getField?.(),
-            filesCmp   = composer.getFilesComponent?.(),
-            sendBtn    = composer.getSendButton?.();
-
         composer.set({
-            disabled: !hasSession,
-            running : isRunning
-        });
-
-        field    && (field.disabled    = !hasSession);
-        filesCmp && (filesCmp.disabled = !hasSession);
-
-        if (!hasSession) {
-            sendBtn && (sendBtn.disabled = true)
-        } else {
-            composer.syncSendButton?.()
-        }
+            disabled: !session,
+            running : session?.status === 'running'
+        })
     }
 
     /**
-     * @summary Updates the `empty` ({@link Neo.component.EmptyState}), `suggestions`, and live `status` slots for the current state.
+     * @summary Updates the `empty`, `error`, `suggestions`, and live `status` slots for the current state.
      * @protected
      */
     syncEmptyAndStatus() {
         let me             = this,
             empty          = me.getEmptyState(),
+            errorCmp       = me.getErrorState(),
             suggestionsCmp = me.getSuggestionsContainer(),
             statusCmp      = me.getStatusIndicator(),
             hasSession     = Boolean(me.session),
-            hasMessages    = (me.session?.store?.count || 0) > 0,
             {state}        = me,
             isFailed       = state === 'failed',
             isEmpty        = state === 'empty',
             showStatus     = state === 'waitingFirstToken' || state === 'running' || state === 'waiting';
 
         if (empty && !empty.isDestroyed) {
-            empty.toggleCls('neo-chat-container-error-banner', isFailed && hasMessages);
+            let patch = {hidden: !isEmpty};
 
+            if (isEmpty) {
+                let defaultTitle = me.getStateText('empty'),
+                    defaultDesc  = me.t('neo.chat.container.emptyDescription');
+
+                if (me.emptyConfig?.text === undefined && (!empty.text || empty.text === me.#lastEmptyLabels.text)) {
+                    patch.text               = defaultTitle;
+                    me.#lastEmptyLabels.text = defaultTitle
+                }
+
+                if (me.emptyConfig?.description === undefined && (!empty.description || empty.description === me.#lastEmptyLabels.description)) {
+                    patch.description               = defaultDesc;
+                    me.#lastEmptyLabels.description = defaultDesc
+                }
+            }
+
+            empty.set(patch)
+        }
+
+        if (errorCmp && !errorCmp.isDestroyed) {
             if (isFailed) {
-                empty.set({
-                    actionText  : me.t('neo.chat.container.retry'),
-                    contentAlign: hasMessages ? 'start' : 'center',
-                    description : me.getStateText('failed'),
-                    hidden      : false,
-                    text        : me.t('neo.chat.container.errorTitle'),
-                    ui          : hasMessages ? null : 'plain'
-                })
-            } else if (isEmpty) {
-                let defaultTitle = me.emptyConfig?.text ?? me.getStateText('empty'),
-                    defaultDesc  = me.emptyConfig?.description !== undefined
-                        ? me.emptyConfig.description
-                        : me.t('neo.chat.container.emptyDescription');
-
-                empty.set({
-                    actionText  : me.emptyConfig?.actionText ?? null,
-                    contentAlign: me.emptyConfig?.contentAlign ?? 'center',
-                    description : defaultDesc,
-                    hidden      : false,
-                    text        : defaultTitle,
-                    ui          : me.emptyConfig?.ui ?? 'plain'
+                errorCmp.set({
+                    actionText : me.t('neo.chat.container.retry'),
+                    description: me.getStateText('failed'),
+                    hidden     : false,
+                    text       : me.t('neo.chat.container.errorTitle')
                 })
             } else {
-                empty.hidden = true
+                errorCmp.hidden = true
             }
         }
 
@@ -1023,7 +1022,7 @@ class ChatContainer extends Container {
     }
 
     /**
-     * @summary Captures the pre-output store signature whenever the session enters `'running'` so retries and resumes show `waitingFirstToken` until new output arrives.
+     * @summary Tracks transitions into `'running'` so fresh runs, retries, and resumes wait for new output before latching `'running'`.
      * @param {Boolean} [isAttach=false] True when attaching to a session that may already be mid-stream
      * @protected
      */
@@ -1033,16 +1032,16 @@ class ChatContainer extends Container {
             store  = me.session?.store ?? null;
 
         if (status !== 'running') {
-            me.#observedStatus    = status;
-            me.#runBaselineOutput = null;
+            me.#observedStatus = status;
+            me.#runHasOutput   = false;
+            me.#runStartLastId = null;
             return
         }
 
         if (me.#observedStatus !== 'running') {
-            me.#observedStatus    = 'running';
-            me.#runBaselineOutput = isAttach && me.hasStreamingAssistantOutput(store)
-                ? null
-                : me.getAssistantOutputSignature(store)
+            me.#observedStatus = 'running';
+            me.#runStartLastId = store?.count ? store.getAt(store.count - 1)?.id ?? null : null;
+            me.#runHasOutput   = Boolean(isAttach && me.hasStreamingAssistantOutput(store))
         }
     }
 
@@ -1085,9 +1084,10 @@ class ChatContainer extends Container {
             cleanup?.()
         }
 
-        me.#sessionObservers  = [];
-        me.#observedStatus    = null;
-        me.#runBaselineOutput = null;
+        me.#sessionObservers = [];
+        me.#observedStatus   = null;
+        me.#runHasOutput     = false;
+        me.#runStartLastId   = null;
         me.unbindStore()
     }
 

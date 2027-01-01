@@ -33,10 +33,21 @@ import MessageRows         from '../../../../src/chat/MessageRows.mjs';
 import MessageView         from '../../../../src/chat/MessageView.mjs';
 import ReplayAgent         from '../../../../src/chat/agent/Replay.mjs';
 import Session             from '../../../../src/chat/Session.mjs';
+import ThreadList          from '../../../../src/chat/ThreadList.mjs';
+import ThreadRow           from '../../../../src/chat/ThreadRow.mjs';
 import VdomHelper          from '../../../../src/vdom/Helper.mjs';
 import de                  from '../../../../src/localization/catalogs/de.mjs';
 import es                  from '../../../../src/localization/catalogs/es.mjs';
 import fr                  from '../../../../src/localization/catalogs/fr.mjs';
+
+class CustomMessageView extends MessageView {
+    static config = {
+        className: 'ChatContainerUnitTest.CustomMessageView',
+        cls      : ['custom-message-view']
+    }
+}
+
+CustomMessageView = Neo.setupClass(CustomMessageView);
 
 class CustomStateChatContainer extends ChatContainer {
     static config = {
@@ -166,34 +177,58 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         expect(ChatExports.MessageList).toBe(MessageList);
         expect(ChatExports.MessageRows).toBe(MessageRows);
         expect(ChatExports.MessageView).toBe(MessageView);
-        expect(ChatExports.Session).toBe(Session)
+        expect(ChatExports.Session).toBe(Session);
+        expect(ChatExports.ThreadList).toBe(ThreadList);
+        expect(ChatExports.ThreadRow).toBe(ThreadRow)
     });
 
-    test('keyed inner body container, [mergeFrom] customization, and getStateText() subclass seam', () => {
-        const {agent} = createControllableAgent();
+    test('keyed inner body container, [mergeFrom] customization (incl. custom empty action and custom MessageView), and getStateText() subclass seam', async () => {
+        const {agent}   = createControllableAgent();
+        let   tourCalls = 0;
 
         const container = Neo.create(CustomStateChatContainer, {
             appName,
             composerConfig: {cls: ['custom-composer'], placeholder: 'Ask anything…'},
-            emptyConfig   : {cls: ['custom-empty'], description: 'Custom description', text: 'Welcome aboard'},
-            listConfig    : {cls: ['custom-list']},
-            session       : {agent}
+            emptyConfig   : {
+                actionHandler: () => {
+                    tourCalls++
+                },
+                actionText : 'Take a tour',
+                cls        : ['custom-empty'],
+                description: 'Custom description',
+                text       : 'Welcome aboard'
+            },
+            listConfig: {
+                cls       : ['custom-list'],
+                itemConfig: {module: CustomMessageView}
+            },
+            session: {agent}
         });
         created.push(container);
 
         const body     = container.getBody(),
               empty    = container.getEmptyState(),
+              error    = container.getErrorState(),
               list     = container.getList(),
               composer = container.getComposer();
 
         expect(container.items.length).toBe(1);
         expect(container.items[0]).toBe(body);
-        expect(body.items.map(item => item.reference)).toEqual(['empty', 'suggestions', 'list', 'status', 'composer']);
+        expect(body.items.map(item => item.reference)).toEqual(['empty', 'suggestions', 'list', 'error', 'status', 'composer']);
 
         expect(empty).toBeInstanceOf(EmptyState);
         expect(empty.cls).toContain('custom-empty');
         expect(empty.text).toBe('Welcome aboard');
         expect(empty.description).toBe('Custom description');
+        expect(empty.actionText).toBe('Take a tour');
+        expect(error).toBeInstanceOf(EmptyState);
+        expect(error.hidden).toBe(true);
+        expect(error.flex).toBe('none');
+
+        // App-supplied emptyConfig actionHandler runs directly (not overwritten by retry)
+        empty.onActionClick({});
+        expect(tourCalls).toBe(1);
+
         expect(list).toBeInstanceOf(MessageList);
         expect(list.cls).toContain('custom-list');
         expect(composer).toBeInstanceOf(Composer);
@@ -202,9 +237,40 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         expect(container.getStateText('waitingFirstToken')).toBe('Contacting agent…');
         expect(container.state).toBe('empty');
 
+        // Custom MessageView class supplied via listConfig.itemConfig is actually instantiated for rendered rows
+        container.session.store.add({
+            id    : 'custom-row-1',
+            parts : [{id: 'cp-1', text: 'Custom view row', type: 'text'}],
+            role  : 'assistant',
+            status: 'complete'
+        });
+        await container.initVnode();
+        const customRows = list.getList();
+        const customSlot = customRows.recordSlotMap.get('custom-row-1');
+        expect(customRows.items[customSlot]).toBeInstanceOf(CustomMessageView);
+
+        // Partial listConfig override on a sibling instance preserves default MessageView without cross-instance pollution
+        const defaultContainer = Neo.create(ChatContainer, {
+            appName,
+            listConfig: {cls: ['partial-list']},
+            session   : {agent}
+        });
+        created.push(defaultContainer);
+        defaultContainer.session.store.add({
+            id    : 'default-row-1',
+            parts : [{id: 'dp-1', text: 'Default view row', type: 'text'}],
+            role  : 'assistant',
+            status: 'complete'
+        });
+        await defaultContainer.initVnode();
+        const defaultRows = defaultContainer.getList().getList();
+        const defaultSlot = defaultRows.recordSlotMap.get('default-row-1');
+        expect(defaultRows.items[defaultSlot]).toBeInstanceOf(MessageView);
+        expect(defaultRows.items[defaultSlot]).not.toBeInstanceOf(CustomMessageView);
+
         // External writes to guarded derived state are ignored
-        container.state = 'running';
-        expect(container.state).toBe('empty')
+        defaultContainer.state = 'running';
+        expect(defaultContainer.state).toBe('idle')
     });
 
     test('session ownership: config-built sessions are destroyed; supplied sessions stay alive; null session disables composer', () => {
@@ -320,16 +386,26 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         expect(containerB.getComposer().running).toBe(false)
     });
 
-    test('failed run preserves composer draft and messages, displays one-sentence error, and Try again retries cleanly', async () => {
+    test('failed run uses dedicated error slot, keeps emptyConfig untouched, formats dotted URL/model/class errors cleanly, and retries', async () => {
         const {agent, runs} = createControllableAgent();
+        let   tourCalls     = 0;
         const container     = Neo.create(ChatContainer, {
             appName,
+            emptyConfig: {
+                actionHandler: () => {
+                    tourCalls++
+                },
+                actionText : 'Take a tour',
+                description: 'App empty copy',
+                text       : 'App empty title'
+            },
             session: {agent}
         });
         created.push(container);
 
         const composer = container.getComposer(),
               empty    = container.getEmptyState(),
+              error    = container.getErrorState(),
               list     = container.getList();
 
         const firstRun = container.getController().send({files: [], text: 'First question'});
@@ -337,24 +413,38 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         // User starts typing a follow-up while the run is in flight
         composer.draft = {files: [], text: 'Keep this typed follow-up'};
 
-        // Simulate lost connection / rejected run
-        runs[0].fail(new Error('Network connection lost. Additional diagnostic details follow.'));
+        // Simulate a dotted URL/host failure without truncating at the first dot
+        runs[0].fail(new Error('POST https://agents.example.com/v1/chat answered with status 503. Check gateway logs.'));
         await firstRun;
 
         expect(container.state).toBe('failed');
         expect(list.hidden).toBe(false);
-        expect(empty.hidden).toBe(false);
-        expect(empty.cls).toContain('neo-chat-container-error-banner');
-        expect(empty.description).toBe('Network connection lost.');
-        expect(empty.actionText).toBe('Try again');
+        expect(empty.hidden).toBe(true);
+        expect(error.hidden).toBe(false);
+        expect(error.flex).toBe('none');
+        expect(error.description).toBe('POST https://agents.example.com/v1/chat answered with status 503.');
+        expect(error.actionText).toBe('Try again');
         expect(composer.draft.text).toBe('Keep this typed follow-up');
+
+        // Verify additional dotted error strings (model version, class name, exclamation)
+        const errorRecord = container.session.store.getAt(container.session.store.count - 1);
+        const samples     = [
+            ['The model gpt-4.1 is not available', 'The model gpt-4.1 is not available.'],
+            ['Neo.chat.Session: stream closed unexpectedly. Check server logs.', 'Neo.chat.Session: stream closed unexpectedly.'],
+            ['Rate limit exceeded! Retry after 30s.', 'Rate limit exceeded!']
+        ];
+
+        for (const [raw, expected] of samples) {
+            errorRecord.metadata = {error: {message: raw}};
+            expect(container.getFailureDescription()).toBe(expected)
+        }
 
         // Trigger container-level "Try again" -> immediately enters waitingFirstToken even with old failed message at tail
         const retryPromise = container.getController().retry();
 
         expect(runs.length).toBe(2);
         expect(container.state).toBe('waitingFirstToken');
-        expect(empty.hidden).toBe(true);
+        expect(error.hidden).toBe(true);
         expect(composer.draft.text).toBe('Keep this typed follow-up');
 
         runs[1].emit([
@@ -368,8 +458,73 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         await retryPromise;
 
         expect(container.state).toBe('idle');
-        expect(empty.hidden).toBe(true);
-        expect(composer.draft.text).toBe('Keep this typed follow-up')
+        expect(error.hidden).toBe(true);
+        expect(composer.draft.text).toBe('Keep this typed follow-up');
+
+        // Swapping to an empty session restores the untouched app emptyConfig (text, description, actionHandler)
+        const emptySession = Neo.create(Session, {agent});
+        created.push(emptySession);
+        container.session = emptySession;
+
+        expect(empty.hidden).toBe(false);
+        expect(empty.text).toBe('App empty title');
+        expect(empty.description).toBe('App empty copy');
+        expect(empty.actionText).toBe('Take a tour');
+        empty.onActionClick({});
+        expect(tourCalls).toBe(1)
+    });
+
+    test('state stays running continuously across text -> tool call -> second text without falling back to waitingFirstToken', async () => {
+        const {agent, runs} = createControllableAgent();
+        const container     = Neo.create(ChatContainer, {
+            appName,
+            session: {agent}
+        });
+        created.push(container);
+
+        const runPromise = container.getController().send({files: [], text: 'Check repo health'});
+        expect(container.state).toBe('waitingFirstToken');
+        expect(container.getStatusIndicator().text).toBe('Thinking…');
+
+        // First text message streams and finishes while run stays active
+        runs[0].emit([
+            {runId: runs[0].input.runId, threadId: container.session.threadId, type: 'RUN_STARTED'},
+            {messageId: 'a-step-1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+            {delta: 'Let me check that.', messageId: 'a-step-1', type: 'TEXT_MESSAGE_CONTENT'}
+        ]);
+        expect(container.state).toBe('running');
+
+        runs[0].emit([{messageId: 'a-step-1', type: 'TEXT_MESSAGE_END'}]);
+        expect(container.state).toBe('running');
+
+        // Tool call starts, receives args, finishes, and returns a result while run stays active
+        runs[0].emit([{parentMessageId: 'a-step-1', toolCallId: 'tc-1', toolCallName: 'checkHealth', type: 'TOOL_CALL_START'}]);
+        expect(container.state).toBe('running');
+
+        runs[0].emit([{delta: '{"scope":"all"}', toolCallId: 'tc-1', type: 'TOOL_CALL_ARGS'}]);
+        expect(container.state).toBe('running');
+
+        runs[0].emit([{toolCallId: 'tc-1', type: 'TOOL_CALL_END'}]);
+        expect(container.state).toBe('running');
+
+        runs[0].emit([{content: '{"ok":true}', messageId: 'a-tool-res', toolCallId: 'tc-1', type: 'TOOL_CALL_RESULT'}]);
+        expect(container.state).toBe('running');
+
+        // Second text message starts (before its first token), streams, and finishes while run stays active
+        runs[0].emit([{messageId: 'a-step-2', role: 'assistant', type: 'TEXT_MESSAGE_START'}]);
+        expect(container.state).toBe('running');
+
+        runs[0].emit([{delta: 'All systems healthy.', messageId: 'a-step-2', type: 'TEXT_MESSAGE_CONTENT'}]);
+        expect(container.state).toBe('running');
+
+        runs[0].emit([{messageId: 'a-step-2', type: 'TEXT_MESSAGE_END'}]);
+        expect(container.state).toBe('running');
+
+        runs[0].emit([{runId: runs[0].input.runId, threadId: container.session.threadId, type: 'RUN_FINISHED'}]);
+        runs[0].finish();
+        await runPromise;
+
+        expect(container.state).toBe('idle')
     });
 
     test('ContainerController guards send while running/waiting, forwards stop/retry/resolve, and supports subclass overrides', async () => {
@@ -639,22 +794,33 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         created.push(container);
 
         expect(container.getEmptyState().text).toBe('Start a conversation');
+        expect(container.getStateText('waiting')).toBe('Answer the question above to continue.');
         expect(container.getSuggestionsContainer().vdom['aria-label']).toBe('Suggested prompts');
 
         localeProvider.locale = 'de';
         expect(container.getEmptyState().text).toBe('Gespräch starten');
         expect(container.getStateText('waitingFirstToken')).toBe('Denkt nach…');
+        expect(container.getStateText('waiting')).toBe('Beantworten Sie die Frage oben, um fortzufahren.');
         expect(container.getSuggestionsContainer().vdom['aria-label']).toBe('Vorgeschlagene Eingaben');
 
         localeProvider.locale = 'es';
         expect(container.getEmptyState().text).toBe('Iniciar una conversación');
         expect(container.getStateText('waitingFirstToken')).toBe('Pensando…');
+        expect(container.getStateText('waiting')).toBe('Responde a la pregunta de arriba para continuar.');
 
         localeProvider.locale = 'fr';
         expect(container.getEmptyState().text).toBe('Démarrer une conversation');
         expect(container.getStateText('waitingFirstToken')).toBe('Réflexion…');
+        expect(container.getStateText('waiting')).toBe('Répondez à la question ci-dessus pour continuer.');
 
-        // Verify all static i18n keys exist in de, es, fr catalogs
+        // Verify no unused i18n keys remain and all static i18n keys exist in de, es, fr catalogs
+        for (const removedKey of ['neo.chat.container.emptyTitle', 'neo.chat.container.state.failed']) {
+            expect(Object.hasOwn(ChatContainer.i18n, removedKey)).toBe(false);
+            expect(Object.hasOwn(de, removedKey)).toBe(false);
+            expect(Object.hasOwn(es, removedKey)).toBe(false);
+            expect(Object.hasOwn(fr, removedKey)).toBe(false)
+        }
+
         for (const key of Object.keys(ChatContainer.i18n)) {
             expect(de[key], `de missing ${key}`).toBeTruthy();
             expect(es[key], `es missing ${key}`).toBeTruthy();

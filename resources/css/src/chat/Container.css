@@ -19,14 +19,13 @@
         flex      : 1 1 auto;
         min-height: 0;
         overflow-y: auto;
+    }
 
-        &.neo-chat-container-error-banner {
-            background-color: var(--neo-chat-container-error-background-color);
-            border-color    : var(--neo-chat-container-error-border-color);
-            flex            : none;
-            overflow-y      : visible;
-            padding         : var(--neo-chat-container-error-padding);
-        }
+    .neo-chat-container-error {
+        background-color: var(--neo-chat-container-error-background-color);
+        border-color    : var(--neo-chat-container-error-border-color);
+        flex            : none;
+        padding         : var(--neo-chat-container-error-padding);
     }
 
     .neo-chat-container-suggestions {

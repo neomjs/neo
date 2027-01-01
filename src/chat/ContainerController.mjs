@@ -25,15 +25,28 @@ class ContainerController extends ComponentController {
     }
 
     /**
-     * @summary Sends the prompt carried by a clicked suggestion button through {@link #send}.
+     * @summary Moves keyboard focus to the composer's message field when a transient action button hides.
+     * @protected
+     */
+    focusComposer() {
+        let field = this.component?.getComposer()?.getField?.();
+
+        field && !field.disabled && field.focus?.()
+    }
+
+    /**
+     * @summary Sends the prompt carried by a clicked suggestion button through {@link #send} and moves focus to the composer field.
      * @param {Object} data Button click event payload
      * @returns {Promise<{reason?: String, success: Boolean}>|{reason: String, success: Boolean}}
      */
     onSuggestionClick(data) {
-        let button = data?.component,
-            text   = button?.suggestionText ?? button?.text ?? '';
+        let me     = this,
+            button = data?.component,
+            text   = button?.suggestionText ?? button?.text ?? '',
+            result = me.send({files: [], text});
 
-        return this.send({files: [], text})
+        me.focusComposer();
+        return result
     }
 
     /**
@@ -76,6 +89,7 @@ class ContainerController extends ComponentController {
         let promise = session.retry(messageId);
 
         view?.getList()?.scrollToEnd?.();
+        me.focusComposer();
         return promise
     }
 

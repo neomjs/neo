@@ -136,6 +136,10 @@ test.describe('Neo.chat.Container browser contract', () => {
         const inPageMs = await page.evaluate(() => window.__neoStatusTiming);
         expect(inPageMs).toBeLessThan(100);
 
+        // Choosing a suggestion moves keyboard focus into the composer field rather than falling back to body
+        const textarea = page.locator('.neo-chat-composer textarea.neo-textfield-input');
+        await expect(textarea).toBeFocused();
+
         // Speed up playback after verifying the initial < 100 ms waiting indicator
         await appWorker.evaluate(() => {
             const cmp = Neo.manager.Component.findFirst({ntype: 'chat-container'});
@@ -148,7 +152,6 @@ test.describe('Neo.chat.Container browser contract', () => {
         await expect(page.locator('.neo-chat-container-suggestions')).toBeHidden();
 
         // Send a second turn via the composer -> replays tool-calls.jsonl
-        const textarea = page.locator('.neo-chat-composer textarea.neo-textfield-input');
         await textarea.click();
         await page.keyboard.type('Inspect tool calls');
         await page.keyboard.press('Enter');
@@ -283,7 +286,7 @@ test.describe('Neo.chat.Container browser contract', () => {
                         attempts++;
 
                         if (attempts === 1) {
-                            return Promise.reject(new Error('Connection interrupted by upstream gateway. Extra detail omitted.'))
+                            return Promise.reject(new Error('POST https://agents.example.com/v1/chat answered with status 503. Extra detail omitted.'))
                         }
 
                         onEvents([
@@ -322,21 +325,27 @@ test.describe('Neo.chat.Container browser contract', () => {
         await page.keyboard.type('First request');
         await page.keyboard.press('Enter');
 
-        // Failure banner shows one sentence, preserves messages, and keeps a typed follow-up draft
+        // Failure banner uses dedicated compact error slot (flex: none), keeps URL sentence intact, and keeps a typed follow-up draft
+        const errorBanner = page.locator(`#${id} .neo-chat-container-error`);
         await expect(page.locator(`#${id}`)).toHaveAttribute('data-state', 'failed');
         await expect(page.locator(`#${id} .neo-chat-message-view`).first()).toContainText('First request');
-        await expect(page.locator(`#${id} .neo-chat-container-empty .neo-empty-state-description`)).toHaveText('Connection interrupted by upstream gateway.');
+        await expect(errorBanner).toBeVisible();
+        await expect(errorBanner.locator('.neo-empty-state-description')).toHaveText('POST https://agents.example.com/v1/chat answered with status 503.');
+
+        const errorBox = await errorBanner.boundingBox();
+        expect(errorBox.height).toBeLessThan(180);
 
         await textarea.click();
         await page.keyboard.type('Unsent follow-up draft');
         await expect(textarea).toHaveValue('Unsent follow-up draft');
 
-        // Clicking "Try again" retries cleanly while preserving the typed draft
-        await page.locator(`#${id} .neo-chat-container-empty .neo-empty-state-action`).click();
+        // Clicking "Try again" retries cleanly, preserves typed draft, and moves keyboard focus back to the composer field
+        await errorBanner.locator('.neo-empty-state-action').click();
 
         await expect(page.locator(`#${id}`)).toHaveAttribute('data-state', 'idle');
         await expect(page.locator(`#${id} .neo-chat-message-view`).last()).toContainText('Retry succeeded cleanly.');
         await expect(textarea).toHaveValue('Unsent follow-up draft');
+        await expect(textarea).toBeFocused();
 
         // Swap to session B -> messages and draft switch cleanly
         await appWorker.evaluate(targetId => {

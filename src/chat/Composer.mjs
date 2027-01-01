@@ -229,11 +229,24 @@ class Composer extends Container {
     }
 
     /**
-     * @summary Appends files to the composer when {@link #files} is enabled.
+     * @summary Appends files to the composer when {@link #files} is enabled and the composer is not disabled.
      * @param {File[]|FileList} incomingFiles Files to attach
      */
     addFiles(incomingFiles) {
-        this.files && this.getFilesComponent()?.addFiles(incomingFiles)
+        let me = this;
+
+        !me.disabled && me.files && me.getFilesComponent()?.addFiles(incomingFiles)
+    }
+
+    /**
+     * @summary Propagates {@link #disabled} to the message field, attachment strip, and Send/Stop action button.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetDisabled(value, oldValue) {
+        super.afterSetDisabled(value, oldValue);
+        this.isConstructed && this.syncDisabledState()
     }
 
     /**
@@ -400,7 +413,9 @@ class Composer extends Container {
      * @protected
      */
     canSend() {
-        return this.getText().trim().length > 0 || this.getFiles().length > 0
+        let me = this;
+
+        return !me.disabled && (me.getText().trim().length > 0 || me.getFiles().length > 0)
     }
 
     /**
@@ -543,7 +558,7 @@ class Composer extends Container {
 
         me.syncLabels();
         me.syncFilesSlot();
-        me.syncSendButton()
+        me.syncDisabledState()
     }
 
     /**
@@ -629,6 +644,7 @@ class Composer extends Container {
             field = me.getField();
 
         if (
+            !me.disabled &&
             field &&
             data?.key === 'Enter' &&
             !data.isComposing &&
@@ -680,6 +696,10 @@ class Composer extends Container {
     onSendButtonClick() {
         let me = this;
 
+        if (me.disabled) {
+            return
+        }
+
         me.running ? me.fire('stop', {component: me}) : me.submit()
     }
 
@@ -706,7 +726,7 @@ class Composer extends Container {
     submit() {
         let me = this;
 
-        if (me.running || !me.canSend()) {
+        if (me.disabled || me.running || !me.canSend()) {
             return false
         }
 
@@ -725,6 +745,21 @@ class Composer extends Container {
 
         me.#draftVersion === version && me.clear();
         return true
+    }
+
+    /**
+     * @summary Synchronizes child control disabled state (`field`, `files`, and `send`) with {@link #disabled}.
+     * @protected
+     */
+    syncDisabledState() {
+        let me       = this,
+            disabled = Boolean(me.disabled),
+            field    = me.getField(),
+            filesCmp = me.getFilesComponent();
+
+        field    && (field.disabled    = disabled);
+        filesCmp && (filesCmp.disabled = disabled);
+        me.syncSendButton()
     }
 
     /**
@@ -810,7 +845,7 @@ class Composer extends Container {
         }
 
         patch = {
-            disabled: isRunning ? false : !me.canSend(),
+            disabled: me.disabled ? true : (isRunning ? false : !me.canSend()),
             iconCls : isRunning ? 'fa fa-stop' : 'fa fa-paper-plane',
             ui      : isRunning ? 'secondary' : (me.sendConfig?.ui || 'primary')
         };
