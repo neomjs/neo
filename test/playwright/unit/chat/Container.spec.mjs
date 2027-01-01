@@ -1131,7 +1131,13 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
     });
 
     test('MessageRows restores non-zero scrollTop on remount when followEnd is false', async () => {
-        const origDomAccess = Neo.main?.DomAccess,
+        const hadMain       = Object.hasOwn(Neo, 'main'),
+              origMain      = Neo.main,
+              hadDomAccess  = Boolean(origMain && Object.hasOwn(origMain, 'DomAccess')),
+              origDomAccess = origMain?.DomAccess,
+              hadScrollTo   = Boolean(origDomAccess && Object.hasOwn(origDomAccess, 'scrollTo')),
+              origScrollTo  = origDomAccess?.scrollTo,
+              sentinelKey   = Symbol('neo-main-sentinel'),
               scrollCalls   = [],
               rows          = Neo.create(MessageRows, {
                   appName,
@@ -1147,18 +1153,29 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
               });
 
         created.push(rows);
-        Neo.main = {
-            ...(Neo.main || {}),
-            DomAccess: {
-                ...(origDomAccess || {}),
-                scrollTo: async payload => {
-                    scrollCalls.push(payload);
-                    return true
-                }
-            }
-        };
+
+        if (hadMain && origMain) {
+            Object.defineProperty(origMain, sentinelKey, {
+                configurable: true,
+                enumerable  : false,
+                value       : 'keep'
+            })
+        }
 
         try {
+            if (!Neo.main) {
+                Neo.main = {}
+            }
+
+            if (!Neo.main.DomAccess) {
+                Neo.main.DomAccess = {}
+            }
+
+            Neo.main.DomAccess.scrollTo = async payload => {
+                scrollCalls.push(payload);
+                return true
+            };
+
             rows.set({followEnd: false, mounted: false});
             rows.scrollTop = 340;
             rows.windowId  = 'win-2';
@@ -1171,9 +1188,34 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
                 windowId : 'win-2'
             })
         } finally {
-            if (Neo.main) {
-                Neo.main.DomAccess = origDomAccess
+            if (!hadMain) {
+                delete Neo.main
+            } else {
+                Neo.main = origMain;
+
+                if (origMain) {
+                    if (!hadDomAccess) {
+                        delete origMain.DomAccess
+                    } else {
+                        origMain.DomAccess = origDomAccess;
+
+                        if (origDomAccess) {
+                            if (hadScrollTo) {
+                                origDomAccess.scrollTo = origScrollTo
+                            } else {
+                                delete origDomAccess.scrollTo
+                            }
+                        }
+                    }
+                }
             }
+        }
+
+        if (hadMain && origMain) {
+            expect(Neo.main).toBe(origMain);
+            expect(Neo.main[sentinelKey]).toBe('keep');
+            expect(Neo.main.DomAccess).toBe(origDomAccess);
+            delete origMain[sentinelKey]
         }
     })
 });

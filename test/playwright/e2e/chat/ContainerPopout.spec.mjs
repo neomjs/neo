@@ -20,6 +20,17 @@ function readRecordedText(filePath) {
         .join('')
 }
 
+/**
+ * Reads the live SharedWorker conversation store snapshot via Neo RMA.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{messages: Array<{id: String, role: String, status: String, text: String}>, sessionStatus: String|null, state: String|null}>}
+ */
+async function readConversationSnapshot(page) {
+    return page.evaluate(() =>
+        Neo.worker.App.getConfigs({id: 'chat-popout-viewport', keys: 'conversationSnapshot'})
+    )
+}
+
 test.describe('Neo.chat.Container multi-window popout', () => {
     test.setTimeout(90000);
 
@@ -81,7 +92,21 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             await expect(popupStatus).toBeHidden();
             await expect(popupComposer).toHaveValue('Inspect tool calls from popup');
 
-            // Verify every section/token of the recorded markdown arrived with zero loss or duplication
+            // Verify the actual completed assistant message matches the full recording character-for-character (zero loss/duplication)
+            await expect.poll(async () => {
+                const snap = await readConversationSnapshot(page);
+                return snap.messages[1]?.status === 'complete' && snap.sessionStatus === 'idle'
+            }, {timeout: 15000}).toBe(true);
+
+            const firstSnap = await readConversationSnapshot(page);
+            expect(firstSnap.messages).toHaveLength(2);
+            expect(firstSnap.messages[1].id).toMatch(/:msg-long-1$/);
+            expect(firstSnap.messages[1].role).toBe('assistant');
+            expect(firstSnap.messages[1].status).toBe('complete');
+            expect(firstSnap.messages[1].text).toBe(expectedMarkdown);
+            expect(firstSnap.messages[1].text.length).toBe(1049);
+
+            // Keep separate rendered DOM checks for what the reader actually sees in the detached window
             const renderedFirst = await popup.locator('.neo-chat-part-text').last().innerText(),
                   expectedLines = [
                       'Coalescing streaming deltas into frame-aligned batches avoids redundant layout work while keeping perceived latency low.',
@@ -90,10 +115,9 @@ test.describe('Neo.chat.Container multi-window popout', () => {
                       'class BatchQueue {',
                       'onFlush(batch);',
                       '2. Delivery Trade-Offs',
+                      'Jitter under load',
                       'Clock-paced batching ensures a throttled background tab catches up in one single ordered commit.'
                   ];
-
-            expect(expectedMarkdown.length).toBe(1049);
 
             for (const line of expectedLines) {
                 expect(expectedMarkdown).toContain(line);
@@ -163,8 +187,28 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             await expect(container.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
             await homeComposer.focus();
             await page.keyboard.press('Enter');
-            await expect(container).toHaveAttribute('data-state', 'idle', {timeout: 15000});
-            await expect(container.locator('.neo-chat-message-view')).toHaveCount(6);
+
+            // Wait for the third turn's assistant reply (message 7: 2 from turn 1 + 3 from tool-calls + 2 from turn 3) to complete
+            await expect.poll(async () => {
+                const snap = await readConversationSnapshot(page);
+                return snap.messages.length === 7 &&
+                    snap.messages[6]?.role === 'assistant' &&
+                    snap.messages[6]?.status === 'complete' &&
+                    snap.sessionStatus === 'idle' &&
+                    snap.state === 'idle'
+            }, {timeout: 15000}).toBe(true);
+
+            const finalSnap = await readConversationSnapshot(page);
+            expect(finalSnap.messages[5]).toMatchObject({
+                role  : 'user',
+                status: 'complete',
+                text  : 'Draft surviving return'
+            });
+            expect(finalSnap.messages[6].id).toMatch(/:msg-long-1$/);
+            expect(finalSnap.messages[6].id).not.toBe(firstSnap.messages[1].id);
+            expect(finalSnap.messages[6].text).toBe(expectedMarkdown);
+            await expect(container).toHaveAttribute('data-state', 'idle');
+            await expect(container.locator('.neo-chat-part-text').last()).toContainText('Clock-paced batching ensures a throttled background tab catches up in one single ordered commit.');
             expect(errors).toEqual({child: [], parent: []})
         } finally {
             popup && !popup.isClosed() && await popup.close()
@@ -172,7 +216,8 @@ test.describe('Neo.chat.Container multi-window popout', () => {
     });
 
     test('AC-2 mid-run close: closing popup while streaming continues the run at home without losing tokens', async ({page}) => {
-        let popup = null;
+        const expectedMarkdown = readRecordedText(LONG_RECORD);
+        let   popup            = null;
 
         try {
             await page.setViewportSize({height: 700, width: 1024});
@@ -197,9 +242,16 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             await popup.close();
             popup = null;
 
-            // Run continues seamlessly at home and finishes with the complete answer
+            // Run continues seamlessly at home and finishes with the exact complete recording
             await expect(container.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
-            await expect(container).toHaveAttribute('data-state', 'idle', {timeout: 15000});
+            await expect.poll(async () => {
+                const snap = await readConversationSnapshot(page);
+                return snap.messages[1]?.status === 'complete' && snap.sessionStatus === 'idle' && snap.state === 'idle'
+            }, {timeout: 15000}).toBe(true);
+
+            const homeSnap = await readConversationSnapshot(page);
+            expect(homeSnap.messages[1].text).toBe(expectedMarkdown);
+            await expect(container).toHaveAttribute('data-state', 'idle');
             await expect(container.locator('.neo-chat-part-text').last()).toContainText('2. Delivery Trade-Offs');
             await expect(container.locator('.neo-chat-part-text').last()).toContainText('Clock-paced batching ensures a throttled background tab catches up in one single ordered commit.')
         } finally {

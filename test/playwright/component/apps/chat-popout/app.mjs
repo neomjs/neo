@@ -17,6 +17,10 @@ class MainContainer extends Viewport {
          */
         className: 'ChatPopoutTest.MainContainer',
         /**
+         * @member {String} id='chat-popout-viewport'
+         */
+        id: 'chat-popout-viewport',
+        /**
          * @member {Object[]} items
          */
         items: [{
@@ -55,6 +59,29 @@ class MainContainer extends Viewport {
          * @member {Object} layout={align:'stretch',ntype:'vbox'}
          */
         layout: {align: 'stretch', ntype: 'vbox'}
+    }
+
+    /**
+     * @summary Returns a serializable snapshot of the live conversation store and state for E2E verification.
+     * @returns {{messages: Array<{id: String, role: String, status: String, text: String}>, sessionStatus: String|null, state: String|null}}
+     */
+    get conversationSnapshot() {
+        let chat  = this.getReference('chat'),
+            store = chat?.session?.store;
+
+        return {
+            messages: store ? store.items.map(rec => ({
+                id    : rec.id,
+                role  : rec.role,
+                status: rec.status,
+                text  : (rec.parts || [])
+                    .filter(part => part?.type === 'text')
+                    .map(part => part.text || '')
+                    .join('')
+            })) : [],
+            sessionStatus: chat?.session?.status ?? null,
+            state        : chat?.state ?? null
+        }
     }
 
     /**
