@@ -209,7 +209,8 @@ class ChatContainer extends Container {
                     hidden   : true,
                     module   : Component,
                     reference: 'notice',
-                    vdom     : {'aria-live': 'polite', role: 'status'},
+                    role     : 'status',
+                    vdom     : {'aria-live': 'polite'},
                     weight   : 15
                 },
                 popoutHost: {
@@ -243,7 +244,7 @@ class ChatContainer extends Container {
                                     layout   : 'base',
                                     module   : Container,
                                     reference: 'suggestions',
-                                    vdom     : {role: 'group'},
+                                    role     : 'group',
                                     weight   : 20
                                 },
                                 list: {
@@ -270,7 +271,8 @@ class ChatContainer extends Container {
                                     hidden   : true,
                                     module   : Component,
                                     reference: 'status',
-                                    vdom     : {'aria-live': 'polite', role: 'status'},
+                                    role     : 'status',
+                                    vdom     : {'aria-live': 'polite'},
                                     weight   : 35
                                 },
                                 composer: {
@@ -425,6 +427,12 @@ class ChatContainer extends Container {
      * @private
      */
     #lastPopoutLabels = {}
+    /**
+     * DOM event that triggered the in-flight detach or attach action so touch taps keep the software keyboard closed.
+     * @member {Object|null} #lastMoveEvent=null
+     * @private
+     */
+    #lastMoveEvent = null
     /**
      * Last observed `session.status` used to detect transitions into `'running'` for accurate first-token detection.
      * @member {String|null} #observedStatus=null
@@ -613,16 +621,25 @@ class ChatContainer extends Container {
 
     /**
      * @summary Closes the detached conversation window and returns the live conversation to this container.
+     * @param {Object|null} [domEvent=null] Originating DOM event for touch-focus guarding
      * @returns {Promise<Boolean>} True when a detached window close request was sent, false otherwise
      */
-    async attach() {
+    async attach(domEvent=null) {
         let me = this;
 
         if (me.isDestroyed || !me.#popout?.target) {
             return false
         }
 
-        return Boolean(await me.#popout.close())
+        me.#lastMoveEvent = domEvent;
+
+        let closed = Boolean(await me.#popout.close());
+
+        if (!closed) {
+            me.#lastMoveEvent = null
+        }
+
+        return closed
     }
 
     /**
@@ -837,9 +854,10 @@ class ChatContainer extends Container {
      * @summary Opens the conversation in a separate browser window via {@link Neo.plugin.Popout}, keeping the same
      * live component instances and state. When the browser blocks the popup, keeps the conversation in place and shows
      * a polite status explanation.
+     * @param {Object|null} [domEvent=null] Originating DOM event for touch-focus guarding
      * @returns {Promise<Boolean>} True when the window opened or focused, false when unavailable or blocked
      */
-    async detach() {
+    async detach(domEvent=null) {
         let me = this;
 
         if (me.isDestroyed || !me.canPopout()) {
@@ -856,15 +874,44 @@ class ChatContainer extends Container {
 
         me.#popout.url = me.windowUrl;
 
+        if (!me.isDetached()) {
+            me.#lastMoveEvent = domEvent
+        }
+
         let opened = Boolean(await me.#popout.open());
 
         if (me.isDestroyed) {
             return false
         }
 
+        if (!opened) {
+            me.#lastMoveEvent = null
+        }
+
         me.#popoutBlocked = !opened;
         me.syncPopoutControls();
         return opened
+    }
+
+    /**
+     * @summary Moves keyboard focus into the composer field once the moved conversation mounts in its target window.
+     * @param {Object|null} [domEvent=null] Originating DOM event (`detail > 0` on touch devices leaves focus alone)
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async focusComposerAfterMove(domEvent=null) {
+        let me       = this,
+            composer = me.getComposer();
+
+        if (!composer || composer.isDestroyed) {
+            return
+        }
+
+        await composer.mountedPromise;
+
+        if (!me.isDestroyed && !composer.isDestroyed) {
+            me.controller?.focusComposer(domEvent)
+        }
     }
 
     /**
@@ -877,7 +924,6 @@ class ChatContainer extends Container {
 
         return me.#body ||
             me.getPopoutHost()?.items?.find(item => item.reference === 'body') ||
-            me.items?.find(item => item.reference === 'body') ||
             null
     }
 
@@ -1181,10 +1227,12 @@ class ChatContainer extends Container {
      * @protected
      */
     onPopin() {
-        let me     = this,
-            target = me.#popoutTarget;
+        let me        = this,
+            moveEvent = me.#lastMoveEvent,
+            target    = me.#popoutTarget;
 
-        me.#popoutTarget = null;
+        me.#lastMoveEvent = null;
+        me.#popoutTarget  = null;
 
         if (target && !target.isDestroyed) {
             target.removeCls('neo-chat-container')
@@ -1200,6 +1248,7 @@ class ChatContainer extends Container {
 
         me.syncAll();
         me.syncPopoutControls();
+        me.focusComposerAfterMove(moveEvent);
         me.fire('popin', {component: me})
     }
 
@@ -1211,8 +1260,10 @@ class ChatContainer extends Container {
      * @protected
      */
     onPopout({target}) {
-        let me = this;
+        let me        = this,
+            moveEvent = me.#lastMoveEvent;
 
+        me.#lastMoveEvent = null;
         me.#popoutBlocked = false;
         me.#popoutTarget  = target;
 
@@ -1221,7 +1272,6 @@ class ChatContainer extends Container {
         }
 
         if (target && !target.isDestroyed) {
-            target.additionalThemeFiles = [...new Set([...(target.additionalThemeFiles || []), me.className])];
             Neo.currentWorker?.insertThemeFiles?.(target.windowId, me.__proto__);
             target.addCls('neo-chat-container')
         }
@@ -1232,6 +1282,7 @@ class ChatContainer extends Container {
 
         me.syncAll();
         me.syncPopoutControls();
+        me.focusComposerAfterMove(moveEvent);
         me.fire('popout', {component: me, target})
     }
 
@@ -1414,14 +1465,13 @@ class ChatContainer extends Container {
         }
 
         if (header && !header.isDestroyed) {
-            let otherActions = Boolean(header.getActionItems?.().some(item => item.action !== 'popout' && !item.hidden)),
-                customItems  = me.headerConfig?.items,
-                hasItems     = Boolean(customItems && (Array.isArray(customItems) ? customItems.length > 0 : Object.keys(customItems).length > 0));
+            let spacer   = header.getActionSpacer?.(),
+                hasItems = Boolean(header.items?.some(item => item !== popoutBtn && item !== spacer && !item.hidden));
 
-            header.toggleCls('neo-chat-container-header-popout-only', showPopout && !otherActions && !hasItems);
+            header.toggleCls('neo-chat-container-header-popout-only', showPopout && !hasItems);
 
             if (me.headerConfig?.hidden === undefined) {
-                header.hidden = !(showPopout || otherActions || hasItems)
+                header.hidden = !(showPopout || hasItems)
             }
         }
 
@@ -1494,7 +1544,12 @@ class ChatContainer extends Container {
         if (me.#observedStatus !== 'running') {
             me.#observedStatus = 'running';
             me.#runStartLastId = store?.count ? store.getAt(store.count - 1)?.id ?? null : null;
-            me.#runHasOutput   = Boolean(isAttach && me.hasStreamingAssistantOutput(store))
+            me.#runHasOutput   = Boolean(isAttach && me.hasStreamingAssistantOutput(store));
+
+            if (me.#popoutBlocked) {
+                me.#popoutBlocked = false;
+                me.syncPopoutControls()
+            }
         }
     }
 

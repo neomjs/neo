@@ -26,18 +26,20 @@ class ContainerController extends ComponentController {
 
     /**
      * @summary Returns a detached conversation window back into its home {@link Neo.chat.Container}.
+     * @param {Object} [data] Originating button or `EmptyState` action payload
      * @returns {Promise<Boolean>}
      */
-    attach() {
-        return this.component?.attach?.() ?? Promise.resolve(false)
+    attach(data) {
+        return this.component?.attach?.(data?.domEvent ?? data) ?? Promise.resolve(false)
     }
 
     /**
      * @summary Moves the {@link Neo.chat.Container} conversation into a browser window of its own.
+     * @param {Object} [data] Originating toolbar button click event
      * @returns {Promise<Boolean>}
      */
-    detach() {
-        return this.component?.detach?.() ?? Promise.resolve(false)
+    detach(data) {
+        return this.component?.detach?.(data?.domEvent ?? data) ?? Promise.resolve(false)
     }
 
     /**

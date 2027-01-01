@@ -458,6 +458,66 @@ test.describe('Neo.chat.Container browser contract', () => {
         })
     });
 
+    test('renders semantic roles on notice, suggestions, and status in DOM and keeps runtime header items visible after locale switch', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+        const id        = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: LocaleProvider}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../localization/Provider.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            const localeProvider = Neo.create(LocaleProvider, {locale: 'en'}),
+                  session        = Neo.create(Session, {agent: {run: () => Promise.resolve()}}),
+                  vp             = Neo.getComponent('component-test-viewport'),
+                  cmp            = vp.add({
+                      flex       : 1,
+                      localeProvider,
+                      module     : ChatContainer,
+                      session,
+                      suggestions: [{label: 'Ask something'}]
+                  });
+
+            // Runtime header item added via getHeader().add() and shown
+            cmp.getHeader().add({cls: ['runtime-header-badge'], ntype: 'component', text: 'Thread header'});
+            cmp.getHeader().hidden = false;
+
+            // Mount notice and status so their live-region DOM nodes can be verified directly
+            cmp.getNotice().set({hidden: false, text: 'Popup blocked'});
+            cmp.getStatusIndicator().set({hidden: false, text: 'Working'});
+
+            globalThis.__roleAndHeader = {cmp, localeProvider, session};
+            return cmp.id
+        });
+        createdIds.push(id);
+
+        // Verify semantic ARIA roles reach the rendered DOM (not stripped by component.Base#role_ = null)
+        await expect(page.locator(`#${id} .neo-chat-container-suggestions`)).toHaveAttribute('role', 'group');
+        await expect(page.locator(`#${id} .neo-chat-container-notice`)).toHaveAttribute('role', 'status');
+        await expect(page.locator(`#${id} .neo-chat-container-status`)).toHaveAttribute('role', 'status');
+
+        // Runtime header item stays visible across a live locale switch
+        const header = page.locator(`#${id} .neo-chat-container-header`);
+        await expect(header).toBeVisible();
+        await expect(header.locator('.runtime-header-badge')).toHaveText('Thread header');
+
+        await appWorker.evaluate(() => {
+            globalThis.__roleAndHeader.localeProvider.locale = 'de'
+        });
+
+        await expect(header).toBeVisible();
+        await expect(header.locator('.runtime-header-badge')).toHaveText('Thread header');
+
+        await appWorker.evaluate(() => {
+            globalThis.__roleAndHeader?.localeProvider?.destroy();
+            globalThis.__roleAndHeader?.session?.destroy();
+            delete globalThis.__roleAndHeader
+        })
+    });
+
     for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         test(`AC-6 (${theme}): zero overflow from 320px phone (including open keyboard height) to desktop, and >= 4.5:1 WCAG contrast`, async ({page}) => {
             await page.goto('examples/chat/container/index.html');

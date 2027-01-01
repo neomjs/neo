@@ -1217,5 +1217,133 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
             expect(Neo.main.DomAccess).toBe(origDomAccess);
             delete origMain[sentinelKey]
         }
+    });
+
+    test('sets semantic role configs on notice/suggestions/status, retains runtime header items across locale switches, clears blocked notice on next turn, and guards move focus on touch taps', async () => {
+        const origSharedWorkers = Neo.config.useSharedWorkers,
+              origTouch         = Neo.config.hasTouchEvents,
+              origMain          = Neo.Main,
+              origWindowConfigs = Neo.windowConfigs,
+              {on, un}          = Neo.currentWorker,
+              worker            = Neo.create(Composer, {appName}),
+              popupWin          = 'win-popout-ra4',
+              {agent, runs}     = createControllableAgent();
+
+        let allowOpen = false;
+
+        try {
+            Neo.config.useSharedWorkers = true;
+            Neo.Main                    = {
+                ...origMain,
+                getWindowData: async () => ({innerHeight: 700, outerHeight: 780, screenLeft: 10, screenTop: 20}),
+                windowClose  : async () => true,
+                windowFocus  : async () => true,
+                windowOpen   : async () => allowOpen
+            };
+            Neo.currentWorker.on        = (...args) => worker.on(...args);
+            Neo.currentWorker.un        = (...args) => worker.un(...args);
+
+            const localeProvider = Neo.create(Localization, {appName, locale: 'en'}),
+                  view           = Neo.create(ChatContainer, {
+                      appName,
+                      localeProvider,
+                      session  : {agent},
+                      windowId : 'home-ra4-win',
+                      windowUrl: '/chat-child/index.html'
+                  }),
+                  ContainerBase  = view.getPopoutHost().constructor,
+                  targetView     = Neo.create(ContainerBase, {appName, layout: 'fit', windowId: popupWin}),
+                  plugin         = view.getPopoutHost().getPlugin('popout');
+
+            created.push(localeProvider, view, targetView);
+            view.getPopoutHost().getDomRect = async () => ({height: 600, left: 20, top: 20, width: 500});
+            Neo.apps['home-ra4-win']        = {mainView: view};
+            Neo.apps[popupWin]              = {mainView: targetView};
+            Neo.windowConfigs               = {...origWindowConfigs, [popupWin]: {url: {search: `?id=${plugin.id}`}}};
+
+            // Notice, suggestions, and status expose semantic ARIA roles via `role` config (not overwritten by role_: null)
+            expect(view.getNotice().role).toBe('status');
+            expect(view.getNotice().vdom.role).toBe('status');
+            expect(view.getSuggestionsContainer().role).toBe('group');
+            expect(view.getSuggestionsContainer().vdom.role).toBe('group');
+            expect(view.getStatusIndicator().role).toBe('status');
+            expect(view.getStatusIndicator().vdom.role).toBe('status');
+
+            // Runtime item added via getHeader().add() stays visible across locale switches even when popout is hidden
+            const runtimeLabel = view.getHeader().add({ntype: 'component', text: 'Live thread'});
+            view.getHeader().hidden = false;
+            Neo.config.useSharedWorkers = false;
+            localeProvider.locale = 'de';
+            expect(runtimeLabel.hidden).toBe(false);
+            expect(view.getHeader().hidden).toBe(false);
+            Neo.config.useSharedWorkers = true;
+            localeProvider.locale = 'en';
+
+            // Blocked popup notice clears once the user starts another turn
+            expect(await view.detach()).toBe(false);
+            expect(view.getNotice().hidden).toBe(false);
+
+            view.getComposer().draft = {files: [], text: 'Continue in place'};
+            expect(view.getComposer().submit()).toBe(true);
+            expect(runs).toHaveLength(1);
+            expect(view.getNotice().hidden).toBe(true);
+
+            runs[0].emit([
+                {runId: runs[0].input.runId, threadId: view.session.threadId, type: 'RUN_STARTED'},
+                {runId: runs[0].input.runId, threadId: view.session.threadId, type: 'RUN_FINISHED'}
+            ]);
+            runs[0].finish();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            // focusComposerAfterMove focuses composer after keyboard move or popup close, and skips focus on touch taps
+            const field     = view.getComposer().getField(),
+                  origFocus = field.focus;
+            let   focusCount = 0;
+
+            field.focus = () => { focusCount++ };
+            view.getComposer().mounted = true;
+
+            try {
+                allowOpen = true;
+                Neo.config.hasTouchEvents = true;
+
+                // Touch tap (detail > 0 on touch device) leaves focus untouched
+                expect(await view.controller.detach({detail: 1})).toBe(true);
+                worker.fire('connect', {windowId: popupWin});
+                view.getComposer().mounted = true;
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(focusCount).toBe(0);
+
+                // Native popup close (no click event) restores focus to composer at home
+                worker.fire('disconnect', {windowId: popupWin});
+                view.getComposer().mounted = true;
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(focusCount).toBe(1);
+
+                // Keyboard Enter (detail === 0 even on touch-capable device) moves focus to composer
+                expect(await view.controller.detach({detail: 0})).toBe(true);
+                worker.fire('connect', {windowId: popupWin});
+                view.getComposer().mounted = true;
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(focusCount).toBe(2);
+
+                // Keyboard Enter on Bring back (EmptyState action payload) moves focus back to composer
+                expect(await view.controller.attach({domEvent: {detail: 0}})).toBe(true);
+                worker.fire('disconnect', {windowId: popupWin});
+                view.getComposer().mounted = true;
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(focusCount).toBe(3);
+            } finally {
+                field.focus = origFocus
+            }
+        } finally {
+            delete Neo.apps['home-ra4-win'];
+            delete Neo.apps[popupWin];
+            worker.isDestroyed || worker.destroy();
+            Neo.config.useSharedWorkers = origSharedWorkers;
+            Neo.config.hasTouchEvents   = origTouch;
+            Object.assign(Neo.currentWorker, {on, un});
+            Object.assign(Neo, {Main: origMain, windowConfigs: origWindowConfigs})
+        }
     })
 });

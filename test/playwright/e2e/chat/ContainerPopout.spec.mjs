@@ -60,15 +60,24 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             const homeComposer = container.locator('.neo-chat-composer textarea.neo-textfield-input');
             await homeComposer.fill('Inspect tool calls from popup');
 
+            // Trigger detach via keyboard Enter on "Open in its own window" -> popup composer receives focus
+            await popoutBtn.focus();
             const [opened] = await Promise.all([
                 page.waitForEvent('popup'),
-                popoutBtn.click()
+                page.keyboard.press('Enter')
             ]);
             popup = opened;
             popup.on('pageerror', error => errors.child.push(error.message));
 
             await popup.waitForURL(/\/test\/playwright\/component\/apps\/chat-popout\/child\/index\.html\?id=/);
             await expect(popup.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+
+            // Wait for the first replay to finish while detached -> composer returns to Send and status clears
+            const popupComposer = popup.locator('.neo-chat-composer textarea.neo-textfield-input'),
+                  popupSendBtn  = popup.locator('.neo-chat-composer-send'),
+                  popupStatus   = popup.locator('.neo-chat-container-status');
+
+            await expect(popupComposer).toBeFocused({timeout: 10000});
 
             // Home shows placeholder with reload notice and Bring back button
             const placeholder = container.locator('.neo-chat-container-placeholder');
@@ -82,11 +91,6 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             await page.getByRole('button', {name: 'Switch theme'}).click();
             await expect(page.locator('.neo-viewport')).toHaveClass(/neo-theme-neo-dark/);
             await expect(popup.locator('.neo-viewport')).toHaveClass(/neo-theme-neo-dark/);
-
-            // Wait for the first replay to finish while detached -> composer returns to Send and status clears
-            const popupComposer = popup.locator('.neo-chat-composer textarea.neo-textfield-input'),
-                  popupSendBtn  = popup.locator('.neo-chat-composer-send'),
-                  popupStatus   = popup.locator('.neo-chat-container-status');
 
             await expect(popupSendBtn).toHaveAccessibleName('Send', {timeout: 15000});
             await expect(popupStatus).toBeHidden();
@@ -152,12 +156,13 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             await expect(popup.locator('.neo-chat-jump-to-latest')).toBeVisible({timeout: 5000});
             await popupComposer.fill('Draft surviving return');
 
-            // AC-2: closing the detached window with its own close action brings conversation back intact
+            // AC-2: closing the detached window with its own close action brings conversation back intact and focuses home composer
             await popup.close();
             popup = null;
 
             await expect(placeholder).toBeHidden({timeout: 15000});
             await expect(container.locator('.neo-chat-container-body')).toBeVisible();
+            await expect(homeComposer).toBeFocused({timeout: 10000});
             await expect(homeComposer).toHaveValue('Draft surviving return');
             await expect(container.locator('.neo-chat-part-tool-call').first()).toHaveClass(/neo-expanded/);
 
@@ -179,13 +184,15 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             await expect.poll(async () => popup.locator('.neo-chat-message-rows').evaluate(el => el.scrollTop), {timeout: 5000})
                 .toBeGreaterThan(20);
 
-            // Return via placeholder Bring back button and send a third turn at home without resetting conversation
-            await placeholder.getByRole('button', {name: 'Bring back'}).click();
+            // Return via keyboard Enter on placeholder Bring back button -> home composer receives focus and sends turn 3
+            const bringBackBtn = placeholder.getByRole('button', {name: 'Bring back'});
+            await bringBackBtn.focus();
+            await page.keyboard.press('Enter');
             await expect.poll(() => popup.isClosed(), {timeout: 10000}).toBe(true);
             popup = null;
 
             await expect(container.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
-            await homeComposer.focus();
+            await expect(homeComposer).toBeFocused({timeout: 10000});
             await page.keyboard.press('Enter');
 
             // Wait for the third turn's assistant reply (message 7: 2 from turn 1 + 3 from tool-calls + 2 from turn 3) to complete
@@ -288,9 +295,19 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             });
 
             await popoutBtn.click();
-            await expect(container.locator('.neo-chat-container-notice')).toBeVisible({timeout: 5000});
-            await expect(container.locator('.neo-chat-container-notice')).toContainText('blocked');
+            const notice = container.locator('.neo-chat-container-notice');
+            await expect(notice).toBeVisible({timeout: 5000});
+            await expect(notice).toHaveAttribute('role', 'status');
+            await expect(notice).toContainText('blocked');
             await expect(container.locator('.neo-chat-container-body')).toBeVisible();
+
+            // Continuing the conversation clears the blocked-popup notice without needing a popup to open
+            await container.locator('.neo-chat-container-suggestion').first().click();
+            await expect(notice).toBeHidden({timeout: 5000});
+
+            // Trigger blocked notice once more, then unblock window.open and verify detach also clears it
+            await popoutBtn.click();
+            await expect(notice).toBeVisible({timeout: 5000});
 
             await page.evaluate(() => {
                 window.open = window.__origOpen;
