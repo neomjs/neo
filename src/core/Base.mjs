@@ -683,7 +683,7 @@ class Base {
                 }
 
                 await Base.promiseRemotes(className, remote)
-            } else {
+            } else if (!me.isDestroyed) {
                 // Instance-to-Instance Routing (ID-Driven)
                 // Unlike Singletons which broadcast their existence globally via 'registerRemote',
                 // instances dynamically build a `me.remote` object containing pre-bound proxy functions.

@@ -3,6 +3,7 @@ import {setup} from '../../setup.mjs';
 setup();
 
 import {test, expect} from '@playwright/test';
+import {execFileSync} from 'node:child_process';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Base           from '../../../../src/core/Base.mjs';
@@ -209,5 +210,54 @@ test.describe('core.Base#destroy refuses late config writes (#20080)', () => {
         ]);
 
         expect(state).toBe('ready')
+    });
+
+    test('a destroyed remote instance installs no proxies, while a live sibling gets a callable one (#25659)', () => {
+        // Fresh process: the one-report-per-class-and-key cache needs unitTestMode off from the start.
+        const script = `
+            import assert from 'node:assert/strict';
+            import {setup} from './test/playwright/setup.mjs';
+            import Neo from './src/Neo.mjs';
+            import * as core from './src/core/_export.mjs';
+            import Base from './src/core/Base.mjs';
+            setup();
+            Neo.config.unitTestMode = false;
+            const warnings = [];
+            console.warn = (...args) => warnings.push(args.join(' '));
+            let remoteCalls = 0;
+            class Remote extends Base {
+                static config = {
+                    className: 'Test.Unit.Core.DestroyRefusesLateWrites.Remote',
+                    remote   : {data: ['read']}
+                }
+                async initRemote() {
+                    remoteCalls++;
+                    return super.initRemote()
+                }
+            }
+            const RemoteClass = Neo.setupClass(Remote),
+                  destroyed   = Neo.create(RemoteClass),
+                  live        = Neo.create(RemoteClass);
+            destroyed.destroy();
+            await Promise.all([destroyed.ready(), destroyed.remotesReady(), live.ready(), live.remotesReady()]);
+            assert.equal(remoteCalls, 2);
+            assert.equal(warnings.length, 0);
+            assert.equal(Array.isArray(destroyed.remote.data) && !destroyed.remote.data.read, true);
+            assert.equal(typeof live.remote.data.read, 'function');
+            destroyed.remote = {data: {read: () => 1}};
+            assert.equal(warnings.length, 1);
+            assert.match(warnings[0], /'remote' was set after destroy\\(\\)/);
+            assert.deepEqual(destroyed.remote, {data: ['read']});
+            live.destroy();
+            console.log(JSON.stringify({remoteCalls, warnings: warnings.length}));
+        `;
+        const output = execFileSync(process.execPath, ['--input-type=module', '--eval', script], {
+            cwd     : new URL('../../../../', import.meta.url),
+            encoding: 'utf8',
+            timeout : 15000,
+            stdio   : ['ignore', 'pipe', 'pipe']
+        });
+
+        expect(JSON.parse(output.trim().split('\n').at(-1))).toEqual({remoteCalls: 2, warnings: 1})
     })
 });
