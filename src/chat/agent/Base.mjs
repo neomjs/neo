@@ -29,6 +29,41 @@ class Base extends CoreBase {
     }
 
     /**
+     * Active per-run abort controllers aborted on {@link #destroy}.
+     * @member {Set<AbortController>} #activeRuns
+     * @private
+     */
+    #activeRuns = new Set()
+
+    /**
+     * @summary Aborts every in-flight run before tearing down the agent instance.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        for (const controller of this.#activeRuns) {
+            controller.abort()
+        }
+
+        this.#activeRuns.clear();
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Delivers a non-empty AG-UI event array to `onEvents` unless destroyed or aborted.
+     * @param {Object}           data          Delivery payload
+     * @param {Object[]}         data.events   AG-UI events to deliver
+     * @param {Function|null}    data.onEvents Callback receiving the event batch
+     * @param {AbortSignal|null} data.signal   Optional cancellation signal
+     * @returns {void}
+     * @protected
+     */
+    emitEvents({events, onEvents, signal}) {
+        if (!this.isDestroying && !this.isDestroyed && !signal?.aborted && Neo.isFunction(onEvents) && events.length > 0) {
+            onEvents(events)
+        }
+    }
+
+    /**
      * @summary Formats a transport refusal as one status-led message with a short plain-text explanation.
      *
      * Only errors marked by the opt-in Stream refusal path are reformatted. JSON interpretation stays in this chat
@@ -108,6 +143,29 @@ class Base extends CoreBase {
      */
     async run(input, {signal, onEvents}={}) {
         throw new Error('Neo.chat.agent.Base: run() must be implemented in subclasses')
+    }
+
+    /**
+     * @summary Tracks a per-run abort controller and returns a release function for every exit.
+     * @param {AbortSignal} [signal] Optional caller cancellation signal
+     * @returns {Object} `{controller, release}` for the run
+     * @protected
+     */
+    startRun(signal) {
+        let me         = this,
+            controller = new AbortController(),
+            onAbort    = () => controller.abort(signal.reason);
+
+        me.#activeRuns.add(controller);
+        signal?.addEventListener('abort', onAbort, {once: true});
+
+        return {
+            controller,
+            release() {
+                me.#activeRuns.delete(controller);
+                signal?.removeEventListener('abort', onAbort)
+            }
+        }
     }
 }
 
