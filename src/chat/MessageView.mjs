@@ -673,13 +673,17 @@ class MessageView extends Container {
         }
 
         let slot    = me.#slotState.get(data.component),
-            partKey = slot?.partKey ?? me.getPartKey({
-                index : me.getPartsContainer()?.indexOf(data.component) ?? 0,
-                part  : data.part,
+            partKey = me.getPartKey({
+                index : slot?.index ?? me.getPartsContainer()?.indexOf(data.component) ?? 0,
+                part  : data.part ?? slot?.part,
                 record: data.record ?? me.record
-            });
+            }) ?? slot?.partKey;
 
         if (partKey) {
+            if (slot) {
+                slot.partKey = partKey
+            }
+
             if (data.expanded) {
                 me.expandedParts.add(partKey)
             } else {

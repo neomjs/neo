@@ -24,6 +24,7 @@ import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs
 import Localization       from '../../../../src/localization/Provider.mjs';
 import MessageList        from '../../../../src/chat/MessageList.mjs';
 import MessageRows        from '../../../../src/chat/MessageRows.mjs';
+import MessageView        from '../../../../src/chat/MessageView.mjs';
 import MessagesStore      from '../../../../src/chat/store/Messages.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 import {isDescriptor}     from '../../../../src/core/ConfigSymbols.mjs';
@@ -571,6 +572,7 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
         let list = Neo.create(MessageList, {
             appName,
             height    : 400,
+            itemConfig: {module: MessageView},
             listConfig: {estimatedItemHeight: 60},
             store
         });
@@ -614,5 +616,44 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
         store.updateKey(record, 'msg-stale');
         expect(rows.recordSlotMap.has('msg-stale')).toBe(false);
         expect(rows.recordSlotMap.has('other-1')).toBe(true)
+    });
+
+    test('toggling a mounted reasoning card after Store#updateKey before any parts update stores the new key', async () => {
+        let store = Neo.create(MessagesStore, {
+            data: [
+                {id: 'r-tmp', parts: [{id: 'p-1', startedAt: 1, text: 'Thinking...', type: 'reasoning'}], role: 'assistant', status: 'streaming'}
+            ]
+        });
+        created.push(store);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height    : 400,
+            itemConfig: {module: MessageView},
+            listConfig: {estimatedItemHeight: 60},
+            store
+        });
+        created.push(list);
+
+        let rows = list.getList();
+
+        await rows.createItems();
+
+        let slot      = rows.recordSlotMap.get('r-tmp'),
+            view      = rows.items[slot],
+            reasoning = view.getPartsContainer().items[0],
+            record    = store.get('r-tmp');
+
+        // Rename record key without any subsequent parts update.
+        store.updateKey(record, 'msg-final');
+
+        // Open card -> must record under msg-final, not stale r-tmp.
+        reasoning.onToggleClick();
+        expect(list.expandedParts.has(JSON.stringify(['msg-final', 'p-1']))).toBe(true);
+        expect(list.expandedParts.has(JSON.stringify(['r-tmp', 'p-1']))).toBe(false);
+
+        // Close card -> must remove msg-final.
+        reasoning.onToggleClick();
+        expect(list.expandedParts.has(JSON.stringify(['msg-final', 'p-1']))).toBe(false)
     })
 });
