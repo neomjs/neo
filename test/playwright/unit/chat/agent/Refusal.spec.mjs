@@ -31,7 +31,39 @@ const adapterCases = [
     {Adapter: OpenAiCompatible, name: 'OpenAiCompatible'}
 ];
 
-let interceptorCalls = [];
+let interceptorCalls       = [],
+    replacementGetterReads = {body: 0, contentType: 0, status: 0};
+
+/**
+ * Creates a replacement error whose refusal metadata getters must remain untouched.
+ * @returns {Error} Replacement error with throwing metadata getters
+ */
+function createReplacementError() {
+    let error = new Error('Try the smaller model.');
+
+    Object.defineProperties(error, {
+        body: {
+            get() {
+                replacementGetterReads.body++;
+                throw new Error('Replacement body must remain untouched')
+            }
+        },
+        contentType: {
+            get() {
+                replacementGetterReads.contentType++;
+                throw new Error('Replacement contentType must remain untouched')
+            }
+        },
+        status: {
+            get() {
+                replacementGetterReads.status++;
+                throw new Error('Replacement status must remain untouched')
+            }
+        }
+    });
+
+    return error
+}
 
 /**
  * @summary Observes a transport refusal and optionally replaces its rejection.
@@ -58,7 +90,7 @@ class RefusalInterceptor extends InterceptorBase {
         });
 
         if (this.mode === 'replace') {
-            throw new Error('Try the smaller model.')
+            throw createReplacementError()
         }
 
         throw error
@@ -190,7 +222,8 @@ test.describe('Neo.chat refusal detail', () => {
         containers  = [];
         servers     = [];
         sessions    = [];
-        interceptorCalls = []
+        interceptorCalls = [];
+        replacementGetterReads = {body: 0, contentType: 0, status: 0}
     });
 
     test('both adapters retain status and plain or JSON detail, including split UTF-8', async () => {
@@ -347,6 +380,7 @@ test.describe('Neo.chat refusal detail', () => {
         for (const {Adapter} of adapterCases) {
             for (const mode of ['inspect', 'replace']) {
                 interceptorCalls = [];
+                replacementGetterReads = {body: 0, contentType: 0, status: 0};
                 const server = await trackServer(async (req, res) => {
                     await readBody(req);
                     res.writeHead(404, {'Content-Type': 'application/json'});
@@ -364,7 +398,8 @@ test.describe('Neo.chat refusal detail', () => {
                 expect(interceptorCalls[0].body).toContain('Model missing');
 
                 if (mode === 'replace') {
-                    expect(error?.message).toBe('Try the smaller model.')
+                    expect(error?.message).toBe('Try the smaller model.');
+                    expect(replacementGetterReads).toEqual({body: 0, contentType: 0, status: 0})
                 } else {
                     expect(error?.message).toContain('Model missing');
                     expect(error?.message).not.toContain('HTTP error!')
@@ -375,29 +410,12 @@ test.describe('Neo.chat refusal detail', () => {
 
     test('replacement errors keep their message without reading refusal fields', () => {
         for (const {Adapter} of adapterCases) {
-            let agent            = createAgent(Adapter, 'http://test.com'),
-                bodyReads        = 0,
-                contentTypeReads = 0,
-                replacement      = new Error('Try the smaller model.');
-
-            Object.defineProperties(replacement, {
-                body: {
-                    get() {
-                        bodyReads++;
-                        throw new Error('Replacement body must remain untouched')
-                    }
-                },
-                contentType: {
-                    get() {
-                        contentTypeReads++;
-                        throw new Error('Replacement contentType must remain untouched')
-                    }
-                }
-            });
+            let agent = createAgent(Adapter, 'http://test.com');
+            replacementGetterReads = {body: 0, contentType: 0, status: 0};
+            const replacement = createReplacementError();
 
             expect(agent.formatRunError(replacement)).toBe('Try the smaller model.');
-            expect(bodyReads).toBe(0);
-            expect(contentTypeReads).toBe(0)
+            expect(replacementGetterReads).toEqual({body: 0, contentType: 0, status: 0})
         }
     });
 

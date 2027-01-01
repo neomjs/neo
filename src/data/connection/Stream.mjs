@@ -1,7 +1,8 @@
 import Base from './Base.mjs';
 
 const errorBodyByteLimit  = 4096,
-      errorBodyDeadlineMs = 250;
+      errorBodyDeadlineMs = 250,
+      streamRefusalSymbol = Symbol.for('Neo.data.connection.Stream.refusal');
 
 /**
  * @summary A transport layer implementation that opens a network request via fetch and returns the raw byte stream.
@@ -94,6 +95,8 @@ class Stream extends Base {
         if (!me.captureErrorBody) {
             return error
         }
+
+        Object.defineProperty(error, streamRefusalSymbol, {value: true});
 
         error.body   = '';
         error.status = response.status;

@@ -2,7 +2,8 @@ import CoreBase from '../../core/Base.mjs';
 
 const controlCharsRegex    = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/,
       htmlRegex            = /<[^>]+>/,
-      jsonContentTypeRegex = /(^application\/json\b|^text\/json\b|\+json\b)/i;
+      jsonContentTypeRegex = /(^application\/json\b|^text\/json\b|\+json\b)/i,
+      streamRefusalSymbol  = Symbol.for('Neo.data.connection.Stream.refusal');
 
 /**
  * @summary Abstract transport contract for executing an AG-UI agent run and streaming event batches.
@@ -30,7 +31,7 @@ class Base extends CoreBase {
     /**
      * @summary Formats a transport refusal as one status-led message with a short plain-text explanation.
      *
-     * Only errors which still carry the raw Stream refusal are reformatted. JSON interpretation stays in this chat
+     * Only errors marked by the opt-in Stream refusal path are reformatted. JSON interpretation stays in this chat
      * layer, and an application interceptor which replaces the rejection keeps its own message untouched.
      * @param {*} error Caught run error
      * @param {String} [fallback='Run failed'] Message used when the error has no message of its own
@@ -39,7 +40,6 @@ class Base extends CoreBase {
      */
     formatRunError(error, fallback='Run failed') {
         let me          = this,
-            message     = error?.message || String(error ?? fallback),
             body,
             contentType,
             rawBody,
@@ -48,7 +48,7 @@ class Base extends CoreBase {
             detail      = '', parsed;
 
         if (!me.isTransportRefusal(error)) {
-            return message
+            return error?.message || String(error ?? fallback)
         }
 
         body        = error.body;
@@ -81,16 +81,13 @@ class Base extends CoreBase {
     }
 
     /**
-     * @summary Checks whether an error still carries the untouched Stream refusal envelope.
+     * @summary Checks whether an error was marked by the opt-in Stream refusal path.
      * @param {*} error Caught run error
-     * @returns {Boolean} True only for the original status error with transport body metadata
+     * @returns {Boolean} True only for errors marked by Stream before refusal metadata is read
      * @protected
      */
     isTransportRefusal(error) {
-        return Boolean(error && typeof error === 'object' &&
-            typeof error.status === 'number' && Number.isFinite(error.status) &&
-            Object.hasOwn(error, 'body') && Object.hasOwn(error, 'contentType') &&
-            error.message === `HTTP error! status: ${error.status}`)
+        return Boolean(error && typeof error === 'object' && error[streamRefusalSymbol] === true)
     }
 
     /**
