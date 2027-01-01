@@ -465,6 +465,75 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         expect(host.chosen).toBeNull()
     });
 
+    test('leaves the last choice as it is, however late the worker answers a tap', async () => {
+        const waiting = [];
+
+        stand({pick: () => new Promise(resolve => waiting.push(resolve)), whereIs: () => null});
+
+        const late = {
+            'a key'                        : [null, () => {host.onPointerLeave(); host.onKeyRight()}, 1],
+            'the card that closes'         : [2, () => host.chosen = null, null],
+            'Escape'                       : [2, () => host.onKeyEscape(), null],
+            'Escape, with nothing chosen'  : [null, () => host.onKeyEscape(), null],
+            'the year, with nothing chosen': [null, () => host.running = true, null]
+        };
+
+        for (const [name, [before, choose, after]] of Object.entries(late)) {
+            host.set({chosen: before, running: false});
+
+            const tap = host.onTap({x: 1, y: 1});
+
+            choose();
+            waiting.shift()(3);
+            await tap;
+            expect(host.chosen, name).toBe(after)
+        }
+
+        // A finger points at nothing once it's up, and its tap still counts
+        const tap = host.onTap({x: 1, y: 1});
+
+        host.onPointerLeave();
+        waiting.shift()(3);
+        await tap;
+        expect(host.chosen).toBe(3)
+    });
+
+    test('lets the second of two taps win, in whichever order the worker answers', async () => {
+        const waiting = [];
+
+        stand({pick: () => new Promise(resolve => waiting.push(resolve))});
+
+        for (const order of [[0, 1], [1, 0]]) {
+            host.chosen = null;
+
+            const taps    = [1, 2].map(x => host.onTap({x, y: 1})),
+                  answers = waiting.splice(0);
+
+            for (const index of order) {
+                answers[index]([3, 4][index]);
+                await taps[index]
+            }
+
+            expect(host.chosen, String(order)).toBe(4)
+        }
+    });
+
+    test('does not turn back to an older crack when its place comes late', async () => {
+        const waiting = [];
+
+        stand({whereIs: ({id}) => new Promise(resolve => waiting.push(() => resolve({turn: id, up: .5})))});
+
+        const shows = [host.show(1), host.show(2)];
+
+        waiting[1]();
+        await shows[1];
+        expect([host.chosen, host.turn]).toEqual([2, 2]);
+
+        waiting[0]();
+        await shows[0];
+        expect([host.chosen, host.turn]).toEqual([2, 2])
+    });
+
     test('ends at the crack where the pointer stopped, however fast it came', async () => {
         const waiting = [];
 
