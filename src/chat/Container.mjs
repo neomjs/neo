@@ -1115,7 +1115,7 @@ class ChatContainer extends Container {
             expandedParts = me.getList()?.expandedParts;
 
         if (expandedParts) {
-            MessageView.interruptDraftsByExpandedParts.set(expandedParts, me.#interruptDrafts)
+            MessageView.interruptDraftsByExpandedParts?.set(expandedParts, me.#interruptDrafts)
         }
     }
 }
