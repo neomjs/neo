@@ -1,6 +1,7 @@
 {
     "runPaths": [
         "test/playwright/e2e/board",
+        "test/playwright/e2e/chat",
         "test/playwright/e2e/code",
         "test/playwright/e2e/colors",
         "test/playwright/e2e/component",
