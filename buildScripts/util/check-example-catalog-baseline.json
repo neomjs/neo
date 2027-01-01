@@ -16,6 +16,10 @@
         "why": "Standalone one-config replay page verifying Neo.chat.Container (#25208); the visitor-facing chat showcase lives in #25215."
     },
     {
+        "path": "examples/chat/fiftyAgents/child",
+        "why": "The window examples/chat/fiftyAgents opens for one conversation. It is empty on its own."
+    },
+    {
         "path": "examples/component/canvas",
         "why": "listed before the check"
     },

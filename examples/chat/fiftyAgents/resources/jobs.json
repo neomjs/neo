@@ -13,7 +13,7 @@
     "visitor": ["Nobody reads this here. ", "Every answer on this page comes from a script, and mine has no line for what you wrote.\n\n", "What is real is how you see it: each word is streamed, drawn and measured in your browser while all the others keep writing. ", "To hear a real answer, give this window a model of your own."],
     "teams": [
         {
-            "name": "Customer replies",
+            "name": "Customers",
             "jobs": [
                 {
                     "title": "Where is order {order}?",
