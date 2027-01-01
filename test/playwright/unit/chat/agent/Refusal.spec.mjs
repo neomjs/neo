@@ -373,6 +373,34 @@ test.describe('Neo.chat refusal detail', () => {
         }
     });
 
+    test('replacement errors keep their message without reading refusal fields', () => {
+        for (const {Adapter} of adapterCases) {
+            let agent            = createAgent(Adapter, 'http://test.com'),
+                bodyReads        = 0,
+                contentTypeReads = 0,
+                replacement      = new Error('Try the smaller model.');
+
+            Object.defineProperties(replacement, {
+                body: {
+                    get() {
+                        bodyReads++;
+                        throw new Error('Replacement body must remain untouched')
+                    }
+                },
+                contentType: {
+                    get() {
+                        contentTypeReads++;
+                        throw new Error('Replacement contentType must remain untouched')
+                    }
+                }
+            });
+
+            expect(agent.formatRunError(replacement)).toBe('Try the smaller model.');
+            expect(bodyReads).toBe(0);
+            expect(contentTypeReads).toBe(0)
+        }
+    });
+
     test('mounted retry keeps the draft and sends one request with the original history', async () => {
         for (const {Adapter} of adapterCases) {
             const requests = [],

@@ -40,17 +40,22 @@ class Base extends CoreBase {
     formatRunError(error, fallback='Run failed') {
         let me          = this,
             message     = error?.message || String(error ?? fallback),
-            body        = error?.body,
-            contentType = error?.contentType,
-            rawBody     = typeof body === 'string' ? body.trim() : '',
-            normalized  = rawBody.replace(/\s+/g, ' '),
-            status      = error?.status,
+            body,
+            contentType,
+            rawBody,
+            normalized,
+            status,
             detail      = '', parsed;
 
         if (!me.isTransportRefusal(error)) {
             return message
         }
 
+        body        = error.body;
+        contentType = error.contentType;
+        rawBody     = typeof body === 'string' ? body.trim() : '';
+        normalized  = rawBody.replace(/\s+/g, ' ');
+        status      = error.status;
         contentType = typeof contentType === 'string' ? contentType.split(';', 1)[0].trim().toLowerCase() : '';
 
         if (rawBody && !htmlRegex.test(normalized) && !controlCharsRegex.test(normalized) &&
