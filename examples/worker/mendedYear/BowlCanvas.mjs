@@ -136,6 +136,12 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
+     * Counts the choices: a tap, a key, the page, a year that runs. An answer of the worker counts only if no later one was made.
+     * @member {Number} choicesMade=0
+     * @protected
+     */
+    choicesMade = 0
+    /**
      * Whether the canvas worker has the bugs. Before, it can show no day.
      * @member {Boolean} hasCracks=false
      * @protected
@@ -173,6 +179,7 @@ class BowlCanvas extends MotionCanvas {
      * @protected
      */
     afterSetChosen(value, oldValue) {
+        this.choicesMade++;
         this.paint()
     }
 
@@ -238,7 +245,10 @@ class BowlCanvas extends MotionCanvas {
      * @protected
      */
     afterSetRunning(value, oldValue) {
-        value && this.onPointerLeave()
+        if (value) {
+            this.choicesMade++;
+            this.onPointerLeave()
+        }
     }
 
     /**
@@ -379,9 +389,10 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     *
+     * @summary Lets the chosen bug go, and a tap the worker hasn't answered yet.
      */
     onKeyEscape() {
+        this.choicesMade++;
         this.chosen = null
     }
 
@@ -488,7 +499,7 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary Holds the year, and keeps the seam that was tapped.
+     * @summary Holds the year, and keeps the seam that was tapped, unless another choice was made before the worker answers.
      * @param {Object} data
      * @param {Number} data.x
      * @param {Number} data.y
@@ -497,12 +508,13 @@ class BowlCanvas extends MotionCanvas {
      */
     async onTap({x, y}) {
         let me = this,
-            id;
+            id, made;
 
         me.fire('grab');
-        id = await me.pick({x, y});
+        made = ++me.choicesMade;
+        id   = await me.pick({x, y});
 
-        if (!me.isDestroyed) {
+        if (made === me.choicesMade && !me.isDestroyed) {
             me.chosen = id === me.chosen ? null : id
         }
     }
@@ -587,20 +599,22 @@ class BowlCanvas extends MotionCanvas {
 
     /**
      * @summary Turns the crack of a bug to the front, holds the year there, and looks at it from its own height. Low on the wall the clay
-     * faces the wheel, so one sees most of it from the edge of the wheel.
+     * faces the wheel, so one sees most of it from the edge of the wheel. Another choice before the worker answers leaves the bowl where
+     * it is.
      * @param {Number} id
      * @returns {Promise<void>}
      */
     async show(id) {
         let me = this,
-            place;
+            made, place;
 
         me.fire('grab');
         me.set({chosen: id, pointed: null});
 
+        made  = ++me.choicesMade;
         place = me.hasCracks && await me.renderer.whereIs({canvasId: me.getCanvasId(), id, windowId: me.windowId});
 
-        if (place && !me.isDestroyed) {
+        if (place && made === me.choicesMade && !me.isDestroyed) {
             me.set({tilt: .7 * place.up - .1, turn: place.turn})
         }
     }

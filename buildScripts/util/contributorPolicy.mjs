@@ -31,6 +31,7 @@
 import {
     CLAIM_24H_SINCE,
     REPO_PATTERN,
+    WAITING_REFUSAL,
     claimRecords,
     curatedLabel,
     evaluateClaimState,
@@ -89,7 +90,7 @@ export const DEFAULT_POLICY_SINCE = '2026-12-29T00:00:00Z';
 export const HELD_WAIT_MAINTAINER_MARKER = '<!-- neo-held-wait:maintainer -->';
 
 const
-    MAINTAINER_WAIT_HOLD_REASONS = new Set(['closed-target', 'paused', 'uncurated-target', 'unknown']),
+    MAINTAINER_WAIT_HOLD_REASONS = new Set(['blocked-target', 'closed-target', 'paused', 'uncurated-target', 'unknown']),
     MAX_REASON_LENGTH            = 240,
     UNCURATED_PREFIX             = '<!-- claim-responder:uncurated:@',
     DEFAULT_MAX_TICKETS_PER_DAY  = 3,
@@ -772,13 +773,14 @@ export function hasPrAdmissionOutcome(prComments, {actorId = null, outcome, pr, 
 }
 
 /**
- * @summary Reports whether a workflow-bot comment is a claim refusal addressed to `login` (curated or uncurated `/claim`).
+ * @summary Reports whether a workflow-bot comment is a claim refusal addressed to `login` (curated or uncurated `/claim`) that
+ * counts against them. One that only named a blocker doesn't.
  * @param {Object} comment REST or normalized GraphQL comment
  * @param {String} login External contributor login
  * @returns {Boolean}
  */
 export function isRefusalBotComment(comment, login) {
-    if (!isWorkflowBotComment(comment) || typeof comment.body !== 'string') return false;
+    if (!isWorkflowBotComment(comment) || typeof comment.body !== 'string' || comment.body.includes(WAITING_REFUSAL)) return false;
     const loginLower = lower(login);
     if (!loginLower) return false;
     return refusedClaim(comment, loginLower) || comment.body.toLowerCase().includes(`${UNCURATED_PREFIX}${loginLower} -->`)
@@ -884,7 +886,7 @@ function formatHolderDescriptions(held = []) {
  * Explicitly distinguishes submitted, held, and accepted status: states that the PR is held and not accepted for CI,
  * review, or merge, confers no reservation or priority, explains the current reason, and gives the fair return path
  * without inventing dates or requiring a replacement pull request. Appends {@link HELD_WAIT_MAINTAINER_MARKER} when
- * the next step belongs to maintainers (`closed-target`, `uncurated-target`, `unknown`, `paused`) so `decideHeldExpiry`
+ * the next step belongs to maintainers (`blocked-target`, `closed-target`, `uncurated-target`, `unknown`, `paused`) so `decideHeldExpiry`
  * never closes the pull request while waiting on us.
  * @param {Object} options
  * @returns {String}
@@ -894,7 +896,7 @@ export function renderPrThroughputNotice({
     handledCommandId = null, heldByAuthor = [], holders: activeHolders = [], issueNumber = null,
     maxOpenTickets = DEFAULT_MAX_OPEN_TICKETS, maxTicketsPerDay = DEFAULT_MAX_TICKETS_PER_DAY,
     mergedPullRequests = [], paused = false, prNumber, reason = null, repo, repoUrl,
-    reviewEligibleAt = null, stockOver = false, targetNumbers = []
+    reviewEligibleAt = null, stockOver = false, targetNumbers = [], waiting = null
 }) {
     const
         effectiveReason      = reason || (paused ? 'paused' : goodFirstIssueBlocked ? 'good-first-issue' : 'over-limit'),
@@ -927,6 +929,16 @@ export function renderPrThroughputNotice({
     if (effectiveReason === 'good-first-issue') {
         return reply([
             `Thanks for opening #${prNumber}, @${author} — this pull request stays open on **hold** (not accepted for CI, review, or merge) because \`good first issue\` tickets are reserved for contributors with fewer than ${goodFirstIssueMaxMerges} merged pull requests across \`neomjs\`. This submission reserves nothing, and someone else can take the ticket.`
+        ])
+    }
+
+    if (effectiveReason === 'blocked-target') {
+        return reply([
+            statusLine,
+            '',
+            `#${issueNumber} waits on ${waiting}, so nobody can take it yet. There is nothing you need to do now, and your pull request stays here as it is.`,
+            '',
+            `**Once that is done:** Claim #${issueNumber} there. If the bot accepts your claim, comment \`/claim\` on this same pull request to bring it in.`
         ])
     }
 

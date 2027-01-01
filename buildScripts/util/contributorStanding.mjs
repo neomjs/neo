@@ -86,7 +86,7 @@ export const PORTFOLIO_INVITATION = '**Show your work, if you like:** `npx neo-a
  * (`claim-responder.yml`, `merge-comment.yml`) and Brain Fleet open-work reads.
  * @member {Number} COLD_READY_CONTRACT_VERSION
  */
-export const COLD_READY_CONTRACT_VERSION = 2;
+export const COLD_READY_CONTRACT_VERSION = 3;
 
 /**
  * Single public non-claimable evidence capture shelf for verified Engine defects observed while intake is red.
@@ -107,18 +107,17 @@ export const COLD_READY_EXCLUDED_CONTEXT_LABELS = Object.freeze(['private', 'con
  */
 export const COLD_READY_MEANINGFUL_CANDIDATE_CHECKS = Object.freeze([
     'verified-repro-or-source-witness', 'no-open-blocker-or-wire-native-blocked-by',
-    'both-curated-labels-on-promotion', 'explicit-domain-reviewer-contact', 'no-placeholder-or-mechanical-split'
+    'one-curated-label-on-promotion', 'explicit-domain-reviewer-contact', 'no-placeholder-or-mechanical-split'
 ]);
 
 /**
- * Canonical thresholds governing the coupled contributor runway, repository stock backpressure, runner pressure hold,
- * and post-deployment invalid-start escalation falsifier. The band is about five free tickets at a time: enough to
- * choose from, and few enough that each one is verified when somebody takes it.
+ * Canonical thresholds governing repository stock backpressure, runner pressure hold, and the post-deployment
+ * invalid-start escalation falsifier. No number of free tickets is a target: each one is offered because somebody has
+ * checked it, and the supply is read, never filled.
  * @member {Object} COLD_READY_RUNWAY_POLICY
  */
 export const COLD_READY_RUNWAY_POLICY = Object.freeze({
-    evidenceShelf      : COLD_READY_EVIDENCE_SHELF, invalidStartEscalationRatio: 0.2, lowWaterThreshold: 5,
-    maxOpenPullRequests: 25, maxRunnerMedianMinutes: 30, targetMax: 8, targetMin: 5
+    evidenceShelf: COLD_READY_EVIDENCE_SHELF, invalidStartEscalationRatio: 0.2, maxOpenPullRequests: 25, maxRunnerMedianMinutes: 30
 });
 
 /**
@@ -151,7 +150,7 @@ export const COLD_READY_RUNWAY_POLICY = Object.freeze({
  * @property {ColdReadyActiveClaim|null}   activeClaim              Active valid claim holding the issue, or `null`.
  * @property {Number}                      contractVersion          Contract schema version (`COLD_READY_CONTRACT_VERSION`).
  * @property {String[]}                    curatedLabels            Curated labels present on the issue.
- * @property {Boolean}                     hasBothCuratedLabels     True when the issue carries every curated label.
+ * @property {Boolean}                     hasBothCuratedLabels     A warning for the steward: an issue carries one curated label, and with two it turns away whom it invites.
  * @property {Number|String|null}          id                       GitHub issue database or node identifier, or `null`.
  * @property {String[]}                    labels                   Normalized label names present on the issue.
  * @property {Boolean}                     needsNativeBlockerRepair True when unwired prose blocker(s) remain open or unverified.
@@ -203,23 +202,14 @@ export const COLD_READY_RUNWAY_POLICY = Object.freeze({
 
 /**
  * @typedef {Object} ColdReadyRunwayAdvice
- * @property {'none'|'refill-from-evidence-shelf'|'drain'|'hold'}                        action                           Recommended runway action.
- * @property {Boolean|null}                                                              belowLowWater                    True when `readyCount < lowWaterThreshold`, `false` at/above, or `null` when unknown.
- * @property {Boolean}                                                                   capacityAllowsRefill             True only when runway is complete and stock/runner guards are non-red.
- * @property {ColdReadyEvidenceShelf|null}                                               captureShelfOnRed                Evidence shelf destination when stock is red, otherwise `null`.
- * @property {ColdReadyEvidenceShelf|null}                                               evidenceShelf                    Configured evidence shelf coordinate.
- * @property {Boolean}                                                                   evidenceShelfFirst               True when non-red low-water refill should promote from the evidence shelf first.
- * @property {Boolean}                                                                   isQuota                          Always `false` (healthy runway band, never a quota).
- * @property {Boolean|null}                                                              lowWater                         True on actionable non-red low-water, `false` otherwise, or `null` when unknown.
- * @property {Number}                                                                    lowWaterThreshold                Configured low-water threshold.
- * @property {String[]}                                                                  meaningfulCandidateChecks        Required verification checks before promoting a candidate.
- * @property {Boolean}                                                                   needsRefill                      True when non-red low-water calls for shelf-first refill.
- * @property {Boolean}                                                                   promoteOnlyThroughExplicitTriage Always `true`.
- * @property {String[]}                                                                  reasons                          Machine-readable explanation codes for `signal`.
- * @property {{max: Number, min: Number}}                                                recommendedRefillRange           Free tickets still needed to reach `targetMin` and `targetMax`; `0` unless refilling.
- * @property {'healthy'|'low-water'|'drain-red'|'hold-runner-pressure'|'hold-unknown'}   signal                           Top-level runway posture signal.
- * @property {Number}                                                                    targetMax                        Upper end of the healthy runway band.
- * @property {Number}                                                                    targetMin                        Lower end of the healthy runway band.
+ * @property {'none'|'drain'|'hold'}                                       action                           Recommended runway action.
+ * @property {Boolean}                                                     capacityAllowsPromotion          True only when the read is complete and stock/runner guards are non-red.
+ * @property {ColdReadyEvidenceShelf|null}                                 captureShelfOnRed                Evidence shelf destination when stock is red, otherwise `null`.
+ * @property {ColdReadyEvidenceShelf|null}                                 evidenceShelf                    Configured evidence shelf coordinate.
+ * @property {String[]}                                                    meaningfulCandidateChecks        Required verification checks before promoting a candidate.
+ * @property {Boolean}                                                     promoteOnlyThroughExplicitTriage Always `true`.
+ * @property {String[]}                                                    reasons                          Machine-readable explanation codes for `signal`, none while it is `healthy`.
+ * @property {'healthy'|'drain-red'|'hold-runner-pressure'|'hold-unknown'} signal                           Top-level posture of stock and runners. The number of free tickets never sets it.
  */
 
 /**
@@ -236,7 +226,7 @@ export const COLD_READY_RUNWAY_POLICY = Object.freeze({
  * @property {Number[]}                      readyNumbers        Individually verified cold-ready issue numbers matching `readyIssues`.
  * @property {String|null}                   repository          Normalized `owner/name` repository slug, or `null`.
  * @property {ColdReadyRunnerGuard}          runner              CI runner pressure guard evaluation.
- * @property {ColdReadyRunwayAdvice}         runway              Actionable runway posture signal and shelf-first refill advice.
+ * @property {ColdReadyRunwayAdvice}         runway              Actionable runway posture signal.
  * @property {'complete'|'unknown'}          state               Top-level read state (`'complete'` iff `complete === true`).
  * @property {ColdReadyStockGuard}           stock               Repository open-PR backpressure evaluation and observed open-issue count.
  * @property {ColdReadyIssueVerdict[]}       unknownIssues       Candidates with missing, truncated, or malformed evidence (excluded from `readyIssues`), sorted by ascending issue number.
@@ -728,7 +718,7 @@ function evaluateRunwayRunnerGuard(runner, {maxRunnerMedianMinutes: maxMedianMin
  * @param {Object} [options.stock] Separate open-issue and open-PR counts (`{openIssues, openPullRequests}`)
  * @param {Boolean} [options.truncated=false] Explicit top-level pagination truncation flag
  * @param {String[]} [options.unknownReasons] Additional upstream unknown reasons to preserve
- * @returns {ColdReadyRunwayResult} Stable contract version 2 cold-ready runway projection
+ * @returns {ColdReadyRunwayResult} Stable contract version 3 cold-ready runway projection
  */
 export function evaluateColdReadyRunway({
     at, complete, incomplete = false, issues, pages, policy = COLD_READY_RUNWAY_POLICY, policySince = CLAIM_24H_SINCE,
@@ -757,17 +747,14 @@ export function evaluateColdReadyRunway({
     excluded.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
     unknown.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
 
-    const isComplete    = dedup.complete && unknown.length === 0 && allUnknown.size === 0,
-          readyCount    = isComplete ? ready.length : null,
-          stockGuard    = evaluateRunwayStockGuard(stock, cfg),
-          runnerGuard   = evaluateRunwayRunnerGuard(runner, cfg),
-          belowLowWater = isComplete ? readyCount < cfg.lowWaterThreshold : null,
-          baseRunway    = {
-              action: 'hold', belowLowWater, capacityAllowsRefill: false, captureShelfOnRed: null, evidenceShelf: cfg.evidenceShelf,
-              evidenceShelfFirst: false, isQuota: false, lowWater: false, lowWaterThreshold: cfg.lowWaterThreshold,
-              meaningfulCandidateChecks: COLD_READY_MEANINGFUL_CANDIDATE_CHECKS, needsRefill: false,
-              promoteOnlyThroughExplicitTriage: true, reasons: [], recommendedRefillRange: {max: 0, min: 0},
-              signal: 'hold-unknown', targetMax: cfg.targetMax, targetMin: cfg.targetMin
+    const isComplete  = dedup.complete && unknown.length === 0 && allUnknown.size === 0,
+          readyCount  = isComplete ? ready.length : null,
+          stockGuard  = evaluateRunwayStockGuard(stock, cfg),
+          runnerGuard = evaluateRunwayRunnerGuard(runner, cfg),
+          baseRunway  = {
+              action: 'hold', capacityAllowsPromotion: false, captureShelfOnRed: null, evidenceShelf: cfg.evidenceShelf,
+              meaningfulCandidateChecks: COLD_READY_MEANINGFUL_CANDIDATE_CHECKS, promoteOnlyThroughExplicitTriage: true,
+              reasons: [], signal: 'hold-unknown'
           };
 
     let runway;
@@ -776,7 +763,6 @@ export function evaluateColdReadyRunway({
             ...baseRunway,
             action           : stockGuard.state === 'red' ? 'drain' : 'hold',
             captureShelfOnRed: stockGuard.state === 'red' ? cfg.evidenceShelf : null,
-            lowWater         : null,
             reasons          : [...new Set([...allUnknown, ...(stockGuard.state !== 'non-red' ? stockGuard.redReasons : []), ...(runnerGuard.state === 'unknown' ? runnerGuard.reasons : [])])],
             signal           : 'hold-unknown'
         }
@@ -784,20 +770,8 @@ export function evaluateColdReadyRunway({
         runway = {...baseRunway, action: 'drain', captureShelfOnRed: cfg.evidenceShelf, reasons: [...stockGuard.redReasons], signal: 'drain-red'}
     } else if (runnerGuard.state === 'red') {
         runway = {...baseRunway, action: 'hold', reasons: [...runnerGuard.reasons], signal: 'hold-runner-pressure'}
-    } else if (belowLowWater) {
-        runway = {
-            ...baseRunway,
-            action                : 'refill-from-evidence-shelf',
-            capacityAllowsRefill  : true,
-            evidenceShelfFirst    : true,
-            lowWater              : true,
-            needsRefill           : true,
-            reasons               : ['below-low-water-non-red'],
-            recommendedRefillRange: {max: Math.max(0, cfg.targetMax - readyCount), min: Math.max(0, cfg.targetMin - readyCount)},
-            signal                : 'low-water'
-        }
     } else {
-        runway = {...baseRunway, action: 'none', capacityAllowsRefill: true, reasons: ['runway-sufficient'], signal: 'healthy'}
+        runway = {...baseRunway, action: 'none', capacityAllowsPromotion: true, signal: 'healthy'}
     }
 
     return {
@@ -912,7 +886,7 @@ export function buildColdReadyReferenceStatesQuery(numbers) {
  * @param {Map|Object} [options.referenceStates] Optional verified states for prose blocker targets
  * @param {String} options.repo Repository name
  * @param {Object} [options.runner] Optional runner pressure telemetry
- * @param {Function|null} [options.search=null] Optional custom search runner `(q, perPage, page) => Promise<searchData>`
+ * @param {Function|null} [options.search=null] Optional custom search runner `(q, perPage, page) => Promise<searchData>`, which has to ask for the advanced search itself
  * @param {Object} [options.stock] Optional repository stock counts
  * @param {Boolean} [options.throwOnIncompleteSearch=false] Rethrow search errors/incompleteness (for `merge-comment.yml`)
  * @returns {Promise<ColdReadyRunwayResult>} Result of {@link evaluateColdReadyRunway}
@@ -926,7 +900,8 @@ export async function resolveColdReadyCandidates({
           failRunway = extra => evaluateColdReadyRunway({at, complete: false, issues: [], policySince, privateRepositories, referenceStates, repository, runner, stock, ...extra});
 
     for (const label of labelList) {
-        const q = `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee`, labelItems = [];
+        // Only the advanced search knows `-is:blocked`, and its index lags: the blockers of every candidate are read again below.
+        const q = `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee -is:blocked`, labelItems = [];
         let   expectedTotal = null, truncated = false;
 
         for (let page = 1; page <= maxSearchPages; page++) {
@@ -934,7 +909,7 @@ export async function resolveColdReadyCandidates({
             try {
                 data = typeof search === 'function'
                     ? (page === 1 ? await search(q, perPage) : await search(q, perPage, page))
-                    : (await github.rest.search.issuesAndPullRequests(page === 1 ? {per_page: perPage, q} : {page, per_page: perPage, q}))?.data
+                    : (await github.rest.search.issuesAndPullRequests({advanced_search: 'true', per_page: perPage, q, ...(page === 1 ? {} : {page})}))?.data
             } catch (error) {
                 if (throwOnIncompleteSearch) throw error;
                 logger?.warning?.(`Could not list alternative issues: ${error.message}`);
@@ -1567,7 +1542,7 @@ function renderMergePage(url) {
  */
 function renderNext(issues, repoUrl) {
     const
-        query = `is:issue is:open no:assignee -linked:pr label:${CURATED_LABELS.map(label => `"${label}"`).join(',')}`,
+        query = `is:issue is:open no:assignee -linked:pr -is:blocked label:${CURATED_LABELS.map(label => `"${label}"`).join(',')}`,
         list  = `[The full list](${repoUrl}/issues?q=${encodeURIComponent(query)})`,
         refs  = issues.map(({number, reason}) => `#${number}${reason ? ` (also \`${reason}\`)` : ''}`);
 

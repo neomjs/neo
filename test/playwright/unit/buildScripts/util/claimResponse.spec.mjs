@@ -18,7 +18,6 @@ import {
     claimText,
     closeTargets,
     decideClaim,
-    decideReply,
     decideUncuratedClaim,
     earlierClaim,
     effectiveClaimTimestamp,
@@ -99,6 +98,10 @@ const withdrawnClaim = comment('withdrawn-claimant', '2026-09-24T18:20:27Z', "Hi
 const withdrawal     = comment('withdrawn-claimant', '2026-09-24T18:36:29Z', "I'm stepping back from this one because the repository requires formal assignment before work starts, and I can't self-assign it. Please consider it available for another contributor.");
 
 const CANDIDATES = [19129, 19132, 19133, 19134, 19137, 19140];
+
+const NO_BLOCKERS = {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0};
+
+const decideReply = options => decideClaim(options)?.body ?? null;
 
 test.describe('buildScripts/util/claimResponse', () => {
     test.describe('isClaim reads intent, not keywords', () => {
@@ -365,7 +368,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(reply).toContain('@second-claimant');
             expect(reply).not.toContain('#19143');
             expect(reply.match(/^- #\d+$/gm).length).toBe(3);
-            expect(reply).toContain(encodeURIComponent('no:assignee -linked:pr'))
+            expect(reply).toContain(encodeURIComponent('no:assignee -linked:pr -is:blocked'))
         });
 
         test("no reply to the assignee, the team, a bot, a pull request, or an uncurated issue", () => {
@@ -671,7 +674,6 @@ test.describe('buildScripts/util/claimResponse', () => {
             ]) {
                 expect(make(again, [foreign], {heldByClaimant: [20957]}).updateCommentId).toBeUndefined()
             }
-            expect(decideReply({comment: again, comments: [ask, firstReply, again], issue, repoUrl: REPO_URL})).toBeNull();
 
             const accepted = comment('github-actions[bot]', '2026-11-14T13:01:03Z', make(again, [firstReply]).assignedBody, {type: 'Bot'});
             expect(make(again, [firstReply, accepted])).toBeNull();
@@ -814,7 +816,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                             }
                             return {repository: repoObj}
                         }
-                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                     },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return comments;
@@ -1030,7 +1032,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                             }
                             return {repository: repoObj}
                         }
-                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                     },
                     paginate: async (fn, args) => {
                         if (fn === sharedGithub.rest.issues.listComments) return commentsByIssue.get(args.issue_number) || [];
@@ -1141,7 +1143,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                         }
                         return {repository: repoObj}
                     }
-                    return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                    return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                 },
                 paginate: async (fn, args) => {
                     if (fn === github.rest.issues.listComments) return comments;
@@ -1767,6 +1769,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                         return {
                             repository: {
                                 issue: {
+                                    blockedBy                     : NO_BLOCKERS,
                                     closedByPullRequestsReferences: {
                                         nodes   : pullLinks.get(vars.number) || [],
                                         pageInfo: {hasNextPage: graphqlHasNextPage}
@@ -2257,7 +2260,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                 siblingClaim  = comment('outside-sibling-dev', '2026-11-16T02:00:00Z', "I'd like to work on this.", {id: 8801});
 
             const github = {
-                graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                graphql : async () => ({repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
                 paginate: async fn => {
                     if (fn === github.rest.issues.listComments) return [siblingClaim];
                     if (fn === github.rest.issues.listEvents)   return [];
@@ -2611,6 +2614,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                     graphql : async () => ({
                         repository: {
                             issue: {
+                                blockedBy                     : NO_BLOCKERS,
                                 closedByPullRequestsReferences: {
                                     nodes   : openPrs,
                                     pageInfo: {hasNextPage: false}
@@ -3001,7 +3005,7 @@ test.describe('buildScripts/util/claimResponse', () => {
 
                 const github = {
                     graphql : async () => ({
-                        repository: {issue: {closedByPullRequestsReferences: {nodes: openPrNodes, pageInfo: {hasNextPage: false}}}}
+                        repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: openPrNodes, pageInfo: {hasNextPage: false}}}}
                     }),
                     paginate: async fn => {
                         if (fn === github.rest.issues.listComments) return [...comments];
@@ -3171,7 +3175,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                             }
                             return {repository: repoObj}
                         }
-                        return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                     },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return [...commentsSeed];
@@ -3734,7 +3738,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                 commentsMap      = new Map(),
                 createCommentFn  = null,
                 eventsMap        = new Map(),
-                graphqlHandler   = async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                graphqlHandler   = async () => ({repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
                 issuesMap        = new Map(),
                 permissionFn     = async () => 'none',
                 removeFn         = null,
@@ -3858,6 +3862,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                                 return {
                                     repository: {
                                         issue: {
+                                            blockedBy                     : NO_BLOCKERS,
                                             closedByPullRequestsReferences: {
                                                 nodes   : [{author: {login: 'pr-dev'}, number: 22999, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}],
                                                 pageInfo: {hasNextPage: false}
@@ -3866,7 +3871,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                                     }
                                 }
                             }
-                            return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                            return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                         }
                     };
 
@@ -3919,13 +3924,13 @@ test.describe('buildScripts/util/claimResponse', () => {
                                 }
                                 if (raceKind === 'reassigned') raceEvents.set(22260, [...raceEvents.get(22260), assignedEv('racer', new Date().toISOString())]);
                                 if (raceKind === 'closed')     raceIssues.set(22260, openGfiIssue({assignees: [{login: 'racer', type: 'User'}], number: 22260, state: 'closed'}));
-                                return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                                return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                             }
                             if (raceKind === 'incomplete-read') throw new Error('second read timeout');
                             const nodes = raceKind === 'open-pr'
                                 ? [{author: {login: 'racer'}, number: 23000, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
                                 : [];
-                            return {repository: {issue: {closedByPullRequestsReferences: {nodes, pageInfo: {hasNextPage: false}}}}}
+                            return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes, pageInfo: {hasNextPage: false}}}}}
                         }
                     });
 

@@ -36,7 +36,7 @@
   <!-- /record -->
   <b>Build with it:</b> <a href="#quickstart"><code>npx neo-app@latest</code></a> · <a href="https://neomjs.com/examples">Live examples</a> · <a href="https://neomjs.com/learn">Guides</a><br>
   <b>Run a team like this:</b> <a href="https://github.com/neomjs/neo-agent-skills">Skills for coding agents</a> · <a href="https://github.com/neomjs/neo-agent-brain">Long-term agent memory</a> · <a href="https://github.com/neomjs/neo-agent-institution">Agent Institution: mission control (v0.1)</a><br>
-  <b>Contribute:</b> <a href="https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a> · <a href="./CONTRIBUTING.md">Contributing guide</a>
+  <b>Contribute:</b> <a href="https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+-is%3Ablocked">Good first issues</a> · <a href="./CONTRIBUTING.md">Contributing guide</a>
 </p>
 
 <table>

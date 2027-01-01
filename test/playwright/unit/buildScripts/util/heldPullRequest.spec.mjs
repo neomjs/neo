@@ -2,6 +2,7 @@ import fs                              from 'node:fs';
 import {test, expect}                  from '@playwright/test';
 import * as yaml                       from 'js-yaml';
 import {decideScheduledExpiry}         from '../../../../../buildScripts/util/claimExpiry.mjs';
+import {waitsOn}                       from '../../../../../buildScripts/util/claimGuidance.mjs';
 import {claimReceiptMarker}            from '../../../../../buildScripts/util/claimResponse.mjs';
 import {evaluateContributorThroughput} from '../../../../../buildScripts/util/contributorThroughput.mjs';
 import {
@@ -137,12 +138,13 @@ function fixture({age = 25, claimed = true, claimHour = null, other = 0, repoNam
         writes         = [],
         pr             = heldPr(),
         ticket         = issue(),
+        links          = {blockedBy: {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0}},
         issueUrl       = `https://api.github.com/repos/${repoName}`,
         otherPrs       = Array.from({length: other}, (_, i) => ({
             body: '', created_at: time(-3), id: 110 + i, number: 210 + i, repository_url: issueUrl, state: 'open', draft: i === 0
         })),
         core = {info() {}, warning() {}, setOutput: (name, value) => writes.push([name, value])},
-        snapshot = () => ({comments: structuredClone(ticketComments), events: structuredClone(ticketEvents), issue: structuredClone(ticket), openPullRequests: []}),
+        snapshot = () => ({waiting: waitsOn(links.blockedBy, repoName), comments: structuredClone(ticketComments), events: structuredClone(ticketEvents), issue: structuredClone(ticket), openPullRequests: []}),
         page = nodes => ({nodes, pageInfo: {hasNextPage: false, hasPreviousPage: false}}),
         toGqlComment = c => ({
             author    : c.user?.type === 'Bot'
@@ -155,7 +157,7 @@ function fixture({age = 25, claimed = true, claimHour = null, other = 0, repoNam
         github = {
             async graphql(query) {
                 if (query.includes('closedByPullRequestsReferences(first: $first')) {
-                    return {repository: {issue: {closedByPullRequestsReferences: page([])}}}
+                    return {repository: {issue: {...links, closedByPullRequestsReferences: page([])}}}
                 }
                 if (query.includes('query ContributorThroughputIssues')) {
                     const repository = {};
@@ -263,7 +265,7 @@ function fixture({age = 25, claimed = true, claimHour = null, other = 0, repoNam
 
     if (claimed) ticket.assignees = [author];
 
-    return {ask, comments, core, events, github, otherPrs, pr, service, sweep, ticket, ticketComments, ticketEvents, writes}
+    return {ask, comments, core, events, github, links, otherPrs, pr, service, sweep, ticket, ticketComments, ticketEvents, writes}
 }
 
 test('re-entry at 25 hours still needs space and an accepted issue claim, counts drafts, and admits one command once', async () => {
@@ -744,6 +746,38 @@ test.describe('claim-first PR admission & every held-outcome explanation (#25463
             expect(f.comments[0].body).toContain('`/claim` on #25901');
             expect(f.comments[0].body).toMatch(/without creating a reservation or priority/i)
         }
+    });
+
+    test('a ticket that waits on another one is named on opening and on return, and is never offered for a claim', async () => {
+        const blockedBy = state => ({nodes: [{number: 25950, repository: {isPrivate: false, nameWithOwner: repo}, state}], pageInfo: {hasNextPage: false}, totalCount: 1});
+
+        for (const other of [0, 3]) {
+            const f = opening('neo', other, {claimed: false});
+            f.links.blockedBy = blockedBy('OPEN');
+            await f.run();
+            expect(f.ticket.assignees).toEqual([]);
+            expect(f.writes.map(([kind]) => kind)).toEqual(['reply']);
+            expect(f.comments[0].body).toContain('#25901 waits on #25950, so nobody can take it yet');
+            expect(f.comments[0].body).not.toContain('`/claim` on #25901');
+            // The wait is ours, so silence never closes it
+            expect(f.comments[0].body).toContain(HELD_WAIT_MAINTAINER_MARKER)
+        }
+
+        const f = fixture({claimed: false});
+        f.links.blockedBy = blockedBy('OPEN');
+        expect((await f.ask()).action).toBe('reply');
+        expect(f.writes.at(-1)[1]).toContain('#25901 waits on #25950, so nobody can take it yet');
+
+        f.links.blockedBy = blockedBy('CLOSED');
+        await f.ask(row(command.id + 2, 25, '/claim'));
+        expect(f.writes.at(-1)[1]).toContain('Comment `/claim` on #25901 first');
+
+        // Accepted before anybody linked the blocker: still theirs
+        const accepted = fixture(), opened = opening();
+        accepted.links.blockedBy = opened.links.blockedBy = blockedBy('OPEN');
+        expect((await accepted.ask()).action).toBe('admit');
+        await opened.run();
+        expect(opened.read()).toMatchObject({outcome: 'admitted'})
     });
 
     test('AC-2: occupied ticket stays untouched and emits held decision naming holder without implying a slot grants access (even when opener is also over limit)', async () => {

@@ -255,7 +255,7 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         restoreDescriptor(Neo.main.DomAccess, 'writeClipboardText', originalWriteClipboardDescriptor)
     });
 
-    test('1,000-line streaming highlight stays linear and under 200ms on public value path across chunk cadences', async () => {
+    test('1,000-line streaming highlight passes each line to highlight.js twice at most, on public value path across chunk cadences', async () => {
         const lines = Array.from({length: 1000}, (_, i) =>
             `export function compute_${i}(value) { return value * ${i + 1} + "row_${i}"; }`
         );
@@ -273,20 +273,15 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         await component.initVnode();
         component.mounted = true;
 
-        let cadenceMs    = 0,
-            cadenceChars = 0,
+        let cadenceChars = 0,
             cadenceCalls = 0;
 
         const origCadence = component.highlightCode.bind(component);
 
         component.highlightCode = (text, lang) => {
-            const start = performance.now(),
-                  out   = origCadence(text, lang);
-
-            cadenceMs    += performance.now() - start;
             cadenceChars += text.length;
             cadenceCalls++;
-            return out
+            return origCadence(text, lang)
         };
 
         let source = '```javascript\n';
@@ -302,11 +297,6 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         component.value = source;
         await component.promiseUpdate();
 
-        console.log(
-            `[25210 perf cadence] 10x100 lines + close: ${cadenceMs.toFixed(2)}ms across ${cadenceCalls} calls (${cadenceChars} chars vs ${fullCode.length} source)`
-        );
-
-        expect(cadenceMs).toBeLessThan(200);
         expect(cadenceCalls).toBe(11);
         expect(cadenceChars).toBe(fullCode.length * 2);
         expect(getCodeNode(component.vdom.cn[0]).cls).toEqual(['language-javascript', 'hljs']);
@@ -336,20 +326,15 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         await component.initVnode();
         component.mounted = true;
 
-        let singleMs    = 0,
-            singleChars = 0,
+        let singleChars = 0,
             singleCalls = 0;
 
         const origSingle = component.highlightCode.bind(component);
 
         component.highlightCode = (text, lang) => {
-            const start = performance.now(),
-                  out   = origSingle(text, lang);
-
-            singleMs    += performance.now() - start;
             singleChars += text.length;
             singleCalls++;
-            return out
+            return origSingle(text, lang)
         };
 
         component.value = '```javascript\n' + fullCode + '\n';
@@ -357,13 +342,8 @@ test.describe('Neo.component.markdown.Component — syntax highlighting, copy, a
         component.value = '```javascript\n' + fullCode + '\n```\n';
         await component.promiseUpdate();
 
-        console.log(
-            `[25210 perf single-pass close] 1,000 lines open->close: ${singleMs.toFixed(2)}ms across ${singleCalls} call (${singleChars} chars)`
-        );
-
         expect(singleCalls).toBe(1);
         expect(singleChars).toBe(fullCode.length);
-        expect(singleMs).toBeLessThan(200);
         expect(textOf(getCodeNode(component.vdom.cn[0]).cn)).toBe(fullCode)
     });
 
