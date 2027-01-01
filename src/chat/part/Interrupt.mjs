@@ -236,6 +236,7 @@ class Interrupt extends Container {
             // Bounds or a coarser step would correct the number as Submit takes the focus, so the validator checks the schema.
             config = {
                 module                : NumberField, clearable: false, labelPosition: 'top', labelText: label, name, required,
+                disabledChars         : null,
                 errorTextInvalidNumber: me.t('neo.chat.part.interrupt.number.invalid'),
                 maxValue              : null,
                 minValue              : null,
