@@ -7,13 +7,6 @@ setup({
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}
 });
 
-Neo.main                         ??= {};
-Neo.main.DomAccess               ??= {};
-Neo.main.DomAccess.getAttributes ??= () => Promise.resolve({scrollTop: 0});
-Neo.main.DomAccess.focus         ??= () => Promise.resolve(true);
-Neo.main.DomAccess.syncModalMask ??= () => {};
-Neo.main.DomAccess.trapFocus     ??= () => {};
-
 import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../src/Neo.mjs';
 import * as core       from '../../../../src/core/_export.mjs';
@@ -43,11 +36,7 @@ const
     marked  = column => column.cls.includes('neo-board-column-refused');
 
 test.describe('Neo.board.Container refusals', () => {
-    const realApplyDeltas   = Neo.applyDeltas,
-          realGetAttributes = Neo.main.DomAccess.getAttributes,
-          realGetDomRect    = Container.prototype.getDomRect;
-
-    let board, refused, store, writes;
+    let board, originalDomAccess, realApplyDeltas, realGetDomRect, refused, store, writes;
 
     const
         create = (config={}, data=rows()) => {
@@ -93,20 +82,42 @@ test.describe('Neo.board.Container refusals', () => {
         drag = (zone, key) => zone.onDragStart({clientX: 100, clientY: 70, path: [{id: board.getCard(key).id}]});
 
     test.beforeEach(() => {
-        Neo.ns('Neo.main.addon.DragDrop', true);
-        Neo.main.addon.DragDrop          = {setConfigs: () => Promise.resolve({}), setDragProxyElement: () => Promise.resolve()};
-        Neo.applyDeltas                  = () => Promise.resolve();
-        Neo.main.DomAccess.getAttributes = () => Promise.resolve({scrollTop: 0});
-        Container.prototype.getDomRect   = ids => Promise.resolve(Array.isArray(ids) ? ids.map(rectFor) : rectFor(ids))
+        const domAccess = Neo.ns('Neo.main.DomAccess', true);
+
+        realApplyDeltas   = Neo.applyDeltas;
+        realGetDomRect    = Container.prototype.getDomRect;
+        originalDomAccess = {
+            getAttributes: Object.getOwnPropertyDescriptor(domAccess, 'getAttributes'),
+            syncModalMask: Object.getOwnPropertyDescriptor(domAccess, 'syncModalMask'),
+            trapFocus    : Object.getOwnPropertyDescriptor(domAccess, 'trapFocus')
+        };
+
+        Neo.applyDeltas                 = () => Promise.resolve();
+        domAccess.getAttributes         = () => Promise.resolve({scrollTop: 0});
+        domAccess.syncModalMask       ??= () => {};
+        domAccess.trapFocus           ??= () => {};
+        Container.prototype.getDomRect  = ids => Promise.resolve(Array.isArray(ids) ? ids.map(rectFor) : rectFor(ids))
     });
 
     test.afterEach(() => {
-        Neo.applyDeltas                  = realApplyDeltas;
-        Neo.main.DomAccess.getAttributes = realGetAttributes;
-        Container.prototype.getDomRect   = realGetDomRect;
-        board?.destroy();
-        store?.destroy();
-        board = store = null
+        const domAccess = Neo.main.DomAccess;
+
+        try {
+            board?.destroy();
+            store?.destroy()
+        } finally {
+            board                          = store = null;
+            Neo.applyDeltas                = realApplyDeltas;
+            Container.prototype.getDomRect = realGetDomRect;
+
+            for (const [key, descriptor] of Object.entries(originalDomAccess)) {
+                if (descriptor) {
+                    Object.defineProperty(domAccess, key, descriptor)
+                } else {
+                    delete domAccess[key]
+                }
+            }
+        }
     });
 
     test('a refusing cardValidator stops moveCard: no write, the refusal returned, announced and fired once', () => {

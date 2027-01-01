@@ -75,13 +75,24 @@ test.describe('Neo.grid.Container: a DOM that lost its scroll offsets', () => {
         grid.getLayoutRect = async () => [{height: 400, width: 300}, {height: 40, width: 300}, {height: 340, width: 300}];
         grid.headerToolbar.passSizeToBody = async () => {};
 
-        Neo.main           ??= {};
-        Neo.main.DomAccess ??= {};
-        original = {getAttributes: Neo.main.DomAccess.getAttributes, scrollTo: Neo.main.DomAccess.scrollTo}
+        const domAccess = Neo.ns('Neo.main.DomAccess', true);
+
+        original = {
+            getAttributes: Object.getOwnPropertyDescriptor(domAccess, 'getAttributes'),
+            scrollTo     : Object.getOwnPropertyDescriptor(domAccess, 'scrollTo')
+        }
     });
 
     test.afterEach(async () => {
-        Object.assign(Neo.main.DomAccess, original);
+        const domAccess = Neo.main.DomAccess;
+
+        for (const [key, descriptor] of Object.entries(original)) {
+            if (descriptor) {
+                Object.defineProperty(domAccess, key, descriptor)
+            } else {
+                delete domAccess[key]
+            }
+        }
         await grid.timeout(20);
         grid.destroy();
         store.destroy()
