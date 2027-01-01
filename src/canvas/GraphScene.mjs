@@ -1811,6 +1811,41 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary The moment shown in scene-relative units (the scene's births' own `Float32Array` domain), or `null`
+     * when every node is shown: no scene births, or the shown moment is `null`.
+     * @returns {Number|null}
+     * @protected
+     */
+    getRelativeTime() {
+        let me = this, {birthOrigin, births} = me.scene ?? {}, {timePlan: plan, time} = me;
+
+        if (!births) {
+            return null
+        }
+
+        if (plan) {
+            return plan.shown
+        }
+
+        return time === null ? null : Math.fround(time - birthOrigin)
+    }
+
+    /**
+     * @summary The moment shown, in the scene's own unit, or `null` when every node is shown. While an eased change
+     * runs, this is the eased moment, not the destination.
+     * @returns {Number|null}
+     */
+    getShownTime() {
+        let me = this, {birthOrigin} = me.scene ?? {}, plan = me.timePlan;
+
+        if (plan) {
+            return birthOrigin + plan.shown
+        }
+
+        return me.time
+    }
+
+    /**
      * @summary Shared screen-projection matrix and CSS viewport frame used by both {@link #pick} and viewport
      * inspection so window offsets and partial views follow one rule.
      * @param {Object} [data]          Optional routing payload
@@ -1885,41 +1920,6 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary The moment shown in scene-relative units (the scene's births' own `Float32Array` domain), or `null`
-     * when every node is shown: no scene births, or the shown moment is `null`.
-     * @returns {Number|null}
-     * @protected
-     */
-    getRelativeTime() {
-        let me = this, {birthOrigin, births} = me.scene ?? {}, {timePlan: plan, time} = me;
-
-        if (!births) {
-            return null
-        }
-
-        if (plan) {
-            return plan.shown
-        }
-
-        return time === null ? null : Math.fround(time - birthOrigin)
-    }
-
-    /**
-     * @summary The moment shown, in the scene's own unit, or `null` when every node is shown. While an eased change
-     * runs, this is the eased moment, not the destination.
-     * @returns {Number|null}
-     */
-    getShownTime() {
-        let me = this, {birthOrigin} = me.scene ?? {}, plan = me.timePlan;
-
-        if (plan) {
-            return birthOrigin + plan.shown
-        }
-
-        return me.time
-    }
-
-    /**
      * @summary Compiles the scene's and the labels' programs and sets the blend for premultiplied output on the
      * current context.
      * @protected
@@ -1936,14 +1936,6 @@ class GraphScene extends Base {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.disable(gl.DEPTH_TEST)
-    }
-
-    /**
-     * @summary Returns whether WebGL2 context acquisition succeeded (or has not yet run).
-     * @returns {Boolean}
-     */
-    isSupported() {
-        return !this.canvas || Boolean(this.context)
     }
 
     /**
@@ -1964,6 +1956,14 @@ class GraphScene extends Base {
         }
 
         return !births || births[node] <= relative
+    }
+
+    /**
+     * @summary Returns whether WebGL2 context acquisition succeeded (or has not yet run).
+     * @returns {Boolean}
+     */
+    isSupported() {
+        return !this.canvas || Boolean(this.context)
     }
 
     /**
@@ -2510,7 +2510,7 @@ class GraphScene extends Base {
      * @param {String} [data.windowId] Routing only
      */
     setTime(data = {}) {
-        let me                              = this,
+        let me = this,
             {duration = 0, time = null}     = typeof data === 'number' ? {time: data} : (data ?? {}),
             {birthMax, birthOrigin, births} = me.scene ?? {},
             from                            = me.getRelativeTime();
@@ -3121,12 +3121,12 @@ class GraphScene extends Base {
             gl.deleteVertexArray(surfaces.beads.vao)
         }
 
-        let {beadsPerLeg, beadSize}    = sceneStyle,
+        let {beadsPerLeg, beadSize}            = sceneStyle,
             {births, colors, paths, positions} = scene,
-            beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
-            beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
-            beadSizes                  = new Float32Array(beadPositions.length / 3).fill(beadSize),
-            beadBirths                 = births ? me.constructor.sampleLegBirths({beadsPerLeg, births, paths}) : null;
+            beadPositions                      = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
+            beadColors                         = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
+            beadSizes                          = new Float32Array(beadPositions.length / 3).fill(beadSize),
+            beadBirths                         = births ? me.constructor.sampleLegBirths({beadsPerLeg, births, paths}) : null;
 
         surfaces.beads = me.vertexArray(beadPositions, beadColors, beadSizes, beadBirths);
         gl.bindVertexArray(null);
