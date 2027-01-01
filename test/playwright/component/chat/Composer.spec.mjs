@@ -1,5 +1,6 @@
 /* global CompositionEvent */
-import {test, expect} from '@playwright/test';
+import {test, expect}      from '@playwright/test';
+import {recordValueWrites} from '../../util/valueWrites.mjs';
 
 let createdIds = [];
 
@@ -319,6 +320,36 @@ test.describe('Neo.chat.Composer browser contract', () => {
         await page.locator(`#${id} .neo-chat-composer-send`).click();
         await expect(textarea).toHaveValue('');
         await expect.poll(async () => (await textarea.boundingBox()).height).toBeLessThan(initialBox.height + 20)
+    });
+
+    test('sends the next message as typed: after the clearing on send, no render writes into the field', async ({page}) => {
+        const {appWorker, id} = await mountComposer(page);
+
+        await appWorker.evaluate(targetId => {
+            globalThis.__composerSent = [];
+            Neo.getComponent(targetId).on('send', ({text}) => {globalThis.__composerSent.push(text)})
+        }, id);
+
+        const textarea = page.locator(`#${id} textarea.neo-textfield-input`);
+
+        await textarea.click();
+        await page.keyboard.type('Sort by throughput.');
+
+        const valueWrites = await recordValueWrites(page);
+
+        await page.keyboard.press('Enter');
+        await expect(textarea).toHaveValue('');
+
+        // A look at the answer, and back to the field. Both render it
+        await textarea.blur();
+        await expect(page.locator(`#${id} .neo-chat-composer-field`)).not.toHaveClass(/neo-focus/);
+        await textarea.focus();
+        await page.keyboard.type('Undo that change.');
+        await page.keyboard.press('Enter');
+
+        await expect.poll(() => appWorker.evaluate(() => globalThis.__composerSent)).toEqual(['Sort by throughput.', 'Undo that change.']);
+        await expect(textarea).toHaveValue('');
+        expect(await valueWrites(), 'one blank for each message').toEqual(['', ''])
     });
 
     test('restores text and files across draft switches and handles pasted screenshots, text, mixed clipboard, and dropped files', async ({page}) => {

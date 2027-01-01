@@ -1,4 +1,5 @@
-import {test, expect} from '@playwright/test';
+import {test, expect}      from '@playwright/test';
+import {recordValueWrites} from '../../../util/valueWrites.mjs';
 
 let fieldsetId;
 
@@ -85,20 +86,7 @@ test.describe('Neo.form.field.TextArea', () => {
 
         await input.click();
 
-        await page.evaluate(() => {
-            const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
-
-            window.__valueWrites = [];
-
-            Object.defineProperty(HTMLTextAreaElement.prototype, 'value', {
-                configurable: true,
-                get() {return descriptor.get.call(this)},
-                set(value) {
-                    window.__valueWrites.push(value);
-                    descriptor.set.call(this, value)
-                }
-            });
-        });
+        const valueWrites = await recordValueWrites(page);
 
         await page.keyboard.type('two lines\nof notes');
 
@@ -106,12 +94,34 @@ test.describe('Neo.form.field.TextArea', () => {
         await expect(page.locator(`#${fieldsetId} .neo-textfield-label`)).toHaveText('Rendered');
 
         await expect(input).toHaveValue('two lines\nof notes');
-        expect(await page.evaluate(() => window.__valueWrites), 'no render wrote the text area').toEqual([]);
+        expect(await valueWrites(), 'no render wrote the text area').toEqual([]);
 
         // CONTROL: the instrument sees a write, and a value set in code is one
         await page.evaluate(() => Neo.worker.App.setConfigs({id: 'textarea-sync-probe', value: 'set in code'}));
         await expect(input).toHaveValue('set in code');
-        expect(await page.evaluate(() => window.__valueWrites)).toEqual(['set in code']);
+        expect(await valueWrites()).toEqual(['set in code']);
+    });
+
+    test('a text area which code emptied gets one write, and none over the typing that follows', async ({page}) => {
+        fieldsetId = await createFieldsetWithTextArea(page, {emptyValue: '', id: 'textarea-empty-probe', value: 'sent'});
+
+        const input = page.locator(`#${fieldsetId} textarea.neo-textfield-input`);
+
+        await expect(input).toHaveValue('sent');
+
+        const valueWrites = await recordValueWrites(page);
+
+        await page.evaluate(() => Neo.worker.App.setConfigs({id: 'textarea-empty-probe', value: ''}));
+        await expect(input).toHaveValue('');
+
+        // The focus renders the field. The label behind the typing is the barrier, as above
+        await input.click();
+        await page.keyboard.type('Undo that change.');
+        await page.evaluate(() => Neo.worker.App.setConfigs({id: 'textarea-empty-probe', labelText: 'Rendered'}));
+        await expect(page.locator(`#${fieldsetId} .neo-textfield-label`)).toHaveText('Rendered');
+
+        await expect(input).toHaveValue('Undo that change.');
+        expect(await valueWrites()).toEqual([''])
     });
 
     test('a Clear button which comes at run time keeps the typed text, empties it, and can go again', async ({page}) => {

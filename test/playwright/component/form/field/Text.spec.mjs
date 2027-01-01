@@ -1,4 +1,5 @@
-import {test, expect} from '@playwright/test';
+import {test, expect}      from '@playwright/test';
+import {recordValueWrites} from '../../../util/valueWrites.mjs';
 
 let componentId;
 
@@ -369,20 +370,7 @@ test.describe('Neo.form.field.Text', () => {
 
         await input.click();
 
-        await page.evaluate(() => {
-            const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-
-            window.__valueWrites = [];
-
-            Object.defineProperty(HTMLInputElement.prototype, 'value', {
-                configurable: true,
-                get() {return descriptor.get.call(this)},
-                set(value) {
-                    window.__valueWrites.push({had: descriptor.get.call(this), wrote: value});
-                    descriptor.set.call(this, value)
-                }
-            });
-        });
+        const valueWrites = await recordValueWrites(page, 'input');
 
         await page.keyboard.type('ab ');
 
@@ -393,7 +381,7 @@ test.describe('Neo.form.field.Text', () => {
         await page.keyboard.type('c');
 
         await expect(input).toHaveValue('ab c');
-        expect(await page.evaluate(() => window.__valueWrites), 'no render wrote the input').toEqual([]);
+        expect(await valueWrites(), 'no render wrote the input').toEqual([]);
     });
 
     for (const type of ['Text', 'TextArea']) {
