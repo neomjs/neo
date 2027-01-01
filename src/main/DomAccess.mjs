@@ -1144,7 +1144,7 @@ class DomAccess extends Base {
     }
 
     /**
-     *
+     * @summary Measures how tall a growing text area has to be for its text, without moving a scroller around or beside it.
      * @param {Event|Object} data
      * @param {String} [data.id]
      * @param {HTMLElement} [data.target]
@@ -1154,13 +1154,22 @@ class DomAccess extends Base {
 
         if (target) {
             let {style}             = target,
-                {style: inputStyle} = target.closest('.neo-textarea');
+                field               = target.closest('.neo-textarea'),
+                {style: fieldStyle} = field,
+                {minHeight}         = fieldStyle;
 
-            // Measure the scrollHeight when forced to overflow, then set height to encompass the scrollHeight
+            // If the field folded with its text area, a scroller there would lose scroll range, and the browser would move it
+            fieldStyle.minHeight = `${field.offsetHeight + 1}px`;
+
+            // Measure the scrollHeight when forced to overflow, then set height to encompass the scrollHeight.
+            // Below its label, a text area would otherwise fill the height which the field keeps
+            style.flex   = 'none';
             style.height = style.minHeight = 0;
-            inputStyle.setProperty('--neo-textfield-input-height', `${target.scrollHeight + 5}px`);
-            inputStyle.setProperty('height', '');
-            style.height = style.minHeight = ''
+            fieldStyle.setProperty('--neo-textfield-input-height', `${target.scrollHeight + 5}px`);
+            fieldStyle.setProperty('height', '');
+            style.flex = style.height = style.minHeight = '';
+
+            fieldStyle.minHeight = minHeight
         }
     }
 
