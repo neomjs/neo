@@ -80,7 +80,7 @@ jobs:
     if: >-
       (
         github.event_name == 'schedule' &&
-        contains(fromJSON('["neomjs/neo","neomjs/neo-agent-brain","neomjs/neo-agent-institution","neomjs/devindex","neomjs/create-app"]'), github.repository)
+        github.repository_owner == 'neomjs'
       ) || (
         github.event_name == 'issue_comment' &&
         github.event.issue.pull_request &&
