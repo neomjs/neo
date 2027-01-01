@@ -624,5 +624,107 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
 
         expect(afterRecycle.allRetained).toBe(true);
         expect(Math.abs(afterRecycle.newLeft - syncedLeft)).toBeLessThanOrEqual(2)
+    });
+
+    test('split cut-line marks and scrollbar strip follow live font-size changes at 11, 12, 14, and 16 px (#25654)', async ({page, neo}) => {
+        await page.setViewportSize({height: 600, width: 1200});
+
+        const widths   = Array.from({length: 30}, (_, i) => 44 + i * 2),
+              newLines = widths.map((len, i) => `${`L${String(i).padStart(2, '0')}: `}${'x'.repeat(Math.max(1, len - 5))}`),
+              oldLines = widths.map((_, i) => `short_${i}`);
+
+        await neo.setConfig(DIFF_ID, {
+            context : 40,
+            language: null,
+            mode    : 'split',
+            newText : newLines.join('\n') + '\n',
+            oldText : oldLines.join('\n') + '\n',
+            patch   : null
+        });
+
+        const root = page.locator(`#${DIFF_ID}`);
+        await expect(root).toHaveClass(/neo-code-diff-split/);
+        await expect(root.locator('.neo-code-diff-metric-probe')).toBeAttached();
+
+        const checkAtFontSize = async (fontSizePx, scrollX=0) => {
+            await root.evaluate((el, px) => {
+                el.style.setProperty('--neo-code-diff-font-size', `${px}px`)
+            }, fontSizePx);
+
+            // Wait for ResizeObserver probe delivery and re-render to settle
+            const expected100ch = await root.evaluate(el => el.querySelector('.neo-code-diff-metric-probe').getBoundingClientRect().width);
+            expect(expected100ch).toBeGreaterThan(0);
+
+            if (scrollX > 0) {
+                await root.evaluate((el, x) => {
+                    const code = el.querySelector('.neo-code-diff-split-new .neo-code-diff-code');
+                    if (code) {
+                        code.scrollLeft = x;
+                        code.dispatchEvent(new Event('scroll', {bubbles: false}))
+                    }
+                }, scrollX)
+            }
+
+            await expect.poll(async () => root.evaluate((el, {px, x}) => {
+                const probe     = el.querySelector('.neo-code-diff-metric-probe'),
+                      charWidth = probe.getBoundingClientRect().width / 100,
+                      tolerance = Math.max(charWidth + 1, 1),
+                      wraps     = [...el.querySelectorAll('.neo-code-diff-split-new .neo-code-diff-code-wrap')],
+                      missing   = [],
+                      extra     = [];
+
+                for (const wrap of wraps) {
+                    const code = wrap.querySelector('.neo-code-diff-code'),
+                          trk  = code?.querySelector('.neo-code-diff-code-track');
+                    if (!code || !trk || Math.abs(code.scrollLeft - x) > 2) continue;
+
+                    const range = document.createRange();
+                    range.selectNodeContents(trk);
+                    const textRight = range.getBoundingClientRect().right,
+                          viewRight = code.getBoundingClientRect().right,
+                          overflow  = textRight - viewRight,
+                          hasMark   = wrap.classList.contains('neo-code-diff-cut-end');
+
+                    if (overflow > tolerance && !hasMark) missing.push({overflow: Math.round(overflow * 10) / 10, text: trk.textContent.slice(0, 10)});
+                    if (overflow < -tolerance && hasMark) extra.push({overflow: Math.round(overflow * 10) / 10, text: trk.textContent.slice(0, 10)})
+                }
+
+                return {checked: wraps.length, extra, missing, px}
+            }, {px: fontSizePx, x: scrollX}), {timeout: 4000}).toMatchObject({
+                extra  : [],
+                missing: []
+            })
+        };
+
+        for (const px of [12, 16, 14, 11, 12]) {
+            await checkAtFontSize(px, 0)
+        }
+
+        // Scroll horizontally and verify both 12 px and 16 px stay accurate
+        await checkAtFontSize(12, 80);
+        await checkAtFontSize(16, 80);
+
+        // Short file that fits at 12 px (no scrollbar strip) and overflows only after enlarging to 16 px
+        const borderline = 'b'.repeat(62);
+        await neo.setConfig(DIFF_ID, {
+            newText: `${borderline}\n`,
+            oldText: 'ok\n'
+        });
+
+        await root.evaluate(el => { el.style.setProperty('--neo-code-diff-font-size', '12px') });
+        await expect(root.locator('.neo-code-diff-split-scrollbars')).toHaveCount(0);
+
+        await root.evaluate(el => { el.style.setProperty('--neo-code-diff-font-size', '16px') });
+        await expect(root.locator('.neo-code-diff-split-scrollbars')).toBeVisible();
+
+        await root.evaluate(el => { el.style.setProperty('--neo-code-diff-font-size', '12px') });
+        await expect(root.locator('.neo-code-diff-split-scrollbars')).toHaveCount(0);
+
+        // Padding-only change on a mounted view also triggers the border-box probe and reveals the scrollbar strip
+        await root.evaluate(el => { el.style.setProperty('--neo-code-diff-code-padding-inline', '60px') });
+        await expect(root.locator('.neo-code-diff-split-scrollbars')).toBeVisible();
+
+        await root.evaluate(el => { el.style.setProperty('--neo-code-diff-code-padding-inline', '') });
+        await expect(root.locator('.neo-code-diff-split-scrollbars')).toHaveCount(0)
     })
 });

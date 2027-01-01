@@ -5,9 +5,7 @@ import HighlightJs from '../util/HighlightJs.mjs';
 import NeoArray    from '../util/Array.mjs';
 import Store       from '../data/Store.mjs';
 
-const charWidthPx      = 7.25,
-      codePaddingPx    = 16,
-      comparedConfigs  = Object.freeze(['language', 'newText', 'oldText', 'patch']),
+const comparedConfigs  = Object.freeze(['language', 'newText', 'oldText', 'patch']),
       configSymbol     = Symbol.for('configSymbol'),
       eolLabels        = Object.freeze({'\n': 'LF', '\r': 'CR', '\r\n': 'CRLF'}),
       expandStep       = 20,
@@ -20,8 +18,7 @@ const charWidthPx      = 7.25,
           {name: 'left',           type: 'Object'},  {name: 'line',           type: 'Object'},
           {name: 'message',        type: 'String'},  {name: 'noticeKind',     type: 'String'},
           {name: 'right',          type: 'Object'},  {name: 'type',           type: 'String'}
-      ]),
-      splitGutterPx    = 66;
+      ]);
 
 /**
  * @summary Virtualized code diff view supporting unified and side-by-side modes, syntax coloring,
@@ -168,6 +165,12 @@ class Diff extends Buffered {
         useInternalId: false
     }
 
+    /** @member {Number} #charWidth=0 */
+    #charWidth = 0
+    /** @member {Number} #codePadding=0 */
+    #codePadding = 0
+    /** @member {Number} #codePaddingLeft=0 */
+    #codePaddingLeft = 0
     /** @member {Object|null} #diffResult=null */
     #diffResult = null
     /** @member {Map<String,Object>} #expandedGaps */
@@ -190,6 +193,8 @@ class Diff extends Buffered {
     #maxUnifiedCols = 0
     /** @member {Array<Object[]>|Object|null} #newTokens=null */
     #newTokens = null
+    /** @member {Set<String>} #observedProbeIds */
+    #observedProbeIds = new Set()
     /** @member {Array<Object[]>|Object|null} #oldTokens=null */
     #oldTokens = null
     /** @member {Number} #splitCodeWidth=0 */
@@ -290,7 +295,8 @@ class Diff extends Buffered {
         let me = this;
 
         super.afterSetMounted(value, oldValue);
-        value && me.language && me.#highlightPending && me.syncHighlighting()
+        value && me.language && me.#highlightPending && me.syncHighlighting();
+        oldValue !== undefined && me.syncProbeObservers(Boolean(value))
     }
 
     /**
@@ -324,6 +330,37 @@ class Diff extends Buffered {
     afterSetPatch(value, oldValue) {
         this.#textsChanged = true;
         this.refreshOnce()
+    }
+
+    /**
+     * Appends hidden `aria-hidden` font-metric (`100ch`) and split code-width probe nodes in split mode
+     * so `ResizeObserver` tracks live font-size, font-family, zoom, padding, and gutter changes.
+     * @protected
+     */
+    appendMetricProbe() {
+        let me = this;
+
+        if (me.getEffectiveMode() !== 'split') return;
+
+        me.getVdomRoot().cn.push({
+            'aria-hidden': true,
+            cls          : ['neo-code-diff-metric-probes'],
+            id           : `${me.id}__metric-probes`,
+            role         : 'presentation',
+            tag          : 'li',
+            cn           : [
+                {cls: ['neo-code-diff-metric-probe'], id: me.getMetricProbeId(), tag: 'span'},
+                {
+                    cls: ['neo-code-diff-split-cell', 'neo-code-diff-split-old'],
+                    tag: 'div',
+                    cn : [
+                        {cls: ['neo-code-diff-ln'],              tag: 'span'},
+                        {cls: ['neo-code-diff-sign'],            tag: 'span'},
+                        {cls: ['neo-code-diff-code-width-probe'], id: me.getCodeWidthProbeId(), tag: 'span'}
+                    ]
+                }
+            ]
+        })
     }
 
     /**
@@ -761,11 +798,13 @@ class Diff extends Buffered {
 
         super.createItems(true);
         me.appendSplitScrollbars();
+        me.appendMetricProbe();
 
         if (silent) return Promise.resolve();
 
         return me.promiseUpdate().then(data => {
             me.restoreItemFocus(focusState);
+            me.syncProbeObservers(true);
             me.fire('createItems');
             return data
         })
@@ -883,6 +922,7 @@ class Diff extends Buffered {
         me.#highlightRequestId++;
         me.#jumpRequestId++;
         me.#jumping = false;
+        me.syncProbeObservers(false);
         me.#expandedGaps.clear();
         me.#diffResult = null;
         me.#oldTokens  = null;
@@ -910,6 +950,15 @@ class Diff extends Buffered {
         me.#expandedGaps.set(gapId, next);
         me.rebuildRows();
         return true
+    }
+
+    /**
+     * Returns the DOM id of the split-mode code viewport width probe node.
+     * @returns {String}
+     * @protected
+     */
+    getCodeWidthProbeId() {
+        return `${this.id}__code-width-probe`
     }
 
     /**
@@ -954,15 +1003,21 @@ class Diff extends Buffered {
     }
 
     /**
-     * Estimates or returns the measured pixel width of one split-mode code cell viewport.
+     * Returns the DOM id of the `100ch` font-metric probe node.
+     * @returns {String}
+     * @protected
+     */
+    getMetricProbeId() {
+        return `${this.id}__metric-probe`
+    }
+
+    /**
+     * Returns the last measured pixel width of one split-mode code cell viewport.
      * @returns {Number}
      * @protected
      */
     getSplitCodeWidth() {
-        let me = this;
-
-        if (me.#splitCodeWidth > 0) return me.#splitCodeWidth;
-        return me.viewportWidth > 0 ? Math.max(0, Math.floor(me.viewportWidth / 2) - splitGutterPx) : 0
+        return this.#splitCodeWidth
     }
 
     /**
@@ -1029,9 +1084,10 @@ class Diff extends Buffered {
      * @protected
      */
     isLineCutEnd(cols, scrollX) {
-        let codeWidth = this.getSplitCodeWidth();
+        let me        = this,
+            codeWidth = me.getSplitCodeWidth();
 
-        return codeWidth > 0 && cols * charWidthPx + codePaddingPx > scrollX + codeWidth + 1
+        return codeWidth > 0 && me.#charWidth > 0 && cols * me.#charWidth + me.#codePaddingLeft > scrollX + codeWidth + 1
     }
 
     /**
@@ -1045,7 +1101,7 @@ class Diff extends Buffered {
             codeWidth = me.getSplitCodeWidth(),
             maxCols   = side === 'old' ? me.#maxSplitOldCols : me.#maxSplitNewCols;
 
-        return codeWidth > 0 && maxCols * charWidthPx + codePaddingPx > codeWidth + 1
+        return codeWidth > 0 && me.#charWidth > 0 && maxCols * me.#charWidth + me.#codePadding > codeWidth + 1
     }
 
     /**
@@ -1203,25 +1259,60 @@ class Diff extends Buffered {
     }
 
     /**
-     * Tracks viewport width alongside buffered height so viewports narrower than 700 px render
-     * unified without mutating {@link #mode}, and split overflow indicators stay accurate on width resize.
+     * Tracks live `100ch` font-metric and split code-width probe deliveries alongside viewport resizing
+     * so cut-line marks, scrollbars, and the 700 px unified fallback stay accurate without pixel constants.
      * @param {Object} data Resize payload
      * @protected
      */
     onResize(data) {
-        let me    = this,
-            width = Number(data?.rect?.width ?? data?.contentRect?.width ?? data?.width),
+        let me = this;
+
+        if (data?.id === me.getMetricProbeId()) {
+            let contentWidth = Number(data?.contentBoxSize?.inlineSize ?? data?.contentRect?.width),
+                borderWidth  = Number(data?.borderBoxSize?.inlineSize ?? data?.rect?.width),
+                paddingLeft  = Number(data?.contentRect?.x ?? data?.contentRect?.left);
+
+            // Probe uses `box-sizing: border-box; width: 100ch` so font-size, font-family, zoom,
+            // AND padding-inline changes all resize the observed content box.
+            if (Number.isFinite(borderWidth) && borderWidth > 0) {
+                let nextCharWidth   = borderWidth / 100,
+                    nextCodePadding = Number.isFinite(contentWidth) && borderWidth >= contentWidth ? borderWidth - contentWidth : 0,
+                    nextPaddingLeft = Number.isFinite(paddingLeft) && paddingLeft >= 0 ? paddingLeft : nextCodePadding / 2,
+                    changed         = Math.abs(nextCharWidth - me.#charWidth) > 0.005 ||
+                                      Math.abs(nextCodePadding - me.#codePadding) > 0.05 ||
+                                      Math.abs(nextPaddingLeft - me.#codePaddingLeft) > 0.05;
+
+                me.#charWidth       = nextCharWidth;
+                me.#codePadding     = nextCodePadding;
+                me.#codePaddingLeft = nextPaddingLeft;
+
+                changed && me.getEffectiveMode() === 'split' && me.createItems()
+            }
+            return
+        }
+
+        if (data?.id === me.getCodeWidthProbeId()) {
+            let width = Number(data?.contentBoxSize?.inlineSize ?? data?.contentRect?.width ?? data?.rect?.width);
+
+            if (Number.isFinite(width) && width > 0 && Math.abs(width - me.#splitCodeWidth) > 0.5) {
+                me.#splitCodeWidth = width;
+                me.getEffectiveMode() === 'split' && me.createItems()
+            }
+            return
+        }
+
+        let width = Number(data?.rect?.width ?? data?.contentRect?.width ?? data?.width),
             prev  = me.getEffectiveMode();
 
         super.onResize(data);
 
         if (Number.isFinite(width) && width > 0 && width !== me.viewportWidth) {
-            me.viewportWidth   = width;
-            me.#splitCodeWidth = 0;
+            me.viewportWidth = width;
 
             if (me.getEffectiveMode() !== prev) {
                 me.#splitScrollOld = 0;
                 me.#splitScrollNew = 0;
+                me.#splitCodeWidth = 0;
                 me.syncModeCls();
                 me.rebuildRows()
             } else if (me.getEffectiveMode() === 'split') {
@@ -1533,6 +1624,52 @@ class Diff extends Buffered {
         NeoArray.toggle(cls, 'neo-code-diff-split', isSplit);
         NeoArray.toggle(cls, 'neo-code-diff-unified', !isSplit);
         me.cls = cls
+    }
+
+    /**
+     * Registers or unregisters the split-mode font-metric and code-width probes with the main-thread
+     * `ResizeObserver` addon, skipping redundant calls when the desired target set is unchanged.
+     * @param {Boolean} active Whether observers should be attached
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async syncProbeObservers(active) {
+        let me             = this,
+            {id, windowId} = me,
+            desired        = active && me.mounted && !me.isDestroyed && !me.isDestroying && me.getEffectiveMode() === 'split'
+                ? [me.getMetricProbeId(), me.getCodeWidthProbeId()]
+                : [],
+            observed    = me.#observedProbeIds,
+            toAdd       = desired.filter(targetId => !observed.has(targetId)),
+            toRemove    = [...observed].filter(targetId => !desired.includes(targetId));
+
+        if (!toAdd.length && !toRemove.length) return;
+
+        let ResizeObserver;
+
+        try {
+            ResizeObserver = await Neo.currentWorker?.getAddon?.('ResizeObserver', windowId)
+        } catch {
+            return
+        }
+
+        if (!ResizeObserver) return;
+
+        for (let i = 0; i < toRemove.length; i++) {
+            let targetId = toRemove[i];
+            observed.delete(targetId);
+            ResizeObserver.unregister({componentId: id, id: targetId, windowId})
+        }
+
+        if (!active || !me.mounted || me.isDestroyed || me.isDestroying || me.getEffectiveMode() !== 'split') return;
+
+        for (let i = 0; i < toAdd.length; i++) {
+            let targetId = toAdd[i];
+            if (!observed.has(targetId)) {
+                observed.add(targetId);
+                ResizeObserver.register({componentId: id, id: targetId, windowId})
+            }
+        }
     }
 
     /**

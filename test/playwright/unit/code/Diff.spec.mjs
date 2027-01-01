@@ -480,5 +480,68 @@ test.describe('Neo.code.Diff — unit contract', () => {
             d2.destroy();
             d3.destroy()
         }
+    });
+
+    test('computes split cut-line and scrollbar overflow from ResizeObserver probes without pixel constants (#25654)', async () => {
+        const longLine = 'const x = "' + 'a'.repeat(55) + '";';
+
+        diff = Neo.create(CodeDiff, {
+            appName,
+            height : 220,
+            id     : `code-diff-metrics-${++seq}`,
+            mode   : 'split',
+            newText: `${longLine}\n`,
+            oldText: 'const x = "short";\n',
+            width  : 1200
+        });
+
+        await diff.initVnode();
+        diff.mounted = true;
+
+        // Before probes report, neither helper guesses with hardcoded pixel constants
+        expect(diff.getSplitCodeWidth()).toBe(0);
+        expect(diff.isLineCutEnd(longLine.length, 0)).toBe(false);
+        expect(diff.isSideOverflowing('new')).toBe(false);
+
+        // Split code cell is 500 px wide; border-box probe is 100ch = 720 px (12 px font, 8 px padding each side)
+        diff.onResize({
+            contentBoxSize: {inlineSize: 500},
+            contentRect   : {width: 500, x: 0},
+            id            : diff.getCodeWidthProbeId()
+        });
+        diff.onResize({
+            borderBoxSize : {inlineSize: 720},
+            contentBoxSize: {inlineSize: 704},
+            contentRect   : {width: 704, x: 8},
+            id            : diff.getMetricProbeId()
+        });
+
+        // 68 * 7.2 + 8 = 497.6 <= 501 (fits at 12 px); 68 * 7.2 + 16 = 505.6 > 501 (track overflows)
+        expect(diff.isLineCutEnd(longLine.length, 0)).toBe(false);
+        expect(diff.isSideOverflowing('new')).toBe(true);
+
+        // Changing font size to 16 px (100ch = 960 px) marks the same line cut: 68 * 9.6 + 8 = 660.8 > 501
+        diff.onResize({
+            borderBoxSize : {inlineSize: 960},
+            contentBoxSize: {inlineSize: 944},
+            contentRect   : {width: 944, x: 8},
+            id            : diff.getMetricProbeId()
+        });
+        expect(diff.isLineCutEnd(longLine.length, 0)).toBe(true);
+        // Scrolling right past the end clears the cut mark: 660.8 <= 170 + 501
+        expect(diff.isLineCutEnd(longLine.length, 170)).toBe(false);
+
+        // Padding-only change (12 px font, 32 px padding each side) marks the line cut: 68 * 7.2 + 32 = 521.6 > 501
+        diff.onResize({
+            borderBoxSize : {inlineSize: 720},
+            contentBoxSize: {inlineSize: 656},
+            contentRect   : {width: 656, x: 32},
+            id            : diff.getMetricProbeId()
+        });
+        expect(diff.isLineCutEnd(longLine.length, 0)).toBe(true);
+
+        // Switching to unified omits the split probe wrapper and keeps root mode intact
+        diff.mode = 'unified';
+        expect(diff.vdom.cn.some(n => n.cls?.includes('neo-code-diff-metric-probes'))).toBe(false)
     })
 });
