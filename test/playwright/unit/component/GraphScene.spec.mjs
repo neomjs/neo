@@ -2,8 +2,8 @@
  * @file test/playwright/unit/component/GraphScene.spec.mjs
  * @summary Unit tests for `Neo.component.GraphScene`: reactive configs, pre-ready initialization,
  * renderer routing by `canvasId`, public API delegation, drag vs click, hover deduplication and
- * frame coalescing, `cameraChange` settling/deduplication, WebGL2 unsupported fallback, and
- * async cancellation on `destroy()`.
+ * frame coalescing, `cameraChange` settling/deduplication, WebGL2 unsupported fallback,
+ * async cancellation on `destroy()`, and the inherited `focus()` method that `graphFocus` leaves intact.
  */
 import {setup} from '../../setup.mjs';
 
@@ -12,6 +12,8 @@ setup({appConfig: {name: 'ComponentGraphSceneTest'}});
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Component      from '../../../../src/component/Base.mjs';
+import Container      from '../../../../src/container/Base.mjs';
 import GraphScene     from '../../../../src/component/GraphScene.mjs';
 
 /**
@@ -134,7 +136,7 @@ test.describe('Neo.component.GraphScene', () => {
     test('propagates pre-ready and live reactive configs and deep-merges sceneStyle and labelStyle', async () => {
         const scene                = {edges: [0, 1], positions: [0, 0, 0, 1, 0, 0]};
         const {comp, mockRenderer} = await createComponent({
-            focus     : {depth: 1, nodes: [0]},
+            graphFocus: {depth: 1, nodes: [0]},
             labelStyle: {size: 16},
             scene,
             sceneStyle: {edgeAlpha: 0.75},
@@ -149,6 +151,9 @@ test.describe('Neo.component.GraphScene', () => {
 
         // Before isCanvasReady, no renderer mutations occurred
         expect(mockRenderer.calls.filter(c => c.name === 'setScene')).toHaveLength(0);
+
+        const focusEvents = [];
+        comp.on('graphFocusChange', data => focusEvents.push({graphFocus: data.graphFocus, nodes: data.nodes}));
 
         // Becoming ready flushes all pre-ready configs and marks drawn=true
         comp.isCanvasReady = true;
@@ -188,7 +193,7 @@ test.describe('Neo.component.GraphScene', () => {
         // Subsequent live reactive updates propagate individually
         mockRenderer.calls.length = 0;
         comp.set({
-            focus     : {depth: 2, nodes: [1]},
+            graphFocus: {depth: 2, nodes: [1]},
             labelStyle: {max: 50},
             sceneStyle: {nodeAlpha: 0.5},
             time      : 3.25
@@ -208,7 +213,13 @@ test.describe('Neo.component.GraphScene', () => {
         expect(mockRenderer.calls.find(c => c.name === 'setFocus')?.payload).toMatchObject({
             depth: 2,
             nodes: [1]
-        })
+        });
+
+        await expect.poll(() => focusEvents.length).toBe(2);
+        expect(focusEvents).toEqual([
+            {graphFocus: {depth: 1, nodes: [0]}, nodes: [0, 1]},
+            {graphFocus: {depth: 2, nodes: [1]}, nodes: [0, 1]}
+        ])
     });
 
     test('delegates flyTo, fitScene, getStats, and whenDrawn and guards unready calls', async () => {
@@ -503,5 +514,53 @@ test.describe('Neo.component.GraphScene', () => {
         resolvers[0](2);
         await firstPick;
         expect(enters).toHaveLength(1)
+    });
+
+    test.describe('browser focus', () => {
+        let domAccess, ownFocus, originalFocus, focusCalls;
+
+        test.beforeEach(() => {
+            domAccess     = Neo.main.DomAccess;
+            ownFocus      = Object.hasOwn(domAccess, 'focus');
+            originalFocus = domAccess.focus;
+            focusCalls    = [];
+
+            domAccess.focus = ({id, restoreFrom}) => {focusCalls.push({id, restoreFrom})}
+        });
+
+        test.afterEach(() => {
+            ownFocus ? domAccess.focus = originalFocus : delete domAccess.focus
+        });
+
+        test('focus() is the inherited component method and moves the browser focus to the canvas', async () => {
+            const {comp} = await createComponent();
+
+            expect(comp.focus).toBe(Component.prototype.focus);
+
+            comp.focus();
+
+            expect(focusCalls).toEqual([{id: comp.id, restoreFrom: undefined}])
+        });
+
+        test('a scene removed from its parent hands the focus back to the scene it came from', async () => {
+            Neo.ns('Neo.canvas', true).GraphSceneRegistry = createMockRenderer();
+
+            const sceneConfig = {module: GraphScene, rendererImportPath: null},
+                  parent      = Neo.create(Container, {
+                      appName : 'ComponentGraphSceneTest',
+                      items   : [sceneConfig, sceneConfig],
+                      windowId: 'win-1'
+                  }),
+                  [first, second] = parent.items;
+
+            created.push(parent);
+
+            second.containsFocus  = true;
+            second.focusEnterData = {relatedTarget: {id: first.id}};
+
+            expect(() => parent.remove(second)).not.toThrow();
+            expect(second.isDestroyed).toBe(true);
+            expect(focusCalls).toEqual([{id: first.id, restoreFrom: second.id}])
+        })
     })
 });
