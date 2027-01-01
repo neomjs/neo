@@ -432,7 +432,9 @@ test('sorting and replacing bookings retire stale details even when the bar key 
     await page.mouse.move(x + width + 60, y + 10);
     await expect(tooltip).not.toBeVisible();
 
-    await page.setViewportSize({width: 900, height: 400});
+    // Keep the sorted row visible so hover cannot trigger a vertical scroll that dismisses the tooltip.
+    await page.setViewportSize({width: 900, height: 720});
+    await expect(bar).toBeInViewport({ratio: 1});
     await bar.hover();
     await expect(tooltip).toContainText('New session');
     await page.mouse.wheel(400, 0);
