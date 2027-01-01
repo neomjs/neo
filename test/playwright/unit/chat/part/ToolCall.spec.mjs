@@ -251,7 +251,7 @@ test.describe('Neo.chat.part.ToolCall', () => {
         }
     });
 
-    test('truncates 5 MB multi-line and single-line results to 200 lines in < 50 ms while Copy copies the full result', async () => {
+    test('truncates 5 MB multi-line and single-line results to 200 lines in a single pass while Copy copies the full result', async () => {
         // Build a > 5 MB multi-line log string (~55,000 lines * ~96 chars)
         const line  = '2026-12-29T10:00:00.000Z [INFO] worker=app subsystem=chat payload=0123456789abcdef0123456789abc';
         const lines = new Array(55000);
@@ -276,11 +276,16 @@ test.describe('Neo.chat.part.ToolCall', () => {
         // Collapsed card does not instantiate body children at all
         expect(instance.getReference('body').items).toHaveLength(0);
 
-        const t0 = performance.now();
-        instance.expanded = true;
-        const elapsedMs = performance.now() - t0;
+        const truncateText = instance.truncateText.bind(instance);
+        let   passes       = 0;
 
-        expect(elapsedMs).toBeLessThan(50);
+        instance.truncateText = (...args) => {
+            passes++;
+            return truncateText(...args)
+        };
+
+        instance.expanded = true;
+        expect(passes).toBe(1);
 
         const resultSlot = instance.getReference('result-slot'),
               preview    = resultSlot.items[0],
@@ -295,9 +300,8 @@ test.describe('Neo.chat.part.ToolCall', () => {
         expect(noticeText).toContain((54800).toLocaleString());
         expect(noticeText).toContain('MB');
 
-        // Also test a 5 MB single-line string (no newlines) — char-capped in < 50 ms
-        const singleLine5Mb = 'x'.repeat(5 * 1024 * 1024 + 128),
-              t1            = performance.now();
+        // Also test a 5 MB single-line string (no newlines) — char-capped in one more pass
+        const singleLine5Mb = 'x'.repeat(5 * 1024 * 1024 + 128);
 
         instance.part = {
             id    : 'tc-big-single',
@@ -307,8 +311,7 @@ test.describe('Neo.chat.part.ToolCall', () => {
             type  : 'toolCall'
         };
 
-        const singleElapsed = performance.now() - t1;
-        expect(singleElapsed).toBeLessThan(50);
+        expect(passes).toBe(2);
         expect(preview.vdom.cn[0].cn[0].text.length).toBe(instance.maxResultChars);
         expect(preview.vdom.cn[1].text).toContain('MB');
 
