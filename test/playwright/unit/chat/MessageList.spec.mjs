@@ -772,5 +772,99 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
             if (origFocus) Neo.main.DomAccess.focus = origFocus;
             else delete Neo.main.DomAccess.focus
         }
+    });
+
+    test('store swaps remember each conversation expandedParts and failure history, default unseen stores, clear on null, adopt configured entries on late first bind, and keep two views independent', () => {
+        let storeA = Neo.create(MessagesStore, {data: createMessages(2, 'm')}),
+            storeB = Neo.create(MessagesStore, {data: createMessages(2, 'm')});
+        created.push(storeA, storeB);
+
+        let doneKey = JSON.stringify(['m-0', 'p-done']),
+            failKey = JSON.stringify(['m-0', 'p-fail']),
+            reasonKey = JSON.stringify(['m-0', 'p-reason']),
+            initial   = new Set([doneKey]);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            expandedParts: initial,
+            height       : 300,
+            store        : storeA
+        });
+        created.push(list);
+
+        let autoOpened = () => MessageView.autoOpenedByExpandedParts.get(list.expandedParts);
+
+        // First bind adopts configured entries and keeps the configured Set identity
+        expect(list.expandedParts).toBe(initial);
+        expect(list.expandedParts.has(doneKey)).toBe(true);
+        expect(autoOpened()).toEqual(new Set());
+
+        // User choices in A: keep done open, manually closed failure, reasoning open
+        list.expandedParts.add(reasonKey);
+        autoOpened().add(failKey);
+
+        list.store = storeB;
+
+        // First visit to an unseen store starts fresh: no leaked choices and its failure history is unrecorded
+        expect(list.expandedParts.size).toBe(0);
+        expect(autoOpened().size).toBe(0);
+
+        // Opposite choices in B
+        list.expandedParts.add(failKey);
+        autoOpened().add(failKey);
+        list.expandedParts.add(reasonKey);
+
+        list.store = storeA;
+        expect([...list.expandedParts].sort()).toEqual([doneKey, reasonKey].sort());
+        expect([...autoOpened()]).toEqual([failKey]);
+
+        // A -> null -> unseen store -> A: the null transition leaves no old choices, a new store starts fresh,
+        // and returning to A restores A's remembered choices
+        let storeC = Neo.create(MessagesStore, {data: createMessages(2, 'm')});
+        created.push(storeC);
+
+        list.store = null;
+        expect(list.expandedParts.size).toBe(0);
+        expect(autoOpened().size).toBe(0);
+
+        list.store = storeC;
+        expect(list.expandedParts.size).toBe(0);
+        expect(autoOpened().size).toBe(0);
+
+        list.store = storeB;
+        expect([...list.expandedParts].sort()).toEqual([failKey, reasonKey].sort());
+        expect([...autoOpened()]).toEqual([failKey]);
+
+        list.store = storeA;
+        expect([...list.expandedParts].sort()).toEqual([doneKey, reasonKey].sort());
+        expect([...autoOpened()]).toEqual([failKey]);
+
+        // Delayed first bind after construction still adopts configured entries
+        let late = Neo.create(MessageList, {
+            appName,
+            expandedParts: new Set([reasonKey]),
+            height       : 200
+        });
+        created.push(late);
+        late.store = storeA;
+        expect(late.expandedParts.has(reasonKey)).toBe(true);
+
+        // Two views of the same store keep independent choices across swaps
+        let view2 = Neo.create(MessageList, {
+            appName,
+            height: 200,
+            store : storeA
+        });
+        created.push(view2);
+
+        list.expandedParts.clear();
+        view2.expandedParts.add(failKey);
+        list.store = storeB;
+        view2.store = storeB;
+        list.store = storeA;
+        view2.store = storeA;
+
+        expect(list.expandedParts.size).toBe(0);
+        expect(view2.expandedParts.has(failKey)).toBe(true)
     })
 });
