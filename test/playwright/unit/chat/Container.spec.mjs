@@ -206,14 +206,22 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         });
         created.push(container);
 
-        const body     = container.getBody(),
-              empty    = container.getEmptyState(),
-              error    = container.getErrorState(),
-              list     = container.getList(),
-              composer = container.getComposer();
+        const body        = container.getBody(),
+              header      = container.getHeader(),
+              notice      = container.getNotice(),
+              popoutHost  = container.getPopoutHost(),
+              placeholder = container.getPlaceholder(),
+              empty       = container.getEmptyState(),
+              error       = container.getErrorState(),
+              list        = container.getList(),
+              composer    = container.getComposer();
 
-        expect(container.items.length).toBe(1);
-        expect(container.items[0]).toBe(body);
+        expect(container.items.map(item => item.reference)).toEqual(['header', 'notice', 'popoutHost', 'placeholder']);
+        expect(popoutHost.items.length).toBe(1);
+        expect(popoutHost.items[0]).toBe(body);
+        expect(header.hidden).toBe(true);
+        expect(notice.hidden).toBe(true);
+        expect(placeholder.hidden).toBe(true);
         expect(body.items.map(item => item.reference)).toEqual(['empty', 'suggestions', 'list', 'error', 'status', 'composer']);
 
         expect(empty).toBeInstanceOf(EmptyState);
@@ -879,6 +887,293 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
             await run5
         } finally {
             Neo.config.hasTouchEvents = origTouch
+        }
+    });
+
+    test('popout header, [mergeFrom] headerConfig/placeholderConfig, windowUrl/useSharedWorkers gates, and blocked popup feedback', async () => {
+        const origMain          = Neo.Main,
+              origSharedWorkers = Neo.config.useSharedWorkers,
+              origWindowConfigs = Neo.windowConfigs,
+              {on, un}          = Neo.currentWorker,
+              worker            = Neo.create(Composer, {appName});
+
+        Neo.currentWorker.on = data => worker.on(data);
+        Neo.currentWorker.un = data => worker.un(data);
+
+        try {
+            // Without useSharedWorkers, popout button and header stay hidden and detach() resolves false
+            Neo.config.useSharedWorkers = false;
+            const noShared = Neo.create(ChatContainer, {
+                appName,
+                windowUrl: './child/index.html'
+            });
+            created.push(noShared);
+
+            expect(noShared.canPopout()).toBe(false);
+            expect(noShared.getPopoutButton().hidden).toBe(true);
+            expect(noShared.getHeader().hidden).toBe(true);
+            expect(await noShared.detach()).toBe(false);
+
+            // With useSharedWorkers but no windowUrl, popout button stays hidden
+            Neo.config.useSharedWorkers = true;
+            const noUrl = Neo.create(ChatContainer, {appName});
+            created.push(noUrl);
+
+            expect(noUrl.canPopout()).toBe(false);
+            expect(noUrl.getPopoutButton().hidden).toBe(true);
+            expect(noUrl.getHeader().hidden).toBe(true);
+            expect(await noUrl.detach()).toBe(false);
+
+            // App can omit the popout button via headerConfig.actions: [] and customize placeholder via placeholderConfig
+            const custom = Neo.create(ChatContainer, {
+                appName,
+                headerConfig     : {actions: [], items: [{ntype: 'label', text: 'Assistant'}]},
+                placeholderConfig: {actionText: 'Return chat', description: 'Custom away note', text: 'Detached'},
+                windowUrl        : './child/index.html'
+            });
+            created.push(custom);
+
+            expect(custom.getPopoutButton()).toBe(null);
+            expect(custom.getHeader().hidden).toBe(false);
+            expect(custom.getPlaceholder().text).toBe('Detached');
+            expect(custom.getPlaceholder().description).toBe('Custom away note');
+            expect(custom.getPlaceholder().actionText).toBe('Return chat');
+
+            // Blocked popup keeps conversation in place and surfaces polite status notice
+            const calls = [];
+            Neo.Main = {
+                ...origMain,
+                getWindowData: async () => ({innerHeight: 700, outerHeight: 780, screenLeft: 0, screenTop: 0}),
+                windowClose  : async data => {calls.push(['close', data]); return true},
+                windowFocus  : async data => {calls.push(['focus', data]); return true},
+                windowOpen   : async data => {calls.push(['open', data]); return false}
+            };
+
+            const container = Neo.create(ChatContainer, {
+                appName,
+                windowId : 'home-win',
+                windowUrl: './child/index.html'
+            });
+            created.push(container);
+            container.getPopoutHost().getDomRect = async () => ({height: 600, left: 20, top: 20, width: 500});
+
+            expect(container.canPopout()).toBe(true);
+            expect(container.getHeader().hidden).toBe(false);
+            expect(container.getHeader().cls).toContain('neo-chat-container-header-popout-only');
+            expect(container.getPopoutButton().hidden).toBe(false);
+            expect(container.getPopoutButton().text).toBe('Open in its own window');
+
+            expect(await container.detach()).toBe(false);
+            expect(container.isDetached()).toBe(false);
+            expect(container.getPopoutHost().hidden).toBe(false);
+            expect(container.getNotice().hidden).toBe(false);
+            expect(container.getNotice().text).toContain('blocked');
+            expect(await container.attach()).toBe(false)
+        } finally {
+            worker.isDestroyed || worker.destroy();
+            Neo.config.useSharedWorkers = origSharedWorkers;
+            Object.assign(Neo.currentWorker, {on, un});
+            Object.assign(Neo, {Main: origMain, windowConfigs: origWindowConfigs})
+        }
+    });
+
+    test('detach moves body into popup target, keeps controller/composer live through detached run completion, syncs themes, and returns cleanly on attach', async () => {
+        const origMain          = Neo.Main,
+              origSharedWorkers = Neo.config.useSharedWorkers,
+              origWindowConfigs = Neo.windowConfigs,
+              {on, un}          = Neo.currentWorker,
+              worker            = Neo.create(Composer, {appName}),
+              popupWin          = 'chat-popup-window',
+              calls             = [];
+
+        Neo.currentWorker.on = data => worker.on(data);
+        Neo.currentWorker.un = data => worker.un(data);
+        Neo.config.useSharedWorkers = true;
+        Neo.Main = {
+            ...origMain,
+            getWindowData: async () => ({innerHeight: 700, outerHeight: 780, screenLeft: 10, screenTop: 20}),
+            windowClose  : async data => {calls.push(['close', data]); return true},
+            windowFocus  : async data => {calls.push(['focus', data]); return true},
+            windowOpen   : async data => {calls.push(['open', data]); return true}
+        };
+
+        const {agent, runs} = createControllableAgent(),
+              homeView      = Neo.create(ChatContainer, {
+                  appName,
+                  session  : {agent},
+                  theme    : 'neo-theme-neo-light',
+                  windowId : 'home-chat-win',
+                  windowUrl: './child/index.html'
+              }),
+              ContainerBase = homeView.getPopoutHost().constructor,
+              targetView    = Neo.create(ContainerBase, {appName, layout: 'fit', windowId: popupWin});
+
+        created.push(targetView, homeView);
+
+        const body     = homeView.getBody(),
+              composer = homeView.getComposer(),
+              list     = homeView.getList(),
+              host     = homeView.getPopoutHost(),
+              plugin   = host.getPlugin('popout');
+
+        host.getDomRect          = async () => ({height: 600, left: 40, top: 60, width: 520});
+        Neo.apps['home-chat-win'] = {mainView: homeView};
+        Neo.apps[popupWin]        = {mainView: targetView};
+        Neo.windowConfigs         = {[popupWin]: {url: {search: `?id=${plugin.id}`}}};
+
+        try {
+            // Start the first run before detaching and type a follow-up draft while streaming
+            composer.draft = {files: [], text: 'First question'};
+            expect(composer.submit()).toBe(true);
+            expect(runs).toHaveLength(1);
+
+            runs[0].emit([
+                {runId: runs[0].input.runId, threadId: homeView.session.threadId, type: 'RUN_STARTED'},
+                {messageId: 'a1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'First ', messageId: 'a1', type: 'TEXT_MESSAGE_CONTENT'}
+            ]);
+            expect(composer.running).toBe(true);
+
+            composer.draft = {files: [], text: 'Follow-up in popup'};
+
+            // Detach mid-run
+            expect(await homeView.detach()).toBe(true);
+            worker.fire('connect', {windowId: popupWin});
+
+            expect(homeView.isDetached()).toBe(true);
+            expect(homeView.connectedWindowId).toBe(popupWin);
+            expect(targetView.items).toEqual([body]);
+            expect(host.items).toEqual([]);
+            expect(host.hidden).toBe(true);
+            expect(homeView.getPlaceholder().hidden).toBe(false);
+            expect(homeView.getPlaceholder().text).toBe('Conversation is open in its own window');
+            expect(homeView.getPlaceholder().description).toContain('Reloading or closing this page');
+            expect(homeView.getPlaceholder().actionText).toBe('Bring back');
+            expect(targetView.cls).toContain('neo-chat-container');
+            expect(targetView.theme).toBe('neo-theme-neo-light');
+            expect(body.parentComponent).toBe(homeView);
+            expect(composer.getController()).toBe(homeView.controller);
+            expect(homeView.getComposer()).toBe(composer);
+            expect(composer.draft.text).toBe('Follow-up in popup');
+
+            // Finish the first run while detached -> composer MUST return to Send and status MUST clear
+            runs[0].emit([
+                {delta: 'last', messageId: 'a1', type: 'TEXT_MESSAGE_CONTENT'},
+                {messageId: 'a1', type: 'TEXT_MESSAGE_END'},
+                {runId: runs[0].input.runId, threadId: homeView.session.threadId, type: 'RUN_FINISHED'}
+            ]);
+            runs[0].finish();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(homeView.state).toBe('idle');
+            expect(composer.running).toBe(false);
+            expect(homeView.getStatusIndicator().hidden).toBe(true);
+            expect(homeView.session.store.get('a1').parts[0].text).toBe('First last');
+
+            // Theme switch at home propagates to detached window
+            homeView.theme = 'neo-theme-neo-dark';
+            expect(targetView.theme).toBe('neo-theme-neo-dark');
+
+            // Send the second run directly from the detached composer
+            expect(composer.submit()).toBe(true);
+            expect(runs).toHaveLength(2);
+            expect(composer.running).toBe(true);
+
+            // Attach (close detached window) mid-run -> body returns home as same instances
+            expect(await homeView.attach()).toBe(true);
+            expect(calls.at(-1)).toEqual(['close', {names: [plugin.id], windowId: 'home-chat-win'}]);
+            worker.fire('disconnect', {windowId: popupWin});
+
+            expect(homeView.isDetached()).toBe(false);
+            expect(homeView.connectedWindowId).toBe(null);
+            expect(host.items).toEqual([body]);
+            expect(host.hidden).toBe(false);
+            expect(homeView.getPlaceholder().hidden).toBe(true);
+            expect(body.parentComponent).toBe(null);
+            expect(homeView.getComposer()).toBe(composer);
+            expect(homeView.getList()).toBe(list);
+
+            // Finish the second run at home, then send a third run at home
+            runs[1].emit([
+                {runId: runs[1].input.runId, threadId: homeView.session.threadId, type: 'RUN_STARTED'},
+                {messageId: 'a2', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'Returned answer', messageId: 'a2', type: 'TEXT_MESSAGE_CONTENT'},
+                {messageId: 'a2', type: 'TEXT_MESSAGE_END'},
+                {runId: runs[1].input.runId, threadId: homeView.session.threadId, type: 'RUN_FINISHED'}
+            ]);
+            runs[1].finish();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(composer.running).toBe(false);
+            composer.draft = {files: [], text: 'Third turn at home'};
+            expect(composer.submit()).toBe(true);
+            expect(runs).toHaveLength(3);
+            runs[2].finish();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            // Detach again and destroy homeView (simulating a main-window reload) -> detached target displays clear notice
+            expect(await homeView.detach()).toBe(true);
+            worker.fire('connect', {windowId: popupWin});
+            expect(homeView.isDetached()).toBe(true);
+
+            homeView.destroy();
+            expect(targetView.items).toHaveLength(1);
+            expect(targetView.items[0].text).toBe('Main window closed or reloaded');
+            expect(targetView.items[0].description).toContain('This conversation belonged to the main window')
+        } finally {
+            delete Neo.apps['home-chat-win'];
+            delete Neo.apps[popupWin];
+            worker.isDestroyed || worker.destroy();
+            Neo.config.useSharedWorkers = origSharedWorkers;
+            Object.assign(Neo.currentWorker, {on, un});
+            Object.assign(Neo, {Main: origMain, windowConfigs: origWindowConfigs})
+        }
+    });
+
+    test('MessageRows restores non-zero scrollTop on remount when followEnd is false', async () => {
+        const origDomAccess = Neo.main?.DomAccess,
+              scrollCalls   = [],
+              rows          = Neo.create(MessageRows, {
+                  appName,
+                  store: {
+                      data: Array.from({length: 30}, (_, index) => ({
+                          id    : `m-${index}`,
+                          parts : [{id: `p-${index}`, text: `Message ${index}`, type: 'text'}],
+                          role  : index % 2 === 0 ? 'user' : 'assistant',
+                          status: 'complete'
+                      }))
+                  },
+                  windowId: 'win-1'
+              });
+
+        created.push(rows);
+        Neo.main = {
+            ...(Neo.main || {}),
+            DomAccess: {
+                ...(origDomAccess || {}),
+                scrollTo: async payload => {
+                    scrollCalls.push(payload);
+                    return true
+                }
+            }
+        };
+
+        try {
+            rows.set({followEnd: false, mounted: false});
+            rows.scrollTop = 340;
+            rows.windowId  = 'win-2';
+            rows.mounted   = true;
+
+            expect(scrollCalls).toContainEqual({
+                direction: 'top',
+                id       : rows.id,
+                value    : 340,
+                windowId : 'win-2'
+            })
+        } finally {
+            if (Neo.main) {
+                Neo.main.DomAccess = origDomAccess
+            }
         }
     })
 });

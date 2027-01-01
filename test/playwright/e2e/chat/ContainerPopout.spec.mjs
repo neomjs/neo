@@ -1,0 +1,269 @@
+import fs             from 'node:fs';
+import path           from 'node:path';
+import {expect, test} from '../../fixtures.mjs';
+
+const APP_URL     = '/test/playwright/component/apps/chat-popout/index.html',
+      LONG_RECORD = path.resolve(import.meta.dirname, '../../../../resources/examples/chat/long-answer.jsonl');
+
+/**
+ * Extracts the exact assembled assistant text from a recorded AG-UI `.jsonl` file.
+ * @param {String} filePath
+ * @returns {String}
+ */
+function readRecordedText(filePath) {
+    return fs.readFileSync(filePath, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map(line => JSON.parse(line))
+        .filter(event => event.type === 'TEXT_MESSAGE_CONTENT')
+        .map(event => event.delta)
+        .join('')
+}
+
+test.describe('Neo.chat.Container multi-window popout', () => {
+    test.setTimeout(90000);
+
+    test('AC-1, AC-2, AC-3, AC-4 & detached completion: streaming, send, scroll, draft, open tool card, and theme survive both moves', async ({page}) => {
+        const expectedMarkdown = readRecordedText(LONG_RECORD),
+              errors           = {child: [], parent: []};
+        let popup = null;
+
+        page.on('pageerror', error => errors.parent.push(error.message));
+
+        try {
+            await page.setViewportSize({height: 620, width: 1024});
+            await page.goto(APP_URL);
+
+            const container = page.locator('.neo-chat-container'),
+                  popoutBtn = container.getByRole('button', {name: 'Open in its own window'});
+
+            await expect(container).toBeVisible({timeout: 30000});
+            await expect(popoutBtn).toBeVisible();
+            expect(await page.evaluate(() => Neo.config.useSharedWorkers)).toBe(true);
+
+            // AC-1: start long-answer replay, detach mid-stream, and verify exact finished text with zero loss/duplication
+            await container.locator('.neo-chat-container-suggestion').first().click();
+            await expect(container.locator('.neo-chat-part-text').last()).toContainText('Coalescing', {timeout: 10000});
+
+            // Type an unsent follow-up draft while streaming before detaching
+            const homeComposer = container.locator('.neo-chat-composer textarea.neo-textfield-input');
+            await homeComposer.fill('Inspect tool calls from popup');
+
+            const [opened] = await Promise.all([
+                page.waitForEvent('popup'),
+                popoutBtn.click()
+            ]);
+            popup = opened;
+            popup.on('pageerror', error => errors.child.push(error.message));
+
+            await popup.waitForURL(/\/test\/playwright\/component\/apps\/chat-popout\/child\/index\.html\?id=/);
+            await expect(popup.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+
+            // Home shows placeholder with reload notice and Bring back button
+            const placeholder = container.locator('.neo-chat-container-placeholder');
+            await expect(placeholder).toBeVisible();
+            await expect(placeholder).toContainText('Conversation is open in its own window');
+            await expect(placeholder).toContainText('Reloading or closing this page closes the detached conversation.');
+            await expect(placeholder.getByRole('button', {name: 'Bring back'})).toBeVisible();
+
+            // AC-4: initial theme matches main window, and switching theme at home updates detached window live
+            await expect(popup.locator('.neo-viewport')).toHaveClass(/neo-theme-neo-light/);
+            await page.getByRole('button', {name: 'Switch theme'}).click();
+            await expect(page.locator('.neo-viewport')).toHaveClass(/neo-theme-neo-dark/);
+            await expect(popup.locator('.neo-viewport')).toHaveClass(/neo-theme-neo-dark/);
+
+            // Wait for the first replay to finish while detached -> composer returns to Send and status clears
+            const popupComposer = popup.locator('.neo-chat-composer textarea.neo-textfield-input'),
+                  popupSendBtn  = popup.locator('.neo-chat-composer-send'),
+                  popupStatus   = popup.locator('.neo-chat-container-status');
+
+            await expect(popupSendBtn).toHaveAccessibleName('Send', {timeout: 15000});
+            await expect(popupStatus).toBeHidden();
+            await expect(popupComposer).toHaveValue('Inspect tool calls from popup');
+
+            // Verify every section/token of the recorded markdown arrived with zero loss or duplication
+            const renderedFirst = await popup.locator('.neo-chat-part-text').last().innerText(),
+                  expectedLines = [
+                      'Coalescing streaming deltas into frame-aligned batches avoids redundant layout work while keeping perceived latency low.',
+                      '1. Queue and Flush Pattern',
+                      'Buffer incoming chunks inside a plain array and drain them once per tick:',
+                      'class BatchQueue {',
+                      'onFlush(batch);',
+                      '2. Delivery Trade-Offs',
+                      'Clock-paced batching ensures a throttled background tab catches up in one single ordered commit.'
+                  ];
+
+            expect(expectedMarkdown.length).toBe(1049);
+
+            for (const line of expectedLines) {
+                expect(expectedMarkdown).toContain(line);
+                expect(renderedFirst.split(line).length - 1, `exact single occurrence of "${line}"`).toBe(1)
+            }
+
+            // Send the second turn (tool-calls.jsonl) directly from the detached composer
+            await popupComposer.focus();
+            await popup.keyboard.press('Enter');
+            await expect(popup.locator('.neo-chat-part-tool-call').first()).toBeVisible({timeout: 15000});
+            await expect(popupSendBtn).toHaveAccessibleName('Send', {timeout: 15000});
+
+            // AC-3: expand a tool card, type a draft, scroll up away from bottom, then close popup to return home
+            const popupToolCard = popup.locator('.neo-chat-part-tool-call').first(),
+                  popupToggle   = popupToolCard.locator('.neo-chat-part-tool-call-header, button').first();
+
+            await popupToggle.click();
+            await expect(popupToolCard).toHaveClass(/neo-expanded/);
+
+            // Scroll the message list upward away from the bottom
+            const popupList     = popup.locator('.neo-chat-message-rows');
+            const scrollMetrics = await popupList.evaluate(el => {
+                const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+                const target    = Math.max(40, Math.floor(maxScroll * 0.35));
+                el.scrollTop    = target;
+                el.dispatchEvent(new Event('scroll'));
+                return {maxScroll, target}
+            });
+            expect(scrollMetrics.maxScroll).toBeGreaterThan(60);
+
+            // Wait for scroll capture to reach the App worker (Jump to latest appears once followEnd disengages)
+            await expect(popup.locator('.neo-chat-jump-to-latest')).toBeVisible({timeout: 5000});
+            await popupComposer.fill('Draft surviving return');
+
+            // AC-2: closing the detached window with its own close action brings conversation back intact
+            await popup.close();
+            popup = null;
+
+            await expect(placeholder).toBeHidden({timeout: 15000});
+            await expect(container.locator('.neo-chat-container-body')).toBeVisible();
+            await expect(homeComposer).toHaveValue('Draft surviving return');
+            await expect(container.locator('.neo-chat-part-tool-call').first()).toHaveClass(/neo-expanded/);
+
+            // Verify scrolled-up position survived return home
+            await expect.poll(async () => container.locator('.neo-chat-message-rows').evaluate(el => el.scrollTop), {timeout: 5000})
+                .toBeGreaterThan(20);
+
+            // Detach a second time to verify scroll, draft, and open tool card ALSO survive going out
+            const [openedAgain] = await Promise.all([
+                page.waitForEvent('popup'),
+                popoutBtn.click()
+            ]);
+            popup = openedAgain;
+            popup.on('pageerror', error => errors.child.push(error.message));
+
+            await expect(popup.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+            await expect(popup.locator('.neo-chat-composer textarea.neo-textfield-input')).toHaveValue('Draft surviving return');
+            await expect(popup.locator('.neo-chat-part-tool-call').first()).toHaveClass(/neo-expanded/);
+            await expect.poll(async () => popup.locator('.neo-chat-message-rows').evaluate(el => el.scrollTop), {timeout: 5000})
+                .toBeGreaterThan(20);
+
+            // Return via placeholder Bring back button and send a third turn at home without resetting conversation
+            await placeholder.getByRole('button', {name: 'Bring back'}).click();
+            await expect.poll(() => popup.isClosed(), {timeout: 10000}).toBe(true);
+            popup = null;
+
+            await expect(container.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+            await homeComposer.focus();
+            await page.keyboard.press('Enter');
+            await expect(container).toHaveAttribute('data-state', 'idle', {timeout: 15000});
+            await expect(container.locator('.neo-chat-message-view')).toHaveCount(6);
+            expect(errors).toEqual({child: [], parent: []})
+        } finally {
+            popup && !popup.isClosed() && await popup.close()
+        }
+    });
+
+    test('AC-2 mid-run close: closing popup while streaming continues the run at home without losing tokens', async ({page}) => {
+        let popup = null;
+
+        try {
+            await page.setViewportSize({height: 700, width: 1024});
+            await page.goto(APP_URL);
+
+            const container = page.locator('.neo-chat-container'),
+                  popoutBtn = container.getByRole('button', {name: 'Open in its own window'});
+
+            await expect(popoutBtn).toBeVisible({timeout: 30000});
+
+            const [opened] = await Promise.all([
+                page.waitForEvent('popup'),
+                popoutBtn.click()
+            ]);
+            popup = opened;
+            await expect(popup.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+
+            // Start long-answer replay inside popup, then close popup mid-stream
+            await popup.locator('.neo-chat-container-suggestion').first().click();
+            await expect(popup.locator('.neo-chat-part-text').last()).toContainText('Coalescing', {timeout: 10000});
+
+            await popup.close();
+            popup = null;
+
+            // Run continues seamlessly at home and finishes with the complete answer
+            await expect(container.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+            await expect(container).toHaveAttribute('data-state', 'idle', {timeout: 15000});
+            await expect(container.locator('.neo-chat-part-text').last()).toContainText('2. Delivery Trade-Offs');
+            await expect(container.locator('.neo-chat-part-text').last()).toContainText('Clock-paced batching ensures a throttled background tab catches up in one single ordered commit.')
+        } finally {
+            popup && !popup.isClosed() && await popup.close()
+        }
+    });
+
+    test('AC-5, AC-6 & blocked popup: narrow viewport hides button, blocked popup explains why, and main reload closes popup cleanly', async ({page}) => {
+        let popup = null;
+
+        try {
+            await page.setViewportSize({height: 700, width: 1024});
+            await page.goto(APP_URL);
+
+            const container = page.locator('.neo-chat-container'),
+                  popoutBtn = container.getByRole('button', {name: 'Open in its own window'});
+
+            await expect(popoutBtn).toBeVisible({timeout: 30000});
+
+            // AC-6: narrower than 768 px hides the popout button
+            await page.setViewportSize({height: 700, width: 767});
+            await expect(popoutBtn).toBeHidden();
+
+            await page.setViewportSize({height: 700, width: 390});
+            await expect(popoutBtn).toBeHidden();
+
+            await page.setViewportSize({height: 700, width: 1024});
+            await expect(popoutBtn).toBeVisible();
+
+            // Blocked popup keeps conversation in place and explains why
+            await page.evaluate(() => {
+                window.__origOpen = window.open;
+                window.open = () => null
+            });
+
+            await popoutBtn.click();
+            await expect(container.locator('.neo-chat-container-notice')).toBeVisible({timeout: 5000});
+            await expect(container.locator('.neo-chat-container-notice')).toContainText('blocked');
+            await expect(container.locator('.neo-chat-container-body')).toBeVisible();
+
+            await page.evaluate(() => {
+                window.open = window.__origOpen;
+                delete window.__origOpen
+            });
+
+            // Detach cleanly, verify notice clears, then reload main window -> detached window closes cleanly
+            const [opened] = await Promise.all([
+                page.waitForEvent('popup'),
+                popoutBtn.click()
+            ]);
+            popup = opened;
+
+            await expect(popup.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+            await expect(container.locator('.neo-chat-container-notice')).toBeHidden();
+            await expect(container.locator('.neo-chat-container-placeholder')).toContainText('Reloading or closing this page closes the detached conversation.');
+
+            // AC-5: reloading main window without a dock ends the detached conversation and shows a clear message in the detached window
+            await page.reload();
+            await expect(page.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+            await expect(popup.locator('.neo-chat-container-detached-ended')).toBeVisible({timeout: 10000});
+            await expect(popup.locator('.neo-chat-container-detached-ended')).toContainText('Main window closed or reloaded');
+            await expect(popup.locator('.neo-chat-container-detached-ended')).toContainText('This conversation belonged to the main window. Close this window and continue there.')
+        } finally {
+            popup && !popup.isClosed() && await popup.close()
+        }
+    })
+});

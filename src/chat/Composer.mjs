@@ -208,6 +208,12 @@ class Composer extends Container {
      * @protected
      */
     registeredPreventKeysId = null
+    /**
+     * Window id on which {@link #registeredPreventKeysId} was registered so cross-window moves unregister the prior window.
+     * @member {String|null} registeredPreventKeysWindowId=null
+     * @protected
+     */
+    registeredPreventKeysWindowId = null
 
     /**
      * @param {Object} config
@@ -293,10 +299,23 @@ class Composer extends Container {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
+        let me = this;
+
         if (value) {
-            this.syncPreventDefaultKeys()
+            if (me.rawText) {
+                let field   = me.getField(),
+                    inputEl = field?.getInputEl?.();
+
+                if (inputEl && (inputEl.value !== me.rawText || inputEl.text !== me.rawText)) {
+                    inputEl.value = me.rawText;
+                    inputEl.text  = me.rawText;
+                    field.update()
+                }
+            }
+
+            me.syncPreventDefaultKeys()
         } else if (oldValue) {
-            this.unregisterPreventDefaultKeys()
+            me.unregisterPreventDefaultKeys()
         }
     }
 
@@ -817,11 +836,15 @@ class Composer extends Container {
             return
         }
 
-        if (me.registeredPreventKeysId && me.registeredPreventKeysId !== inputId) {
+        if (
+            me.registeredPreventKeysId &&
+            (me.registeredPreventKeysId !== inputId || me.registeredPreventKeysWindowId !== me.windowId)
+        ) {
             me.unregisterPreventDefaultKeys()
         }
 
-        me.registeredPreventKeysId = inputId;
+        me.registeredPreventKeysId       = inputId;
+        me.registeredPreventKeysWindowId = me.windowId;
         Neo.main?.DomEvents?.registerPreventDefaultKeys?.({
             id      : inputId,
             keys    : me.getPreventDefaultKeyRules(),
@@ -865,16 +888,18 @@ class Composer extends Container {
      * @protected
      */
     unregisterPreventDefaultKeys() {
-        let me = this;
+        let me       = this,
+            windowId = me.registeredPreventKeysWindowId || me.windowId;
 
-        if (me.registeredPreventKeysId && me.windowId) {
+        if (me.registeredPreventKeysId && windowId) {
             Neo.main?.DomEvents?.unregisterPreventDefaultKeys?.({
                 id      : me.registeredPreventKeysId,
-                windowId: me.windowId
+                windowId
             })
         }
 
-        me.registeredPreventKeysId = null
+        me.registeredPreventKeysId       = null;
+        me.registeredPreventKeysWindowId = null
     }
 }
 

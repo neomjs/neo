@@ -1,11 +1,11 @@
 import ComponentController from '../controller/Component.mjs';
 
 /**
- * @summary Wires {@link Neo.chat.Container} user actions (`send`, `stop`, `retry`, `resolve`, suggestions) to the active {@link Neo.chat.Session}.
+ * @summary Wires {@link Neo.chat.Container} user actions (`attach`, `detach`, `send`, `stop`, `retry`, `resolve`, suggestions) to the active {@link Neo.chat.Session} and popout lifecycle.
  *
- * Keeps all session-mutation glue off the view class so subclasses can override any single method
- * (`send`, `stop`, `retry`, `resolve`, or `onSuggestionClick`) to intercept or customize one connection
- * without duplicating container markup or lifecycle wiring.
+ * Keeps all session-mutation and popout-action glue off the view class so subclasses can override any single method
+ * (`attach`, `detach`, `send`, `stop`, `retry`, `resolve`, or `onSuggestionClick`) to intercept or customize one
+ * connection without duplicating container markup or lifecycle wiring.
  *
  * @class Neo.chat.ContainerController
  * @extends Neo.controller.Component
@@ -22,6 +22,22 @@ class ContainerController extends ComponentController {
          * @protected
          */
         ntype: 'chat-container-controller'
+    }
+
+    /**
+     * @summary Returns a detached conversation window back into its home {@link Neo.chat.Container}.
+     * @returns {Promise<Boolean>}
+     */
+    attach() {
+        return this.component?.attach?.() ?? Promise.resolve(false)
+    }
+
+    /**
+     * @summary Moves the {@link Neo.chat.Container} conversation into a browser window of its own.
+     * @returns {Promise<Boolean>}
+     */
+    detach() {
+        return this.component?.detach?.() ?? Promise.resolve(false)
     }
 
     /**

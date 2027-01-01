@@ -219,6 +219,12 @@ class MessageRows extends ComponentList {
      */
     #observedIds = new Set()
     /**
+     * Window id on which {@link #observedIds} were registered, so cross-window moves unregister on the prior window.
+     * @member {String|null} #observedWindowId=null
+     * @private
+     */
+    #observedWindowId = null
+    /**
      * Count of in-flight App-Worker-initiated `scrollTo` operations awaiting their main-thread RPC reply.
      * @member {Number} #pendingScrollTo=0
      * @private
@@ -338,6 +344,8 @@ class MessageRows extends ComponentList {
 
             if (me.followEnd && me.store?.getCount() > 0) {
                 me.scrollToEnd().then(() => { !me.isDestroyed && me.checkReachStart() })
+            } else if (me.scrollTop > 0 && me.store?.getCount() > 0) {
+                me.syncDomScrollTop(me.scrollTop, false).then(() => { !me.isDestroyed && me.checkReachStart() })
             } else {
                 me.checkReachStart()
             }
@@ -1625,6 +1633,12 @@ class MessageRows extends ComponentList {
 
         if (!ResizeObserver || !me.mounted || me.isDestroyed) return;
 
+        if (me.#observedWindowId && me.#observedWindowId !== windowId && me.#observedIds.size > 0) {
+            me.unregisterAllObservers()
+        }
+
+        me.#observedWindowId = windowId;
+
         let desired = new Set([id]);
 
         for (let p = 0; p < me.slotRecordIds.length; p++) {
@@ -1664,10 +1678,12 @@ class MessageRows extends ComponentList {
 
         if (me.#observedIds.size === 0) return;
 
-        let {id, windowId} = me,
-            ids            = [...me.#observedIds];
+        let {id}     = me,
+            windowId = me.#observedWindowId || me.windowId,
+            ids      = [...me.#observedIds];
 
         me.#observedIds.clear();
+        me.#observedWindowId = null;
 
         Neo.currentWorker?.getAddon?.('ResizeObserver', windowId)?.then(ResizeObserver => {
             if (!ResizeObserver) return;

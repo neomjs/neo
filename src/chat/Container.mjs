@@ -8,7 +8,9 @@ import ContainerController       from './ContainerController.mjs';
 import EmptyState                from '../component/EmptyState.mjs';
 import MessageList               from './MessageList.mjs';
 import MessageView               from './MessageView.mjs';
+import Popout                    from '../plugin/Popout.mjs';
 import Session                   from './Session.mjs';
+import Toolbar                   from '../toolbar/Base.mjs';
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
 
 /**
@@ -17,10 +19,15 @@ import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
  * through {@link Neo.chat.ContainerController}.
  *
  * All conversation children (`empty`, `suggestions`, `list`, `error`, `status`, `composer`) sit inside a single keyed
- * `body` container so multi-window popout mechanics can move the live conversation as one piece while preserving
- * scroll position, drafts, and open part disclosures. Applications customize the empty screen, message list, and
- * composer declaratively via {@link #emptyConfig}, {@link #listConfig}, and {@link #composerConfig} (`[mergeFrom]`)
+ * `body` container wrapped by a `popoutHost` container so {@link Neo.plugin.Popout} can move the live conversation into
+ * its own browser window (when `Neo.config.useSharedWorkers` is enabled and {@link #windowUrl} is supplied) and bring
+ * it back while preserving scroll position, drafts, and open part disclosures. Applications customize the header toolbar,
+ * detached placeholder, empty screen, message list, and composer declaratively via {@link #headerConfig},
+ * {@link #placeholderConfig}, {@link #emptyConfig}, {@link #listConfig}, and {@link #composerConfig} (`[mergeFrom]`)
  * without overriding `createItems()`, and subclasses customize state sentences via {@link #getStateText}.
+ *
+ * Without a dock, closing or reloading the main window destroys the moved conversation and closes the detached window;
+ * apps that need conversations to survive main-window reloads compose {@link Neo.dashboard.dock.Workspace}.
  *
  * Multiple `Neo.chat.Container` instances can share the same {@link Neo.chat.Session} across windows: sessions
  * instantiated from a config object are owned and destroyed with the container, whereas supplied `Session` instances
@@ -54,6 +61,34 @@ class ChatContainer extends Container {
         'neo.chat.container.errorTitle': {
             context: 'Heading shown on the chat failure banner when an agent run fails',
             default: 'Something went wrong'
+        },
+        'neo.chat.container.popoutAction': {
+            context: 'Header toolbar button label that moves the live conversation into a separate browser window',
+            default: 'Open in its own window'
+        },
+        'neo.chat.container.popoutBlocked': {
+            context: 'Status message shown when the browser blocks opening the detached conversation window',
+            default: 'Popup window was blocked by the browser. Allow popups for this site and try again.'
+        },
+        'neo.chat.container.popoutBringBack': {
+            context: 'Placeholder button label that closes the detached conversation window and returns the conversation here',
+            default: 'Bring back'
+        },
+        'neo.chat.container.popoutDescription': {
+            context: 'Supporting note shown in the main window while the conversation is open in a detached popup window',
+            default: 'Close that window or bring it back here. Reloading or closing this page closes the detached conversation.'
+        },
+        'neo.chat.container.popoutMainClosedDescription': {
+            context: 'Supporting note shown inside a detached conversation window after the main window closes or reloads without a dock',
+            default: 'This conversation belonged to the main window. Close this window and continue there.'
+        },
+        'neo.chat.container.popoutMainClosedTitle': {
+            context: 'Primary heading shown inside a detached conversation window after the main window closes or reloads without a dock',
+            default: 'Main window closed or reloaded'
+        },
+        'neo.chat.container.popoutTitle': {
+            context: 'Primary message shown in the main window placeholder while the conversation runs in a detached window',
+            default: 'Conversation is open in its own window'
         },
         'neo.chat.container.retry': {
             context: 'Button label offering to retry a failed chat run',
@@ -128,8 +163,29 @@ class ChatContainer extends Container {
             }
         },
         /**
-         * Keyed composite layout wrapping `empty`, `suggestions`, `list`, `error`, `status`, and `composer` inside one
-         * inner `body` container so popout mechanics can move the whole conversation as a single unit.
+         * Deep-merged configuration overrides applied to the `header` toolbar slot ({@link Neo.toolbar.Base}) via
+         * `[mergeFrom]`. Construction-time config read when the child is created; set `actions: []` to omit the
+         * default popout button.
+         * @member {Object} headerConfig={[isDescriptor]: true, clone: 'deep', merge: 'deep', value: Object}
+         */
+        headerConfig: {
+            [isDescriptor]: true,
+            clone         : 'deep',
+            merge         : 'deep',
+            value         : {
+                actions: [{
+                    action   : 'popout',
+                    cls      : ['neo-chat-container-popout-button'],
+                    handler  : 'detach',
+                    iconCls  : 'far fa-window-maximize',
+                    reference: 'popout-button',
+                    ui       : 'ghost'
+                }]
+            }
+        },
+        /**
+         * Keyed composite layout holding the optional `header` toolbar, blocked-popup `notice`, `popoutHost` (whose
+         * sole child is the inner `body` container moved by {@link Neo.plugin.Popout}), and detached `placeholder`.
          * @member {Object} items
          * @reactive
          */
@@ -138,71 +194,111 @@ class ChatContainer extends Container {
             clone         : 'deep',
             merge         : 'deep',
             value         : {
-                body: {
-                    cls      : ['neo-chat-container-body'],
+                header: {
+                    [mergeFrom]: 'headerConfig',
+                    cls        : ['neo-chat-container-header'],
+                    flex       : 'none',
+                    hidden     : true,
+                    module     : Toolbar,
+                    reference  : 'header',
+                    weight     : 10
+                },
+                notice: {
+                    cls      : ['neo-chat-container-notice'],
+                    flex     : 'none',
+                    hidden   : true,
+                    module   : Component,
+                    reference: 'notice',
+                    vdom     : {'aria-live': 'polite', role: 'status'},
+                    weight   : 15
+                },
+                popoutHost: {
+                    cls      : ['neo-chat-container-popout-host'],
                     flex     : 1,
-                    layout   : {align: 'stretch', ntype: 'vbox'},
+                    layout   : 'fit',
                     module   : Container,
-                    reference: 'body',
+                    reference: 'popoutHost',
                     weight   : 20,
                     items    : {
-                        empty: {
-                            [mergeFrom]: 'emptyConfig',
-                            baseCls    : ['neo-chat-container-empty', 'neo-empty-state'],
-                            flex       : 1,
-                            module     : EmptyState,
-                            reference  : 'empty',
-                            weight     : 10
-                        },
-                        suggestions: {
-                            cls      : ['neo-chat-container-suggestions'],
-                            flex     : 'none',
-                            hidden   : true,
-                            layout   : 'base',
+                        body: {
+                            cls      : ['neo-chat-container-body'],
+                            flex     : 1,
+                            layout   : {align: 'stretch', ntype: 'vbox'},
                             module   : Container,
-                            reference: 'suggestions',
-                            vdom     : {role: 'group'},
-                            weight   : 20
-                        },
-                        list: {
-                            [mergeFrom]: 'listConfig',
-                            flex       : 1,
-                            hidden     : true,
-                            module     : MessageList,
-                            reference  : 'list',
-                            weight     : 30
-                        },
-                        error: {
-                            actionHandler: 'retry',
-                            baseCls      : ['neo-chat-container-error', 'neo-empty-state'],
-                            contentAlign : 'start',
-                            flex         : 'none',
-                            hidden       : true,
-                            module       : EmptyState,
-                            reference    : 'error',
-                            weight       : 33
-                        },
-                        status: {
-                            cls      : ['neo-chat-container-status'],
-                            flex     : 'none',
-                            hidden   : true,
-                            module   : Component,
-                            reference: 'status',
-                            vdom     : {'aria-live': 'polite', role: 'status'},
-                            weight   : 35
-                        },
-                        composer: {
-                            [mergeFrom]: 'composerConfig',
-                            flex       : 'none',
-                            listeners  : {
-                                send: 'send',
-                                stop: 'stop'
-                            },
-                            module   : Composer,
-                            reference: 'composer',
-                            weight   : 40
+                            reference: 'body',
+                            weight   : 10,
+                            items    : {
+                                empty: {
+                                    [mergeFrom]: 'emptyConfig',
+                                    baseCls    : ['neo-chat-container-empty', 'neo-empty-state'],
+                                    flex       : 1,
+                                    module     : EmptyState,
+                                    reference  : 'empty',
+                                    weight     : 10
+                                },
+                                suggestions: {
+                                    cls      : ['neo-chat-container-suggestions'],
+                                    flex     : 'none',
+                                    hidden   : true,
+                                    layout   : 'base',
+                                    module   : Container,
+                                    reference: 'suggestions',
+                                    vdom     : {role: 'group'},
+                                    weight   : 20
+                                },
+                                list: {
+                                    [mergeFrom]: 'listConfig',
+                                    flex       : 1,
+                                    hidden     : true,
+                                    module     : MessageList,
+                                    reference  : 'list',
+                                    weight     : 30
+                                },
+                                error: {
+                                    actionHandler: 'retry',
+                                    baseCls      : ['neo-chat-container-error', 'neo-empty-state'],
+                                    contentAlign : 'start',
+                                    flex         : 'none',
+                                    hidden       : true,
+                                    module       : EmptyState,
+                                    reference    : 'error',
+                                    weight       : 33
+                                },
+                                status: {
+                                    cls      : ['neo-chat-container-status'],
+                                    flex     : 'none',
+                                    hidden   : true,
+                                    module   : Component,
+                                    reference: 'status',
+                                    vdom     : {'aria-live': 'polite', role: 'status'},
+                                    weight   : 35
+                                },
+                                composer: {
+                                    [mergeFrom]: 'composerConfig',
+                                    flex       : 'none',
+                                    listeners  : {
+                                        send: 'send',
+                                        stop: 'stop'
+                                    },
+                                    module   : Composer,
+                                    reference: 'composer',
+                                    weight   : 40
+                                }
+                            }
                         }
                     }
+                },
+                placeholder: {
+                    [mergeFrom]  : 'placeholderConfig',
+                    actionHandler: 'attach',
+                    baseCls      : ['neo-chat-container-placeholder', 'neo-empty-state'],
+                    contentAlign : 'center',
+                    flex         : 1,
+                    hidden       : true,
+                    module       : EmptyState,
+                    reference    : 'placeholder',
+                    ui           : 'plain',
+                    weight       : 30
                 }
             }
         },
@@ -247,6 +343,16 @@ class ChatContainer extends Container {
          */
         localized: true,
         /**
+         * Deep-merged configuration overrides applied to the detached `placeholder` slot ({@link Neo.component.EmptyState})
+         * via `[mergeFrom]`. Construction-time config read when the child is created.
+         * @member {Object|null} placeholderConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         */
+        placeholderConfig: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
+        /**
          * Active {@link Neo.chat.Session} instance or config object. Sessions built from a config object are
          * owned and destroyed on swap or teardown; supplied instances stay alive. When `null`, the composer is disabled.
          * @member {Neo.chat.Session|Object|null} session_={[isDescriptor]: true, clone: 'none', cloneOnGet: 'none', isEqual: (a, b) => a === b, value: null}
@@ -272,7 +378,13 @@ class ChatContainer extends Container {
          * @member {Array<{label: String, text?: String}>} suggestions_=[]
          * @reactive
          */
-        suggestions_: []
+        suggestions_: [],
+        /**
+         * Child-app page URL passed to {@link Neo.plugin.Popout} as `url` when detaching the conversation into its own
+         * browser window. Not reactive: read when the window opens; when `null` no popout button is shown.
+         * @member {String|null} windowUrl=null
+         */
+        windowUrl: null
     }
 
     /**
@@ -281,6 +393,13 @@ class ChatContainer extends Container {
      * @private
      */
     #allowStateWrite = false
+    /**
+     * Cached reference to the inner `body` container so slot lookups keep reaching the live conversation while it is
+     * embodied in a detached browser window.
+     * @member {Neo.container.Base|null} #body=null
+     * @private
+     */
+    #body = null
     /**
      * True between {@link #beforeSetSession} and {@link #afterSetSession} when this container created the session.
      * @member {Boolean} #buildsSession=false
@@ -301,6 +420,12 @@ class ChatContainer extends Container {
      */
     #lastEmptyLabels = {}
     /**
+     * Last localized default labels applied to popout controls so app-supplied overrides survive locale switches.
+     * @member {Object} #lastPopoutLabels={}
+     * @private
+     */
+    #lastPopoutLabels = {}
+    /**
      * Last observed `session.status` used to detect transitions into `'running'` for accurate first-token detection.
      * @member {String|null} #observedStatus=null
      * @private
@@ -318,6 +443,30 @@ class ChatContainer extends Container {
      * @private
      */
     #ownedSession = null
+    /**
+     * Active {@link Neo.plugin.Popout} instance attached to {@link #popoutHost} when shared workers and {@link #windowUrl} are present.
+     * @member {Neo.plugin.Popout|null} #popout=null
+     * @private
+     */
+    #popout = null
+    /**
+     * True after {@link #detach} is refused by the browser popup blocker until cleared by a successful detach.
+     * @member {Boolean} #popoutBlocked=false
+     * @private
+     */
+    #popoutBlocked = false
+    /**
+     * Cached reference to the single-child container owning {@link Neo.plugin.Popout}.
+     * @member {Neo.container.Base|null} #popoutHost=null
+     * @private
+     */
+    #popoutHost = null
+    /**
+     * Detached window's main view while the conversation is popped out.
+     * @member {Neo.container.Base|null} #popoutTarget=null
+     * @private
+     */
+    #popoutTarget = null
     /**
      * Latches true once the active `'running'` turn has produced visible assistant output so intermediate tool calls
      * and message transitions stay in `'running'` until `session.status` changes.
@@ -355,6 +504,14 @@ class ChatContainer extends Container {
      * @private
      */
     #storeListeners = null
+
+    /**
+     * Window id currently hosting the detached conversation, or `null` when embodied at home.
+     * @returns {String|null}
+     */
+    get connectedWindowId() {
+        return this.#popout?.target?.windowId ?? null
+    }
 
     /**
      * @summary Re-binds observers, store, composer draft/disabled state, and presentation when {@link #session_} changes.
@@ -441,6 +598,31 @@ class ChatContainer extends Container {
             me.syncSuggestions();
             me.syncEmptyAndStatus()
         }
+    }
+
+    /**
+     * @summary Forwards direct theme switches on this container to an open detached conversation window.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+        oldValue !== undefined && this.syncPopoutTheme()
+    }
+
+    /**
+     * @summary Closes the detached conversation window and returns the live conversation to this container.
+     * @returns {Promise<Boolean>} True when a detached window close request was sent, false otherwise
+     */
+    async attach() {
+        let me = this;
+
+        if (me.isDestroyed || !me.#popout?.target) {
+            return false
+        }
+
+        return Boolean(await me.#popout.close())
     }
 
     /**
@@ -570,6 +752,14 @@ class ChatContainer extends Container {
     }
 
     /**
+     * @summary Returns true when the runtime has shared workers enabled and a child-app {@link #windowUrl} configured.
+     * @returns {Boolean}
+     */
+    canPopout() {
+        return Boolean(this.windowUrl && Neo.config.useSharedWorkers)
+    }
+
+    /**
      * @summary Computes the current UI state from {@link #session} status and store contents.
      * @returns {'empty'|'idle'|'waitingFirstToken'|'running'|'waiting'|'failed'}
      * @protected
@@ -608,7 +798,17 @@ class ChatContainer extends Container {
      * @param {...*} args
      */
     destroy(...args) {
-        let me = this;
+        let me                = this,
+            detached          = me.isDetached(),
+            target            = me.#popoutTarget,
+            closedTitle       = detached ? me.t('neo.chat.container.popoutMainClosedTitle')       : null,
+            closedDescription = detached ? me.t('neo.chat.container.popoutMainClosedDescription') : null;
+
+        me.#popoutTarget = null;
+
+        if (me.#body && !me.#body.isDestroyed) {
+            me.#body.parentComponent = null
+        }
 
         me.unbindSession();
         me.#interruptDrafts.clear();
@@ -619,15 +819,66 @@ class ChatContainer extends Container {
 
         me.#ownedSession = null;
 
-        super.destroy(...args)
+        super.destroy(...args);
+
+        if (detached && target && !target.isDestroyed) {
+            target.add({
+                baseCls     : ['neo-chat-container-detached-ended', 'neo-empty-state'],
+                contentAlign: 'center',
+                description : closedDescription,
+                module      : EmptyState,
+                text        : closedTitle,
+                ui          : 'plain'
+            })
+        }
     }
 
     /**
-     * @summary Returns the inner conversation container holding `empty`, `suggestions`, `list`, `error`, `status`, and `composer`.
+     * @summary Opens the conversation in a separate browser window via {@link Neo.plugin.Popout}, keeping the same
+     * live component instances and state. When the browser blocks the popup, keeps the conversation in place and shows
+     * a polite status explanation.
+     * @returns {Promise<Boolean>} True when the window opened or focused, false when unavailable or blocked
+     */
+    async detach() {
+        let me = this;
+
+        if (me.isDestroyed || !me.canPopout()) {
+            return false
+        }
+
+        if (!me.#popout) {
+            me.wirePopout()
+        }
+
+        if (!me.#popout) {
+            return false
+        }
+
+        me.#popout.url = me.windowUrl;
+
+        let opened = Boolean(await me.#popout.open());
+
+        if (me.isDestroyed) {
+            return false
+        }
+
+        me.#popoutBlocked = !opened;
+        me.syncPopoutControls();
+        return opened
+    }
+
+    /**
+     * @summary Returns the inner conversation container holding `empty`, `suggestions`, `list`, `error`, `status`, and `composer`,
+     * whether currently embodied at home or in a detached browser window.
      * @returns {Neo.container.Base|null}
      */
     getBody() {
-        return this.items?.find(item => item.reference === 'body') || null
+        let me = this;
+
+        return me.#body ||
+            me.getPopoutHost()?.items?.find(item => item.reference === 'body') ||
+            me.items?.find(item => item.reference === 'body') ||
+            null
     }
 
     /**
@@ -698,11 +949,52 @@ class ChatContainer extends Container {
     }
 
     /**
+     * @summary Returns the optional header {@link Neo.toolbar.Base} child in the `header` slot.
+     * @returns {Neo.toolbar.Base|null}
+     */
+    getHeader() {
+        return this.items?.find(item => item.reference === 'header') || null
+    }
+
+    /**
      * @summary Returns the {@link Neo.chat.MessageList} child in the `list` slot.
      * @returns {Neo.chat.MessageList|null}
      */
     getList() {
         return this.getBodySlot('list')
+    }
+
+    /**
+     * @summary Returns the polite notice component used to explain a blocked popup attempt.
+     * @returns {Neo.component.Base|null}
+     */
+    getNotice() {
+        return this.items?.find(item => item.reference === 'notice') || null
+    }
+
+    /**
+     * @summary Returns the detached-state {@link Neo.component.EmptyState} placeholder child in the `placeholder` slot.
+     * @returns {Neo.component.EmptyState|null}
+     */
+    getPlaceholder() {
+        return this.items?.find(item => item.reference === 'placeholder') || null
+    }
+
+    /**
+     * @summary Returns the header toolbar's `popout` action button when present.
+     * @returns {Neo.button.Base|null}
+     */
+    getPopoutButton() {
+        return this.getHeader()?.getAction?.('popout') || null
+    }
+
+    /**
+     * @summary Returns the single-child container owning {@link Neo.plugin.Popout}.
+     * @returns {Neo.container.Base|null}
+     * @protected
+     */
+    getPopoutHost() {
+        return this.#popoutHost || this.items?.find(item => item.reference === 'popoutHost') || null
     }
 
     /**
@@ -843,21 +1135,34 @@ class ChatContainer extends Container {
     }
 
     /**
-     * @summary Wires the initial session, shared interrupt-draft map, suggestions, and localized copy after child items are constructed.
+     * @summary Returns true while the live conversation is embodied in a detached popup window.
+     * @returns {Boolean}
+     */
+    isDetached() {
+        return Boolean(this.#popout?.target)
+    }
+
+    /**
+     * @summary Wires the initial session, shared interrupt-draft map, popout host, suggestions, and localized copy after child items are constructed.
      */
     onConstructed() {
         super.onConstructed();
 
         let me = this;
 
+        me.#popoutHost = me.getPopoutHost();
+        me.#body       = me.getBody();
+
+        me.wirePopout();
         me.wireInterruptDrafts();
         me.syncSuggestions();
         me.bindSession(me.session, true);
-        me.syncAll()
+        me.syncAll();
+        me.syncPopoutControls()
     }
 
     /**
-     * @summary Refreshes localized empty-screen, error, suggestion-group, and live status copy on locale switches.
+     * @summary Refreshes localized empty-screen, error, suggestion-group, popout, and live status copy on locale switches.
      * @param {Object} payload
      */
     onLocaleChange(payload) {
@@ -866,8 +1171,68 @@ class ChatContainer extends Container {
         super.onLocaleChange(payload);
 
         if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
-            me.syncAll()
+            me.syncAll();
+            me.syncPopoutControls()
         }
+    }
+
+    /**
+     * @summary Restores home embodiment state after {@link Neo.plugin.Popout} returns the conversation body from the detached window.
+     * @protected
+     */
+    onPopin() {
+        let me     = this,
+            target = me.#popoutTarget;
+
+        me.#popoutTarget = null;
+
+        if (target && !target.isDestroyed) {
+            target.removeCls('neo-chat-container')
+        }
+
+        if (me.#body && !me.#body.isDestroyed) {
+            me.#body.parentComponent = null
+        }
+
+        if (me.#popoutHost && !me.#popoutHost.isDestroyed) {
+            me.#popoutHost.hidden = false
+        }
+
+        me.syncAll();
+        me.syncPopoutControls();
+        me.fire('popin', {component: me})
+    }
+
+    /**
+     * @summary Preserves logical controller/locale ancestry, injects chat container styles into the detached window,
+     * and shows the home placeholder when {@link Neo.plugin.Popout} moves the conversation body into its own window.
+     * @param {Object}             data
+     * @param {Neo.container.Base} data.target Detached window's main view hosting the moved body
+     * @protected
+     */
+    onPopout({target}) {
+        let me = this;
+
+        me.#popoutBlocked = false;
+        me.#popoutTarget  = target;
+
+        if (me.#body && !me.#body.isDestroyed) {
+            me.#body.parentComponent = me
+        }
+
+        if (target && !target.isDestroyed) {
+            target.additionalThemeFiles = [...new Set([...(target.additionalThemeFiles || []), me.className])];
+            Neo.currentWorker?.insertThemeFiles?.(target.windowId, me.__proto__);
+            target.addCls('neo-chat-container')
+        }
+
+        if (me.#popoutHost && !me.#popoutHost.isDestroyed) {
+            me.#popoutHost.hidden = true
+        }
+
+        me.syncAll();
+        me.syncPopoutControls();
+        me.fire('popout', {component: me, target})
     }
 
     /**
@@ -1022,6 +1387,94 @@ class ChatContainer extends Container {
     }
 
     /**
+     * @summary Synchronizes the header toolbar, popout action button, blocked-popup notice, and detached placeholder.
+     * @protected
+     */
+    syncPopoutControls() {
+        let me          = this,
+            canPopout   = me.canPopout(),
+            detached    = me.isDetached(),
+            header      = me.getHeader(),
+            notice      = me.getNotice(),
+            placeholder = me.getPlaceholder(),
+            popoutBtn   = me.getPopoutButton(),
+            showPopout  = Boolean(popoutBtn && !popoutBtn.isDestroyed && canPopout && !detached);
+
+        if (popoutBtn && !popoutBtn.isDestroyed) {
+            let actionLabel = me.t('neo.chat.container.popoutAction'),
+                patch       = {hidden: !showPopout};
+
+            if (!popoutBtn.text || popoutBtn.text === me.#lastPopoutLabels.action) {
+                patch.ariaLabel            = actionLabel;
+                patch.text                 = actionLabel;
+                me.#lastPopoutLabels.action = actionLabel
+            }
+
+            popoutBtn.set(patch)
+        }
+
+        if (header && !header.isDestroyed) {
+            let otherActions = Boolean(header.getActionItems?.().some(item => item.action !== 'popout' && !item.hidden)),
+                customItems  = me.headerConfig?.items,
+                hasItems     = Boolean(customItems && (Array.isArray(customItems) ? customItems.length > 0 : Object.keys(customItems).length > 0));
+
+            header.toggleCls('neo-chat-container-header-popout-only', showPopout && !otherActions && !hasItems);
+
+            if (me.headerConfig?.hidden === undefined) {
+                header.hidden = !(showPopout || otherActions || hasItems)
+            }
+        }
+
+        if (notice && !notice.isDestroyed) {
+            let showNotice = Boolean(me.#popoutBlocked && !detached);
+
+            notice.set({
+                hidden: !showNotice,
+                text  : showNotice ? me.t('neo.chat.container.popoutBlocked') : ''
+            })
+        }
+
+        if (placeholder && !placeholder.isDestroyed) {
+            let patch = {hidden: !detached};
+
+            if (detached) {
+                let title       = me.t('neo.chat.container.popoutTitle'),
+                    description = me.t('neo.chat.container.popoutDescription'),
+                    actionText  = me.t('neo.chat.container.popoutBringBack');
+
+                if (me.placeholderConfig?.text === undefined && (!placeholder.text || placeholder.text === me.#lastPopoutLabels.title)) {
+                    patch.text                 = title;
+                    me.#lastPopoutLabels.title = title
+                }
+
+                if (me.placeholderConfig?.description === undefined && (!placeholder.description || placeholder.description === me.#lastPopoutLabels.description)) {
+                    patch.description                = description;
+                    me.#lastPopoutLabels.description = description
+                }
+
+                if (me.placeholderConfig?.actionText === undefined && (!placeholder.actionText || placeholder.actionText === me.#lastPopoutLabels.bringBack)) {
+                    patch.actionText               = actionText;
+                    me.#lastPopoutLabels.bringBack = actionText
+                }
+            }
+
+            placeholder.set(patch)
+        }
+    }
+
+    /**
+     * @summary Forwards direct theme changes on this container to the detached window's main view.
+     * @protected
+     */
+    syncPopoutTheme() {
+        let me = this;
+
+        if (me.#popoutTarget && !me.#popoutTarget.isDestroyed) {
+            me.#popoutTarget.theme = me.getTheme()
+        }
+    }
+
+    /**
      * @summary Tracks transitions into `'running'` so fresh runs, retries, and resumes wait for new output before latching `'running'`.
      * @param {Boolean} [isAttach=false] True when attaching to a session that may already be mid-stream
      * @protected
@@ -1118,7 +1571,39 @@ class ChatContainer extends Container {
             MessageView.interruptDraftsByExpandedParts?.set(expandedParts, me.#interruptDrafts)
         }
     }
+
+    /**
+     * @summary Attaches {@link Neo.plugin.Popout} to {@link #popoutHost} when shared workers and {@link #windowUrl} are configured.
+     * @protected
+     */
+    wirePopout() {
+        let me   = this,
+            host = me.getPopoutHost();
+
+        if (!host || host.isDestroyed || me.#popout || !me.canPopout()) {
+            return
+        }
+
+        host.plugins = [{module: Popout, url: me.windowUrl}];
+        host.on({popin: me.onPopin, popout: me.onPopout, scope: me});
+        me.#popout = host.getPlugin('popout')
+    }
 }
+
+/**
+ * Fires after the live conversation returns from its detached browser window.
+ * @event popin
+ * @param {Object}             data
+ * @param {Neo.chat.Container} data.component
+ */
+
+/**
+ * Fires after the live conversation moves into its detached browser window.
+ * @event popout
+ * @param {Object}             data
+ * @param {Neo.chat.Container} data.component
+ * @param {Neo.container.Base} data.target The detached window's main view hosting the moved body
+ */
 
 Catalog.registerDefaults(ChatContainer.i18n, 'Neo.chat.Container');
 
