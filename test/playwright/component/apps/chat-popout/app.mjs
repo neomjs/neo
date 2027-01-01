@@ -46,7 +46,7 @@ class MainContainer extends Viewport {
                         '../../resources/examples/chat/tool-calls.jsonl',
                         '../../resources/examples/chat/long-answer.jsonl'
                     ],
-                    speed : 4
+                    speed : 1
                 }
             },
             suggestions: [
@@ -62,8 +62,15 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * @summary Returns a serializable snapshot of the live conversation store and state for E2E verification.
-     * @returns {{messages: Array<{id: String, role: String, status: String, text: String}>, sessionStatus: String|null, state: String|null}}
+     * Captured conversation snapshots recorded synchronously on each `popout` and `popin` event.
+     * @member {Array<Object>} #moveEvents=[]
+     * @private
+     */
+    #moveEvents = []
+
+    /**
+     * @summary Returns a serializable snapshot of the live conversation store, state, and recorded move events for E2E verification.
+     * @returns {{messages: Array<{id: String, role: String, status: String, text: String}>, moveEvents: Array<Object>, sessionStatus: String|null, state: String|null}}
      */
     get conversationSnapshot() {
         let chat  = this.getReference('chat'),
@@ -79,9 +86,46 @@ class MainContainer extends Viewport {
                     .map(part => part.text || '')
                     .join('')
             })) : [],
+            moveEvents   : [...this.#moveEvents],
             sessionStatus: chat?.session?.status ?? null,
             state        : chat?.state ?? null
         }
+    }
+
+    /**
+     * @summary Subscribes to `popout` and `popin` events on the chat container to capture in-flight stream state at move time.
+     * @protected
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me   = this,
+            chat = me.getReference('chat');
+
+        chat?.on({
+            popin : () => me.recordMoveEvent('popin'),
+            popout: () => me.recordMoveEvent('popout')
+        })
+    }
+
+    /**
+     * @summary Records session and trailing-message stream state at the exact moment a window move fires.
+     * @param {'popin'|'popout'} kind
+     * @protected
+     */
+    recordMoveEvent(kind) {
+        let snap    = this.conversationSnapshot,
+            lastMsg = snap.messages.at(-1) ?? null;
+
+        this.#moveEvents.push({
+            kind,
+            messageId    : lastMsg?.id ?? null,
+            messageStatus: lastMsg?.status ?? null,
+            sessionStatus: snap.sessionStatus,
+            state        : snap.state,
+            text         : lastMsg?.text ?? '',
+            textLength   : lastMsg?.text?.length ?? 0
+        })
     }
 
     /**

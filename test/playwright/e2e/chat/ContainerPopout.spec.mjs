@@ -21,14 +21,34 @@ function readRecordedText(filePath) {
 }
 
 /**
- * Reads the live SharedWorker conversation store snapshot via Neo RMA.
+ * Reads the live SharedWorker conversation store snapshot and recorded move events via Neo RMA.
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<{messages: Array<{id: String, role: String, status: String, text: String}>, sessionStatus: String|null, state: String|null}>}
+ * @returns {Promise<{messages: Array<{id: String, role: String, status: String, text: String}>, moveEvents: Array<{kind: String, messageId: String|null, messageStatus: String|null, sessionStatus: String|null, state: String|null, text: String, textLength: Number}>, sessionStatus: String|null, state: String|null}>}
  */
 async function readConversationSnapshot(page) {
     return page.evaluate(() =>
         Neo.worker.App.getConfigs({id: 'chat-popout-viewport', keys: 'conversationSnapshot'})
     )
+}
+
+/**
+ * Waits until the active assistant message has emitted a nonempty proper prefix of `expectedText` while still streaming.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} expectedText
+ * @param {Number} messageIndex
+ */
+async function waitForMidStreamPrefix(page, expectedText, messageIndex=1) {
+    await expect.poll(async () => {
+        const snap = await readConversationSnapshot(page),
+              msg  = snap.messages[messageIndex];
+
+        return snap.sessionStatus === 'running' &&
+            msg?.role === 'assistant' &&
+            msg?.status === 'streaming' &&
+            msg.text.length > 0 &&
+            msg.text.length < expectedText.length &&
+            expectedText.startsWith(msg.text)
+    }, {intervals: [50], timeout: 10000}).toBe(true)
 }
 
 test.describe('Neo.chat.Container multi-window popout', () => {
@@ -52,9 +72,9 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             await expect(popoutBtn).toBeVisible();
             expect(await page.evaluate(() => Neo.config.useSharedWorkers)).toBe(true);
 
-            // AC-1: start long-answer replay, detach mid-stream, and verify exact finished text with zero loss/duplication
+            // AC-1: start long-answer replay, wait for a nonempty streaming prefix, detach mid-stream, and verify exact finished text
             await container.locator('.neo-chat-container-suggestion').first().click();
-            await expect(container.locator('.neo-chat-part-text').last()).toContainText('Coalescing', {timeout: 10000});
+            await waitForMidStreamPrefix(page, expectedMarkdown, 1);
 
             // Type an unsent follow-up draft while streaming before detaching
             const homeComposer = container.locator('.neo-chat-composer textarea.neo-textfield-input');
@@ -71,6 +91,17 @@ test.describe('Neo.chat.Container multi-window popout', () => {
 
             await popup.waitForURL(/\/test\/playwright\/component\/apps\/chat-popout\/child\/index\.html\?id=/);
             await expect(popup.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
+
+            // Verify the actual popout event fired while the answer was still actively streaming a proper prefix
+            const afterPopoutSnap = await readConversationSnapshot(page),
+                  popoutEvent     = afterPopoutSnap.moveEvents.find(ev => ev.kind === 'popout');
+
+            expect(popoutEvent).toBeTruthy();
+            expect(popoutEvent.sessionStatus).toBe('running');
+            expect(popoutEvent.messageStatus).toBe('streaming');
+            expect(popoutEvent.textLength).toBeGreaterThan(0);
+            expect(popoutEvent.textLength).toBeLessThan(expectedMarkdown.length);
+            expect(expectedMarkdown.startsWith(popoutEvent.text)).toBe(true);
 
             // Wait for the first replay to finish while detached -> composer returns to Send and status clears
             const popupComposer = popup.locator('.neo-chat-composer textarea.neo-textfield-input'),
@@ -242,9 +273,9 @@ test.describe('Neo.chat.Container multi-window popout', () => {
             popup = opened;
             await expect(popup.locator('.neo-chat-container-body')).toBeVisible({timeout: 15000});
 
-            // Start long-answer replay inside popup, then close popup mid-stream
+            // Start long-answer replay inside popup, wait for a nonempty streaming prefix, then close popup mid-stream
             await popup.locator('.neo-chat-container-suggestion').first().click();
-            await expect(popup.locator('.neo-chat-part-text').last()).toContainText('Coalescing', {timeout: 10000});
+            await waitForMidStreamPrefix(page, expectedMarkdown, 1);
 
             await popup.close();
             popup = null;
@@ -256,7 +287,16 @@ test.describe('Neo.chat.Container multi-window popout', () => {
                 return snap.messages[1]?.status === 'complete' && snap.sessionStatus === 'idle' && snap.state === 'idle'
             }, {timeout: 15000}).toBe(true);
 
-            const homeSnap = await readConversationSnapshot(page);
+            // Verify the actual popin event fired while the answer was still actively streaming a proper prefix
+            const homeSnap   = await readConversationSnapshot(page),
+                  popinEvent = homeSnap.moveEvents.find(ev => ev.kind === 'popin');
+
+            expect(popinEvent).toBeTruthy();
+            expect(popinEvent.sessionStatus).toBe('running');
+            expect(popinEvent.messageStatus).toBe('streaming');
+            expect(popinEvent.textLength).toBeGreaterThan(0);
+            expect(popinEvent.textLength).toBeLessThan(expectedMarkdown.length);
+            expect(expectedMarkdown.startsWith(popinEvent.text)).toBe(true);
             expect(homeSnap.messages[1].text).toBe(expectedMarkdown);
             await expect(container).toHaveAttribute('data-state', 'idle');
             await expect(container.locator('.neo-chat-part-text').last()).toContainText('2. Delivery Trade-Offs');
