@@ -232,6 +232,44 @@ test.describe('Neo.chat.MessageView browser contract', () => {
         await expect.poll(() => appWorker.evaluate(() => globalThis.__chatRetryEvents)).toEqual(['msg-assistant-1'])
     });
 
+    for (const dir of ['ltr', 'rtl']) {
+        test(`a user message alone in a flex column stands at the end side, ${dir}`, async ({page}) => {
+            const id = await page.evaluate(async value => {
+                document.documentElement.dir = value;
+
+                await Neo.worker.App.setConfigs({
+                    id    : 'component-test-viewport',
+                    layout: {align: 'stretch', ntype: 'vbox'},
+                    style : {padding: '24px'},
+                    theme : 'neo-theme-neo-light'
+                });
+
+                const result = await Neo.worker.App.createNeoInstance({
+                    flex      : 'none',
+                    importPath: '../chat/MessageView.mjs',
+                    ntype     : 'chat-message-view',
+                    parentId  : 'component-test-viewport',
+                    record    : {id: 'msg-alone', parts: [{text: 'Short one?', type: 'text'}], role: 'user', status: 'complete'}
+                });
+
+                if (!result.success) throw new Error(result.error.message);
+                return result.id
+            }, dir);
+            createdIds.push(id);
+
+            const readGaps = () => page.locator(`#${id}`).evaluate(node => {
+                const rect   = node.getBoundingClientRect(),
+                      parent = node.parentElement.getBoundingClientRect(),
+                      gaps   = [rect.left - parent.left, parent.right - rect.right].map(Math.round);
+
+                return getComputedStyle(node).direction === 'rtl' ? gaps.reverse() : gaps
+            });
+
+            await expect.poll(async () => (await readGaps())[1], {message: 'gap at the end side'}).toBe(24);
+            expect((await readGaps())[0], 'gap at the start side').toBeGreaterThan(200)
+        })
+    }
+
     for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         test(`${theme}: user and assistant message text and role labels meet >= 4.5:1 WCAG AA contrast`, async ({page}) => {
             await page.setViewportSize({width: 820, height: 680});
