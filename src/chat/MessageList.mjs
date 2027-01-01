@@ -520,31 +520,7 @@ class MessageList extends Container {
         };
 
         rekeySet(expandedParts);
-        rekeySet(MessageView.autoOpenedByExpandedParts.get(expandedParts));
-
-        let drafts = MessageView.interruptDraftsByExpandedParts.get(expandedParts);
-
-        if (drafts?.size) {
-            let updates = [];
-
-            for (const [entry, value] of drafts.entries()) {
-                try {
-                    let parsed = JSON.parse(entry);
-
-                    if (Array.isArray(parsed) && parsed[0] === oldId) {
-                        parsed[0] = newId;
-                        updates.push([entry, JSON.stringify(parsed), value])
-                    }
-                } catch {
-                    // Ignore non-tuple keys added by custom part renderers.
-                }
-            }
-
-            for (const [prev, next, value] of updates) {
-                drafts.delete(prev);
-                drafts.set(next, value)
-            }
-        }
+        rekeySet(MessageView.autoOpenedByExpandedParts.get(expandedParts))
     }
 
     /**

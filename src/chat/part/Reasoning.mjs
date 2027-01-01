@@ -434,6 +434,8 @@ class Reasoning extends Container {
 
     /**
      * @summary Builds a stable per-message/part composite key shared across pooled row swaps.
+     * Uses the record's `[internalId]` symbol (falling back to `record.id`) so announcement identity
+     * survives canonical key changes emitted by `Store#updateKey`.
      * @param {Object|null} part Reasoning part object
      * @returns {String|null}
      * @protected

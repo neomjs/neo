@@ -1358,8 +1358,9 @@ class MessageRows extends ComponentList {
         me.slotRecordIds[poolIndex] = newKey;
 
         let logicalIndex = me.#slotLogicalIndices[poolIndex],
+            inRange      = logicalIndex >= me.mountedRange[0] && logicalIndex < me.mountedRange[1],
             orderIndex   = logicalIndex - me.mountedRange[0],
-            rowNode      = orderIndex >= 0 ? me.getVdomRoot().cn?.[orderIndex + 1] : null;
+            rowNode      = inRange ? me.getVdomRoot().cn?.[orderIndex + 1] : null;
 
         if (rowNode?.data) {
             rowNode.data.recordId = newKey;

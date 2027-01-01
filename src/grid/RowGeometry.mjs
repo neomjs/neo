@@ -49,8 +49,8 @@ class RowGeometry extends Base {
         getRecordId: null,
         /**
          * The ordered Collection whose current items the rows follow; a {@link Neo.data.Store} is also accepted.
-         * Geometry reads `items` and `count`, and uses Observable `on`/`un` to follow `mutate`, `sort`, `filter`
-         * and `load` (emitted by Stores). The caller owns membership and ordering changes and supplies
+         * Geometry reads `items` and `count`, and uses Observable `on`/`un` to follow `mutate`, `sort`, `filter`,
+         * `load` and `updateKey` (emitted by Stores). The caller owns membership and ordering changes and supplies
          * {@link #getRecordId}; geometry never mutates the input. Replacing it clears known and extra heights; null
          * is empty.
          * @member {Neo.collection.Base|null} store_=null

@@ -970,6 +970,38 @@ test.describe('Grid content-sized rows', () => {
         expect(geometry.heightAt(0)).toBe(60);
         expect(geometry.heightAt(1)).toBe(150);
         expect(geometry.heightAt(2)).toBe(40);
-        expect(geometry.measuredMean).toBe(105)
+        expect(geometry.measuredMean).toBe(105);
+
+        // AC-4 control: default useInternalId: true grid keeps heights intact across updateKey.
+        grid.destroy();
+
+        const defaultStore = Neo.create(Store, {
+            keyProperty: 'id',
+            data       : [
+                {id: 'temp-1', name: 'Row 1'},
+                {id: 'temp-2', name: 'Row 2'}
+            ]
+        });
+
+        grid = await createGrid({
+            contentSizedRows: true,
+            store           : defaultStore
+        });
+
+        let defaultView = grid.view,
+            defaultGeom = defaultView.rowGeometry,
+            id1         = defaultStore.getInternalId(defaultStore.get('temp-1')),
+            id2         = defaultStore.getInternalId(defaultStore.get('temp-2'));
+
+        defaultView.setRowHeights(new Map([[id1, 60], [id2, 120]]));
+        await defaultView.promiseUpdate();
+
+        defaultStore.updateKey(defaultStore.get('temp-1'), 'srv-1');
+        defaultStore.updateKey(defaultStore.get('temp-2'), 'srv-2');
+        await defaultView.promiseUpdate();
+
+        expect(defaultGeom.heightAt(0)).toBe(60);
+        expect(defaultGeom.heightAt(1)).toBe(120);
+        expect(defaultGeom.measuredMean).toBe(90)
     })
 });

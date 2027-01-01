@@ -654,6 +654,76 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
 
         // Close card -> must remove msg-final.
         reasoning.onToggleClick();
-        expect(list.expandedParts.has(JSON.stringify(['msg-final', 'p-1']))).toBe(false)
+        expect(list.expandedParts.has(JSON.stringify(['msg-final', 'p-1']))).toBe(false);
+
+        // Reverse path: open BEFORE updateKey, then close as the first toggle AFTER updateKey (no parts update).
+        reasoning.onToggleClick();
+        expect(list.expandedParts.has(JSON.stringify(['msg-final', 'p-1']))).toBe(true);
+
+        store.updateKey(record, 'msg-final-2');
+        expect(list.expandedParts.has(JSON.stringify(['msg-final-2', 'p-1']))).toBe(true);
+
+        reasoning.onToggleClick();
+        expect(list.expandedParts.has(JSON.stringify(['msg-final-2', 'p-1']))).toBe(false)
+    });
+
+    test('AC-3 & AC-5: offscreen updateKey keeps mounted pool unchanged, migrates expandedParts, and mounted focus survives updateKey + rebuild', async () => {
+        let data = createMessages(40, 'msg');
+
+        data[0].parts = [{id: 'p-off', startedAt: 1, text: 'Offscreen thinking', type: 'reasoning'}];
+
+        let store = Neo.create(MessagesStore, {data});
+        created.push(store);
+
+        let list = Neo.create(MessageList, {
+            appName,
+            height    : 300,
+            listConfig: {estimatedItemHeight: 60},
+            store
+        });
+        created.push(list);
+
+        let rows = list.getList();
+
+        await rows.createItems();
+
+        // Offscreen record msg-0 is not mounted while pinned at the end of 40 messages.
+        expect(rows.recordSlotMap.has('msg-0')).toBe(false);
+        list.expandedParts.add(JSON.stringify(['msg-0', 'p-off']));
+
+        let mountedBefore = rows.recordSlotMap.size;
+
+        store.updateKey(store.get('msg-0'), 'msg-0-final');
+        expect(rows.recordSlotMap.size).toBe(mountedBefore);
+        expect(rows.recordSlotMap.has('msg-0-final')).toBe(false);
+        expect(list.expandedParts.has(JSON.stringify(['msg-0', 'p-off']))).toBe(false);
+        expect(list.expandedParts.has(JSON.stringify(['msg-0-final', 'p-off']))).toBe(true);
+
+        // Mounted focus survives Store#updateKey and a subsequent createItems() rebuild (e.g. resize).
+        let lastKey    = 'msg-39',
+            lastSlot   = rows.recordSlotMap.get(lastKey),
+            slotId     = rows.getSlotId(lastSlot),
+            focusCalls = [],
+            origFocus  = Neo.main?.DomAccess?.focus;
+
+        if (!Neo.main) Neo.main = {};
+        if (!Neo.main.DomAccess) Neo.main.DomAccess = {};
+        Neo.main.DomAccess.focus = opts => { focusCalls.push(opts); return Promise.resolve() };
+
+        try {
+            rows.mounted          = true;
+            rows.promiseUpdate    = () => Promise.resolve();
+            rows.vnodeInitialized = true;
+            rows.onFocusChange({path: [{id: 'reasoning-btn'}, {id: slotId}, {id: rows.id}]});
+            store.updateKey(store.get(lastKey), 'msg-39-final');
+            await rows.createItems();
+
+            // Focus must NOT fall back to list root because #focusedRecordId followed msg-39 -> msg-39-final.
+            expect(focusCalls.some(call => call.id === rows.id)).toBe(false);
+            expect(rows.recordSlotMap.has('msg-39-final')).toBe(true)
+        } finally {
+            if (origFocus) Neo.main.DomAccess.focus = origFocus;
+            else delete Neo.main.DomAccess.focus
+        }
     })
 });
