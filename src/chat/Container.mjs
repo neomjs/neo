@@ -1639,7 +1639,7 @@ class ChatContainer extends Container {
             return
         }
 
-        host.plugins = [{module: Popout, url: me.windowUrl}];
+        host.plugins = [{module: Popout, closeOnOpenerDisconnect: false, url: me.windowUrl}];
         host.on({popin: me.onPopin, popout: me.onPopout, scope: me});
         me.#popout = host.getPlugin('popout')
     }
