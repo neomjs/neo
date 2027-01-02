@@ -246,6 +246,50 @@ test.describe('Neo.main.DomEvents', () => {
         ])
     });
 
+    test('each change of the pixel ratio is reported once, and the next one is waited for at the new ratio', () => {
+        const manager  = Neo.worker.Manager,
+              previous = {matchMedia: globalThis.matchMedia, sendMessage: manager.sendMessage},
+              queries  = [],
+              sent     = [];
+
+        let owner;
+
+        manager.sendMessage   = (destination, message) => sent.push({destination, ...message});
+        globalThis.matchMedia = media => {
+            const query = new EventTarget();
+
+            queries.push({media, query});
+            return query
+        };
+
+        try {
+            globalThis.window = Object.assign(new EventTarget(), {devicePixelRatio: 2});
+            owner             = Neo.create(WindowDomEvents);
+
+            expect(queries.map(({media}) => media)).toEqual(['(resolution: 2dppx)']);
+            expect(sent, 'the worker has the first ratio from the config').toEqual([]);
+
+            window.devicePixelRatio = 1.5;
+            queries[0].query.dispatchEvent(new Event('change'));
+            queries[0].query.dispatchEvent(new Event('change'));
+
+            expect(queries.map(({media}) => media)).toEqual(['(resolution: 2dppx)', '(resolution: 1.5dppx)']);
+
+            window.devicePixelRatio = 2;
+            queries[1].query.dispatchEvent(new Event('change'));
+
+            expect(sent).toEqual([
+                {destination: 'app', action: 'pixelRatioChange', data: {devicePixelRatio: 1.5}},
+                {destination: 'app', action: 'pixelRatioChange', data: {devicePixelRatio: 2}}
+            ])
+        } finally {
+            owner?.destroy();
+            globalThis.matchMedia = previous.matchMedia;
+            globalThis.window     = windowRef;
+            manager.sendMessage   = previous.sendMessage
+        }
+    });
+
     test('font completion and failure announce only their document window, and destroy removes their listeners', () => {
         const manager = Neo.worker.Manager,
               sendWas = manager.sendMessage,

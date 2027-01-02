@@ -184,7 +184,7 @@ class TreeCanvas extends GraphScene {
         await me.ready();
 
         if (me.rendererAdmitted && !me.isDestroyed) {
-            await DeskCoordinator.registerWindow({canvas: me, dpr: Neo.config.devicePixelRatio || 1, isPrimary: isMain, role: isMain ? 'main' : 'view', windowId, ...await me.measure()})
+            await DeskCoordinator.registerWindow({canvas: me, dpr: me.devicePixelRatio, isPrimary: isMain, role: isMain ? 'main' : 'view', windowId, ...await me.measure()})
         }
     }
 
@@ -320,7 +320,7 @@ class TreeCanvas extends GraphScene {
         await super.updateSize(rect, pointerRect);
 
         if (me.isCanvasReady && !me.isDestroyed) {
-            DeskCoordinator.updateCanvasRect({dpr: Neo.config.devicePixelRatio || 1, windowId: me.windowId, ...await me.measure()})
+            DeskCoordinator.updateCanvasRect({dpr: me.devicePixelRatio, windowId: me.windowId, ...await me.measure()})
         }
     }
 

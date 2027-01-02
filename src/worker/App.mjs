@@ -1102,6 +1102,29 @@ class App extends Base {
     }
 
     /**
+     * @summary A window has another pixel ratio now: its config follows, and its app fires `pixelratiochange`.
+     * @param {Object} msg
+     * @param {Object} msg.data
+     * @param {Number} msg.data.devicePixelRatio
+     * @param {String} msg.windowId
+     */
+    onPixelRatioChange({data, windowId}) {
+        let {config, windowConfigs} = Neo, {devicePixelRatio} = data;
+
+        // a window that is leaving has no config any more
+        if (windowConfigs[windowId]) {
+            windowConfigs[windowId].devicePixelRatio = devicePixelRatio
+        }
+
+        // the window that started this worker gave it its config
+        if (config.windowId === windowId) {
+            config.devicePixelRatio = devicePixelRatio
+        }
+
+        Neo.apps[windowId]?.fire('pixelratiochange', data)
+    }
+
+    /**
      * @param {Object} msg
      * @param {Boolean} [msg.devRefresh] This Main document received the opt-in development client.
      * @param {Object} [sourcePort]
