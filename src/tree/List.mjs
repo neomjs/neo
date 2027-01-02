@@ -19,8 +19,9 @@ import VDomUtil        from "../util/VDom.mjs";
  *   backgrounds to transparent items.
  * - **Drag and Drop:** Supports reordering via `dragResortable` or moving items between lists via `draggable`.
  * - **Filtering:** Deep-filtering that preserves folder structures for matched leaf nodes.
+ * - **Type-ahead:** Optional literal-prefix navigation through visible records, disabled by default.
  *
- * Keywords: `Hierarchical Data`, `Tree View`, `Recursive List`, `Sticky Headers`, `Folder View`
+ * Keywords: `Hierarchical Data`, `Tree View`, `Recursive List`, `Sticky Headers`, `Folder View`, `Type-ahead`
  *
  * @class Neo.tree.List
  * @extends Neo.list.Base
@@ -73,6 +74,18 @@ class Tree extends Base {
          * @member {Object} dragZoneConfig=null
          */
         sortZoneConfig: null,
+        /**
+         * True enables literal prefix navigation through visible, navigable records. Disabled by default, so
+         * existing trees keep their current keyboard behavior unless an app explicitly opts in.
+         * @member {Boolean} typeAhead_=false
+         * @reactive
+         */
+        typeAhead_: false,
+        /**
+         * Milliseconds of inactivity before the literal type-ahead prefix resets.
+         * @member {Number} typeAheadTimeout=500
+         */
+        typeAheadTimeout: 500,
         /**
          * @member {String[]} wrapperCls=[]
          * @reactive
@@ -158,6 +171,15 @@ class Tree extends Base {
         } else if (me.sortZone) {
             me.sortZone.adjustListItemCls(false)
         }
+    }
+
+    /**
+     * @summary Triggered after the typeAhead config got changed; the selection model owns listeners and prefix state.
+     * @param {Boolean} value
+     * @protected
+     */
+    afterSetTypeAhead(value) {
+        this.selectionModel?.onTypeAheadChange?.(value)
     }
 
     /**

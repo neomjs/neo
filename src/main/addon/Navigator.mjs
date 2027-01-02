@@ -412,13 +412,16 @@ class Navigator extends Base {
     /**
      * Navigates to the passed target
      * @param {Object} config
+     * @param {Boolean} [config.autoClick] Per-call override, also applied to synchronous focusin handlers.
      * @param {Object} config.data The data block as passed to {@link #subscribe}
      * @param {HTMLElement|String} [config.fromTarget] Only navigate while browser focus is still
      * inside this source target. This prevents asynchronous reconciliation from stealing focus.
      * @param {HTMLElement|Number|String} config.target The new active element, id or index
      */
     navigateTo(config) {
-        let {data, fromTarget, target} = config;
+        let {data, fromTarget, target} = config,
+            autoClick                  = config.autoClick,
+            overrideAutoClick          = autoClick !== undefined;
 
         if (!data.subject) {
             // If subject has been unmounted, we cannot navigate
@@ -457,15 +460,27 @@ class Navigator extends Base {
 
         // Find a focusable element which may be the item, or inside the item to draw focus to.
         // For example a Chip list in which .neo-list-items contain focusable Chips.
-        let focusTarget = DomUtils.query(target, DomUtils.isFocusable);
+        let focusTarget       = DomUtils.query(target, DomUtils.isFocusable),
+            previousAutoClick = data.autoClick;
 
-        // If the item contains a focusable, we focus it and then react in navigateFocusInHandler
-        if (focusTarget) {
-            focusTarget.focus({ preventScroll : true })
+        // focusin uses the subscribed object synchronously, so a remote override must be visible there too.
+        if (overrideAutoClick) {
+            data.autoClick = autoClick
         }
-        // If not, we programmatically navigate there
-        else {
-            this.setActiveItem(target, data)
+
+        try {
+            // If the item contains a focusable, we focus it and then react in navigateFocusInHandler
+            if (focusTarget) {
+                focusTarget.focus({ preventScroll : true })
+            }
+            // If not, we programmatically navigate there
+            else {
+                this.setActiveItem(target, data)
+            }
+        } finally {
+            if (overrideAutoClick) {
+                data.autoClick = previousAutoClick
+            }
         }
     }
 
