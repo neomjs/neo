@@ -231,11 +231,12 @@ class VDomUpdate extends Collection {
     /**
      * @summary Whether a component can draw itself where it stands. It and all its parents are in the DOM there, and it
      * holds no single end of a move ({@link #splitsMove}).
-     * @param {Neo.component.Base} component
+     * @param {Neo.component.Base|null} component null without an `id`, as the items of a list while it sorts them
      * @returns {Boolean}
      */
     canFlyAlone(component) {
-        return !this.splitsMove(component.id) && [component, ...component.getParents()].every(item => this.isDrawn(item))
+        return !!component && !this.splitsMove(component.id)
+            && [component, ...component.getParents()].every(item => this.isDrawn(item))
     }
 
     /**
