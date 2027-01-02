@@ -1471,14 +1471,13 @@ class GraphScene extends Base {
     /**
      * @summary Returns the current `[x, y, z]` world position of `index` when it is drawn right now (or
      * represented inside a cluster at the far level), else `null`.
-     * @param {Number} index Node index
+     * @param {Number}      index                        Node index
+     * @param {Object|null} [drawn=this.getDrawnPoints()] Drawn-points snapshot for a batched query
      * @returns {Number[]|null}
      * @protected
      */
-    getDrawnPosition(index) {
-        let me      = this,
-            {scene} = me,
-            drawn   = me.getDrawnPoints();
+    getDrawnPosition(index, drawn=this.getDrawnPoints()) {
+        let {scene} = this;
 
         if (!drawn || !Number.isInteger(index) || index < 0) {
             return null
@@ -1497,6 +1496,100 @@ class GraphScene extends Base {
         }
 
         return drawn.labels?.get(index) ?? null
+    }
+
+    /**
+     * @summary Resolves keyboard entry or one directional edge in the current camera's CSS-pixel projection.
+     * Returns only a bounded selection record; offscreen nodes remain eligible for navigation.
+     * @param {Object} [data={}]
+     * @param {Number} [data.index]     Current node, or omit it to enter at the centre.
+     * @param {String} [data.direction] One of left, right, up or down.
+     * @param {String} [data.canvasId]  Target canvas identifier
+     * @returns {Object|null}
+     */
+    getKeyboardNode(data={}) {
+        let me = this, {scene} = me;
+
+        if (!scene?.count || !me.canvasSize) return null;
+
+        let {height, M, offsetX, offsetY, pictureHeight, pictureWidth, width} = me.getViewFrame(data),
+            {direction, index}                                                = data,
+            drawn                                                             = me.getDrawnPoints(),
+            project                                                           = index => {
+                let position = me.getDrawnPosition(index, drawn),
+                    point    = position && me.constructor.project(M, ...position, pictureWidth, pictureHeight);
+
+                return point ? [point[0] - offsetX, point[1] - offsetY] : null
+            },
+            neighbours = index => {
+                scene.adjacency ??= me.constructor.adjacency(scene);
+                let {offsets, targets} = scene.adjacency;
+
+                return [...new Set(targets.subarray(offsets[index], offsets[index + 1]))].filter(node => node !== index).sort((a, b) => a - b)
+            },
+            origin, point, position = 0, total = 0;
+
+        if (direction) {
+            origin = project(index);
+            if (!origin) return null;
+
+            let adjacent = neighbours(index), bestAngle = Infinity, bestDistance = Infinity, bestIndex = -1;
+
+            adjacent.forEach((node, i) => {
+                let candidate = project(node);
+                if (!candidate) return;
+
+                let dx     = candidate[0] - origin[0], dy = candidate[1] - origin[1],
+                    along  = direction === 'left' ? -dx : direction === 'right' ? dx : direction === 'up' ? -dy : dy,
+                    across = direction === 'left' || direction === 'right' ? dy : dx;
+
+                if (along <= 0) return;
+
+                let angle = Math.abs(across / along), distance = Math.hypot(dx, dy);
+
+                if (angle < bestAngle || angle === bestAngle && distance < bestDistance) {
+                    bestAngle = angle;
+                    bestDistance = distance;
+                    bestIndex = node;
+                    position = i + 1;
+                    point = candidate
+                }
+            });
+
+            if (bestIndex < 0) return null;
+            index = bestIndex;
+            total = adjacent.length
+        } else if (Number.isInteger(index)) {
+            point = project(index)
+        } else {
+            let best = Infinity;
+
+            for (let node = 0; node < scene.count; node++) {
+                let candidate = project(node);
+                if (!candidate) continue;
+
+                let distance = Math.hypot(candidate[0] - width / 2, candidate[1] - height / 2);
+
+                if (distance < best) {
+                    best = distance;
+                    index = node;
+                    point = candidate
+                }
+            }
+        }
+
+        if (!point) return null;
+
+        let [x, y] = point;
+
+        return {
+            count  : neighbours(index).length,
+            index,
+            outside: x < 0 || y < 0 || x > width || y > height,
+            position,
+            total,
+            x, y
+        }
     }
 
     /**
@@ -2229,6 +2322,24 @@ class GraphScene extends Base {
         let {height, width, x = 0, y = 0} = view ?? {};
 
         this.view = width == null ? null : {height, width, x, y}
+    }
+
+    /**
+     * @summary Moves the camera by one relative keyboard step, atomically against its current state.
+     * @param {Object} [data={}]
+     * @param {Number} [data.yaw=0]   Horizontal orbit delta in radians
+     * @param {Number} [data.pitch=0] Vertical orbit delta in radians
+     * @param {Number} [data.dx=0]    Horizontal pan in CSS pixels
+     * @param {Number} [data.dy=0]    Vertical pan in CSS pixels
+     * @param {Number} [data.zoom=1]  Distance multiplier
+     */
+    stepCamera({dx=0, dy=0, pitch=0, yaw=0, zoom=1}={}) {
+        let me     = this, {camera, fov} = me, {css} = me.picture,
+            target = (dx || dy) && css?.width > 0 && css?.height > 0
+                ? me.constructor.panTarget({aspect: css.width / css.height, camera, dx, dy, fov, height: css.height, width: css.width})
+                : camera.target;
+
+        me.setCamera({dist: camera.dist * zoom, pitch: camera.pitch + pitch, target, yaw: camera.yaw + yaw})
     }
 
     /**
