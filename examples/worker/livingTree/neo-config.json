@@ -3,7 +3,8 @@
     "basePath"        : "../../../",
     "environment"     : "development",
     "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "Gesture", "Navigator", "ResizeObserver", "Stylesheet", "WindowPosition"],
+    "mainThreadAddons": ["DocumentHead", "DragDrop", "Gesture", "Navigator", "ResizeObserver", "Stylesheet", "WindowPosition"],
+    "routerMode"      : "pathname",
     "themes"          : ["neo-theme-vega-dark", "neo-theme-vega-light"],
     "useCanvasWorker" : true,
     "useSharedWorkers": true

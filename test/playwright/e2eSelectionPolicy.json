@@ -47,6 +47,7 @@
         "test/playwright/e2e/rendering/InputModalityMultiWindow.spec.mjs",
         "test/playwright/e2e/rendering/JuliaAtlasWindows.spec.mjs",
         "test/playwright/e2e/rendering/LivingTree.spec.mjs",
+        "test/playwright/e2e/rendering/LivingTreeAnyRepo.spec.mjs",
         "test/playwright/e2e/rendering/MarkdownStreamingCoherenceNL.spec.mjs",
         "test/playwright/e2e/rendering/MendedYear.spec.mjs",
         "test/playwright/e2e/rendering/MergedChildWindowId.spec.mjs",
