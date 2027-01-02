@@ -528,6 +528,21 @@ class StoreSeal extends Base {
     }
 
     /**
+     * @summary Returns the active seal-hydration rollback entry for `record` when a touched raw row just hydrated
+     * inside an active `{seal}` callback, or `null` otherwise. Subclasses with secondary maps attach rollback metadata
+     * here and consume it in {@link #restoreHydratedRawRow}.
+     * @param {Neo.data.Record} record Hydrated record just produced by `super.hydrateRecord()`
+     * @returns {Object|null}
+     * @protected
+     */
+    getSealHydrationEntry(record) {
+        let hydrations = sealingStores.get(this)?.hydrations,
+            entry      = hydrations?.length ? hydrations[hydrations.length - 1] : null;
+
+        return entry?.record === record ? entry : null
+    }
+
+    /**
      * @summary Installs temporary throwing setters over non-reactive configs on `targets` while `seal` executes,
      * preserving reads and recording exact own-property descriptors for restoration in `finally`.
      * @param {Neo.data.Store[]} targets Store instances (`[this]` or `[this, this.allItems]`)

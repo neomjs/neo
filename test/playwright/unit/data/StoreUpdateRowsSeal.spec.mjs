@@ -19,6 +19,8 @@ import Model          from '../../../../src/data/Model.mjs';
 import RecordFactory  from '../../../../src/data/RecordFactory.mjs';
 import Store          from '../../../../src/data/Store.mjs';
 import StoreHistory   from '../../../../src/data/StoreHistory.mjs';
+import TreeModel      from '../../../../src/data/TreeModel.mjs';
+import TreeStore      from '../../../../src/data/TreeStore.mjs';
 
 test.describe('Store#updateRows atomic {seal} and nested History rollback', () => {
     let owned;
@@ -1742,6 +1744,348 @@ test.describe('Store#updateRows atomic {seal} and nested History rollback', () =
             store.clearSilent();
             expect(store.count, mode.label).toBe(0);
             expect(store.allItems.count, mode.label).toBe(0)
+        }
+    });
+
+    const createTreeStore = async (config={}) => {
+        const tree = Neo.create(TreeStore, {
+            autoInitRecords: false,
+            model          : {
+                module: TreeModel,
+                fields: [
+                    {name: 'id',    type: 'String'},
+                    {name: 'score', type: 'Integer'}
+                ]
+            },
+            data: [
+                {id: 'p', score: 0, isLeaf: false, collapsed: true},
+                {id: 'a', parentId: 'p', score: 1},
+                {id: 'b', parentId: 'p', score: 2}
+            ],
+            ...config
+        });
+
+        owned.push(tree);
+        await tree.ready();
+        return tree
+    };
+
+    test('TreeStore: rolls back seal-hydrated raw rows in #allRecordsMap and #childrenMap across collapsed and expanded parents', async () => {
+        // 1. Collapsed parent: get('a') inside failing seal restores raw row, score 1, structural maps, and membership
+        const collapsed = await createTreeStore(),
+              cEvents   = recordStoreEvents(collapsed),
+              cRawA     = collapsed.getRow('a'),
+              cTokenA   = collapsed.captureMembership('a');
+        let   cLeaked = null;
+
+        expect(collapsed._items.map(item => item.id)).toEqual(['p']);
+
+        expect(() => collapsed.updateRows([{key: 'a', values: {score: 7}}], {
+            seal: () => {
+                cLeaked = collapsed.get('a');
+                expect(RecordFactory.isRecord(cLeaked)).toBe(true);
+                expect(cLeaked.score).toBe(7);
+                throw new Error('collapsed tree seal failed')
+            }
+        })).toThrow('collapsed tree seal failed');
+
+        expect(collapsed.getRow('a')).toBe(cRawA);
+        expect(RecordFactory.isRecord(collapsed.getRow('a'))).toBe(false);
+        expect(collapsed.getRow('a').score).toBe(1);
+        expect(collapsed.hasMembership('a', cTokenA)).toBe(true);
+        expect(collapsed.getRawChildren('p')[0]).toBe(cRawA);
+        expect(collapsed._items.map(item => item.id)).toEqual(['p']);
+        expect(cEvents).toEqual([]);
+
+        // Displaced record is retired and cannot leak store events
+        cLeaked.score = 999;
+        expect(cEvents).toEqual([]);
+        expect(collapsed.getRow('a').score).toBe(1);
+
+        // Expanding after rollback projects the original raw row at score 1 with intact membership
+        await collapsed.expand('p');
+        expect(collapsed._items.map(item => item.id)).toEqual(['p', 'a', 'b']);
+        expect(collapsed.getRow('a')).toBe(cRawA);
+        expect(collapsed.getRow('a').score).toBe(1);
+        expect(collapsed.hasMembership('a', cTokenA)).toBe(true);
+
+        // 2. Expanded parent: getAt(1) inside failing seal rolls back and survives collapse('p') + expand('p')
+        const expanded = await createTreeStore({
+                  data: [
+                      {id: 'p', score: 0, isLeaf: false, collapsed: false},
+                      {id: 'a', parentId: 'p', score: 1},
+                      {id: 'b', parentId: 'p', score: 2}
+                  ]
+              }),
+              eEvents  = recordStoreEvents(expanded),
+              eRawA    = expanded.getRow('a'),
+              eTokenA  = expanded.captureMembership('a');
+        let   eLeaked = null;
+
+        expect(expanded._items.map(item => item.id)).toEqual(['p', 'a', 'b']);
+
+        expect(() => expanded.updateRows([{key: 'a', values: {score: 7}}], {
+            seal: () => {
+                eLeaked = expanded.getAt(1);
+                expect(RecordFactory.isRecord(eLeaked)).toBe(true);
+                expect(eLeaked.score).toBe(7);
+                throw new Error('expanded tree seal failed')
+            }
+        })).toThrow('expanded tree seal failed');
+
+        expect(expanded.getRow('a')).toBe(eRawA);
+        expect(RecordFactory.isRecord(expanded.getRow('a'))).toBe(false);
+        expect(expanded.getRow('a').score).toBe(1);
+        expect(expanded.hasMembership('a', eTokenA)).toBe(true);
+        expect(expanded.getRawChildren('p')[0]).toBe(eRawA);
+        expect(eEvents).toEqual([]);
+
+        expanded.collapse('p');
+        await expanded.expand('p');
+        expect(expanded._items.map(item => item.id)).toEqual(['p', 'a', 'b']);
+        expect(expanded.getRow('a')).toBe(eRawA);
+        expect(RecordFactory.isRecord(expanded.getRow('a'))).toBe(false);
+        expect(expanded.getRow('a').score).toBe(1);
+        expect(expanded.hasMembership('a', eTokenA)).toBe(true);
+
+        eEvents.length = 0;
+        eLeaked.score = 999;
+        expect(eEvents).toEqual([]);
+
+        // 3. getChildren('p') inside failing seal restores structural child array and membership
+        const viaChildren = await createTreeStore(),
+              chRawA      = viaChildren.getRow('a'),
+              chTokenA    = viaChildren.captureMembership('a');
+
+        expect(() => viaChildren.updateRows([{key: 'a', values: {score: 7}}], {
+            seal: () => {
+                const children = viaChildren.getChildren('p');
+
+                expect(children[0].score).toBe(7);
+                throw new Error('children seal failed')
+            }
+        })).toThrow('children seal failed');
+
+        expect(viaChildren.getRow('a')).toBe(chRawA);
+        expect(viaChildren.getRow('a').score).toBe(1);
+        expect(viaChildren.getRawChildren('p')[0]).toBe(chRawA);
+        expect(viaChildren.hasMembership('a', chTokenA)).toBe(true);
+
+        // 4. Committing seal that reads get('a') while collapsed keeps hydrated record live across expand('p')
+        const committed = await createTreeStore(),
+              cmTokenA  = committed.captureMembership('a');
+        let   cmRecA = null;
+
+        committed.updateRows([{key: 'a', values: {score: 7}}], {
+            seal: () => {
+                cmRecA = committed.get('a');
+                expect(cmRecA.score).toBe(7)
+            }
+        });
+
+        expect(committed.getRow('a')).toBe(cmRecA);
+        expect(committed.hasMembership('a', cmTokenA)).toBe(true);
+        expect(RecordFactory.isRecord(committed.getRow('b'))).toBe(false);
+
+        await committed.expand('p');
+        expect(committed.getRow('a')).toBe(cmRecA);
+        expect(committed.getRow('a').score).toBe(7);
+        expect(committed.hasMembership('a', cmTokenA)).toBe(true);
+        expect(RecordFactory.isRecord(committed.getRow('b'))).toBe(false)
+    });
+
+    test('TreeStore: refuses filter() and doSort() before mutating tree contents, order, visibility, or count on populated and empty seals', async () => {
+        for (const isEmpty of [false, true]) {
+            const label   = isEmpty ? 'empty seal' : 'populated seal',
+                  changes = isEmpty ? [] : [{key: 'a', values: {score: 7}}];
+
+            // A. filter() with scores < 4 refuses before mutating _items, _keptNodes, count, or firing 'filter'
+            const filteredTree = await createTreeStore({
+                      filters: [{operator: '<', property: 'score', value: 4}],
+                      data   : [
+                          {id: 'a', score: 1},
+                          {id: 'b', score: 2},
+                          {id: 'c', score: 3}
+                      ]
+                  }),
+                  fEvents      = recordStoreEvents(filteredTree);
+
+            expect(filteredTree._items.map(item => item.id), `${label} initial visible`).toEqual(['a', 'b', 'c']);
+            expect(filteredTree.count, `${label} initial count`).toBe(3);
+
+            expect(() => filteredTree.updateRows(changes, {
+                seal: () => {
+                    filteredTree.filter()
+                }
+            }), `${label}: filter()`).toThrow(/updateRows seal is running/);
+
+            expect(filteredTree._items.map(item => item.id), `${label} items unchanged after filter()`).toEqual(['a', 'b', 'c']);
+            expect(filteredTree.count, `${label} count unchanged after filter()`).toBe(3);
+            expect(filteredTree.isKept('a'), `${label} a stays kept`).toBe(true);
+            expect(filteredTree.getRow('a').score, `${label} a score rolled back`).toBe(1);
+            expect(fEvents, `${label} zero filter events`).toEqual([]);
+
+            // B. doSort() ascending refuses before reordering #childrenMap or _items, and rolls back a to 1
+            const sortedTree = await createTreeStore({
+                      sorters: [{direction: 'ASC', property: 'score'}],
+                      data   : [
+                          {id: 'a', score: 1},
+                          {id: 'b', score: 2},
+                          {id: 'c', score: 3}
+                      ]
+                  }),
+                  sEvents    = recordStoreEvents(sortedTree);
+
+            expect(sortedTree._items.map(item => item.id), `${label} initial sort order`).toEqual(['a', 'b', 'c']);
+
+            expect(() => sortedTree.updateRows(changes, {
+                seal: () => {
+                    sortedTree.doSort()
+                }
+            }), `${label}: doSort()`).toThrow(/updateRows seal is running/);
+
+            expect(sortedTree._items.map(item => item.id), `${label} _items order unchanged after doSort()`).toEqual(['a', 'b', 'c']);
+            expect(sortedTree.getRawChildren('root').map(item => item.id), `${label} #childrenMap order unchanged after doSort()`).toEqual(['a', 'b', 'c']);
+            expect(sortedTree._items.map(item => item.score), `${label} scores rolled back after doSort()`).toEqual([1, 2, 3]);
+            expect(sortedTree.count, `${label} count unchanged after doSort()`).toBe(3);
+            expect(sEvents, `${label} zero sort events`).toEqual([])
+        }
+    });
+
+    test('TreeStore: refuses all TreeStore mutator overrides before hydration or structural mutation during seal', async () => {
+        for (const isEmpty of [false, true]) {
+            const label   = isEmpty ? 'empty seal' : 'populated seal',
+                  changes = isEmpty ? [] : [{key: 'a', values: {score: 7}}],
+                  tree    = await createTreeStore({
+                      data: [
+                          {id: 'p', score: 0, isLeaf: false, collapsed: false},
+                          {id: 'a', parentId: 'p', score: 1},
+                          {id: 'b', parentId: 'p', score: 2},
+                          {id: 'q', score: 5, isLeaf: false, collapsed: true},
+                          {id: 'c', parentId: 'q', score: 3}
+                      ]
+                  }),
+                  events  = [];
+
+            tree.on({
+                filter    : () => events.push('filter'),
+                load      : () => events.push('load'),
+                mutate    : () => events.push('mutate'),
+                rowsChange: () => events.push('rowsChange'),
+                sort      : () => events.push('sort'),
+                updateKey : () => events.push('updateKey')
+            });
+
+            const ops = [
+                ['filter()',            () => tree.filter()],
+                ['doSort()',            () => tree.doSort()],
+                ['clearFilters()',      () => tree.clearFilters()],
+                ['clear()',             () => tree.clear()],
+                ['clearSilent()',       () => tree.clearSilent()],
+                ['collapse(p)',         () => tree.collapse('p')],
+                ['collapseAll()',       () => tree.collapseAll()],
+                ['expand(q)',           () => tree.expand('q')],
+                ['expandAll()',         () => tree.expandAll()],
+                ['toggle(p)',           () => tree.toggle('p')],
+                ['toggle(q)',           () => tree.toggle('q')],
+                ['splice(0, 1)',        () => tree.splice(0, 1)],
+                ['remove(a)',           () => tree.remove('a')],
+                ['add(x)',              () => tree.add({id: 'x', score: 9})],
+                ['insertNode(x)',       () => tree.insertNode({id: 'x', score: 9}, {parentId: 'p'})],
+                ['moveNode(a -> q)',    () => tree.moveNode({nodeOrKey: 'a', targetParentId: 'q'})],
+                ['moveNode(no-op)',     () => tree.moveNode({nodeOrKey: 'a', targetParentId: 'p'})],
+                ['materializePath()',   () => tree.materializePath('Group/Leaf')],
+                ['updateKey(a -> z)',   () => tree.updateKey(tree.getRow('a'), 'z')],
+                ['updateKeyMaps(same)', () => tree.updateKeyMaps(tree.getRow('a'), 'a')],
+                ['updateSiblingStats',  () => tree.updateSiblingStats('p')],
+                ['pathNormalizer =',    () => { tree.pathNormalizer = {separator: '.'} }],
+                ['history =',           () => { tree.history = {module: StoreHistory} }],
+                ['singleExpand =',      () => { tree.singleExpand = true }],
+                ['destroy()',           () => tree.destroy()]
+            ];
+
+            tree.updateRows(changes, {
+                seal: () => {
+                    for (const [opLabel, op] of ops) {
+                        expect(op, `${label}: ${opLabel}`).toThrow(/updateRows seal is running/);
+                        expect(tree._items.map(item => item.id), `${label} visible after ${opLabel}`).toEqual(['p', 'a', 'b', 'q']);
+                        expect(tree.count, `${label} count after ${opLabel}`).toBe(4);
+                        expect(tree.getRawChildren('p').map(item => item.id), `${label} p children after ${opLabel}`).toEqual(['a', 'b']);
+                        expect(tree.getRawChildren('q').map(item => item.id), `${label} q children after ${opLabel}`).toEqual(['c']);
+                        expect(RecordFactory.isRecord(tree.getRow('p')), `${label} p stays raw after ${opLabel}`).toBe(false);
+                        expect(RecordFactory.isRecord(tree.getRow('q')), `${label} q stays raw after ${opLabel}`).toBe(false);
+                        expect(tree.getRow('p').collapsed, `${label} p stays expanded after ${opLabel}`).toBe(false);
+                        expect(tree.getRow('q').collapsed, `${label} q stays collapsed after ${opLabel}`).toBe(true);
+                        expect(tree.pathNormalizer, `${label} pathNormalizer after ${opLabel}`).toBeNull();
+                        expect(tree.singleExpand, `${label} singleExpand after ${opLabel}`).toBe(false);
+                        expect(Boolean(tree.isDestroyed), `${label} not destroyed after ${opLabel}`).toBe(false);
+                        expect(events, `${label} zero events after ${opLabel}`).toEqual([])
+                    }
+                }
+            });
+
+            if (isEmpty) {
+                expect(events).toEqual([])
+            } else {
+                expect(events).toEqual(['rowsChange']);
+                expect(tree.getRow('a').score).toBe(7)
+            }
+        }
+    });
+
+    test('TreeStore: ordinary filter(), doSort(), collapse(), expand(), and get() continue working normally after seal exits', async () => {
+        for (const mode of [
+            {changes: [{key: 'a', values: {score: 7}}], label: 'populated commit', throws: false},
+            {changes: [{key: 'a', values: {score: 7}}], label: 'populated throw',  throws: true},
+            {changes: [],                               label: 'empty commit',     throws: false},
+            {changes: [],                               label: 'empty throw',      throws: true}
+        ]) {
+            const tree = await createTreeStore({
+                data: [
+                    {id: 'p', score: 10, isLeaf: false, collapsed: true},
+                    {id: 'a', parentId: 'p', score: 1},
+                    {id: 'b', parentId: 'p', score: 3},
+                    {id: 'c', parentId: 'p', score: 2}
+                ]
+            });
+
+            if (mode.throws) {
+                expect(() => tree.updateRows(mode.changes, {
+                    seal: () => {
+                        expect(() => tree.filter()).toThrow(/updateRows seal is running/);
+                        throw new Error('exit tree seal')
+                    }
+                }), mode.label).toThrow('exit tree seal')
+            } else {
+                tree.updateRows(mode.changes, {
+                    seal: () => {
+                        expect(() => tree.doSort()).toThrow(/updateRows seal is running/)
+                    }
+                })
+            }
+
+            await tree.expand('p');
+            expect(tree._items.map(item => item.id), mode.label).toEqual(['p', 'a', 'b', 'c']);
+
+            tree.sorters = [{direction: 'ASC', property: 'score'}];
+            tree.doSort();
+            const expectedSorted = !mode.throws && mode.changes.length ? ['p', 'c', 'b', 'a'] : ['p', 'a', 'c', 'b'];
+
+            expect(tree._items.map(item => item.id), mode.label).toEqual(expectedSorted);
+
+            tree.filters = [{operator: '<', property: 'score', value: 3}];
+            expect(tree.isKept('b'), mode.label).toBe(false);
+            expect(tree.isKept('c'), mode.label).toBe(true);
+            tree.clearFilters();
+            expect(tree.count, mode.label).toBe(4);
+
+            tree.collapse('p');
+            expect(tree._items.map(item => item.id), mode.label).toEqual(['p']);
+
+            const recA = tree.get('a');
+
+            expect(RecordFactory.isRecord(recA), mode.label).toBe(true);
+            expect(recA.score, mode.label).toBe(!mode.throws && mode.changes.length ? 7 : 1)
         }
     })
 });
