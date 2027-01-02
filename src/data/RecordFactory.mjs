@@ -41,6 +41,12 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Records currently executing constructor field initialization.
+     * @member {WeakSet} #constructingRecords=new WeakSet()
+     * @private
+     */
+    #constructingRecords = new WeakSet()
+    /**
      * The record class each Model last got from createRecordClass(), so a release removes only its own:
      * a released Model's id may already name a successor's class.
      * @member {WeakMap} #recordClasses=new WeakMap()
@@ -277,14 +283,20 @@ class RecordFactory extends Base {
 
                         config = instance.assignDefaultValues(config, model);
 
-                        if (model.trackModifiedFields) {
-                            me[originalDataSymbol] = {};
-                            me.setOriginal(config)
-                        } else {
-                            me[isModifiedSymbol] = false
-                        }
+                        instance.#constructingRecords.add(me);
 
-                        me.setSilent(config) // We do not want to fire change events when constructing
+                        try {
+                            if (model.trackModifiedFields) {
+                                me[originalDataSymbol] = {};
+                                me.setOriginal(config)
+                            } else {
+                                me[isModifiedSymbol] = false
+                            }
+
+                            me.setSilent(config) // We do not want to fire change events when constructing
+                        } finally {
+                            instance.#constructingRecords.delete(me)
+                        }
                     }
 
                     /**
@@ -531,7 +543,10 @@ class RecordFactory extends Base {
             throw new TypeError('Field adoption must be synchronous')
         }
         let Record = this.#recordClasses.get(model), store = Neo.get(model.storeId), key = store?.getKeyProperty() ?? model.keyProperty;
-        let seen   = new Set(), checkpoints = updates.map(({record, fields: input}) => {
+        if (store?.isSealingRowBatch?.()) {
+            throw new Error('Cannot mutate records of a store while its updateRows seal is running')
+        }
+        let seen = new Set(), checkpoints = updates.map(({record, fields: input}) => {
             if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Expected a field map');
             let fields = Object.freeze({...input});
             if (!Record || !(record instanceof Record) || (store && store.getRow(store.getKey(record)) !== record) ||
@@ -719,7 +734,7 @@ class RecordFactory extends Base {
             throw new Error('Record.reset() requires trackModifiedFields: true to restore original values')
         }
 
-        if (me.#preparedFields?.has(record)) {
+        if (me.#preparedFields?.has(record) || Neo.get(model.storeId)?.isSealingRowBatch?.()) {
             throw new Error('Record is adopting prepared fields')
         }
 
@@ -932,12 +947,18 @@ class RecordFactory extends Base {
      * @param {Boolean}        data.useOriginalData=false true will apply changes to the originalData symbol
      */
     setRecordFields({changedFields=[], fields, model, record, silent=false, useOriginalData=false}) {
-        let frame = this.#preparedFields?.get(record);
+        let me    = this,
+            frame = me.#preparedFields?.get(record);
+
         if (frame && (useOriginalData || !silent || changedFields !== frame.changes)) {
             throw new Error('Only the admitted native field write may change this record')
         }
-        let me                                                    = this,
-            {calculatedFieldsMap, fieldsMap, trackModifiedFields} = model,
+
+        if (!frame && !me.#constructingRecords.has(record) && Neo.get(model.storeId)?.isSealingRowBatch?.()) {
+            throw new Error('Cannot mutate records of a store while its updateRows seal is running')
+        }
+
+        let {calculatedFieldsMap, fieldsMap, trackModifiedFields} = model,
             fieldExists, hasChangedFields, oldValue;
 
         if (!trackModifiedFields && useOriginalData) {

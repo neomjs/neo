@@ -768,6 +768,15 @@ class StoreOffline extends Base {
     }
 
     /**
+     * @summary Returns true while an invocation-bound {@link #updateRowsReviewed} batch is active on this store.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasActiveReviewedBatch() {
+        return reviewedBatches.has(this)
+    }
+
+    /**
      * @summary Returns true when at least one delta observer is registered on this store.
      * @returns {Boolean}
      * @protected
@@ -1559,14 +1568,14 @@ class StoreOffline extends Base {
     updateRowsReviewed(changes, admission) {
         let me = this;
 
-        if (!changes.length || changes.some(({key}) => me.getRow(key) === undefined)) throw new Error(`${me.className}: reviewed batch target row is missing`);
+        me.assertCanEnterReviewed(changes);
 
         let state = {admission, depth: 0, final: false, step: null};
 
         reviewedBatches.set(me, state);
 
         try {
-            let result = me.updateRowBatch(changes, state);
+            let result = me.updateRowBatch(changes, {reviewed: state});
             if (result.missing.length || !state.final) throw new Error(`${me.className}: reviewed batch target row is missing`);
             return result
         } finally {

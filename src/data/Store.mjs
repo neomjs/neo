@@ -10,6 +10,7 @@ import RecordFactory   from './RecordFactory.mjs';
 import SearchFilter    from '../collection/SearchFilter.mjs';
 import StoreManager    from '../manager/Store.mjs';
 import StoreOffline    from './StoreOffline.mjs';
+import StoreSeal       from './StoreSeal.mjs';
 
 const
     emptyRecord          = Object.freeze({}),
@@ -107,6 +108,11 @@ class Store extends Collection {
      * @private
      */
     #rowBatchDepth = 0;
+    /**
+     * @member {Object|null} #rowSeal=null Pending `{consumed, depth, fn}` carrier for `updateRows(changes, {seal})`, until {@link #writeRows} takes it.
+     * @private
+     */
+    #rowSeal = null;
     /**
      * Record notifications deferred while an opted-in key transaction commits its maps.
      * @member {Map} #keyChanges=new Map()
@@ -262,9 +268,9 @@ class Store extends Collection {
          */
         isStreaming: false,
         /**
-         * @member {Neo.core.Base[]} mixins=[StoreOffline]
+         * @member {Neo.core.Base[]} mixins=[StoreOffline,StoreSeal]
          */
-        mixins: [StoreOffline],
+        mixins: [StoreOffline, StoreSeal],
         /**
          * The schema of this store's records. For small, inline data a store may omit it: the fields are then
          * inferred from the keys of its rows, untyped, so values pass through as they are. Declare a model to get
@@ -738,6 +744,7 @@ class Store extends Collection {
      * @returns {Object[]|Neo.data.Model[]}
      */
     beforeSetData(value, oldValue) {
+        this.assertNotSealing();
         return value
     }
 
@@ -1242,6 +1249,15 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Returns true while a history replay seal is armed on this store.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasActiveHistorySeal() {
+        return Boolean(this.#historySeal)
+    }
+
+    /**
      * @summary Returns true when the store has a configured load source (`api`, `url`, or a readable `pipeline`).
      * Intentionally ignores `Pipeline.globalInterceptorChain` and transform-only `pipeline.normalizer` configs:
      * neither supplies upstream records on its own, so counting them would clear local records on `load()` or page changes.
@@ -1270,6 +1286,15 @@ class Store extends Collection {
      */
     hasMembership(key, token) {
         return Boolean(token && this.#memberships.get(this.getRow(key)) === token)
+    }
+
+    /**
+     * @summary Returns true while a caller `updateRows({seal})` callback is armed and waiting for {@link #writeRows}.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasPendingRowSeal() {
+        return Boolean(this.#rowSeal)
     }
 
     /**
@@ -2088,56 +2113,6 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Applies a raw edit in place, saving the roots replaced by nested writes and the fields Soft
-     * Hydration may restore or remove. A deleted cache cannot be restored on a non-extensible row.
-     * Setter side effects cannot be reversed, so destinations must be own data properties or absent.
-     * @param {Object} row
-     * @param {Object} row.item Raw row
-     * @param {Object} row.values Model fields to write
-     * @param {Object[]} snapshots Rollback data for this batch
-     * @protected
-     */
-    prepareRawRow({item, values}, snapshots) {
-        let {model} = this,
-            cache   = item[ownValuesSymbol],
-            keys    = new Set(cache ? [...Object.keys(cache), ownValuesSymbol] : []);
-
-        if (cache && !Object.isExtensible(item)) {
-            throw new TypeError('Cannot invalidate cached fields on a non-extensible row')
-        }
-
-        for (const name in values) {
-            keys.add(model.hasNestedFields ? name.split('.')[0] : name)
-        }
-
-        for (const key of keys) {
-            let descriptor = Object.getOwnPropertyDescriptor(item, key);
-
-            if (descriptor?.set || !descriptor && key in item) {
-                throw new TypeError(`Expected a raw data property: ${String(key)}`)
-            }
-
-            snapshots.push({item, key, descriptor})
-        }
-
-        RecordFactory.restoreOwnValues(item);
-
-        for (const name in values) {
-            if (model.hasNestedFields && name.includes('.')) {
-                let path   = name.split('.'),
-                    leaf   = path.pop(),
-                    target = item;
-
-                // a copy per object on the path: the row may share it with the caller's data
-                path.forEach(key => target = target[key] = {...target[key]});
-                target[leaf] = values[name]
-            } else {
-                item[name] = values[name]
-            }
-        }
-    }
-
-    /**
      * @summary Publishes settled subclass-derived record field changes as `isBatch: true` batch notifications so store
      * listeners and `RecordFactory.observeRecord()` subscribers (such as {@link Neo.state.Provider}) stay synchronized
      * before reactive effects flush and `rowsChange` fires.
@@ -2150,17 +2125,6 @@ class Store extends Collection {
         me.#batchRecords = new Set(changes.map(({record}) => record));
         try { changes.forEach(({fields, record}) => RecordFactory.onRecordChange({fields, model: me.model, prepared: true, record}, errors)) }
         finally { me.#batchRecords = previous }
-    }
-
-    /**
-     * @summary Restores the original raw references and property presence, including a partially written row.
-     * @param {Object[]} snapshots The entries saved by {@link #prepareRawRow}
-     * @protected
-     */
-    restoreRawRows(snapshots) {
-        for (const {item, key, descriptor} of snapshots.reverse()) {
-            descriptor ? Object.defineProperty(item, key, descriptor) : delete item[key]
-        }
     }
 
     /**
@@ -2238,6 +2202,8 @@ class Store extends Collection {
      * @param {String|Number} newKey
      */
     updateKey(item, newKey) {
+        this.assertNotSealing();
+
         let oldKey = this.getKey(item);
         if (oldKey === newKey) return this.updateKeyMaps(item, newKey);
 
@@ -2272,18 +2238,6 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Whether a row batch may write a declared model field under the store's resolved key.
-     * @param {String} name Fully qualified field name.
-     * @param {Object|null} field Field from the store model.
-     * @param {String} keyProperty The store's resolved key field.
-     * @returns {Boolean}
-     * @private
-     */
-    #isWritableRowField(name, field, keyProperty) {
-        return !!field && !field.calculate && name !== keyProperty
-    }
-
-    /**
      * @summary Applies whole-record updates to existing rows as one batch.
      *
      * The key locates the row. Only declared writable fields are copied, including leaves of nested input
@@ -2292,36 +2246,17 @@ class Store extends Collection {
      * @returns {{errors: Error[], missing: Array}} The result of {@link #updateRows}.
      */
     updateRecords(records) {
-        let   me          = this,
-              keyProperty = me.getKeyProperty(),
-              {model}     = me;
-
-        let collect = (data, values, prefix='') => {
-            for (const [name, value] of Object.entries(data)) {
-                let   path  = prefix + name,
-                      field = model.getField(path);
-
-                if (me.#isWritableRowField(path, field, keyProperty)) {
-                    values[path] = value
-                } else if (!field && Neo.isObject(value)) {
-                    collect(value, values, path + '.')
-                }
-            }
-        }
-
-        return me.updateRows(records.map(record => {
-            let values = {};
-
-            collect(record, values);
-            return {key: record[keyProperty], values}
-        }))
+        return this.updateRows(this.extractRecordRowUpdates(records))
     }
 
     /**
-     * @summary True while an {@link #updateRows} batch writes its rows and reapplies the filters and sorters it opted
-     * into, until it fires `rowsChange`. A `recordChange`, `filter`, `sort` or `mutate` listener that redraws once per
-     * change can leave a batch's events to that single `rowsChange`. A batch a listener starts inside another one ends
-     * while this stays true: only the outermost batch's `rowsChange` fires with it false.
+     * @summary True while a non-empty {@link #updateRows} batch writes its rows and reapplies the filters and sorters
+     * it opted into, until it fires `rowsChange`.
+     *
+     * A `recordChange`, `filter`, `sort` or `mutate` listener that redraws once per change can leave a batch's events
+     * to that single `rowsChange`. A batch a listener starts inside another one ends while this stays true: only the
+     * outermost batch's `rowsChange` fires with it false. An empty sealed batch (`updateRows([], {seal})`) writes no
+     * rows and leaves this false.
      * @member {Boolean} isUpdatingRows
      */
     get isUpdatingRows() {
@@ -2329,68 +2264,73 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Shared batch routine for {@link #updateRows} and {@link Neo.data.StoreOffline#updateRowsReviewed}.
+     * @summary Shared batch routine for {@link #updateRows}, {@link #updateRowsSealed}, and
+     * {@link Neo.data.StoreOffline#updateRowsReviewed}.
      *
      * Wraps row adoption and filter/sorter reapplication in an {@link Neo.core.EffectManager} pause so queued
      * reactive effects flush once with `isUpdatingRows === false` and settled visible projection strictly before
      * `rowsChange` fires, collecting any thrown effect errors into `errors`. Any enclosing `EffectManager.pause()`
      * (such as `Neo.batch()`, an outer `set()`, or an `afterSet…()` hook) defers flushing until the outermost
      * pause ends.
-     * @param {Object[]}    changes
-     * @param {Object|null} [reviewed=null]
+     * @param {Object[]}    changes        `[{key, values}]` row edits to apply
+     * @param {Object|null} [options=null] Optional `{seal}` or internal `{reviewed}` batch options
      * @returns {{errors: Error[], missing: Array}}
      * @protected
      */
-    updateRowBatch(changes, reviewed=null) {
-        let me          = this,
-            keyProperty = me.getKeyProperty(),
-            model       = me.model, errors = [], missing = [], rows = new Map();
+    updateRowBatch(changes, options=null) {
+        let me       = this,
+            reviewed = options?.admission ? options : options?.reviewed ?? null,
+            seal     = me.resolveRowBatchSeal(options);
 
-        for (const {key, values} of changes) {
-            let item = me.getRow(key), row, rowKey;
+        me.assertNotSealing();
 
-            if (item === undefined) {
-                missing.push(key);
-                continue
+        if (seal) {
+            me.assertCanEnterSeal({
+                hasHistorySeal: Boolean(me.#historySeal),
+                hasPendingSeal: Boolean(me.#rowSeal),
+                reviewed
+            });
+            me.assertAllRowKeys(changes);
+
+            if (!changes.length) {
+                return me.runEmptyRowSeal(seal)
             }
-
-            if (!Neo.isObject(values) || !RecordFactory.isRecord(item) && me.modelOf(item) !== model) {
-                throw new TypeError(`Expected a field map for a row of this store's model: ${key}`)
-            }
-
-            for (const name in values) {
-                let field = model.getField(name);
-
-                if (!me.#isWritableRowField(name, field, keyProperty)) {
-                    throw new TypeError(`Expected a declared, non-key, non-calculated field: ${name}`)
-                }
-            }
-
-            rowKey = me.getKey(item);
-            row    = rows.get(rowKey);
-
-            row ? Object.assign(row.values, values) : rows.set(rowKey, {item, key: rowKey, values: {...values}})
         }
+
+        let {missing, rows} = me.collectRowBatchChanges(changes),
+            errors          = [];
 
         if (rows.size) {
             // a recorded batch reaches the history's observers after its whole publication, rowsChange included
-            let origin  = me.writeOrigin,
-                history = me.shouldRecordHistory(origin) ? me.history : null,
-                opens   = history && !me.#historySeal && !history.admitting,
-                paused  = true,
-                written = false,
-                fields;
+            let {model}      = me,
+                origin       = me.writeOrigin,
+                history      = me.shouldRecordHistory(origin) ? me.history : null,
+                historyScope = null,
+                paused       = false,
+                written      = false,
+                carrier, fields;
 
             rows = [...rows.values()];
             me.beginDeltaScope(reviewed, missing);
-            opens && history.admit();
-            EffectManager.pause();
 
             try {
+                historyScope = me.openRowBatchHistory(history, Boolean(me.#historySeal));
+                EffectManager.pause();
+                paused = true;
                 me.#rowBatchDepth++;
+                carrier = seal ? {consumed: false, depth: me.#rowBatchDepth, fn: seal} : null;
+
+                if (carrier) {
+                    me.#rowSeal = carrier
+                }
 
                 try {
-                    errors  = me.writeRows(rows);
+                    errors = me.writeRows(rows);
+
+                    if (carrier && !carrier.consumed) {
+                        throw new Error(`${me.className}: writeRows() returned without consuming updateRows seal`)
+                    }
+
                     written = true;
 
                     // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
@@ -2400,6 +2340,10 @@ class Store extends Collection {
 
                     me.#reapply(me.shouldReapplyFilters(null, changed), rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item})))
                 } finally {
+                    if (carrier && me.#rowSeal === carrier) {
+                        me.#rowSeal = null
+                    }
+
                     written && me.flushBatchRecords?.(errors);
                     me.#rowBatchDepth--
                 }
@@ -2415,7 +2359,7 @@ class Store extends Collection {
                     abortedEffectErrors.forEach(error => Neo.logError(error))
                 }
 
-                opens && (written ? history.deliver() : history.revert());
+                me.closeRowBatchHistory(historyScope, written);
                 me.flushPendingDeltas(true, reviewed)
             }
         }
@@ -2432,24 +2376,49 @@ class Store extends Collection {
      * filter or sorter (`reapplyOnRecordChange`) that reads a field the batch wrote then reapplies once, and
      * `rowsChange` fires once.
      *
-     * Keys go through {@link #getCanonicalKey}, and {@link #getRow} finds the rows: one the store does not hold is
-     * skipped, a filtered-out row is held, and so is a `Neo.data.TreeStore` row under a collapsed parent. Changes to
-     * one row merge, the later value winning. The key field, a calculated or an undeclared field, or a row of another
-     * model ({@link #modelOf}) throws before any row is written.
-     * @param {Object[]} changes
-     * @param {Number|String} changes[].key
-     * @param {Object} changes[].values Model field names (dotted for nested fields) and their values
+     * Keys go through {@link #getCanonicalKey}, and {@link #getRow} finds the rows: a filtered-out row is held, and so
+     * is a `Neo.data.TreeStore` row under a collapsed parent. Changes to one row merge, the later value winning. The
+     * key field, a calculated or an undeclared field, or a row of another model ({@link #modelOf}) throws before any
+     * row is written. Without `{seal}`, keys the store does not hold are skipped and returned in `missing`.
+     *
+     * ### Atomic `{seal}` and Sealed Writers
+     *
+     * Passing `{seal}` makes the batch atomic across sibling work:
+     * - **All keys required**: any missing key throws synchronously before any write or `seal` call.
+     * - **Admission-before-seal**: local raw/hydrated writes and local `History` admission complete first; if local
+     *   admission throws, `seal` never runs.
+     * - **Read/write boundary inside `seal(rows)`**: `seal` runs synchronously (Promises/thenables throw `TypeError`),
+     *   observes the written warm and raw rows on this store (never a subclass's post-`super.writeRows()` derived
+     *   state such as group aggregates), may validate or commit sibling stores, and refuses any re-entrant write back
+     *   into this store (warm records or raw-row/store mutations). Throwing rolls back warm/raw rows, staged deltas,
+     *   and local/nested shared-`History` state with zero notifications.
+     * - **Empty sealed batch**: `updateRows([], {seal})` still enforces mutual exclusion, opens or nested-checkpoints
+     *   shared `History`, runs synchronous `seal([])` under the re-entry guard, and reverts on throw.
+     *
+     * The store exposes three mutually exclusive sealed writers:
+     * - **`updateRows(changes, {seal})`**: public multi-store atomic commit seam with synchronous caller validation/sibling
+     *   writes and full local/nested-history rollback.
+     * - **`updateRowsSealed(changes, seal)`**: protected history replay path under `writeOrigin = 'history'`, moving
+     *   the `StoreHistory` cursor inside its seal.
+     * - **`updateRowsReviewed(changes, admission)`**: protected proposal/offline admission path verifying exact adopted
+     *   scalar values and exact recorded `StoreHistory` steps.
+     * @param {Object[]}      changes         Row edits to apply in batch order
+     * @param {Number|String} changes[].key   Canonical or raw row key resolved through {@link #getRow}
+     * @param {Object}        changes[].values Model field names (dotted for nested fields) and their values
+     * @param {Object}        [options]       Optional batch controls
+     * @param {Function}      [options.seal]  Synchronous callback invoked with admitted `rows` after local admission and before publication
      * @returns {{errors: Error[], missing: Array}} The errors subscribers and flushed reactive effects threw while
      * the batch published, and the keys the store does not hold
      * @fires rowsChange
      */
-    updateRows(changes) {
-        return this.updateRowBatch(changes)
+    updateRows(changes, options) {
+        return this.updateRowBatch(changes, options)
     }
 
     /**
      * @summary Replays a history step through {@link #updateRows} under write origin `'history'`. The cursor moves
-     * after all writes succeed and before any record or batch listener runs.
+     * after all writes succeed and before any record or batch listener runs. Mutually exclusive with
+     * `updateRows(changes, {seal})` and `updateRowsReviewed`.
      * @param {Object[]} changes As {@link #updateRows} takes them
      * @param {Function} seal    The history's seal
      * @returns {{errors: Error[], missing: Array}}
@@ -2458,6 +2427,7 @@ class Store extends Collection {
     updateRowsSealed(changes, seal) {
         let me = this;
 
+        me.assertCanEnterHistorySeal(Boolean(me.#rowSeal));
         me.#historySeal = seal;
 
         try {
@@ -2469,23 +2439,43 @@ class Store extends Collection {
 
     /**
      * @summary Writes the rows of an {@link #updateRows} batch. The records adopt their values through one
-     * {@link Neo.data.RecordFactory#applyPreparedFields} call. Its seal restores raw rows if a write or history admission
-     * fails. Once history commits, listener errors leave the batch in place.
+     * {@link Neo.data.RecordFactory#applyPreparedFields} call. Its seal restores raw rows and staged deltas if a write,
+     * history admission, or caller `{seal}` fails. Once admission and any `{seal}` commit, listener errors leave the
+     * batch in place.
+     *
      * A subclass keeps its derived state in step by reading each row before `super.writeRows()` and after it. A row it
      * rewrites besides them, such as a group that sums them, it appends to `rows` as `{item, key, values}` once
      * `super.writeRows()` returned: the batch's `rowsChange` then reports it after them, and the batch's filters and
-     * sorters check its fields too.
+     * sorters check its fields too. Because a caller `{seal}` runs inside `super.writeRows()`, it observes written warm
+     * and raw rows on this store and never a subclass's post-`super.writeRows()` derived state.
+     *
      * After raw adoption, history records the rows `super.writeRows()` gets as one step or seals
-     * the replayed row: a row appended afterwards is derived again by a replay.
+     * the replayed row: a row appended afterwards is derived again by a replay. Subclass overrides keep this
+     * single-argument signature and must invoke `super.writeRows(rows)` for non-empty sealed calls.
      * @param {Object[]} rows One per row: `{item, key, values}`, the item being the raw row or the record
      * @returns {Error[]} The errors subscribers threw while the records published
      * @protected
      */
     writeRows(rows) {
-        let me    = this, {model} = me, history = me.shouldRecordHistory() ? me.history : null,
-            owner = me.#historySeal, previous = me.#batchRecords, records = [], raw = [], before;
+        let me       = this,
+            {model}  = me,
+            history  = me.shouldRecordHistory() ? me.history : null,
+            owner    = me.#historySeal,
+            carrier  = me.#rowSeal?.depth === me.#rowBatchDepth && !me.#rowSeal.consumed ? me.#rowSeal : null,
+            rowSeal  = carrier?.fn || null,
+            previous = me.#batchRecords,
+            records  = [],
+            raw      = [],
+            before;
 
+        me.assertNotSealing();
         me.#historySeal = null;
+
+        if (carrier) {
+            carrier.consumed = true;
+            me.#rowSeal      = null
+        }
+
         rows.forEach(row => (RecordFactory.isRecord(row.item) ? records : raw).push(row));
         before           = me.captureRowBefore({history, owner, rows});
         me.#batchRecords = new Set(records.map(({item}) => item));
@@ -2496,7 +2486,9 @@ class Store extends Collection {
 
                 try {
                     raw.forEach(row => me.prepareRawRow(row, snapshots));
-                    me.finalizeRowBatch(me.admitRowBatch({before, history, owner, rows}))
+                    let delta = me.admitRowBatch({before, history, owner, rows});
+                    rowSeal && me.invokeRowSeal(rowSeal, rows);
+                    me.finalizeRowBatch(delta)
                 } catch (error) {
                     me.rollbackRowBatch(snapshots);
                     throw error
@@ -2791,6 +2783,16 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Refuses config mutations while this store's {@link #updateRows} seal callback is running.
+     * @param {Object} [values={}] Config properties to assign
+     * @returns {*}
+     */
+    set(values={}) {
+        this.assertNotSealing();
+        return super.set(values)
+    }
+
+    /**
      * @summary Assigns the data config while optionally marking its load notifications as continuation.
      * Data hooks, records, filtering and sorting retain their normal behavior; this does not append rows.
      * The notification context is restored after nested calls or errors, so later mutations stay ordinary.
@@ -2831,6 +2833,16 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Refuses structural collection mutations while this store's {@link #updateRows} seal callback is running.
+     * @param {...*} args Arguments forwarded to `super.splice()`
+     * @returns {Object}
+     */
+    splice(...args) {
+        this.assertNotSealing();
+        return super.splice(...args)
+    }
+
+    /**
      * Serializes the instance into a JSON-compatible object for the Neural Link.
      * @returns {Object}
      */
@@ -2858,10 +2870,12 @@ class Store extends Collection {
 }
 
 /**
- * The rowsChange event fires once per {@link Neo.data.Store#updateRows} batch, after its rows hold their new values,
- * opted-in filters and sorters reapplied, and queued reactive effects flushed (unless deferred by an enclosing
- * `EffectManager.pause()`, such as `Neo.batch()`, an outer `set()`, or an `afterSet…()` hook). A raw row publishes
- * nothing else; each record of the batch published `recordChange` with `isBatch: true` before it.
+ * The rowsChange event fires once per non-empty {@link Neo.data.Store#updateRows} batch, after its rows hold their
+ * new values, any caller `{seal}` callback returned cleanly, opted-in filters and sorters reapplied, and queued
+ * reactive effects flushed (unless deferred by an enclosing `EffectManager.pause()`, such as `Neo.batch()`, an outer
+ * `set()`, or an `afterSet…()` hook). A raw row publishes nothing else; each hydrated record of the batch published
+ * `recordChange` with `isBatch: true` before it. Never fires on rollback or for an empty sealed batch
+ * (`updateRows([], {seal})`).
  * @event rowsChange
  * @param {String[]} fields The fields the batch wrote, also to the rows a subclass added
  * ({@link Neo.data.Store#writeRows}), and the model's calculated fields, which may read them
@@ -2911,6 +2925,8 @@ class Store extends Collection {
 
 /**
  * Fires after one or more fields of a record changed. Changes of one `record.set()` arrive together.
+ * Hydrated records participating in an {@link Neo.data.Store#updateRows} batch publish with `isBatch: true` only
+ * after local admission and any `{seal}` callback succeed.
  * @event recordChange
  * @param {Object}          data
  * @param {Object[]}        data.fields    One `{name, oldValue, value}` for each changed field
