@@ -359,7 +359,7 @@ test.describe('Neo.grid.RowScroll: main-thread GridRowScrollPinning lifecycle co
     documentRef.getElementById = () => null;
     documentRef.querySelector  = () => null;
 
-    let addon, DomAccess, getElement, grid, GridRowScrollPinning, nodes, originalScrollTo, store, wrapper;
+    let addon, DomAccess, getElement, grid, GridRowScrollPinning, nodes, originalScrollTo, originalWorkerScrollTo, scrollTos, store, wrapper;
 
     const createBodyNode = () => ({style: {
         values: {},
@@ -400,6 +400,14 @@ test.describe('Neo.grid.RowScroll: main-thread GridRowScrollPinning lifecycle co
         DomAccess.getElement = id => nodes[id] ?? null;
         DomAccess.scrollTo   = () => Promise.resolve();
 
+        // The scrolls the App worker asks the main thread for
+        originalWorkerScrollTo      = Neo.main.DomAccess.scrollTo;
+        scrollTos                   = [];
+        Neo.main.DomAccess.scrollTo = data => {
+            scrollTos.push(data);
+            return Promise.resolve()
+        };
+
         addon = Neo.create(GridRowScrollPinning, {})
     });
 
@@ -416,6 +424,9 @@ test.describe('Neo.grid.RowScroll: main-thread GridRowScrollPinning lifecycle co
 
         DomAccess.getElement = getElement;
         DomAccess.scrollTo   = originalScrollTo;
+
+        Neo.main.DomAccess.scrollTo = originalWorkerScrollTo;
+
         addon = null;
         grid  = null;
         store = null
@@ -545,5 +556,123 @@ test.describe('Neo.grid.RowScroll: main-thread GridRowScrollPinning lifecycle co
         expect(view.rowScroll.scrollEpoch, 'scrollEpoch advances for the reset correction').toBeGreaterThan(epochBeforeLoad);
         expect(metas.some(m => m.scrollCorrection === -physicalBeforeLoad && m.scrollTop === 0), 'flushed VDOM meta carries relative physical reset correction').toBe(true);
         expect(wrapper.scrollTop, 'real GridRowScrollPinning moves physical wrapper scrollTop back to 0').toBe(0)
+    });
+
+    test('an unpaged jump moves the rows and the offset in one update, also in one that is already on its way', async () => {
+        store = createStore(500);
+        grid  = await createGrid(store);
+
+        let {body, view} = grid,
+            metas        = attachRealAddon(grid);
+
+        grid.scrollManager.rowHoverSync = false;
+        scrollTos.length                = 0;
+
+        view.scrollToOffset(4000);
+        await view.promiseUpdate();
+
+        expect(view.scrollTop).toBe(4000);
+        expect(wrapper.scrollTop).toBe(4000);
+        expect(metas).toEqual([{scrollCorrection: 4000, scrollEpoch: 1, scrollTop: 4000}]);
+        expect(body.items.some(row => row.rowIndex === 100), 'row 100, at the top edge, is rendered').toBe(true);
+
+        // A row update opens the View update first, as a live feed does
+        metas.length = 0;
+        view.flushRowUpdates({rows: [body.items[0]]});
+        view.scrollToOffset(8000);
+
+        expect(body.items.some(row => row.rowIndex === 200), 'the rows join the open update').toBe(true);
+        await view.promiseUpdate();
+
+        expect(wrapper.scrollTop).toBe(8000);
+        expect(metas.filter(meta => meta.scrollCorrection)).toEqual([{scrollCorrection: 4000, scrollEpoch: 2, scrollTop: 8000}]);
+        expect(scrollTos, 'the main thread never scrolls ahead of the rows').toEqual([])
+    });
+
+    test('a jump stops at the end of the scroll range', async () => {
+        store = createStore(500);
+        grid  = await createGrid(store);
+        attachRealAddon(grid);
+
+        let {view} = grid;
+
+        view.scrollToOffset(1000000);
+        expect(view.scrollTop).toBe(view.getScrollExtent() - viewport)
+    });
+
+    test('until the addon has loaded, a jump scrolls on the main thread and the rows follow', async () => {
+        store = createStore(500);
+        grid  = await createGrid(store);
+
+        let {scrollManager, view} = grid;
+
+        attachRealAddon(grid);
+        scrollManager.appliesScrollCorrections = false;
+        scrollTos.length                       = 0;
+
+        view.scrollToOffset(4000);
+
+        expect(scrollTos).toEqual([{id: view.id, value: 4000, windowId: view.windowId}]);
+        expect(view.scrollTop, 'the scroll event brings the offset').toBe(0)
+    });
+
+    test('a store load right after an unpaged jump ends at the top, whichever reaches the main thread first', async () => {
+        store = createStore(500);
+        grid  = await createGrid(store);
+
+        let {view} = grid;
+
+        grid.scrollManager.rowHoverSync = false;
+        attachRealAddon(grid);
+        scrollTos.length = 0;
+
+        view.scrollToOffset(4000);
+        store.fire('load', {items: store.items});
+        await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
+
+        expect(view.scrollTop).toBe(0);
+        expect(wrapper.scrollTop).toBe(0);
+        expect(scrollTos, 'a direct scroll could overtake the correction still on its way').toEqual([])
+    });
+
+    test('scrollByRows reveals a row above the view, also after a scroll shorter than the row buffer', async () => {
+        store = createStore(500);
+        grid  = await createGrid(store);
+
+        let {view} = grid;
+
+        // Row 1 is cut at the top edge. The mounted window has not moved yet
+        view.syncBodies(60);
+        expect(view.startIndex).toBe(0);
+        // Rows 2 to 9 show in full, row 10 is cut at the bottom edge
+        expect(view.visibleRows).toEqual([1, 10]);
+
+        view.scrollByRows(2, -1);
+        expect(view.scrollTop).toBe(40)
+    });
+
+    test('scrollByRows leaves the view where it is for a row that shows in full, and reveals a cut one at its edge', async () => {
+        store = createStore(500);
+        grid  = await createGrid(store);
+
+        let {view} = grid;
+
+        for (const [availableHeight, revealed] of [[360, 80], [350, 90]]) {
+            view.availableHeight = availableHeight;
+            view.syncBodies(60);
+
+            view.scrollByRows(8, 1);
+            expect(view.scrollTop, `row 9 in ${availableHeight}px`).toBe(60);
+
+            view.scrollByRows(9, 1);
+            expect(view.scrollTop, `row 10 in ${availableHeight}px`).toBe(revealed)
+        }
+
+        // From row 0, above the view. Row 1 is the topmost one, first in full and then cut
+        for (const scrollTop of [40, 60]) {
+            view.syncBodies(scrollTop);
+            view.scrollByRows(0, 1);
+            expect(view.scrollTop, `row 1 at ${scrollTop}`).toBe(40)
+        }
     })
 });

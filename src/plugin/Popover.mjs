@@ -200,10 +200,7 @@ class Popover extends Plugin {
             }
 
             if (owner.style?.anchorName === me.getAnchorName()) {
-                let style = {...owner.style};
-
-                delete style.anchorName;
-                owner.style = style
+                owner.removeStyle('anchorName')
             }
 
             owner.update()

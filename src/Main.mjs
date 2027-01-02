@@ -1,14 +1,14 @@
-import Neo                        from './Neo.mjs';
-import * as core                  from './core/_export.mjs';
-import {CANVAS_GROUP_STORAGE_KEY} from './worker/CanvasGroups.mjs';
-import {parseQueryParams}         from './util/Route.mjs';
-import {generateUUID}             from './util/UUID.mjs';
-import ClassHierarchyManager      from './manager/ClassHierarchy.mjs';
-import DomAccess                  from './main/DomAccess.mjs'; // has to get imported before DeltaUpdates
-import DeltaUpdates               from './main/DeltaUpdates.mjs';
-import DomEvents                  from './main/DomEvents.mjs';
-import Observable                 from './core/Observable.mjs';
-import WorkerManager              from './worker/Manager.mjs';
+import Neo                     from './Neo.mjs';
+import * as core               from './core/_export.mjs';
+import {canvasGroupStorageKey} from './worker/CanvasGroups.mjs';
+import {parseQueryParams}      from './util/Route.mjs';
+import {generateUUID}          from './util/UUID.mjs';
+import ClassHierarchyManager   from './manager/ClassHierarchy.mjs';
+import DomAccess               from './main/DomAccess.mjs'; // has to get imported before DeltaUpdates
+import DeltaUpdates            from './main/DeltaUpdates.mjs';
+import DomEvents               from './main/DomEvents.mjs';
+import Observable              from './core/Observable.mjs';
+import WorkerManager           from './worker/Manager.mjs';
 
 /**
  * @summary Applies the workers' DOM updates in the main thread and does the window work they ask for.
@@ -106,6 +106,7 @@ class Main extends core.Base {
                 'closeTopologyWindow',
                 'windowClose',
                 'windowCloseAll',
+                'windowCloseSelf',
                 'windowFocus',
                 'windowMoveTo',
                 'windowNativeClose',
@@ -527,14 +528,15 @@ class Main extends core.Base {
     }
 
     /**
-     *
+     * @summary Register Main add-ons and announce an opted-in browser only once the remotes are ready.
+     * @returns {Promise<void>}
      */
     async onDomContentLoaded() {
         let me                                                = this,
             {config}                                          = Neo,
             imports                                           = [],
             {environment, mainThreadAddons, useServiceWorker} = config,
-            modules;
+            modules, webMcpIndex;
 
         me.addon = {};
 
@@ -562,8 +564,15 @@ class Main extends core.Base {
         }
 
         mainThreadAddons.forEach(addon => {
-            imports.push(me.importAddonModule(addon))
+            if (addon !== 'WebMcp') {
+                imports.push(me.importAddonModule(addon))
+            }
         });
+
+        if (['read', 'write'].includes(config.webMcp) && typeof document.modelContext?.registerTool === 'function') {
+            webMcpIndex = imports.length;
+            imports.push(me.importAddonModule('WebMcp'))
+        }
 
         modules = await Promise.all(imports);
 
@@ -572,6 +581,8 @@ class Main extends core.Base {
         await Promise.all(instances.map(instance => instance.remotesReady()));
 
         await me.remotesReady();
+
+        if (webMcpIndex !== undefined) instances[webMcpIndex].open();
 
         WorkerManager.onWorkerConstructed({
             origin: 'main'
@@ -1270,6 +1281,24 @@ class Main extends core.Base {
     }
 
     /**
+     * @summary Closes the current window from its own main thread and reports whether it closed.
+     * @returns {Promise<Boolean>} True once `window.closed` is true; false when the browser refused.
+     */
+    async windowCloseSelf() {
+        try {
+            window.close()
+        } catch {
+            return false
+        }
+
+        for (let attempt = 0; attempt < 6 && !window.closed; attempt++) {
+            await this.timeout(50)
+        }
+
+        return Boolean(window.closed)
+    }
+
+    /**
      * Focus a named popup window — Boolean admission, the `windowOpen` discipline applied to
      * focus: the platform may decline silently, so the answer is the VERIFIED outcome (did this
      * opener actually lose focus to the popup), never the attempt. A keyboard-command flow rides
@@ -1596,7 +1625,7 @@ class Main extends core.Base {
             // A delayed approval can start with fresh storage. Restore the live
             // opener's canvas group before the same-origin destination boots.
             if (stagedUrl && href !== 'about:blank' && WorkerManager.canvasGroup && openedWindow.opener === window) {
-                openedWindow.sessionStorage.setItem(CANVAS_GROUP_STORAGE_KEY, WorkerManager.canvasGroup)
+                openedWindow.sessionStorage.setItem(canvasGroupStorageKey, WorkerManager.canvasGroup)
             }
         } catch {/* Cross-origin or unavailable storage: the child boots as a fresh root. */}
 

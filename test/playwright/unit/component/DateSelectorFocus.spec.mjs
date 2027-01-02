@@ -40,3 +40,37 @@ test('DateSelector reads pending focusout from its own window', async () => {
         field.destroy()
     }
 });
+
+/**
+ * @summary A focused DateSelector navigating across months awaits the default Neo.main.DomAccess.focus Promise.
+ */
+test('focused DateSelector navigates across months using setup() default DomAccess.focus', async () => {
+    const windowId = 'date-selector-nav-window',
+          field    = Neo.create(DateSelector, {
+              appName,
+              useAnimations: false,
+              value        : '2026-01-15',
+              windowId
+          });
+
+    try {
+        await field.initVnode();
+        field.mounted = true;
+
+        FocusManager.onFocusin({
+            componentPath: [field.id],
+            data         : {path: []},
+            windowId
+        });
+
+        expect(field.containsFocus).toBe(true);
+
+        field.navigateToDate(new Date(2026, 1, 15, 12));
+
+        await expect.poll(() => field.currentDate.getMonth()).toBe(1);
+        expect(field.getHeaderCenterEl().cn[0].text).toBe('Feb')
+    } finally {
+        FocusManager.removeWindow(windowId);
+        field.destroy()
+    }
+});

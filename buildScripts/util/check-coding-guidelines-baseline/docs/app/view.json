@@ -1,0 +1,14 @@
+{
+  "docs/app/view/MainContainer.mjs": {
+    "no-screaming-snake-case": ["KNOWN_LOAD_ERRORS","LOAD_ERROR_MISSING","LOAD_ERROR_OUTDATED","LOAD_ERROR_TEXT"]
+  },
+  "docs/app/view/referenceMarkdown.mjs": {
+    "no-screaming-snake-case": ["INLINE_TOKEN_RE"]
+  },
+  "docs/app/view/referenceRenderer.mjs": {
+    "no-screaming-snake-case": ["SCHEMA_VERSION"]
+  },
+  "docs/app/view/referenceSearch.mjs": {
+    "no-screaming-snake-case": ["SEARCH_RESULT_LIMIT"]
+  }
+}

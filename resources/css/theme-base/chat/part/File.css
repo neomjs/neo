@@ -1,0 +1,24 @@
+/* Chat file attachment part and large preview dialog, every theme. */
+[class*="neo-theme-"] {
+    --neo-chat-part-file-action-background-color      : var(--neo-color-background-surface-raised);
+    --neo-chat-part-file-action-background-color-hover: var(--neo-color-background-neutral-hover);
+    --neo-chat-part-file-action-border-radius         : var(--neo-radius-small);
+    --neo-chat-part-file-action-padding               : var(--neo-space-1) var(--neo-space-2);
+    --neo-chat-part-file-background-color             : var(--neo-color-background-surface);
+    --neo-chat-part-file-border                       : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-chat-part-file-border-radius                : var(--neo-radius-medium);
+    --neo-chat-part-file-caption-padding              : var(--neo-space-1) var(--neo-space-3);
+    --neo-chat-part-file-code-font-family             : var(--neo-font-family-mono);
+    --neo-chat-part-file-code-font-size               : var(--neo-font-size-code);
+    --neo-chat-part-file-color                        : var(--neo-color-text-default);
+    --neo-chat-part-file-font-size                    : var(--neo-font-size-small);
+    --neo-chat-part-file-gap                          : var(--neo-space-2);
+    --neo-chat-part-file-image-height                 : 11.25rem;
+    --neo-chat-part-file-image-padding                : var(--neo-space-2);
+    --neo-chat-part-file-meta-font-size               : var(--neo-font-size-caption);
+    --neo-chat-part-file-muted-color                  : var(--neo-color-text-muted);
+    --neo-chat-part-file-name-font-weight             : var(--neo-font-weight-semibold);
+    --neo-chat-part-file-outline-focus                : var(--neo-color-focus-ring);
+    --neo-chat-part-file-padding                      : var(--neo-space-2) var(--neo-space-3);
+    --neo-chat-part-file-preview-background-color     : var(--neo-color-background-canvas);
+}

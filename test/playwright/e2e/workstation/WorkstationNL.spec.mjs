@@ -2696,6 +2696,7 @@ test.describe('Workstation — dense living-data composition', () => {
                 'pop-out preserves the exact live pane instance').toBe(paneId);
             await expect(page.locator(`#${paneId}`), 'the main window releases the live pane').toHaveCount(0);
             await expect(popup.locator(`#${paneId}`), 'the popup adopts the exact live pane').toBeVisible();
+            await expect(popup.locator('#workstation-boot-status'), 'the landed vessel retires the static loading status').toBeHidden();
 
             const detached = (await app.getComponent(workspaceId, ['dockModel'])).dockModel;
 

@@ -1,0 +1,26 @@
+{
+  "examples/theme/floorSheet/PoincareSheet.mjs": {
+    "no-screaming-snake-case": ["COMPASS_TICKS"]
+  },
+  "examples/theme/floorSheet/ViewportController.mjs": {
+    "no-screaming-snake-case": ["MAX_GEODESICS","MIN_GEODESICS"]
+  },
+  "examples/theme/floorSheet/geodesic.mjs": {
+    "no-screaming-snake-case": ["DEG_TO_RAD","DISK_CENTER","DISK_RADIUS","DISTANCE_RINGS","VIEWBOX_SIZE"]
+  },
+  "examples/theme/kitchenSink/card/Calendar.mjs": {
+    "no-screaming-snake-case": ["CALENDAR_EVENTS"]
+  },
+  "examples/theme/kitchenSink/card/Dashboard.mjs": {
+    "no-screaming-snake-case": ["KPI_TILES"]
+  },
+  "examples/theme/kitchenSink/card/Grid.mjs": {
+    "no-screaming-snake-case": ["INITIAL_ROWS"]
+  },
+  "examples/theme/kitchenSink/card/List.mjs": {
+    "no-screaming-snake-case": ["DIRECTORY_ITEMS"]
+  },
+  "examples/theme/kitchenSink/card/TreeGrid.mjs": {
+    "no-screaming-snake-case": ["TREE_ROWS"]
+  }
+}

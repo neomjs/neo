@@ -150,12 +150,16 @@ test.describe('Neo.worker.HiddenTick', () => {
         ticker = Neo.create(HiddenTick, {worker});
         ticker.sync({hidden: true, windowId: 'w1'});
 
-        // removePort records w1 as departed although w1 still holds a port, so a departure check would stop it here
         worker.removePort(worker.ports[0]);
         ticker.tick('w1');
 
-        expect(worker.isWindowDeparted('w1')).toBe(true);
+        expect(worker.isWindowDeparted('w1')).toBe(false);
         expect(ticks()).toEqual([{port: 'port-1', destination: 'w1', windowId: 'w1'}]);
-        expect(ticker.timers.has('w1')).toBe(true)
+        expect(ticker.timers.has('w1')).toBe(true);
+
+        worker.removePort(worker.ports[0]);
+        ticker.tick('w1');
+        expect(worker.isWindowDeparted('w1')).toBe(true);
+        expect(ticker.timers.has('w1')).toBe(false)
     });
 });

@@ -327,7 +327,7 @@ class DragDrop extends Base {
                     currentInterval    = Math.floor(position / intervalHeight),
                     [year, month, day] = columnVdom.flag.split('-').map(Number),
                     startDate          = new Date(year, month - 1, day),
-                    dragElement, endDate, eventDragZone, eventId, record;
+                    dragElement, endDate, eventDragZone, eventId, record, visibleRecord;
 
                 me.isDragging = true;
 
@@ -341,12 +341,21 @@ class DragDrop extends Base {
                 // 24:00 fix
                 endDate.getHours() === 0 && endDate.getMinutes() === 0 && endDate.setMinutes(endDate.getMinutes() - 1);
 
-                record = owner.eventStore.add({
+                record = owner.eventStore.createRecord({
                     calendarId: me.getTargetCalendar()[calendarStore.keyProperty],
                     endDate,
                     startDate,
                     title     : 'New Event'
-                }, true)[0];
+                });
+                visibleRecord = owner.eventStore.add(record, true)[0];
+
+                if (visibleRecord !== record) {
+                    if (owner.eventStore.getRow(owner.eventStore.getKey(record)) === record) {
+                        owner.eventStore.remove(record)
+                    }
+                    me.isDragging = false;
+                    return
+                }
 
                 // we need to cache a reference to make the record accessible for onColumnDragEnd()
                 me[newRecordSymbol] = record;

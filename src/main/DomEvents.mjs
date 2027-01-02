@@ -1,8 +1,8 @@
-import Base                                                           from '../core/Base.mjs';
-import Observable                                                     from '../core/Observable.mjs';
-import {isManagedRoutePath, normalizeRoutePathname, parseQueryParams} from '../util/Route.mjs';
-import StringUtil                                                     from '../util/String.mjs';
-import TouchDomEvents                                                 from './mixin/TouchDomEvents.mjs';
+import Base           from '../core/Base.mjs';
+import Observable     from '../core/Observable.mjs';
+import RouteMixin     from './mixin/Route.mjs';
+import StringUtil     from '../util/String.mjs';
+import TouchDomEvents from './mixin/TouchDomEvents.mjs';
 
 const globalDomEvents = [
     {name: 'change',      handler: 'onChange'},
@@ -18,6 +18,7 @@ const globalDomEvents = [
     {name: 'mouseenter',  handler: 'onMouseEnter', options: {capture: true}},
     {name: 'mouseleave',  handler: 'onMouseLeave', options: {capture: true}},
     {name: 'mouseup',     handler: 'onMouseUp'},
+    {name: 'pointerdown', handler: 'onPointerDown', options: {capture: true, passive: true}},
     {name: 'scroll',      handler: 'onScroll',     options: {capture: true}},
     {name: 'wheel',       handler: 'onWheel',      options: {passive: true}}
 ];
@@ -77,6 +78,7 @@ const
  * @class Neo.main.DomEvents
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
+ * @mixes Neo.main.mixin.Route
  * @mixes Neo.main.mixin.TouchDomEvents
  * @singleton
  */
@@ -96,9 +98,9 @@ class DomEvents extends Base {
         className: 'Neo.main.DomEvents',
         /**
          * todo: conditional dynamic import once the build processes can handle it
-         * @member {Array} mixins=[TouchDomEvents]
+         * @member {Array} mixins=[RouteMixin,TouchDomEvents]
          */
-        mixins: [TouchDomEvents],
+        mixins: [RouteMixin, TouchDomEvents],
         /**
          * @member {boolean} singleton=true
          * @protected
@@ -122,9 +124,27 @@ class DomEvents extends Base {
     }
 
     /**
+     * @member {String} lastFragment=''
+     * @protected
+     */
+    lastFragment = ''
+
+    /**
+     * @summary Secondary press on a surface that opts into drag-aware context menus.
+     * @member {Object|null} secondaryDrag=null
+     * @protected
+     */
+    secondaryDrag = null
+    /**
      * @member {Object|null} lastMouseMoveData=null
      */
     lastMouseMoveData = null
+    /**
+     * The route the App worker last received, in `'pathname'` mode
+     * @member {String|null} lastRoute=null
+     * @protected
+     */
+    lastRoute = null
     /**
      *
      * @member {Object} touch
@@ -134,6 +154,11 @@ class DomEvents extends Base {
      * @member {Number|null} mouseMoveReqId=null
      */
     mouseMoveReqId = null
+    /**
+     * @member {Promise|null} pageResume=null Resolves when this cached document becomes active again.
+     * @protected
+     */
+    pageResume = null
 
     /**
      * @member {Boolean} #departed=false Whether this window already told the SharedWorkers it leaves
@@ -145,14 +170,11 @@ class DomEvents extends Base {
      */
     #fontEvents = null
     /**
-     * @member {String} #lastFragment=''
+     * What was under the pointer when it last went down on a pooled row: the nodes, their boxes, and the `data-`
+     * attributes of those that name a record
+     * @member {Object|null} #press=null
      */
-    #lastFragment = ''
-    /**
-     * The route the App worker last received, in `'pathname'` mode
-     * @member {String|null} #lastRoute=null
-     */
-    #lastRoute = null
+    #press = null
 
     /**
      * @summary Registers main-thread DOM and native font events.
@@ -171,9 +193,10 @@ class DomEvents extends Base {
         window  .addEventListener('blur',              me.onWindowBlur       .bind(me));
         window  .addEventListener('focus',             me.onWindowFocus      .bind(me));
 
+        me.watchPixelRatio();
+
         if (Neo.config.useSharedWorkers) {
-            window.addEventListener('beforeunload', me.onBeforeUnload.bind(me));
-            window.addEventListener('pagehide',     me.onPageHide    .bind(me))
+            window.addEventListener('pagehide', me.onPageHide.bind(me))
         }
 
         // The History API fires no hashchange: Back and Forward report a 'pathname' route as popstate. A #/… URL
@@ -182,8 +205,8 @@ class DomEvents extends Base {
             me.resolveRouterBasePath();
             window.addEventListener('popstate', me.sendRoute.bind(me));
             me.upgradeHashRoute(true);
-            me.#lastRoute    = me.getRouteKey();
-            me.#lastFragment = location.hash?.length > 1 ? location.hash.substring(1) : ''
+            me.lastRoute    = me.getRouteKey();
+            me.lastFragment = location.hash?.length > 1 ? location.hash.substring(1) : ''
         } else {
             me.recordHashSearchEntry(true)
         }
@@ -302,11 +325,44 @@ class DomEvents extends Base {
             };
 
         switch (event.type) {
+            case 'dragover':
+                if (event.cancelable) {
+                    event.preventDefault()
+                }
+                break
+            case 'drop': {
+                let files = me.extractTransferFiles(event.dataTransfer);
+
+                if (files.length > 0) {
+                    config.data.files = files;
+
+                    if (event.cancelable) {
+                        event.preventDefault()
+                    }
+                }
+                break
+            }
             case 'mousemove':
             case 'pointerenter':
             case 'pointerleave':
                 Object.assign(config.data, me.getMouseEventData(event));
                 break
+            case 'paste': {
+                let files      = me.extractTransferFiles(event.clipboardData),
+                    isEditable = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || Boolean(target?.isContentEditable),
+                    plainText  = event.clipboardData?.getData?.('text/plain');
+
+                if (files.length > 0) {
+                    config.data.files = files;
+
+                    if (!plainText && event.cancelable) {
+                        event.preventDefault()
+                    }
+                } else if (!isEditable && event.cancelable) {
+                    event.preventDefault()
+                }
+                break
+            }
             default:
                 if (event.cancelable) {
                     event.preventDefault()
@@ -315,6 +371,29 @@ class DomEvents extends Base {
         }
 
         Neo.worker.Manager.sendMessage('app', config)
+    }
+
+    /**
+     * @summary Extracts dropped or pasted `File` entries from a `DataTransfer`, falling back to `items` when `files` is empty.
+     * @param {DataTransfer|null|undefined} transfer
+     * @returns {File[]}
+     * @protected
+     */
+    extractTransferFiles(transfer) {
+        if (!transfer) {
+            return []
+        }
+
+        let files = transfer.files ? Array.from(transfer.files) : [];
+
+        if (files.length === 0 && transfer.items) {
+            files = Array.from(transfer.items)
+                .filter(item => item?.kind === 'file')
+                .map(item => item.getAsFile?.())
+                .filter(Boolean)
+        }
+
+        return files
     }
 
     /**
@@ -353,26 +432,44 @@ class DomEvents extends Base {
     }
 
     /**
+     * @summary Describes an event for the App worker: its target, and the nodes from there to the document.
+     *
+     * A pooled row can change its record between press and release. A click then names the record that was pressed.
      * @param {Event} event
      * @returns {Object}
      */
     getEventData(event) {
-        let path = event.composedPath();
+        let me       = this,
+            {target} = event,
+            path     = event.composedPath(),
+            // `detail` counts the clicks of a pointer. A key and `element.click()` pressed nothing.
+            press    = event.isTrusted && event.detail > 0 ? me.#press : null,
+            pressed  = press && event.type === 'click' ? me.getPressedPath(event, path) : null,
+            describe, result;
 
-        if (path.length < 1) {
+        if (pressed) {
+            path     = pressed;
+            [target] = pressed
+        } else if (path.length < 1) {
             // our draggable implementation will generate paths, so we do need to check for them
-            path = event.path || [];
+            path = event.path || []
         }
 
-        let result = {
-            path     : path.map(e => this.getTargetData(e, event.type, false)),
-            target   : this.getTargetData(event.target, event.type, true),
+        describe = (node, isTarget) => {
+            let data = me.getTargetData(node, event.type, isTarget);
+
+            return press?.records.has(node) ? {...data, data: press.records.get(node)} : data
+        };
+
+        result = {
+            path     : path.map(node => describe(node, false)),
+            target   : describe(target, true),
             timeStamp: event.timeStamp,
-            type     : event.type,
+            type     : event.type
         };
 
         if (event.relatedTarget) {
-            result.relatedTarget = this.getTargetData(event.relatedTarget, event.type, false)
+            result.relatedTarget = me.getTargetData(event.relatedTarget, event.type, false)
         }
 
         return result
@@ -383,13 +480,14 @@ class DomEvents extends Base {
      * @returns {Object}
      */
     getKeyboardEventData(event) {
-        let {altKey, code, ctrlKey, key, keyCode, metaKey, shiftKey} = event;
+        let {altKey, code, ctrlKey, isComposing, key, keyCode, metaKey, shiftKey} = event;
 
         return {
             ...this.getEventData(event),
             altKey,
             code,
             ctrlKey,
+            isComposing: Boolean(isComposing),
             key,
             keyCode,
             metaKey,
@@ -448,107 +546,22 @@ class DomEvents extends Base {
     }
 
     /**
-     * @summary The current route: the hash in `'hash'` mode. In `'pathname'` mode, the path after
-     * `Neo.config.routerBasePath`, with the root normalized to `'/'`. The page's search stays out of the route in
-     * both modes, so a campaign query leaves a controller's route match alone.
-     * @returns {String}
+     * @summary The path of a click that lost its button, because the row under the pointer has another record by now.
+     *
+     * The browser gives a click to what press and release have in common. That is only the cell, if its button is disabled
+     * or hidden for the new record. A pointer that has left the pressed button clicks what is around it, as always.
+     * @param {MouseEvent}    event
+     * @param {EventTarget[]} path
+     * @returns {EventTarget[]|null} `null` if the path of the browser is right
      */
-    getRoute() {
-        let {routerBasePath, routerMode} = Neo.config;
+    getPressedPath({clientX, clientY}, path) {
+        let {boxes, path: pressed, records} = this.#press,
+            hasChanged                      = path.some(node => records.has(node) && records.get(node).recordId !== node.dataset.recordId),
+            depth                           = hasChanged ? pressed.findIndex(node => path.includes(node)) : 0,
+            index                           = boxes.slice(0, depth).findIndex(box =>
+                clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom);
 
-        if (routerMode !== 'pathname') {
-            return location.hash.substring(1)
-        }
-
-        return normalizeRoutePathname(location.pathname, routerBasePath)
-    }
-
-    /**
-     * @summary The current route in the shape a worker receives as `Neo.config.hash`.
-     * @param {Number|String} windowId
-     * @returns {Object|null} null without a route
-     */
-    getRouteConfig(windowId) {
-        let hashString = this.getRoute();
-
-        return hashString ? this.getRouteEntry(hashString, windowId) : null
-    }
-
-    /**
-     * @summary Builds the route payload at boot and on navigation. When available, `historyKey`
-     * carries `navigation.currentEntry.key` to distinguish visits to the same URL without writing `history.state`.
-     * @param {String} hashString
-     * @param {Number|String} windowId
-     * @returns {Object}
-     * @protected
-     */
-    getRouteEntry(hashString, windowId) {
-        let me         = this,
-            historyKey = globalThis.window?.navigation?.currentEntry?.key,
-            entry      = {hashString, ...(historyKey ? {historyKey} : {}), windowId};
-
-        if (Neo.config.routerMode !== 'pathname') {
-            let search = me.getHashEntrySearch();
-
-            return {
-                ...entry,
-                hash: me.parseHash(hashString),
-                ...(search ? {search} : {})
-            }
-        }
-
-        let fragment = location.hash?.length > 1 ? location.hash.substring(1) : undefined,
-            search   = location.search?.startsWith('?') ? location.search.substring(1) : (location.search || ''),
-            query    = parseQueryParams(search);
-
-        return {
-            ...entry,
-            ...(fragment ? {fragment} : {}),
-            hash: me.parseQueryValues(query),
-            query,
-            search
-        }
-    }
-
-    /**
-     * @summary Reads raw page search only while the corresponding hash history entry is active.
-     * @returns {String}
-     * @protected
-     */
-    getHashEntrySearch() {
-        let entry = globalThis.history?.state?.neoHashSearchEntry;
-
-        return entry && entry === location.href ? location.search.substring(1) : ''
-    }
-
-    /**
-     * @summary Associates a hash document's search with its entry. Native hash links retain the document search,
-     * so their new entries carry an empty association even after reload.
-     * @param {Boolean} [boot=false]
-     * @protected
-     */
-    recordHashSearchEntry(boot=false) {
-        let {history, location} = globalThis,
-            state               = history?.state;
-
-        if (location?.search && location.hash?.startsWith('#/') &&
-            (state === null || Neo.isObject(state) && !Object.hasOwn(state, 'neoHashSearchEntry'))) {
-            try {
-                history.replaceState({...state, neoHashSearchEntry: boot ? location.href : null}, '')
-            } catch {
-                // Restricted history must not prevent routing the current document.
-            }
-        }
-    }
-
-    /**
-     * @summary Returns the deduplication key (`pathname + '?' + search`) for `'pathname'` mode transitions.
-     * @returns {String}
-     */
-    getRouteKey() {
-        let search = location.search?.startsWith('?') ? location.search.substring(1) : (location.search || '');
-
-        return `${this.getRoute()}?${search}`
+        return index > -1 ? pressed.slice(index) : null
     }
 
     /**
@@ -624,112 +637,37 @@ class DomEvents extends Base {
     }
 
     /**
-     * @summary Intercepts unmodified primary clicks on internal links in `'pathname'` mode (and `#...` links in
-     * `'hash'` mode when `<base href>` differs from `location.pathname`, as under `spaRoot`) so routes move without
-     * reloading the document or workers, while preserving modified clicks, `target`, `download`, static assets, and
-     * `Neo.config.routerIgnorePaths`. For managed anchors, the anchor's `href` is the route.
-     * @param {MouseEvent} event
-     * @returns {Boolean} true when the click was handled and its default browser navigation must be prevented
+     * @summary Tests whether a registered prevent-default key rule matches the incoming keyboard event.
+     * Supports plain key strings (matching `event.key`) and modifier-qualified rule objects
+     * (`{key, altKey?, ctrlKey?, metaKey?, shiftKey?}`).
+     * @param {String|Object} entry
+     * @param {KeyboardEvent} event
+     * @returns {Boolean}
+     * @protected
      */
-    handlePathnameLinkClick(event) {
-        if (
-            event.defaultPrevented ||
-            (event.button ?? 0) !== 0 ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-        ) {
+    matchesPreventDefaultKey(entry, event) {
+        if (Neo.isString(entry)) {
+            return entry === event.key
+        }
+
+        if (!Neo.isObject(entry) || (entry.key !== undefined && entry.key !== event.key)) {
             return false
         }
 
-        let me      = this,
-            isPath  = Neo.config.routerMode === 'pathname',
-            path    = event.composedPath ? event.composedPath() : me.getPathFromElement(event.target),
-            anchor  = path.find(node => node?.tagName === 'A' && node.hasAttribute('href')),
-            rawHref = anchor?.getAttribute('href'),
-            rel, target, url;
-
-        if (!anchor || !rawHref || anchor.hasAttribute('download')) {
-            return false
-        }
-
-        if (!isPath && !rawHref.startsWith('#')) {
-            return false
-        }
-
-        target = anchor.getAttribute('target') || anchor.target;
-        rel    = anchor.getAttribute('rel');
-
-        if (target && target.toLowerCase() !== '_self' || rel && /\bexternal\b/i.test(rel)) {
-            return false
-        }
-
-        if (isPath && rawHref.startsWith('#/')) {
-            me.setRoute(rawHref);
-            return true
-        }
-
-        let {origin} = location,
-            base     = document.baseURI || `${origin}${location.pathname}${location.search}`;
-
-        try {
-            url = new URL(anchor.href || rawHref, base)
-        } catch {
-            return false
-        }
-
-        if (rawHref.startsWith('#')) {
-            if (url.pathname !== location.pathname || url.search !== location.search) {
-                if (rawHref.length > 1 && location.hash !== rawHref) {
-                    location.hash = rawHref
-                }
-
-                if (rawHref.length > 1 && !rawHref.startsWith('#/')) {
-                    try {
-                        document.getElementById(decodeURIComponent(rawHref.substring(1)))?.scrollIntoView()
-                    } catch {
-                        // Malformed URI component in fragment stays non-fatal
-                    }
-                }
-
-                return true
+        for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+            if (entry[mod] !== undefined && Boolean(event[mod]) !== Boolean(entry[mod])) {
+                return false
             }
-
-            return false
         }
 
-        if (url.protocol !== 'http:' && url.protocol !== 'https:' || url.origin !== origin) {
-            return false
-        }
-
-        if (!me.isManagedRoutePath(url.pathname)) {
-            return false
-        }
-
-        let routePath = normalizeRoutePathname(url.pathname, Neo.config.routerBasePath);
-
-        me.setRoute(routePath + url.search + url.hash);
         return true
     }
 
     /**
-     * @summary Checks whether a same-origin URL pathname belongs to the `'pathname'` router rather than a static file
-     * or an excluded prefix/pattern in `Neo.config.routerIgnorePaths`.
-     * @param {String} pathname
-     * @returns {Boolean}
-     */
-    isManagedRoutePath(pathname) {
-        let {routerBasePath = '', routerIgnorePaths = []} = Neo.config;
-
-        return isManagedRoutePath(pathname, routerIgnorePaths, routerBasePath)
-    }
-
-    /**
-     * Only in use if Neo.config.useSharedWorkers = true. Disconnects each app this window knows of; a window that knows
+     * @summary Disconnects each app this window knows of on committed departure. A window that knows
      * none yet — it unloads before its first `registerAppName` arrives, while the workers already hold its port —
      * disconnects as a whole.
-     * @param {Object} event
+     * @param {PageTransitionEvent} [event] The non-persisted pagehide, unless an aborted reply already saw a closed window
      */
     onBeforeUnload(event) {
         let {Manager}            = Neo.worker,
@@ -791,15 +729,18 @@ class DomEvents extends Base {
      * @param {MouseEvent} event
      */
     onContextMenu(event) {
-        let me = this;
+        let me = this, drag = me.secondaryDrag;
 
         me.flushPendingMouseMove();
         me.sendMessageToApp(me.getMouseEventData(event));
 
         if (!event.target?.closest?.('.neo-form-field, input, textarea, [contenteditable="true"]') &&
-            (event.ctrlKey || me.testPathInclusion(event, preventContextmenuTargets))) {
+            (event.ctrlKey || me.testPathInclusion(event, preventContextmenuTargets) ||
+                (event.button === 2 && drag?.moved))) {
             event.preventDefault()
         }
+
+        me.secondaryDrag = null
     }
 
     /**
@@ -846,70 +787,10 @@ class DomEvents extends Base {
     }
 
     /**
-     * @summary Forwards settled iframe focus after an instance-owned task deferral.
-     * Focus crossing into a nested document is invisible to the focus events this document forwards:
-     * the element losing focus fires `focusout` with no `relatedTarget`, the `<iframe>` element that
-     * now holds it fires no `focusin`, and only the window's `blur` says anything happened. Without a
-     * `focusin` the app worker's focus manager reads the `focusout` as a leave after its gap — a
-     * click into an iframe INSIDE a focus-holding subtree looks like leaving it. This forwards the
-     * frame element as the focus target, so the worker sees a move to the component that hosts the
-     * frame. `activeElement` settles after `blur`, hence the deferral; a blur that leaves the
-     * document altogether (another window) has no iframe at the active element and forwards nothing.
-     */
-    onWindowBlur() {
-        let me = this;
-
-        me.timeout(0).then(() => {
-            let node = document.activeElement,
-                path = [];
-
-            if (node?.tagName !== 'IFRAME') {
-                return
-            }
-
-            for (let current = node; current; current = current.parentNode) {
-                path.push(current)
-            }
-
-            me.sendMessageToApp(me.getEventData({
-                composedPath: () => path,
-                target      : node,
-                timeStamp   : performance.now(),
-                type        : 'focusin'
-            }))
-        })
-    }
-
-    /**
-     * Tells the App Worker that this window regained focus, e.g. a user coming back from another application
-     */
-    onWindowFocus() {
-        Neo.worker.Manager.sendMessage('app', {
-            action: 'windowFocus',
-            data  : {windowId: Neo.worker.Manager.windowId}
-        })
-    }
-
-    /**
-     * @summary Forwards a hash change to the App worker. In `'pathname'` mode a `#/…` link or bookmark upgrades
-     * into the path first, while in-page `#fragment` transitions forward `fragment` (or its removal) on the route.
-     */
-    onHashChange() {
-        let me = this;
-
-        if (Neo.config.routerMode === 'pathname') {
-            me.upgradeHashRoute()
-        } else {
-            me.recordHashSearchEntry()
-        }
-
-        me.sendRoute()
-    }
-
-    /**
      * @summary Preserves native editing defaults and cancels plain keys owned by a worker-driven region.
      * A focus region can name its space-separated keys with `data-neo-worker-keys`. Its descendants inherit
-     * that policy, and a nested region can supply its own. Modified shortcuts keep their browser behavior.
+     * that policy, and a nested region can supply its own. Modified shortcuts keep their browser behavior, except a
+     * `Ctrl` one the region names, such as `Ctrl+End`.
      * @param {KeyboardEvent} event
      */
     onKeyDown(event) {
@@ -945,16 +826,20 @@ class DomEvents extends Base {
             // A key the App Worker handles for this exact node: it still gets the event, only the default is gone.
             // The worker cannot cancel a default after the fact, so it registers the node before the key arrives.
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
-            let preventId = target === document.body ? (target.id || 'document.body') : target.id;
+            let isComposing    = Boolean(event.isComposing || event.keyCode === 229),
+                preventId      = target === document.body ? (target.id || 'document.body') : target.id,
+                registeredKeys = preventDefaultKeys[preventId],
+                matchesKeyRule = !isComposing && Boolean(registeredKeys?.some(entry => me.matchesPreventDefaultKey(entry, event)));
 
             let keyRegion          = target.closest?.('[data-neo-worker-keys]'),
                 ownsGridNavigation = keyRegion?.dataset?.neoOwnsGridNavigation === 'true',
                 nestedNativeAction = ownsGridNavigation && target !== keyRegion && target.closest?.('button,a[href]') &&
                     (event.key === ' ' || event.key === 'Enter'),
-                regionKeys         = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
+                regionKey          = (event.ctrlKey ? 'Ctrl+' : '') + (ownsGridNavigation && event.key === ' ' ? 'Space' : event.key),
+                regionKeys         = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey &&
                     !event.metaKey && !event.shiftKey && keyRegion?.dataset?.neoWorkerKeys;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(ownsGridNavigation && event.key === ' ' ? 'Space' : event.key)) {
+            if (matchesKeyRule || !isComposing && regionKeys && regionKeys.split(' ').includes(regionKey)) {
                 event.preventDefault()
             }
 
@@ -1000,6 +885,12 @@ class DomEvents extends Base {
      * @param {MouseEvent} event
      */
     onMouseDown(event) {
+        // another button joining a held secondary one leaves its drag under way
+        if (event.button === 2 || !(event.buttons & 2)) {
+            this.secondaryDrag = event.button === 2 && event.target?.closest?.('[data-neo-secondary-drag]')
+                ? {moved: false, x: event.clientX, y: event.clientY} : null
+        }
+
         this.flushPendingMouseMove();
         this.sendMessageToApp(this.getMouseEventData(event))
     }
@@ -1033,6 +924,12 @@ class DomEvents extends Base {
      */
     onMouseMove(event) {
         let me = this;
+
+        // up to 4 pixels are a click held by an unsteady hand
+        if (me.secondaryDrag && (event.buttons & 2) &&
+            Math.hypot(event.clientX - me.secondaryDrag.x, event.clientY - me.secondaryDrag.y) > 4) {
+            me.secondaryDrag.moved = true
+        }
 
         me.lastMouseMoveData = me.getMouseEventData(event);
 
@@ -1094,21 +991,41 @@ class DomEvents extends Base {
     }
 
     /**
-     * Only in use if Neo.config.useSharedWorkers = true. A close can skip `beforeunload` (an automation's target
-     * close fires only `pagehide` and `unload`), so the window departs here too, unless it enters the bfcache.
-     * @param {PageTransitionEvent} event
+     * @summary Keep the connection through a cached visit. A tentative navigation can still be canceled, so only
+     * a non-persisted pagehide announces departure. Late worker registrations wait for the document to resume.
+     * @param {PageTransitionEvent} event Native page lifecycle notification
      */
     onPageHide(event) {
-        event.persisted || this.onBeforeUnload(event)
+        let me = this;
+
+        if (event.persisted) {
+            me.pageResume ??= new Promise(resolve => window.addEventListener('pageshow', () => {
+                me.pageResume = null;
+                resolve()
+            }, {once: true}))
+        } else {
+            me.onBeforeUnload(event)
+        }
+    }
+
+    /**
+     * @summary Notes which records are under the pointer, before a pooled row can show others.
+     * @param {PointerEvent} event
+     */
+    onPointerDown(event) {
+        let path    = event.composedPath(),
+            records = new Map(path.filter(({dataset}) => dataset?.recordId).map(node => [node, {...node.dataset}]));
+
+        this.#press = records.size > 0 ? {boxes: path.map(node => node.getBoundingClientRect?.()), path, records} : null
     }
 
     /**
      * @param {Event} event
      */
     onScroll(event) {
-        let me = this,
-            {firstTouch, lastTouch} = me,
-            {clientHeight, clientWidth, scrollLeft, scrollTop} = event.target,
+        let me                                                               = this,
+            {firstTouch, lastTouch}                                          = me,
+            {clientHeight, clientWidth, scrollHeight, scrollLeft, scrollTop} = event.target,
             data;
 
         event.preventDefault();
@@ -1117,6 +1034,7 @@ class DomEvents extends Base {
             ...me.getEventData(event),
             clientHeight,
             clientWidth,
+            scrollHeight,
             scrollLeft,
             scrollTop
         };
@@ -1259,6 +1177,51 @@ class DomEvents extends Base {
     }
 
     /**
+     * @summary Forwards settled iframe focus after an instance-owned task deferral.
+     * Focus crossing into a nested document is invisible to the focus events this document forwards:
+     * the element losing focus fires `focusout` with no `relatedTarget`, the `<iframe>` element that
+     * now holds it fires no `focusin`, and only the window's `blur` says anything happened. Without a
+     * `focusin` the app worker's focus manager reads the `focusout` as a leave after its gap — a
+     * click into an iframe INSIDE a focus-holding subtree looks like leaving it. This forwards the
+     * frame element as the focus target, so the worker sees a move to the component that hosts the
+     * frame. `activeElement` settles after `blur`, hence the deferral; a blur that leaves the
+     * document altogether (another window) has no iframe at the active element and forwards nothing.
+     */
+    onWindowBlur() {
+        let me = this;
+
+        me.timeout(0).then(() => {
+            let node = document.activeElement,
+                path = [];
+
+            if (node?.tagName !== 'IFRAME') {
+                return
+            }
+
+            for (let current = node; current; current = current.parentNode) {
+                path.push(current)
+            }
+
+            me.sendMessageToApp(me.getEventData({
+                composedPath: () => path,
+                target      : node,
+                timeStamp   : performance.now(),
+                type        : 'focusin'
+            }))
+        })
+    }
+
+    /**
+     * Tells the App Worker that this window regained focus, e.g. a user coming back from another application
+     */
+    onWindowFocus() {
+        Neo.worker.Manager.sendMessage('app', {
+            action: 'windowFocus',
+            data  : {windowId: Neo.worker.Manager.windowId}
+        })
+    }
+
+    /**
      * DOMRects are not spreadable => {...DOMRect} => {}
      * @param {DOMRect} rect
      * @returns {Object}
@@ -1267,95 +1230,6 @@ class DomEvents extends Base {
         let {bottom, height, left, right, top, width, x, y} = rect;
 
         return {bottom, height, left, right, top, width, x, y}
-    }
-
-    /**
-     * @summary Parses `&`-delimited hash tokens into typed values and `key[]` arrays, skipping malformed URI entries.
-     * @param {String} str
-     * @returns {Object}
-     */
-    parseHash(str) {
-        if (str === '') {
-            return {}
-        }
-
-        let pieces = str.split('&'),
-            data   = {},
-            eqIndex, i, key, value;
-
-        for (i = 0; i < pieces.length; i++) {
-            eqIndex = pieces[i].indexOf('=');
-
-            try {
-                if (eqIndex === -1) {
-                    key   = decodeURIComponent(pieces[i]);
-                    value = ''
-                } else {
-                    key   = decodeURIComponent(pieces[i].slice(0, eqIndex));
-                    value = decodeURIComponent(pieces[i].slice(eqIndex + 1))
-                }
-            } catch {
-                continue
-            }
-
-            if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-                continue
-            }
-
-            if (key.indexOf('[]') !== -1) {
-                key = key.substring(0, key.indexOf('[]'));
-
-                if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-                    continue
-                }
-
-                if (typeof data[key] === 'undefined') {
-                    data[key] = [];
-                }
-
-                data[key].push(this.parseValue(value))
-            } else {
-                data[key] = this.parseValue(value)
-            }
-        }
-
-        return data
-    }
-
-    /**
-     * @summary Converts parsed query string entries into typed scalar or array values matching `parseHash`.
-     * @param {Object} query
-     * @returns {Object}
-     * @protected
-     */
-    parseQueryValues(query) {
-        let result = {};
-
-        for (const [key, value] of Object.entries(query)) {
-            result[key] = Array.isArray(value)
-                ? value.map(item => this.parseValue(item))
-                : this.parseValue(value)
-        }
-
-        return result
-    }
-
-    /**
-     * used by parseHash to convert tokens into boolean or number types if needed
-     * @param {String} value
-     * @returns {Boolean|Number|String}
-     * @protected
-     */
-    parseValue(value) {
-        if (value == parseInt(value)) {
-            value = parseInt(value)
-        } else if (value === 'false') {
-            value = false
-        } else if (value === 'true') {
-            value = true
-        }
-
-        return value
     }
 
     /**
@@ -1368,13 +1242,15 @@ class DomEvents extends Base {
     }
 
     /**
-     * Cancels the browser default of `keys` while the node `id` is the keydown target. Unlike
-     * {@link #registerDisabledInputChars} the event is still delivered to the App Worker, and the node need not be
-     * an input: this is for a key the worker handles itself on a focusable container, where letting the default
-     * through as well — Tab leaving the component, say — would undo what the handler does.
-     * @param {Object} data
-     * @param {String} data.id
-     * @param {String[]} data.keys `KeyboardEvent.key` values
+     * Cancels the browser default of `keys` while the node `id` is the keydown target, except during active IME
+     * composition (`event.isComposing || event.keyCode === 229`). Unlike {@link #registerDisabledInputChars} the
+     * event is still delivered to the App Worker, and the node need not be an input: this is for a key the worker
+     * handles itself on a focusable container, where letting the default through as well — Tab leaving the
+     * component, say — would undo what the handler does. Each entry in `keys` may be a `KeyboardEvent.key` string
+     * or a modifier-qualified rule object `{key, altKey?, ctrlKey?, metaKey?, shiftKey?}`.
+     * @param {Object}            data
+     * @param {String}            data.id
+     * @param {(String|Object)[]} data.keys `KeyboardEvent.key` strings or modifier-qualified rule objects
      */
     registerPreventDefaultKeys(data) {
         preventDefaultKeys[data.id] = data.keys
@@ -1407,37 +1283,6 @@ class DomEvents extends Base {
     }
 
     /**
-     * @summary Adopts the `<base href>` path as `Neo.config.routerBasePath` when `'pathname'` mode runs under that
-     * sub-path without an explicit `routerBasePath` override in `neo-config.json`.
-     * @returns {String}
-     */
-    resolveRouterBasePath() {
-        let {config} = Neo;
-
-        if (config.routerMode !== 'pathname' || config.routerBasePath || Neo.hasExplicitRouterBasePath) {
-            return config.routerBasePath || ''
-        }
-
-        let baseHref = globalThis.document?.querySelector?.('base[href]')?.getAttribute('href');
-
-        if (!baseHref || !globalThis.location) {
-            return ''
-        }
-
-        try {
-            let basePathname = new URL(baseHref, location.href || `${location.origin}${location.pathname}`).pathname.replace(/\/+$/, '');
-
-            if (basePathname && (location.pathname === basePathname || location.pathname.startsWith(basePathname + '/'))) {
-                config.routerBasePath = basePathname
-            }
-        } catch {
-            // Malformed base href leaves routerBasePath unchanged
-        }
-
-        return config.routerBasePath || ''
-    }
-
-    /**
      * Sends the parsed event data to the app worker
      * @param {Object} data
      * @protected
@@ -1448,92 +1293,6 @@ class DomEvents extends Base {
             eventName: data.type,
             data
         })
-    }
-
-    /**
-     * @summary Sends the current route to the App worker. In `'pathname'` mode, deduplicates routes on
-     * `pathname + '?' + search` and emits `fragmentChange` when only `#fragment` changes on the same route.
-     */
-    sendRoute() {
-        let me         = this,
-            {Manager}  = Neo.worker,
-            hashString = me.getRoute();
-
-        if (Neo.config.routerMode === 'pathname') {
-            let currentFragment = location.hash?.length > 1 ? location.hash.substring(1) : '',
-                fragment        = currentFragment || undefined,
-                routeKey        = me.getRouteKey();
-
-            if (routeKey === me.#lastRoute) {
-                if (currentFragment !== me.#lastFragment) {
-                    me.#lastFragment = currentFragment;
-
-                    Manager.sendMessage('app', {
-                        action: 'fragmentChange',
-                        data  : {
-                            appNames: Manager.appNames,
-                            ...(fragment ? {fragment} : {}),
-                            hashString,
-                            windowId: Manager.windowId
-                        }
-                    })
-                }
-                return
-            }
-
-            me.#lastRoute    = routeKey;
-            me.#lastFragment = currentFragment
-        }
-
-        Manager.sendMessage('app', {
-            action: 'hashChange',
-            data  : {appNames: Manager.appNames, ...me.getRouteEntry(hashString, Manager.windowId)}
-        })
-    }
-
-    /**
-     * @summary Moves the route. `'hash'` mode assigns or replaces the hash; `'pathname'` mode pushes or replaces the path.
-     * @param {String} route
-     * @param {Boolean} [replace=false]
-     */
-    setRoute(route, replace=false) {
-        let me = this;
-
-        if (Neo.config.routerMode !== 'pathname') {
-            if (replace) {
-                let
-                    cleanHash = route ? `#${route.replace(/^#/, '')}` : '',
-                    nextUrl   = `${location.pathname}${location.search}${cleanHash}`;
-
-                if (`${location.pathname}${location.search}${location.hash}` !== nextUrl) {
-                    let state = history.state;
-
-                    history.replaceState(state?.neoHashSearchEntry ? {...state, neoHashSearchEntry: null} : state, '', nextUrl);
-                    me.recordHashSearchEntry();
-                    me.sendRoute()
-                }
-                return
-            }
-
-            location.hash = route;
-            return
-        }
-
-        let [, path = '', query = '', anchor = ''] = route.replace(/^#/, '').match(/^([^?#]*)(?:\?([^#]*))?(#.*)?$/) || [],
-            currentAnchor = location.hash?.length > 1 ? location.hash : '',
-            currentSearch = location.search && location.search !== '?' ? location.search : '',
-            currentKey, nextKey, nextUrl;
-
-        // 'home' and '/home' are one route, and '' and '/' the root: one history entry each
-        path       = ('/' + path.replace(/^\/+/, '')).replace(/\/+$/, '') || '/';
-        currentKey = me.getRoute() + currentSearch + currentAnchor;
-        nextKey    = path + (query ? `?${query}` : '') + (anchor.length > 1 ? anchor : '');
-        nextUrl    = Neo.config.routerBasePath + nextKey;
-
-        if (nextKey !== currentKey) {
-            history[replace ? 'replaceState' : 'pushState'](replace ? history.state : null, '', nextUrl);
-            me.sendRoute()
-        }
     }
 
     /**
@@ -1593,26 +1352,22 @@ class DomEvents extends Base {
     }
 
     /**
-     * @summary In `'pathname'` mode, moves a `#/…` route (a hash-mode link or bookmark) into the path, replacing the
-     * current history entry. The URL is composed in order: the route's path, its query and the page's search, then
-     * the route's own anchor (`#/learn/Intro#section`) as the fragment.
-     * @param {Boolean} [keepSearch=false] true keeps the page's search, as a bookmark from hash mode carries it;
-     * a link names a whole route
-     * @returns {Boolean} true if the hash was a route
+     * @summary Tells the app when this window's pixel ratio changes, because it moved to another monitor or was zoomed.
+     * A moved window keeps its size in CSS pixels, so nothing else reports it. A media query asks for one ratio only,
+     * so each change starts the next one.
+     * @protected
      */
-    upgradeHashRoute(keepSearch=false) {
-        let {hash, search} = location,
-            [, route, query = '', anchor = ''] = hash.match(/^#(\/[^?#]*)(?:\?([^#]*))?(#.*)?$/) || [];
+    watchPixelRatio() {
+        let me = this;
 
-        if (Neo.config.routerMode !== 'pathname' || !route) {
-            return false
-        }
+        matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => {
+            me.watchPixelRatio();
 
-        route = route.replace(/\/+$/, '') || '/';
-        query = [query, keepSearch ? search.substring(1) : ''].filter(Boolean).join('&');
-
-        history.replaceState(history.state, '', Neo.config.routerBasePath + route + (query && `?${query}`) + anchor);
-        return true
+            Neo.worker.Manager.sendMessage('app', {
+                action: 'pixelRatioChange',
+                data  : {devicePixelRatio: window.devicePixelRatio}
+            })
+        }, {once: true})
     }
 }
 

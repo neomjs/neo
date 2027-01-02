@@ -1215,10 +1215,11 @@
         "schemaType": "TechArticle",
         "lastmod": "2026-12-26"
     },
-    "/examples/new-in-preview-01": {
-        "title": "New in Preview 01 — JavaScript Theme Examples | Neo.mjs",
-        "description": "Explore 3 live JavaScript theme examples: A live equities watchlist, price chart and trade tape share a configurable multi-window desk.",
-        "schemaType": "CollectionPage"
+    "/examples/new": {
+        "title": "What's New in Neo.mjs — Latest JavaScript Examples | Neo.mjs",
+        "description": "Explore 21 live new JavaScript examples: An illustrated guide to Neo.mjs 14.3: live docs, multi-window and worker physics; Print a record sleeve with two inks.",
+        "schemaType": "CollectionPage",
+        "lastmod": "2027-01-02"
     },
     "/examples/apps": {
         "title": "JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs",
@@ -1228,15 +1229,15 @@
     },
     "/examples/canvas": {
         "title": "JavaScript Canvas & WebGL Demos — Drawn in a Web Worker | Neo.mjs",
-        "description": "Explore 17 live JavaScript canvas and WebGL examples: Bend a beam of light through prisms on an optical bench.",
+        "description": "Explore 18 live JavaScript canvas and WebGL examples: Bend a beam of light through prisms on an optical bench.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-12-26"
+        "lastmod": "2027-01-02"
     },
     "/examples/multi-window": {
         "title": "Multi-Window JavaScript App Examples — SharedWorker State | Neo.mjs",
-        "description": "Explore 24 live multi-window JavaScript app examples: A living-data workspace whose panes can leave the browser window.",
+        "description": "Explore 25 live multi-window JavaScript app examples: A living-data workspace whose panes can leave the browser window.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-30"
+        "lastmod": "2027-01-02"
     },
     "/examples/grid": {
         "title": "JavaScript Data Grid Examples — 100k Rows in a Web Worker | Neo.mjs",
@@ -2832,6 +2833,12 @@
         "title": "Hidden-Tab ResizeObserver Delivery | Neo.mjs",
         "description": "Live Neo.mjs example: arm a resize in the App Worker, switch tabs, and verify whether ResizeObserver delivers the size change while the tab is hidden.",
         "schemaType": "WebPage"
+    },
+    "/examples/worker/livingTree/index.html": {
+        "title": "The Living Tree: seven years of open source in 3D | Neo.mjs",
+        "description": "Every ticket and pull request of Neo.mjs is one light in this 3D tree. Watch it grow from 2019 until today, turn it, and open a second browser window to see...",
+        "schemaType": "WebPage",
+        "lastmod": "2027-01-02"
     },
     "/examples/worker/mendedYear/index.html": {
         "title": "The Mended Year — Web Worker JavaScript UI Demo | Neo.mjs",

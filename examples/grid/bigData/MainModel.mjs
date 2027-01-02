@@ -5,6 +5,14 @@ import Model from '../../../src/data/Model.mjs';
  * @extends Neo.data.Model
  */
 class MainModel extends Model {
+    /**
+     * @summary First monthly value column index (immediately after the seven fixed columns).
+     * Monthly columns span `[firstMonthColumn, amountColumns)`, so total columns equal `amountColumns`.
+     * @member {Number} firstMonthColumn=7
+     * @static
+     */
+    static firstMonthColumn = 7
+
     static config = {
         /**
          * @member {String} className='Neo.examples.grid.bigData.MainModel'
@@ -19,13 +27,13 @@ class MainModel extends Model {
     }
 
     /**
-     * Triggered after the amountColumns config got changed
+     * @summary Builds the model fields for `amountColumns`, starting monthly fields at `firstMonthColumn`.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetAmountColumns(value, oldValue) {
-        let i      = 7,
+        let i      = MainModel.firstMonthColumn,
             fields = [
                 {name: 'id',        type: 'Int'},
                 {name: 'countAction'},
@@ -39,7 +47,7 @@ class MainModel extends Model {
                 {name: 'progress',  type: 'Int'}
             ];
 
-        for (; i <= value; i++) {
+        for (; i < value; i++) {
             fields.push({name: 'number' + i, type: 'Int'})
         }
 

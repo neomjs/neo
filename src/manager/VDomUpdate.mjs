@@ -231,11 +231,12 @@ class VDomUpdate extends Collection {
     /**
      * @summary Whether a component can draw itself where it stands. It and all its parents are in the DOM there, and it
      * holds no single end of a move ({@link #splitsMove}).
-     * @param {Neo.component.Base} component
+     * @param {Neo.component.Base|null} component null without an `id`, as the items of a list while it sorts them
      * @returns {Boolean}
      */
     canFlyAlone(component) {
-        return !this.splitsMove(component.id) && [component, ...component.getParents()].every(item => this.isDrawn(item))
+        return !!component && !this.splitsMove(component.id)
+            && [component, ...component.getParents()].every(item => this.isDrawn(item))
     }
 
     /**
@@ -991,6 +992,9 @@ class VDomUpdate extends Collection {
      * Triggers all pending updates that were queued to run after the specified `ownerId`'s
      * update has settled — resolved or rejected. A waiter runs its own flight either way, so a
      * failure upstream never leaves it suspended on a completion that will not come.
+     * Only an ancestor which is being destroyed together with the owner runs none: it destroys its children one by one,
+     * so some are gone already, and its own `destroy()` settles its promises. A descendant does: one which draws its way
+     * out, as a toast does, goes only after that.
      * @param {String} ownerId The `id` of the component whose update has just settled.
      * @param {Object|null} [item] Already-detached phase queue. Omitted takes the live queue;
      *     an explicit null or undefined releases none. Supplying this argument never changes the live queue collection.
@@ -1005,7 +1009,9 @@ class VDomUpdate extends Collection {
         }
 
         if (item) {
-            let failure;
+            let owner     = Neo.getComponent(ownerId),
+                ancestors = owner?.isDestroying ? Neo.manager.Component.getParentIds(owner) : [],
+                failure;
 
             for (let i = 0, len = item.children.length; i < len; i++) {
                 let entry = item.children[i];
@@ -1014,7 +1020,7 @@ class VDomUpdate extends Collection {
                 if (component) {
                     try {
                         (entry.resolve || entry.reject) && me.addPromiseCallback(component.id, entry.resolve, entry.reject);
-                        component.update()
+                        component.isDestroying && ancestors.includes(component.id) || component.update()
                     } catch (error) {
                         failure ||= {error}
                     }

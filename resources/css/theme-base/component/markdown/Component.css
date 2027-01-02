@@ -1,6 +1,46 @@
-/* Markdown component, every theme: an acting link, and the code's padding coupled with its font size (ADR 0044
-   decision 4, rule 17 of #22295). */
+/* Markdown component, every theme: an acting link, fenced code block surfaces, and image/placeholder
+   surfaces bound to semantic theme tokens (ADR 0044 decision 4, rule 17 of #22295). */
 [class*="neo-theme-"] {
-    --neo-markdown-vdom-code-padding: .6em .8em;
-    --neo-markdown-vdom-link-color  : var(--neo-color-text-accent);
+    --neo-markdown-vdom-code-background-color             : var(--neo-highlight-background-color, var(--neo-color-background-surface));
+    --neo-markdown-vdom-code-border                       : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-markdown-vdom-code-border-radius                : var(--neo-radius-medium);
+    --neo-markdown-vdom-code-copy-active-background-color : var(--neo-color-background-neutral-active);
+    --neo-markdown-vdom-code-copy-background-color        : transparent;
+    --neo-markdown-vdom-code-copy-border                  : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-markdown-vdom-code-copy-border-radius           : var(--neo-radius-small);
+    --neo-markdown-vdom-code-copy-color                   : var(--neo-color-text-muted);
+    --neo-markdown-vdom-code-copy-copied-border-color     : var(--neo-color-border-success);
+    --neo-markdown-vdom-code-copy-copied-color            : var(--neo-color-text-success);
+    --neo-markdown-vdom-code-copy-focus-outline           : var(--neo-border-width-thick) solid var(--neo-color-focus-ring);
+    --neo-markdown-vdom-code-copy-font-size               : var(--neo-font-size-caption);
+    --neo-markdown-vdom-code-copy-font-weight             : var(--neo-font-weight-medium);
+    --neo-markdown-vdom-code-copy-hover-background-color  : var(--neo-color-background-neutral-hover);
+    --neo-markdown-vdom-code-copy-hover-color             : var(--neo-color-text-strong);
+    --neo-markdown-vdom-code-copy-padding                 : var(--neo-space-0-5) var(--neo-space-2);
+    --neo-markdown-vdom-code-header-background-color      : var(--neo-color-background-surface-raised);
+    --neo-markdown-vdom-code-header-border-bottom         : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-markdown-vdom-code-header-color                 : var(--neo-color-text-muted);
+    --neo-markdown-vdom-code-header-gap                   : var(--neo-space-2);
+    --neo-markdown-vdom-code-header-min-height            : var(--neo-space-8);
+    --neo-markdown-vdom-code-header-padding               : var(--neo-space-1) var(--neo-space-3);
+    --neo-markdown-vdom-code-lang-color                   : var(--neo-color-text-muted);
+    --neo-markdown-vdom-code-lang-font-size               : var(--neo-font-size-caption);
+    --neo-markdown-vdom-code-lang-font-weight             : var(--neo-font-weight-semibold);
+    --neo-markdown-vdom-code-margin                       : var(--neo-space-3) 0;
+    --neo-markdown-vdom-code-padding                      : .6em .8em;
+    --neo-markdown-vdom-image-background-color            : var(--neo-color-background-surface);
+    --neo-markdown-vdom-image-border-radius               : var(--neo-radius-medium);
+    --neo-markdown-vdom-image-height                      : 240px;
+    --neo-markdown-vdom-image-load-bg                     : var(--neo-color-background-surface);
+    --neo-markdown-vdom-image-load-border                 : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-markdown-vdom-image-load-color                  : var(--neo-color-text-default);
+    --neo-markdown-vdom-image-load-hover-bg               : var(--neo-color-background-accent-subtle);
+    --neo-markdown-vdom-image-load-hover-border           : var(--neo-color-border-accent);
+    --neo-markdown-vdom-image-placeholder-bg              : var(--neo-color-background-surface-raised);
+    --neo-markdown-vdom-image-placeholder-border          : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-markdown-vdom-image-placeholder-color           : var(--neo-color-text-default);
+    --neo-markdown-vdom-image-placeholder-gap             : var(--neo-space-2);
+    --neo-markdown-vdom-image-placeholder-host            : var(--neo-color-text-muted);
+    --neo-markdown-vdom-image-placeholder-padding         : var(--neo-space-2) var(--neo-space-3);
+    --neo-markdown-vdom-link-color                        : var(--neo-color-text-accent);
 }

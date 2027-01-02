@@ -186,7 +186,7 @@ class MainContainer extends ConfigurationViewport {
             module   : EffectButton,
             badgeText: 'Badge',
             flex     : 'none',
-            handler  : data => console.log('button click =>', data.component.id),
+            handler  : {set: {badgeText: 'Clicked'}},
             height   : 50,
             iconCls  : 'fa fa-home',
             text     : 'Hello World',

@@ -24,10 +24,13 @@ import Component          from '../../../../src/component/Base.mjs';
 import Container          from '../../../../src/container/Base.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 import GridContainer      from '../../../../src/grid/Container.mjs';
+import CurrencyColumn     from '../../../../src/grid/column/Currency.mjs';
+import Row                from '../../../../src/grid/Row.mjs';
 import InstanceManager    from '../../../../src/manager/Instance.mjs';
 import List               from '../../../../src/list/Base.mjs';
 import ListModel          from '../../../../src/selection/ListModel.mjs';
 import Responsive         from '../../../../src/plugin/Responsive.mjs';
+import TreeBuilder        from '../../../../src/util/vdom/TreeBuilder.mjs';
 import VDomUpdate         from '../../../../src/manager/VDomUpdate.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 
@@ -131,6 +134,32 @@ test.describe('Neo.mixin.VdomLifecycle: an update waits for its own theme sheets
 
         list.destroy();
         grid.destroy()
+    });
+
+    test('a blank currency cell leaves the next component in the theme and depth scans', () => {
+        const column = Neo.create(CurrencyColumn, {dataField: 'budget'}),
+              cache  = {gridBody: {getRecordId: record => record.id}, gridContainer: {}, store: {}},
+              cell   = value => Row.prototype.applyRendererOutput({
+                  cache, column, cellId: 'budget', columnIndex: 0, record: {id: 1, get: () => value}, rowIndex: 0
+              }),
+              child  = box('moved'),
+              owner  = Neo.create(Component, {appName, vdom: {cn: [cell(null), {componentId: child.id}]}});
+
+        try {
+            expect(cell(0).html).toBe(column.formatter.format(0));
+            slow.add(box('far').id);
+            Neo.currentWorker.countLoadingThemeFiles = slow.size;
+            expect(owner.awaitsThemeFiles(-1)).toBe(false);
+            expect(TreeBuilder.getComponentDepth(owner)).toBe(2);
+            slow.add(child.id);
+            Neo.currentWorker.countLoadingThemeFiles = slow.size;
+            expect(owner.awaitsThemeFiles(-1)).toBe(true);
+            arrive(child);
+            expect(owner.awaitsThemeFiles(-1)).toBe(false)
+        } finally {
+            owner.destroy();
+            column.destroy()
+        }
     });
 
     test('a new component appears once its sheets are there, and nothing else waits for them', async () => {
@@ -308,6 +337,30 @@ test.describe('Neo.mixin.VdomLifecycle: an update waits for its own theme sheets
         expect(structure()).toEqual([])
     });
 
+    test('what leaves a container that waits is drawn and told at once, also when the parent draws with full depth', async () => {
+        const inner  = box('side').add({module: Component, id: `inner-${run}`, text: 'inner'});
+        let   isTold = false;
+
+        await settle();
+        deltas.length = 0;
+
+        root.updateDepth = -1;
+        root.cls         = ['above'];
+        box('side').add(createSlow('late'));
+        inner.cls = ['ticks'];
+        inner.promiseUpdate().then(() => {isTold = true});
+
+        await settle();
+        expect(changed('root')).toBe(true);
+        expect(changed('inner')).toBe(true);
+        expect(isTold).toBe(true);
+        expect(structure()).toEqual([]);
+
+        arrive();
+        await settle();
+        expect(structure()).toEqual(['insertNode late'])
+    });
+
     test('a container inside one that waits appears as soon as its own sheets are there', async () => {
         const inner = box('side').add({module: Container, id: `inner-${run}`});
 
@@ -347,6 +400,42 @@ test.describe('Neo.mixin.VdomLifecycle: an update waits for its own theme sheets
             await settle();
             expect(structure()).toEqual(['removeNode side', 'insertNode side']);
             expect(JSON.stringify(deltas.find(delta => delta.action === 'insertNode').vnode)).toContain(`late-${run}`)
+        } finally {
+            other.destroy()
+        }
+    });
+
+    test('a component that changes windows after it joined a batch is drawn and told there, without an update of its own', async () => {
+        const drawn = [],
+              other = Neo.create(Container, {
+                  appName, autoInitVnode: true, autoMount: true, id: `other-${run}`, layout: 'base', parentId: 'document.body', windowId: 2
+              });
+        let isTold = false;
+
+        VdomHelper.updateBatch = function(data) {
+            drawn.push(...Object.keys(data.updates));
+            return updateBatch.call(this, data)
+        };
+
+        try {
+            // Base layouts, so the move itself changes no style
+            root.add({module: Container, id: `old-${run}`, layout: 'base', items: [
+                {module: Container, id: `pair-${run}`, layout: 'base', items: [{module: Component, id: `inner-${run}`}]}
+            ]});
+            await other.mountedPromise;
+            await settle();
+            deltas.length = drawn.length = 0;
+
+            other.cls        = ['collects-first'];
+            root.cls         = ['above'];
+            box('inner').cls = ['ticks'];
+            box('inner').promiseUpdate().then(() => {isTold = true});
+            other.add(box('pair'));
+            await settle();
+
+            expect(JSON.stringify(deltas.find(delta => delta.action === 'insertNode').vnode)).toContain('ticks');
+            expect(isTold).toBe(true);
+            expect(drawn).toEqual([other.id, root.id, box('old').id])
         } finally {
             other.destroy()
         }

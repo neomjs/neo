@@ -134,6 +134,63 @@
         ]
     },
     {
+        "id": "grid-deal-actions",
+        "featured": false,
+        "alsoIn": ["state"],
+        "image": "devmode/grid-deal-actions-14.jpg",
+        "hasLightCover": true,
+        "name": "One Action, Two Deal Desks",
+        "sourceUrl": "examples/grid/dealActions",
+        "urls": {
+            "devmode": "examples/grid/dealActions/index.html",
+            "dist_dev": "dist/development/examples/grid/dealActions/index.html",
+            "dist_esm": "dist/esm/examples/grid/dealActions/index.html",
+            "dist_prod": "dist/production/examples/grid/dealActions/index.html"
+        },
+        "hiddenIn": [],
+        "family": "grid-table",
+        "environments": ["Desktop", "Mobile"],
+        "order": 136,
+        "component": "Grid",
+        "feature": "Two apps run the same JSON button action with different permissions.",
+        "lookFor": "Mark Harbor Museum won in both desks. Only Sales changes. Undo there and compare the row and form.",
+        "keywords": ["actions", "handler", "permissions", "undo", "StoreHistory"]
+    },
+    {
+        "id": "grid-local-first-desk",
+        "featured": false,
+        "alsoIn": [
+            "multi-window",
+            "state"
+        ],
+        "name": "Local-First Order Desk",
+        "sourceUrl": "examples/grid/localFirstDesk",
+        "urls": {
+            "devmode": "examples/grid/localFirstDesk/index.html",
+            "dist_dev": "dist/development/examples/grid/localFirstDesk/index.html",
+            "dist_esm": "dist/esm/examples/grid/localFirstDesk/index.html",
+            "dist_prod": "dist/production/examples/grid/localFirstDesk/index.html"
+        },
+        "hiddenIn": [],
+        "family": "grid-table",
+        "environments": ["Desktop"],
+        "order": 137,
+        "component": "Grid",
+        "feature": "50,000 local orders hydrated offline in IndexedDB with SharedWorker multi-window sync, persistent Undo/Redo, Outbox conflict policies, and main-thread frame telemetry",
+        "lookFor": "Double-click any Quantity cell to edit offline, open a second window to see live SharedWorker sync, close every window and reopen to verify cold-restart recovery and Undo, or inspect the main-thread RAF and Long Task bar.",
+        "scope": "Seeds 50,000 deterministic orders into browser IndexedDB; runs fully offline by default, with an optional Sync URL for local HTTP 409 conflict reconciliation.",
+        "keywords": [
+            "local-first",
+            "offline",
+            "indexeddb",
+            "multi-window",
+            "sharedworker",
+            "undo",
+            "outbox",
+            "telemetry"
+        ]
+    },
+    {
         "id": "table-filtering",
         "featured": false,
         "image": "devmode/table-filtering-14.jpg",

@@ -54,7 +54,8 @@ test.describe('Board Store filtering', () => {
         expect(store.count).toBe(3);
         expect(keys(column)).toEqual(['a', 'c']);
         expect(column.count).toBe(2);
-        expect(column.isWipExceeded).toBe(false);
+        // The limit is about the work in progress, not about what a filter shows: four cards are still over three
+        expect(column.isWipExceeded).toBe(true);
         expect(column.body.items.map(card => card.vdom['aria-setsize'])).toEqual([2, 2]);
         expect(column.body.items.map(card => card.vdom['aria-posinset'])).toEqual([1, 2]);
         expect(hidden.parent).toBeFalsy();

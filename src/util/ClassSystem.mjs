@@ -33,9 +33,9 @@ class ClassSystem extends Base {
         }
 
         if (!config && DefaultClass) {
-            config = Neo.create(DefaultClass, defaultValues)
+            config = Neo.create(DefaultClass, {...defaultValues})
         } else if (configType === 'NeoClass') {
-            config = Neo.create(config, defaultValues)
+            config = Neo.create(config, {...defaultValues})
         } else if (configType === 'Object') {
             if (config.ntype) {
                 config = Neo.ntype({

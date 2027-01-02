@@ -1,3 +1,4 @@
+import Action              from '../../manager/Action.mjs';
 import Service             from './Service.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
 
@@ -17,10 +18,12 @@ class InstanceService extends Service {
      */
     static methodPrefixes = [
         'call_method',
+        'create_component',
         'create_instance',
         'destroy_instance',
         'find_instances',
         'get_instance_properties',
+        'remove_component',
         'set_instance_properties',
         'undo',
         'redo',
@@ -39,6 +42,12 @@ class InstanceService extends Service {
          */
         className: 'Neo.ai.client.InstanceService'
     }
+
+    /**
+     * @member {WeakMap} #propertyTargets Per-instance identities for local replay, including when a public id is reused.
+     * @private
+     */
+    #propertyTargets = new WeakMap()
 
     /**
      * Aborts the requester's open named transaction — the `abort_transaction` Neural Link tool. Discards the batch
@@ -348,7 +357,7 @@ class InstanceService extends Service {
     }
 
     /**
-     * Builds the reverse-op for a `set_instance_properties` write — `set⁻¹ = set(oldValues)`, capturing the pre-set
+     * @summary Builds the reverse-op for a `set_instance_properties` write — `set⁻¹ = set(oldValues)`, capturing the pre-set
      * values. Returns `null` for a legacy / unattributed write (no writer identity ⇒ no per-writer undo stack) or an
      * unresolvable target, so {@link #recordUndo} no-ops. The reverse is a re-dispatchable validated tool descriptor —
      * data-not-code, per the Neural Link capability boundary.
@@ -371,14 +380,24 @@ class InstanceService extends Service {
             return null
         }
 
-        let oldValues = {};
+        let me = this, oldValues;
 
-        Object.keys(properties).forEach(key => {
-            oldValues[key] = this.safeSerialize(Neo.ns(key, false, instance))
-        });
+        try {
+            let {values} = me.getPropertyEndpoint(instance, properties);
+
+            // Only names reported as unknown are outside the inverse. A declared undefined
+            // property cannot round-trip through JSON, so it must invalidate the capture.
+            for (const key of Object.keys(values)) {
+                if (!(key in instance)) delete values[key]
+            }
+            oldValues = JSON.parse(JSON.stringify(values));
+            if (!Neo.isEqual(values, oldValues)) oldValues = null
+        } catch {
+            oldValues = null
+        }
 
         return {
-            sequenceId  : `${id}:${++this.undoSequence}`,
+            sequenceId  : `${id}:${++me.undoSequence}`,
             originWriter: {agentId: context.agentId, sessionId: context.sessionId},
             targetSubtreePath,
             forward     : {tool: 'set_instance_properties', args: {id, properties}},
@@ -420,14 +439,20 @@ class InstanceService extends Service {
         try {
             // remove_component reverse-capture must snapshot the component's re-creatable state BEFORE destroy runs (the
             // instance is gone afterwards); create_component's capture is post-call (the new child's id is the `add`
-            // return). A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay
-            // capture nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
-            let removeOp = me.buildRemoveReverse({context, id, method, args, undoKind, instance});
+            // return), so its arguments are copied BEFORE `add` consumes `ntype`/`className` from the live config.
+            // A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay capture
+            // nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
+            Action.assertCanInstall({config: args, host: instance, writer: 'agent'});
+            let
+                removeOp   = me.buildRemoveReverse({context, id, method, args, undoKind, instance}),
+                createArgs = undoKind === 'create_component' ? me.safeSerialize(args) : args;
 
             mutationStarted = true;
             let result = await scope[methodName].call(scope, ...args);
 
-            me.recordUndo(context, removeOp || me.buildCreateReverse({context, id, method, args, undoKind, result}));
+            me.recordUndo(context, removeOp || me.buildCreateReverse({
+                context, id, method, args: createArgs, undoKind, result
+            }));
             let serializedResult = me.safeSerialize(result);
 
             me.finishWritable(acquisition);
@@ -482,6 +507,32 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Creates a component through the `create_component` tool's `parent.add(config)` call.
+     *
+     * The recorded forward step dispatches here on redo and replay. It repeats the server's call shape and
+     * server-stamped `undoKind`; a config that does not name a class is refused before the parent changes, so an
+     * older archive whose type `add()` consumed fails with a reason.
+     * @param {Object} params
+     * @param {String} params.parentId The target container id.
+     * @param {Object} params.config The component configuration object.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
+     */
+    createComponent({parentId, config}={}, context) {
+        let me = this;
+
+        me.validateComponentToolArgs('create_component', {parentId, config});
+
+        // `add` consumes `ntype`/`className` off the config it is given; pass a copy so a replay leaves its archive intact.
+        return me.callMethod({
+            id      : parentId,
+            method  : 'add',
+            args    : [me.safeSerialize(config)],
+            undoKind: 'create_component'
+        }, context)
+    }
+
+    /**
      * @summary Creates any JSON-addressable Neo instance, optionally attaching it to a container.
      *
      * `create_instance` is the general Neural Link creation primitive: standalone data/model/controller
@@ -506,6 +557,8 @@ class InstanceService extends Service {
             // instantiate and fails closed ("provide `className` or `ntype`").
             reverseConfig = me.safeSerialize(createConfig),
             parent        = parentId ? Neo.getComponent(parentId) : null;
+
+        Action.assertCanInstall({config: createConfig, host: parent, writer: 'agent'});
 
         let acquisition = null,
             instance,
@@ -668,6 +721,133 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Captures only the properties touched by a set, after the target normalized the request.
+     * @param {Neo.core.Base} instance   Target of the write
+     * @param {Object}        properties Requested properties
+     * @returns {Object} Local target identity and adopted values
+     * @protected
+     */
+    getPropertyEndpoint(instance, properties) {
+        let targets = this.#propertyTargets,
+            values  = {};
+
+        if (!targets.has(instance)) targets.set(instance, Neo.getId('property-target'));
+
+        for (const key of Object.keys(properties)) {
+            values[key] = this.getReplayValue(instance, key)
+        }
+
+        return {target: targets.get(instance), values}
+    }
+
+    /**
+     * @summary Checks a replay before its first dispatch. Repeated edits must join at each intermediate value,
+     * while only the first encounter of a property in replay order reads the live target.
+     * @param {Object[]} ops Operations in replay order
+     * @param {String}   action Undo or redo
+     * @returns {String|null} The conflicting target and property, without disclosing either value
+     * @protected
+     */
+    getReplayConflict(ops, action) {
+        let me        = this,
+            projected = new Map(),
+            targets   = me.#propertyTargets,
+            undo      = action === 'undo';
+
+        for (const {endpoint, forward, reverse} of ops) {
+            if (!endpoint) continue;
+
+            let {id, properties} = forward.args,
+                instance         = Neo.get(id),
+                after            = endpoint.values,
+                before           = reverse.args.properties,
+                values           = projected.get(id) ?? new Map();
+
+            projected.set(id, values);
+
+            for (const key of Object.keys(properties)) {
+                // Unknown names were reported to the writer. Undo leaves their values alone.
+                let original = Object.hasOwn(before, key) ? before[key] : after[key],
+                    expected = undo ? after[key] : original;
+
+                if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
+                    !Object.hasOwn(after, key) ||
+                    !me.replayValuesEqual({
+                        expected,
+                        instance,
+                        key,
+                        live: values.has(key) ? values.get(key) : me.getReplayValue(instance, key)
+                    })) {
+                    return `stale-property: ${id}.${key}`
+                }
+
+                values.set(key, undo ? original : after[key])
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Reads the live endpoint at capture and replay. Flat Stores return their live unfiltered
+     * population (records and raw Turbo rows without hydrating) rather than the stale assigned `data`
+     * array; collections compare the filter/sorter options they can reconstruct.
+     * @param {Neo.core.Base} instance Target of the write
+     * @param {String}        key      Property being checked
+     * @returns {*} The property value, live flat Store rows, or ordered collection descriptors
+     * @protected
+     */
+    getReplayValue(instance, key) {
+        let me = this;
+
+        if (key === 'data' && me.isFlatStore(instance)) {
+            let dataSymbol    = Symbol.for('data'),
+                RecordFactory = Neo.data?.RecordFactory,
+                items         = (instance.allItems || instance)._items || [],
+                model         = instance.autoInitRecords !== false ? instance.model : null,
+                rows          = [];
+
+            for (const item of items) {
+                if (RecordFactory ? RecordFactory.isRecord(item) : Boolean(item?.isRecord)) {
+                    rows.push(me.normalizeReplayRowValue(item[dataSymbol], {model}))
+                } else if (item && typeof item === 'object') {
+                    let own = RecordFactory ? RecordFactory.restoreOwnValues({...item}) : {...item};
+
+                    rows.push(me.normalizeReplayRowValue(own))
+                } else {
+                    rows.push(item)
+                }
+            }
+
+            return rows
+        }
+
+        let value = instance[key];
+
+        if (!Array.isArray(value) || key !== 'filters' && key !== 'sorters') return value;
+
+        let cls    = key === 'filters' ? Neo.collection?.Filter : Neo.collection?.Sorter,
+            result = [];
+
+        for (const item of value) {
+            if (!cls || item?.constructor !== cls) return value;
+
+            let config = {};
+
+            for (const name of Object.keys(cls.config)) {
+                if (!Object.hasOwn(Neo.core.Base.config, name) &&
+                    !['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'].includes(name)) {
+                    config[name] = item[name]
+                }
+            }
+
+            result.push(config)
+        }
+
+        return result
+    }
+
+    /**
      * @summary Names what a write left different from what was sent, so an agent learns it from the answer and not from a second call.
      *
      * A `beforeSet…` hook may keep the old value or change the new one, and `set()` puts a name that is no config onto the
@@ -731,6 +911,42 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Returns whether `instance` is a flat `Neo.data.Store` rather than a `TreeStore`.
+     * @param {*} instance Candidate instance
+     * @returns {Boolean}
+     * @protected
+     */
+    isFlatStore(instance) {
+        let Store     = Neo.data?.Store,
+            TreeStore = Neo.data?.TreeStore;
+
+        return Boolean(Store && instance instanceof Store && !(TreeStore && instance instanceof TreeStore))
+    }
+
+    /**
+     * @summary Orders rows stably by `keyProperty` when an active sorter owns the Store's display sequence.
+     * @param {Object[]} rows        Rows to order
+     * @param {String}   keyProperty Field holding each row's key
+     * @returns {Object[]} New array ordered by key
+     * @protected
+     */
+    keyOrderedRows(rows, keyProperty) {
+        let indexed = rows.map((row, index) => [row, index]);
+
+        indexed.sort((pairA, pairB) => {
+            let keyA = pairA[0]?.[keyProperty],
+                keyB = pairB[0]?.[keyProperty];
+
+            if (Neo.isEqual(keyA, keyB)) return pairA[1] - pairB[1];
+            if (keyA === undefined || keyA === null) return 1;
+            if (keyB === undefined || keyB === null) return -1;
+            return keyA < keyB ? -1 : 1
+        });
+
+        return indexed.map(pair => pair[0])
+    }
+
+    /**
      * Lists the requester's transaction history — the `list_transactions` Neural Link tool (read-only audit view).
      *
      * A non-consuming projection of the writer's undo state ({@link Neo.ai.TransactionService#stackOf}): the
@@ -786,10 +1002,11 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Re-dispatches non-dock records under the current caller and consumes only acknowledged results.
+     * @summary Refuses stale property endpoints before dispatch and replays under the current caller.
+     * A refusal names the changed property and leaves both cursor branches available.
      * @param {String} action undo or redo.
-     * @param {Object|null} context
-     * @returns {Promise<Object>}
+     * @param {Object|null} context Current caller identity
+     * @returns {Promise<Object>} The cursor outcome or a refusal with its reason
      */
     async moveLegacyCursor(action, context) {
         let me      = this,
@@ -797,23 +1014,103 @@ class InstanceService extends Service {
             service = me.client?.transactionService;
         if (!me.transactionOwner(context)) return {[flag]: false, reason: 'no-writer-identity'};
         if (!service) return {[flag]: false, reason: 'no-transaction-service'};
-        let id   = {agentId: context.agentId, sessionId: context.sessionId};
-        let rows = service.stackOf({id})[action === 'undo' ? 'committed' : 'redo'], tx = rows.at(-1);
+        let id = {agentId: context.agentId, sessionId: context.sessionId},
+            tx = service.peekReplay({action, id});
         if (!tx) return {[flag]: false, reason: `nothing-to-${action}`};
-        let ops = tx.ops.slice(), direction = action === 'undo' ? 'reverse' : 'forward';
-        if (action === 'undo') ops.reverse();
+        let {ops} = tx, direction = action === 'undo' ? 'reverse' : 'forward';
         try {
+            let reason = me.getReplayConflict(ops, action);
+
+            if (reason) return {[flag]: false, reason};
+
             for (const op of ops) {
+                // A previous dispatch awaited its acknowledgement. Recheck before writing the next target.
+                if (op !== ops[0] && (reason = me.getReplayConflict([op], action))) {
+                    return {[flag]: false, reason}
+                }
+
                 let result = await me.client.handleRequest(op[direction].tool, op[direction].args, {...context, undoReplay: true});
+                if (!service.isReplayCurrent({action, id, tx})) return {[flag]: false, reason: 'stale-transaction'};
                 if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
                     throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
                 }
             }
+
+            // A setter or observer may have changed a replayed value during publication.
+            reason = me.getReplayConflict(ops.reverse(), action === 'undo' ? 'redo' : 'undo');
+            if (reason) return {[flag]: false, reason}
         } catch (error) {
             return {[flag]: false, reason: `${action}-denied: ${error.message}`}
         }
         let {txId} = service[action]({id});
         return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
+    }
+
+    /**
+     * @summary Clones plain row values for replay snapshots and converts valid `Date` values to ISO strings
+     * only on declared `Date` fields that eager Record parsing reconstructs losslessly.
+     *
+     * On untyped, non-`Date`, custom-converted, mapped, length-bounded, or raw Turbo rows, `Date` instances
+     * pass through unchanged so capture declines lossy inverses and replay comparison distinguishes a live
+     * `Date` from an equal ISO string. Non-plain values, `BigInt`, `NaN`, invalid dates, and cyclic references
+     * also pass through so stale comparisons detect edits and JSON capture fails closed.
+     * @param {*}       value                Field or nested value to normalize
+     * @param {Object}  [options]
+     * @param {Object}  [options.model=null] Active `Neo.data.Model` when eager Record parsing restores `Date` fields
+     * @param {String}  [options.path='']    Dotted field path within the row (`null` inside arrays)
+     * @param {WeakSet} [options.seen]       Active object ancestors guarding against cyclic plain objects
+     * @returns {*}
+     * @protected
+     */
+    normalizeReplayRowValue(value, {model=null, path='', seen=new WeakSet()}={}) {
+        if (value instanceof Date) {
+            let field = path && model?.getField?.(path);
+
+            if (!Number.isNaN(value.getTime()) && field?.type?.toLowerCase() === 'date' &&
+                !field.calculate && !field.convert && !field.mapping &&
+                !Object.hasOwn(field, 'maxLength') && !Object.hasOwn(field, 'minLength')) {
+                return value.toISOString()
+            }
+
+            return value
+        }
+
+        if (!value || typeof value !== 'object') {
+            return value
+        }
+
+        if (seen.has(value)) {
+            return value
+        }
+
+        let me = this;
+
+        if (Array.isArray(value)) {
+            seen.add(value);
+            let result = value.map(item => me.normalizeReplayRowValue(item, {model, path: null, seen}));
+            seen.delete(value);
+            return result
+        }
+
+        let prototype = Object.getPrototypeOf(value);
+
+        if (prototype && prototype !== Object.prototype) {
+            return value
+        }
+
+        seen.add(value);
+
+        let copy = {};
+
+        for (const [key, item] of Object.entries(value)) {
+            let nextPath = path === null ? null : (path ? `${path}.${key}` : key);
+
+            copy[key] = me.normalizeReplayRowValue(item, {model, path: nextPath, seen})
+        }
+
+        seen.delete(value);
+
+        return copy
     }
 
     /**
@@ -924,6 +1221,27 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Removes a component through the `remove_component` tool's `destroy(true)` call.
+     *
+     * The recorded forward step dispatches here on redo and replay, repeating the server's call shape and
+     * server-stamped `undoKind`.
+     * @param {Object} params
+     * @param {String} params.componentId The component id to destroy.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
+     */
+    removeComponent({componentId}={}, context) {
+        this.validateComponentToolArgs('remove_component', {componentId});
+
+        return this.callMethod({
+            id      : componentId,
+            method  : 'destroy',
+            args    : [true],
+            undoKind: 'remove_component'
+        }, context)
+    }
+
+    /**
      * Replays archived forward ops into the live heap as a fresh, undoable named transaction. Replay deliberately
      * does NOT set `undoReplay`: each forward op re-enters normal write enforcement as the current requester and is
      * captured into a new transaction, so the replay result can be undone normally. On a partial failure the replay
@@ -992,6 +1310,14 @@ class InstanceService extends Service {
             } catch (error) {
                 return {replayed: false, reason: error.message}
             }
+
+            if (op.forward.tool === 'create_component' || op.forward.tool === 'remove_component') {
+                try {
+                    me.validateComponentToolArgs(op.forward.tool, op.forward.args)
+                } catch (error) {
+                    return {replayed: false, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
+                }
+            }
         }
 
         if (groupId !== undefined || dockOps.length) {
@@ -1058,6 +1384,37 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Compares a live replay value against its captured endpoint.
+     *
+     * While a flat Store holds an active sorter, the projection owns row sequence so populations compare
+     * in stable key order; without a sorter, row sequence is data and an external reorder counts as stale.
+     * @param {Object}             data
+     * @param {*}                  data.expected Captured endpoint value
+     * @param {Neo.core.Base|null} data.instance Target of the read
+     * @param {String}             data.key      Property being compared
+     * @param {*}                  data.live     Current value on the instance
+     * @returns {Boolean}
+     * @protected
+     */
+    replayValuesEqual({expected, instance, key, live}) {
+        let me = this;
+
+        if (Neo.isEqual(live, expected)) {
+            return true
+        }
+
+        if (key === 'data' && me.isFlatStore(instance) && Array.isArray(live) && Array.isArray(expected)) {
+            let keyProperty = instance.getKeyProperty?.();
+
+            if (keyProperty && instance.sorters?.length) {
+                return Neo.isEqual(me.keyOrderedRows(live, keyProperty), me.keyOrderedRows(expected, keyProperty))
+            }
+        }
+
+        return false
+    }
+
+    /**
      * Returns a data-only snapshot of one committed transaction for Brain-side archive persistence.
      * The archive writer may only save its own current writer stack: provenance is preserved on the snapshot, but
      * the lookup remains keyed to the Bridge-stamped writer pair.
@@ -1106,7 +1463,7 @@ class InstanceService extends Service {
     }
 
     /**
-     * Sets properties on a specific instance by its ID.
+     * @summary Sets properties and retains the adopted values separately from the request used for Redo.
      * @param {Object} params
      * @param {String} params.id
      * @param {Object} params.properties
@@ -1121,6 +1478,7 @@ class InstanceService extends Service {
             throw new Error(`Instance not found: ${id}`)
         }
 
+        Action.assertCanInstall({config: properties, host: instance, writer: 'agent'});
         let acquisition = me.assertWritable(context, id);
 
         let mutationStarted = false;
@@ -1138,6 +1496,28 @@ class InstanceService extends Service {
             // A copy, for set() deletes every key it is given that is no config
             instance.set({...properties});
 
+            if (undoOp) {
+                try {
+                    undoOp.endpoint = me.getPropertyEndpoint(instance, properties);
+
+                    if (me.isFlatStore(instance) && Object.hasOwn(properties, 'data')) {
+                        let adopted  = undoOp.endpoint.values.data,
+                            detached = JSON.parse(JSON.stringify(adopted));
+
+                        if (!Neo.isEqual(adopted, detached)) {
+                            throw new Error('unrepresentable')
+                        }
+
+                        undoOp.forward = {
+                            ...undoOp.forward,
+                            args: {...undoOp.forward.args, properties: {...properties, data: detached}}
+                        }
+                    }
+                } catch {
+                    // A getter or adopted population that cannot round-trip must fail capture closed without breaking the write.
+                    undoOp.endpoint = null
+                }
+            }
             me.recordUndo(context, undoOp);
             me.finishWritable(acquisition);
 
@@ -1158,6 +1538,47 @@ class InstanceService extends Service {
         return params?.groupId !== undefined
             ? this.moveGroupCursor(params.groupId, 'undo', context)
             : this.moveLegacyCursor('undo', context)
+    }
+
+    /**
+     * @summary Validates `create_component` / `remove_component` arguments before dispatch or replay.
+     *
+     * One check serves both the tool dispatch ({@link #createComponent} / {@link #removeComponent}) and
+     * {@link #replayTransaction}'s pre-flight, so an older archive whose creation lost its type is refused before any
+     * operation in the batch touches the heap.
+     * @param {String} tool `create_component` or `remove_component`.
+     * @param {Object} [args={}] The tool's wire arguments.
+     * @returns {Boolean} `true` when the arguments match the tool shape.
+     * @protected
+     */
+    validateComponentToolArgs(tool, args={}) {
+        let {componentId, config, parentId} = args || {};
+
+        if (tool === 'create_component') {
+            if (!parentId) {
+                throw new Error('create_component: `parentId` (the target container id) is required.')
+            }
+
+            if (!config || typeof config !== 'object' || Array.isArray(config)) {
+                throw new Error('create_component: `config` must be a component configuration object.')
+            }
+
+            if (config.module && typeof config.module !== 'function') {
+                throw new Error('create_component: `module` must be a class reference, which cannot cross the Neural Link wire — declare `ntype` (e.g. "button") or `className` (e.g. "Neo.button.Base") instead.')
+            }
+
+            if (!config.module && !config.ntype && !config.className) {
+                throw new Error('create_component: `config` must declare a `module`, `ntype`, or `className` to instantiate.')
+            }
+
+            return true
+        }
+
+        if (!componentId) {
+            throw new Error('remove_component: `componentId` (the component to destroy) is required.')
+        }
+
+        return true
     }
 
     /**

@@ -1,3 +1,4 @@
+import Action     from '../manager/Action.mjs';
 import Component  from '../component/Base.mjs';
 import Effect     from '../core/Effect.mjs';
 import NeoArray   from '../util/Array.mjs';
@@ -78,7 +79,8 @@ class EffectButton extends Component {
         /**
          * Shortcut for domListeners={click:handler}
          * A string based value assumes that the handlerFn lives inside a controller.Component
-         * @member {Function|String|null} handler_=null
+         * A saved action or ordered list runs through {@link Neo.manager.Action} with this button as its host.
+         * @member {Function|String|Object|Object[]|null} handler_=null
          * @reactive
          */
         handler_: null,
@@ -504,8 +506,7 @@ class EffectButton extends Component {
     onClick(data) {
         let me = this;
 
-        me.bindCallback(me.handler, 'handler', me.handlerScope || me);
-        me.handler?.(data);
+        Action.callHandler({event: data, host: me});
 
         if (me.isDestroying || me.isDestroyed) {
             return

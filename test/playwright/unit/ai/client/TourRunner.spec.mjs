@@ -6,7 +6,7 @@ import Operations     from '../../../../../src/dashboard/dock/model/Operations.m
 import TourRunner     from '../../../../../src/ai/client/TourRunner.mjs';
 
 import {
-    RESERVED_STEP_TYPES, STEP_TYPES, TOUR_SCRIPT_SCHEMA, evaluateExpectations, validateTourScript
+    evaluateExpectations, reservedStepTypes, stepTypes, tourScriptSchema, validateTourScript
 } from '../../../../../src/ai/client/tourScript.mjs';
 
 /**
@@ -44,7 +44,7 @@ function doc() {
  */
 function smokeScript() {
     return {
-        schema: TOUR_SCRIPT_SCHEMA,
+        schema: tourScriptSchema,
         id    : 'unit-smoke',
         title : 'Unit smoke tour',
         scenes: [{
@@ -89,7 +89,7 @@ function smokeScript() {
  */
 function crossWindowScript() {
     return {
-        schema: TOUR_SCRIPT_SCHEMA,
+        schema: tourScriptSchema,
         id    : 'unit-cross-window',
         title : 'Unit cross-window tour',
         scenes: [{
@@ -189,11 +189,11 @@ test.describe('Neo.ai.client.TourRunner', () => {
             const {valid, errors} = validateTourScript(script, {operations});
 
             expect(valid).toBe(false);
-            expect(errors.join('\n')).toContain(`unknown 'teleport'. The v1 vocabulary is: ${STEP_TYPES.join(', ')}`)
+            expect(errors.join('\n')).toContain(`unknown 'teleport'. The v1 vocabulary is: ${stepTypes.join(', ')}`)
         });
 
         test('future reserved step types are rejected as reserved, not unknown', () => {
-            RESERVED_STEP_TYPES.forEach(type => {
+            reservedStepTypes.forEach(type => {
                 const script = smokeScript();
 
                 script.scenes[0].steps.push({type});
@@ -504,7 +504,7 @@ test.describe('Neo.ai.client.TourRunner', () => {
 
         test('a paced pause settles only after its runner-owned wait', async () => {
             const script = {
-                schema: TOUR_SCRIPT_SCHEMA,
+                schema: tourScriptSchema,
                 id    : 'paced-pause',
                 title : 'Paced pause',
                 scenes: [{id: 'paced', title: 'Paced', steps: [{type: 'pause', ms: 7}]}]

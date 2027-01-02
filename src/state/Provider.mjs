@@ -10,7 +10,9 @@ import Store                 from '../data/Store.mjs';
 import StoreManager          from '../manager/Store.mjs';
 import {isDescriptor}        from '../core/ConfigSymbols.mjs';
 
-const twoWayBindingSymbol = Symbol.for('twoWayBinding');
+const
+    codeRE              = /[!?<>=&|+*/(){}[\]]/, // what a condition or a template has, and a data key hardly ever
+    twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
 /**
  * @summary An optional component state provider for adding bindings to configs.
@@ -217,6 +219,12 @@ class Provider extends Base {
      */
     #recordDataBindings = new Map()
     /**
+     * What {@link #reportBindingError} has logged, since `createBindings()` runs twice for a new component.
+     * @member {Set.<String>} #reportedErrors=new Set()
+     * @private
+     */
+    #reportedErrors = new Set()
+    /**
      * The paths that `setData()` has written into a stand-in, `null` for every other provider.
      * @member {Set<String>|null} #written=null
      * @private
@@ -274,6 +282,11 @@ class Provider extends Base {
 
         if (value) {
             Object.entries(value).forEach(([formulaKey, formulaFn]) => {
+                if (!Neo.isFunction(formulaFn)) {
+                    me.reportBindingError({configKey: `formulas.${formulaKey}`, id: me.id, message: 'a formula has to be a function'});
+                    return
+                }
+
                 // Create a new lazy Effect. During construction, onConstructed() runs it after initial data is set.
                 let effect = new Effect({
                     fn: () => {
@@ -525,13 +538,24 @@ class Provider extends Base {
      *
      * As long as the value is `undefined`, the component keeps its own. A binding which has written a value
      * writes `null` once it becomes `undefined`, so nothing stays on the screen that has left the state.
+     *
+     * A text names data and computes nothing. One like `'!ready'` finds none, so the log says what to write instead.
      * @param {String} componentId
      * @param {String} configKey The component config to bind (e.g., 'text').
-     * @param {String|Function} formatter The function that computes the value.
+     * @param {String|Function} formatter The path of the data, or the function that computes the value.
+     * @returns {Neo.core.Effect}
      */
     createBinding(componentId, configKey, formatter) {
         let me       = this,
             hasValue = false;
+
+        if (Neo.isString(formatter) && codeRE.test(formatter) && !me.getOwnerOfDataProperty(formatter, false)) {
+            me.reportBindingError({
+                configKey,
+                id     : componentId,
+                message: `the state has no "${formatter}". To compute a value, bind a function: data => …`
+            })
+        }
 
         return me.createBindingEffect({componentId, configKey, fn: component => {
             let
@@ -565,16 +589,11 @@ class Provider extends Base {
      * @protected
      */
     createBindingEffect({componentId, configKey, fn}) {
-        let me        = this,
-            mapKey    = `${componentId}-${configKey}`,
-            oldEffect = me.#bindingEffects.get(mapKey),
+        let me     = this,
+            mapKey = `${componentId}-${configKey}`,
             cleanup, effect;
 
-        if (oldEffect) {
-            me.#bindingCleanups.get(mapKey)?.();
-            me.#bindingCleanups.delete(mapKey);
-            oldEffect.destroy()
-        }
+        me.destroyBindingEffect(componentId, configKey);
 
         effect = new Effect(() => {
             let component = Neo.get(componentId);
@@ -606,18 +625,28 @@ class Provider extends Base {
      * @param {Neo.component.Base} component The component instance whose bindings are to be created.
      */
     createBindings(component) {
-        let me               = this,
-            hasTwoWayBinding = false;
+        let me             = this,
+            twoWayBindings = new Map();
 
         Object.entries(component.bind || {}).forEach(([configKey, value]) => {
-            let key = value;
+            let key    = value,
+                twoWay = false;
 
             // If the binding value is an object, it might contain `twoWay` or a specific `key`.
             if (Neo.isObject(value)) {
-                if (value.twoWay) {
-                    hasTwoWayBinding = true
+                twoWay = Boolean(value.twoWay);
+                key    = value.key
+            }
+
+            if (twoWay) {
+                // The component writes back into what `key` names: nothing for a function, and a store is no data
+                if (!Neo.isString(key) || me.isStoreValue(key)) {
+                    me.destroyBindingEffect(component.id, configKey);
+                    me.reportBindingError({configKey, id: component.id, message: '`twoWay` needs the path of a data property as its `key`'});
+                    return
                 }
-                key = value.key
+
+                twoWayBindings.set(configKey, key)
             }
 
             // Determine if it's a store binding or a data binding.
@@ -625,13 +654,15 @@ class Provider extends Base {
                 me.createStoreBinding({component, configKey, storeName: key.substring(7)}) // remove the "stores." prefix
             } else {
                 // For data bindings, create an Effect to keep the component config in sync with the data.
-                me.createBinding(component.id, configKey, key, value.twoWay)
+                me.createBinding(component.id, configKey, key)
             }
         });
 
-        // Mark the component if it has any two-way bindings, for internal tracking.
-        if (hasTwoWayBinding) {
-            component[twoWayBindingSymbol] = true
+        // Mark the component with its admitted two-way bindings map, or clear it when none remain.
+        if (twoWayBindings.size > 0) {
+            component[twoWayBindingSymbol] = twoWayBindings
+        } else {
+            delete component[twoWayBindingSymbol]
         }
     }
 
@@ -713,6 +744,7 @@ class Provider extends Base {
 
         me.#bindingEffects.forEach(effect => effect.destroy());
         me.#bindingEffects.clear();
+        me.#reportedErrors.clear();
 
         me.#ownedStores.forEach(store => store.destroy());
         me.#ownedStores.clear();
@@ -720,6 +752,58 @@ class Provider extends Base {
         me.#standIn?.destroy();
 
         super.destroy()
+    }
+
+    /**
+     * @summary Destroys the active binding effect and its destruction observer for a component config, if any.
+     * @param {String} componentId
+     * @param {String} configKey
+     * @protected
+     */
+    destroyBindingEffect(componentId, configKey) {
+        let me        = this,
+            mapKey    = `${componentId}-${configKey}`,
+            oldEffect = me.#bindingEffects.get(mapKey);
+
+        if (oldEffect) {
+            me.#bindingCleanups.get(mapKey)?.();
+            me.#bindingCleanups.delete(mapKey);
+            oldEffect.destroy();
+            me.#bindingEffects.delete(mapKey)
+        }
+    }
+
+    /**
+     * Finds the first ancestor prefix of `path` that holds a bound Record on this provider.
+     * @summary Resolves `{fieldPath, record}` when a write path crosses a Record stored in provider data.
+     * @param {String} path The full data path being written (e.g., 'selected.address.city').
+     * @returns {{fieldPath: String, record: Object}|null}
+     * @protected
+     */
+    findRecordWriteTarget(path) {
+        let me = this;
+
+        if (me.#recordDataBindings.size === 0 || !path.includes('.')) {
+            return null
+        }
+
+        let dotIndex = path.indexOf('.');
+
+        while (dotIndex !== -1) {
+            let prefix  = path.substring(0, dotIndex),
+                binding = me.#recordDataBindings.get(prefix);
+
+            if (binding && Neo.isRecord(binding.record)) {
+                return {
+                    fieldPath: path.substring(dotIndex + 1),
+                    record   : binding.record
+                }
+            }
+
+            dotIndex = path.indexOf('.', dotIndex + 1)
+        }
+
+        return null
     }
 
     /**
@@ -739,6 +823,24 @@ class Provider extends Base {
         }
 
         return ownerDetails?.owner ?? me
+    }
+
+    /**
+     * Flushes record-field updates coalesced during an `internalSetData()` pass.
+     * @summary Writes all queued fields for each Record in a single `record.set()` call with dependency tracking paused.
+     * @param {Map<Object, Object>} recordWrites Map of Record instances to accumulated field-value pairs.
+     * @protected
+     */
+    flushRecordWrites(recordWrites) {
+        EffectManager.pauseTracking();
+
+        try {
+            for (const [record, fields] of recordWrites) {
+                record.set(fields)
+            }
+        } finally {
+            EffectManager.resumeTracking()
+        }
     }
 
     /**
@@ -977,33 +1079,62 @@ class Provider extends Base {
     }
 
     /**
-     * @summary Applies local or hierarchical data updates and notifies reactive parent paths.
+     * @summary Applies local or hierarchical data updates, routes record-field writes through `record.set()`, and notifies reactive parent paths.
      * It handles multiple scenarios:
      * 1.  **Object-based updates:** If `key` is an object, it recursively calls itself for each key-value pair.
      * 2.  **Data Records:** If `value` is a `Neo.data.Record`, it is treated as an atomic value and set directly.
+     *     When a dotted path crosses a bound Record (e.g., `'selected.name'` or `'selected.address.city'`),
+     *     the field writes are coalesced per Record and flushed in a single `record.set({...})` call.
      * 3.  **Bubbling Reactivity:** For a given key (e.g., 'user.name'), it sets the leaf value and then "bubbles up"
      *     the change, creating new parent objects (e.g., 'user') to ensure that effects depending on any part
      *     of the path are triggered.
      *
      * All updates are batched by the public `setData` methods to ensure effects run only once.
      * Use `setData()` or `setDataAtSameLevel()` instead of calling this method directly.
-     *
-     * @param {Object|String} key The property to set, or an object of key-value pairs.
-     * @param {*} value The new value.
-     * @param {Neo.state.Provider} [originStateProvider] Enables hierarchical owner lookup; absent updates stay local.
+     * @param {Object|String}            key                   The property to set, or an object of key-value pairs.
+     * @param {*}                        value                 The new value.
+     * @param {Neo.state.Provider}       [originStateProvider] Enables hierarchical owner lookup; absent updates stay local.
+     * @param {Map<Object, Object>|null} [recordWrites=null]   Collects coalesced Record field writes for the current batch.
      * @protected
      */
-    internalSetData(key, value, originStateProvider) {
+    internalSetData(key, value, originStateProvider, recordWrites=null) {
         let me = this;
 
         if (Neo.isObject(key)) {
             Object.entries(key).forEach(([dataKey, dataValue]) => {
-                me.internalSetData(dataKey, dataValue, originStateProvider)
+                me.internalSetData(dataKey, dataValue, originStateProvider, recordWrites)
             });
             return
         }
 
-        // Now 'key' is a string path.
+        let targetProvider;
+
+        if (key.includes('.')) {
+            targetProvider = originStateProvider ? originStateProvider.findWriteOwner(key) : me;
+
+            let recordTarget = targetProvider.findRecordWriteTarget(key);
+
+            if (recordTarget && recordTarget.fieldPath in recordTarget.record) {
+                let {fieldPath, record} = recordTarget;
+
+                if (recordWrites) {
+                    let fields = recordWrites.get(record);
+
+                    if (!fields) {
+                        fields = {};
+                        recordWrites.set(record, fields)
+                    }
+
+                    fields[fieldPath] = value
+                } else {
+                    me.flushRecordWrites(new Map([[record, {[fieldPath]: value}]]))
+                }
+
+                return
+            }
+        }
+
+        // Now 'key' is a string path not targeting a declared field on a bound Record.
         // Non-empty plain objects drill down to preserve partial-merge semantics; empty `{}` falls
         // through to initialize/reset the path and clear stale descendants. Records stay atomic.
         if (Neo.typeOf(value) === 'Object') {
@@ -1011,13 +1142,13 @@ class Provider extends Base {
 
             if (entries.length > 0) {
                 entries.forEach(([nestedKey, nestedValue]) => {
-                    me.internalSetData(`${key}.${nestedKey}`, nestedValue, originStateProvider)
+                    me.internalSetData(`${key}.${nestedKey}`, nestedValue, originStateProvider, recordWrites)
                 });
                 return // We've delegated the setting to deeper paths.
             }
         }
 
-        let targetProvider = originStateProvider ? originStateProvider.findWriteOwner(key) : me;
+        targetProvider ??= originStateProvider ? originStateProvider.findWriteOwner(key) : me;
 
         me.#setConfigValue(targetProvider, key, value, null);
         originStateProvider && targetProvider.#written?.add(key);
@@ -1171,6 +1302,24 @@ class Provider extends Base {
                 me.clearDescendantDataConfigs(fullPath)
             }
         })
+    }
+
+    /**
+     * @summary Logs what is wrong with one binding or formula, once. The others keep working.
+     * @param {Object} data
+     * @param {String} data.configKey The bound config, or `formulas.` and the name of the formula
+     * @param {String} data.id        The component, or this provider for a formula
+     * @param {String} data.message
+     * @protected
+     */
+    reportBindingError({configKey, id, message}) {
+        let me   = this,
+            text = `${id}.${configKey}: ${message}`;
+
+        if (!me.#reportedErrors.has(text)) {
+            me.#reportedErrors.add(text);
+            console.error(text)
+        }
     }
 
     /**
@@ -1411,9 +1560,13 @@ class Provider extends Base {
      * @param {*}             value
      */
     setData(key, value) {
+        let me           = this,
+            recordWrites = new Map();
+
         EffectManager.pause();
         try {
-            this.internalSetData(key, value, this)
+            me.internalSetData(key, value, me, recordWrites);
+            recordWrites.size > 0 && me.flushRecordWrites(recordWrites)
         } finally {
             EffectManager.resume()
         }
@@ -1430,9 +1583,13 @@ class Provider extends Base {
      * @param {*}             value
      */
     setDataAtSameLevel(key, value) {
+        let me           = this,
+            recordWrites = new Map();
+
         EffectManager.pause();
         try {
-            this.internalSetData(key, value)
+            me.internalSetData(key, value, undefined, recordWrites);
+            recordWrites.size > 0 && me.flushRecordWrites(recordWrites)
         } finally {
             EffectManager.resume()
         }

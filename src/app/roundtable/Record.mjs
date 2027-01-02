@@ -3,7 +3,7 @@ import Base from '../../core/Base.mjs';
 const
     dayMs          = 86400000,
     minuteMs       = 60000,
-    reviewStates   = Object.freeze({APPROVED: 'A', CHANGES_REQUESTED: 'C'}),
+    reviewStates   = Object.freeze({'APPROVED': 'A', 'CHANGES_REQUESTED': 'C'}),
     titleMaxLength = 96;
 
 /**

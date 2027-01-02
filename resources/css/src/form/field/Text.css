@@ -15,8 +15,8 @@
     align-items  : center;
     display      : flex;
     height       : var(--neo-textfield-box-height);
-    margin-bottom: 5px;
-    margin-top   : 5px;
+    margin-bottom: var(--neo-space-1, 4px);
+    margin-top   : var(--neo-space-1, 4px);
     transition   : --neo-textfield-focus-extent var(--neo-textfield-focus-indicator-duration, 0s) var(--neo-ease-out, ease-out);
     white-space  : nowrap;
 
@@ -32,6 +32,10 @@
 
     &:not(.neo-chipfield) > :is(.neo-input-wrapper, .neo-textfield-input) {
         align-self: stretch;
+    }
+
+    &:is(.label-top, .label-bottom) > :is(.neo-input-wrapper, .neo-textfield-input) {
+        min-height: var(--neo-textfield-box-height);
     }
 
     &:is(.label-top, .label-bottom) > .neo-textfield-input {
@@ -531,6 +535,11 @@
             flex-shrink  : 1;
             margin       : 0; /* important for Safari => #1125 */
             min-height   : var(--neo-textfield-content-height, var(--neo-textfield-input-height));
+        }
+
+        /* Definite height prevents single-line inputs from reporting a 1px phantom vertical overflow that swallows wheel scrolls */
+        > input.neo-textfield-input {
+            height: 100%;
         }
     }
 

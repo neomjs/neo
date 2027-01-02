@@ -74,13 +74,21 @@ class MainContainer extends Container {
          */
         environmentFilter_: 'all',
         /**
+         * Published example-group addresses that keep opening their current group page, keyed by the old
+         * address. The release page of 3 Dec published `/examples/new-in-preview-01`, so it keeps working.
+         * @member {Object<String, String>} exampleFamilyRouteAliases
+         */
+        exampleFamilyRouteAliases: {
+            '/examples/new-in-preview-01': '/examples/new'
+        },
+        /**
          * The ordered source of the example groups: id (`family`), band (`null` for groups above the bands),
          * title, route, icon, sentence and optional `tileHeading`. Every value is a literal:
          * `buildScripts/docs/seo/seoJson.mjs` reads this list from the source.
          * @member {Object[]} familyDefinitions
          */
         familyDefinitions: [
-            {family: 'new-in-preview-01', band: null, title: 'New in Preview 01', route: '/examples/new-in-preview-01', iconCls: 'fa fa-book-open', sentence: 'Explore the new and redesigned examples in the illustrated edition.'},
+            {family: 'new',          band: null,         title: "What's new",                route: '/examples/new',          iconCls: 'fa fa-book-open',          sentence: 'What the latest release added'},
             {family: 'apps',         band: null,         title: 'Apps',                      route: '/examples/apps',         iconCls: 'fa fa-rocket',             sentence: 'Complete applications: a web desktop, a live-price grid, an email client, this website'},
             {family: 'canvas',       band: null,         title: 'Canvas & WebGL',            route: '/examples/canvas',       iconCls: 'fa fa-palette',            sentence: 'Prisms, colliding suns, a mended bowl and fractals, drawn in a worker while the page stays free'},
             {family: 'multi-window', band: null,         title: 'Multi-Window',              route: '/examples/multi-window', iconCls: 'far fa-window-restore',    sentence: 'One app across several browser windows, on shared state'},

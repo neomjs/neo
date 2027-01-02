@@ -647,7 +647,10 @@ class GridBody extends Component {
             record    = me.getRecord(id)
         }
 
-        me.gridContainer.fire(eventName, {body: me, data, dataField, record})
+        // The record can be gone before its event arrives
+        if (record || !recordId) {
+            me.gridContainer.fire(eventName, {body: me, data, dataField, record})
+        }
     }
 
     /**
@@ -662,16 +665,20 @@ class GridBody extends Component {
         for (target of data.path) {
             if (target.cls?.includes('neo-grid-row') && target.data?.recordId) {
                 recordId = target.data.recordId;
-                record   = me.getRecord(recordId);
+                // The row id is the id getRecordId wrote: it resolves in the identity mode that produced it, or a
+                // business key equal to a live internal id would hand the row's event to the namesake record.
+                record   = me.gridContainer?.getRecordById?.(recordId) ?? me.getRecord(recordId);
                 break
             }
         }
 
-        if (!record) {
+        if (!recordId) {
             record = me.getRecord(id)
         }
 
-        me.gridContainer.fire(eventName, {body: me, data, record})
+        if (record || !recordId) {
+            me.gridContainer.fire(eventName, {body: me, data, record})
+        }
     }
 
     /**
@@ -884,7 +891,7 @@ class GridBody extends Component {
     getRecordFromLogicalId(logicalId) {
         let dataField = this.getDataField(logicalId);
 
-        return this.getRecord(logicalId.substring(0, logicalId.length - dataField.length - 2))
+        return this.gridContainer?.getRecordById(logicalId.substring(0, logicalId.length - dataField.length - 2)) ?? null
     }
 
     /**

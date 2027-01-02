@@ -1528,4 +1528,65 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
             component.destroy()
         })
     });
+
+    test('the tab stop keeps to the week rows on the screen, and Enter opens what a double click opens (#25232)', async () => {
+        const {calendarStore, component, eventStore} = await createMonth([
+                  timed(2, '2026-05-13'),
+                  allDay(1, '2026-05-15', '2026-05-18'),
+                  timed(3, '2026-03-30')
+              ]),
+              originalGetRect = Neo.main.DomAccess.getBoundingClientRect,
+              opened          = [],
+              rows            = getWeekRows(component),
+              rowOf           = day => rows.findIndex(row => row.cn.some(({flag}) => flag === day)),
+              visible         = () => component.getVisibleAppointments().map(({flag, tabIndex}) => [flag, tabIndex]);
+
+        component.owner = {editEventContainer: {style: {}, initVnode() {opened.push([this.record.id, this.parentId, {...this.style}])}, setSilent(values) {Object.assign(this, values)}}};
+        Object.defineProperty(component, 'data', {value: {events: {enableEdit: true}}});
+
+        // without a layout, the middle third of the rendered slots counts as visible
+        component.visibleSlotIds = null;
+        component.refreshTabStop();
+
+        // the bar crosses a week end, so each of its two rows has a part
+        expect(visible()).toEqual([[2, 0], [1, -1], [1, -1]]);
+
+        const scrollTo = async day => {
+            const offset = rowOf(day) * 100;
+
+            Neo.main.DomAccess.getBoundingClientRect = async ({id}) => id.map((item, index) => {
+                const top = index ? 40 + (index - 1) * 100 - offset : 0;
+
+                return {bottom: top + (index ? 100 : 140), height: index ? 100 : 140, left: 0, right: 700, top, width: 700, x: 0, y: top}
+            });
+
+            component.headerHeight = 40;
+            await component.measureSlots()
+        };
+
+        try {
+            await scrollTo('2026-03-30');
+            expect(visible()).toEqual([[3, 0]]);
+
+            await scrollTo('2026-05-18');
+            expect(visible()).toEqual([[1, 0]])
+        } finally {
+            Neo.main.DomAccess.getBoundingClientRect = originalGetRect
+        }
+
+        const row  = rows[rowOf('2026-05-18')],
+              bar  = row.cn[7].cn[0],
+              path = [
+                  {cls: bar.cls, id: bar.id, rect: {bottom: 322, left: 200, right: 500, top: 300}},
+                  {cls: row.cn[7].cls, id: row.cn[7].id},
+                  {cls: row.cls, id: row.id, rect: {left: 10}},
+                  {cls: [], id: 'scroll', rect: {top: 100}, scrollTop: 50}
+              ];
+
+        component.onAppointmentOpenKey({path});
+        component.onEventDoubleClick({path});
+        expect(opened).toEqual(Array(2).fill([1, row.id, {left: '190px', top: '272px'}]));
+
+        component.destroy()
+    })
 });

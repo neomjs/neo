@@ -1,4 +1,7 @@
 .neo-checkboxfield {
+    margin-bottom: var(--neo-space-1, 4px);
+    margin-top   : var(--neo-space-1, 4px);
+
     .neo-checkbox-icon {
         color      : var(--neo-checkboxfield-color);
         cursor     : pointer;
@@ -31,6 +34,10 @@
         color      : var(--neo-textfield-label-color);
         display    : flex;
         user-select: none;
+    }
+
+    > .neo-checkbox-label {
+        min-height: var(--neo-control-height-medium);
     }
 
     .neo-checkbox-value-label {
@@ -71,18 +78,35 @@
             margin-inline-start: 0;
         }
 
-        .neo-checkbox-label {
-            display  : flex;
-            flex-flow: row wrap;
-            margin   : var(--neo-checkboxfield-label-top-margin);
+        > .neo-checkbox-label {
+            align-items          : center;
+            display              : grid;
+            grid-template-columns: auto auto minmax(0, 1fr);
+            grid-template-rows   : auto minmax(var(--neo-control-height-medium), auto);
+            min-height           : 0;
 
-            .neo-checkbox-label {
-                width: 100% !important;
+            > .neo-checkbox-label {
+                grid-column: 1 / -1;
+                grid-row   : 1;
+                margin     : var(--neo-checkboxfield-label-top-margin);
+                width      : 100% !important;
             }
-        }
 
-        .neo-checkbox-value-label {
-            flex: 1 0 1px;
+            > .neo-checkbox-input,
+            > .neo-switchfield-input {
+                grid-column: 1;
+                grid-row   : 2;
+            }
+
+            > .neo-checkbox-icon {
+                grid-column: 2;
+                grid-row   : 2;
+            }
+
+            > .neo-checkbox-value-label {
+                grid-column: 3;
+                grid-row   : 2;
+            }
         }
     }
 

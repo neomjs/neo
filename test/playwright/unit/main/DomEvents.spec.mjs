@@ -37,6 +37,7 @@ const replacedRemotes = {
 };
 
 delete Neo.main.DomAccess;
+if (replacedRemotes.DomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 
 const {default: DomAccess}    = await import('../../../../src/main/DomAccess.mjs'),
       {default: DeltaUpdates} = await import('../../../../src/main/DeltaUpdates.mjs'),
@@ -112,6 +113,39 @@ test.describe('Neo.main.DomEvents', () => {
         }
     });
 
+    test('a region names the Ctrl combinations whose browser default it replaces, and keeps every other modified key', () => {
+        const region = {dataset: {neoWorkerKeys: 'Ctrl+End End PageDown'}};
+
+        for (const [prevented, event] of [
+            [true,  {key: 'End'}],
+            [true,  {key: 'End',      ctrlKey: true}],
+            [true,  {key: 'PageDown'}],
+            [false, {key: 'PageDown', ctrlKey: true}],
+            [false, {key: 'Home'}],
+            [false, {key: 'End',      shiftKey: true}],
+            [false, {key: 'End',      altKey: true}],
+            [false, {key: 'End',      metaKey: true}],
+            [false, {key: 'End',      ctrlKey: true, shiftKey: true}],
+            [false, {key: 'End',      tagName: 'INPUT'}],
+            [false, {key: 'End',      ctrlKey: true, tagName: 'TEXTAREA'}]
+        ]) {
+            const {tagName = 'DIV', ...keyEvent} = event;
+            let defaultPrevented = false;
+
+            DomEvents.onKeyDown.call({
+                getKeyboardEventData: value => value,
+                sendMessageToApp    : () => {},
+                testPathInclusion   : () => false
+            }, {
+                ...keyEvent,
+                preventDefault: () => {defaultPrevented = true},
+                target        : {closest: selector => selector === '[data-neo-worker-keys]' ? region : null, tagName}
+            });
+
+            expect(defaultPrevented, JSON.stringify(event)).toBe(prevented)
+        }
+    });
+
     let originalGetElement, originalGetEventData, originalSend;
 
     test.beforeAll(() => {
@@ -122,6 +156,7 @@ test.describe('Neo.main.DomEvents', () => {
 
     // The same objects the module-level install created: the singletons registered their listeners on them.
     test.beforeEach(() => {
+        Neo.main.DomEvents  = DomEvents;
         globalThis.document = documentRef;
         globalThis.window   = windowRef
     });
@@ -209,6 +244,50 @@ test.describe('Neo.main.DomEvents', () => {
             ['removed-menu',     'removed-menu'],
             ['focus-moved-away', undefined]
         ])
+    });
+
+    test('each change of the pixel ratio is reported once, and the next one is waited for at the new ratio', () => {
+        const manager  = Neo.worker.Manager,
+              previous = {matchMedia: globalThis.matchMedia, sendMessage: manager.sendMessage},
+              queries  = [],
+              sent     = [];
+
+        let owner;
+
+        manager.sendMessage   = (destination, message) => sent.push({destination, ...message});
+        globalThis.matchMedia = media => {
+            const query = new EventTarget();
+
+            queries.push({media, query});
+            return query
+        };
+
+        try {
+            globalThis.window = Object.assign(new EventTarget(), {devicePixelRatio: 2});
+            owner             = Neo.create(WindowDomEvents);
+
+            expect(queries.map(({media}) => media)).toEqual(['(resolution: 2dppx)']);
+            expect(sent, 'the worker has the first ratio from the config').toEqual([]);
+
+            window.devicePixelRatio = 1.5;
+            queries[0].query.dispatchEvent(new Event('change'));
+            queries[0].query.dispatchEvent(new Event('change'));
+
+            expect(queries.map(({media}) => media)).toEqual(['(resolution: 2dppx)', '(resolution: 1.5dppx)']);
+
+            window.devicePixelRatio = 2;
+            queries[1].query.dispatchEvent(new Event('change'));
+
+            expect(sent).toEqual([
+                {destination: 'app', action: 'pixelRatioChange', data: {devicePixelRatio: 1.5}},
+                {destination: 'app', action: 'pixelRatioChange', data: {devicePixelRatio: 2}}
+            ])
+        } finally {
+            owner?.destroy();
+            globalThis.matchMedia = previous.matchMedia;
+            globalThis.window     = windowRef;
+            manager.sendMessage   = previous.sendMessage
+        }
     });
 
     test('font completion and failure announce only their document window, and destroy removes their listeners', () => {
@@ -563,18 +642,27 @@ test.describe('Neo.main.DomEvents', () => {
         expect(departure([new Event('beforeunload'), pagehide(false)])).toEqual([disconnect])
     });
 
-    test('a page entering the back/forward cache stays connected', () => {
-        expect(departure([pagehide(true)])).toEqual([])
+    test('a tentative exit keeps the window connected', () => {
+        expect(departure([new Event('beforeunload')])).toEqual([])
+    });
+
+    test('a cached page stays connected until a committed departure', () => {
+        const leave = new Event('beforeunload');
+
+        expect(departure([pagehide(true)])).toEqual([]);
+        expect(departure([leave, pagehide(true), new Event('pageshow')])).toEqual([]);
+        expect(departure([leave, pagehide(true), new Event('pageshow'), leave, pagehide(false), pagehide(false)]))
+            .toEqual([disconnect])
     });
 
     test('domEventListener forwards plain copy, cut, and paste unless Neo.main.addon.Clipboard claims the event', () => {
         const
-            manager     = Neo.worker.Manager,
-            oldSend     = manager.sendMessage,
-            oldAddon    = Neo.main.addon,
-            sent        = [],
-            target      = {attributes: [], classList: ['plain-node'], dataset: {}, getAttribute: () => null, id: 'plain-1', tagName: 'DIV'},
-            makeEvent   = type => ({
+            manager   = Neo.worker.Manager,
+            oldSend   = manager.sendMessage,
+            oldAddon  = Neo.main.addon,
+            sent      = [],
+            target    = {attributes: [], classList: ['plain-node'], dataset: {}, getAttribute: () => null, id: 'plain-1', tagName: 'DIV'},
+            makeEvent = type => ({
                 cancelable      : true,
                 composedPath    : () => [target],
                 defaultPrevented: false,
@@ -608,7 +696,7 @@ test.describe('Neo.main.DomEvents', () => {
             expect(claimedCopy.defaultPrevented).toBe(false);
             expect(sent.length).toBe(3);
 
-            const otherTarget = {...target, id: 'plain-2'};
+            const otherTarget    = {...target, id: 'plain-2'};
             const unclaimedPaste = {...makeEvent('paste'), composedPath: () => [otherTarget], target: otherTarget};
             DomEvents.domEventListener(unclaimedPaste);
             expect(unclaimedPaste.defaultPrevented).toBe(true);
@@ -637,7 +725,7 @@ test.describe('Neo.main.DomEvents', () => {
                   routerIgnorePaths: Neo.config.routerIgnorePaths,
                   routerMode       : Neo.config.routerMode
               },
-              globals  = {history: globalThis.history, location: globalThis.location},
+              globals  = {document: globalThis.document, history: globalThis.history, location: globalThis.location},
               send     = manager.sendMessage,
               location = {origin, pathname: '/', search: ''},
               calls    = [],
@@ -651,6 +739,7 @@ test.describe('Neo.main.DomEvents', () => {
 
         go(url);
         Object.assign(Neo.config, {routerBasePath: base, routerIgnorePaths: ignore, routerMode: mode});
+        globalThis.document = Object.assign(new EventTarget(), {querySelector: documentRef.querySelector});
         globalThis.location = location;
         globalThis.history  = {
             state       : null,
@@ -1115,6 +1204,7 @@ test.describe('Neo.main.DomEvents', () => {
 
             Neo.insideWorker = true;
             delete Neo.main.DomAccess;
+            delete Neo.main.DomEvents;
             delete Neo.worker.Manager;
 
             const {default: HashHistory} = await import('./src/util/HashHistory.mjs');
@@ -1393,5 +1483,167 @@ test.describe('Neo.main.DomEvents', () => {
                 expect(clickWorkerAnchor(overrides), JSON.stringify(overrides)).toBe(false)
             }
         })
+    });
+
+    test('getKeyboardEventData forwards isComposing and registerPreventDefaultKeys respects modifiers and IME composition', () => {
+        const textareaId = 'composer-input-1',
+              textarea   = {attributes: [], classList: [], dataset: {}, getAttribute: () => null, id: textareaId, tagName: 'TEXTAREA'},
+              owner      = {
+                  getEventData            : DomEvents.getEventData.bind(DomEvents),
+                  getKeyboardEventData    : DomEvents.getKeyboardEventData.bind(DomEvents),
+                  getTargetData           : DomEvents.getTargetData.bind(DomEvents),
+                  matchesPreventDefaultKey: DomEvents.matchesPreventDefaultKey.bind(DomEvents),
+                  sendMessageToApp        : data => sent.push(data),
+                  testPathInclusion       : () => false
+              },
+              sent       = [];
+
+        const runKey = overrides => {
+            const event = {
+                altKey          : false,
+                code            : 'Enter',
+                composedPath    : () => [textarea],
+                ctrlKey         : false,
+                defaultPrevented: false,
+                isComposing     : false,
+                key             : 'Enter',
+                keyCode         : 13,
+                metaKey         : false,
+                preventDefault() { this.defaultPrevented = true },
+                shiftKey : false,
+                target   : textarea,
+                timeStamp: 5,
+                type     : 'keydown',
+                ...overrides
+            };
+
+            DomEvents.onKeyDown.call(owner, event);
+            return event.defaultPrevented
+        };
+
+        try {
+            // Modifier-qualified sendOnEnter: true rule (plain Enter only)
+            DomEvents.registerPreventDefaultKeys({
+                id  : textareaId,
+                keys: [{altKey: false, ctrlKey: false, key: 'Enter', metaKey: false, shiftKey: false}]
+            });
+
+            expect(runKey({})).toBe(true);
+            expect(sent.at(-1).isComposing).toBe(false);
+            expect(sent.at(-1).keyCode).toBe(13);
+
+            // Shift+Enter, Ctrl+Enter, Meta+Enter are NOT prevented
+            expect(runKey({shiftKey: true})).toBe(false);
+            expect(runKey({ctrlKey: true})).toBe(false);
+            expect(runKey({metaKey: true})).toBe(false);
+
+            // Active IME composition (isComposing or keyCode 229) is NEVER prevented and forwards isComposing
+            expect(runKey({isComposing: true})).toBe(false);
+            expect(sent.at(-1).isComposing).toBe(true);
+            expect(runKey({isComposing: false, keyCode: 229})).toBe(false);
+            expect(sent.at(-1).keyCode).toBe(229);
+
+            // Modifier-qualified sendOnEnter: false rule (Ctrl+Enter or Meta+Enter only)
+            DomEvents.registerPreventDefaultKeys({
+                id  : textareaId,
+                keys: [
+                    {altKey: false, ctrlKey: true, key: 'Enter', shiftKey: false},
+                    {altKey: false, key: 'Enter', metaKey: true, shiftKey: false}
+                ]
+            });
+
+            expect(runKey({})).toBe(false);
+            expect(runKey({shiftKey: true})).toBe(false);
+            expect(runKey({ctrlKey: true})).toBe(true);
+            expect(runKey({metaKey: true})).toBe(true);
+            expect(runKey({ctrlKey: true, isComposing: true})).toBe(false);
+
+            // Legacy plain string registration remains backwards-compatible while respecting IME composition
+            DomEvents.registerPreventDefaultKeys({id: textareaId, keys: ['Enter']});
+            expect(runKey({})).toBe(true);
+            expect(runKey({shiftKey: true})).toBe(true);
+            expect(runKey({isComposing: true})).toBe(false);
+            expect(runKey({keyCode: 229})).toBe(false)
+        } finally {
+            DomEvents.unregisterPreventDefaultKeys({id: textareaId})
+        }
+    });
+
+    test('domEventListener forwards pasted and dropped files while preserving text-only and mixed pastes in inputs', () => {
+        const
+            manager  = Neo.worker.Manager,
+            oldSend  = manager.sendMessage,
+            oldAddon = Neo.main.addon,
+            sent     = [],
+            textarea = {attributes: [], classList: ['neo-textfield-input'], dataset: {}, getAttribute: () => null, id: 'composer-ta', tagName: 'TEXTAREA', value: 'draft'},
+            imgFile  = new File(['png-bytes'], 'screenshot.png', {type: 'image/png'}),
+            pdfFile  = new File(['pdf-bytes'], 'brief.pdf', {type: 'application/pdf'}),
+            dispatch = (type, extra={}) => {
+                const evt = {
+                    cancelable      : true,
+                    composedPath    : () => [textarea],
+                    defaultPrevented: false,
+                    preventDefault() { this.defaultPrevented = true },
+                    target   : textarea,
+                    timeStamp: 20,
+                    type,
+                    ...extra
+                };
+                DomEvents.domEventListener(evt);
+                return evt
+            };
+
+        manager.sendMessage = (dest, msg) => sent.push({dest, msg});
+        delete Neo.main.addon;
+
+        try {
+            // 1. Plain text paste inside textarea: NOT prevented, no files property
+            const textOnly = dispatch('paste', {
+                clipboardData: {files: [], getData: t => t === 'text/plain' ? 'hello' : ''}
+            });
+            expect(textOnly.defaultPrevented).toBe(false);
+            expect(sent.at(-1).msg.data.files).toBeUndefined();
+
+            // 2. Image-only paste: prevented and files forwarded
+            const imageOnly = dispatch('paste', {
+                clipboardData: {files: [imgFile], getData: () => ''}
+            });
+            expect(imageOnly.defaultPrevented).toBe(true);
+            expect(sent.at(-1).msg.data.files).toEqual([imgFile]);
+
+            // 3. Mixed text + image paste: NOT prevented (text inserts normally) AND files forwarded
+            const mixed = dispatch('paste', {
+                clipboardData: {files: [imgFile], getData: t => t === 'text/plain' ? 'caption text' : ''}
+            });
+            expect(mixed.defaultPrevented).toBe(false);
+            expect(sent.at(-1).msg.data.files).toEqual([imgFile]);
+
+            // 4. clipboardData.items fallback when clipboardData.files is empty
+            const itemsFallback = dispatch('paste', {
+                clipboardData: {
+                    files  : [],
+                    getData: () => '',
+                    items  : [{getAsFile: () => imgFile, kind: 'file'}]
+                }
+            });
+            expect(itemsFallback.defaultPrevented).toBe(true);
+            expect(sent.at(-1).msg.data.files).toEqual([imgFile]);
+
+            // 5. dragover prevents default to enable drop; drop with files prevents default and forwards files
+            const over = dispatch('dragover');
+            expect(over.defaultPrevented).toBe(true);
+
+            const dropFiles = dispatch('drop', {dataTransfer: {files: [pdfFile]}});
+            expect(dropFiles.defaultPrevented).toBe(true);
+            expect(sent.at(-1).msg.data.files).toEqual([pdfFile]);
+
+            // 6. drop without files does not prevent default or attach files
+            const dropText = dispatch('drop', {dataTransfer: {files: []}});
+            expect(dropText.defaultPrevented).toBe(false);
+            expect(sent.at(-1).msg.data.files).toBeUndefined()
+        } finally {
+            manager.sendMessage = oldSend;
+            oldAddon === undefined ? delete Neo.main.addon : (Neo.main.addon = oldAddon)
+        }
     });
 });

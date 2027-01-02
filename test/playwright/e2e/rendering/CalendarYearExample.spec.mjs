@@ -15,13 +15,41 @@ const URL       = '/examples/calendar/year/index.html',
       cellOf    = (month, day) => `${YEAR_VIEW} [id$="__${year}-${month}-${day}"]`;
 
 /**
- * @summary Collects page errors and console errors of `page` into `bucket`.
+ * @summary Collects page errors and console errors of `page` into `bucket`, ignoring the browser's own `/favicon.ico` 404.
  * @param {import('@playwright/test').Page} page
  * @param {String[]} bucket
  */
 function captureErrors(page, bucket) {
     page.on('pageerror', error => bucket.push(error.message));
-    page.on('console',   msg   => msg.type() === 'error' && bucket.push(msg.text()))
+    page.on('console',   msg   => {
+        let url = msg.location()?.url || '';
+
+        msg.type() === 'error' && !url.endsWith('/favicon.ico') && bucket.push(`${msg.text()} @ ${url}`.trim())
+    })
+}
+
+/**
+ * @summary Pins `Date` in both the page and the App Worker realm before app boot without freezing timers.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} isoTimestamp
+ * @returns {Promise<void>}
+ */
+async function pinAppClock(page, isoTimestamp) {
+    await page.clock.setFixedTime(new Date(isoTimestamp));
+    await page.route(/\/src\/worker\/App\.mjs(?:\?|$)/, async route => {
+        const
+            response = await route.fetch(),
+            script   = `{
+            const NativeDate = globalThis.Date, ms = NativeDate.parse(${JSON.stringify(isoTimestamp)});
+            globalThis.Date = new Proxy(NativeDate, {
+                apply: () => new NativeDate(ms).toString(),
+                construct: (target, args, newTarget) => Reflect.construct(target, args.length ? args : [ms], newTarget),
+                get: (target, name, receiver) => name === 'now' ? () => ms : Reflect.get(target, name, receiver)
+            })
+        }\n`;
+
+        await route.fulfill({response, body: script + await response.text()})
+    })
 }
 
 /**
@@ -115,13 +143,7 @@ test.describe('Calendar year example', () => {
               opened  = (month, day) => fullFmt.format(new Date(Date.UTC(year, month - 1, day))),
               reached = [];
 
-        // Every error counts, except the 404 of the browser's own favicon request, which lands in some runs only
-        page.on('pageerror', error => errors.push(error.message));
-        page.on('console',   msg   => {
-            let url = msg.location()?.url || '';
-
-            msg.type() === 'error' && !url.endsWith('/favicon.ico') && errors.push(`${msg.text()} @ ${url}`)
-        });
+        captureErrors(page, errors);
 
         // A click moves the calendar's date to January 29: back in the year view, the tab stop rests on it
         await page.locator(cellOf('01', '29')).click();
@@ -278,9 +300,12 @@ test.describe('Calendar year example', () => {
     });
 
     test('a phone opens the year on the month of today', async ({page}) => {
+        // Pin an off-January date so January (.neo-month:first-child) is guaranteed above the fold every month of the year
+        await pinAppClock(page, `${year}-10-15T12:00:00.000Z`);
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(URL);
 
+        await expect(page.locator(`${YEAR_VIEW} .neo-today`)).toHaveText('15');
         await expect(page.locator(`${YEAR_VIEW} .neo-today`)).toBeInViewport();
         await expect(page.locator(`${YEAR_VIEW} .neo-month`).first()).not.toBeInViewport()
     });

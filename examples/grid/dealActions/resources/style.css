@@ -1,0 +1,63 @@
+html:root { display: block; }
+
+html body {
+    --desk-accent: #1a53ac;
+    --desk-edge: #d5dce7;
+    --desk-paper: #fff;
+    --desk-sale: #00725b;
+    background: #f3f5f8;
+    box-sizing: border-box;
+    color: #17273e;
+    font: 1rem/1.5 system-ui, sans-serif;
+    height: 100dvh;
+    margin: 0;
+    overflow: auto;
+    padding: clamp(.5rem, 2vw, 2rem);
+}
+
+html body:is(.neo-theme-neo-dark, :has(.neo-theme-neo-dark)) {
+    --desk-accent: #90b8ff;
+    --desk-edge: #394357;
+    --desk-paper: #192133;
+    --desk-sale: #70dbc0;
+    background: #101623;
+    color: #f1f5ff;
+}
+
+header, main { margin: auto; max-width: 90rem; }
+h1, h2 { margin: 0; }
+h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
+header p { margin: .25rem 0 1.25rem; }
+
+main {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+}
+
+section {
+    background: var(--desk-paper);
+    border: 1px solid var(--desk-edge);
+    border-radius: .65rem;
+    min-width: 0;
+    padding: 1rem;
+}
+
+h2 {
+    align-items: center;
+    display: flex;
+    font-size: 1.15rem;
+    justify-content: space-between;
+    margin-bottom: .85rem;
+}
+
+h2 span { color: var(--desk-accent); font-size: .9rem; }
+#sales span { color: var(--desk-sale); }
+section > div { height: 38rem; position: relative; }
+section .neo-viewport { height: 100%; width: 100%; }
+section form.neo-form-container { flex-wrap: wrap; gap: .75rem; padding: 0; }
+section [role="status"] { color: var(--desk-accent); }
+
+@media (max-width: 32rem) {
+    section { padding: .5rem; }
+}

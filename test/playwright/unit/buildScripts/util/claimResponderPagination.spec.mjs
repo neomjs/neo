@@ -11,6 +11,7 @@ import {
 
 const
     DAY_MS        = 24 * 60 * 60 * 1000,
+    NO_BLOCKERS   = {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
     WORKFLOW_PATH = path.resolve(process.cwd(), '.github/workflows/claim-responder.yml');
 
 /**
@@ -71,8 +72,26 @@ function createWorkflowHarness({
 
     const github = {
         graphql: async (query, vars) => {
+            if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                const repoObj = {};
+                for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                    const num = Number(m[2]);
+                    repoObj[m[1]] = {
+                        assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                        closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                        comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                        labels                        : {nodes: [{name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                        number                        : num,
+                        state                         : 'OPEN',
+                        timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                    }
+                }
+                return {repository: repoObj}
+            }
             graphqlCalls.push({query, vars});
-            return graphqlHandler(vars, graphqlCalls.length)
+            const answer = await graphqlHandler(vars, graphqlCalls.length), issue = answer?.repository?.issue;
+            // The same query reads the blockers. Unless a test names one, its issue has none
+            return issue ? {...answer, repository: {...answer.repository, issue: {blockedBy: NO_BLOCKERS, ...issue}}} : answer
         },
         paginate: async (fn, args) => {
             if (fn === github.rest.issues.listComments) {
@@ -114,12 +133,25 @@ function createWorkflowHarness({
                 get: async ({pull_number}) => ({data: pullDetails.get(pull_number)})
             },
             repos: {
-                getCollaboratorPermissionLevel: async ({username}) => ({data: {permission: permission(username)}})
+                getCollaboratorPermissionLevel: async ({username}) => ({data: {permission: permission(username)}}),
+                getContent                    : async ({path: file}) => {
+                    const payloads = {
+                        'contributors/paused.json': '[]',
+                        'contributors/policy.json': JSON.stringify({
+                            schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                            maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                            offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                        }),
+                        'contributors/regulars.json': '[]'
+                    };
+                    if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                    throw Object.assign(new Error(`Unexpected path: ${file}`), {status: 404})
+                }
             },
             search: {
                 issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                    ? {data: {incomplete_results: false, total_count: mergedCount}}
-                    : {data: {items: searchCandidates().map(number => ({number}))}}
+                    ? {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCount : 0}}
+                    : {data: {incomplete_results: false, items: searchCandidates().map(number => ({number})), total_count: searchCandidates().length}}
             }
         }
     };
@@ -206,6 +238,33 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
         expect(threePage.created[0].body).toContain('#21999');
     });
 
+    test('a /claim on a blocked ticket names the blocker and assigns nobody, without a further query', async () => {
+        const
+            claim = issueComment('newcomer', '2026-11-16T02:00:00Z', '/claim'),
+            run   = async (...nodes) => {
+                const harness = createWorkflowHarness({
+                    graphqlHandler: () => ({repository: {issue: {
+                        blockedBy                     : {nodes, pageInfo: {hasNextPage: false}, totalCount: nodes.length},
+                        closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}
+                    }}}),
+                    issueComments: new Map([[19143, [claim]]]),
+                    issues       : new Map([[19143, curatedIssue()]])
+                });
+                await harness.execute('issue_comment', {comment: claim, issue: {number: 19143}});
+                return harness
+            },
+            blocker = state => ({number: 156, repository: {isPrivate: false, nameWithOwner: 'neomjs/create-app'}, state}),
+            free    = await run(blocker('CLOSED')),
+            blocked = await run(blocker('OPEN'));
+
+        expect(free.assigned).toHaveLength(1);
+        expect(blocked.assigned).toEqual([]);
+        expect(blocked.created).toHaveLength(1);
+        expect(blocked.created[0].body).toContain('This ticket waits on neomjs/create-app#156, so nobody can take it yet');
+        expect(blocked.graphqlCalls).toHaveLength(free.graphqlCalls.length);
+        expect(blocked.graphqlCalls[0].query).toContain('blockedBy(first: 20)')
+    });
+
     test('AC-2: missing/malformed pagination metadata, non-advancing cursors, and page failures stop both handlers with zero writes', async () => {
         const
             claim = issueComment('newcomer', '2026-11-16T02:00:00Z', '/claim'),
@@ -218,6 +277,8 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
             },
             badResponses = [
                 () => ({repository: {issue: {}}}),
+                () => ({repository: {issue: {blockedBy: null, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                () => ({repository: {issue: {blockedBy: {nodes: []}, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
                 () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: 'invalid', pageInfo: {hasNextPage: false}}}}}),
                 () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: []}}}}),
                 () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: 'false'}}}}}),
@@ -275,8 +336,9 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
             issueA = curatedIssue({assignees: [{login: 'outside-dev'}], number: 19143}),
             issueB = curatedIssue({number: 20691}),
             events = new Map([[19143, [{
-                actor     : {login: 'github-actions[bot]', type: 'Bot'},
-                assignee  : {login: 'outside-dev'},
+                actor     : {login: 'outside-dev', type: 'User'},
+                assigner  : {login: 'github-actions[bot]', type: 'Bot'},
+                assignee  : {login: 'outside-dev', type: 'User'},
                 created_at: '2026-11-16T01:55:00Z',
                 event     : 'assigned'
             }]]]);
@@ -650,6 +712,175 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
     });
 });
 
+test.describe('issue comments use the current instruction and reopen period', () => {
+    const
+        claim    = issueComment('newcomer', '2026-12-27T13:00:00Z', '/claim', {id: 8102, userId: 7001}),
+        reopened = {event: 'reopened', created_at: '2026-12-27T13:01:00Z'},
+        target   = {issue_number: 19143, owner: 'neomjs', repo: 'neo'},
+        noWrites = {assigned: [], unassigned: [], created: [], updated: []},
+        empty    = {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}};
+
+    /**
+     * @summary Replay the original event against independent current GitHub reads.
+     * @param {Object[]} comments Current comments on the issue
+     * @param {Object[]} [events] Current issue events
+     * @param {Object} [options] Additional workflow fixture options
+     * @returns {Object}
+     */
+    function current(comments, events = [], options = {}) {
+        return createWorkflowHarness({
+            issues        : new Map([[19143, curatedIssue()]]),
+            issueComments : new Map([[19143, comments]]),
+            issueEvents   : new Map([[19143, events]]),
+            graphqlHandler: () => empty,
+            ...options
+        })
+    }
+
+    const deliver = (harness, comment = claim) => harness.execute('issue_comment', {action: 'created', comment, issue: {number: 19143}});
+
+    for (const [kind, command, options, expected] of [
+        ['withdrawal', '/unclaim', {assignees: [claim.user]}, 'unassigned'],
+        ['uncurated offer', '/claim', {labels: []}, 'created'],
+        ['reporter offer', '/claim', {labels: [], userLogin: claim.user.login}, 'created']
+    ]) {
+        test(kind + ' requires a live instruction', async () => {
+            const event = {...claim, body: command};
+
+            for (const comments of [[], [{...event, body: 'Just a question.'}], [event]]) {
+                const harness = current(comments, [], {issues: new Map([[19143, curatedIssue(options)]])});
+
+                await deliver(harness, event);
+                if (comments[0] === event) {
+                    expect(harness[expected]).toHaveLength(1);
+                    expect(harness.assigned).toEqual([])
+                } else {
+                    expect(harness).toMatchObject(noWrites)
+                }
+            }
+        })
+    }
+
+    test('a failed reply cannot be recovered by assigning again after reopen and manual release', async () => {
+        let attempts = 0;
+
+        const
+            issue   = curatedIssue(),
+            events  = [],
+            harness = current([claim], events, {
+                issues           : new Map([[19143, issue]]),
+                createCommentHook: () => {
+                    if (++attempts === 1) throw new Error('reply failed')
+                }
+            });
+
+        await expect(deliver(harness)).rejects.toThrow('reply failed');
+        const first = {...noWrites, assigned: [{...target, assignees: ['newcomer']}]};
+        expect(harness).toMatchObject(first);
+        events.push({event: 'assigned', assignee: claim.user, created_at: '2026-12-27T13:00:20Z'});
+        await deliver(harness);
+        expect(harness).toMatchObject(first);
+
+        events.push({event: 'closed', created_at: '2026-12-27T13:00:50Z'}, reopened,
+            {event: 'unassigned', assignee: claim.user, created_at: '2026-12-27T13:01:30Z'});
+        issue.assignees = [];
+        await deliver(harness);
+        expect(harness).toMatchObject(first);
+        expect(attempts).toBe(1)
+    });
+
+    for (const [reason, comments] of [
+        ['deleted trigger', []],
+        ['author became a team member', [{...claim, author_association: 'MEMBER'}]],
+        ['edit with no revision lookup id', [{...claim, updated_at: reopened.created_at}]],
+        ['edit with no paging evidence', [{...claim, node_id: 'node-8102', updated_at: reopened.created_at}]],
+        ['different numeric author with the same login', [{...claim, user: {...claim.user, id: 7002}}]],
+        ['unverifiable author with another login', [{...claim, user: {login: 'other', type: 'User'}}]],
+        ['claim edited away', [{...claim, body: '/unclaim'}]],
+        ['later withdrawal', [claim, issueComment('newcomer', '2026-12-27T13:00:30Z', '/unclaim', {id: 8103, userId: 7001})]]
+    ]) {
+        test(reason + ' leaves even a lapsed assignee untouched', async () => {
+            const
+                old     = issueComment('holder', '2026-12-26T11:00:00Z', '/claim', {id: 8100, userId: 7000}),
+                harness = current([old, ...comments], [], {
+                    issues        : new Map([[19143, curatedIssue({assignees: [old.user]})]]),
+                    graphqlHandler: ({ids}) => ids ? {nodes: [{
+                        databaseId      : claim.id,
+                        userContentEdits: {nodes: [{diff: claim.body, editedAt: reopened.created_at}]}
+                    }]} : empty
+                });
+
+            await deliver(harness);
+            expect(harness).toMatchObject(noWrites)
+        })
+    }
+
+    test('an old claim cannot edit an earlier refusal when another issue occupies the slot', async () => {
+        const
+            refusal = issueComment('github-actions[bot]', '2026-12-27T12:59:30Z',
+                "Thanks, @newcomer! You're already assigned to #123.\n" + replyMarker('newcomer') + '\n<!-- claim-refused:8100 -->',
+                {id: 8101, type: 'Bot'}),
+            harness = current([refusal, claim], [reopened], {assignedRepoItems: () => [curatedIssue({number: 124})]});
+
+        await deliver(harness);
+        expect(harness).toMatchObject(noWrites)
+    });
+
+    for (const [login, user] of [
+        ['renamed', {...claim.user, login: 'renamed'}],
+        ['Newcomer', {login: 'Newcomer', type: 'User'}]
+    ]) {
+        test('the live login ' + login + ' owns the capacity read, assignment and single welcome', async () => {
+            const
+                seen    = [],
+                harness = current([{...claim, user}], [], {
+                    assignedRepoItems: ({assignee}) => {
+                        seen.push(assignee);
+                        return []
+                    }
+                });
+
+            await deliver(harness);
+            expect(seen).toEqual([login]);
+            await deliver(harness);
+            expect(harness).toMatchObject({
+                ...noWrites,
+                assigned: [{...target, assignees: [login]}],
+                created : [{...target, body: expect.stringContaining('Thanks for claiming this, @' + login + ', and welcome! Assigned to you')}]
+            })
+        })
+    }
+
+    for (const [reason, prior, incomplete, accept] of [
+        ['typo fix retains the original claim time', '/claim', false, false],
+        ['incomplete edit history grants nothing', 'A question', true, false],
+        ['a claim restored at the reopen boundary is current', 'A question', false, true]
+    ]) {
+        test(reason, async () => {
+            const
+                live  = {...claim, body: '/claim\nThanks!', node_id: 'node-8102', updated_at: reopened.created_at},
+                edits = [
+                    {editedAt: live.updated_at, diff: live.body},
+                    {editedAt: '2026-12-27T13:00:30Z', diff: prior},
+                    {editedAt: claim.created_at, diff: claim.body}
+                ],
+                harness = current([live], [reopened, {event: 'reopened', created_at: '2026-12-27T12:00:00Z'}], {
+                    graphqlHandler: ({ids}) => ids ? {nodes: [{
+                        databaseId      : claim.id,
+                        userContentEdits: {nodes: edits, pageInfo: {hasPreviousPage: incomplete}}
+                    }]} : empty
+                });
+
+            await deliver(harness);
+            expect(harness).toMatchObject(accept ? {
+                ...noWrites,
+                assigned: [{...target, assignees: ['newcomer']}],
+                created : [{...target, body: expect.stringContaining('24 hours from 2026-12-27T13:01:00.000Z')}]
+            } : noWrites)
+        })
+    }
+});
+
 test.describe('claim-responder guidance for unrecognized comments', () => {
     const marker = '<!-- claim-guidance:v1 {"repo":"neomjs/neo","issue":19143,"to":7001} -->';
 
@@ -719,7 +950,7 @@ test.describe('claim-responder guidance for unrecognized comments', () => {
     });
 
     test('a second snapshot catches a new holder, closure or guidance before any hint is posted', async () => {
-        for (const change of ['assignee', 'closed', 'claim', 'own-claim', 'hint', 'pull-request']) {
+        for (const change of ['assignee', 'closed', 'claim', 'own-claim', 'hint', 'pull-request', 'deleted']) {
             const
                 unknown  = issueComment('newcomer', new Date(Date.now() - 2000).toISOString(), 'What input does this need?', {id: 9301, userId: 7001}),
                 issues   = new Map([[19143, curatedIssue()]]),
@@ -730,6 +961,7 @@ test.describe('claim-responder guidance for unrecognized comments', () => {
                     graphqlHandler: (vars, call) => {
                         // The first snapshot has already copied its issue/comments; later reads see these replacements.
                         if (call === 1) {
+                            if (change === 'deleted') comments.set(19143, []);
                             if (change === 'assignee') issues.set(19143, curatedIssue({assignees: [{id: 7002, login: 'new-holder'}]}));
                             if (change === 'closed') issues.set(19143, curatedIssue({state: 'closed'}));
                             if (change === 'claim' || change === 'own-claim') comments.set(19143, [unknown,

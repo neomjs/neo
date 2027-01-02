@@ -185,16 +185,17 @@
         "name": "A sales pipeline",
         "sourceUrl": "examples/board/salesPipeline",
         "urls": {
-            "devmode": "examples/board/salesPipeline/index.html?theme=neo-theme-neo-dark",
-            "dist_dev": "dist/development/examples/board/salesPipeline/index.html?theme=neo-theme-neo-dark",
-            "dist_esm": "dist/esm/examples/board/salesPipeline/index.html?theme=neo-theme-neo-dark",
-            "dist_prod": "dist/production/examples/board/salesPipeline/index.html?theme=neo-theme-neo-dark"
+            "devmode": "examples/board/salesPipeline/browserReads/index.html?theme=neo-theme-neo-dark",
+            "dist_dev": "dist/development/examples/board/salesPipeline/browserReads/index.html?theme=neo-theme-neo-dark",
+            "dist_esm": "dist/esm/examples/board/salesPipeline/browserReads/index.html?theme=neo-theme-neo-dark",
+            "dist_prod": "dist/production/examples/board/salesPipeline/browserReads/index.html?theme=neo-theme-neo-dark"
         },
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "component": "Board",
-        "feature": "Each sales stage totals the value of its deals",
-        "lookFor": "Advance Harbor Museum. Its $18,000 leaves Proposal and appears in Negotiation. Drag another deal, or reset the pipeline.",
+        "feature": "Ask your AI assistant about deals in this app before and after a move",
+        "keywords": ["webmcp", "web mcp", "crm"],
+        "lookFor": "Choose whether your browser’s tools may read the board. Then advance Harbor Museum: its $18,000 leaves Proposal and appears in Negotiation.",
         "order": 1241,
         "since": "14.0.0"
     },

@@ -1,0 +1,139 @@
+/**
+ * @module Neo.util.canvas.PngEncoder
+ * @summary Pure internal asynchronous lossless RGBA PNG encoder built on `CompressionStream('deflate')`
+ * so multi-megapixel Canvas Worker exports yield between row strips and stay well under the
+ * 100 ms worker-responsiveness budget.
+ */
+
+const
+    pngSignature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngStripRows = 128;
+
+let crcTable = null;
+
+/**
+ * @summary Computes the IEEE 802.3 CRC-32 checksum of a byte slice for PNG chunk framing.
+ * @param {Uint8Array} bytes
+ * @returns {Number}
+ */
+export function crc32(bytes) {
+    let table = crcTable;
+
+    if (!table) {
+        table = new Uint32Array(256);
+
+        for (let n = 0; n < 256; n++) {
+            let c = n;
+
+            for (let k = 0; k < 8; k++) {
+                c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1)
+            }
+
+            table[n] = c >>> 0
+        }
+
+        crcTable = table
+    }
+
+    let crc = 0xffffffff;
+
+    for (let i = 0; i < bytes.length; i++) {
+        crc = table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8)
+    }
+
+    return (crc ^ 0xffffffff) >>> 0
+}
+
+/**
+ * @summary Wraps a payload in a standard PNG chunk (`length`, 4-byte ASCII `type`, `data`, CRC-32).
+ * @param {Object} options
+ * @param {Uint8Array} options.data Chunk payload bytes
+ * @param {String} options.type Four-character ASCII chunk type
+ * @returns {Uint8Array}
+ */
+export function pngChunk({data, type}) {
+    let out  = new Uint8Array(12 + data.length),
+        view = new DataView(out.buffer);
+
+    view.setUint32(0, data.length, false);
+    out[4] = type.charCodeAt(0);
+    out[5] = type.charCodeAt(1);
+    out[6] = type.charCodeAt(2);
+    out[7] = type.charCodeAt(3);
+    out.set(data, 8);
+    view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)), false);
+
+    return out
+}
+
+/**
+ * @summary Encodes a 2D canvas or flat RGBA buffer into a lossless RGBA PNG `Blob` in bounded row strips via
+ * `CompressionStream('deflate')`, yielding between strips so the worker never blocks past 100 ms.
+ * @param {Object} options
+ * @param {OffscreenCanvasRenderingContext2D|null} [options.ctx=null] Source 2D canvas context
+ * @param {Number} options.height Image height in pixels
+ * @param {Uint8ClampedArray|Uint8Array|null} [options.rgba=null] Optional flat top-down RGBA buffer
+ * @param {Number} [options.stripRows=128] Rows processed per worker chunk
+ * @param {Number} options.width Image width in pixels
+ * @param {Function} [options.yieldTask] Optional async macrotask yield invoked after each strip
+ * @returns {Promise<Blob>}
+ */
+export async function encodeAsync({ctx = null, height, rgba = null, stripRows = pngStripRows, width, yieldTask}) {
+    let stream     = new CompressionStream('deflate'),
+        writer     = stream.writable.getWriter(),
+        reader     = stream.readable.getReader(),
+        idatChunks = [],
+        drain      = (async () => {
+            while (true) {
+                let {done, value} = await reader.read();
+
+                if (done) {
+                    break
+                }
+
+                if (value?.byteLength) {
+                    idatChunks.push(pngChunk({data: value, type: 'IDAT'}))
+                }
+            }
+        })(),
+        rowBytes   = width * 4,
+        stride     = rowBytes + 1;
+
+    for (let y = 0; y < height; y += stripRows) {
+        let rows  = Math.min(stripRows, height - y),
+            slice = rgba
+                ? rgba.subarray(y * rowBytes, (y + rows) * rowBytes)
+                : ctx.getImageData(0, y, width, rows).data,
+            raw   = new Uint8Array(rows * stride);
+
+        for (let row = 0; row < rows; row++) {
+            let dst = row * stride,
+                src = row * rowBytes;
+
+            raw[dst] = 0;
+            raw.set(slice.subarray(src, src + rowBytes), dst + 1)
+        }
+
+        await writer.write(raw);
+
+        if (yieldTask) {
+            await yieldTask()
+        }
+    }
+
+    await writer.close();
+    await drain;
+
+    let ihdrData = new Uint8Array(13),
+        ihdrView = new DataView(ihdrData.buffer);
+
+    ihdrView.setUint32(0, width, false);
+    ihdrView.setUint32(4, height, false);
+    ihdrData[8] = 8;
+    ihdrData[9] = 6;
+
+    let ihdr = pngChunk({data: ihdrData, type: 'IHDR'}),
+        iend = pngChunk({data: new Uint8Array(0), type: 'IEND'});
+
+    return new Blob([pngSignature, ihdr, ...idatChunks, iend], {type: 'image/png'})
+}

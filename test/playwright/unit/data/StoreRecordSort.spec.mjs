@@ -58,7 +58,8 @@ test.describe('Store sorting after record edits', () => {
                 ['load', true, 2, 3, 1], ['sort', 1, 2, 3], ['record', 2, 2, 3, 1]
             ]);
             expect(store.get(1)).toBe(record);
-            expect(store.internalIdMap.size).toBe(3)
+            expect(store.getByInternalId(store.getInternalId(record))).toBe(record);
+            expect(store.internalIdMap.size).toBe(autoInitRecords ? 3 : 1)
         });
 
         test(`filtered edits keep membership and order coherent (eager=${autoInitRecords})`, async () => {

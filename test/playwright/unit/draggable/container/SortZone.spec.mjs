@@ -23,14 +23,16 @@ import TabHeaderSortZone  from '../../../../../src/draggable/tab/header/toolbar/
 import Rectangle          from '../../../../../src/util/Rectangle.mjs';
 
 const savedDocument  = globalThis.document, savedWindow = globalThis.window,
-      savedDomAccess = Neo.main.DomAccess, savedDragDrop = Neo.main.addon.DragDrop;
+      savedDomAccess = Neo.main.DomAccess, savedDomEvents = Neo.main.DomEvents, savedDragDrop = Neo.main.addon.DragDrop;
 globalThis.document = Object.assign(new EventTarget(), {body: {}, documentElement: {}});
 globalThis.window = new EventTarget();
 delete Neo.main.DomAccess;
+if (savedDomEvents?.className !== 'Neo.main.DomEvents') delete Neo.main.DomEvents;
 delete Neo.main.addon.DragDrop;
 const {default: MainDragDrop}  = await import('../../../../../src/main/addon/DragDrop.mjs'),
       {default: MainDomAccess} = await import('../../../../../src/main/DomAccess.mjs');
 Neo.main.DomAccess = savedDomAccess;
+Neo.main.DomEvents = savedDomEvents;
 Neo.main.addon.DragDrop = savedDragDrop;
 if (savedDocument === undefined) delete globalThis.document; else globalThis.document = savedDocument;
 if (savedWindow === undefined) delete globalThis.window; else globalThis.window = savedWindow;

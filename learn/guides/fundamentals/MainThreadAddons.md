@@ -41,6 +41,81 @@ still loading. The addon runs on the opener's main thread during `pagehide`. A p
 back-forward cache keeps its popups, as do other openers using the same SharedWorker.
 Omit this addon when a popup must outlive the opener or the application has mixed lifetime rules.
 
+### Let a browser inspect a running app
+
+The Sales Pipeline board can tell a browser which deals it holds, even if a deal's card isn't on
+screen. Enable the four read tools in the document's `neo-config.json` with this setting.
+
+```json
+{
+    "webMcp": "read"
+}
+```
+
+Only use this setting when you intend to share the app's data with a visitor's browser tools.
+**A Store read includes record fields the view may omit.** Use public demo data for a public demo.
+The setting defaults to `false`. A browser without `document.modelContext.registerTool` loads no
+visitor add-on. You can leave `useAiClient` off. It controls the separate Neural Link socket.
+
+Start with `list_stores`. Pass a returned `storeId` (the entry's `id`) to `inspect_store` with
+`limit: 1` to read the first record. Filter the board and ask again. The count and the record come
+from the live Store in the App worker. The browser has no write tool.
+
+Use `query_component` with a selector such as `{"ntype": "button"}` to find visible components.
+Pass a component's `id` as `rootId` to `get_component_tree` to follow its children. Each answer
+fits within 1,500 characters. If `truncated` is true, add the number of returned entries to
+`offset` for the next page. A single record too large to fit produces an error. Start over if the
+view changes between calls, since each page reads the current state.
+
+In a Dock workspace, opt in each participating document. If you pop the Matrix out of the
+Workstation, the opener can still find the same Store. Its `windowId` and `rootId` now identify
+the pop-out. A second Workstation sharing that worker has its own scope. Leaving a page retires
+its tools, and returning from the browser cache registers a new set.
+
+### Reversible browser edits
+
+On isolated data, set `"webMcp": "write"` in each participating document. The supported browser
+still gets just the readers until the application declares its own targets and grants. For example,
+the [Workstation test entry](../../../test/playwright/e2e/workstation/browserEditApp.mjs) grants
+`agent` the verbs `set`, `create` and `remove`. Its `webMcp` declaration names the Grid class,
+provider Store key, equality filters, sort field and directions, and a direct child toolbar by
+reference. The toolbar owns the state modified by the saved button. Only the declared labels and
+the original declarative state action are supported. The app can choose `writer: 'remote'` with
+corresponding grants. Browser input cannot choose the writer or supply an action.
+
+Run `npm run test-e2e -- WorkstationWebMcp --workers=1` for the isolated example, including
+the toolbar setup. In its opener the following calls select healthy rows, order them by throughput
+and restore the exact previous order. The public Workstation does not enable these tools.
+
+```js
+const api = document.modelContext;
+const tools = await api.getTools();
+const invoke = async (name, input = {}) =>
+    JSON.parse(await api.executeTool(tools.find(tool => tool.name === name), input));
+
+const {stores} = await invoke('list_stores');
+const {id, viewId} = stores.find(store => store.view === 'Workstation.view.ScalePane');
+const edit = await invoke('set_instance_properties', {id, properties: {
+    filters: [{property: 'status', value: 'healthy'}],
+    sorters: [{property: 'value', direction: 'DESC'}]
+}});
+if (edit.status === 'committed') await invoke('undo');
+```
+
+Find the toolbar with `query_component` using `rootId: viewId` and
+`selector: {reference: 'approvalFooter'}`. Pass its id as `parentId` and `reference: 'approval'`
+to `create_instance`. A committed id can precede paint. Poll `query_component` with
+`selector: {id}` using that returned id. Never repeat the creation because a read is empty.
+Use the button id for `set_instance_properties` with `properties: {text: 'Confirm'}` or for
+`remove_component`. Whole-data replacements and general method calls are outside this surface.
+
+Each successful change returns a transaction id. `undo` and `redo` share one visit history.
+A refusal leaves the cursor in place. A direct close can return the same pane and Store to
+the opener. A replacement document or sharing visit breaks that continuity. At home an
+`expired` result discards only that step, without applying the next one. On `interrupted` or
+an unavailable reply, inspect the live state before acting again. A change may have reached
+the app. Leaving the source page retires its history, including on a cached Back navigation.
+
 ## How it Works: The Round Trip of a Remote Call
 
 When your code in the App Worker calls an addon method, a sophisticated, promise-based communication

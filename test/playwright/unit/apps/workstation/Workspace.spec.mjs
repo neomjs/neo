@@ -55,6 +55,34 @@ test('binding a restored vessel supplies its native item identity', async () => 
     expect(calls, 'the rebound identity resolves the vessel that must close').toEqual(['metrics'])
 });
 
+test('a committed park reuses the acknowledged close while the same empty vessel is still bound', async () => {
+    const workspaceId = 'workstation-vessel:metrics',
+          state       = {document: {items: {}}, itemId: 'metrics', windowId: 'first'},
+          calls       = [],
+          receipt     = {sourceWorkspaceId: workspaceId, targetWorkspaceId: Workspace.MAIN_WORKSPACE_ID},
+          workspace   = {
+              getPopupState          : () => state,
+              lastCrossWindowTransfer: receipt,
+              nativeWindows          : {retire: async (id, vessel) => {calls.push(vessel.windowId); return true}},
+              resolveTearOutVessel   : () => calls.length ? null : {windowId: 'first'},
+              workspaceSet           : {getParticipant: () => ({nativeWindow: {windowId: () => state.windowId}})}
+          },
+          retire = () => Workspace.prototype.retireReturnedVessel.call(workspace, workspaceId),
+          park   = Neo.create(VesselPark, {disposeVessel: retire, parkVessel: () => true, reshowVessel: () => true});
+
+    try {
+        expect(await park.onConversionIn({itemId: 'metrics', workspaceKey: workspaceId, windowName: 'popup'})).toBe(true);
+        expect(await retire()).toBe(true);
+        expect(state.closeRequested).toBe(true);
+        expect(await park.onGestureTerminal({itemId: 'metrics', outcome: 'committed'})).toBe(true);
+        expect(park.parkedVessel).toBeNull();
+        expect(calls).toEqual(['first']);
+        expect(receipt.phases).toEqual(['close-dispatched', 'close-acknowledged'])
+    } finally {
+        park.destroy()
+    }
+});
+
 test('a second binding of the vessel window joins the mount in flight', async () => {
     const mainView = {}, mounts = [], state = {host: {parent: null}, document: {items: {}}};
 

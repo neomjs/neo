@@ -1,7 +1,8 @@
-import Component   from '../../../../src/controller/Component.mjs';
-import Example     from '../../model/Example.mjs';
-import HashHistory from '../../../../src/util/HashHistory.mjs';
-import StringUtil  from '../../../../src/util/String.mjs';
+import Component                      from '../../../../src/controller/Component.mjs';
+import Example                        from '../../model/Example.mjs';
+import {releaseLines, whatsNewFamily} from '../../../../src/util/ExampleLink.mjs';
+import HashHistory                    from '../../../../src/util/HashHistory.mjs';
+import StringUtil                     from '../../../../src/util/String.mjs';
 
 /**
  * @summary Routes the overview and the group pages, publishes the groups of the selected build, and shares one build
@@ -89,8 +90,8 @@ class MainContainerController extends Component {
         terms = Example.tokenizeSearchText(view.findQuery);
 
         if (terms.length > 0) {
-            let groupTitles  = Object.fromEntries(view.familyDefinitions.map(definition => [definition.family, definition.title])),
-                published    = view.getCatalogStore().items.filter(record =>
+            let groupTitles = Object.fromEntries(view.familyDefinitions.map(definition => [definition.family, definition.title])),
+                published   = view.getCatalogStore().items.filter(record =>
                     Example.publishes(record, view.catalogMode) && Example.matchesEnvironment(record, value)
                 ),
                 totalMatches = published.filter(record => Example.matchesQuery(record, terms, groupTitles)).length,
@@ -326,7 +327,8 @@ class MainContainerController extends Component {
             envParam   = search.get('env'),
             shareMode  = findQuery === null ? null : view.buildModes.find(mode => mode.id === search.get('catalogMode')),
             mode       = shareMode || legacyMode || (findQuery !== null ? view.buildModes[0] : null),
-            route      = !legacyMode && params.itemId ? '/examples/' + params.itemId : null,
+            // A published group address keeps opening its current group page; the alias maps it to the live route.
+            route      = !legacyMode && params.itemId ? view.exampleFamilyRouteAliases['/examples/' + params.itemId] || '/examples/' + params.itemId : null,
             nextData   = {findQuery: findQuery ?? '', ...(mode ? {catalogMode: mode.id} : {})},
             fromIndex, indexPosition;
 
@@ -516,17 +518,19 @@ class MainContainerController extends Component {
      * `count` holds a group's home records, so every example counts once and the counts add up to the overview's
      * headline. The records other groups lend it through `alsoIn` show on its page and count as `crossCount`; the list
      * and the page show the sum of both. A group with neither gets no entry and no page. `hiddenTileCount` holds the tiles
-     * the device filter leaves out, which the page names. Runs on each catalog load, build and filter selection.
+     * the device filter leaves out, which the page names. "What's new" also gets the newest `releaseLine` of the whole
+     * catalog, the one its members derive from, and `hasUnreleased` while a published member has no `since`. Runs on
+     * each catalog load, build and filter selection.
      */
     publishGroups() {
-        let me                                                    = this,
-            view                                                  = me.component,
-            {catalogMode, environmentFilter, familyDefinitions}   = view,
-            stage                                                 = view.getStage(),
-            published                                             = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
-            filtered                                              = published.filter(record => Example.matchesEnvironment(record, environmentFilter)),
-            groupStore                                            = view.getGroupStore(),
-            groups                                                = [];
+        let me                                                  = this,
+            view                                                = me.component,
+            {catalogMode, environmentFilter, familyDefinitions} = view,
+            stage                                               = view.getStage(),
+            published                                           = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
+            filtered                                            = published.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+            groupStore                                          = view.getGroupStore(),
+            groups                                              = [];
 
         familyDefinitions.forEach(definition => {
             let {family}       = definition,
@@ -544,7 +548,11 @@ class MainContainerController extends Component {
                     count          : home.length,
                     crossCount     : cross.length,
                     hiddenTileCount: tiles.length - tileCount,
-                    tileCount
+                    tileCount,
+                    ...(family === whatsNewFamily && {
+                        hasUnreleased: [...homePublished, ...crossPublished].some(record => !record.since),
+                        releaseLine  : releaseLines(view.getCatalogStore().items).at(-1)
+                    })
                 })
             }
         });

@@ -1,0 +1,8 @@
+{
+  "apps/finance/view/Instrument.mjs": {
+    "no-screaming-snake-case": ["PLOT_BOTTOM","PLOT_LEFT","PLOT_RIGHT","PLOT_TOP"]
+  },
+  "apps/finance/view/WorkspaceStateProvider.mjs": {
+    "no-screaming-snake-case": ["HISTORY_LIMIT","OPENING_ROUNDS","PRINT_LIMIT","TICK_MS"]
+  }
+}

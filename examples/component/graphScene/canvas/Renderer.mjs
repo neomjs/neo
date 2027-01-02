@@ -38,6 +38,7 @@ class Renderer extends GraphScene {
                 'setScene',
                 'setTheme',
                 'startLodLap',
+                'toBlob',
                 'updateMouseState',
                 'updateSize'
             ]

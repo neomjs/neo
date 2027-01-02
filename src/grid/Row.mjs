@@ -1,6 +1,8 @@
-import AbstractComponent from '../component/Abstract.mjs';
-import Component         from '../component/Base.mjs';
-import NeoArray          from '../util/Array.mjs';
+import AbstractComponent     from '../component/Abstract.mjs';
+import Component             from '../component/Base.mjs';
+import ComponentManager      from '../manager/Component.mjs';
+import NeoArray              from '../util/Array.mjs';
+import {resolveCellRenderer} from '../util/CellRenderer.mjs';
 
 /**
  * @summary Represents a single visible row in the Grid.
@@ -86,6 +88,12 @@ class Row extends Component {
      * @protected
      */
     renderedPageOffset = 0
+    /**
+     * The record version this row last painted, so silent record updates invalidate recycled rows.
+     * @member {Number|null} renderedRecordVersion=null
+     * @protected
+     */
+    renderedRecordVersion = null
 
     /**
      * Gives a recycled cell the id of its new slot. A content-sized text container inside it takes the matching
@@ -214,7 +222,9 @@ class Row extends Component {
             value    : fieldValue
         };
 
-        rendererOutput = column.renderer.call(column.rendererScope || gridContainer, rendererConfig);
+        let renderer = Neo.isString(column.renderer) ? resolveCellRenderer(column) : column.renderer;
+
+        rendererOutput = renderer ? renderer.call(column.rendererScope || gridContainer, rendererConfig) : fieldValue;
 
         if (cache.measureOnly && !(typeof rendererOutput === 'string' || typeof rendererOutput === 'number' ||
             rendererOutput instanceof Date || rendererOutput == null ||
@@ -416,6 +426,7 @@ class Row extends Component {
                 selectedColCls     = selectionModel?.selectedColumnCellCls || 'neo-selected';
 
             delete vdom.data?.recordId;
+            me.renderedRecordVersion = null;
 
             view?.rowSelectionModel ? view.rowSelectionModel.applyRowSelection(me, null) : delete vdom['aria-selected'];
 
@@ -462,8 +473,9 @@ class Row extends Component {
             cache              = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store},
             rowHeight;
 
-        me.renderedPageOffset = gridBody.pageOffset;
-        rowHeight             = me.getRowHeight(rowIndex) + 'px';
+        me.renderedPageOffset    = gridBody.pageOffset;
+        me.renderedRecordVersion = record.version ?? null;
+        rowHeight                = me.getRowHeight(rowIndex) + 'px';
 
         Object.assign(vdom, {
             data : {recordId, rowId: rowIndex},
@@ -767,6 +779,38 @@ class Row extends Component {
     }
 
     /**
+     * @summary Leads an event to the row that shows its record now.
+     *
+     * This row is a slot, so it may have another record by the time an event from the page arrives. The path then gets the
+     * ids of the row and the cell component that took the record over. The id is `null` if no row has the record, or if the
+     * component is disabled or hidden by now: no component in here gets an event that was not meant for it, and the grid
+     * still learns about the click. An open editor moves with its record, so it keeps its id.
+     * @param {Object} data     The event with the path it took in the page
+     * @param {String} recordId The record that this row showed there
+     * @returns {Object} `data` itself while nothing has changed
+     */
+    followRecord(data, recordId) {
+        let me       = this,
+            {parent} = me,
+            row      = parent.items.find(({record}) => record && String(parent.getRecordId(record)) === recordId),
+            field    = data.path.find(({data}) => data?.field && data.recordId)?.data.field,
+            ids      = [[me.id, row?.id], ...me.pairIds(me.components?.[field], row?.components?.[field])],
+            follow;
+
+        if (ids.every(([from, to]) => from === to)) {
+            return data
+        }
+
+        follow = node => {
+            let [from, to] = ids.find(([id]) => node?.id === id || node?.id?.startsWith(`${id}__`)) || [];
+
+            return from ? {...node, id: to ? to + node.id.slice(from.length) : null} : node
+        };
+
+        return {...data, path: data.path.map(follow), target: follow(data.target)}
+    }
+
+    /**
      * Relays one lifecycle config to every cell component this row owns. A row is a component,
      * not a container, so the cascade `container.Base` performs for its items is done here by hand
      * for the configs a pooled cell depends on: `mounted`, `theme` and `windowId`.
@@ -882,6 +926,28 @@ class Row extends Component {
     }
 
     /**
+     * @summary Pairs the ids in a cell component with those of the same cell in another row.
+     *
+     * Both cells come from one column, so their children match one by one. A child that finds another class there, or
+     * something disabled or hidden, gets no partner: an event reaches the right component or none.
+     * @param {Neo.component.Abstract} [from]
+     * @param {Neo.component.Abstract} [to]
+     * @returns {Array<Array<String>>} The id of a component in `from`, and the one of its partner if there is one
+     * @protected
+     */
+    pairIds(from, to) {
+        if (!from) {
+            return []
+        }
+
+        let partner  = to?.disabled || to?.hidden ? null : to,
+            children = partner ? ComponentManager.getDirectChildren(partner.id) : [];
+
+        return [[from.id, partner?.id], ...ComponentManager.getDirectChildren(from.id).flatMap((child, index) =>
+            this.pairIds(child, children[index]?.constructor === child.constructor ? children[index] : null))]
+    }
+
+    /**
      * @summary Re-renders this pooled row silently against its bound record on a locale change, deduplicating per payload.
      * @param {Object} [payload] Locale change payload from the owning `Neo.localization.Provider`
      * @returns {Boolean} True when this row rendered a fresh VDOM for `payload`
@@ -934,30 +1000,32 @@ class Row extends Component {
     }
 
     /**
-     * @summary Updates this pooled row to display a record, refreshing cells when the record instance changes.
+     * @summary Updates this pooled row to display a record, refreshing cells when the record identity, row index,
+     * geometry, or record version changes.
      *
      * This is the core method of the Row Pooling architecture. It is called by `Neo.grid.Body`
      * during scrolling or rendering. It updates the internal state (`record`, `rowIndex`)
      * and triggers a VDOM update to reflect the new data.
      *
-     * @param {Object} data
-     * @param {Boolean} [data.force=false] True to force a VDOM update even if record and rowIndex are unchanged.
-     * @param {Object} data.record The new record to display.
-     * @param {Boolean} [data.recycle=true] True to reuse cell VDOMs only while retaining the same record instance.
-     * @param {Number} data.rowIndex The new row index.
+     * @param {Object}  data
+     * @param {Boolean} [data.force=false]  True to force a VDOM update even if record, version, and rowIndex are unchanged.
+     * @param {Object}  data.record         The new record to display.
+     * @param {Boolean} [data.recycle=true] True to reuse cell VDOMs only while retaining the same record instance and version.
+     * @param {Number}  data.rowIndex       The new row index.
      * @param {Boolean} [data.silent=false] True to prevent an immediate VDOM update (useful for batching).
      * @returns {Boolean} True when this row's VDOM was updated, false when skipped.
      */
     updateContent({force=false, record, recycle=true, rowIndex, silent=false}) {
-        let me = this;
+        let me          = this,
+            sameVersion = me.renderedRecordVersion === (record?.version ?? null);
 
         // Optimization: Skip VDOM generation if the state hasn't changed.
         // This prevents thousands of redundant updates during simple scrolling.
-        if (!force && me.record === record && me.rowIndex === rowIndex && !me.hasStaleGeometry()) {
+        if (!force && me.record === record && me.rowIndex === rowIndex && sameVersion && !me.hasStaleGeometry()) {
             return false
         }
 
-        recycle     = recycle && me.record === record;
+        recycle     = recycle && me.record === record && sameVersion;
         me.record   = record;
         me.rowIndex = rowIndex;
 

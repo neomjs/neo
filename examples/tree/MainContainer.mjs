@@ -10,8 +10,8 @@ import TreeList              from '../../src/tree/List.mjs';
 
 /**
  * @summary A tree list over a music library, above the playlist it drags into. A track dropped onto the playlist
- * joins it; with `DragZone.leafNodesOnly` off, an album or an artist brings every track it holds. The drop arrives as
- * the tree's drag zone `drop` event, with the dragged record in the zone's `data`.
+ * joins it; with `DragZone.leafNodesOnly` off, an album or an artist brings every track it holds. The droppable
+ * playlist fires `drop` with the dragged record.
  * @class Neo.examples.tree.MainContainer
  * @extends Neo.examples.ConfigurationViewport
  */
@@ -134,8 +134,6 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Object}
      */
     createExampleComponent() {
-        let me = this;
-
         return {
             module                    : TreeList,
             cls                       : ['tree-library'],
@@ -146,8 +144,7 @@ class MainContainer extends ConfigurationViewport {
             width                     : 320,
 
             dragZoneConfig: {
-                dropZoneIdentifier: {cls: ['tree-playlist-drop']},
-                listeners         : {drop: me.onPlaylistDrop, scope: me}
+                dropZoneIdentifier: {cls: ['tree-playlist-drop']}
             }
         }
     }
@@ -163,7 +160,11 @@ class MainContainer extends ConfigurationViewport {
             height         : 260,
             reference      : 'playlist',
             width          : 320,
-            containerConfig: {cls: ['tree-playlist-drop'], droppable: true},
+            containerConfig: {
+                cls      : ['tree-playlist-drop'],
+                droppable: true,
+                listeners: {drop: 'up.onPlaylistDrop'}
+            },
 
             headers: [{
                 dock : 'top',
@@ -246,11 +247,11 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @summary Adds the dragged record's tracks. The zone keeps the record in its `data` until shortly after the drop.
+     * @summary Adds the dragged record's tracks.
+     * @param {Object} data
+     * @param {Neo.data.Model} data.record The dragged record
      */
-    onPlaylistDrop() {
-        let record = this.exampleComponent.dragZone?.data?.record;
-
+    onPlaylistDrop({record}) {
         record && this.addToPlaylist([record])
     }
 

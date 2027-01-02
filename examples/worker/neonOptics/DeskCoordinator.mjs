@@ -641,7 +641,7 @@ class DeskCoordinator extends Base {
             elId         = `desk-${role}-${++me.seq}`,
             wmItem       = WindowManager.get(windowId),
             winData      = null,
-            dpr          = Neo.config.devicePixelRatio || 1,
+            dpr          = canvas.devicePixelRatio,
             token        = me.bumpEpoch(me.registrationEpochs, windowId),
             sessionToken = role === 'lamp' ? (me.sessionTokens.get(windowId) || me.beginSession(windowId)) : null,
             isCurrent    = () => me.registrationEpochs.get(windowId) === token

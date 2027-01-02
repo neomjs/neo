@@ -200,6 +200,7 @@ Editing is on by default and needs no wiring:
 - **Drag to move.** In the week and month views an event can be dragged to a new time or day. The record dates update when the drag commits. A timed event across midnight is drawn as one part per day in the week and day views. Its parts take no drag and no resize, so its times change in the editor.
 - **Drag the edge to resize.** The event edge handles change the start or end time. `minimumEventDuration` on the state provider, default `30` minutes, stops a resize from collapsing an event to nothing.
 - **Double click to edit.** Double clicking an event opens `Neo.calendar.view.EditEventContainer`, a small floating editor for the title, the owning calendar, the all day flag, and the start and end times. Field changes write straight to the record, so the views repaint as you type.
+- **Open by keyboard.** In the day, week and month views, Tab reaches the appointments as one group and the next Tab leaves it. Enter opens the same editor as a double click. The key map is below.
 - **Edit calendars.** The side panel can open the calendar editor to rename a calendar or change its color, backed by the same calendars store.
 
 Three state values under `events` tune this behavior, and each can be seeded through `modelData`:
@@ -209,13 +210,52 @@ modelData: {
     events: {
         border    : 'left', // 'all-sides', 'left', or 'right'
         enableDrag: true,   // moving and resizing by drag and drop
-        enableEdit: true    // double click opens the event editor
+        enableEdit: true    // double click or Enter opens the event editor
     },
     minimumEventDuration: 15
 }
 ```
 
-Setting `enableDrag: false` and `enableEdit: false` only changes the interaction defaults. Dragging and resizing stop and double click no longer opens the event editor. The flags are not an app permission. Readers can switch them back on in the settings panel and the sidebar can still add a calendar record. Hide or gate those controls in your app when a view must stay unchanged. A related value, `events.enableResizingAcrossOppositeEdge`, controls whether dragging one edge past the other flips the event instead of stopping at the minimum duration.
+Setting `enableDrag: false` and `enableEdit: false` only changes the interaction defaults. Dragging and resizing stop, and neither a double click nor a key opens the event editor. The arrow keys still move between the appointments. The flags are not an app permission. Readers can switch them back on in the settings panel and the sidebar can still add a calendar record. Hide or gate those controls in your app when a view must stay unchanged. A related value, `events.enableResizingAcrossOppositeEdge`, controls whether dragging one edge past the other flips the event instead of stopping at the minimum duration.
+
+### Keyboard
+
+These keys work while an appointment of the day, week or month view has the focus:
+
+| Key | Action |
+| --- | --- |
+| Left, Up | Previous appointment on the screen |
+| Right, Down | Next appointment on the screen |
+| Enter, Space | Open the appointment |
+| Escape, in the editor | Close the editor and return to the appointment |
+| Tab | Leave the appointments |
+
+The order is the start time, then the record key. At the first and the last appointment the focus stays where it is. Screen readers get the title, the dates, the times or "All day", and the name of the calendar.
+
+A double click and the keys both call `openEvent()` of the view, unless `enableEdit` is off. Override it to open a dialog of your own:
+
+```javascript readonly
+import WeekComponent from '../node_modules/neo.mjs/src/calendar/view/week/Component.mjs';
+
+class MyWeekComponent extends WeekComponent {
+    static config = {
+        className: 'MyApp.view.MyWeekComponent'
+    }
+
+    /**
+     * @param {Object}        data
+     * @param {Number|String} data.eventKey The key of the record
+     * @param {Object[]}      data.path     The DOM path, starting at the appointment
+     */
+    openEvent({eventKey, path}) {
+        this.fire('openVisit', {record: this.eventStore.get(eventKey)})
+    }
+}
+
+export default Neo.setupClass(MyWeekComponent);
+```
+
+Hand the class to the calendar with `weekComponentConfig: {module: MyWeekComponent}`.
 
 The gear button in the header opens `Neo.calendar.view.SettingsContainer`, a tabbed panel with General, Day, Week, Month, and Year tabs. Readers can switch the locale, the week start day, weekend visibility, the visible hour range, event borders, and drag and edit toggles there. Every control writes to the same state provider values described above, so the settings panel and your `modelData` seed are two doors into one state. Control the panel itself with three configs on the main container:
 

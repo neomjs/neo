@@ -178,7 +178,7 @@ class DateField extends Picker {
     afterSetValue(value, oldValue) {
         super.afterSetValue(value, oldValue);
 
-        if (oldValue !== undefined) {
+        if (oldValue !== undefined && this.dateSelector) {
             this.dateSelector.value = value
         }
     }

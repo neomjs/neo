@@ -106,6 +106,41 @@ test.describe('Neo.table.header.Button renderer scope', () => {
         expect(scopes, 'it ran once, on the ancestor').toEqual([ancestor])
     });
 
+    test('a renderer resolves after its ancestor is attached', () => {
+        const scopes = [], ancestor = createAncestor(scopes);
+        column = Neo.create(HeaderButton, {appName, dataField: 'country', renderer: 'up.ancestorRenderer'});
+        column.parentComponent = ancestor;
+        expect(renderCell(column, {id: 'table-late'}).html).toBe('ancestor:de');
+        expect(renderCell(column, {id: 'table-late'}).html).toBe('ancestor:de');
+        expect(column.renderer.callbackName).toBe('up.ancestorRenderer');
+        expect(scopes).toEqual([ancestor, ancestor])
+    });
+
+    test('an unresolved renderer logs once and returns the plain value', () => {
+        const errors = [], original = console.error;
+        column = Neo.create(HeaderButton, {appName, dataField: 'country', renderer: 'up.missingRenderer'});
+        console.error = (...args) => errors.push(args);
+        try {
+            expect(renderCell(column, {id: 'table-missing'}).html).toBe('de');
+            expect(renderCell(column, {id: 'table-missing'}).html).toBe('de');
+            expect(errors).toHaveLength(1);
+            expect(errors[0].join(' ')).toContain('up.missingRenderer');
+            expect(errors[0].join(' ')).toContain('country');
+            column.parentComponent = {missingRenderer: ({value}) => `later:${value}`};
+            expect(renderCell(column, {id: 'table-missing'}).html).toBe('later:de')
+        } finally {
+            console.error = original
+        }
+    });
+
+    test('late resolution preserves an explicitly configured scope', () => {
+        const scopes = [], ancestor = createAncestor(scopes), explicit = {};
+        column = Neo.create(HeaderButton, {appName, dataField: 'country', renderer: 'up.ancestorRenderer', rendererScope: explicit});
+        column.parentComponent = ancestor;
+        expect(renderCell(column, {id: 'table-late'}).html).toBe('ancestor:de');
+        expect(scopes).toEqual([explicit])
+    });
+
     test('a function renderer without a scope runs on the table Container', () => {
         const scopes         = [],
               tableContainer = {id: 'table-1'};

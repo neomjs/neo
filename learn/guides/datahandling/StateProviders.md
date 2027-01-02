@@ -53,6 +53,60 @@ A component with a state provider of its own can move below other providers. Its
 
 A component without a state provider of its own stays with the one it found first.
 
+### One price, two locales
+
+Two views share an invoice. One reader expects **€1,234.50**, the other **1.234,50 €**.
+Keep `price` numeric in the shared provider. If a formula puts the formatted text
+there instead, both readers get the same punctuation and a sort compares strings.
+
+```mermaid
+flowchart TD
+    amount["price = 1234.5"] --> first["€1,234.50"]
+    amount --> second["1.234,50 €"]
+    english["View A · en-US"] --> first
+    german["View B · de-DE"] --> second
+```
+
+Import `Format` from `neo.mjs/src/util/Format.mjs` using the same relative path
+as your other Engine imports. In each view, bind the text once the label with
+`reference: 'total'` is available.
+
+```javascript readonly
+let total = this.getReference('total');
+
+this.getStateProvider().createBinding(total.id, 'text', data => Format.format({
+    args     : ['EUR'],
+    component: total,
+    name     : 'currency',
+    value    : data.price
+}))
+```
+
+Changing the price updates both views. Switching the first label’s
+[locale provider](../userinteraction/Localization.md) updates only the readers
+of that locale. The binding tracks the locale because the formatter reads it
+inside the effect. For a fixed-language document, pass an explicit `locale`.
+
+An application can register a name before creating its bindings. This example
+displays a distance recorded in metres as kilometres.
+
+```javascript readonly
+Format.register({
+    app      : this.app,
+    name     : 'distance',
+    formatter: ({locale, value}) => Format.format({
+        args : ['kilometer'],
+        locale,
+        name : 'unit',
+        value: value / 1000
+    })
+})
+```
+
+Pass the receiving component when you use `distance`. Its application owns the
+name, so two applications sharing a worker can choose different units. Register
+once per application. A second registration or a built-in name is rejected.
+
 ## Inline State Providers
 
 > **Standalone workspace note:** `Neo.state.Provider` is loaded on demand. Whenever you declare an inline `stateProvider` object in your own workspace, import `StateProvider` and pass `module: StateProvider` inside `stateProvider`. The live previews below use `'../state/Provider.mjs'`; in an `npx neo-app` workspace view (for example `apps/my-app/view/MainView.mjs`), import from `'../../../node_modules/neo.mjs/src/state/Provider.mjs'` (adjusted to your file's depth).
@@ -106,6 +160,15 @@ Inside the Container are 2 Labels which bind their `text` config to a data prop 
 
 We can easily bind 1:1 to specific data props using the following syntax:</br>
 `bind: {text: data => data.hello}`
+
+For a single data prop its name is enough, and a nested one has a path:</br>
+`bind: {text: 'hello'}`, `bind: {text: 'user.firstName'}`
+
+A name computes nothing. `bind: {hidden: '!ready'}` looks for a data prop called `!ready`, finds none, and the
+log tells you to bind a function instead: `bind: {hidden: data => !data.ready}`
+
+A two-way binding also writes what the user changes back into the data prop, so it needs the name:</br>
+`bind: {value: {key: 'user.firstName', twoWay: true}}`
 
 ### Bindings with multiple data props
 ```javascript live-preview
@@ -734,6 +797,102 @@ In this example:
 *   A `GridContainer` binds its `store` config directly to `mySharedStore`, allowing it to
     display and interact with the data.
 *   A `Button` demonstrates how to programmatically interact with the store by adding a new record.
+
+### Editing a Store Record with Two-Way Bindings
+
+When state holds a `Neo.data.Record` (for example `selected: store.get(1)`), a two-way binding to any path below it (`selected.name`, `selected.address.city`) writes straight into that record through `record.set()`. Multiple fields updated in one `setData()` call coalesce into a single `record.set()` call so the owning `Store` fires `recordChange` once, and any bound list, grid, or sibling component updates automatically — with no change handlers on the form fields.
+
+```javascript live-preview
+import CheckBox      from '../form/field/CheckBox.mjs';
+import Container     from '../container/Base.mjs';
+import DateField     from '../form/field/Date.mjs';
+import List          from '../list/Base.mjs';
+import NumberField   from '../form/field/Number.mjs';
+import SelectField   from '../form/field/Select.mjs';
+import StateProvider from '../state/Provider.mjs';
+import Store         from '../data/Store.mjs';
+import TextField     from '../form/field/Text.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.vm8.MainView',
+        layout   : {ntype: 'hbox', align: 'stretch'},
+        style    : {gap: '16px', padding: '16px'},
+
+        stateProvider: {
+            module: StateProvider,
+            data  : {
+                selected: null
+            },
+            stores: {
+                members: {
+                    module: Store,
+                    data  : [
+                        {id: 1, name: 'Emmy',   role: 'Architect', teamSize: 6, startDate: '2025-03-01', active: true},
+                        {id: 2, name: 'Maryam', role: 'Lead',      teamSize: 4, startDate: '2025-07-15', active: true},
+                        {id: 3, name: 'Sophie', role: 'Research',  teamSize: 3, startDate: '2026-01-10', active: false}
+                    ]
+                }
+            }
+        },
+
+        items: [{
+            module       : List,
+            bind         : {store: 'stores.members'},
+            displayField : 'name',
+            selectedIndex: 0,
+            width        : 180,
+            listeners    : {
+                itemClick: 'up.onMemberClick'
+            }
+        }, {
+            module      : Container,
+            flex        : 1,
+            layout      : {ntype: 'vbox', align: 'stretch'},
+            itemDefaults: {flex: 'none', labelPosition: 'left', labelWidth: 100},
+            items       : [{
+                module   : TextField,
+                bind     : {value: {key: 'selected.name', twoWay: true}},
+                labelText: 'Name'
+            }, {
+                module   : SelectField,
+                bind     : {value: {key: 'selected.role', twoWay: true}},
+                labelText: 'Role',
+                options  : ['Architect', 'Lead', 'Research']
+            }, {
+                module   : NumberField,
+                bind     : {value: {key: 'selected.teamSize', twoWay: true}},
+                labelText: 'Team size',
+                maxValue : 50,
+                minValue : 1
+            }, {
+                module   : DateField,
+                bind     : {value: {key: 'selected.startDate', twoWay: true}},
+                labelText: 'Start date'
+            }, {
+                module   : CheckBox,
+                bind     : {checked: {key: 'selected.active', twoWay: true}},
+                labelText: 'Active'
+            }]
+        }]
+    }
+
+    onConstructed() {
+        super.onConstructed();
+
+        let provider = this.getStateProvider();
+
+        provider.setData({selected: provider.getStore('members').getAt(0)})
+    }
+
+    onMemberClick({record}) {
+        this.setState({selected: record})
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+Click any member in the list to switch `selected`, then edit the fields on the right. Every field updates the backing record directly via its two-way binding — no `change` listeners are needed, and the list re-renders the changed item as soon as `members` emits `recordChange`.
 
 This approach provides a clean and efficient way to manage and share data across your
 application, leveraging the power of the state provider system.

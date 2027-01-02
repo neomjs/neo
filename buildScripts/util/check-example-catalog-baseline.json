@@ -1,5 +1,9 @@
 [
     {
+        "path": "examples/board/salesPipeline/browserReads",
+        "why": "The Sales Pipeline card launches this page; its source link stays on the board both pages share."
+    },
+    {
         "path": "examples/button/effect",
         "why": "listed before the check"
     },
@@ -8,8 +12,24 @@
         "why": "listed before the check"
     },
     {
+        "path": "examples/chat/container",
+        "why": "Standalone one-config replay page verifying Neo.chat.Container (#25208); the visitor-facing chat showcase lives in #25215."
+    },
+    {
+        "path": "examples/chat/fiftyAgents/child",
+        "why": "The window examples/chat/fiftyAgents opens for one conversation. It is empty on its own."
+    },
+    {
         "path": "examples/component/canvas",
         "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/emptyState",
+        "why": "Workbench for the Neo.component.EmptyState reference page, which shows the component alone."
+    },
+    {
+        "path": "examples/component/icon",
+        "why": "class-page workbench (#25091)"
     },
     {
         "path": "examples/component/multiWindowCoronaGallery/childapp",
@@ -82,6 +102,10 @@
     {
         "path": "examples/desktop/basic",
         "why": "listed before the check"
+    },
+    {
+        "path": "examples/dialog/changeReview",
+        "why": "Standalone detached test fixture for Neo.dialog.ChangeReview (#25243) and its Playwright E2E suite, not a visitor-facing Portal example."
     },
     {
         "path": "examples/fields",
@@ -190,6 +214,10 @@
     {
         "path": "examples/todoList/version1",
         "why": "listed before the check"
+    },
+    {
+        "path": "examples/toolbar/base",
+        "why": "Dock control workbench for the Neo.toolbar.Base reference page. The Portal catalogue features toolbar/application."
     },
     {
         "path": "examples/toolbar/paging",

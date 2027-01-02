@@ -6,12 +6,6 @@
     "prefer-me-alias": ["Feed.stop"],
     "static-config-order": ["Feed.batchCount_"]
   },
-  "apps/workstation/store/PlanLinks.mjs": {
-    "prefer-me-alias": ["PlanLinks.construct"]
-  },
-  "apps/workstation/store/Scale.mjs": {
-    "prefer-me-alias": ["Scale.construct"]
-  },
   "apps/workstation/tour/GestureDriver.mjs": {
     "compact-jsdoc-loss": ["GestureDriver.construct","GestureDriver.settledPromise"],
     "max-positional-params": ["GestureDriver.cancelTearOutGesture","GestureDriver.createFilmCursorDot"],
@@ -21,6 +15,9 @@
   },
   "apps/workstation/tour/NativeGestureDriver.mjs": {
     "method-order": ["NativeGestureDriver.deriveVesselFrame","NativeGestureDriver.executeJourneyStep","NativeGestureDriver.executeNativeReturnStep","NativeGestureDriver.getTearOutCommitState"]
+  },
+  "apps/workstation/tour/cueVocabulary.mjs": {
+    "no-screaming-snake-case": ["WORKSTATION_CUE_TYPES"]
   },
   "apps/workstation/view/BoardPane.mjs": {
     "method-order": ["BoardPane.onPeopleKeyChange","BoardPane.onPeopleLoad"],
@@ -53,6 +50,7 @@
     "max-positional-params": ["VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.createPopupWorkspace","VesselWorkspace.onTearOutDocumentChange","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveDockReturnDescriptor"],
     "method-jsdoc": ["VesselWorkspace.destroy","VesselWorkspace.getPlacementHints"],
     "method-order": ["VesselWorkspace.admitDockPopOut","VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.afterRefreshDockWorkspace","VesselWorkspace.afterSetTopologyGroupId","VesselWorkspace.afterSetWindowId","VesselWorkspace.afterTearOutWindowConnect","VesselWorkspace.afterTearOutWindowDisconnect","VesselWorkspace.applyTearOutOperation","VesselWorkspace.beforeRefreshDockWorkspace","VesselWorkspace.closeTearOutVessel","VesselWorkspace.commitCrossWindowTransfer","VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.createPopupWorkspace","VesselWorkspace.destroy","VesselWorkspace.getDockParticipationConfig","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.getPlacementHints","VesselWorkspace.getPopupState","VesselWorkspace.getWorkspaceDocument","VesselWorkspace.initializeVesselResources","VesselWorkspace.initializeWorkspaceTopology","VesselWorkspace.isBrowserPopupHost","VesselWorkspace.openTearOutVessel","VesselWorkspace.parkTearOutVessel","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.tearOutVesselKey"],
+    "no-screaming-snake-case": ["VesselWorkspace.CROSS_WINDOW_SORT_GROUP","VesselWorkspace.MAIN_WORKSPACE_ID","VesselWorkspace.POPUP_REFUSAL_MESSAGE","VesselWorkspace.VESSEL_WORKSPACE_PREFIX"],
     "prefer-me-alias": ["VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.mountVesselWorkspace","VesselWorkspace.onDockWorkspaceReturn","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.setPopupRefusalGuidance"],
     "static-config-order": ["VesselWorkspace.dockHistoryDepth","VesselWorkspace.enableDockTearOutLifecycle"]
   },

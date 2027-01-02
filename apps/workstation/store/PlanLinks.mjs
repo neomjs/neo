@@ -17,23 +17,27 @@ class PlanLinks extends DependencyStore {
     }
 
     /**
-     * @summary Seeds the links once, unless records were passed in.
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-
-        if (!this.getCount()) {
-            this.add(this.generateData())
-        }
-    }
-
-    /**
      * @summary Builds one finish-to-start link record per plan row, keyed by its two task ids.
      * @returns {Object[]}
      */
     generateData() {
         return releaseLinkRows.map(([fromId, toId]) => ({id: `${fromId}--${toId}`, fromId, lagUnit: 'day', toId, type: 'FS'}))
+    }
+
+    /**
+     * @summary Seeds the links once, unless records were passed in.
+     *
+     * The unfiltered projection (`allItems`) is created empty and receives the records of its owner, so it must
+     * not seed its own.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        if (!me.isAllItems && !me.data && !me.holdsRecords()) {
+            me.add(me.generateData())
+        }
     }
 }
 

@@ -1,5 +1,8 @@
 {
   "examples/workbench/CodeView.mjs": {
     "method-order": ["CodeView.afterSetCode"]
+  },
+  "examples/workbench/ConfigFormatter.mjs": {
+    "no-screaming-snake-case": ["JSON_NUMBER_RE","PROTO_CHAIN_KEYS","VALID_IDENTIFIER_RE","WRITABLE_TYPES"]
   }
 }

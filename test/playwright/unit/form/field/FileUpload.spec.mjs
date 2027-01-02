@@ -238,6 +238,51 @@ test.describe('FileUpload documented-optional URL configs', () => {
     });
 });
 
+test.describe('FileUpload action button name', () => {
+    test('names what a click does in every state', () => {
+        const field = Neo.create(FileUpload, {appName: 'TestApp', uploadUrl: '/upload'});
+
+        expect(field.vdom.cn[2]['aria-label']).toBe('Remove file');
+
+        Object.entries({
+            starting          : 'Cancel upload',
+            uploading         : 'Cancel upload',
+            'upload-failed'   : 'Remove file',
+            'scan-failed'     : 'Remove file',
+            downloadable      : 'Delete file',
+            'not-downloadable': 'Delete file',
+            deleted           : 'Remove file',
+            error             : 'Remove file',
+            ready             : 'Remove file'
+        }).forEach(([state, name]) => {
+            field.state = state;
+            expect(field.vdom.cn[2]['aria-label'], state).toBe(name)
+        });
+
+        field.destroy()
+    });
+
+    test('uses overridden UI strings, including for an initially configured document', () => {
+        const field = Neo.create(FileUpload, {
+            appName     : 'TestApp',
+            cancelUpload: 'Upload abbrechen',
+            deleteFile  : 'Datei löschen',
+            document    : {id: 1, fileName: 'a.pdf', size: 10, status: 'AVAILABLE'},
+            removeFile  : 'Datei entfernen'
+        });
+
+        expect(field.vdom.cn[2]['aria-label']).toBe('Datei löschen');
+
+        field.state = 'uploading';
+        expect(field.vdom.cn[2]['aria-label']).toBe('Upload abbrechen');
+
+        field.state = 'upload-failed';
+        expect(field.vdom.cn[2]['aria-label']).toBe('Datei entfernen');
+
+        field.destroy()
+    })
+});
+
 test.describe('FileUpload transport seam', () => {
     test('class transports are field-owned while passed instances remain caller-owned', () => {
         const
@@ -720,6 +765,77 @@ test.describe('FileUpload after the X', () => {
 
             expect(field.cls).toContain('neo-field-empty');
             expect(changes).toEqual([null]);
+
+            field.destroy()
+        })
+    }
+
+    test('the X on a starting upload cancels it before anything is sent', async () => {
+        const
+            focused = [],
+            waiting = [],
+            field   = Neo.create(FileUpload, {
+                appName        : 'TestApp',
+                uploadTransport: TestTransport,
+                uploadUrl      : '/unused'
+            });
+
+        field.focus   = id => focused.push(id);
+        field.timeout = () => new Promise(resolve => {waiting.push(resolve)});
+
+        const cancelled = field.upload({name: 'first.txt', size: 10});
+
+        expect(field.state).toBe('starting');
+        expect(field.vdom.cn[2]['aria-label']).toBe('Cancel upload');
+
+        field.onActionButtonClick();
+
+        expect(field.state).toBe('ready');
+        expect(field.file).toBeNull();
+        expect(field.cls).toContain('neo-field-empty');
+
+        waiting.splice(0).forEach(resolve => resolve());
+        await cancelled;
+
+        expect(field.uploadTransport.uploadCalls).toEqual([]);
+        expect(field.state).toBe('ready');
+        expect(focused).toEqual([field.getInputEl().id]);
+
+        field.destroy()
+    });
+
+    for (const [name, retry] of [['the same file', null], ['another file', {name: 'second.txt', size: 10}]]) {
+        test(`${name} chosen right after cancelling a starting upload is sent exactly once`, async () => {
+            const
+                first   = {name: 'first.txt', size: 10},
+                second  = retry || first,
+                waiting = [],
+                field   = Neo.create(FileUpload, {
+                    appName        : 'TestApp',
+                    uploadTransport: TestTransport,
+                    uploadUrl      : '/unused'
+                });
+
+            field.timeout = () => new Promise(resolve => {waiting.push(resolve)});
+
+            const cancelled = field.upload(first);
+
+            field.onActionButtonClick();
+
+            const releaseCancelled = waiting.splice(0);
+            const uploaded         = field.upload(second);
+
+            releaseCancelled.forEach(resolve => resolve());
+            await cancelled;
+
+            expect(field.uploadTransport.uploadCalls).toEqual([]);
+            expect(field.state).toBe('starting');
+
+            waiting.splice(0).forEach(resolve => resolve());
+            await uploaded;
+
+            expect(field.uploadTransport.uploadCalls).toEqual([second]);
+            expect(field.state).toBe('downloadable');
 
             field.destroy()
         })

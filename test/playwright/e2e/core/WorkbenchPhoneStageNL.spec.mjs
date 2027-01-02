@@ -74,13 +74,14 @@ test.describe('Workbench stage on a phone', () => {
 
         expect(tabs.width).toBe(500);
 
-        await expect.poll(async () => (await measure(page, tabs.id)).height, {timeout: 15000}).toBe(300);
+        await expect(async () => {
+            const geometry = await measure(page, tabs.id);
 
-        const geometry = await measure(page, tabs.id);
-
-        expect(geometry.left).toBeGreaterThanOrEqual(geometry.contentLeft);
-        expect(geometry.right).toBeLessThanOrEqual(geometry.contentRight);
-        expect(geometry.scrollsX, 'nothing on the stage reaches past its width').toBe(false)
+            expect(geometry.height).toBe(300);
+            expect(geometry.left).toBeGreaterThanOrEqual(geometry.contentLeft);
+            expect(geometry.right).toBeLessThanOrEqual(geometry.contentRight);
+            expect(geometry.scrollsX, 'nothing on the stage reaches past its width').toBe(false)
+        }).toPass({timeout: 15000})
     });
 
     test('a short phone keeps the Inspector controls and code in view below a tall component', async ({neuralLink, page}) => {

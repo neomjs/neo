@@ -1,0 +1,465 @@
+.neo-code-diff {
+    background-color: var(--neo-code-diff-background-color);
+    border          : var(--neo-code-diff-border);
+    border-radius   : var(--neo-code-diff-border-radius);
+    box-sizing      : border-box;
+    color           : var(--neo-code-diff-color);
+    direction       : ltr;
+    font-family     : var(--neo-code-diff-font-family);
+    font-size       : var(--neo-code-diff-font-size);
+    line-height     : var(--neo-code-diff-row-height);
+    overflow        : auto;
+    position        : relative;
+    text-align      : start;
+    unicode-bidi    : isolate;
+
+    &.neo-code-diff-split {
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+
+    &.neo-code-diff-unified {
+        .neo-list-item.neo-code-diff-row {
+            min-width: max(100%, var(--neo-code-diff-unified-width, 100%));
+            width    : max(100%, var(--neo-code-diff-unified-width, 100%));
+        }
+
+        .neo-code-diff-ln-old {
+            left    : 0;
+            position: sticky;
+            z-index : 1;
+        }
+
+        .neo-code-diff-ln-new {
+            left    : var(--neo-code-diff-ln-width);
+            position: sticky;
+            z-index : 1;
+        }
+
+        .neo-code-diff-sign {
+            left    : calc(var(--neo-code-diff-ln-width) * 2);
+            position: sticky;
+            z-index : 1;
+        }
+
+        .neo-code-diff-hunk-header,
+        .neo-code-diff-gap-controls,
+        .neo-code-diff-notice-text {
+            left    : var(--neo-code-diff-hunk-padding-inline);
+            position: sticky;
+        }
+
+        .neo-code-diff-hunk-actions {
+            position: sticky;
+            right   : var(--neo-code-diff-hunk-padding-inline);
+        }
+
+        .neo-list-item.neo-code-diff-gap {
+            justify-content: flex-start;
+        }
+
+        .neo-code-diff-code {
+            flex: 0 0 auto;
+        }
+    }
+
+    .neo-list-item.neo-code-diff-row {
+        align-items     : stretch;
+        background-color: transparent;
+        border-block-end: none;
+        box-sizing      : border-box;
+        color           : inherit;
+        cursor          : text;
+        display         : flex;
+        font-family     : inherit;
+        height          : var(--neo-code-diff-row-height);
+        line-height     : var(--neo-code-diff-row-height);
+        min-width       : 0;
+        padding         : 0;
+        width           : 100%;
+
+        &:hover,
+        &:active {
+            background-color: transparent;
+            color           : inherit;
+        }
+
+        &.neo-navigator-active-item {
+            outline       : var(--neo-code-diff-focus-outline);
+            outline-offset: var(--neo-code-diff-focus-outline-offset);
+        }
+    }
+
+    .neo-list-item.neo-code-diff-unified-row.neo-code-diff-line-add,
+    .neo-list-item.neo-code-diff-unified-row.neo-code-diff-line-add:hover,
+    .neo-list-item.neo-code-diff-unified-row.neo-code-diff-line-add:active,
+    .neo-code-diff-split-cell.neo-code-diff-line-add {
+        --neo-code-diff-cell-tint: var(--neo-code-diff-add-background-color);
+        background-color         : var(--neo-code-diff-add-background-color);
+
+        .neo-code-diff-ln,
+        .neo-code-diff-sign {
+            background-color: var(--neo-code-diff-background-color);
+            background-image: linear-gradient(var(--neo-code-diff-add-gutter-background-color), var(--neo-code-diff-add-gutter-background-color));
+            color           : var(--neo-code-diff-add-sign-color);
+        }
+
+        .neo-code-diff-word-change {
+            background-color: var(--neo-code-diff-add-word-background-color);
+            border-radius   : var(--neo-code-diff-word-border-radius);
+        }
+    }
+
+    .neo-list-item.neo-code-diff-unified-row.neo-code-diff-line-remove,
+    .neo-list-item.neo-code-diff-unified-row.neo-code-diff-line-remove:hover,
+    .neo-list-item.neo-code-diff-unified-row.neo-code-diff-line-remove:active,
+    .neo-code-diff-split-cell.neo-code-diff-line-remove {
+        --neo-code-diff-cell-tint: var(--neo-code-diff-remove-background-color);
+        background-color         : var(--neo-code-diff-remove-background-color);
+
+        .neo-code-diff-ln,
+        .neo-code-diff-sign {
+            background-color: var(--neo-code-diff-background-color);
+            background-image: linear-gradient(var(--neo-code-diff-remove-gutter-background-color), var(--neo-code-diff-remove-gutter-background-color));
+            color           : var(--neo-code-diff-remove-sign-color);
+        }
+
+        .neo-code-diff-word-change {
+            background-color: var(--neo-code-diff-remove-word-background-color);
+            border-radius   : var(--neo-code-diff-word-border-radius);
+        }
+    }
+
+    .neo-code-diff-split-row {
+        display  : flex;
+        min-width: 0;
+        width    : 100%;
+    }
+
+    .neo-code-diff-split-cell {
+        --neo-code-diff-cell-tint: transparent;
+        align-items              : stretch;
+        box-sizing               : border-box;
+        display                  : flex;
+        flex                     : 0 0 50%;
+        min-width                : 0;
+        overflow                 : hidden;
+        width                    : 50%;
+
+        .neo-code-diff-code-wrap {
+            display  : flex;
+            flex     : 1 1 auto;
+            min-width: 0;
+            overflow : hidden;
+            position : relative;
+
+            &.neo-code-diff-cut-start::before {
+                background-image  : linear-gradient(to left, transparent, var(--neo-code-diff-cell-tint) 85%),
+                                    linear-gradient(to left, transparent, var(--neo-code-diff-background-color) 85%);
+                content           : '';
+                inset-block       : 0;
+                inset-inline-start: 0;
+                pointer-events    : none;
+                position          : absolute;
+                user-select       : none;
+                width             : 14px;
+                z-index           : 1;
+            }
+
+            &.neo-code-diff-cut-end::after {
+                align-items     : center;
+                background-image: linear-gradient(to right, transparent, var(--neo-code-diff-cell-tint) 42%),
+                                  linear-gradient(to right, transparent, var(--neo-code-diff-background-color) 42%);
+                color           : var(--neo-code-diff-gutter-color);
+                content         : '…';
+                display         : flex;
+                font-weight     : var(--neo-code-diff-sign-font-weight);
+                inset-block     : 0;
+                inset-inline-end: 0;
+                justify-content : flex-end;
+                padding-inline  : 12px 4px;
+                pointer-events  : none;
+                position        : absolute;
+                user-select     : none;
+                z-index         : 1;
+            }
+        }
+
+        .neo-code-diff-code {
+            overflow-x     : auto;
+            overflow-y     : hidden;
+            padding        : 0;
+            scrollbar-width: none;
+        }
+
+        .neo-code-diff-code-track {
+            box-sizing    : border-box;
+            display       : inline-block;
+            min-width     : 100%;
+            padding       : 0 var(--neo-code-diff-code-padding-inline);
+            vertical-align: top;
+        }
+
+        &.neo-code-diff-split-old {
+            border-inline-end: var(--neo-code-diff-divider-border);
+
+            .neo-code-diff-code-track {
+                min-width: max(100%, var(--neo-code-diff-split-old-width, 100%));
+            }
+        }
+
+        &.neo-code-diff-split-new .neo-code-diff-code-track {
+            min-width: max(100%, var(--neo-code-diff-split-new-width, 100%));
+        }
+
+        &.neo-code-diff-line-empty {
+            background-color: var(--neo-code-diff-empty-cell-background-color);
+            user-select     : none;
+        }
+    }
+
+    .neo-code-diff-split-scrollbars {
+        background-color  : var(--neo-code-diff-background-color);
+        border-block-start: var(--neo-code-diff-gutter-border);
+        bottom            : 0;
+        box-sizing        : border-box;
+        display           : flex;
+        list-style        : none;
+        margin            : 0;
+        padding           : 0;
+        position          : sticky;
+        user-select       : none;
+        width             : 100%;
+        z-index           : 2;
+    }
+
+    .neo-code-diff-split-scrollbar-half {
+        box-sizing: border-box;
+        display   : flex;
+        flex      : 0 0 50%;
+        min-width : 0;
+        width     : 50%;
+
+        &.neo-code-diff-split-scrollbar-old {
+            border-inline-end: var(--neo-code-diff-divider-border);
+
+            .neo-code-diff-hscroll-track {
+                width: max(100%, var(--neo-code-diff-split-old-width, 100%));
+            }
+        }
+
+        &.neo-code-diff-split-scrollbar-new .neo-code-diff-hscroll-track {
+            width: max(100%, var(--neo-code-diff-split-new-width, 100%));
+        }
+    }
+
+    .neo-code-diff-split-scrollbar-gutter {
+        background-color: var(--neo-code-diff-gutter-background-color);
+        flex            : none;
+        width           : calc(var(--neo-code-diff-ln-width) + var(--neo-code-diff-sign-width));
+    }
+
+    .neo-code-diff-hscroll {
+        flex      : 1 1 auto;
+        height    : 12px;
+        min-width : 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+
+    .neo-code-diff-hscroll-track {
+        height: 1px;
+    }
+
+    .neo-code-diff-ln {
+        background-color     : var(--neo-code-diff-background-color);
+        background-image     : linear-gradient(var(--neo-code-diff-gutter-background-color), var(--neo-code-diff-gutter-background-color));
+        border-inline-end    : var(--neo-code-diff-gutter-border);
+        box-sizing           : border-box;
+        color                : var(--neo-code-diff-gutter-color);
+        flex                 : none;
+        font-variant-numeric : tabular-nums;
+        padding-inline       : var(--neo-code-diff-gutter-padding-inline);
+        text-align           : end;
+        user-select          : none;
+        width                : var(--neo-code-diff-ln-width);
+    }
+
+    .neo-code-diff-sign {
+        background-color: var(--neo-code-diff-background-color);
+        background-image: linear-gradient(var(--neo-code-diff-gutter-background-color), var(--neo-code-diff-gutter-background-color));
+        box-sizing      : border-box;
+        color           : var(--neo-code-diff-gutter-color);
+        flex            : none;
+        font-weight     : var(--neo-code-diff-sign-font-weight);
+        text-align      : center;
+        user-select     : none;
+        width           : var(--neo-code-diff-sign-width);
+    }
+
+    .neo-code-diff-sr-only {
+        border     : 0;
+        clip-path  : inset(50%);
+        height     : 1px;
+        margin     : -1px;
+        overflow   : hidden;
+        padding    : 0;
+        position   : absolute;
+        user-select: none;
+        white-space: nowrap;
+        width      : 1px;
+    }
+
+    .neo-code-diff-code {
+        background-color: transparent;
+        border          : none;
+        border-radius   : 0;
+        color           : inherit;
+        flex            : 1 1 auto;
+        font-family     : inherit;
+        font-size       : inherit;
+        line-height     : inherit;
+        margin          : 0;
+        min-width       : 0;
+        padding         : 0 var(--neo-code-diff-code-padding-inline);
+        tab-size        : 4;
+        user-select     : text;
+        white-space     : pre;
+    }
+
+    .neo-code-diff-badge {
+        align-self      : center;
+        background-color: var(--neo-code-diff-badge-background-color);
+        border          : var(--neo-code-diff-badge-border);
+        border-radius   : var(--neo-code-diff-badge-border-radius);
+        color           : var(--neo-code-diff-badge-color);
+        display         : inline-block;
+        flex            : none;
+        font-family     : var(--neo-code-diff-ui-font-family);
+        font-size       : var(--neo-code-diff-badge-font-size);
+        line-height     : 1.2;
+        margin-inline   : var(--neo-code-diff-badge-margin-inline);
+        padding         : var(--neo-code-diff-badge-padding);
+        user-select     : none;
+        vertical-align  : middle;
+    }
+
+    .neo-list-item.neo-code-diff-hunk {
+        align-items     : center;
+        background-color: var(--neo-code-diff-hunk-background-color);
+        border-block    : var(--neo-code-diff-hunk-border);
+        color           : var(--neo-code-diff-hunk-color);
+        cursor          : default;
+        justify-content : space-between;
+        padding-inline  : var(--neo-code-diff-hunk-padding-inline);
+        user-select     : none;
+
+        &:hover,
+        &:active {
+            background-color: var(--neo-code-diff-hunk-background-color);
+            color           : var(--neo-code-diff-hunk-color);
+        }
+    }
+
+    .neo-code-diff-hunk-header {
+        font-weight: var(--neo-code-diff-hunk-font-weight);
+        overflow   : hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .neo-code-diff-hunk-actions {
+        align-items: center;
+        display    : flex;
+        flex       : none;
+        gap        : var(--neo-code-diff-action-gap);
+    }
+
+    .neo-code-diff-hunk-action,
+    .neo-code-diff-gap-btn {
+        align-items     : center;
+        background-color: var(--neo-code-diff-action-background-color);
+        border          : var(--neo-code-diff-action-border);
+        border-radius   : var(--neo-code-diff-action-border-radius);
+        color           : var(--neo-code-diff-action-color);
+        cursor          : pointer;
+        display         : inline-flex;
+        font-family     : var(--neo-code-diff-ui-font-family);
+        font-size       : var(--neo-code-diff-action-font-size);
+        font-weight     : var(--neo-code-diff-action-font-weight);
+        gap             : var(--neo-code-diff-action-gap);
+        height          : var(--neo-code-diff-action-height);
+        line-height     : 1;
+        padding         : var(--neo-code-diff-action-padding);
+        user-select     : none;
+
+        &:hover {
+            background-color: var(--neo-code-diff-action-background-color-hover);
+        }
+
+        &:focus-visible {
+            outline       : var(--neo-code-diff-focus-outline);
+            outline-offset: var(--neo-code-diff-focus-outline-offset);
+        }
+    }
+
+    .neo-list-item.neo-code-diff-gap {
+        align-items     : center;
+        background-color: var(--neo-code-diff-gap-background-color);
+        border-block    : var(--neo-code-diff-gap-border);
+        color           : var(--neo-code-diff-gap-color);
+        cursor          : default;
+        justify-content : center;
+        padding-inline  : var(--neo-code-diff-hunk-padding-inline);
+        user-select     : none;
+
+        &:hover,
+        &:active {
+            background-color: var(--neo-code-diff-gap-background-color);
+            color           : var(--neo-code-diff-gap-color);
+        }
+    }
+
+    .neo-code-diff-gap-controls {
+        align-items: center;
+        display    : flex;
+        gap        : var(--neo-code-diff-action-gap);
+    }
+
+    .neo-list-item.neo-code-diff-notice {
+        align-items     : center;
+        background-color: var(--neo-code-diff-notice-background-color);
+        border-block-end: var(--neo-code-diff-hunk-border);
+        color           : var(--neo-code-diff-notice-color);
+        cursor          : default;
+        font-family     : var(--neo-code-diff-ui-font-family);
+        padding-inline  : var(--neo-code-diff-hunk-padding-inline);
+        user-select     : none;
+
+        &:hover,
+        &:active {
+            background-color: var(--neo-code-diff-notice-background-color);
+            color           : var(--neo-code-diff-notice-color);
+        }
+    }
+}
+
+.neo-code-diff .neo-code-diff-split-cell .neo-code-diff-code::-webkit-scrollbar {
+    display: none;
+}
+
+.neo-code-diff .neo-code-diff-hscroll::-webkit-scrollbar {
+    height: 10px;
+    width : 10px;
+}
+
+.neo-code-diff .neo-code-diff-hscroll::-webkit-scrollbar-track {
+    background-color: var(--neo-code-diff-gutter-background-color);
+}
+
+.neo-code-diff .neo-code-diff-hscroll::-webkit-scrollbar-thumb {
+    background-clip : content-box;
+    background-color: var(--neo-code-diff-gutter-color);
+    border          : 2px solid transparent;
+    border-radius   : var(--neo-code-diff-border-radius);
+}

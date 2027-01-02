@@ -94,6 +94,25 @@ The scheduler matches events to rows using `resourceIdField`. For example, if yo
 store.getRangeRecords(axisStart, axisEnd, rowRecord[resourceIdField]);
 ```
 
+### Follow one booking in a details panel
+
+A resource can have two shifts on the same day. To show the one the planner chose, give the parent
+state provider a `shiftId` field (initially `null`) and add this binding to the Scheduler:
+
+```javascript
+{
+    selectableEvents: true,
+    bind: {selectedEventId: {key: 'shiftId', twoWay: true}}
+}
+```
+
+Clicking a bar writes its event-store key to `shiftId`, including numeric `0`. Your panel can read the
+same field. Set it to another booking's key to move the indication, or to `null` to clear it. Filtering
+a booking out of view keeps the choice. Removing it or replacing the event store clears it.
+
+Selection is off by default. In [Time Zones](https://github.com/neomjs/neo/blob/dev/examples/scheduler/timeZones/Viewport.mjs), Enter or Space
+chooses the focused shift. When an editor or keyboard command menu is available it keeps those keys.
+
 ## 4. The Time Axis: Range, Ticks, Snapping, and Non-Working Days
 
 The `timeAxis` configuration instantiates `Neo.timeline.TimeAxis` (`src/timeline/TimeAxis.mjs`), which handles coordinate projection, viewport tick generation, and calendar constraints without reading the DOM:
@@ -348,6 +367,21 @@ barRenderer: (bar, {vdom}) => {
 ```
 
 The hook receives `bar` (describing the event and its coordinates) and context `{vdom}` representing the virtual DOM node of the bar. You can append CSS classes, adjust inline styles, or insert nested child elements (e.g. status badges or icons).
+
+### Reading a short booking without opening the editor
+
+Add `barTooltip: {}` to the Scheduler config to show details on hover or keyboard focus. In the
+[studio example](https://neomjs.com/examples/scheduler/basic/), focus the rows, press Enter and then
+ArrowRight. The tooltip follows you from Quartet recording to Piano overdubs. It shows the full title,
+the room and the same dates the bar announces, using the time axis's locale and time zone.
+
+Press Escape to return to the rows. Space opens the editor and hides the tooltip. Escape in the editor
+takes you back to the same booking.
+
+The Scheduler defaults to `barTooltip: false`. Set it back to `false` at runtime to remove the shared
+tooltip. To change the delay, use `barTooltip: {showDelay: 500}`. A `renderer(record)` inside that
+config replaces all three lines. It returns HTML, so escape any record text you include with
+`Neo.util.String.escapeHtml`, as the default renderer does.
 
 ## 7. Where to Go Next
 

@@ -259,10 +259,24 @@ remain separate. `getFilter(property)` keeps its first-match behavior; `getFilte
 unowned filter, and `getFilter(property, 'header-picker')` finds that contribution. Grid and Table inline fields use
 `header-inline`, so multiple views of one Store share their respective inline and picker constraints.
 
-Assign a fresh filter array to replace contributions. Duplicate owned tuples are rejected before the previous filters
-are destroyed. Replacement is authoritative: an omitted contribution is removed. Keep roles stable for a contribution's
-lifetime, and use a new definition when retargeting it. Custom predicate functions and their scopes must outlive the
-Store intent; avoid capturing a transient header or popup. The built-in `typedIncluded` operator needs no UI scope.
+`setFilter()` changes one contribution and leaves the others alone. The filter with the same `property` and `ownerRole`
+takes the given configs; when there is none, it is created. The collection filters once per call, also when several
+configs change, and not at all when nothing changes. `removeFilter()` takes the instance, or the `property` and the
+`ownerRole`, and returns whether there was such a filter:
+
+```javascript readonly
+// On every input of a search field. The first call creates the filter, the next ones change its value.
+store.setFilter({operator: 'like', ownerRole: 'search', property: 'lastname', value: 'smi'});
+
+// When the field is cleared
+store.removeFilter({ownerRole: 'search', property: 'lastname'});
+```
+
+To change several contributions at once, assign a fresh filter array: the collection still filters once. Duplicate owned
+tuples are rejected before the previous filters are destroyed. Replacement is authoritative: an omitted contribution is
+removed. Keep roles stable for a contribution's lifetime, and use a new definition when retargeting it. Custom predicate
+functions and their scopes must outlive the Store intent; avoid capturing a transient header or popup. The built-in
+`typedIncluded` operator needs no UI scope.
 
 ### Typed value counts on a local Store
 
@@ -319,6 +333,36 @@ opted-in membership settle together; direct key-field assignment does not mainta
 Silent/raw writes are not observed: call `store.filter()` explicitly and
 invalidate your option projection after those writes. An empty selection removes its contribution; selecting every
 current value still represents those explicit values and excludes future categories until they are selected.
+
+### Batch Row Updates and Atomic Seals
+
+For bulk or multi-row field edits on a `Neo.data.Store`, prefer `store.updateRows(changes, options)` over writing rows
+one by one or mutating raw objects directly:
+
+-   **`updateRows(changes)`**: Updates raw Turbo Mode rows in place without hydrating them and adopts already-hydrated
+    records together via `RecordFactory.applyPreparedFields()`. Opted-in filters and sorters (`reapplyOnRecordChange`)
+    that read a touched field reapply once for the whole batch. Unknown keys are skipped and returned in
+    `{errors, missing}`.
+-   **`rowsChange`, `isBatch`, and `isUpdatingRows`**: Each hydrated record in the batch fires `recordChange` with
+    `isBatch: true`, and `rowsChange` fires once at the end of the batch with `{fields, keys, origin}` after filters
+    and sorters have settled. `store.isUpdatingRows` stays `true` throughout batch writes and opted-in reapplication
+    and returns to `false` before the outermost `rowsChange` fires, allowing listeners to defer per-record redraws to
+    the single `rowsChange` notification.
+-   **Choosing a sealed writer**: `Neo.data.Store` provides three mutually exclusive sealed entry points:
+    -   **`updateRows(changes, {seal})`**: Public atomic seam for multi-store commits. Requires every requested key to
+        exist before writing, completes local raw/hydrated adoption and local `History` admission before invoking
+        synchronous `seal(rows)`, rejects Promises/thenables and re-entrant writes to the sealed store (warm records,
+        collection/projection mutators, and reactive or non-reactive store configs), and rolls back warm/raw rows
+        (including any touched raw row hydrated via `get()`, `getAt()`, or `allItems` during `seal`, restoring its raw
+        row and membership while retiring the displaced record), staged deltas, and local or nested shared-`History`
+        state if local admission or `seal` throws. `seal(rows)` sees the written warm and raw rows on the sealed store
+        (never a subclass's post-`super.writeRows()` derived state such as group aggregates). Supports
+        `updateRows([], {seal})` for sibling-only commits that still need shared-`History` admission or
+        nested-checkpoint semantics.
+    -   **`updateRowsSealed(changes, seal)`** *(protected)*: Internal `StoreHistory` replay path under
+        `writeOrigin: 'history'`, advancing or rewinding the history cursor inside its seal.
+    -   **`updateRowsReviewed(changes, admission)`** *(protected)*: Internal proposal/offline admission path that
+        verifies exact adopted scalar values and exact recorded `StoreHistory` steps before finalizing.
 
 ### Example: Filtering a Collection
 

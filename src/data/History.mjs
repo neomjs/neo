@@ -13,10 +13,20 @@ import TransactionHistory from '../manager/transaction/History.mjs';
  * silently, so every listener of the participant's publication reads the final flags. Their observers hear of the change
  * from {@link #deliver}, once the publication is complete, and never when {@link #revert} rolls the admission back.
  * While an admission is open, or a row is applied, an undo or a redo is refused as `busy`.
+ *
+ * After delivery, `stateChange` listeners can call {@link #exportState}. Each event carries the action,
+ * cursor and sequence, and the exact frozen row for append, undo and redo. {@link #hydrateState} publishes
+ * one hydrate event for the replacement log.
  * @class Neo.data.History
  * @extends Neo.core.Base
  */
 class History extends Base {
+    /**
+     * @member {Boolean} observable=true Enables committed `stateChange` notifications.
+     * @static
+     */
+    static observable = true
+
     static config = {
         /**
          * @member {String} className='Neo.data.History'
@@ -48,10 +58,14 @@ class History extends Base {
 
     // The open admission: the rollback checkpoint and the flags the observers last heard of
     #admission = null
+    // Nested sub-checkpoints captured inside the active admission
+    #admissionCheckpoints = new WeakMap()
     // True while the participant applies a row
     #applying = false
     // The owned history: the frozen rows and the cursor
     #history = null
+    // Commits made by a synchronous listener follow every earlier commit in the current delivery.
+    #notifications = null
     // The seal token of the row being applied: a seal from an earlier undo or redo is refused
     #sealToken = null
 
@@ -70,6 +84,30 @@ class History extends Base {
      */
     get admitting() {
         return this.#admission !== null
+    }
+
+    /**
+     * @summary True during Undo or Redo, when append cannot record a new edit.
+     * @member {Boolean} applying
+     */
+    get applying() {
+        return this.#applying
+    }
+
+    /**
+     * @summary Zero-based index of the current retained row, or `-1` when empty.
+     * @member {Number} cursor
+     */
+    get cursor() {
+        return this.#history?.cursor ?? -1
+    }
+
+    /**
+     * @summary Monotonic admitted row sequence counter, or `0` when empty.
+     * @member {Number} sequence
+     */
+    get sequence() {
+        return this.#history?.sequence ?? 0
     }
 
     /**
@@ -97,7 +135,13 @@ class History extends Base {
     admit() {
         let me = this;
 
-        me.#admission ??= {canRedo: me.canRedo, canUndo: me.canUndo, checkpoint: me.#history.captureState()}
+        me.#admission ??= {
+            appendedStep: null,
+            canRedo     : me.canRedo,
+            canUndo     : me.canUndo,
+            checkpoint  : me.#history.captureState(),
+            events      : []
+        }
     }
 
     /**
@@ -107,7 +151,11 @@ class History extends Base {
      * @protected
      */
     afterSetDepth(value, oldValue) {
-        this.#history && (this.#history.depth = value)
+        let history = this.#history;
+
+        if (history && history.depth !== value) {
+            history.depth = value
+        }
     }
 
     /**
@@ -118,26 +166,44 @@ class History extends Base {
      * @returns {Boolean} False while a row is applied
      */
     append(row) {
-        let me  = this,
-            own = !me.#admission;
+        return Boolean(this.appendRow(row))
+    }
+
+    /**
+     * @summary Binds local state to the retained frozen copy before flags publish. A binding failure rolls
+     * back this admission or propagates to the owner of an outer admission.
+     * @param {Object}   row          Plain step descriptor
+     * @param {Function} [onAdmitted] Receives the retained step synchronously
+     * @returns {Object|null} The same step, or null during replay
+     * @protected
+     */
+    appendRow(row, onAdmitted) {
+        let me = this;
 
         if (me.#applying) {
-            return false
+            return null
         }
+
+        let own        = !me.#admission,
+            checkpoint = own ? null : me.captureAdmissionCheckpoint(),
+            retained;
 
         me.admit();
 
         try {
-            me.#history.append(row)
+            retained = me.#history.append(row);
+            me.#admission.appendedStep = retained;
+            me.queueChange('append', retained);
+            onAdmitted?.(retained)
         } catch (error) {
-            own && me.revert();
+            own ? me.revert() : me.restoreAdmissionCheckpoint(checkpoint);
             throw error
         }
 
         me.setFlags();
         own && me.deliver();
 
-        return true
+        return retained
     }
 
     /**
@@ -155,6 +221,32 @@ class History extends Base {
         }
 
         return value
+    }
+
+    /**
+     * @summary Captures a nested rollback point inside the active admission so an inner failure can restore rows,
+     * cursor, redo tail, queued events and silent flags without closing the outer admission.
+     * @returns {Object} Frozen opaque checkpoint token valid only while this admission stays open
+     * @protected
+     */
+    captureAdmissionCheckpoint() {
+        let me        = this,
+            admission = me.#admission;
+
+        if (!admission || !me.#history) {
+            throw new Error(`${me.className}: cannot capture an admission checkpoint without an active admission`)
+        }
+
+        let token = Object.freeze({});
+
+        me.#admissionCheckpoints.set(token, Object.freeze({
+            admission,
+            appendedStep: admission.appendedStep,
+            checkpoint  : me.#history.captureState(),
+            eventCount  : admission.events.length
+        }));
+
+        return token
     }
 
     /**
@@ -180,7 +272,9 @@ class History extends Base {
             for (; round < 10; round++) {
                 live = {canRedo: me.#history.canRedo, canUndo: me.#history.canUndo};
 
-                if (live.canRedo === heard.canRedo && live.canUndo === heard.canUndo) {
+                if (me.depth !== me.#history.depth) {
+                    live.depth = me.#history.depth
+                } else if (live.canRedo === heard.canRedo && live.canUndo === heard.canUndo) {
                     return
                 }
 
@@ -200,7 +294,8 @@ class History extends Base {
             Neo.logError(`${me.className}: observers kept appending while they heard of steps; the flags stay silent`);
             me.setFlags()
         } finally {
-            me.#admission = null
+            me.#admission = null;
+            me.publishChanges(admission.events)
         }
     }
 
@@ -210,6 +305,7 @@ class History extends Base {
     destroy() {
         let me = this;
 
+        me.#admissionCheckpoints = new WeakMap();
         me.#history?.destroy();
         me.#history = null;
 
@@ -265,11 +361,172 @@ class History extends Base {
     }
 
     /**
+     * @summary Copies the committed cursor, bound, sequence and rows as versioned JSON data.
+     * @returns {Object}
+     */
+    exportState() {
+        let me = this;
+
+        if (me.#applying || me.#admission) {
+            throw new Error(`${me.className}: cannot export while busy`)
+        }
+
+        return me.#history.exportState()
+    }
+
+    /**
+     * @summary Replaces the history after validation and local binding succeed. The participant's data
+     * must already be restored to the supplied cursor.
+     * @param {Object} state A snapshot from {@link #exportState}
+     */
+    hydrateState(state) {
+        let me       = this,
+            previous = me.#history,
+            candidate;
+
+        if (me.#applying || me.#admission) {
+            throw new Error(`${me.className}: cannot hydrate while busy`)
+        }
+
+        if (!state || ![Object.prototype, null].includes(Object.getPrototypeOf(state)) || !Array.isArray(state.rows)) {
+            throw new TypeError(`${me.className}: expected a plain snapshot with rows`)
+        }
+
+        me.validateHydratedRows(state.rows);
+        candidate = Neo.create(TransactionHistory, {depth: me.depth});
+
+        try {
+            candidate.hydrateState(state);
+            me.onHydratedRows(candidate.rows)
+        } catch (error) {
+            candidate.destroy();
+            throw error
+        }
+
+        me.#history = candidate;
+        previous.destroy();
+        me.admit();
+        me.queueChange('hydrate');
+        me.deliver()
+    }
+
+    /**
+     * @summary Verifies during an open admission that `step` is the exact retained Undo entry at the cursor.
+     * @param {Object|null} step Candidate step returned during admission
+     * @returns {Boolean}
+     * @protected
+     */
+    isAdmittedNextUndo(step) {
+        let me = this;
+
+        return Boolean(
+            step
+            && typeof step === 'object'
+            && !me.#applying
+            && me.#admission !== null
+            && me.#admission.appendedStep === step
+            && me.#history?.peek('undo') === step
+        )
+    }
+
+    /**
+     * @summary Reports whether `step` is the exact retained row that {@link #undo} would apply next.
+     * Checks object identity against the current Undo entry in constant time without exporting history.
+     * Returns `false` for absent steps, while busy (`applying` or `admitting`), or for retired, copied,
+     * or previous-lifetime steps (including after `hydrateState`).
+     * @param {Object|null} step Retained frozen step reference
+     * @returns {Boolean}
+     */
+    isNextUndo(step) {
+        let me = this;
+
+        if (!step || typeof step !== 'object' || me.#applying || me.#admission || !me.#history) {
+            return false
+        }
+
+        return me.#history.peek('undo') === step
+    }
+
+    /**
+     * @summary Binds participant state to the candidate's frozen steps before publication.
+     * @param {Object[]} retainedRows
+     * @protected
+     */
+    onHydratedRows(retainedRows) {}
+
+    /**
+     * @summary Delivers committed changes in order even when a listener starts another admission.
+     * @param {Object[]} events
+     * @protected
+     */
+    publishChanges(events) {
+        let me = this;
+
+        if (me.#notifications) {
+            for (const event of events) me.#notifications.push(event);
+            return
+        }
+
+        me.#notifications = events;
+
+        try {
+            for (const event of events) {
+                try {
+                    me.fire('stateChange', event)
+                } catch (error) {
+                    Neo.logError(error)
+                }
+            }
+        } finally {
+            me.#notifications = null
+        }
+    }
+
+    /**
+     * @summary Captures each cursor movement for `stateChange` after the admission closes.
+     * @param {String} action One of append, undo, redo or hydrate
+     * @param {Object} [row] Exact retained step, omitted for hydration
+     * @protected
+     */
+    queueChange(action, row) {
+        let me                 = this,
+            {cursor, sequence} = me.#history,
+            event              = {action, cursor, sequence};
+
+        if (row) {
+            event.row = row
+        }
+
+        me.#admission.events.push(event)
+    }
+
+    /**
      * @summary Applies the next row forward.
      * @returns {Object} `{status: 'committed'}`, or `{status: 'refused', reason}`
      */
     redo() {
         return this.drive('redo')
+    }
+
+    /**
+     * @summary Restores an active admission to a nested checkpoint captured by {@link #captureAdmissionCheckpoint},
+     * reverting rows, cursor, redo tail, queued events and silent flags while leaving the outer admission open.
+     * @param {Object} checkpoint Opaque token returned by {@link #captureAdmissionCheckpoint}
+     * @protected
+     */
+    restoreAdmissionCheckpoint(checkpoint) {
+        let me    = this,
+            saved = me.#admissionCheckpoints.get(checkpoint);
+
+        if (!saved || !me.#history || me.#admission !== saved.admission) {
+            throw new TypeError(`${me.className}: checkpoint must belong to the active admission`)
+        }
+
+        me.#history.restoreState(saved.checkpoint);
+        saved.admission.appendedStep  = saved.appendedStep;
+        saved.admission.events.length = saved.eventCount;
+        me.#admissionCheckpoints.delete(checkpoint);
+        me.setFlags()
     }
 
     /**
@@ -302,7 +559,7 @@ class History extends Base {
         }
 
         me.admit();
-        me.#history[direction]();
+        me.queueChange(direction, me.#history[direction]());
         me.setFlags()
     }
 
@@ -325,6 +582,13 @@ class History extends Base {
     undo() {
         return this.drive('undo')
     }
+
+    /**
+     * @summary Checks participant-specific row shapes before native snapshot validation.
+     * @param {Object[]} rows
+     * @protected
+     */
+    validateHydratedRows(rows) {}
 }
 
 export default Neo.setupClass(History);

@@ -153,6 +153,36 @@ test.describe('Neo.component.Sparkline drawn', () => {
         expect(sparkline.vdom['data-drawn']).toBe(null)
     });
 
+    test('the renderer gets the pixel ratio of this window, and the size again when that changes', async () => {
+        const configs = Neo.windowConfigs, listeners = [];
+
+        Neo.windowConfigs            = {'sparkline-window': {devicePixelRatio: 1.5}};
+        Neo.apps['sparkline-window'] = {on: (name, fn, scope) => listeners.push({fn, name, scope}), un() {}};
+
+        try {
+            await createSparkline();
+
+            sparkline.offscreenRegistered = true;
+
+            await expect.poll(() => calls[0]?.name).toBe('register');
+            expect(calls[0].data.devicePixelRatio).toBe(1.5);
+            await answer('register');
+            await expect.poll(() => calls[0]?.name).toBe('updateSize');
+            expect(calls[0].data).toMatchObject({devicePixelRatio: 1.5, height: 45, width: 139});
+            await answer('updateSize');
+
+            Neo.windowConfigs['sparkline-window'].devicePixelRatio = 3;
+            listeners.filter(({name}) => name === 'pixelratiochange').forEach(({fn, scope}) => fn.call(scope, {devicePixelRatio: 3}));
+
+            await expect.poll(() => calls[0]?.name).toBe('updateSize');
+            expect(calls[0].data).toMatchObject({devicePixelRatio: 3, height: 45, width: 139});
+            await answer('updateSize')
+        } finally {
+            Neo.windowConfigs = configs;
+            delete Neo.apps['sparkline-window']
+        }
+    });
+
     test('values that arrive after the size sync set drawn once the renderer answered for them', async () => {
         await createSparkline();
 

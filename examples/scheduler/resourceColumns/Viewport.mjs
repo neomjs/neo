@@ -10,8 +10,9 @@ import Toolbar         from '../../../src/toolbar/Base.mjs';
 import Viewport        from '../../../src/container/Viewport.mjs';
 
 const
-    OPEN_AT   = 8 * 60, // Monday 08:00 in minutes from the axis start, past the empty night
     WEEK_DAYS = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'],
+    // Monday 08:00 on the axis calendar, when the working day starts, past the empty night
+    OPEN_AT   = `${WEEK_DAYS[0]}T08:00:00Z`,
     // A day's plan letter: D a full day, A the morning, P the afternoon, B both halves as two jobs, - free
     SLOTS     = {A: [['08:00', '12:00']], B: [['08:00', '12:00'], ['12:30', '16:30']], D: [['08:00', '16:00']], P: [['12:30', '16:30']]},
     SKILLS    = {
@@ -70,7 +71,8 @@ const HOURS = JOBS.reduce((hours, job) => {
  * @summary A field-service week: four locked resource columns (name, skill, region, booked hours), each sortable,
  * beside the team's jobs.
  * @description Below 720px only the name column stays locked; the other three scroll with the timeline, through the
- * grid's `responsiveLockPolicy`.
+ * grid's `responsiveLockPolicy`. The plan opens at Monday 08:00 through the scheduler's creation-time
+ * `viewStartDate` config, and re-opens there whenever the column layout changes.
  * @class Neo.examples.scheduler.resourceColumns.Viewport
  * @extends Neo.container.Viewport
  */
@@ -162,18 +164,20 @@ class FieldServiceViewport extends Viewport {
                 tickStep   : 4,
                 tickUnit   : 'hour',
                 timeZone   : 'UTC'
-            }
+            },
+            // Opens the plan at Monday 08:00 once the body is measured; no app code waits for it
+            viewStartDate: OPEN_AT
         }]
     }
 
     /**
-     * True once the plan has opened at Monday 08:00 after the body's first measurement.
-     * @member {Boolean} #opened=false
-     */
-    #opened = false
-
-    /**
-     * @summary Opens the plan at Monday 08:00 whenever the column layout changes, including the narrow breakpoint.
+     * @summary Re-opens the plan at Monday 08:00 whenever the column layout changes, including the narrow
+     * breakpoint.
+     * @description A layout change moves the timeline column within the scrolled content, so the date at the
+     * left edge shifts while the scrollbar stands still. Re-writing `viewStartDate` cannot express that
+     * re-open — writing the value the config already holds is a no-op — so the re-open commands the same
+     * scroll the config delegates to, through `scrollToDate`. The initial open comes from the creation-time
+     * `viewStartDate` config alone, with no app code waiting for a measurement.
      */
     onConstructed() {
         super.onConstructed();
@@ -181,42 +185,10 @@ class FieldServiceViewport extends Viewport {
         let scheduler = this.getReference('scheduler');
 
         if (scheduler) {
-            let {body} = scheduler;
-
-            // Once the body is measured, then on every new column layout: availableWidth follows the new positions
-            this.observeConfig(body, 'containerWidth', width => {
-                if (width > 0 && !this.#opened) {
-                    this.#opened = true;
-                    this.openAtWorkday()
-                }
-            });
-            this.observeConfig(body, 'availableWidth', () => this.#opened && this.openAtWorkday())
+            this.observeConfig(scheduler.body, 'availableWidth', () => {
+                scheduler.scrollToDate(OPEN_AT)
+            })
         }
-    }
-
-    /**
-     * @summary Scrolls the plan to Monday 08:00 through the grid's horizontal scrollbar. Below 720px the unlocked
-     * columns sit before the plan, so the visitor first sees names beside jobs and swipes right for the table.
-     * @returns {Promise<void>}
-     */
-    async openAtWorkday() {
-        let
-            scheduler = this.getReference('scheduler'),
-            position  = scheduler?.body.columnPositions.get(scheduler.timelineColumn?.dataField);
-
-        if (!position) {
-            return
-        }
-
-        // The scrollbar sizes its spacer in its own update; a scroll sent before that lands is clamped to 0
-        await scheduler.horizontalScrollbar.promiseUpdate();
-
-        Neo.main.DomAccess.scrollTo({
-            direction: 'left',
-            id       : scheduler.horizontalScrollbar.id,
-            value    : position.x + OPEN_AT * scheduler.timeAxis.pxPerMinute,
-            windowId : scheduler.windowId
-        })
     }
 }
 

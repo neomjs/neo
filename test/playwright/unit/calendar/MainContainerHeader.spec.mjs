@@ -40,17 +40,12 @@ function readPeriod(calendar) {
 }
 
 test.describe('Neo.calendar.view.MainContainer header period', () => {
-    let calendar, originalDomEvents;
-
-    test.beforeEach(() => {
-        originalDomEvents = Neo.main.DomEvents
-    });
+    let calendar;
 
     test.afterEach(async () => {
         await new Promise(resolve => setTimeout(resolve, 25));
         calendar?.destroy();
-        calendar           = null;
-        Neo.main.DomEvents = originalDomEvents
+        calendar = null
     });
 
     test('formats Day, Week, Month and hides in Year view', async () => {
@@ -240,12 +235,6 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
     });
 
     test('turning the settings container off after it was opened removes only the settings parts', async () => {
-        Neo.main.DomEvents = {
-            ...originalDomEvents,
-            registerDisabledInputChars  : Neo.emptyFn,
-            unregisterDisabledInputChars: Neo.emptyFn
-        };
-
         calendar = Neo.create({
             module             : MainContainer,
             appName,
@@ -329,4 +318,24 @@ test.describe('header period week-start wrap', () => {
         expect(readPeriod(calendar).full).toContain('27');
         calendar.destroy();
     });
+});
+
+test.describe('Neo.calendar.view.MainContainer baseFontSize', () => {
+    test('null takes the font size off the page', () => {
+        const calendar = Neo.create({
+            module              : MainContainer,
+            appName,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []},
+            useSettingsContainer: false
+        });
+
+        calendar.baseFontSize = 20;
+        expect(calendar.vdom.style.fontSize).toBe('20px');
+
+        calendar.baseFontSize = null;
+        expect(calendar.vdom.style.fontSize).toBeNull();
+
+        calendar.destroy()
+    })
 });

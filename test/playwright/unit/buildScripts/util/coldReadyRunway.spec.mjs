@@ -21,6 +21,7 @@ import {
 } from '../../../../../buildScripts/util/contributorStanding.mjs';
 
 const
+    NO_BLOCKERS    = {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
     REPO_FULL      = 'neomjs/neo',
     REPO_URL       = 'https://github.com/neomjs/neo',
     POST_CUT_AT    = '2026-12-27T12:00:00Z',
@@ -157,14 +158,11 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(runway.deduplication).toEqual({distinctCount: 3, duplicateCount: 1, rawCount: 4});
             expect(runway.readyIssues.find(i => i.number === 25001).hasBothCuratedLabels).toBe(false);
             expect(runway.readyIssues.find(i => i.number === 25002).hasBothCuratedLabels).toBe(false);
-            expect(runway.readyIssues.find(i => i.number === 25003).hasBothCuratedLabels).toBe(true);
-            expect(runway.runway.signal).toBe('healthy');
-            expect(runway.runway.lowWater).toBe(false);
-            expect(runway.runway.needsRefill).toBe(false)
+            expect(runway.readyIssues.find(i => i.number === 25003).hasBothCuratedLabels).toBe(true)
         });
 
-        test('evaluates 3–5 genuine candidates as healthy non-red runway without triggering refill', () => {
-            for (const count of [3, 4, 5]) {
+        test('any number of free tickets is healthy: the supply is read, never filled', () => {
+            for (const count of [0, 1, 4, 5, 40]) {
                 const issues = Array.from({length: count}, (_, i) =>
                     coldIssue({labels: i % 2 === 0 ? [{name: 'good first issue'}] : [{name: 'good first issue'}, {name: 'help wanted'}], number: 25100 + i})
                 );
@@ -173,14 +171,12 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     issues,
                     repository: REPO_FULL,
                     runner    : {medianMinutes: 18},
-                    stock     : {openIssues: 42, openPullRequests: 14}
+                    stock     : {openIssues: 42, openPullRequests: 25}
                 });
 
                 expect(runway.complete).toBe(true);
                 expect(runway.readyCount).toBe(count);
                 expect(runway.runway.signal).toBe('healthy');
-                expect(runway.runway.lowWater).toBe(false);
-                expect(runway.runway.needsRefill).toBe(false);
                 expect(runway.runway.action).toBe('none');
                 expect(runway.mutationsPerformed).toBe(0)
             }
@@ -462,7 +458,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(truncatedCount.readyCount).toBeNull();
             expect(truncatedCount.unknownReasons).toContain('pagination-truncated');
             expect(truncatedCount.runway.signal).toBe('hold-unknown');
-            expect(truncatedCount.runway.capacityAllowsRefill).toBe(false);
+            expect(truncatedCount.runway.capacityAllowsPromotion).toBe(false);
 
             // 2. GraphQL pageInfo.hasNextPage: true
             const hasNextPage = evaluateColdReadyRunway({
@@ -524,15 +520,11 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
         });
     });
 
-    test.describe('AC-3: red queue guard (>50 issues / >25 PRs), projected edges, runner hold, unknown hold, non-red low-water shelf-first', () => {
-        test('holds discretionary refill when red (>50 issues, >25 PRs, or projected edges) even at 0 cold-ready', () => {
+    test.describe('AC-3: red queue guard (>25 PRs), projected edge, runner hold, unknown hold, non-red low-water shelf-first', () => {
+        test('holds discretionary refill when red (>25 PRs or the projected edge) even at 0 cold-ready', () => {
             const cases = [
-                {expectedReason: 'issues-ceiling-exceeded',           openIssues: 51, openPullRequests: 10},
-                {expectedReason: 'issues-ceiling-exceeded',           openIssues: 95, openPullRequests: 39},
-                {expectedReason: 'prs-ceiling-exceeded',              openIssues: 40, openPullRequests: 26},
-                {expectedReason: 'projected-issues-ceiling-exceeded', openIssues: 50, openPullRequests: 20},
-                {expectedReason: 'projected-issues-ceiling-exceeded', openIssues: 50, openPullRequests: 25},
-                {expectedReason: 'projected-prs-ceiling-exceeded',    openIssues: 40, openPullRequests: 25, plannedNewPullRequests: 1}
+                {expectedReason: 'prs-ceiling-exceeded',           openIssues: 40, openPullRequests: 26},
+                {expectedReason: 'projected-prs-ceiling-exceeded', openIssues: 40, openPullRequests: 25, plannedNewPullRequests: 1}
             ];
 
             for (const c of cases) {
@@ -553,56 +545,36 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                 expect(runway.stock.redReasons).toContain(c.expectedReason);
                 expect(runway.runway.signal).toBe('drain-red');
                 expect(runway.runway.action).toBe('drain');
-                expect(runway.runway.capacityAllowsRefill).toBe(false);
-                expect(runway.runway.needsRefill).toBe(false);
-                expect(runway.runway.lowWater).toBe(false);
-                expect(runway.runway.belowLowWater).toBe(true);
-                expect(runway.runway.evidenceShelfFirst).toBe(false);
-                expect(runway.runway.captureShelfOnRed).toEqual(COLD_READY_EVIDENCE_SHELF);
-                expect(runway.runway.recommendedRefillRange).toEqual({max: 0, min: 0})
+                expect(runway.runway.capacityAllowsPromotion).toBe(false);
+                expect(runway.runway.captureShelfOnRed).toEqual(COLD_READY_EVIDENCE_SHELF)
             }
         });
 
-        test('49 open issues / 25 open PRs is non-red and caps refill headroom at 1 so projected stock never exceeds 50', () => {
+        test('300 open issues with 10 open PRs are non-red, and four free tickets call for nothing', () => {
             const runway = evaluateColdReadyRunway({
                 at        : POST_CUT_AT,
-                issues    : [],
+                issues    : Array.from({length: 4}, (_, i) => coldIssue({number: 25100 + i})),
                 repository: REPO_FULL,
-                stock     : {openIssues: 49, openPullRequests: 25}
+                stock     : {openIssues: 300, openPullRequests: 10}
             });
 
             expect(runway.stock.state).toBe('non-red');
-            expect(runway.stock.projectedOpenIssues).toBe(50);
-            expect(runway.stock.headroomIssues).toBe(1);
-            expect(runway.runway.signal).toBe('low-water');
-            expect(runway.runway.capacityAllowsRefill).toBe(true);
-            expect(runway.runway.lowWater).toBe(true);
-            expect(runway.runway.action).toBe('refill-from-evidence-shelf');
-            expect(runway.runway.evidenceShelfFirst).toBe(true);
-            expect(runway.runway.evidenceShelf).toEqual(COLD_READY_EVIDENCE_SHELF);
-            expect(runway.runway.recommendedRefillRange).toEqual({max: 1, min: 1});
-            expect(runway.runway.isQuota).toBe(false);
-            expect(runway.runway.promoteOnlyThroughExplicitTriage).toBe(true);
-            expect(runway.runway.meaningfulCandidateChecks).toEqual(COLD_READY_MEANINGFUL_CANDIDATE_CHECKS)
+            expect(runway.stock.openIssues).toBe(300);
+            expect(runway.readyCount).toBe(4);
+            expect(runway.runway).toEqual({
+                action                          : 'none',
+                capacityAllowsPromotion         : true,
+                captureShelfOnRed               : null,
+                evidenceShelf                   : COLD_READY_EVIDENCE_SHELF,
+                meaningfulCandidateChecks       : COLD_READY_MEANINGFUL_CANDIDATE_CHECKS,
+                promoteOnlyThroughExplicitTriage: true,
+                reasons                         : [],
+                signal                          : 'healthy'
+            });
+            expect(COLD_READY_MEANINGFUL_CANDIDATE_CHECKS).toContain('one-curated-label-on-promotion')
         });
 
-        test('non-red low-water (<3) prioritizes evidence shelf #24968 toward 3–5 goal (not quota) and respects runner >30m hold', () => {
-            const lowWater = evaluateColdReadyRunway({
-                at        : POST_CUT_AT,
-                issues    : [coldIssue({number: 25501}), coldIssue({number: 25502})],
-                repository: REPO_FULL,
-                runner    : {medianMinutes: 20, sampleSize: 12},
-                stock     : {openIssues: 40, openPullRequests: 15}
-            });
-
-            expect(lowWater.readyCount).toBe(2);
-            expect(lowWater.runway.signal).toBe('low-water');
-            expect(lowWater.runway.lowWater).toBe(true);
-            expect(lowWater.runway.action).toBe('refill-from-evidence-shelf');
-            expect(lowWater.runway.evidenceShelfFirst).toBe(true);
-            expect(lowWater.runway.recommendedRefillRange).toEqual({max: 3, min: 1});
-
-            // Runner median > 30 min holds discretionary refill even when stock is non-red
+        test('a runner median over 30 minutes and unknown telemetry hold promotions', () => {
             const runnerRed = evaluateColdReadyRunway({
                 at        : POST_CUT_AT,
                 issues    : [coldIssue({number: 25501})],
@@ -612,8 +584,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             });
             expect(runnerRed.runner.state).toBe('red');
             expect(runnerRed.runway.signal).toBe('hold-runner-pressure');
-            expect(runnerRed.runway.capacityAllowsRefill).toBe(false);
-            expect(runnerRed.runway.lowWater).toBe(false);
+            expect(runnerRed.runway.capacityAllowsPromotion).toBe(false);
 
             // Unknown stock or unknown runner telemetry fails closed
             for (const opts of [
@@ -625,8 +596,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             ]) {
                 const held = evaluateColdReadyRunway({at: POST_CUT_AT, issues: [coldIssue({number: 25501})], repository: REPO_FULL, ...opts});
                 expect(held.runway.signal).toBe('hold-unknown');
-                expect(held.runway.capacityAllowsRefill).toBe(false);
-                expect(held.runway.needsRefill).toBe(false)
+                expect(held.runway.capacityAllowsPromotion).toBe(false)
             }
         });
 
@@ -688,8 +658,13 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         create: async () => { writeAttempted.push('pulls.create') }
                     },
                     search: {
-                        issuesAndPullRequests: async ({q}) => {
+                        issuesAndPullRequests: async ({advanced_search, q}) => {
+                            // The plain search ignores `-is:blocked` without a word
+                            expect(advanced_search).toBe('true');
                             searchQueries.push(q);
+                            if (q.includes('help appreciated')) {
+                                return {data: {incomplete_results: false, items: [], total_count: 0}}
+                            }
                             return {
                                 data: {
                                     incomplete_results: false,
@@ -714,8 +689,9 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
 
             // Search queries omit -linked:pr so Clause 4 alone decides open vs closed linked PRs
             expect(searchQueries).toEqual([
-                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee',
-                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee'
+                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee -is:blocked',
+                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee -is:blocked',
+                'repo:neomjs/neo is:issue is:open label:"help appreciated" no:assignee -is:blocked'
             ]);
             expect(searchQueries.join(' ')).not.toContain('linked');
 
@@ -831,7 +807,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         }
                         return {repository: repoObj}
                     }
-                    return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                    return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                 },
                 paginate: async fn => {
                     if (fn === github.rest.issues.listComments) return [slashClaim];
@@ -845,15 +821,33 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         listEvents   : Symbol('listEvents'),
                         listForRepo  : Symbol('listForRepo')
                     },
-                    repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}})},
+                    repos : {
+                        getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}}),
+                        getContent                    : async ({path: file}) => {
+                            const payloads = {
+                                'contributors/paused.json': '[]',
+                                'contributors/policy.json': JSON.stringify({
+                                    schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                    maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                    offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                }),
+                                'contributors/regulars.json': '[]'
+                            };
+                            if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                            throw Object.assign(new Error('404'), {status: 404})
+                        }
+                    },
                     search: {
-                        issuesAndPullRequests: async () => ({
-                            data: {
-                                incomplete_results: false,
-                                items             : [24738, 24757, 25011, 25012, 25013, 25014].map(number => ({number})),
-                                total_count       : 6
+                        issuesAndPullRequests: async ({q}) => {
+                            if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                            return {
+                                data: {
+                                    incomplete_results: false,
+                                    items             : [24738, 24757, 25011, 25012, 25013, 25014].map(number => ({number})),
+                                    total_count       : 6
+                                }
                             }
-                        })
+                        }
                     }
                 }
             };
@@ -1006,13 +1000,23 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         repos : {
                             getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
                             getContent                    : async ({path: file}) => {
+                                const payloads = {
+                                    'contributors/paused.json': '[]',
+                                    'contributors/policy.json': JSON.stringify({
+                                        schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                        maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                        offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                    }),
+                                    'contributors/regulars.json': '[]'
+                                };
+                                if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
                                 if (file === 'badges/optout.json') return {data: {content: Buffer.from('[]').toString('base64')}};
                                 throw Object.assign(new Error('404'), {status: 404})
                             }
                         },
                         search: {
                             issuesAndPullRequests: async ({page, q}) => {
-                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 1}};
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? 1 : 0}};
                                 searchPages.push({page: page ?? 1, q});
                                 // Simulate 2-page pagination for `help wanted` returning both the blocked candidate and the duplicate ready candidate
                                 if (q.includes('help wanted')) {
@@ -1086,9 +1090,12 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     graphql: makeGraphql(() => ({})),
                     rest   : {
                         search: {
-                            issuesAndPullRequests: async () => ({
-                                data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
-                            })
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                                return {
+                                    data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
+                                }
+                            }
                         }
                     }
                 },
@@ -1123,7 +1130,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     };
 
                 const claimGithub = {
-                    graphql : makeGraphql(() => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}})),
+                    graphql : makeGraphql(() => ({repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}})),
                     paginate: async fn => fn === claimGithub.rest.issues.listComments ? [slashClaim] : [],
                     rest    : {
                         issues: {
@@ -1133,11 +1140,29 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                             listEvents   : Symbol('listEvents'),
                             listForRepo  : Symbol('listForRepo')
                         },
-                        repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}})},
+                        repos                         : {
+                        getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}}),
+                        getContent                    : async ({path: file}) => {
+                            const payloads = {
+                                'contributors/paused.json': '[]',
+                                'contributors/policy.json': JSON.stringify({
+                                    schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                    maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                    offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                }),
+                                'contributors/regulars.json': '[]'
+                            };
+                            if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                            throw Object.assign(new Error('404'), {status: 404})
+                        }
+                    },
                         search: {
-                            issuesAndPullRequests: async () => ({
-                                data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
-                            })
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 0}};
+                                return {
+                                    data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
+                                }
+                            }
                         }
                     }
                 };
@@ -1178,13 +1203,23 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         repos : {
                             getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
                             getContent                    : async ({path: file}) => {
+                                const payloads = {
+                                    'contributors/paused.json': '[]',
+                                    'contributors/policy.json': JSON.stringify({
+                                        schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                        maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                        offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                    }),
+                                    'contributors/regulars.json': '[]'
+                                };
+                                if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
                                 if (file === 'badges/optout.json') return {data: {content: Buffer.from('[]').toString('base64')}};
                                 throw Object.assign(new Error('404'), {status: 404})
                             }
                         },
                         search: {
                             issuesAndPullRequests: async ({q}) => {
-                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 1}};
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? 1 : 0}};
                                 return {data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}}
                             }
                         }
@@ -1214,7 +1249,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
 
     test.describe('AC-4: stable Brain consumer contract and post-deployment observation/falsifier evaluator', () => {
         test('exports frozen policy constants and contract version for downstream Brain consumption', () => {
-            expect(COLD_READY_CONTRACT_VERSION).toBe(1);
+            expect(COLD_READY_CONTRACT_VERSION).toBe(3);
             expect(Object.isFrozen(COLD_READY_EVIDENCE_SHELF)).toBe(true);
             expect(COLD_READY_EVIDENCE_SHELF).toEqual({
                 number    : 24968,
@@ -1222,14 +1257,11 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                 url       : 'https://github.com/neomjs/neo/issues/24968'
             });
             expect(Object.isFrozen(COLD_READY_RUNWAY_POLICY)).toBe(true);
-            expect(COLD_READY_RUNWAY_POLICY).toMatchObject({
+            expect(COLD_READY_RUNWAY_POLICY).toEqual({
+                evidenceShelf              : COLD_READY_EVIDENCE_SHELF,
                 invalidStartEscalationRatio: 0.2,
-                lowWaterThreshold          : 3,
-                maxOpenIssues              : 50,
                 maxOpenPullRequests        : 25,
-                maxRunnerMedianMinutes     : 30,
-                targetMax                  : 5,
-                targetMin                  : 3
+                maxRunnerMedianMinutes     : 30
             });
             expect(Object.isFrozen(COLD_READY_EXCLUDED_CONTEXT_LABELS)).toBe(true);
             expect(Object.isFrozen(COLD_READY_MEANINGFUL_CANDIDATE_CHECKS)).toBe(true);

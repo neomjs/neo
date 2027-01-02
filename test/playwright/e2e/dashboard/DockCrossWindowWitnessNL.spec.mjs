@@ -43,17 +43,18 @@ test.describe('#15065 cross-window drag safety witness (L3, cold first gesture)'
         }, { message: 'the cross-window witness harness must report its result', timeout: 60000, intervals: [1000] }).toBe('reported');
 
         const checks = [
-            ['the cross-window transferItem commits EXACTLY once',                                         'data-transfer-count',       '1'],
-            ['the source local dockCrossZoneDrop is SUPPRESSED (never fires) on a committed remote drop', 'data-drop-fires',           '0'],
-            ['the one-shot suppression flag is consumed, not sticky',                                     'data-remote-committed',     'false'],
-            ['construct-preload warmed the coordinator BEFORE the cold first gesture',                    'data-coordinator-warmed',   'true'],
+            ['the cross-window transferItem commits EXACTLY once',                                         'data-transfer-count',              '1'],
+            ['the source local dockCrossZoneDrop is SUPPRESSED (never fires) on a committed remote drop', 'data-drop-fires',                  '0'],
+            ['the one-shot suppression flag is consumed, not sticky',                                     'data-remote-committed',            'false'],
+            ['construct-preload warmed the coordinator BEFORE the cold first gesture',                    'data-coordinator-warmed',          'true'],
+            ['coordinator was warm at the start of the cold first gesture without sleeping',              'data-coordinator-warm-at-gesture', 'true'],
             // the same gesture crossed a second root's popup first — same bare workspace ids, another
             // commit authority: no preview, no staged embodiment, no commit, its documents byte-identical
-            ['a target of another Group never previews',                                                  'data-foreign-previews',     '0'],
-            ['a target of another Group never commits, locally or by transfer',                           'data-foreign-transfers',    '0'],
-            ['no staged embodiment: the source proxy stayed visible over the foreign popup',              'data-foreign-proxy-hidden', 'false'],
-            ['the other root\'s documents are byte-identical after the gesture',                          'data-foreign-docs-intact',  'true'],
-            ['the AC2 cross-window safety witness passes end-to-end',                                     'data-pass',                 'true']
+            ['a target of another Group never previews',                                                  'data-foreign-previews',            '0'],
+            ['a target of another Group never commits, locally or by transfer',                           'data-foreign-transfers',           '0'],
+            ['no staged embodiment: the source proxy stayed visible over the foreign popup',              'data-foreign-proxy-hidden',        'false'],
+            ['the other root\'s documents are byte-identical after the gesture',                          'data-foreign-docs-intact',         'true'],
+            ['the AC2 cross-window safety witness passes end-to-end',                                     'data-pass',                        'true']
         ];
 
         // One expectation over every claim: a red run names each one that failed, and its message is the

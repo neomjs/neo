@@ -34,13 +34,17 @@ class People extends Store {
 
     /**
      * @summary Seeds the team once, unless records were passed in.
-     * @param {Object} config
+     *
+     * The unfiltered projection (`allItems`) is created empty and receives the records of its owner, so it must
+     * not seed its own.
      */
-    construct(config) {
-        super.construct(config);
+    onConstructed() {
+        super.onConstructed();
 
-        if (!this.getCount()) {
-            this.add(people.map(person => ({...person})))
+        let me = this;
+
+        if (!me.isAllItems && !me.data && !me.holdsRecords()) {
+            me.add(people.map(person => ({...person})))
         }
     }
 }

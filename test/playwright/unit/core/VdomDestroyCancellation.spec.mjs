@@ -19,6 +19,7 @@ setup({
 import {test, expect}   from '@playwright/test';
 import Neo              from '../../../../src/Neo.mjs';
 import * as core        from '../../../../src/core/_export.mjs';
+import ChipField        from '../../../../src/form/field/Chip.mjs';
 import Component        from '../../../../src/component/Base.mjs';
 import ComponentManager from '../../../../src/manager/Component.mjs';
 import Container        from '../../../../src/container/Base.mjs';
@@ -43,6 +44,52 @@ class FunctionalChild extends FunctionalBase {
 }
 
 FunctionalChild = Neo.setupClass(FunctionalChild);
+
+/**
+ * @summary Draws its way out before it goes, as a toast does.
+ * @class Test.Unit.Core.VdomDestroyCancellation.FadingItem
+ * @extends Neo.component.Base
+ */
+class FadingItem extends Component {
+    static config = {
+        className: 'Test.Unit.Core.VdomDestroyCancellation.FadingItem'
+    }
+
+    async destroy(...args) {
+        this.addCls('fade-out');
+        this.isWaiting = VDomUpdate.postUpdateQueueMap.get(this.parentId)?.children.some(({childId}) => childId === this.id);
+        await this.promiseUpdate();
+        super.destroy(...args)
+    }
+}
+
+FadingItem = Neo.setupClass(FadingItem);
+
+/**
+ * @summary Creates a mounted page, so that its updates wait for each other as on a screen, and lets the first ones end.
+ * @param {Object[]} items
+ * @returns {Promise<Neo.container.Base>}
+ */
+const openPage = async items => {
+    const page = Neo.create(Container, {appName, items});
+
+    await page.initVnode(true);
+    page.mounted = true;
+    await page.promiseUpdate();
+
+    return page
+};
+
+/**
+ * @summary Reads how a promise ends, so that a red run names a promise which never does.
+ * @param {Promise} promise
+ * @param {Number} ms
+ * @returns {Promise<*>} `'resolved'`, the reason of a rejection, or `'pending'`
+ */
+const settle = (promise, ms) => Promise.race([
+    promise.then(() => 'resolved', reason => reason),
+    new Promise(resolve => setTimeout(() => resolve('pending'), ms))
+]);
 
 /**
  * The destruction-as-flight-cancellation-boundary pin: start a flight, destroy the initiator,
@@ -212,11 +259,7 @@ test.describe('VdomLifecycle destroy cancellation boundary', () => {
         const realUpdateBatch = VdomHelper.updateBatch,
               realError       = console.error,
               threshold       = VDomUpdate.watchdogThreshold,
-              wedged          = [],
-              settle          = (promise, ms) => Promise.race([
-                  promise.then(() => 'resolved', reason => reason),
-                  new Promise(resolve => setTimeout(() => resolve('pending'), ms))
-              ]);
+              wedged          = [];
 
         let parent;
 
@@ -260,6 +303,75 @@ test.describe('VdomLifecycle destroy cancellation boundary', () => {
             VDomUpdate.unregisterInFlightUpdate('vdc-functional');
             parent?.destroy?.()
         }
+    });
+
+    /**
+     * A parent destroys its children one by one. The second chip releases the field, which waited behind its flight:
+     * the field is being destroyed itself, and its first chip is gone.
+     */
+    test('a page which is emptied while a chip updates goes away completely', async () => {
+        const page = await openPage([{
+                  module      : ChipField,
+                  displayField: 'name',
+                  store       : {data: [{id: 1, name: 'Ann'}, {id: 2, name: 'Bea'}], model: {fields: [{name: 'id'}, {name: 'name'}]}},
+                  value       : [1, 2],
+                  valueField  : 'id'
+              }, {
+                  module: Component
+              }]),
+              [field, neighbour] = page.items,
+              {valueList}        = field,
+              chip               = valueList.items[1],
+              ids                = [field, valueList, ...valueList.items, neighbour].map(({id}) => id);
+
+        chip.text = 'Beatrice';
+
+        const update = field.promiseUpdate();
+
+        expect(VDomUpdate.postUpdateQueueMap.get(chip.id)?.children[0].childId, 'the field waits behind the chip').toBe(field.id);
+
+        // Soft, so a red run names everything that stays, not just the error
+        expect.soft(() => page.removeAll()).not.toThrow();
+        expect.soft(ids.filter(id => Neo.getComponent(id)), 'nothing of the page stays registered').toEqual([]);
+        expect.soft(page.items.length, 'the page is empty').toBe(0);
+        expect(await settle(update, 1000), 'the public promise rejects with the house destroy sentinel').toBe(Neo.isDestroyed);
+
+        page.destroy()
+    });
+
+    /**
+     * The other way round: an item waits behind its page. It is whole, and goes only after it has drawn its last state.
+     */
+    Object.entries({
+        'the item goes'      : item => item.destroy(),
+        'its whole page goes': item => item.parent.destroy()
+    }).forEach(([what, leave]) => {
+        test(`an item which draws its way out while its page updates gets there: ${what}`, async () => {
+            const page            = await openPage([{module: FadingItem}]),
+                  realApplyDeltas = Neo.applyDeltas,
+                  sent            = Promise.withResolvers(),
+                  written         = Promise.withResolvers(),
+                  [item]          = page.items,
+                  {id}            = item;
+
+            try {
+                Neo.applyDeltas = () => {sent.resolve(); return written.promise};
+                page.add({module: Component});
+                await sent.promise;
+
+                leave(item);
+                expect(item.isWaiting, 'the item waits behind the page').toBe(true);
+
+                Neo.applyDeltas = realApplyDeltas;
+                written.resolve();
+
+                await expect.poll(() => Boolean(Neo.getComponent(id)), 'the item draws its last state and goes').toBe(false);
+                expect(VDomUpdate.hasPromiseCallbacks(id), 'no callback residue').toBe(false)
+            } finally {
+                Neo.applyDeltas = realApplyDeltas;
+                page.destroy()
+            }
+        })
     });
 
     /**

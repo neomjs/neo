@@ -3,6 +3,9 @@
     "method-order": ["Base.afterConstructed","Base.createUrl"],
     "prefer-me-alias": ["Base.delete","Base.get","Base.post","Base.put"]
   },
+  "apps/realworld/api/config.mjs": {
+    "no-screaming-snake-case": ["API_URL","API_URL","LOCAL_STORAGE_KEY","LOCAL_STORAGE_KEY"]
+  },
   "apps/realworld/view/HomeComponent.mjs": {
     "method-jsdoc": ["HomeComponent.getArticleId"],
     "method-order": ["HomeComponent.afterSetArticlePreviews","HomeComponent.onCurrentUserChange"]

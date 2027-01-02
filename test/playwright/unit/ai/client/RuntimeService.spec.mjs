@@ -15,6 +15,8 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../../src/Neo.mjs';
 import * as core      from '../../../../../src/core/_export.mjs';
 import RuntimeService from '../../../../../src/ai/client/RuntimeService.mjs';
+import Component      from '../../../../../src/component/Base.mjs';
+import GraphScene     from '../../../../../src/component/GraphScene.mjs';
 
 test.describe('Neo.ai.client.RuntimeService window ops (#13446)', () => {
     let originalGetComponent, originalMain, originalWindowManager, service;
@@ -267,5 +269,17 @@ test.describe('Neo.ai.client.RuntimeService window ops (#13446)', () => {
             unsupported: true,
             error      : "Window 'win-a' cannot be closed by this runtime."
         })
+    });
+
+    test('inspectClass exposes static agentMethods on classes that declare them and omits it otherwise', () => {
+        const graphSchema = service.inspectClass({className: 'Neo.component.GraphScene'});
+
+        expect(graphSchema.className).toBe('Neo.component.GraphScene');
+        expect(graphSchema.agentMethods).toEqual(GraphScene.agentMethods);
+
+        const baseSchema = service.inspectClass({className: Component.config.className});
+
+        expect(baseSchema.className).toBe('Neo.component.Base');
+        expect(baseSchema.agentMethods).toBeUndefined()
     });
 });

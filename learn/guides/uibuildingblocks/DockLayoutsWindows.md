@@ -366,6 +366,16 @@ takes that same instance back with
 [one line in your host](DockLayoutsAdoption.md#keep-popped-out-panes-through-a-reload). If no page asks, because the
 window was closed for good, the panes stay alive where they are, and the workspace ends with its last window.
 
+**Without a dock (`Neo.plugin.Popout`).** Components such as `Neo.chat.Container` (`detach()` / `attach()`) move their
+live body into a second window through `Neo.plugin.Popout` without joining a dock Group. Closing the detached window
+returns the live conversation with its scroll offset, unsent draft, and open tool cards intact, and theme switches
+follow automatically. Reloading or closing the main window, however, destroys the owning container — warm-reload
+survival requires a dock `Workspace` and its Group lease. While detached, `Neo.chat.Container` shows that boundary in
+the main window's placeholder (*"Conversation is open in its own window — Close that window or bring it back here.
+Reloading or closing this page closes the detached conversation."*), and if the main window reloads or closes while the
+popup remains open, the detached window displays *"Main window closed or reloaded — This conversation belonged to the
+main window. Close this window and continue there."* instead of leaving an empty shell.
+
 A **cold** reload — the worker itself restarted — restores worker-owned truth first and lets windows catch up, in
 the order the record prescribes: validate the whole keyed topology as one finite record before mutating anything;
 match participants by workspace key only, never by shape affinity or position; commit the keyed documents atomically,

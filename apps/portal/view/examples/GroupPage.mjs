@@ -254,7 +254,7 @@ class GroupPage extends Container {
             both, name;
 
         title.text = group.title;
-        line.text  = [ExampleGroup.countLabel(group), !hiddenTileCount && group.sentence].filter(Boolean).join(' · ');
+        line.text  = [ExampleGroup.countLabel(group), !hiddenTileCount && ExampleGroup.sentenceLabel(group)].filter(Boolean).join(' · ');
         heading.update();
 
         if (total === 0) {

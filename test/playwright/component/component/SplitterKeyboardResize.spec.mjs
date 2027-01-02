@@ -293,6 +293,92 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
             .toBeLessThanOrEqual(2)
     });
 
+    test('Learn separator publishes the dragged sidebar width before any keypress', async ({neo, page}) => {
+        await page.setViewportSize({width: 1500, height: 900});
+        await page.goto('/apps/portal/index.html#/learn/gettingstarted/Setup');
+
+        const sidebar = page.locator('aside.sidenav-container:visible').first(),
+              handle  = page.locator('.main-content-splitter:visible').first(),
+              width   = () => sidebar.evaluate(el => el.getBoundingClientRect().width);
+
+        const reported = async () => {
+            const id = await handle.getAttribute('id');
+
+            return {
+                aria : Number(await handle.getAttribute('aria-valuenow')),
+                state: Number(await neo.getConfig(id, 'separatorValue'))
+            }
+        };
+
+        const drag = async delta => {
+            const box = await handle.boundingBox(),
+                  x   = box.x + box.width / 2,
+                  y   = box.y + 100;
+
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.waitForTimeout(120); // production Mouse sensor threshold; pointer stays held
+            await page.mouse.move(x + delta, y, {steps: 20});
+            await page.mouse.up()
+        };
+
+        await expect(handle).toBeAttached({timeout: 30000});
+        await expect.poll(width, {message: 'the Learn sidebar starts at its CSS width', timeout: 20000})
+            .toBeCloseTo(350, 0);
+        await expect.poll(async () => (await reported()).aria, {timeout: 10000}).toBeCloseTo(350, 0);
+        await expect.poll(async () => (await reported()).state).toBeCloseTo(350, 0);
+
+        await drag(50);
+        await expect.poll(width, {message: 'the dragged sidebar settles at 400px', timeout: 5000})
+            .toBeCloseTo(400, 0);
+
+        await expect.poll(async () => (await reported()).aria, {
+            message: 'aria-valuenow follows the pointer commit before a keypress', timeout: 5000
+        }).toBeCloseTo(400, 0);
+        await expect.poll(async () => (await reported()).state, {
+            message: 'the worker separatorValue follows the pointer commit before a keypress', timeout: 5000
+        }).toBeCloseTo(400, 0);
+
+        await handle.focus();
+        expect((await reported()).aria, 'focus keeps reporting the settled width').toBeCloseTo(await width(), 0);
+        expect((await reported()).state, 'focus keeps the worker value at the settled width')
+            .toBeCloseTo(await width(), 0);
+
+        await page.keyboard.press('ArrowRight');
+        await expect.poll(width, {message: 'the subsequent arrow press grows the sidebar', timeout: 5000})
+            .toBeCloseTo(410, 0);
+        await expect.poll(async () => (await reported()).aria).toBeCloseTo(410, 0);
+        await expect.poll(async () => (await reported()).state).toBeCloseTo(410, 0);
+
+        await drag(-10);
+        await expect.poll(width, {message: 'dragging back restores the 400px width', timeout: 5000})
+            .toBeCloseTo(400, 0);
+        await expect.poll(async () => (await reported()).aria).toBeCloseTo(400, 0);
+        await expect.poll(async () => (await reported()).state).toBeCloseTo(400, 0);
+
+        // A cancelled drag publishes nothing: width and both reported values stay at 400px
+        const box = await handle.boundingBox(),
+              x   = box.x + box.width / 2,
+              y   = box.y + 100;
+
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.waitForTimeout(120);
+        await page.mouse.move(x + 60, y, {steps: 10});
+        await page.keyboard.press('Escape');
+        await page.mouse.up();
+
+        expect(await width(), 'a cancelled drag leaves the pane at its committed width').toBeCloseTo(400, 0);
+        expect((await reported()).aria, 'a cancelled drag never exposes the uncommitted width').toBeCloseTo(400, 0);
+        expect((await reported()).state, 'a cancelled drag never commits the uncommitted width').toBeCloseTo(400, 0);
+
+        // An arrow pressed right after the release continues from the dragged width
+        await drag(50);
+        await page.keyboard.press('ArrowRight');
+        await expect.poll(width, {message: 'the arrow keeps the drag before it', timeout: 5000}).toBeCloseTo(460, 0);
+        await expect.poll(async () => (await reported()).aria).toBeCloseTo(460, 0)
+    });
+
     test('discrete commits work with liveResize false', async ({neo, page}) => {
         await mountFixture(page, neo, {liveResize: false});
 

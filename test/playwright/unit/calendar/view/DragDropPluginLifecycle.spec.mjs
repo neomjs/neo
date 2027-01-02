@@ -190,6 +190,52 @@ test.describe('Calendar week and month DragDrop plugin lifecycle safety', () => 
         return {calendarStore, component, eventStore, plugin}
     }
 
+    test('filtered column drags remove only the hidden provisional event; matching drags still start', async () => {
+        const {calendarStore, component, eventStore, plugin} = await createWeekFixture({
+            eventsData: [{
+                calendarId: 1,
+                endDate   : new Date(2026, 4, 13, 10),
+                id        : 1,
+                startDate : new Date(2026, 4, 13, 9),
+                title     : 'Standup'
+            }]
+        });
+
+        try {
+            const existing  = eventStore.get(1),
+                  targetCol = component.getColumnContainer().cn.find(col => col.flag === '2026-05-13'),
+                  path      = [
+                      {cls: ['neo-c-w-column'], id: targetCol.id, rect: {height: 600, left: 100, top: 0, width: 120}},
+                      {cls: ['neo-calendar-weekcomponent'], id: component.id}
+                  ],
+                  data = {clientX: 140, clientY: 150, path, targetPath: path};
+            let waits = 0;
+            plugin.timeout = () => { waits++; return Promise.resolve() };
+            eventStore.filters = [{property: 'title', operator: 'like', value: 'Standup'}];
+
+            await expect(plugin.onColumnDragStart(data)).resolves.toBeUndefined();
+            expect(plugin.isDragging).toBe(false);
+            expect(waits).toBe(0);
+            expect(eventStore.getRange()).toEqual([existing]);
+            expect(eventStore.allItems.getRange()).toEqual([existing]);
+            eventStore.clearFilters();
+            expect(eventStore.getRange()).toEqual([existing]);
+
+            eventStore.filters = [{property: 'title', operator: 'like', value: 'New Event'}];
+            await plugin.onColumnDragStart(data);
+            expect(plugin.isDragging).toBe(true);
+            expect(eventStore.getRange().map(record => record.title)).toEqual(['New Event']);
+            expect(eventStore.allItems.count).toBe(2);
+            plugin.onColumnDragCancel(data);
+            eventStore.clearFilters();
+            expect(eventStore.getRange()).toEqual([existing])
+        } finally {
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        }
+    });
+
     test('AC-1a: week DragDrop#destroy() on a live owner removes all plugin DOM listeners, preserves unrelated listeners, cleans provisional record, ends resizable plugin, and destroys eventDragZone', async () => {
         const {calendarStore, component, eventStore, plugin, resizable} = await createWeekFixture({
                   eventsData: [{

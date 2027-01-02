@@ -71,7 +71,7 @@ class DragProxyContainer extends BaseContainer {
      * @param {...*} args
      */
     destroy(...args) {
-        this.items = [];
+        this._items = [];
         super.destroy(...args)
     }
 }

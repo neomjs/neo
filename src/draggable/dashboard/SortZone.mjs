@@ -13,7 +13,7 @@ import VDomUtil           from '../../util/VDom.mjs';
  * which would read `1oops` as a length.
  * @type {RegExp}
  */
-const CSS_FLEX_BASIS = /^(?:auto|content|0|\+?(?:\d+\.?\d*|\.\d+)(?:%|px|em|rem|ex|ch|cap|ic|lh|rlh|vw|vh|vi|vb|vmin|vmax|cm|mm|q|in|pt|pc))$/;
+const cssFlexBasis = /^(?:auto|content|0|\+?(?:\d+\.?\d*|\.\d+)(?:%|px|em|rem|ex|ch|cap|ic|lh|rlh|vw|vh|vi|vb|vmin|vmax|cm|mm|q|in|pt|pc))$/;
 
 /**
  * @summary Sorts the widgets of a dashboard by dragging them, also into another window or into a popup.
@@ -333,7 +333,7 @@ class DashboardSortZone extends SortZone {
 
         // A lone token that is not a factor must be a basis, and CSS grows a lone basis by 1.
         if (grow === null) {
-            return tokens.length === 1 && CSS_FLEX_BASIS.test(tokens[0]) ? 1 : null
+            return tokens.length === 1 && cssFlexBasis.test(tokens[0]) ? 1 : null
         }
 
         // `<grow> <shrink>? <basis>?` — EVERY remaining token is validated, not skipped. A browser
@@ -341,11 +341,11 @@ class DashboardSortZone extends SortZone {
         // `1 1 none` leave the item not flexible; reading grow off token 0 and trusting the rest
         // would invent weight 1 for all four. Validating position 0 alone was the same defect this
         // method exists to remove, one position further along.
-        if (tokens.length === 3 && (DashboardSortZone.toFlexFactor(tokens[1]) === null || !CSS_FLEX_BASIS.test(tokens[2]))) {
+        if (tokens.length === 3 && (DashboardSortZone.toFlexFactor(tokens[1]) === null || !cssFlexBasis.test(tokens[2]))) {
             return null
         }
 
-        if (tokens.length === 2 && DashboardSortZone.toFlexFactor(tokens[1]) === null && !CSS_FLEX_BASIS.test(tokens[1])) {
+        if (tokens.length === 2 && DashboardSortZone.toFlexFactor(tokens[1]) === null && !cssFlexBasis.test(tokens[1])) {
             return null
         }
 

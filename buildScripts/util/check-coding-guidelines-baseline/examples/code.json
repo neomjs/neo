@@ -1,5 +1,6 @@
 {
   "examples/code/livePreview/MainContainer.mjs": {
+    "no-screaming-snake-case": ["COUNTER_SOURCE"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"]
   }
 }

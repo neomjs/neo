@@ -1,15 +1,15 @@
-import Abstract                                                          from './Abstract.mjs';
-import ClassSystemUtil                                                   from '../util/ClassSystem.mjs';
-import ComponentManager                                                  from '../manager/Component.mjs';
-import KeyNavigation                                                     from '../util/KeyNavigation.mjs';
-import Logger                                                            from '../util/Logger.mjs';
-import NeoArray                                                          from '../util/Array.mjs';
-import Rectangle                                                         from '../util/Rectangle.mjs';
-import Style                                                             from '../util/Style.mjs';
-import VDomUpdate                                                        from '../manager/VDomUpdate.mjs';
-import VDomUtil                                                          from '../util/VDom.mjs';
-import {isDescriptor}                                                    from '../core/ConfigSymbols.mjs';
-import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
+import Abstract                                                        from './Abstract.mjs';
+import ClassSystemUtil                                                 from '../util/ClassSystem.mjs';
+import ComponentManager                                                from '../manager/Component.mjs';
+import KeyNavigation                                                   from '../util/KeyNavigation.mjs';
+import Logger                                                          from '../util/Logger.mjs';
+import NeoArray                                                        from '../util/Array.mjs';
+import Rectangle                                                       from '../util/Rectangle.mjs';
+import Style                                                           from '../util/Style.mjs';
+import VDomUpdate                                                      from '../manager/VDomUpdate.mjs';
+import VDomUtil                                                        from '../util/VDom.mjs';
+import {isDescriptor}                                                  from '../core/ConfigSymbols.mjs';
+import {getStartTheme, isThemeClass, needsThemeScope, themeScopeClass} from '../util/Theme.mjs';
 
 const
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
@@ -557,8 +557,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
-        me.syncInlineThemeScope(vdomRoot, value?.includes(THEME_SCOPE_CLASS) ||
-            (vdom === vdomRoot && me.wrapperCls.includes(THEME_SCOPE_CLASS)));
+        me.syncInlineThemeScope(vdomRoot, value?.includes(themeScopeClass) ||
+            (vdom === vdomRoot && me.wrapperCls.includes(themeScopeClass)));
         me.update()
     }
 
@@ -1394,8 +1394,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
-        me.syncInlineThemeScope(vdom, value.includes(THEME_SCOPE_CLASS) ||
-            (vdom === vdomRoot && me.cls.includes(THEME_SCOPE_CLASS)));
+        me.syncInlineThemeScope(vdom, value.includes(themeScopeClass) ||
+            (vdom === vdomRoot && me.cls.includes(themeScopeClass)));
         me.update()
     }
 
@@ -1739,20 +1739,22 @@ class Component extends Abstract {
     }
 
     /**
-     * Calls focus() on the top level DOM node of this component or on a given node via id.
+     * @summary Calls `focus()` on the top level DOM node of this component or on a given node via id.
      * Accepts either a target node id string or an options object.
      * @param {Object|String} [data={}]                Target DOM node id or focus options object
      * @param {Boolean}       [data.children=false]    True to focus the first focusable descendant when the target itself is not focusable
+     * @param {String}        [data.expectedFocusId]   Move focus only if this exact DOM node still has focus
      * @param {String}        [data.id=this.id]        Target DOM node id
      * @param {String}        [data.modality]          Optional input modality ('pointer' | 'keyboard') carried across the worker-to-main seam
      * @param {Boolean}       [data.preventScroll]     True to prevent the browser from scrolling the focused element into view
      * @param {String}        [data.restoreFrom]       Id of a departing component this focus hands back from ({@link Neo.main.DomAccess#focus})
      * @param {String}        [data.unlessFocusWithin] Id of a container whose current focus wins
+     * @returns {Promise<Object>} Resolves with `{id}` (or `{id, focused}` when `expectedFocusId` is passed)
      */
     focus(data={}) {
-        let {children=false, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : Neo.isObject(data) ? data : {};
+        let {children=false, expectedFocusId, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : Neo.isObject(data) ? data : {};
 
-        Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, windowId: this.windowId})
+        return Neo.main.DomAccess.focus({children, expectedFocusId, id, modality, preventScroll, restoreFrom, unlessFocusWithin, windowId: this.windowId})
     }
 
     /**
@@ -2212,26 +2214,16 @@ class Component extends Abstract {
 
 
     /**
-     * Either a string like 'color' or an array containing style attributes to remove
-     * @param {String|Array} value camelCase only
-     * @returns {Object} all styles of this.el
+     * @summary Takes styles off this component and the page, by setting them to `null` (see {@link #style_}).
+     * @param {String|String[]} value One style like 'color', or several, camelCase only
+     * @returns {Object} all styles of this component, with `null` for the removed ones
      */
     removeStyle(value) {
-        if (!Array.isArray(value)) {
-            value = [value]
-        }
+        let {style} = this,
+            keys    = [value].flat().filter(key => style[key] != null);
 
-        let {style}  = this,
-            doUpdate = false;
-
-        Object.keys(style).forEach(key => {
-            if (value.indexOf(key) > -1) {
-                delete style[key];
-                doUpdate = true
-            }
-        });
-
-        if (doUpdate) {
+        if (keys.length > 0) {
+            keys.forEach(key => {style[key] = null});
             this.style = style
         }
 
@@ -2331,12 +2323,12 @@ class Component extends Abstract {
         if (needsScope || managed) {
             let cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
 
-            if (needsScope && !cls.includes(THEME_SCOPE_CLASS)) {
+            if (needsScope && !cls.includes(themeScopeClass)) {
                 (this.#inlineThemeScopes ??= new WeakSet()).add(node);
-                node.cls = [...cls, THEME_SCOPE_CLASS]
+                node.cls = [...cls, themeScopeClass]
             } else if (!needsScope) {
                 this.#inlineThemeScopes.delete(node);
-                node.cls = cls.filter(name => name !== THEME_SCOPE_CLASS)
+                node.cls = cls.filter(name => name !== themeScopeClass)
             }
         }
     }
@@ -2366,15 +2358,6 @@ class Component extends Abstract {
         me.mounted = false;
 
         return Neo.applyDeltas(me.windowId, {action: 'removeNode', id: me.vdom.id})
-    }
-
-    /**
-     * Convenience shortcut for Neo.manager.Component.up
-     * @param {Object|String} config
-     * @returns {Neo.component.Base|null} The matching instance or null
-     */
-    up(config) {
-        return ComponentManager.up(this.id, config)
     }
 
     /**

@@ -8,11 +8,18 @@ import Button                from '../../../../../src/button/Base.mjs';
 import Calendar              from '../../../../../src/calendar/view/MainContainer.mjs';
 import CardModel             from '../../../../../src/board/CardModel.mjs';
 import Carousel              from '../../../../../src/component/Carousel.mjs';
+import ChatComposer          from '../../../../../src/chat/Composer.mjs';
+import ChatContainer         from '../../../../../src/chat/Container.mjs';
+import ChatInterruptPart     from '../../../../../src/chat/part/Interrupt.mjs';
+import ChatMessageView       from '../../../../../src/chat/MessageView.mjs';
+import ChatThreadList        from '../../../../../src/chat/ThreadList.mjs';
+import ChatToolCallPart      from '../../../../../src/chat/part/ToolCall.mjs';
 import CheckBox              from '../../../../../src/form/field/CheckBox.mjs';
 import Chip                  from '../../../../../src/component/Chip.mjs';
 import ChipField             from '../../../../../src/form/field/Chip.mjs';
 import ChipList              from '../../../../../src/list/Chip.mjs';
 import Clock                 from '../../../../../src/component/Clock.mjs';
+import CodeDiff              from '../../../../../src/code/Diff.mjs';
 import ComboBox              from '../../../../../src/form/field/ComboBox.mjs';
 import Component             from '../../../../../src/component/Base.mjs';
 import Container             from '../../../../../src/container/Base.mjs';
@@ -190,7 +197,96 @@ export const onStart = () => {
                     }
                 }, 'Calendar'),
 
-                // code (LivePreview container shell + TabContainer without external Monaco worker)
+                // chat
+                cell('chat-container', {
+                    module     : ChatContainer,
+                    height     : 240,
+                    session    : {agent: {run: () => {}}},
+                    suggestions: [{label: 'Summarize changes'}],
+                    width      : 380
+                }),
+                cell('chat-composer', {
+                    module: ChatComposer,
+                    width : 380,
+                    draft : {
+                        files: [],
+                        text : 'Draft message ready to send.'
+                    }
+                }),
+                cell('chat-message-view', {
+                    module     : ChatMessageView,
+                    partModules: {toolCall: {module: ChatToolCallPart}},
+                    width      : 380,
+                    record     : {
+                        createdAt: '2024-07-21T12:00:00.000Z',
+                        id       : 'eq-chat-msg-1',
+                        parts    : [
+                            {text: 'Theme equality preview with **Markdown**.', type: 'text'},
+                            {
+                                args      : '{"theme":"neo"}',
+                                endedAt   : '2024-07-21T12:00:01.200Z',
+                                id        : 'eq-tc-1',
+                                name      : 'inspect_theme',
+                                parsedArgs: {theme: 'neo'},
+                                result    : '{"ok":true}',
+                                startedAt : '2024-07-21T12:00:00.000Z',
+                                status    : 'done',
+                                type      : 'toolCall'
+                            },
+                            {id: 'eq-unk-1', name: 'custom_widget', type: 'customWidget'}
+                        ],
+                        role  : 'assistant',
+                        status: 'streaming'
+                    }
+                }),
+                cell('chat-part-interrupt', {
+                    module: ChatInterruptPart,
+                    width : 380,
+                    record: {
+                        id   : 'eq-chat-int-msg',
+                        parts: [{
+                            args      : '{"cluster":"staging-eu-1"}',
+                            id        : 'eq-int-tc',
+                            name      : 'apply_migration',
+                            parsedArgs: {cluster: 'staging-eu-1', dryRun: false},
+                            status    : 'waiting',
+                            type      : 'toolCall'
+                        }]
+                    },
+                    part: {
+                        id        : 'eq-int-1',
+                        message   : 'Approve applying migration 2026.05.1 to staging-eu-1?',
+                        reason    : 'tool_call',
+                        resolution: null,
+                        toolCallId: 'eq-int-tc',
+                        type      : 'interrupt'
+                    }
+                }),
+                cell('chat-thread-list', {
+                    module: ChatThreadList,
+                    height: 192,
+                    nowFn : () => Date.parse('2024-07-21T12:05:00.000Z'),
+                    width : 320,
+                    store : {
+                        data: [
+                            {id: 'eq-th-1', pinned: true, status: 'waiting', title: 'Approve rollout', unread: true, updatedAt: '2024-07-21T12:01:00.000Z'},
+                            {id: 'eq-th-2', status: 'running', title: 'Audit tokens', updatedAt: '2024-07-21T11:45:00.000Z'},
+                            {id: 'eq-th-3', preview: 'First message fallback', status: 'idle', title: '', updatedAt: '2024-07-21T10:00:00.000Z'}
+                        ]
+                    }
+                }),
+
+                // code
+                cell('code-diff', {
+                    module     : CodeDiff,
+                    context    : 1,
+                    height     : 140,
+                    hunkActions: [{action: 'accept', text: 'Accept'}],
+                    mode       : 'unified',
+                    newText    : 'const alpha = 1;\nconst beta = 3;\nconst gamma = 4;\n',
+                    oldText    : 'const alpha = 1;\nconst beta = 2;\nconst gamma = 4;\n',
+                    width      : 380
+                }),
                 cell('live-preview', {
                     module: Container,
                     cls   : ['neo-code-live-preview'],

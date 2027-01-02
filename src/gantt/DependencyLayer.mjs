@@ -9,21 +9,23 @@ import TaskStore        from './TaskStore.mjs';
 import TimeAxis         from '../timeline/TimeAxis.mjs';
 import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
-const ARROW_STUB_PX = DependencyRouter.ARROW_STUB_PX,
+const arrowStubPx = DependencyRouter.arrowStubPx,
       // Space between a lag label and the arrowhead of a link that drops onto or rises to its target
-      LAG_GAP_PX         = 4,
+      lagGapPx         = 4,
       // Vertical step between the lag labels of links that arrive at the same point
-      LAG_STACK_PX       = 12,
+      lagStackPx       = 12,
       // Least distance of a bar edge departure from either end of its source bar
-      DEPART_INSET_PX    = 4,
+      departInsetPx    = 4,
       // Half the width of a link's hit band
-      HIT_HALF_PX        = 4,
+      hitHalfPx        = 4,
+      // RecordFactory's Soft Hydration own-values marker so plain cold rows skip cloning
+      ownValuesSymbol  = Symbol.for('ownValues'),
       // Width of the stretches of the axis the finish terminals are indexed by
-      TERMINAL_BUCKET_PX = 64,
+      terminalBucketPx = 64,
       // A bar's finish dot, hovered (scaled 1.3): 1.5 px before the finish to 11.5 px beyond, 6.5 px above and below
       // its centre. Hit bands stay off it; they may overlap the transparent padding around it, so a link squeezed
       // beside a dot keeps a stretch of band
-      TERMINAL_DOT       = {after: 11.5, before: 1.5, half: 6.5};
+      terminalDot      = {after: 11.5, before: 1.5, half: 6.5};
 
 /**
  * @summary Single SVG dependency-arrow overlay (`Neo.gantt.DependencyLayer`) for `Neo.gantt.Container`.
@@ -206,11 +208,23 @@ class DependencyLayer extends Component {
      */
     #batchDepth = 0
     /**
+     * Scroll-independent route records compiled by the latest {@link #compileRoutes} pass.
+     * @member {Object[]} #compiledRoutes=[]
+     * @private
+     */
+    #compiledRoutes = []
+    /**
      * In-flight spans by task id that links attach to instead of their tasks' dates. The owning chart shares its
      * {@link Neo.gantt.Container#drawnSpans}, so a link follows a moving bar.
      * @member {Map<String, Number[]>|null} drawnSpans=null
      */
     drawnSpans = null
+    /**
+     * True once `#compiledRoutes` holds a valid compilation that may be reused on viewport-only projections.
+     * @member {Boolean} #hasCompiledRoutes=false
+     * @private
+     */
+    #hasCompiledRoutes = false
     /**
      * True once `#projectedMinPx` and `#projectedMaxPx` hold a valid projected window.
      * @member {Boolean} #hasProjectedWindow=false
@@ -223,12 +237,6 @@ class DependencyLayer extends Component {
      * @private
      */
     #highlightedDependencySet = new Set()
-    /**
-     * True when an input changed inside a running batch, which projects once when it ends.
-     * @member {Boolean} #needsProjection=false
-     * @private
-     */
-    #needsProjection = false
     /**
      * Instances created from this layer's own configuration.
      * @member {WeakSet} #ownedInputs
@@ -249,6 +257,13 @@ class DependencyLayer extends Component {
      */
     #pageOffset = 0
     /**
+     * Pending projection level deferred inside a running {@link #setSilent} batch: `0` none, `1` viewport-only,
+     * `2` full compilation.
+     * @member {Number} #pendingProjection=0
+     * @private
+     */
+    #pendingProjection = 0
+    /**
      * Right boundary in pixels of the last projected buffered window.
      * @member {Number} #projectedMaxPx=0
      * @private
@@ -267,17 +282,29 @@ class DependencyLayer extends Component {
      */
     #routes = []
     /**
-     * The finish terminals of the last projection, from {@link #indexTerminals}; null without link creation.
-     * @member {Object|null} #terminals=null
+     * Logical vertical scroll offset in pixels, supplied by the center body via {@link #syncScrollPage}.
+     * @member {Number} #scrollTop=0
      * @private
      */
-    #terminals = null
+    #scrollTop = 0
     /**
      * Typed keys of `selectedDependencyIds` (see {@link #typedKey}) for $O(1)$ lookup during SVG arrow projection.
      * @member {Set<String>} #selectedDependencySet
      * @private
      */
     #selectedDependencySet = new Set()
+    /**
+     * The finish terminals of the last projection, from {@link #indexTerminals}; null without link creation.
+     * @member {Object|null} #terminals=null
+     * @private
+     */
+    #terminals = null
+    /**
+     * Visible center viewport height in pixels, supplied by the center body via {@link #syncScrollPage}.
+     * @member {Number} #viewportHeight=0
+     * @private
+     */
+    #viewportHeight = 0
 
     /**
      * @summary Clips a route's hit band around terminal boxes via {@link Neo.gantt.DependencyRouter.clipPathD}.
@@ -294,12 +321,12 @@ class DependencyLayer extends Component {
 
     /**
      * @summary Formats an orthogonal polyline as a rounded SVG path via {@link Neo.gantt.DependencyRouter.formatRoundedPath}.
-     * @param {Number[][]} points                                     Ordered `[x, y]` vertices
-     * @param {Number}     [radius=DependencyRouter.CORNER_RADIUS_PX] Maximum corner radius in pixels
+     * @param {Number[][]} points                                   Ordered `[x, y]` vertices
+     * @param {Number}     [radius=DependencyRouter.cornerRadiusPx] Maximum corner radius in pixels
      * @returns {String}
      * @protected
      */
-    static formatRoundedPath(points, radius=DependencyRouter.CORNER_RADIUS_PX) {
+    static formatRoundedPath(points, radius=DependencyRouter.cornerRadiusPx) {
         return DependencyRouter.formatRoundedPath(points, radius)
     }
 
@@ -334,6 +361,75 @@ class DependencyLayer extends Component {
      */
     static pathPoints(d) {
         return DependencyRouter.pathPoints(d)
+    }
+
+    /**
+     * @summary Reads a dependency row's `fromId` and `toId` without materializing a raw row whose model declares
+     * plain string or untyped endpoints that require no `RecordFactory` parsing.
+     * @param {Object}                    data
+     * @param {Number}                    data.index      Visible dependency row index
+     * @param {Map}                       data.plainEdges Per-projection cache by dependency row model
+     * @param {Object}                    data.row        A record, or a raw row of the dependency store
+     * @param {Neo.gantt.DependencyStore} data.store      The dependency store that holds the row
+     * @returns {Object|null} Hydrated record or plain endpoint view `{fromId, toId}`
+     * @protected
+     */
+    static projectedEdgeEndpoints({index, plainEdges, row, store}) {
+        if (!row || RecordFactory.isRecord(row)) {
+            return row || null
+        }
+
+        if (typeof store.modelOf !== 'function') {
+            return store.getAt(index)
+        }
+
+        let model = store.modelOf(row);
+
+        if (!plainEdges.has(model)) {
+            let fields = ['fromId', 'toId'].map(name => model?.getField?.(name)),
+                plain  = Boolean(model) && fields.every(field => {
+                    if (!field) {
+                        return true
+                    }
+
+                    let type = field.type?.toLowerCase();
+
+                    return !field.calculate &&
+                        !field.convert &&
+                        !field.mapping &&
+                        !field.virtual &&
+                        field.maxLength === undefined &&
+                        field.minLength === undefined &&
+                        field.nullable !== false &&
+                        typeof field.defaultValue !== 'function' &&
+                        (!type || type === 'string')
+                });
+
+            plainEdges.set(model, plain ? fields : null)
+        }
+
+        let fields = plainEdges.get(model);
+
+        if (!fields) {
+            return store.getAt(index)
+        }
+
+        let own    = Object.hasOwn(row, ownValuesSymbol) ? RecordFactory.restoreOwnValues({...row}) : row,
+            fromId = own.fromId !== undefined ? own.fromId : fields[0]?.defaultValue,
+            toId   = own.toId   !== undefined ? own.toId   : fields[1]?.defaultValue,
+            isSafe = (field, value) => {
+                if (!field?.type || value == null || typeof value === 'number') {
+                    return true
+                }
+
+                return typeof value === 'string' && !value.includes('<')
+            };
+
+        if (!isSafe(fields[0], fromId) || !isSafe(fields[1], toId)) {
+            return store.getAt(index)
+        }
+
+        return {fromId, toId}
     }
 
     /**
@@ -427,13 +523,23 @@ class DependencyLayer extends Component {
     }
 
     /**
+     * True once {@link #compileRoutes} has produced a retained compiled route set that has not been invalidated or cleared.
+     * @member {Boolean} hasCompiledRoutes
+     * @protected
+     * @readonly
+     */
+    get hasCompiledRoutes() {
+        return this.#hasCompiledRoutes
+    }
+
+    /**
      * @summary Moves the layer and its window to the new start of the time axis.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetAxisLeft(value, oldValue) {
-        this.onInputChange(oldValue)
+        this.onViewportChange(oldValue)
     }
 
     /**
@@ -453,7 +559,7 @@ class DependencyLayer extends Component {
      * @protected
      */
     afterSetBufferPx(value, oldValue) {
-        this.onInputChange(oldValue)
+        this.onViewportChange(oldValue)
     }
 
     /**
@@ -488,7 +594,7 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Updates `#highlightedDependencySet` and re-projects arrows when `highlightedDependencyIds` changes.
+     * @summary Updates `#highlightedDependencySet` and repaints arrows when `highlightedDependencyIds` changes.
      * @param {Array<String|Number>|null} value
      * @param {Array<String|Number>|null} oldValue
      * @protected
@@ -498,7 +604,7 @@ class DependencyLayer extends Component {
             Array.isArray(value) ? value.map(id => String(id)) : []
         );
 
-        this.onInputChange(oldValue)
+        this.onViewportChange(oldValue)
     }
 
     /**
@@ -542,12 +648,12 @@ class DependencyLayer extends Component {
         let me = this;
 
         if (oldValue !== undefined && me.isConstructed && me.needsReprojection(value, me.viewportWidth)) {
-            me.onInputChange(oldValue)
+            me.onViewportChange(oldValue)
         }
     }
 
     /**
-     * @summary Updates `#selectedDependencySet` and re-projects arrows when `selectedDependencyIds` changes.
+     * @summary Updates `#selectedDependencySet` and repaints arrows when `selectedDependencyIds` changes.
      * @param {Array<String|Number>|null} value    The keys of the links to draw as selected
      * @param {Array<String|Number>|null} oldValue The keys drawn as selected before
      * @protected
@@ -557,7 +663,7 @@ class DependencyLayer extends Component {
             Array.isArray(value) ? value.map(id => DependencyLayer.typedKey(id)) : []
         );
 
-        this.onInputChange(oldValue)
+        this.onViewportChange(oldValue)
     }
 
     /**
@@ -613,7 +719,7 @@ class DependencyLayer extends Component {
         let me = this;
 
         if (oldValue !== undefined && me.isConstructed && me.needsReprojection(me.scrollLeft, value)) {
-            me.onInputChange(oldValue)
+            me.onViewportChange(oldValue)
         }
     }
 
@@ -683,6 +789,22 @@ class DependencyLayer extends Component {
     }
 
     /**
+     * @summary Reports whether viewport-only projections (`project({viewportOnly: true})`) may reuse the routes
+     * produced by the last {@link #compileRoutes} pass instead of re-reading the stores.
+     * @description Returns `false` on the base layer, which releases compiled routes right after {@link #selectRoutes}
+     * so standalone callers that mutate a store directly before scrolling keep full recompilation with zero extra
+     * memory retained. Subclasses wired to store/axis invalidation override this (for example returning
+     * `this.hasCompiledRoutes`) to retain compiled routes and serve warm scrolls with zero store reads. Silent
+     * record writes (for example `record.setSilent({startDate})`) bypass store notifications and stay stale until
+     * {@link #invalidateCompiledRoutes} is called.
+     * @returns {Boolean}
+     * @protected
+     */
+    canReuseCompiledRoutes() {
+        return false
+    }
+
+    /**
      * @summary Picks the shortest unobstructed vertical drop lane for a multi-row link via {@link Neo.gantt.DependencyRouter.chooseDropX}.
      * @param {Object}   data
      * @param {Number}   [data.corridorMax=null] Optional forward corridor upper x bound
@@ -701,213 +823,28 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Collects intermediate row bar intervals strictly between `fromRow` and `toRow` without hydrating raw rows.
-     * @param {Object}   data
-     * @param {Object}   data.axis        Active {@link Neo.timeline.TimeAxis}
-     * @param {Number}   data.fromRow     Source visible row index
-     * @param {Number}   data.half        Half-diagonal in pixels of a milestone diamond
-     * @param {String[]} data.idByIndex   Projected task ids indexed by visible row
-     * @param {Map}      data.plainFields Shared per-model plain-field cache for {@link #projectedTerminalFields}
-     * @param {Number}   data.toRow       Target visible row index
-     * @returns {{hard: Object[], soft: Object[]}} Leaf/milestone (`hard`) and summary (`soft`) bar intervals
+     * @summary Clears projected routes, compiled route cache, terminals, and SVG markup when a required input
+     * (`timeAxis`, `taskStore`, or `dependencyStore`) is missing.
+     * @returns {Object[]} Always `[]`
      * @protected
      */
-    collectObstacles({axis, fromRow, half, idByIndex, plainFields, toRow}) {
-        let me         = this,
-            hard       = [],
-            soft       = [],
-            start      = Math.min(fromRow, toRow) + 1,
-            end        = Math.max(fromRow, toRow) - 1,
-            startField = me.startDateField,
-            endField   = me.endDateField,
-            minWidth   = Math.max(1, Number(me.minBarWidthPx) || 4);
+    clearProjection() {
+        let me      = this,
+            vdom    = me.vdom,
+            hadHtml = Boolean(vdom?.html);
 
-        for (let rowIdx = start; rowIdx <= end; rowIdx++) {
-            let task = me.constructor.projectedTerminalFields({endField, index: rowIdx, plainFields, startField, store: me.taskStore});
-            if (!task) continue;
+        me.#compiledRoutes     = [];
+        me.#hasCompiledRoutes  = false;
+        me.#routes             = [];
+        me.#terminals          = null;
+        me.arrows              = [];
+        me.#hasProjectedWindow = false;
+        me.#projectedMinPx     = 0;
+        me.#projectedMaxPx     = 0;
+        me.onRoutesCompiled([]);
 
-            let rowId   = idByIndex[rowIdx],
-                rowSpan = me.drawnSpans?.get(rowId),
-                rStart  = rowSpan?.[0] ?? task[startField],
-                rEnd    = rowSpan?.[1] ?? task[endField];
-
-            if (rStart == null || rEnd == null) continue;
-
-            let isMile = Boolean(task.milestone),
-                left   = axis.dateToOffset(rStart) - (isMile ? half + 4 : 0),
-                right  = isMile
-                    ? axis.dateToOffset(rEnd) + half + 84
-                    : Math.max(left + minWidth, axis.dateToOffset(rEnd));
-
-            if (task.isLeaf === false && !isMile) {
-                soft.push({left, right})
-            } else {
-                hard.push({left, right})
-            }
-        }
-
-        return {hard, soft}
-    }
-
-    /**
-     * @summary Releases only inputs constructed by this layer.
-     * @param {...*} args Passed on to the component
-     */
-    destroy(...args) {
-        let me     = this,
-            inputs = [me.dependencyStore, me.taskStore, me.timeAxis];
-
-        super.destroy(...args);
-        for (let input of new Set(inputs)) {
-            if (input && me.#ownedInputs.has(input) && !input.isDestroyed) input.destroy()
-        }
-    }
-
-    /**
-     * @summary Formats a link's lag for its label through {@link #labels}, for example `+2d`. Units follow
-     * {@link Neo.gantt.Cascade#convertLagToMs}: `day(s)`, `hour(s)`, anything else minutes.
-     * The value is shown as stored, unrounded, so the label never reads a delay other than the one scheduled.
-     * @param {Number} lag                The signed lag
-     * @param {String} [lagUnit='minute'] The lag's unit
-     * @returns {String} The label text, empty without lag
-     * @protected
-     */
-    formatLag(lag, lagUnit='minute') {
-        let value = Number(lag);
-
-        if (!value || !Number.isFinite(value)) {
-            return ''
-        }
-
-        let unit = String(lagUnit || 'minute').toLowerCase(),
-            key  = unit === 'day' || unit === 'days' ? 'lagDay' : unit === 'hour' || unit === 'hours' ? 'lagHour' : 'lagMinute';
-
-        return String(this.labels?.[key] ?? '{lag}').replace('{lag}', `${value > 0 ? '+' : '-'}${Math.abs(value)}`)
-    }
-
-    /**
-     * @summary Indexes the finish terminals the chart draws, by row and by stretch of the axis, for
-     * {@link #terminalBoxes}. A terminal sits at its bar's drawn finish: the span clamped to the axis and widened to
-     * `minBarWidthPx`, as `Neo.timeline.Column` draws the bar, or a milestone diamond's far point; a bar off the axis is
-     * not drawn and has none. Reads plain fields via {@link #projectedTerminalFields} so lazy stores stay unmaterialized;
-     * function predicates on `dependencyCreation` are evaluated lazily per candidate row in {@link #terminalBoxes}.
-     * @param {Object}   data
-     * @param {Number}   data.half      Half the milestone diamond's diagonal
-     * @param {String[]} data.idByIndex The projected task id of each row
-     * @param {Number}   data.rowHeight Row height in pixels
-     * @returns {Object} `{allowed: Map<Number, Boolean>, byRow: Map<Number, Number[]>, byBucket: Map<Number, Number[]>}`
-     * @protected
-     */
-    indexTerminals({half, idByIndex, rowHeight}) {
-        let me          = this,
-            axis        = me.timeAxis,
-            axisStart   = axis.start.getTime(),
-            axisEnd     = axis.end.getTime(),
-            minWidth    = Math.max(1, Number(me.minBarWidthPx) || 4),
-            startField  = me.startDateField,
-            endField    = me.endDateField,
-            plainFields = new Map(),
-            byRow       = new Map(),
-            byBucket    = new Map(),
-            time        = value => value instanceof Date ? value.getTime() : new Date(value).getTime();
-
-        idByIndex.forEach((id, index) => {
-            let task  = me.constructor.projectedTerminalFields({endField, index, plainFields, startField, store: me.taskStore}),
-                span  = me.drawnSpans?.get(id),
-                start = span?.[0] ?? task?.[startField],
-                end   = span?.[1] ?? task?.[endField];
-
-            if (!task || start == null || end == null) return;
-
-            start = time(start);
-            end   = time(end);
-            // The column draws no bar off the axis
-            if (!Events.intersectsRange(start, end, axisStart, axisEnd)) return;
-
-            let x;
-            if (task.milestone) {
-                x = axis.dateToOffset(end) + half
-            } else {
-                let from = Math.max(axisStart, start),
-                    left = axis.dateToOffset(from);
-                x = left + Math.max(minWidth, axis.dateToOffset(Math.max(from, Math.min(axisEnd, end))) - left)
-            }
-
-            let bucket = Math.floor(x / TERMINAL_BUCKET_PX);
-            byRow.set(index, [x, index * rowHeight + rowHeight / 2]);
-            byBucket.has(bucket) ? byBucket.get(bucket).push(index) : byBucket.set(bucket, [index])
-        });
-
-        return {allowed: new Map(), byRow, byBucket}
-    }
-
-    /**
-     * @summary Returns `true` when `[scrollLeft, scrollLeft + viewportWidth]` steps outside the last projected
-     * `[#projectedMinPx, #projectedMaxPx]` buffer window.
-     * @description Delegates to {@link Neo.timeline.TimeAxis.needsReprojection}.
-     * @param {Number} [scrollLeft=this.scrollLeft]       Center-content pixels, from which {@link #axisLeft} is subtracted
-     * @param {Number} [viewportWidth=this.viewportWidth] The visible width in pixels
-     * @returns {Boolean}
-     */
-    needsReprojection(scrollLeft, viewportWidth) {
-        let me = this;
-
-        return TimeAxis.needsReprojection({
-            bufferPx          : me.bufferPx,
-            hasProjectedWindow: me.#hasProjectedWindow,
-            projectedMaxPx    : me.#projectedMaxPx,
-            projectedMinPx    : me.#projectedMinPx,
-            scrollLeft        : Math.abs(Number(scrollLeft ?? me.scrollLeft) || 0) - (me.axisLeft || 0),
-            timeAxis          : me.timeAxis,
-            viewportWidth     : (viewportWidth ?? me.viewportWidth) || 1200
-        })
-    }
-
-    /**
-     * @summary Re-projects the arrows after one of the layer's inputs changed. The first assignment of an input
-     * and a write before the layer is constructed draw nothing: {@link #construct} projects once. An input
-     * written by {@link #setSilent} leaves the projection to the end of that batch.
-     * @param {*} oldValue The input's previous value; `undefined` marks its first assignment
-     * @protected
-     */
-    onInputChange(oldValue) {
-        let me = this;
-
-        if (oldValue !== undefined && me.isConstructed) {
-            if (me.#batchDepth) {
-                me.#needsProjection = true
-            } else {
-                me.project()
-            }
-        }
-    }
-
-    /**
-     * @summary Projects all visible dependency arrows intersecting the buffered horizontal window into `this.vdom.html`
-     * (escaped with `StringUtil.escapeHtml`) and triggers `this.update()` when the layer output changes.
-     * @returns {Object[]} The projected `<path>` VDOM descriptors; each carries `hit` (its hit band's `d`, typed key
-     * and accessible name) and `lagLabel` (the lag text and its inset and top, or null without lag)
-     */
-    project() {
-        let me        = this,
-            axis      = me.timeAxis,
-            taskStore = me.taskStore,
-            depStore  = me.dependencyStore,
-            vdom      = me.vdom;
-
-        if (!vdom) {
-            return []
-        }
-
-        if (!axis || !taskStore || !depStore) {
-            let hadHtml = Boolean(vdom.html);
-
-            me.#routes             = [];
-            me.arrows              = [];
-            me.#hasProjectedWindow = false;
-            me.#projectedMinPx     = 0;
-            me.#projectedMaxPx     = 0;
-            vdom.html              = '';
+        if (vdom) {
+            vdom.html = '';
             delete vdom.style.height;
             delete vdom.style.width;
             delete vdom.style.overflowY;
@@ -915,28 +852,65 @@ class DependencyLayer extends Component {
             if (hadHtml && me.isConstructed) {
                 me.update()
             }
-
-            return []
         }
 
-        let depCount   = depStore.getCount(),
-            rowHeight  = Math.max(1, me.rowHeight),
-            marginPct  = Math.min(45, Math.max(0, Number(me.barMarginPct) || 0)),
-            halfBar    = rowHeight * (50 - marginPct) / 100,
-            totalWidth = Math.max(1, axis.totalSize || 1),
-            // Clamped as the scroll guard clamps it, so both read the same visible axis
-            axisScroll = Math.max(0, Math.abs(me.scrollLeft || 0) - (me.axisLeft || 0)),
-            minPx      = Math.max(0, axisScroll - (me.bufferPx || 0)),
-            maxPx      = Math.min(totalWidth, axisScroll + Math.max(1, me.viewportWidth || 1200) + (me.bufferPx || 0)),
-            indexById  = new Map(),
-            idByIndex  = [],
-            candidates    = [],
-            paths         = [],
-            startArrivals = new Set();
+        return []
+    }
 
-        me.#hasProjectedWindow = true;
-        me.#projectedMinPx     = minPx;
-        me.#projectedMaxPx     = maxPx;
+    /**
+     * @summary Collects intermediate row bar intervals strictly between `fromRow` and `toRow` without hydrating raw rows.
+     * @param {Object}   data
+     * @param {Object}   data.axis        Active {@link Neo.timeline.TimeAxis}
+     * @param {Number}   data.fromRow     Source visible row index
+     * @param {Number}   data.half        Half-diagonal in pixels of a milestone diamond
+     * @param {String[]} data.idByIndex   Projected task ids indexed by visible row
+     * @param {Map}      data.plainFields Shared per-model plain-field cache for {@link #projectedTerminalFields}
+     * @param {Object[]} data.rowBoxes    The bars measured so far in this projection, by visible row. Many links pass the same row
+     * @param {Number}   data.toRow       Target visible row index
+     * @returns {{hard: Object[], soft: Object[]}} Leaf/milestone (`hard`) and summary (`soft`) bar intervals
+     * @protected
+     */
+    collectObstacles({axis, fromRow, half, idByIndex, plainFields, rowBoxes, toRow}) {
+        let hard = [],
+            soft = [],
+            end  = Math.max(fromRow, toRow),
+            box;
+
+        for (let index = Math.min(fromRow, toRow) + 1; index < end; index++) {
+            box = rowBoxes[index];
+
+            if (box === undefined) {
+                box = rowBoxes[index] = this.getRowBox({axis, half, idByIndex, index, plainFields})
+            }
+
+            if (box) {
+                (box.isSoft ? soft : hard).push(box)
+            }
+        }
+
+        return {hard, soft}
+    }
+
+    /**
+     * @summary Compiles all scroll-independent dependency routes (anchors, forks, departures, obstacle drop lanes,
+     * exclusive fan-out/fan-in hit modes, SF start offsets, and horizontal spans) and refreshes finish terminals.
+     * @returns {Object[]} Complete compiled route descriptors in dependency store order
+     * @protected
+     */
+    compileRoutes() {
+        let me            = this,
+            axis          = me.timeAxis,
+            taskStore     = me.taskStore,
+            depStore      = me.dependencyStore,
+            depCount      = depStore.getCount(),
+            rowHeight     = Math.max(1, me.rowHeight),
+            marginPct     = Math.min(45, Math.max(0, Number(me.barMarginPct) || 0)),
+            halfBar       = rowHeight * (50 - marginPct) / 100,
+            totalWidth    = Math.max(1, axis.totalSize || 1),
+            indexById     = new Map(),
+            idByIndex     = [],
+            candidates    = [],
+            startArrivals = new Set();
 
         if (depCount) {
             let rows     = taskStore.items,
@@ -955,18 +929,29 @@ class DependencyLayer extends Component {
 
         me.#terminals = me.dependencyCreation && depCount ? me.indexTerminals({half, idByIndex, rowHeight}) : null;
 
+        let rawDepItems = depStore.items,
+            depRows     = Array.isArray(rawDepItems) ? rawDepItems : null,
+            plainEdges  = depRows ? new Map() : null;
+
         for (let i = 0; i < depCount; i++) {
-            let edge = depStore.getAt(i);
-            if (!edge) {
+            let endpoints = depRows
+                ? me.constructor.projectedEdgeEndpoints({index: i, plainEdges, row: depRows[i], store: depStore})
+                : depStore.getAt(i);
+            if (!endpoints) {
                 continue
             }
 
-            let fromId    = String(edge.fromId ?? ''),
-                toId      = String(edge.toId   ?? ''),
+            let fromId    = String(endpoints.fromId ?? ''),
+                toId      = String(endpoints.toId   ?? ''),
                 fromIndex = indexById.get(fromId),
                 toIndex   = indexById.get(toId);
 
             if (fromIndex === undefined || toIndex === undefined) {
+                continue
+            }
+
+            let edge = RecordFactory.isRecord(endpoints) ? endpoints : depStore.getAt(i);
+            if (!edge) {
                 continue
             }
 
@@ -993,15 +978,15 @@ class DependencyLayer extends Component {
                     ? axis.dateToOffset(toSpan?.[1] ?? toEnd)       + (toMilestone   ? half : 0)
                     : axis.dateToOffset(toSpan?.[0] ?? toStart)     - (toMilestone   ? half : 0);
 
-            // Count arrivals before horizontal culling so a departure does not jump as the window scrolls.
+            // Count arrivals before culling so a departure does not jump as the window scrolls.
             if (type !== 'FF' && type !== 'SF') startArrivals.add(toId);
 
             let entry = null;
-            if (type === 'FS' && Math.abs(fromIndex - toIndex) === 1 && x2 >= x1 && x2 - x1 < 2 * ARROW_STUB_PX &&
+            if (type === 'FS' && Math.abs(fromIndex - toIndex) === 1 && x2 >= x1 && x2 - x1 < 2 * arrowStubPx &&
                 !fromMilestone && !toMilestone && fromTask.isLeaf !== false && toTask.isLeaf !== false) {
                 let width = Math.min(totalWidth, axis.dateToOffset(toSpan?.[1] ?? toEnd)) - x2;
-                if (width >= ARROW_STUB_PX) {
-                    entry = {x: x2 + Math.min(ARROW_STUB_PX, width / 2), offsetY: Math.sign(fromIndex - toIndex) * halfBar}
+                if (width >= arrowStubPx) {
+                    entry = {x: x2 + Math.min(arrowStubPx, width / 2), offsetY: Math.sign(fromIndex - toIndex) * halfBar}
                 }
             }
 
@@ -1061,9 +1046,9 @@ class DependencyLayer extends Component {
                 let x1       = aligned[0].x1,
                     x2       = baseX2,
                     gap      = x2 - x1,
-                    wideGap  = gap >= ARROW_STUB_PX * 2,
-                    stemX    = wideGap ? (x1 + x2) / 2 : x2 - ARROW_STUB_PX,
-                    forkSpec = wideGap ? {stemX} : {stemX, outX: x1 + ARROW_STUB_PX},
+                    wideGap  = gap >= arrowStubPx * 2,
+                    stemX    = wideGap ? (x1 + x2) / 2 : x2 - arrowStubPx,
+                    forkSpec = wideGap ? {stemX} : {stemX, outX: x1 + arrowStubPx},
                     fromRow  = aligned[0].fromIndex,
                     lastRow  = aligned[aligned.length - 1].toIndex,
                     blocked  = false;
@@ -1102,27 +1087,18 @@ class DependencyLayer extends Component {
         }
 
         // A long link beside a compact one leaves its source bar's edge, so it does not appear to branch off the
-        // compact link's target. Decided before horizontal culling, so scrolling does not change a route
-        let compact             = new Set(candidates.filter(r => r.entry).map(r => `${Math.sign(r.toIndex - r.fromIndex)}|${r.fromId}`)),
-            obstaclePlainFields = new Map(),
-            obstacleCache       = new Map(),
-            getObstacles        = (a, b) => {
-                let lo  = Math.min(a, b),
-                    hi  = Math.max(a, b),
-                    key = `${lo}|${hi}`;
-                if (!obstacleCache.has(key)) {
-                    obstacleCache.set(key, me.collectObstacles({axis, fromRow: lo, half, idByIndex, plainFields: obstaclePlainFields, toRow: hi}))
-                }
-                return obstacleCache.get(key)
-            };
+        // compact link's target. Decided before culling, so scrolling does not change a route
+        let compact     = new Set(candidates.filter(r => r.entry).map(r => `${Math.sign(r.toIndex - r.fromIndex)}|${r.fromId}`)),
+            plainFields = new Map(),
+            rowBoxes    = [];
 
         for (let route of candidates) {
             let {fromId, fromIndex, fromLeft, toIndex, x1, x2} = route,
                 direction                                      = Math.sign(toIndex - fromIndex),
-                departX                                        = Math.min(x2 - ARROW_STUB_PX, x1 - DEPART_INSET_PX);
+                departX                                        = Math.min(x2 - arrowStubPx, x1 - departInsetPx);
 
             if (route.type === 'FS' && !route.fork && !route.fromMilestone && Math.abs(toIndex - fromIndex) > 1 &&
-                x2 < x1 + 2 * ARROW_STUB_PX && departX >= fromLeft + DEPART_INSET_PX && compact.has(`${direction}|${fromId}`)) {
+                x2 < x1 + 2 * arrowStubPx && departX >= fromLeft + departInsetPx && compact.has(`${direction}|${fromId}`)) {
                 route.depart = {x: departX, offsetY: direction * halfBar}
             }
         }
@@ -1133,16 +1109,16 @@ class DependencyLayer extends Component {
                 continue
             }
 
-            let {hard, soft}   = getObstacles(route.fromIndex, route.toIndex),
-                {type, x1, x2} = route;
+            let {fromIndex, toIndex, type, x1, x2} = route,
+                {hard, soft}                       = me.collectObstacles({axis, fromRow: fromIndex, half, idByIndex, plainFields, rowBoxes, toRow: toIndex});
 
             if (type === 'FS') {
-                let wide       = !route.fromMilestone && !route.depart && x2 >= x1 + ARROW_STUB_PX * 2,
-                    preferredX = wide ? (x1 + x2) / 2 : x2 - ARROW_STUB_PX;
+                let wide       = !route.fromMilestone && !route.depart && x2 >= x1 + arrowStubPx * 2,
+                    preferredX = wide ? (x1 + x2) / 2 : x2 - arrowStubPx;
                 route.dropX = me.chooseDropX({
-                    corridorMax: wide ? x2 - ARROW_STUB_PX : null,
-                    corridorMin: wide ? x1 + ARROW_STUB_PX : null,
-                    fallbackX  : x2 - ARROW_STUB_PX,
+                    corridorMax: wide ? x2 - arrowStubPx : null,
+                    corridorMin: wide ? x1 + arrowStubPx : null,
+                    fallbackX  : x2 - arrowStubPx,
                     hard,
                     preferredX,
                     soft,
@@ -1150,11 +1126,11 @@ class DependencyLayer extends Component {
                     x2
                 })
             } else if (type === 'SS') {
-                route.dropX = me.chooseDropX({hard, preferredX: Math.min(x1, x2) - ARROW_STUB_PX, soft, x1, x2})
+                route.dropX = me.chooseDropX({hard, preferredX: Math.min(x1, x2) - arrowStubPx, soft, x1, x2})
             } else if (type === 'FF') {
-                route.dropX = me.chooseDropX({hard, preferredX: Math.max(x1, x2) + ARROW_STUB_PX, soft, x1, x2})
+                route.dropX = me.chooseDropX({hard, preferredX: Math.max(x1, x2) + arrowStubPx, soft, x1, x2})
             } else if (type === 'SF') {
-                route.dropX = me.chooseDropX({hard, preferredX: x2 + ARROW_STUB_PX, soft, x1, x2})
+                route.dropX = me.chooseDropX({hard, preferredX: x2 + arrowStubPx, soft, x1, x2})
             }
         }
 
@@ -1168,10 +1144,10 @@ class DependencyLayer extends Component {
             let dir      = route.toIndex < route.fromIndex ? -1 : 1,
                 effDropX = route.dropX !== null
                     ? route.dropX
-                    : (!route.fromMilestone && route.x2 >= route.x1 + ARROW_STUB_PX * 2 ? (route.x1 + route.x2) / 2 : route.x2 - ARROW_STUB_PX),
+                    : (!route.fromMilestone && route.x2 >= route.x1 + arrowStubPx * 2 ? (route.x1 + route.x2) / 2 : route.x2 - arrowStubPx),
                 keyDrop  = Math.round(effDropX * 2) / 2;
 
-            if (effDropX <= route.x2 - ARROW_STUB_PX + 0.5) {
+            if (effDropX <= route.x2 - arrowStubPx + 0.5) {
                 let key  = `${route.fromId}|${dir}|${keyDrop}`,
                     list = fanOutGroups.get(key) || [];
                 list.push({effDropX, route});
@@ -1179,8 +1155,8 @@ class DependencyLayer extends Component {
             }
 
             let fanInX = route.dropX !== null
-                ? (route.dropX > route.x2 - ARROW_STUB_PX + 0.5 ? route.dropX : null)
-                : (route.x2 < route.x1 + ARROW_STUB_PX * 2 ? route.x1 + ARROW_STUB_PX : null);
+                ? (route.dropX > route.x2 - arrowStubPx + 0.5 ? route.dropX : null)
+                : (route.x2 < route.x1 + arrowStubPx * 2 ? route.x1 + arrowStubPx : null);
 
             if (fanInX !== null) {
                 let key  = `${route.toId}|${dir}|${Math.round(fanInX * 2) / 2}`,
@@ -1208,9 +1184,12 @@ class DependencyLayer extends Component {
             })
         }
 
+        // At most a quarter of the bar's height, with enough room for the center arrowhead on ordinary rows.
+        let startOffset = Math.min(8, halfBar / 2);
+
         for (let route of candidates) {
-            let minX = Math.min(route.x1, route.x2) - ARROW_STUB_PX,
-                maxX = Math.max(route.x1, route.x2) + ARROW_STUB_PX;
+            let minX = Math.min(route.x1, route.x2) - arrowStubPx,
+                maxX = Math.max(route.x1, route.x2) + arrowStubPx;
 
             if (route.dropX !== null) {
                 minX = Math.min(minX, route.dropX);
@@ -1222,24 +1201,287 @@ class DependencyLayer extends Component {
                 maxX = Math.max(maxX, route.fork.stemX, route.fork.outX ?? route.x1)
             }
 
-            let spanMin = Math.round(minX * 100) / 100,
-                spanMax = Math.round(maxX * 100) / 100;
+            route.spanMin = Math.round(minX * 100) / 100;
+            route.spanMax = Math.round(maxX * 100) / 100;
 
-            if (spanMax >= minPx && spanMin <= maxPx) {
-                paths.push(route)
+            if (route.type === 'SF' && !route.fromMilestone && startArrivals.has(route.fromId)) {
+                route.startOffsetY = route.y2 < route.y1 ? -startOffset : startOffset
             }
         }
 
-        // At most a quarter of the bar's height, with enough room for the center arrowhead on ordinary rows.
-        let startOffset = Math.min(8, halfBar / 2);
+        return candidates
+    }
 
-        for (let path of paths) {
-            if (path.type === 'SF' && !path.fromMilestone && startArrivals.has(path.fromId)) {
-                path.startOffsetY = path.y2 < path.y1 ? -startOffset : startOffset
-            }
+    /**
+     * @summary Releases only inputs constructed by this layer.
+     * @param {...*} args Passed on to the component
+     */
+    destroy(...args) {
+        let me     = this,
+            inputs = [me.dependencyStore, me.taskStore, me.timeAxis];
+
+        super.destroy(...args);
+        for (let input of new Set(inputs)) {
+            if (input && me.#ownedInputs.has(input) && !input.isDestroyed) input.destroy()
+        }
+    }
+
+    /**
+     * @summary Formats a link's lag for its label through {@link #labels}, for example `+2d`. Units follow
+     * {@link Neo.gantt.Cascade#convertLagToMs}: `day(s)`, `hour(s)`, anything else minutes.
+     * The value is shown as stored, unrounded, so the label never reads a delay other than the one scheduled.
+     * @param {Number} lag                The signed lag
+     * @param {String} [lagUnit='minute'] The lag's unit
+     * @returns {String} The label text, empty without lag
+     * @protected
+     */
+    formatLag(lag, lagUnit='minute') {
+        let value = Number(lag);
+
+        if (!value || !Number.isFinite(value)) {
+            return ''
         }
 
-        me.#routes = paths;
+        let unit = String(lagUnit || 'minute').toLowerCase(),
+            key  = unit === 'day' || unit === 'days' ? 'lagDay' : unit === 'hour' || unit === 'hours' ? 'lagHour' : 'lagMinute';
+
+        return String(this.labels?.[key] ?? '{lag}').replace('{lag}', `${value > 0 ? '+' : '-'}${Math.abs(value)}`)
+    }
+
+    /**
+     * @summary Measures the stretch of the axis that a link avoids when it passes a row: the row's bar as drawn, or a
+     * milestone's diamond with its label. Reads a raw row's fields without hydrating it.
+     * @param {Object}   data
+     * @param {Object}   data.axis        Active {@link Neo.timeline.TimeAxis}
+     * @param {Number}   data.half        Half-diagonal in pixels of a milestone diamond
+     * @param {String[]} data.idByIndex   Projected task ids indexed by visible row
+     * @param {Number}   data.index       Visible row index
+     * @param {Map}      data.plainFields Shared per-model plain-field cache for {@link #projectedTerminalFields}
+     * @returns {{isSoft: Boolean, left: Number, right: Number}|null} `isSoft` for a summary bracket; null for a row without a bar
+     * @protected
+     */
+    getRowBox({axis, half, idByIndex, index, plainFields}) {
+        let me         = this,
+            startField = me.startDateField,
+            endField   = me.endDateField,
+            task       = me.constructor.projectedTerminalFields({endField, index, plainFields, startField, store: me.taskStore}),
+            span       = me.drawnSpans?.get(idByIndex[index]),
+            start      = span?.[0] ?? task?.[startField],
+            end        = span?.[1] ?? task?.[endField];
+
+        if (!task || start == null || end == null) {
+            return null
+        }
+
+        let isMilestone = Boolean(task.milestone),
+            minWidth    = Math.max(1, Number(me.minBarWidthPx) || 4),
+            left        = axis.dateToOffset(start) - (isMilestone ? half + 4 : 0),
+            right       = axis.dateToOffset(end);
+
+        return {
+            isSoft: task.isLeaf === false && !isMilestone,
+            left,
+            right : isMilestone ? right + half + 84 : Math.max(left + minWidth, right)
+        }
+    }
+
+    /**
+     * @summary Computes the active horizontal and vertical viewport bounds for route selection.
+     * @returns {{axisScroll: Number, bufferPx: Number, maxPx: Number, minPx: Number, pageHeight: Number, pageOffset: Number, scrollTop: Number, totalWidth: Number, viewportHeight: Number}}
+     * @protected
+     */
+    getViewportWindow() {
+        let me         = this,
+            totalWidth = Math.max(1, me.timeAxis?.totalSize || 1),
+            // Clamped as the scroll guard clamps it, so both read the same visible axis
+            axisScroll = Math.max(0, Math.abs(me.scrollLeft || 0) - (me.axisLeft || 0)),
+            bufferPx   = me.bufferPx || 0,
+            minPx      = Math.max(0, axisScroll - bufferPx),
+            maxPx      = Math.min(totalWidth, axisScroll + Math.max(1, me.viewportWidth || 1200) + bufferPx);
+
+        return {
+            axisScroll,
+            bufferPx,
+            maxPx,
+            minPx,
+            pageHeight    : me.#pageHeight,
+            pageOffset    : me.#pageOffset,
+            scrollTop     : me.#scrollTop,
+            totalWidth,
+            viewportHeight: me.#viewportHeight
+        }
+    }
+
+    /**
+     * @summary Indexes the finish terminals the chart draws, by row and by stretch of the axis, for
+     * {@link #terminalBoxes}. A terminal sits at its bar's drawn finish: the span clamped to the axis and widened to
+     * `minBarWidthPx`, as `Neo.timeline.Column` draws the bar, or a milestone diamond's far point; a bar off the axis is
+     * not drawn and has none. Reads plain fields via {@link #projectedTerminalFields} so lazy stores stay unmaterialized;
+     * function predicates on `dependencyCreation` are evaluated lazily per candidate row in {@link #terminalBoxes}.
+     * @param {Object}   data
+     * @param {Number}   data.half      Half the milestone diamond's diagonal
+     * @param {String[]} data.idByIndex The projected task id of each row
+     * @param {Number}   data.rowHeight Row height in pixels
+     * @returns {Object} `{allowed: Map<Number, Boolean>, byRow: Map<Number, Number[]>, byBucket: Map<Number, Number[]>}`
+     * @protected
+     */
+    indexTerminals({half, idByIndex, rowHeight}) {
+        let me          = this,
+            axis        = me.timeAxis,
+            axisStart   = axis.start.getTime(),
+            axisEnd     = axis.end.getTime(),
+            minWidth    = Math.max(1, Number(me.minBarWidthPx) || 4),
+            startField  = me.startDateField,
+            endField    = me.endDateField,
+            plainFields = new Map(),
+            byRow       = new Map(),
+            byBucket    = new Map(),
+            time        = value => value instanceof Date ? value.getTime() : new Date(value).getTime();
+
+        idByIndex.forEach((id, index) => {
+            let task  = me.constructor.projectedTerminalFields({endField, index, plainFields, startField, store: me.taskStore}),
+                span  = me.drawnSpans?.get(id),
+                start = span?.[0] ?? task?.[startField],
+                end   = span?.[1] ?? task?.[endField];
+
+            if (!task || start == null || end == null) return;
+
+            start = time(start);
+            end   = time(end);
+            // The column draws no bar off the axis
+            if (!Events.intersectsRange(start, end, axisStart, axisEnd)) return;
+
+            let x;
+            if (task.milestone) {
+                x = axis.dateToOffset(end) + half
+            } else {
+                let from = Math.max(axisStart, start),
+                    left = axis.dateToOffset(from);
+                x = left + Math.max(minWidth, axis.dateToOffset(Math.max(from, Math.min(axisEnd, end))) - left)
+            }
+
+            let bucket = Math.floor(x / terminalBucketPx);
+            byRow.set(index, [x, index * rowHeight + rowHeight / 2]);
+            byBucket.has(bucket) ? byBucket.get(bucket).push(index) : byBucket.set(bucket, [index])
+        });
+
+        return {allowed: new Map(), byRow, byBucket}
+    }
+
+    /**
+     * @summary Marks the cached compiled route set dirty so the next projection recompiles from the stores.
+     * @protected
+     */
+    invalidateCompiledRoutes() {
+        this.#hasCompiledRoutes = false
+    }
+
+    /**
+     * @summary Returns `true` when `[scrollLeft, scrollLeft + viewportWidth]` steps outside the last projected
+     * `[#projectedMinPx, #projectedMaxPx]` buffer window.
+     * @description Delegates to {@link Neo.timeline.TimeAxis.needsReprojection}.
+     * @param {Number} [scrollLeft=this.scrollLeft]       Center-content pixels, from which {@link #axisLeft} is subtracted
+     * @param {Number} [viewportWidth=this.viewportWidth] The visible width in pixels
+     * @returns {Boolean}
+     */
+    needsReprojection(scrollLeft, viewportWidth) {
+        let me = this;
+
+        return TimeAxis.needsReprojection({
+            bufferPx          : me.bufferPx,
+            hasProjectedWindow: me.#hasProjectedWindow,
+            projectedMaxPx    : me.#projectedMaxPx,
+            projectedMinPx    : me.#projectedMinPx,
+            scrollLeft        : Math.abs(Number(scrollLeft ?? me.scrollLeft) || 0) - (me.axisLeft || 0),
+            timeAxis          : me.timeAxis,
+            viewportWidth     : (viewportWidth ?? me.viewportWidth) || 1200
+        })
+    }
+
+    /**
+     * @summary Re-projects the arrows after one of the layer's data or layout inputs changed. The first assignment
+     * of an input and a write before the layer is constructed draw nothing: {@link #construct} projects once. An input
+     * written by {@link #setSilent} leaves the projection to the end of that batch.
+     * @param {*} oldValue The input's previous value; `undefined` marks its first assignment
+     * @protected
+     */
+    onInputChange(oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed) {
+            if (me.#batchDepth) {
+                me.#pendingProjection = 2
+            } else {
+                me.project()
+            }
+        }
+    }
+
+    /**
+     * @summary Lifecycle hook invoked immediately after {@link #compileRoutes} finishes (and with `[]` on
+     * {@link #clearProjection}) so subclasses can build or clear a spatial route index.
+     * @param {Object[]} routes Scroll-independent compiled route descriptors in dependency store order
+     * @protected
+     */
+    onRoutesCompiled(routes) {}
+
+    /**
+     * @summary Re-selects and repaints arrows after a viewport or selection-only input changed, deferring inside
+     * {@link #setSilent} without downgrading a pending full compilation.
+     * @param {*} oldValue The input's previous value; `undefined` marks its first assignment
+     * @protected
+     */
+    onViewportChange(oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed) {
+            if (me.#batchDepth) {
+                if (me.#pendingProjection < 1) me.#pendingProjection = 1
+            } else {
+                me.project({viewportOnly: true})
+            }
+        }
+    }
+
+    /**
+     * @summary Projects all visible dependency arrows intersecting the active viewport into `this.vdom.html`
+     * (escaped with `StringUtil.escapeHtml`) and triggers `this.update()` when the layer output changes.
+     * @param {Object}  [options={}]
+     * @param {Boolean} [options.viewportOnly=false] True when only viewport or selection inputs changed; skips
+     * {@link #compileRoutes} when {@link #hasCompiledRoutes} and {@link #canReuseCompiledRoutes} are both true
+     * @returns {Object[]} The projected `<path>` VDOM descriptors; each carries `hit` (its hit band's `d`, typed key
+     * and accessible name) and `lagLabel` (the lag text and its inset and top, or null without lag)
+     */
+    project({viewportOnly=false}={}) {
+        let me   = this,
+            vdom = me.vdom;
+
+        if (!vdom) {
+            return []
+        }
+
+        if (!me.timeAxis || !me.taskStore || !me.dependencyStore) {
+            return me.clearProjection()
+        }
+
+        if (!viewportOnly || !me.#hasCompiledRoutes || !me.canReuseCompiledRoutes()) {
+            me.#compiledRoutes    = me.compileRoutes();
+            me.#hasCompiledRoutes = true;
+            me.onRoutesCompiled(me.#compiledRoutes)
+        }
+
+        let viewport = me.getViewportWindow();
+
+        me.#hasProjectedWindow = true;
+        me.#projectedMinPx     = viewport.minPx;
+        me.#projectedMaxPx     = viewport.maxPx;
+        me.#routes             = me.selectRoutes(me.#compiledRoutes, viewport);
+
+        if (!me.canReuseCompiledRoutes()) {
+            me.#compiledRoutes    = [];
+            me.#hasCompiledRoutes = false
+        }
+
         return me.renderRoutes()
     }
 
@@ -1296,7 +1538,7 @@ class DependencyLayer extends Component {
                 } else if (hitMode?.kind === 'fanOut') {
                     let stemX = round(hitMode.stemX);
                     if (hitMode.prevY !== null) {
-                        let startY = round(hitMode.prevY - me.#pageOffset + (y2 > y1 ? HIT_HALF_PX : -HIT_HALF_PX));
+                        let startY = round(hitMode.prevY - me.#pageOffset + (y2 > y1 ? hitHalfPx : -hitHalfPx));
                         hitSourceD = `M ${stemX} ${startY} L ${stemX} ${ry2} L ${round(x2)} ${ry2}`
                     } else {
                         hitSourceD = `M ${stemX} ${ry2} L ${round(x2)} ${ry2}`
@@ -1305,7 +1547,7 @@ class DependencyLayer extends Component {
                     let stemX = round(hitMode.stemX),
                         dir   = y2 < y1 ? -1 : 1;
                     if (hitMode.nextY !== null) {
-                        let stopY = round(hitMode.nextY - me.#pageOffset - dir * HIT_HALF_PX);
+                        let stopY = round(hitMode.nextY - me.#pageOffset - dir * hitHalfPx);
                         hitSourceD = `M ${round(x1)} ${ry1} L ${stemX} ${ry1} L ${stemX} ${stopY}`
                     } else {
                         let tgtY = round(ry2 - dir * (rowHeight / 2));
@@ -1323,19 +1565,19 @@ class DependencyLayer extends Component {
                         tipY   = entry ? y2 + entry.offsetY : y2,
                         anchor = `${finish}|${round(tipX)}|${round(tipY)}`,
                         stack  = lagAnchors.get(anchor) || 0,
-                        top    = round(tipY - me.#pageOffset + (below ? 1 : -1) * stack * LAG_STACK_PX);
+                        top    = round(tipY - me.#pageOffset + (below ? 1 : -1) * stack * lagStackPx);
 
                     lagAnchors.set(anchor, stack + 1);
 
                     lagLabel = finish
-                        ? {text: lag, insetInlineStart: round(tipX + ARROW_STUB_PX), top}
-                        : {text: lag, insetInlineEnd  : round(totalWidth - tipX + (entry ? LAG_GAP_PX : ARROW_STUB_PX)), top};
+                        ? {text: lag, insetInlineStart: round(tipX + arrowStubPx), top}
+                        : {text: lag, insetInlineEnd  : round(totalWidth - tipX + (entry ? lagGapPx : arrowStubPx)), top};
 
                     if (below) lagLabel.below = true
                 }
 
                 // The hit path's band stays off the finish dots it passes, so each dot keeps the pointer
-                hitD = DependencyLayer.clipPathD({boxes: me.terminalBoxes(hitSourceD), d: hitSourceD, pad: HIT_HALF_PX});
+                hitD = DependencyLayer.clipPathD({boxes: me.terminalBoxes(hitSourceD), d: hitSourceD, pad: hitHalfPx});
 
                 if (highlighted) cls.push('neo-gantt-dependency-arrow-highlighted');
 
@@ -1423,6 +1665,27 @@ class DependencyLayer extends Component {
     }
 
     /**
+     * @summary Selects the subset of compiled routes intersecting the active viewport window.
+     * @param {Object[]} routes           Scroll-independent compiled routes from {@link #compileRoutes}
+     * @param {Object}   viewport         Viewport descriptor from {@link #getViewportWindow}
+     * @param {Number}   viewport.maxPx   Right horizontal buffer edge in axis pixels
+     * @param {Number}   viewport.minPx   Left horizontal buffer edge in axis pixels
+     * @returns {Object[]} Selected route descriptors in dependency store order
+     * @protected
+     */
+    selectRoutes(routes, {maxPx, minPx}) {
+        let paths = [];
+
+        for (let route of routes) {
+            if (route.spanMax >= minPx && route.spanMin <= maxPx) {
+                paths.push(route)
+            }
+        }
+
+        return paths
+    }
+
+    /**
      * @summary Writes several configs as one change, which `set()` does too: inputs among them project the arrows
      * once, after the last of them, from all the new values.
      * @param {Object} [values={}] The configs to write
@@ -1438,30 +1701,45 @@ class DependencyLayer extends Component {
             me.#batchDepth--
         }
 
-        if (!me.#batchDepth && me.#needsProjection) {
-            me.#needsProjection = false;
+        if (!me.#batchDepth && me.#pendingProjection) {
+            let pending = me.#pendingProjection;
+
+            me.#pendingProjection = 0;
 
             // Silent like the batch: `set()` sends the update this projection asks for
             me.silentVdomUpdate = true;
-            me.project();
+            me.project({viewportOnly: pending === 1});
             me.silentVdomUpdate = false
         }
     }
 
     /**
-     * @summary Repositions the existing horizontal routes when the grid selects a different physical page.
+     * @summary Keeps the overlay aligned with the center body's physical scroll page and vertical viewport bounds.
      * @param {Neo.grid.Body} body Center body whose fixed rows share this overlay.
      */
     syncScrollPage(body) {
-        let me     = this,
-            view   = body.gridContainer.view,
-            height = view?.paged ? view.rowScroll.physicalExtent : Infinity,
-            offset = body.pageOffset;
+        let me             = this,
+            view           = body.gridContainer?.view,
+            height         = view?.paged ? view.rowScroll.physicalExtent : Infinity,
+            offset         = body.pageOffset || 0,
+            scrollTop      = Number.isFinite(view?.scrollTop)       ? view.scrollTop       : me.#scrollTop,
+            viewportHeight = Number.isFinite(view?.availableHeight) ? view.availableHeight : me.#viewportHeight,
+            pageChanged    = height !== me.#pageHeight || offset !== me.#pageOffset,
+            vertChanged    = scrollTop !== me.#scrollTop || viewportHeight !== me.#viewportHeight;
 
-        if (height !== me.#pageHeight || offset !== me.#pageOffset) {
-            me.#pageHeight = height;
-            me.#pageOffset = offset;
-            if (me.#hasProjectedWindow) me.renderRoutes()
+        if (pageChanged || vertChanged) {
+            me.#pageHeight     = height;
+            me.#pageOffset     = offset;
+            me.#scrollTop      = scrollTop;
+            me.#viewportHeight = viewportHeight;
+
+            if (me.#hasProjectedWindow) {
+                if (me.usesVerticalViewport()) {
+                    me.project({viewportOnly: true})
+                } else if (pageChanged) {
+                    me.renderRoutes()
+                }
+            }
         }
     }
 
@@ -1481,7 +1759,7 @@ class DependencyLayer extends Component {
 
         let rowHeight = Math.max(1, me.rowHeight),
             offset    = me.#pageOffset,
-            reach     = TERMINAL_DOT.half + HIT_HALF_PX,
+            reach     = terminalDot.half + hitHalfPx,
             points    = DependencyLayer.pathPoints(d),
             rows      = new Set();
 
@@ -1494,8 +1772,8 @@ class DependencyLayer extends Component {
             if (bottom - top < 3) {
                 for (let row = top; row <= bottom; row++) if (terminals.byRow.has(row)) rows.add(row)
             } else {
-                let first = Math.floor((Math.min(ax, bx) - TERMINAL_DOT.after - HIT_HALF_PX) / TERMINAL_BUCKET_PX),
-                    last  = Math.floor((Math.max(ax, bx) + TERMINAL_DOT.before + HIT_HALF_PX) / TERMINAL_BUCKET_PX);
+                let first = Math.floor((Math.min(ax, bx) - terminalDot.after - hitHalfPx) / terminalBucketPx),
+                    last  = Math.floor((Math.max(ax, bx) + terminalDot.before + hitHalfPx) / terminalBucketPx);
 
                 for (let bucket = first; bucket <= last; bucket++) {
                     for (let row of terminals.byBucket.get(bucket) || []) if (row >= top && row <= bottom) rows.add(row)
@@ -1514,8 +1792,43 @@ class DependencyLayer extends Component {
 
         return [...rows].filter(row => !isAllowed || isAllowed(row)).map(row => {
             let [x, y] = terminals.byRow.get(row);
-            return {x0: x - TERMINAL_DOT.before, x1: x + TERMINAL_DOT.after, y0: y - offset - TERMINAL_DOT.half, y1: y - offset + TERMINAL_DOT.half}
+            return {x0: x - terminalDot.before, x1: x + terminalDot.after, y0: y - offset - terminalDot.half, y1: y - offset + terminalDot.half}
         })
+    }
+
+    /**
+     * @summary Reports whether this layer uses the stock static readers and instance route-geometry methods, with no
+     * function predicate on `dependencyCreation`, so non-bar task commits cannot alter its compiled routes.
+     * @returns {Boolean}
+     * @protected
+     */
+    usesDefaultRouteGeometry() {
+        let me    = this,
+            ctor  = me.constructor,
+            proto = DependencyLayer.prototype;
+
+        return typeof me.dependencyCreation !== 'function' &&
+            ctor.milestoneHalfSize       === DependencyLayer.milestoneHalfSize &&
+            ctor.projectedEdgeEndpoints  === DependencyLayer.projectedEdgeEndpoints &&
+            ctor.projectedTaskId         === DependencyLayer.projectedTaskId &&
+            ctor.projectedTerminalFields === DependencyLayer.projectedTerminalFields &&
+            me.buildPathD                === proto.buildPathD &&
+            me.chooseDropX               === proto.chooseDropX &&
+            me.collectObstacles          === proto.collectObstacles &&
+            me.compileRoutes             === proto.compileRoutes &&
+            me.getRowBox                 === proto.getRowBox &&
+            me.indexTerminals            === proto.indexTerminals &&
+            me.terminalBoxes             === proto.terminalBoxes
+    }
+
+    /**
+     * @summary Reports whether vertical viewport changes delivered through {@link #syncScrollPage} trigger
+     * viewport-only route re-selection. Returns `false` on the base layer, which clips horizontally only.
+     * @returns {Boolean}
+     * @protected
+     */
+    usesVerticalViewport() {
+        return false
     }
 }
 

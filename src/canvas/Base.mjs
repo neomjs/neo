@@ -357,6 +357,35 @@ class Base extends NeoBase {
     }
 
     /**
+     * @summary Takes a canvas: acquires the `contextType` context with `contextAttributes`, sizes it and calls the
+     * mounted hook. A `null` context (the type is unsupported on this host) is reported once and leaves the renderer
+     * idle: no size update, no mounted hook.
+     * @param {OffscreenCanvas} canvas
+     * @returns {Boolean} Whether the renderer can draw on it
+     * @protected
+     */
+    mountCanvas(canvas) {
+        let me                               = this,
+            {contextAttributes, contextType} = me;
+
+        me.canvas  = canvas;
+        me.context = contextAttributes ? canvas.getContext(contextType, contextAttributes) : canvas.getContext(contextType);
+
+        if (!me.context) {
+            console.error(`${me.className}: getContext('${contextType}') returned null for canvas ${me.canvasId}`);
+            return false
+        }
+
+        // Standardize size update
+        me.updateSize({height: canvas.height, width: canvas.width});
+
+        // Optional hook for subclasses
+        me.onGraphMounted?.(canvas.width, canvas.height);
+
+        return true
+    }
+
+    /**
      * Hook for subclasses to handle mouse clicks.
      * Called by `updateMouseState` when a click event is received.
      * @param {Object} data Forwarded mouse event payload
@@ -542,10 +571,8 @@ class Base extends NeoBase {
     }
 
     /**
-     * @summary Polls for the OffscreenCanvas until it is available in the Worker's `canvasWindowMap`.
-     * Once found, it acquires the `contextType` context with `contextAttributes` and starts the render loop.
-     * A `null` context (the type is unsupported on this host) is reported once and leaves the renderer idle:
-     * no size update, no mounted hook, no loop.
+     * @summary Polls for the OffscreenCanvas until it is available in the Worker's `canvasWindowMap`, mounts it
+     * ({@link #mountCanvas}) and starts the render loop.
      * Destruction cancels pending polls and prevents subsequent context acquisition.
      * @param {String}  canvasId                     Canvas DOM id
      * @param {String}  windowId                     Owning browser window id
@@ -554,8 +581,7 @@ class Base extends NeoBase {
      * @protected
      */
     waitForCanvas(canvasId, windowId, hasChange, generation=this.#waitGeneration) {
-        let me                               = this,
-            {contextAttributes, contextType} = me,
+        let me = this,
             canvas;
 
         if (me.isDestroyed || generation !== me.#waitGeneration) {
@@ -570,21 +596,7 @@ class Base extends NeoBase {
         canvas = Neo.currentWorker.canvasWindowMap[canvasId]?.[windowId];
 
         if (canvas) {
-            me.canvas  = canvas;
-            me.context = contextAttributes ? canvas.getContext(contextType, contextAttributes) : canvas.getContext(contextType);
-
-            if (!me.context) {
-                console.error(`${me.className}: getContext('${contextType}') returned null for canvas ${canvasId}`);
-                return
-            }
-
-            // Standardize size update
-            me.updateSize({height: canvas.height, width: canvas.width});
-
-            // Optional hook for subclasses
-            me.onGraphMounted?.(canvas.width, canvas.height);
-
-            if (hasChange && !me.animationId) {
+            if (me.mountCanvas(canvas) && hasChange && !me.animationId) {
                 me.renderLoop()
             }
         } else {

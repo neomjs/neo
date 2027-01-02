@@ -52,6 +52,20 @@ test.describe('Neo.ai.client.DataService.inspectStore', () => {
         return store
     }
 
+    test('browser reads require the admitted Store object and return only the selected items', () => {
+        const store   = createStore(false),
+              other   = createStore(false),
+              context = {webMcpStores: [store]},
+              params  = {storeId: store.id, offset: 1, limit: 1};
+
+        expect(service.listStores({}, context).stores.map(item => item.id)).toEqual([store.id]);
+        expect(service.inspectStore(params, context)).toEqual({items: [sampleRows[1]]});
+        expect(store.items[1].isRecord).toBeUndefined();
+        expect(() => service.inspectStore({storeId: other.id}, context)).toThrow('Store not found');
+        expect(() => service.inspectStore(params, {webMcpStores: []})).toThrow('Store not found');
+        expect(service.inspectStore(params).id).toBe(store.id)
+    });
+
     test('returns identical rows for default and Turbo Mode stores without materializing raw rows', () => {
         const defaultStore = createStore(true),
               turboStore   = createStore(false),

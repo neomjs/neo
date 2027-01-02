@@ -25,6 +25,7 @@
   },
   "examples/table/container/MainStore.mjs": {
     "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "no-screaming-snake-case": ["INITIAL_DATA"],
     "static-config-order": ["MainStore.data"]
   },
   "examples/table/covid/Model.mjs": {

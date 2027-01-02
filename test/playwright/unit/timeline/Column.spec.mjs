@@ -20,6 +20,7 @@ import Neo                from '../../../../src/Neo.mjs';
 import * as core          from '../../../../src/core/_export.mjs';
 import BaseColumn         from '../../../../src/grid/column/Base.mjs';
 import GridContainer      from '../../../../src/grid/Container.mjs';
+import GanttColumn        from '../../../../src/gantt/Column.mjs';
 import Store              from '../../../../src/data/Store.mjs';
 import SchedulerContainer from '../../../../src/scheduler/Container.mjs';
 import EventStore         from '../../../../src/timeline/store/Events.mjs';
@@ -697,6 +698,49 @@ test.describe('Neo.timeline.Column bar accessible name', () => {
             });
 
             expect(unscheduled.cn[0].cls).toEqual(['neo-timeline-track'])
+        } finally {
+            col.destroy();
+            axis.destroy()
+        }
+    });
+
+    test('a Gantt column subclass keeps the drag-create track for unscheduled tasks', () => {
+        let CustomGanttColumn = class extends GanttColumn {
+            static config = {
+                className: 'Test.Unit.Timeline.CustomGanttColumn'
+            }
+        };
+        CustomGanttColumn = Neo.setupClass(CustomGanttColumn);
+
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 0, 0, 0, 0),
+            end        : new Date(2026, 10, 10, 0, 0, 0, 0),
+            pxPerMinute: 1
+        });
+        const col = Neo.create(CustomGanttColumn, {
+            appName,
+            bufferPx     : 60,
+            timeAxis     : axis,
+            viewportWidth: 360
+        });
+
+        try {
+            const unscheduled = col.cellRenderer({
+                record: {id: 'r-unsched', name: 'Unscheduled'},
+                row   : {id: 'row-unsched'}
+            });
+            const scheduled = col.cellRenderer({
+                record: {
+                    id       : 'r-sched',
+                    name     : 'Scheduled',
+                    startDate: new Date(2026, 10, 9, 1, 0, 0, 0),
+                    endDate  : new Date(2026, 10, 9, 3, 0, 0, 0)
+                },
+                row: {id: 'row-sched'}
+            });
+
+            expect(unscheduled.cn[0].cls).toEqual(['neo-timeline-track', 'neo-draggable']);
+            expect(scheduled.cn[0].cls).toEqual(['neo-timeline-track'])
         } finally {
             col.destroy();
             axis.destroy()

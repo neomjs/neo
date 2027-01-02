@@ -55,21 +55,11 @@ test.describe('Colors ViewportController', () => {
     let dragProxy, viewport;
 
     /**
-     * The header toolbar's number fields register their disabled chars with the main thread, and the chart
-     * wrappers hand their data to the amCharts addon. Both stand-ins are installed only where nothing is
-     * registered yet, and removed again below: one worker process runs every unit spec file, and a plain
-     * object left on a `Neo.main` namespace makes the next file's `Neo.setupClass` of the real singleton
-     * throw a collision (`src/Neo.mjs:881`).
+     * The chart wrappers hand their data to the amCharts addon. The stand-in is installed only where nothing
+     * is registered yet, and removed again below so worker reuse stays isolated.
      */
     test.beforeAll(() => {
-        const
-            main  = Neo.ns('Neo.main', true),
-            addon = Neo.ns('Neo.main.addon', true);
-
-        if (!main.DomEvents) {
-            main.DomEvents = {registerDisabledInputChars: () => {}, unregisterDisabledInputChars: () => {}};
-            removeMainStubs.push(() => delete main.DomEvents)
-        }
+        const addon = Neo.ns('Neo.main.addon', true);
 
         if (!addon.AmCharts) {
             addon.AmCharts = {create: async () => {}, destroy: () => {}, updateData: () => {}};

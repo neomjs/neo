@@ -1,6 +1,7 @@
-import {internalId} from '../core/ConfigSymbols.mjs';
-import Base         from '../core/Base.mjs';
-import Model        from './Model.mjs';
+import {internalId}  from '../core/ConfigSymbols.mjs';
+import Base          from '../core/Base.mjs';
+import EffectManager from '../core/EffectManager.mjs';
+import Model         from './Model.mjs';
 
 const
     dataSymbol         = Symbol.for('data'),
@@ -17,7 +18,8 @@ let instance;
  * @summary Creates the records of a {@link Neo.data.Model}: one class per model, with accessors for its fields.
  *
  * {@link Neo.data.Store} creates records through it, and {@link Neo.data.Model} rebuilds the class when its `fields`
- * change. A committed change reaches the record's store and the listeners added with {@link #observeRecord}.
+ * change. A committed change reaches the record's store, listeners added with {@link #observeRecord}, and reactive
+ * effects that opted into fine-grained tracking through {@link #readField}.
  * @class Neo.data.RecordFactory
  * @extends Neo.core.Base
  * @singleton
@@ -41,18 +43,54 @@ class RecordFactory extends Base {
     }
 
     /**
-     * The record class each Model last got from createRecordClass(), so a release removes only its own:
-     * a released Model's id may already name a successor's class.
-     * @member {WeakMap} #recordClasses=new WeakMap()
+     * Unregister callback for the `EffectManager` after-flush sweep hook.
+     * @member {Function|null} #afterFlushCleanup=null
      * @private
      */
-    #recordClasses = new WeakMap()
+    #afterFlushCleanup = null
+    /**
+     * Bound callback registered lazily with `EffectManager.addAfterFlushHook` while idle points await batch exit.
+     * @member {Function} #afterFlushHook
+     * @private
+     */
+    #afterFlushHook = () => this.sweepIdleTrackedPoints()
+    /**
+     * Maps each generated record class back to the Model that created it.
+     * @member {WeakMap} #classModels=new WeakMap()
+     * @private
+     */
+    #classModels = new WeakMap()
+    /**
+     * @summary Records currently executing constructor field initialization.
+     * @member {WeakSet} #constructingRecords=new WeakSet()
+     * @private
+     */
+    #constructingRecords = new WeakSet()
+    /**
+     * Tracked field subscription points whose subscriber count dropped to zero and are awaiting sweep.
+     * @member {Set} #idleTrackedPoints=new Set()
+     * @private
+     */
+    #idleTrackedPoints = new Set()
     /**
      * @summary Active admission frames, present only while prepared field sets are being adopted.
      * @member {Map|null} #preparedFields=null
      * @private
      */
     #preparedFields = null
+    /**
+     * @summary Stable internal IDs for raw (unhydrated) row objects without mutating the objects.
+     * @member {WeakMap} #rawInternalIds=new WeakMap()
+     * @private
+     */
+    #rawInternalIds = new WeakMap()
+    /**
+     * The record class each Model last got from createRecordClass(), so a release removes only its own:
+     * a released Model's id may already name a successor's class.
+     * @member {WeakMap} #recordClasses=new WeakMap()
+     * @private
+     */
+    #recordClasses = new WeakMap()
     /**
      * @summary Subscribers to committed changes, keyed by the record so store-less records can publish too.
      * @member {WeakMap} #recordObservers
@@ -65,6 +103,46 @@ class RecordFactory extends Base {
      * @private
      */
     #recordWriteEpochs = new WeakMap()
+    /**
+     * True while a coalesced microtask sweep for `#idleTrackedPoints` is queued.
+     * @member {Boolean} #sweepMicrotaskScheduled=false
+     * @private
+     */
+    #sweepMicrotaskScheduled = false
+    /**
+     * Active tracked-field registries keyed strictly by record object identity (never Store internalId).
+     * @member {WeakMap} #trackedRecords=new WeakMap()
+     * @private
+     */
+    #trackedRecords = new WeakMap()
+    /**
+     * Monotonic and live telemetry counters for tracked record-field subscriptions.
+     * @member {Object} #trackedStats
+     * @private
+     */
+    #trackedStats = {
+        createdObservers: 0,
+        createdPoints   : 0,
+        liveObservers   : 0,
+        livePoints      : 0
+    }
+
+    /**
+     * @summary Adds field accessors to an existing record class for fields a Model inferred after records exist.
+     * A model whose class was not created yet needs no work: its next class reads `model.fields`.
+     * @param {Neo.data.Model} model
+     * @param {String[]} fieldNames
+     * @protected
+     */
+    addFields(model, fieldNames) {
+        let cls = this.#recordClasses.get(model);
+
+        if (cls) {
+            fieldNames.forEach(name => {
+                this.createField({field: {name}, model, proto: cls.prototype})
+            })
+        }
+    }
 
     /**
      * @summary Resolves field mappings (dot and `[index]` segments, preserving falsy leaves and yielding `undefined` when absent so `defaultValue` applies) and assigns model default values.
@@ -113,6 +191,40 @@ class RecordFactory extends Base {
         });
 
         return data
+    }
+
+    /**
+     * @summary Unregisters the lazy `EffectManager` after-flush sweep hook if currently active.
+     * @protected
+     */
+    clearAfterFlushSweepHook() {
+        let me = this;
+
+        if (me.#afterFlushCleanup) {
+            me.#afterFlushCleanup();
+            me.#afterFlushCleanup = null
+        }
+    }
+
+    /**
+     * @summary Copies an existing raw-row `WeakMap` internal ID from `source` to `target` without mutating either object.
+     *
+     * Preserves pre-assigned identity when a caller clones a raw row (for example to attach an auto-generated
+     * primary key in {@link Neo.data.Store#createRecord}) before passing the clone to {@link #createRecord}.
+     * @param {Object|null} source Original raw row object
+     * @param {Object|null} target Cloned raw row object receiving the same internal ID
+     * @protected
+     */
+    copyRawInternalId(source, target) {
+        if (!source || typeof source !== 'object' || !target || typeof target !== 'object') {
+            return
+        }
+
+        let id = this.#rawInternalIds.get(source);
+
+        if (id && !Object.hasOwn(target, internalId)) {
+            this.#rawInternalIds.set(target, id)
+        }
     }
 
     /**
@@ -187,7 +299,8 @@ class RecordFactory extends Base {
      */
     createRecordClass(model, overwrite=false) {
         if (model instanceof Model) {
-            let className = `${this.recordNamespace}.${model.className}.${model.id}`,
+            let me        = this,
+                className = `${me.recordNamespace}.${model.className}.${model.id}`,
                 ns        = Neo.ns(className),
                 key, nsArray, cls;
 
@@ -248,9 +361,10 @@ class RecordFactory extends Base {
                             delete config[initialIndexSymbol]
                         }
 
-                        if (Object.hasOwn(config, internalId)) {
-                            // We do NOT delete it from config because it's a Symbol and won't affect setOriginal/setSilent
-                            me[internalId] = config[internalId]
+                        let existingInternalId = (Object.hasOwn(config, internalId) && config[internalId]) || instance.#rawInternalIds.get(config);
+
+                        if (existingInternalId) {
+                            me[internalId] = existingInternalId
                         }
 
                         // the record parses the row's own data, never a value Soft Hydration kept on it
@@ -260,14 +374,20 @@ class RecordFactory extends Base {
 
                         config = instance.assignDefaultValues(config, model);
 
-                        if (model.trackModifiedFields) {
-                            me[originalDataSymbol] = {};
-                            me.setOriginal(config)
-                        } else {
-                            me[isModifiedSymbol] = false
-                        }
+                        instance.#constructingRecords.add(me);
 
-                        me.setSilent(config) // We do not want to fire change events when constructing
+                        try {
+                            if (model.trackModifiedFields) {
+                                me[originalDataSymbol] = {};
+                                me.setOriginal(config)
+                            } else {
+                                me[isModifiedSymbol] = false
+                            }
+
+                            me.setSilent(config) // We do not want to fire change events when constructing
+                        } finally {
+                            instance.#constructingRecords.delete(me)
+                        }
                     }
 
                     /**
@@ -349,11 +469,16 @@ class RecordFactory extends Base {
                     }
 
                     /**
-                     * @summary Accepts the supplied fields as the new baseline, then applies their values.
+                     * @summary Restores tracked originals, or accepts supplied fields as the new baseline and applies them.
                      * A baseline-only reset can change dirty indicators without publishing a field change.
-                     * @param {Object} fields
+                     * @param {Object} [fields]
+                     * @throws {Error} When called without fields and the model does not track originals.
                      */
                     reset(fields) {
+                        if (fields === undefined) {
+                            return instance.restoreRecord(this, model)
+                        }
+
                         let version = this.version;
 
                         this.setOriginal(fields);
@@ -413,13 +538,88 @@ class RecordFactory extends Base {
                 Object.defineProperty(cls.prototype, 'isRecord', {value: true});
                 Object.defineProperty(cls, 'isClass', {value: true});
 
-                this.#recordClasses.set(model, cls);
+                me.#recordClasses.set(model, cls);
+                me.#classModels.set(cls, model);
 
                 return cls
             }
 
             return ns
         }
+    }
+
+    /**
+     * @summary Creates a lightweight dependency point compatible with `Neo.core.Effect#addDependency`
+     * and `Neo.functional.useMemo` without allocating a `Neo.core.Config` instance.
+     * @param {Object}  data
+     * @param {Object}  data.entry     Owning tracked-record registry entry.
+     * @param {String}  data.fieldName Declared or dotted field name represented by this point.
+     * @param {Boolean} data.isVirtual True when the field is a virtual calculated field.
+     * @returns {Object} Dependency point exposing `get()`, `isEqual()`, `subscribe()`, and `notify()`.
+     * @protected
+     */
+    createTrackedFieldPoint({entry, fieldName, isVirtual}) {
+        let me          = this,
+            subscribers = new Set(),
+            point       = {
+                entry,
+                fieldName,
+                isEqual: Neo.isEqual,
+                isVirtual,
+                subscribers,
+
+                get() {
+                    if (!EffectManager.isTrackingPaused && EffectManager.getActiveEffect()) {
+                        if (entry.points.get(fieldName) === point) {
+                            EffectManager.addDependency(point)
+                        } else {
+                            return me.readField(entry.record, fieldName)
+                        }
+                    }
+
+                    return entry.record[fieldName]
+                },
+
+                notify() {
+                    if (subscribers.size === 0) {
+                        return
+                    }
+
+                    if (subscribers.size === 1) {
+                        let sub = subscribers.values().next().value;
+
+                        sub.fn.call(sub.scope || null);
+                        return
+                    }
+
+                    for (const sub of [...subscribers]) {
+                        if (subscribers.has(sub)) {
+                            sub.fn.call(sub.scope || null)
+                        }
+                    }
+                },
+
+                subscribe({fn, scope}) {
+                    let sub = {fn, scope};
+
+                    subscribers.add(sub);
+                    me.#idleTrackedPoints.delete(point);
+
+                    return () => {
+                        if (subscribers.delete(sub) && subscribers.size === 0) {
+                            me.#idleTrackedPoints.add(point);
+
+                            if (EffectManager.isPaused() || EffectManager.isFlushing()) {
+                                me.ensureAfterFlushSweepHook()
+                            } else {
+                                me.scheduleTrackedPointSweep()
+                            }
+                        }
+                    }
+                }
+            };
+
+        return point
     }
 
     /**
@@ -457,6 +657,18 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Unregisters any active after-flush sweep hook and releases idle tracked points on teardown.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.clearAfterFlushSweepHook();
+        me.sweepIdleTrackedPoints();
+        super.destroy(...args)
+    }
+
+    /**
      * @summary Advances the write epoch of a record's generated class.
      * @param {Object} record
      * @private
@@ -465,6 +677,80 @@ class RecordFactory extends Base {
         let cls = record?.constructor;
         if (cls) {
             this.#recordWriteEpochs.set(cls, (this.#recordWriteEpochs.get(cls) ?? 0) + 1)
+        }
+    }
+
+    /**
+     * @summary Lazily registers the after-flush sweep hook with {@link Neo.core.EffectManager} when absent.
+     * @protected
+     */
+    ensureAfterFlushSweepHook() {
+        let me = this;
+
+        if (!me.#afterFlushCleanup) {
+            me.#afterFlushCleanup = EffectManager.addAfterFlushHook(me.#afterFlushHook)
+        }
+    }
+
+    /**
+     * @summary Returns an item's stable internal ID, lazily assigning one without mutating raw objects.
+     *
+     * `Record` instances store their ID in their fast-mode `[internalId]` class field; pre-tagged objects
+     * keep their existing `[internalId]` symbol; plain raw rows are indexed in a private `WeakMap` so wide
+     * objects stay in V8 fast-properties mode and are garbage-collected automatically when unreferenced.
+     * @param {Object|null} item A `Record` instance or raw row object
+     * @returns {String|null} The stable internal ID (e.g. `'neo-record-1'`), or `null` for non-object inputs
+     */
+    ensureInternalId(item) {
+        if (!item || typeof item !== 'object') {
+            return null
+        }
+
+        let id = item[internalId];
+
+        if (id) {
+            return id
+        }
+
+        if (this.isRecord(item)) {
+            return item[internalId] = Neo.getId('record')
+        }
+
+        let rawInternalIds = this.#rawInternalIds;
+
+        id = rawInternalIds.get(item);
+
+        if (!id) {
+            id = Neo.getId('record');
+            rawInternalIds.set(item, id)
+        }
+
+        return id
+    }
+
+    /**
+     * @summary Looks up an item's existing internal ID without allocating or mutating the object.
+     * @param {Object|null} item A `Record` instance or raw row object
+     * @returns {String|null} The existing internal ID, or `null` if none has been assigned
+     */
+    getInternalId(item) {
+        if (!item || typeof item !== 'object') {
+            return null
+        }
+
+        return item[internalId] || this.#rawInternalIds.get(item) || null
+    }
+
+    /**
+     * @summary Returns tracked record-field observer and subscription-point counters.
+     * @returns {{createdObservers: Number, createdPoints: Number, liveObservers: Number, livePoints: Number, pendingSweepPoints: Number}}
+     */
+    getTrackedFieldStats() {
+        let me = this;
+
+        return {
+            ...me.#trackedStats,
+            pendingSweepPoints: me.#idleTrackedPoints.size
         }
     }
 
@@ -509,7 +795,10 @@ class RecordFactory extends Base {
             throw new TypeError('Field adoption must be synchronous')
         }
         let Record = this.#recordClasses.get(model), store = Neo.get(model.storeId), key = store?.getKeyProperty() ?? model.keyProperty;
-        let seen   = new Set(), checkpoints = updates.map(({record, fields: input}) => {
+        if (store?.isSealingRowBatch?.()) {
+            throw new Error('Cannot mutate records of a store while its updateRows seal is running')
+        }
+        let seen = new Set(), checkpoints = updates.map(({record, fields: input}) => {
             if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Expected a field map');
             let fields = Object.freeze({...input});
             if (!Record || !(record instanceof Record) || (store && store.getRow(store.getKey(record)) !== record) ||
@@ -591,18 +880,98 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Dispatches a committed record change to matching tracked-field subscription points.
+     *
+     * Stored and non-virtual calculated points wake only when their field appears in `change.fields`.
+     * Virtual field points wake on any committed field change on the record. When multiple tracked points
+     * match one commit, wraps notification in `EffectManager.pause()` / `resume()` so an Effect reading
+     * multiple changed fields executes once instead of once per field.
+     * @param {Object} change Committed change payload from {@link #observeRecord}.
+     * @protected
+     */
+    notifyTrackedRecord(change) {
+        let me    = this,
+            entry = me.#trackedRecords.get(change.record);
+
+        if (!entry || !change.fields?.length) {
+            return
+        }
+
+        let {points, virtualPoints} = entry,
+            firstPoint              = null,
+            matched                 = null,
+            i                       = 0,
+            len                     = change.fields.length,
+            point;
+
+        for (; i < len; i++) {
+            point = points.get(change.fields[i].name);
+
+            if (point && !point.isVirtual) {
+                if (!firstPoint) {
+                    firstPoint = point
+                } else if (point !== firstPoint) {
+                    if (!matched) {
+                        matched = new Set([firstPoint])
+                    }
+
+                    matched.add(point)
+                }
+            }
+        }
+
+        if (virtualPoints?.size > 0) {
+            for (const virtualPoint of virtualPoints) {
+                if (!firstPoint) {
+                    firstPoint = virtualPoint
+                } else if (virtualPoint !== firstPoint) {
+                    if (!matched) {
+                        matched = new Set([firstPoint])
+                    }
+
+                    matched.add(virtualPoint)
+                }
+            }
+        }
+
+        if (!firstPoint) {
+            return
+        }
+
+        if (!matched) {
+            firstPoint.notify();
+            return
+        }
+
+        EffectManager.pause();
+
+        try {
+            for (const target of matched) {
+                target.notify()
+            }
+        } finally {
+            EffectManager.resume()
+        }
+    }
+
+    /**
      * Gets triggered after changing the value of a record field.
      * E.g. myRecord.foo = 'bar';
      * @param {Object} opts
      * @param {Object[]} opts.fields Each field object contains the keys: name, oldValue, value
      * @param {Neo.data.Model} opts.model The model instance of the changed record
+     * @param {String} [opts.origin] Write origin (`'local'`, `'history'`, `'hydrate'`, or `'sync'`)
      * @param {Boolean} [opts.prepared] True for a change {@link #applyPreparedFields} publishes
      * @param {Object} opts.record
      * @param {Error[]} [errors] Prepared publication collects subscriber errors; ordinary writes propagate them.
      */
     onRecordChange(opts, errors) {
+        let store = Neo.get(opts.model.storeId);
+
+        opts = {...opts, origin: opts.origin ?? store?.writeOrigin ?? 'local'};
+
         try {
-            Neo.get(opts.model.storeId)?.onRecordChange(opts)
+            store?.onRecordChange(opts)
         } catch (error) {
             if (!errors) throw error;
             errors.push(error)
@@ -675,6 +1044,44 @@ class RecordFactory extends Base {
         }
 
         return data
+    }
+
+    /**
+     * @summary Restores already converted values and publishes all changed fields in one write.
+     * @param {Object} record
+     * @param {Neo.data.Model} model
+     * @protected
+     */
+    restoreRecord(record, model) {
+        let me       = this,
+            original = record[originalDataSymbol],
+            fields   = [];
+
+        if (!model.trackModifiedFields) {
+            throw new Error('Record.reset() requires trackModifiedFields: true to restore original values')
+        }
+
+        if (me.#preparedFields?.has(record) || Neo.get(model.storeId)?.isSealingRowBatch?.()) {
+            throw new Error('Record is adopting prepared fields')
+        }
+
+        model.fieldsMap.forEach((field, name) => {
+            if (field.virtual) return;
+
+            let oldValue = record[name],
+                value    = model.hasNestedFields ? Neo.ns(name, false, original) : original[name];
+
+            if (!Neo.isEqual(oldValue, value)) {
+                fields.push({name, oldValue, value})
+            }
+        });
+
+        if (fields.length) {
+            record[dataSymbol] = model.hasNestedFields ? Neo.clone(original, true) : {...original};
+            record[versionSymbol]++;
+            me.#bumpWriteEpoch(record);
+            me.onRecordChange({fields, model, record})
+        }
     }
 
     /**
@@ -828,6 +1235,94 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Reads a record field and registers a fine-grained dependency when an active Effect is tracking.
+     *
+     * Outside a running Effect, while tracking is paused, or for non-record objects, returns `record?.[fieldName]`
+     * directly with zero subscription-point or observer allocation. Inside a tracking Effect or `useMemo` collector,
+     * shares one per-`(recordInstance, fieldName)` dependency point (`get()`, `isEqual()`, `subscribe()`) and one
+     * per-record `observeRecord` listener across all readers. Generated field getters on record prototypes remain inert.
+     * @param {Object} record    The record instance (or plain row object) to read from.
+     * @param {String} fieldName The field name (or dotted path for nested fields) to read.
+     * @returns {*} The current field value.
+     */
+    readField(record, fieldName) {
+        let me = this;
+
+        if (!me.isRecord(record) || typeof fieldName !== 'string' || !fieldName || EffectManager.isTrackingPaused) {
+            return record?.[fieldName]
+        }
+
+        let activeEffect = EffectManager.getActiveEffect();
+
+        if (!activeEffect) {
+            return record[fieldName]
+        }
+
+        let entry = me.#trackedRecords.get(record);
+
+        if (!entry) {
+            entry = {
+                points       : new Map(),
+                record,
+                stopObserving: null,
+                virtualPoints: null
+            };
+
+            entry.stopObserving = me.observeRecord(record, change => me.notifyTrackedRecord(change));
+            me.#trackedRecords.set(record, entry);
+            me.#trackedStats.createdObservers++;
+            me.#trackedStats.liveObservers++
+        }
+
+        let point = entry.points.get(fieldName);
+
+        if (!point) {
+            let model     = me.#classModels.get(record.constructor),
+                isVirtual = Boolean(model?.getField(fieldName)?.virtual);
+
+            point = me.createTrackedFieldPoint({entry, fieldName, isVirtual});
+            entry.points.set(fieldName, point);
+
+            if (isVirtual) {
+                (entry.virtualPoints ??= new Set()).add(point)
+            }
+
+            me.#trackedStats.createdPoints++;
+            me.#trackedStats.livePoints++
+        }
+
+        activeEffect.addDependency(point);
+
+        return record[fieldName]
+    }
+
+    /**
+     * @summary Schedules one coalesced microtask to sweep idle tracked-field points outside a batch.
+     * @protected
+     */
+    scheduleTrackedPointSweep() {
+        let me = this;
+
+        if (!me.#sweepMicrotaskScheduled) {
+            me.#sweepMicrotaskScheduled = true;
+
+            queueMicrotask(() => {
+                me.#sweepMicrotaskScheduled = false;
+
+                if (me.#idleTrackedPoints.size === 0) {
+                    return
+                }
+
+                if (EffectManager.isPaused() || EffectManager.isFlushing()) {
+                    me.ensureAfterFlushSweepHook()
+                } else {
+                    me.sweepIdleTrackedPoints()
+                }
+            })
+        }
+    }
+
+    /**
      * @param {Object}         data
      * @param {String}         data.fieldName
      * @param {Neo.data.Model} data.model
@@ -867,12 +1362,18 @@ class RecordFactory extends Base {
      * @param {Boolean}        data.useOriginalData=false true will apply changes to the originalData symbol
      */
     setRecordFields({changedFields=[], fields, model, record, silent=false, useOriginalData=false}) {
-        let frame = this.#preparedFields?.get(record);
+        let me    = this,
+            frame = me.#preparedFields?.get(record);
+
         if (frame && (useOriginalData || !silent || changedFields !== frame.changes)) {
             throw new Error('Only the admitted native field write may change this record')
         }
-        let me                                                    = this,
-            {calculatedFieldsMap, fieldsMap, trackModifiedFields} = model,
+
+        if (!frame && !me.#constructingRecords.has(record) && Neo.get(model.storeId)?.isSealingRowBatch?.()) {
+            throw new Error('Cannot mutate records of a store while its updateRows seal is running')
+        }
+
+        let {calculatedFieldsMap, fieldsMap, trackModifiedFields} = model,
             fieldExists, hasChangedFields, oldValue;
 
         if (!trackModifiedFields && useOriginalData) {
@@ -936,6 +1437,55 @@ class RecordFactory extends Base {
 
         if (!silent && !useOriginalData && hasChangedFields) {
             me.onRecordChange({fields: changedFields, model, record})
+        }
+    }
+
+    /**
+     * @summary Releases tracked-field subscription points that still have zero subscribers, detaching each
+     * record's `observeRecord` listener once its last tracked point is swept, and removes the lazy after-flush hook.
+     * @protected
+     */
+    sweepIdleTrackedPoints() {
+        let me = this;
+
+        me.clearAfterFlushSweepHook();
+
+        if (me.#idleTrackedPoints.size === 0) {
+            return
+        }
+
+        let idle = [...me.#idleTrackedPoints];
+
+        me.#idleTrackedPoints.clear();
+
+        for (const point of idle) {
+            if (point.subscribers.size > 0) {
+                continue
+            }
+
+            let {entry, fieldName, isVirtual} = point;
+
+            if (entry.points.get(fieldName) !== point) {
+                continue
+            }
+
+            entry.points.delete(fieldName);
+            me.#trackedStats.livePoints--;
+
+            if (isVirtual && entry.virtualPoints) {
+                entry.virtualPoints.delete(point)
+            }
+
+            if (entry.points.size === 0 && me.#trackedRecords.get(entry.record) === entry) {
+                me.#trackedRecords.delete(entry.record);
+                entry.stopObserving?.();
+                entry.stopObserving = null;
+                me.#trackedStats.liveObservers--
+            }
+        }
+
+        if (me.#idleTrackedPoints.size > 0 && (EffectManager.isPaused() || EffectManager.isFlushing())) {
+            me.ensureAfterFlushSweepHook()
         }
     }
 }

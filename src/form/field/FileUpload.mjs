@@ -97,6 +97,13 @@ class FileUpload extends Field {
      * @private
      */
     #ownsUploadTransport = false
+    /**
+     * Identifies the latest `upload()` call; `clear()` resets it. An attempt which finds another value
+     * here was cancelled or replaced while it waited, even if the same file was chosen again.
+     * @member {Symbol|null} #uploadAttempt=null
+     * @private
+     */
+    #uploadAttempt = null
 
     static config = {
         /**
@@ -115,10 +122,25 @@ class FileUpload extends Field {
          */
         baseCls: ['neo-file-upload-field'],
         /**
+         * Accessible name of the action button while an upload runs
+         * @member {String} cancelUpload='Cancel upload'
+         */
+        cancelUpload: 'Cancel upload',
+        /**
          * @member {String[]} cls=['neo-field-empty']
          * @reactive
          */
         cls: ['neo-field-empty'],
+        /**
+         * Accessible name of the action button for a stored document
+         * @member {String} deleteFile='Delete file'
+         */
+        deleteFile: 'Delete file',
+        /**
+         * Accessible name of the action button for a file which is not stored
+         * @member {String} removeFile='Remove file'
+         */
+        removeFile: 'Remove file',
         /**
          * @member {Object} _vdom
          */
@@ -148,18 +170,18 @@ class FileUpload extends Field {
          * @member {Object} documentStatusMap
          */
         documentStatusMap: {
-            SCANNING         : 'scanning',
+            'SCANNING'        : 'scanning',
 
             // The server doing its own secondary upload to the final storage location may return this.
             // We enter the same state as scanning. A spinner shows for the duration of this state
-            UPLOADING       : 'scanning',
+            'UPLOADING'       : 'scanning',
 
-            MALWARE_DETECTED: 'scan-failed',
-            UN_DOWNLOADABLE : 'not-downloadable',
-            AVAILABLE       : 'not-downloadable',
-            DOWNLOADABLE    : 'downloadable',
-            DELETED         : 'deleted',
-            ERROR           : 'error'
+            'MALWARE_DETECTED': 'scan-failed',
+            'UN_DOWNLOADABLE' : 'not-downloadable',
+            'AVAILABLE'       : 'not-downloadable',
+            'DOWNLOADABLE'    : 'downloadable',
+            'DELETED'         : 'deleted',
+            'ERROR'           : 'error'
         },
 
         /**
@@ -412,6 +434,8 @@ class FileUpload extends Field {
             me      = this,
             { cls } = me;
 
+        me.#uploadAttempt = null;
+
         NeoArray.add(cls, 'neo-field-empty');
         me.cls = cls;
 
@@ -475,7 +499,8 @@ class FileUpload extends Field {
 
     async upload(file) {
         let
-            me = this;
+            me      = this,
+            attempt = me.#uploadAttempt = Symbol('uploadAttempt');
 
         // Show the action button
         me.file  = file;
@@ -483,6 +508,11 @@ class FileUpload extends Field {
 
         // We have to wait for the DOM to have changed, and the action button to be visible
         await me.timeout(100);
+
+        if (me.#uploadAttempt !== attempt) {
+            return
+        }
+
         me.focus(me.vdom.cn[2].id);
 
         me.vdom.cn[1].cn[0].text = file.name;
@@ -599,6 +629,11 @@ class FileUpload extends Field {
         // When they click the action button, depending on which state we are in, we go to
         // different states.
         switch (state) {
+            // Nothing is sent yet: upload() stops once clear() has reset its attempt
+            case 'starting':
+                me.clear();
+                break;
+
             // During upload, its an abort
             case 'uploading':
                 me.abortUpload();
@@ -730,6 +765,8 @@ class FileUpload extends Field {
             status  = vdom.cn[1].cn[1];
 
         delete vdom.inert;
+
+        vdom.cn[2]['aria-label'] = me.getActionButtonLabel(value);
 
         let isChangeEventNeeded;
 
@@ -943,6 +980,23 @@ class FileUpload extends Field {
             return `${(bytes / (1000 ** i)).toFixed(i ? 1 : 0)}${separator}${sizes[i]}${postFix}`;
         }
         return 'n/a';
+    }
+
+    /**
+     * @summary Names what {@link #onActionButtonClick} does in a state, since the button only shows an icon.
+     * @param {String} state
+     * @returns {String}
+     * @protected
+     */
+    getActionButtonLabel(state) {
+        let me = this;
+
+        return {
+            downloadable      : me.deleteFile,
+            'not-downloadable': me.deleteFile,
+            starting          : me.cancelUpload,
+            uploading         : me.cancelUpload
+        }[state] || me.removeFile
     }
 
     /**

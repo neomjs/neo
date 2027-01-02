@@ -58,6 +58,10 @@ class EditEventContainer extends FormContainer {
          */
         intlFormat_time: null,
         /**
+         * @member {Object} keys={Escape:'closeByKey'}
+         */
+        keys: {Escape: 'closeByKey'},
+        /**
          * @member {Neo.calendar.view.week.Component|null} owner=null
          */
         owner: null,
@@ -95,6 +99,16 @@ class EditEventContainer extends FormContainer {
      * @private
      */
     #isSyncingRecord = false
+    /**
+     * The view which opened the editor. It gets the focus back when a key or the delete button closes the editor.
+     * @member {Neo.calendar.view.EventView|null} eventView=null
+     */
+    eventView = null
+    /**
+     * The appointment DOM id that must still hold focus for the editor to take focus on mount.
+     * @member {String|null} expectedFocusId=null
+     */
+    expectedFocusId = null
 
     /**
      * @param {Object} config
@@ -107,17 +121,35 @@ class EditEventContainer extends FormContainer {
     }
 
     /**
-     * Triggered after the mounted config got changed
+     * @summary Focuses the title field on mount while the opening appointment still holds focus, closing the editor if focus moved elsewhere.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
-    afterSetMounted(value, oldValue) {
+    async afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
         if (value) {
-            this.#focusLeaveGeneration++;
-            this.down({name: 'title'})?.focus()
+            let me                = this,
+                {expectedFocusId} = me,
+                generation        = ++me.#focusLeaveGeneration,
+                titleField        = me.down({name: 'title'});
+
+            me.expectedFocusId = null;
+
+            if (titleField) {
+                try {
+                    let result = await titleField.focus(expectedFocusId ? {expectedFocusId} : {});
+
+                    if (result?.focused === false && !me.isDestroyed && me.mounted && !me.containsFocus && me.#focusLeaveGeneration === generation) {
+                        me.unmount()
+                    }
+                } catch (e) {
+                    if (e !== Neo.isDestroyed && !Neo.currentWorker?.isDeparture?.(e, me.windowId)) {
+                        throw e
+                    }
+                }
+            }
         }
     }
 
@@ -139,6 +171,14 @@ class EditEventContainer extends FormContainer {
                 me.createItems()
             }
         }
+    }
+
+    /**
+     * @summary Closes the editor and gives the focus back to the view, where the appointment holds the tab stop.
+     */
+    closeByKey() {
+        this.unmount();
+        this.eventView?.focusTabStop()
     }
 
     /**
@@ -205,7 +245,7 @@ class EditEventContainer extends FormContainer {
             };
 
         if (record) {
-            me.items = [{
+            me._items = [{
                 module              : TextField,
                 clearToOriginalValue: true,
                 flex                : 'none',
@@ -410,7 +450,7 @@ class EditEventContainer extends FormContainer {
         let me = this;
 
         me.getStateProvider().getStore('events').remove(me.record);
-        me.unmount()
+        me.closeByKey()
     }
 
     /**

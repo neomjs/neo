@@ -90,6 +90,36 @@ test.describe('Workstation planning desk (Neural Link)', () => {
     test.setTimeout(180000);
     test.use({viewport: VIEWPORT});
 
+    test('Team schedule details follow the pane into its own window', async ({page, neuralLink}) => {
+        const {app, id} = await openPlanningDesk(page, neuralLink),
+              check     = async host => {
+                  const bar     = host.locator('.workstation-pane-scheduler .neo-timeline-bar[data-event-id="wi-8"]'),
+                        tooltip = host.locator('.neo-tooltip:visible');
+
+                  await expect(bar).toBeVisible({timeout: 15000});
+                  await expect.poll(() => host.evaluate(() => document.getAnimations()
+                      .filter(animation => animation.playState === 'running' && animation.effect?.target?.closest?.('.workstation-dock-host')).length),
+                      {message: 'dock animations settle before hovering a schedule bar', timeout: 10000}).toBe(0);
+                  await expect(host.locator('.workstation-pane-scheduler .neo-is-scrolling')).toHaveCount(0, {timeout: 10000});
+
+                  await bar.hover();
+                  await expect(tooltip).toContainText('Tom Okafor', {timeout: 15000});
+
+                  const lines = (await tooltip.innerText()).split('\n');
+                  expect(lines).toEqual(['Fix the double-booking bug', 'Tom Okafor', expect.any(String)]);
+                  await expect(bar).toHaveAttribute('aria-label', `${lines[0]} (${lines[2]})`)
+              };
+
+        await check(page);
+        const {popup} = await popOut({app, page, workspaceId: id, itemId: 'scheduler'});
+        try {
+            await check(popup);
+            await expect(page.locator('.neo-tooltip:visible')).toHaveCount(0)
+        } finally {
+            await popup.close()
+        }
+    });
+
     test('renaming a person updates the painted Board avatar without editing the work item', async ({browser, page, neuralLink}) => {
         const {app, boardId, id} = await openPlanningDesk(page, neuralLink),
               stores             = await app.getComponent(id, ['stateProvider.stores.people.id', 'stateProvider.stores.workItems.id']),

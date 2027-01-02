@@ -43,6 +43,12 @@ class Parser extends Base {
          */
         ntype: 'parser',
         /**
+         * True when this parser reads a stream incrementally and emits `data` events per batch.
+         * Streaming parsers bypass Pipeline read caching and run `postParse` interceptors per batch.
+         * @member {Boolean} isStreamParser=false
+         */
+        isStreamParser: false,
+        /**
          * @member {String|null} url=null
          */
         url: null

@@ -5,7 +5,11 @@
   "examples/board/bigData/Viewport.mjs": {
     "static-config-order": ["BigDataViewport.items"]
   },
+  "examples/board/cardDesigns/ArticleStore.mjs": {
+    "no-screaming-snake-case": ["DESK_COLORS","SEED_ARTICLES"]
+  },
   "examples/board/cardDesigns/Viewport.mjs": {
+    "no-screaming-snake-case": ["CARD_DESIGNS","DESIGN_SUMMARIES"],
     "static-config-order": ["CardDesignsViewport.items"]
   },
   "examples/board/cardEditor/Viewport.mjs": {
@@ -15,11 +19,13 @@
     "prefer-me-alias": ["MainStore.construct"]
   },
   "examples/board/columns/Viewport.mjs": {
+    "no-screaming-snake-case": ["INITIAL_COLUMNS"],
     "static-config-order": ["ColumnsViewport.items"]
   },
   "examples/board/dueDates/Viewport.mjs": {
     "method-order": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#getDeliverablesStore"],
     "no-private-methods": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#getDeliverablesStore","DueDatesViewport.#isStoreDirty"],
+    "no-screaming-snake-case": ["CARD_ITEMS","DUE_DATE_ITEM"],
     "static-config-order": ["DueDatesViewport.items"]
   },
   "examples/board/multiSelect/Viewport.mjs": {
@@ -44,10 +50,12 @@
     "static-config-order": ["SwimlanesViewport.items"]
   },
   "examples/board/wipLimits/Viewport.mjs": {
+    "no-screaming-snake-case": ["STAGE_COLUMNS"],
     "static-config-order": ["WipLimitsViewport.items"]
   },
   "examples/board/wipLimits/WorkshopColumn.mjs": {
     "method-order": ["WorkshopColumn.ensureOverBannerNode"],
+    "no-screaming-snake-case": ["MAX_WIP_LIMIT","MIN_WIP_LIMIT"],
     "prefer-me-alias": ["WorkshopColumn.construct","WorkshopColumn.onStepperButtonClick"]
   }
 }

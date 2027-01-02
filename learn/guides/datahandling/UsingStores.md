@@ -20,6 +20,10 @@ the Model's schema, not instances of the Model class.
 A row's array position is a poor identity. Sorting can move Arizona without making it a different place.
 Use its abbreviation as the key, and a lookup can continue to mean the same thing after sorting or filtering.
 
+For small, inline data a store may omit its model: `store: {data: [{id: 1, name: 'Alpha'}]}` keeps the
+keys of its rows as untyped fields, so the values pass through as they are. Declare a model when you want
+types, dates, calculated fields or validation on top.
+
 The following modules assume an example folder such as `examples/my-store-guide/` in the Engine
 repository. Adjust the Engine import paths for your own application. Save this first module as
 `StatesStore.mjs`:

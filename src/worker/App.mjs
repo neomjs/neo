@@ -120,6 +120,11 @@ class App extends Base {
      */
     vdomHelperPromise = null
     /**
+     * @member {WeakMap} webMcpOpenings Pending browser openings by document config, canceled on a cold page exit.
+     * @protected
+     */
+    webMcpOpenings = new WeakMap()
+    /**
      * @member {String} workerId='app'
      * @protected
      */
@@ -245,6 +250,37 @@ class App extends Base {
 
                     return entry?.state === 'loaded' || entry?.holdsMounts === true
                 }))
+    }
+
+    /**
+     * @summary Closes an orphaned popout window from its own main thread, or shows a plain-text notice if the browser refuses.
+     * @param {String} windowId                                 Popout window id
+     * @param {String} [text='Main window closed or reloaded.'] Plain-text notice shown when the browser refuses
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async closeOrphanedPopout(windowId, text='Main window closed or reloaded.') {
+        let closed;
+
+        try {
+            closed = await Neo.Main.windowCloseSelf({windowId})
+        } catch (error) {
+            closed = this.isDeparture(error, windowId)
+        }
+
+        if (!closed) {
+            let {default: module} = await import('../component/EmptyState.mjs'),
+                mainView          = !this.isWindowDeparted(windowId) && Neo.apps[windowId]?.mainView;
+
+            mainView && !mainView.isDestroyed && mainView.add({
+                module,
+                cls         : ['neo-popout-opener-closed'],
+                contentAlign: 'center',
+                role        : 'status',
+                text,
+                ui          : 'plain'
+            })
+        }
     }
 
     /**
@@ -939,7 +975,13 @@ class App extends Base {
 
         windowData && me.hiddenTick.sync({hidden: windowData.hidden, windowId});
 
-        me.fire('connect', {appName, windowData, windowId})
+        let connectEvent = {appName, windowData, windowId};
+
+        me.fire('connect', connectEvent);
+
+        if (!connectEvent.claimed && new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).has('popoutToken')) {
+            me.closeOrphanedPopout(windowId)
+        }
     }
 
     /**
@@ -1094,6 +1136,29 @@ class App extends Base {
      */
     onPipelineTelemetry(msg) {
         Neo.manager.Instance.get(msg.id)?.publishTelemetry(msg.data)
+    }
+
+    /**
+     * @summary A window has another pixel ratio now: its config follows, and its app fires `pixelratiochange`.
+     * @param {Object} msg
+     * @param {Object} msg.data
+     * @param {Number} msg.data.devicePixelRatio
+     * @param {String} msg.windowId
+     */
+    onPixelRatioChange({data, windowId}) {
+        let {config, windowConfigs} = Neo, {devicePixelRatio} = data;
+
+        // a window that is leaving has no config any more
+        if (windowConfigs[windowId]) {
+            windowConfigs[windowId].devicePixelRatio = devicePixelRatio
+        }
+
+        // the window that started this worker gave it its config
+        if (config.windowId === windowId) {
+            config.devicePixelRatio = devicePixelRatio
+        }
+
+        Neo.apps[windowId]?.fire('pixelratiochange', data)
     }
 
     /**
@@ -1364,6 +1429,51 @@ class App extends Base {
      */
     onFontChange(msg) {
         this.fire('fontChange', msg.data)
+    }
+
+    /**
+     * @summary Route an opted-in document through its own App worker connection.
+     * The receiving port owns the window. An out-of-date visit cannot carry a response into its replacement.
+     * @param {Object} msg Browser activation, retirement or tool call
+     * @param {Object} [sourcePort] Connection selected by the worker
+     * @protected
+     */
+    async onWebMcp(msg, sourcePort) {
+        let me       = this,
+            windowId = me.isSharedWorker ? sourcePort?.windowId : Neo.config.windowId,
+            config   = Neo.windowConfigs?.[windowId],
+            current  = () => windowId && (!me.isSharedWorker || sourcePort && me.isCurrentPort(sourcePort, {windowId})),
+            result   = {error: 'Unavailable'};
+
+        if (!current()) return;
+
+        try {
+            if (msg.windowId === windowId && (msg.phase === 'close' || ['read', 'write'].includes(config?.webMcp))) {
+                let client = Neo.ai?.Client, openings = me.webMcpOpenings;
+
+                if (msg.phase === 'open') {
+                    openings.set(config, msg);
+                    let modules = [import('../ai/Client.mjs'), import('../ai/client/BrowserTools.mjs')];
+                    if (config.webMcp === 'write') modules.push(import('../ai/client/BrowserWriter.mjs'));
+                    await Promise.all(modules);
+                    client = Neo.ai.Client;
+                    if (openings.get(config) !== msg) return;
+                    openings.delete(config)
+                } else if (msg.phase === 'close' && !msg.visitId) {
+                    openings.delete(config)
+                }
+
+                if (current() && config === Neo.windowConfigs?.[windowId]) {
+                    result = await client?.handleWebMcp(msg, sourcePort) ?? result
+                }
+            }
+        } catch {
+            // The caller receives a bounded error without implementation details.
+        }
+
+        if (msg.phase === 'execute' && current()) {
+            me.resolve({id: msg.id, origin: 'main', port: sourcePort?.id, windowId}, result)
+        }
     }
 
     /**

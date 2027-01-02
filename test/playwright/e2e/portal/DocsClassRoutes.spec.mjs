@@ -514,9 +514,10 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         // Navigate to Neo.data.Store and verify subheadings + fenced code block with Copy button
         await summary.locator('ul.md-list a', {hasText: 'Neo.data.Store'}).click();
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
-        await expect(page.locator('.reference-content .summary h3').first()).toBeVisible();
-        await expect(page.locator('.reference-content .md-code-block pre code')).toContainText('autoInitRecords: false');
-        await expect(page.locator('.reference-content .md-code-copy')).toHaveText('Copy');
+        await summary.getByText('More about this class').click();
+        await expect(summary.locator('h3').first()).toBeVisible();
+        await expect(summary.locator('.md-code-block pre code')).toContainText('autoInitRecords: false');
+        await expect(summary.locator('.md-code-copy')).toHaveText('Copy');
         expect(searchRequests).toHaveLength(1)
     });
 
@@ -572,7 +573,8 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await page.goto(`${DOCS}#/reference/Neo.data.Store`);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
 
-        const copyButton = page.locator('.reference-content .md-code-copy').first();
+        await page.getByText('More about this class').click();
+        const copyButton = page.locator('.class-more .md-code-copy').first();
         await expect(copyButton).toHaveText('Copy');
 
         // Intercept navigator.clipboard.writeText so the first Store copy stays pending across route navigation

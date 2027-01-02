@@ -1,7 +1,7 @@
 import Base               from '../core/Base.mjs';
 import CanvasGroups, {
-    CANVAS_GROUP_STORAGE_KEY,
-    CANVAS_WORKER_NAME_PREFIX
+    canvasGroupStorageKey,
+    canvasWorkerNamePrefix
 }                         from './CanvasGroups.mjs';
 import DomAccess                  from '../main/DomAccess.mjs';
 import DomEvents                  from '../main/DomEvents.mjs';
@@ -158,6 +158,25 @@ class Manager extends Base {
      * @member {String|null} canvasGroup=null
      */
     canvasGroup = null
+    /**
+     * @member {Promise<String|null>|null} documentLock=null One acquisition shared by early and late worker ports.
+     * @protected
+     */
+    documentLock = null
+
+    /**
+     * @summary Hold a unique lock until the document goes away. A denied or unavailable API leaves pagehide in charge.
+     * @returns {Promise<String|null>} The name only after the browser has granted the lock
+     * @protected
+     */
+    acquireDocumentLock() {
+        return new Promise((resolve, reject) => {
+            navigator.locks.request('neo-window-' + generateUUID(), lock => {
+                resolve(lock.name);
+                return new Promise(Neo.emptyFn)
+            }).catch(reject)
+        }).catch(() => null)
+    }
 
     /**
      * @param {Object} config
@@ -256,7 +275,7 @@ class Manager extends Base {
             {fileName}    = opts,
             filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName + getWorkerGenerationQuery(Neo.config),
             isCanvas      = opts === me.workers.canvas,
-            name          = isCanvas ? CANVAS_WORKER_NAME_PREFIX + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
+            name          = isCanvas ? canvasWorkerNamePrefix + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
             isShared      = me.sharedWorkersEnabled && NeoConfig.useSharedWorkers && !(isCanvas && me.usesDedicatedCanvasWorker),
             cls           = isShared ? SharedWorker : Worker,
             worker;
@@ -499,12 +518,17 @@ class Manager extends Base {
     }
 
     /**
-     * @param {Object} data
+     * @summary Starts the app when the workers are ready. Optional document observation never delays boot.
+     * @param {Object} data The worker's startup announcement
      */
     onWorkerConstructed(data) {
         let me = this;
 
         me.constructedThreads++;
+
+        if (data?.watchDocument && me.sharedWorkersEnabled && NeoConfig.useSharedWorkers) {
+            me.watchDocument(data.origin)
+        }
 
         // To include the main thread as ready, we must wait for activeWorkers + 1
         if (!me.applicationLoaded && me.constructedThreads === me.activeWorkers + 1) {
@@ -799,7 +823,7 @@ class Manager extends Base {
 
         let stored, group;
 
-        try {stored = sessionStorage.getItem(CANVAS_GROUP_STORAGE_KEY)} catch {}
+        try {stored = sessionStorage.getItem(canvasGroupStorageKey)} catch {}
 
         group = CanvasGroups.resolveCarrier({
             hasLiveOpener : Boolean(window.opener && !window.opener.closed),
@@ -808,7 +832,7 @@ class Manager extends Base {
             stored
         });
 
-        try {sessionStorage.setItem(CANVAS_GROUP_STORAGE_KEY, group)} catch {}
+        try {sessionStorage.setItem(canvasGroupStorageKey, group)} catch {}
 
         return group
     }
@@ -871,6 +895,12 @@ class Manager extends Base {
             }
 
             if (worker) {
+                // Closing a popup aborts outstanding loads before pagehide. Retire the closed window's port
+                // first so its worker settles those calls as departures. A canceled close leaves it open.
+                if (opts.action === 'reply' && opts.reject && worker.port && window.closed) {
+                    DomEvents.onBeforeUnload()
+                }
+
                 opts.destination = dest;
                 opts.windowId ??= me.windowId;
 
@@ -971,6 +1001,29 @@ class Manager extends Base {
         });
 
         return true
+    }
+
+    /**
+     * @summary Let a supporting SharedWorker observe this document's lifetime on its own connection.
+     * Requesting a lock held by a cached page can evict it, so defer both acquisition and the hint until return.
+     * @param {String} origin The worker that announced itself
+     * @protected
+     */
+    async watchDocument(origin) {
+        let me   = this,
+            port = me.getWorker(origin)?.port;
+
+        if (!port) {
+            return
+        }
+
+        if (DomEvents.pageResume) await DomEvents.pageResume;
+        let name = await (me.documentLock ??= me.acquireDocumentLock());
+
+        if (DomEvents.pageResume) await DomEvents.pageResume;
+        if (name && me.getWorker(origin)?.port === port) {
+            me.sendMessage(origin, {action: 'watchDocument', name})
+        }
     }
 }
 

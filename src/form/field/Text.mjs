@@ -1026,23 +1026,28 @@ class Text extends Field {
      * `onInputValueChange()`'s sync is undone: the next render would write a stale value over newer typing. Unless
      * that render wrote the input's value itself, the DOM still shows the reported value, so the vnode gets it back.
      * A first render built the input from the vnode, which leaves the report nothing to restore.
+     *
+     * The diff takes an empty string for a removed attribute and drops it from the vnode, but an input always has a
+     * value. Without the empty string in the vnode, every later render would write it again, over newer typing too.
      * @param {Object[]|null} deltas
      * @protected
      */
     afterVnodeSync(deltas) {
         let me                   = this,
+            inputId              = me.getInputElId(),
             {reportedInputValue} = me;
 
-        if (reportedInputValue !== null) {
-            let inputId = me.getInputElId();
+        if (
+            reportedInputValue !== null &&
+            (!deltas || deltas.some(delta => delta.id === inputId && (delta.action === 'removeNode' || Object.hasOwn(delta.attributes || {}, 'value'))))
+        ) {
+            me.reportedInputValue = reportedInputValue = null
+        }
 
-            if (!deltas || deltas.some(delta => delta.id === inputId && (delta.action === 'removeNode' || Object.hasOwn(delta.attributes || {}, 'value')))) {
-                me.reportedInputValue = null
-            } else {
-                let {vnode} = VNodeUtil.find(me.vnode, me.getInputElId()) || {};
+        if (reportedInputValue !== null || me.getInputEl()?.value === '') {
+            let {vnode} = VNodeUtil.find(me.vnode, inputId) || {};
 
-                vnode && (vnode.attributes.value = reportedInputValue)
-            }
+            vnode && (vnode.attributes.value = reportedInputValue ?? vnode.attributes.value ?? '')
         }
 
         super.afterVnodeSync(deltas)
@@ -1227,14 +1232,15 @@ class Text extends Field {
     }
 
     /**
-     * Calls focus() on the inputEl node instead
+     * @summary Calls `focus()` on the input element instead of the field wrapper.
      * @param {Object|String} [data={}] Focus options object; any id is replaced by the field's input element
+     * @returns {Promise<Object>} Resolves with the focus receipt from {@link Neo.main.DomAccess#focus}
      * @override
      */
     focus(data={}) {
         let options = Neo.isObject(data) ? data : {};
 
-        super.focus({...options, id: this.getInputElId()})
+        return super.focus({...options, id: this.getInputElId()})
     }
 
     /**

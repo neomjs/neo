@@ -3,6 +3,7 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
+import Provider               from '../../../../src/state/Provider.mjs';
 import Store                  from '../../../../src/data/Store.mjs';
 import EventStore             from '../../../../src/timeline/store/Events.mjs';
 import SchedulerContainer     from '../../../../src/scheduler/Container.mjs';
@@ -18,6 +19,162 @@ setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApi
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}});
 
 test.describe('Neo.scheduler.Container', () => {
+    test('bar details opt in, escape record text and resolve recycled targets against the current store', () => {
+        const booking = {
+            id: 0, resourceId: 'a', title: 'Quartet & friends', startDate: '2026-11-09T00:00Z', endDate: '2026-11-11T00:00Z'
+        },
+        scheduler = Neo.create(SchedulerContainer, {
+            appName,
+            eventStore: {data: [{...booking}]},
+            store     : {data: [{id: 'a', name: 'Studio & <hall>'}]},
+            timeAxis  : {start: '2026-11-09', end: '2026-11-12', timeZone: 'UTC'}
+        }),
+        bar  = {id: 'recycled', data: {eventId: '0'}},
+        data = {currentTarget: bar.id, path: [{id: 'label'}, bar]},
+        over = () => scheduler.barTooltipInstance.fire('targetOver', {data});
+
+        try {
+            expect(scheduler.barTooltipInstance).toBeNull();
+            scheduler.barTooltip = {};
+            const tooltip = scheduler.barTooltipInstance,
+                  record  = scheduler.resolveEventRecord(0),
+                  dates   = scheduler.timelineColumn.formatBarDates(record.startDate, record.endDate);
+
+            over();
+            expect(tooltip.html).toBe(`<strong>Quartet &amp; friends</strong>Studio &amp; &lt;hall&gt;<br>${dates}`);
+            expect(scheduler.renderBarTooltip({...booking, title: '<i>Title</i>'})).toContain('&lt;i&gt;Title&lt;/i&gt;');
+            expect(scheduler.renderBarTooltip({...booking, resourceId: 'missing'})).toBe('<strong>Quartet &amp; friends</strong>');
+            expect(scheduler.renderBarTooltip({...booking, endDate: null})).toBe('<strong>Quartet &amp; friends</strong>');
+
+            scheduler.eventStore = {data: [{...booking, title: 'Replacement'}]};
+            over();
+            expect(tooltip.html).toContain('<strong>Replacement</strong>');
+            bar.data.eventId = 'gone';
+            over();
+            expect(tooltip.html).toBe('');
+
+            scheduler.barTooltip = {renderer: event => `<em>${event.title}</em>`};
+            expect(tooltip.isDestroyed).toBe(true);
+            bar.data.eventId = '0';
+            over();
+            const custom = scheduler.barTooltipInstance;
+            expect(custom.html).toBe('<em>Replacement</em>');
+            scheduler.barTooltip = false;
+            expect(custom.isDestroyed).toBe(true);
+            expect(scheduler.barTooltipInstance).toBeNull();
+            scheduler.barTooltip = {};
+            const current = scheduler.barTooltipInstance;
+            scheduler.destroy();
+            expect(current.isDestroyed).toBe(true)
+        } finally {
+            if (!scheduler.isDestroyed) scheduler.destroy()
+        }
+    });
+
+    test('binds one booking by key across row reuse, filtering, zoom and store replacement (#25134)', () => {
+        const edits = [],
+              data  = [
+            {id: 1, resourceId: 'a', startDate: '2026-11-09T01:00Z', endDate: '2026-11-09T02:00Z'},
+            {id: 0, resourceId: 'a', startDate: '2026-11-09T03:00Z', endDate: '2026-11-09T04:00Z'},
+            {id: 2, resourceId: 'b', startDate: '2026-11-09T03:00Z', endDate: '2026-11-09T04:00Z'}
+        ],
+        store = Neo.create(EventStore, {data}),
+        replacement = Neo.create(EventStore, {data: Neo.clone(data)}),
+        scheduler = Neo.create(SchedulerContainer, {
+            appName,
+            bind            : {selectedEventId: {key: 'shiftId', twoWay: true}},
+            eventStore      : store,
+            listeners       : {eventChange: data => edits.push(data)},
+            selectableEvents: true,
+            stateProvider   : {module: Provider, data: {shiftId: null}},
+            timeAxis        : {start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z', pxPerMinute: 1}
+        }),
+        provider = scheduler.getStateProvider(),
+        column   = scheduler.timelineColumn,
+        bars     = id => column.getRowBars({id}, scheduler.timeAxis.start, scheduler.timeAxis.end)
+            .map(bar => column.buildBarVdom(bar, {gridContainer: scheduler, row: {id: 'recycled'}})),
+        pressed  = id => bars(id).filter(node => node['aria-pressed'] === 'true').map(node => node.data.eventId),
+        snapshot = () => store.items.map(({id, resourceId, startDate, endDate}) => [id, resourceId, +startDate, +endDate]),
+        before   = snapshot();
+
+        try {
+            const second = bars('a')[1];
+
+            scheduler.onBarClick({path: [second]});
+            expect(provider.data.shiftId).toBe(0);
+            expect(pressed('a')).toEqual(['0']);
+            provider.setData({shiftId: 1});
+            expect(pressed('a')).toEqual(['1']);
+            provider.setData({shiftId: null});
+            expect(pressed('a')).toEqual([]);
+            expect(edits).toEqual([]);
+            expect(snapshot()).toEqual(before);
+            expect(scheduler.eventEditor).toBeNull();
+
+            scheduler.onBarClick({path: [second.cn.at(-1), second]});
+            scheduler.onBarClick({path: [{tag: 'button'}, second]});
+            expect(provider.data.shiftId).toBeNull();
+            scheduler.onBarClick({path: [second]});
+            column.highlightedRecordIds = [1];
+            expect(pressed('b')).toEqual([]);
+            store.sorters = [{property: 'startDate', direction: 'DESC'}];
+            store.filters = [{property: 'id', operator: '===', value: 1}];
+            expect(pressed('a')).toEqual([]);
+            expect(provider.data.shiftId).toBe(0);
+            store.filters = [];
+            scheduler.timeAxis.pxPerMinute = 2;
+            expect(pressed('a')).toEqual(['0']);
+            expect(bars('a').find(node => node.data.eventId === '1').data.highlighted).toBe('true');
+            store.remove(0);
+            expect(provider.data.shiftId).toBeNull();
+            provider.setData({shiftId: 1});
+            scheduler.eventStore = replacement;
+            expect(provider.data.shiftId).toBeNull();
+            provider.setData({shiftId: 1});
+            store.remove(1);
+            expect(pressed('a')).toEqual(['1']);
+            replacement.filters = [{property: 'id', operator: '===', value: 2}];
+            expect(provider.data.shiftId).toBe(1);
+            replacement.remove(1);
+            expect(provider.data.shiftId).toBeNull()
+        } finally {
+            scheduler.destroy();
+            replacement.destroy();
+            store.destroy()
+        }
+    });
+
+    test('projects a custom store key and reserves Enter for the keyboard edit menu', () => {
+        const scheduler = Neo.create(SchedulerContainer, {
+            appName,
+            editable  : false,
+            eventStore: {
+                keyProperty: 'title',
+                data       : [{id: 'internal', title: 'shift', resourceId: 'a', startDate: '2026-11-09T01:00Z', endDate: '2026-11-09T02:00Z'}]
+            },
+            keyboardEditable: true,
+            selectableEvents: true,
+            timeAxis        : {start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z'}
+        });
+
+        try {
+            const {timelineColumn: column, timeAxis} = scheduler,
+                  [booking]                          = column.getRowBars({id: 'a'}, timeAxis.start, timeAxis.end),
+                  bar                                = column.buildBarVdom(booking, {gridContainer: scheduler});
+
+            expect(bar.data.eventId).toBe('shift');
+            expect(bar.data.keyboardEditMenu).toBe('true');
+            scheduler.onBarKeyDown({path: [bar], key: 'Enter'});
+            expect(scheduler.selectedEventId).toBeNull();
+            scheduler.onBarClick({path: [bar]});
+            expect(scheduler.selectedEventId).toBe('shift');
+            scheduler.selectableEvents = false;
+            expect(column.buildBarVdom(booking, {gridContainer: scheduler})['aria-pressed']).toBeUndefined()
+        } finally {
+            scheduler.destroy()
+        }
+    });
+
     test('a scheduler can supply a registered navigation subclass and its configuration', () => {
         class CustomNavigation extends KeyboardNavigation {
             static config = {
@@ -89,6 +246,36 @@ test.describe('Neo.scheduler.Container', () => {
         }
     });
     test.afterEach(() => { scheduler?.destroy(); scheduler = null });
+
+    test('does not start an empty-track drag-create on a plain Scheduler', async () => {
+        const resources = Neo.create(Store, {keyProperty: 'id', model: {fields: [{name: 'id', type: 'String'}]}, data: [{id: 'r'}]});
+        const events    = Neo.create(EventStore, {data: [{id: 'e', resourceId: 'r', title: 'Booking',
+            startDate: '2026-11-09T01:00Z', endDate: '2026-11-09T02:00Z'}]});
+
+        scheduler = Neo.create(SchedulerContainer, {
+            appName,
+            store     : resources,
+            eventStore: events,
+            timeAxis  : {start: '2026-11-09T00:00Z', end: '2026-11-09T12:00Z', pxPerMinute: 1, snapMinutes: 15}
+        });
+
+        try {
+            await scheduler.onBarDragStart({
+                axisOffset: 60,
+                clientX   : 60,
+                path      : [{
+                    id  : 'plain-scheduler-track',
+                    cls : ['neo-timeline-track'],
+                    rect: {left: 0, width: 600}
+                }]
+            });
+
+            expect(scheduler.eventDragZone?.initialSnapshot ?? null).toBeNull()
+        } finally {
+            events.destroy();
+            resources.destroy()
+        }
+    });
 
     test('failed and cancelled starts leave no preview or edit and the next gesture works', async () => {
         const resources = Neo.create(Store, {keyProperty: 'id', model: {fields: [{name: 'id', type: 'String'}]}, data: [{id: 'r'}]});

@@ -97,6 +97,32 @@
         "hiddenIn": []
     },
     {
+        "id": "living-tree",
+        "family": "canvas",
+        "order": 43,
+        "alsoIn": ["multi-window"],
+        "component": "Canvas Worker & Shared State",
+        "name": "The Living Tree",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Watch seven years of open source grow as one 3D tree across your browser windows",
+        "lookFor": "Let it grow, drag along the years, and click a light to follow its strand down to the roots. Open a second window and move it: the tree stays where it is.",
+        "scope": "Allow pop-ups for the second window. On a phone it's one view.",
+        "keywords": ["tree", "git history", "github", "open source", "timeline", "webgl2", "3d", "data visualization", "canvas-worker", "offscreencanvas", "multi-window"],
+        "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
+        "featured": false,
+        "image": "devmode/living-tree-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/livingTree",
+        "urls": {
+            "devmode": "examples/worker/livingTree/index.html",
+            "dist_dev": "dist/development/examples/worker/livingTree/index.html",
+            "dist_esm": "dist/esm/examples/worker/livingTree/index.html",
+            "dist_prod": "dist/production/examples/worker/livingTree/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "resonance-table",
         "family": "canvas",
         "order": 148,

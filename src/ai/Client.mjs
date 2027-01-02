@@ -12,6 +12,7 @@ import Socket                  from '../data/connection/WebSocket.mjs';
 import WindowManager           from '../manager/Window.mjs';
 import WriteGuard              from './WriteGuard.mjs';
 import TransactionService      from './TransactionService.mjs';
+import {generateUUID}          from '../util/UUID.mjs';
 import {parseAgentEnvelope}    from './parseAgentEnvelope.mjs';
 
 /**
@@ -63,6 +64,11 @@ class Client extends Base {
      * @protected
      */
     agentLight = null
+    /**
+     * @member {Neo.ai.client.BrowserTools|null} browserTools=null Created on the first opted-in document opening.
+     * @protected
+     */
+    browserTools = null
     /**
      * When the socket last ran out of reconnect attempts. Null while it is connected or still reconnecting on its own.
      * From then on only {@link #redial} dials, and the failures it meets are no news.
@@ -120,6 +126,11 @@ class Client extends Base {
      * @protected
      */
     transactionService = null
+    /**
+     * @member {Map} webMcpVisits One worker-owned lifetime per enabled window.
+     * @protected
+     */
+    webMcpVisits = new Map()
 
     /**
      * True while the socket is open. Read from the socket rather than kept as a flag: a failing socket reports `error`
@@ -276,13 +287,15 @@ class Client extends Base {
     }
 
     /**
-     * Destroys what {@link #construct} and {@link #connect} created: the worker subscriptions, the six services, the
-     * agent light, the write guard, the undo stack and a started socket.
+     * @summary Retires document visits and releases the worker subscriptions, services, agent light,
+     * write guard, undo stack and any started socket.
      * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
+        me.webMcpVisits.forEach(visit => me.retireWebMcp(visit));
+        me.browserTools?.destroy();
         Neo.currentWorker.un(me.#workerListeners);
 
         Object.values(me.services).forEach(service => service.destroy());
@@ -373,6 +386,64 @@ class Client extends Base {
     }
 
     /**
+     * @summary Starts a visit, ends it, or executes a tool against the same connected document.
+     * @param {Object} msg    Routed message
+     * @param {Object} [port] The worker's current connection
+     * @returns {Promise<Object|undefined>}
+     */
+    async handleWebMcp(msg, port) {
+        let me         = this,
+            {windowId} = msg,
+            visits     = me.webMcpVisits,
+            visit      = visits.get(windowId);
+
+        if (msg.phase === 'open') {
+            let config = Neo.windowConfigs?.[windowId];
+
+            if (!['read', 'write'].includes(config?.webMcp) || !Neo.ai.client.BrowserTools) return;
+            if (visit) me.retireWebMcp(visit);
+            me.browserTools ??= Neo.create(Neo.ai.client.BrowserTools, {client: me});
+            visit = {
+                config, port, windowId,
+                mode   : config.webMcp,
+                visitId: generateUUID(),
+                writer : {agentId: 'browser', sessionId: generateUUID()}
+            };
+            visits.set(windowId, visit);
+            me.browserTools.writer?.onVisit(visit);
+            return me.registerWebMcp(visit)
+        }
+        if (!visit || visit.port !== port) return;
+
+        if (msg.phase === 'close' && (!msg.visitId || msg.visitId === visit.visitId)) {
+            // Main already unregistered. A redundant worker message evicts a cached document.
+            visit.ready = false;
+            me.retireWebMcp(visit);
+            return
+        }
+        if (msg.phase !== 'execute' || msg.visitId !== visit.visitId || !visit.ready || !me.isWebMcpCurrent(visit)) return;
+
+        return me.browserTools.execute({input: msg.input, name: msg.name, visit})
+    }
+
+    /**
+     * @summary Checks app, view and port identities before and after asynchronous calls.
+     * @param {Object} visit
+     * @returns {Boolean}
+     * @protected
+     */
+    isWebMcpCurrent(visit) {
+        let {app, config, port, root, windowId} = visit,
+            worker                              = Neo.currentWorker;
+
+        return this.webMcpVisits.get(windowId) === visit && Neo.windowConfigs?.[windowId] === config &&
+            config.webMcp === visit.mode && (!worker.isSharedWorker || port && worker.isCurrentPort(port, {windowId})) &&
+            !!app && Neo.apps[windowId] === app && !app.isDestroying && !app.isDestroyed &&
+            !!root && app.mainView === root && !root.isDestroying && !root.isDestroyed &&
+            Object.values(Neo.appsByName).flat().filter(item => item.windowId === windowId).length === 1
+    }
+
+    /**
      * Whether a context carries the full `(agentId, sessionId)` writer pair that the write guard and undo stack key on.
      * @param {Object|null} [context]
      * @returns {Boolean}
@@ -384,8 +455,8 @@ class Client extends Base {
     }
 
     /**
-     * Announces the window of a non-SharedWorker app that registers after this socket opened. The usual agent
-     * flow starts the Neural Link before the page, so the socket opens before `Neo.app()` registers, and
+     * @summary Registers a waiting browser visit and announces a non-SharedWorker app on an open socket.
+     * The usual agent flow starts the Neural Link before the page, so the socket opens before `Neo.app()` registers, and
      * {@link #onSocketOpen} announces only the windows that exist at open time. An app registering before the
      * open is that open's to announce; a SharedWorker window arrives through its port's `connect`.
      * @param {Object} data
@@ -393,8 +464,13 @@ class Client extends Base {
      * @param {String} data.windowId
      */
     onAppRegistered({appName, windowId}) {
-        if (this.#opened && !Neo.worker.App.isSharedWorker && !WindowManager.get(windowId)) {
-            this.sendNotification('window_connected', {appName, windowId})
+        let me    = this,
+            visit = me.webMcpVisits.get(windowId);
+
+        if (visit) queueMicrotask(() => me.registerWebMcp(visit).catch(Neo.emptyFn));
+
+        if (me.#opened && !Neo.worker.App.isSharedWorker && !WindowManager.get(windowId)) {
+            me.sendNotification('window_connected', {appName, windowId})
         }
     }
 
@@ -419,12 +495,18 @@ class Client extends Base {
     }
 
     /**
+     * @summary Retires the document visit and reports the window departure to a connected socket.
      * @param {Object} data
      * @param {String} data.windowId
      */
     onAppWorkerWindowDisconnect({windowId}) {
-        if (this.isConnected) {
-            this.sendNotification('window_disconnected', {windowId})
+        let me    = this,
+            visit = me.webMcpVisits.get(windowId);
+
+        if (visit) me.retireWebMcp(visit);
+
+        if (me.isConnected) {
+            me.sendNotification('window_disconnected', {windowId})
         }
     }
 
@@ -596,6 +678,58 @@ class Client extends Base {
         if (gaveUpAt && socket.socket.readyState === WebSocket.CLOSED &&
             Date.now() - gaveUpAt >= socket.backoffStrategy(socket.reconnectAttempts)) {
             socket.createSocket()
+        }
+    }
+
+    /**
+     * @summary Registers after the root mounts. The controller registers its name before it creates its main view.
+     * @param {Object} visit Document waiting for its tool descriptors
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async registerWebMcp(visit) {
+        let me                  = this,
+            {visitId, windowId} = visit,
+            app                 = Neo.apps?.[windowId];
+
+        if (!app || visit.app || me.webMcpVisits.get(windowId) !== visit) return;
+        visit.app  = app;
+        visit.root = app.mainView;
+
+        try {
+            if (!me.isWebMcpCurrent(visit)) return;
+            await visit.root.mountedPromise;
+
+            if (!me.isWebMcpCurrent(visit)) return;
+            if (visit.mode === 'write') {
+                visit.unwatch = me.observeConfig(visit.root, 'isDestroying', () => me.retireWebMcp(visit))
+            }
+            visit.ready = await Neo.main.addon.WebMcp.register({windowId, visitId, tools: me.browserTools.getTools(visit)})
+        } finally {
+            if (!visit.ready || !me.isWebMcpCurrent(visit)) me.retireWebMcp(visit)
+        }
+    }
+
+    /**
+     * @summary Ends this visit, leaving the socket and other writers intact.
+     * @param {Object} visit
+     * @protected
+     */
+    retireWebMcp(visit) {
+        let me                  = this,
+            {visitId, windowId} = visit;
+
+        if (me.webMcpVisits.get(windowId) === visit) {
+            me.webMcpVisits.delete(windowId);
+            visit.unwatch?.();
+            me.browserTools?.writer?.release(visit);
+            me.handleAgentDisconnected(visit.writer)
+        }
+
+        // A registration can finish after this visit left the map.
+        if (visit.ready && !Neo.currentWorker.isWindowDeparted(windowId)) {
+            visit.ready = false;
+            Neo.main.addon.WebMcp.unregister({windowId, visitId}).catch(Neo.emptyFn)
         }
     }
 

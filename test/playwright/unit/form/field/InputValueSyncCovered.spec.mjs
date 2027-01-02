@@ -138,6 +138,21 @@ test.describe('Neo.form.field.Text input value sync across a covering render in 
         expect(valueWrites([...held.batches, ...after]), 'the DOM held every value before any render wrote it').toEqual([])
     });
 
+    test('a covering render behind a clear in code sends no second blank over new typing', async () => {
+        field.set({clearable: false, emptyValue: ''});
+        field.value = '';
+        await field.promiseUpdate();
+
+        const held = await holdCoveringRender();
+
+        field.onInputValueChange({value: 'U'});
+        field.onInputValueChange({value: 'Un'});
+
+        const after = await release(held);
+
+        expect(valueWrites([...held.batches, ...after]), 'the DOM held every value before any render wrote it').toEqual([])
+    });
+
     test('CONTROL: a value set in code while a covering render is in the air still reaches the DOM', async () => {
         const held = await holdCoveringRender();
 

@@ -50,7 +50,8 @@ class Filter extends Base {
          */
         fields_: null,
         /**
-         * Provide a custom filtering function which has a higher priority than property, operator & value
+         * Provide a custom filtering function which has a higher priority than property, operator & value.
+         * Returning true filters the item out. The static operators are the opposite: true means a match, which stays.
          * @member {Function|null} filterBy_=null
          * @reactive
          */
@@ -120,34 +121,77 @@ class Filter extends Base {
             || !(me.includeEmptyValues && (me.value === null || Neo.isEmpty(me.value))))
     }
 
+    /**
+     * @summary Notifies `change` listeners that the filter was switched on or off.
+     * @param {...*} args The new and the old value, passed on to {@link #fireChangeEvent}
+     * @protected
+     */
     afterSetDisabled(...args) {
         this.fireChangeEvent(...args)
     }
 
+    /**
+     * @summary Notifies `change` listeners that the predicate reads other fields.
+     * @param {...*} args The new and the old value, passed on to {@link #fireChangeEvent}
+     * @protected
+     */
     afterSetFields(...args) {
         this.fireChangeEvent(...args)
     }
 
+    /**
+     * @summary Notifies `change` listeners that the custom callback was set, replaced or cleared.
+     * @param {...*} args The new and the old value, passed on to {@link #fireChangeEvent}
+     * @protected
+     */
     afterSetFilterBy(...args) {
         this.fireChangeEvent(...args)
     }
 
+    /**
+     * @summary Fires one `change` event when a bulk update ends; setting the flag to true fires nothing.
+     * @param {Boolean}           value
+     * @param {Boolean|undefined} oldValue Undefined during construction, which fires nothing
+     * @protected
+     */
     afterSetIsUpdating(value, oldValue) {
         value === false && this.fireChangeEvent(value, oldValue)
     }
 
+    /**
+     * @summary Notifies `change` listeners that values are compared by another operator.
+     * @param {...*} args The new and the old value, passed on to {@link #fireChangeEvent}
+     * @protected
+     */
     afterSetOperator(...args) {
         this.fireChangeEvent(...args)
     }
 
+    /**
+     * @summary Notifies `change` listeners that another item property is compared.
+     * @param {...*} args The new and the old value, passed on to {@link #fireChangeEvent}
+     * @protected
+     */
     afterSetProperty(...args) {
         this.fireChangeEvent(...args)
     }
 
+    /**
+     * @summary Notifies `change` listeners that items are compared against another value.
+     * @param {...*} args The new and the old value, passed on to {@link #fireChangeEvent}
+     * @protected
+     */
     afterSetValue(...args) {
         this.fireChangeEvent(...args)
     }
 
+    /**
+     * @summary Refuses a truthy value that is not a function: logs an error and keeps the old callback.
+     * @param {Function|null}           value    Falsy values pass through and clear the callback
+     * @param {Function|null|undefined} oldValue
+     * @returns {Function|null|undefined} The accepted value, or `oldValue` after a refusal
+     * @protected
+     */
     beforeSetFilterBy(value, oldValue) {
         if (value && typeof value !== 'function') {
             Neo.logError('filterBy has to be a function', this);
@@ -158,21 +202,25 @@ class Filter extends Base {
     }
 
     /**
-     * @summary Validates the operator and current typed include value before admitting a change.
+     * @summary Validates the operator and the typed include value, the new one if `set()` changes both.
      * @param {String|null} value
      * @param {String} oldValue
      * @returns {String}
      * @protected
      */
     beforeSetOperator(value, oldValue) {
-        value = this.beforeSetEnumValue(value, oldValue, 'operator');
+        let me = this;
+
+        value = me.beforeSetEnumValue(value, oldValue, 'operator');
         try {
-            if (value === 'typedIncluded' && this._value != null) {
-                if (!Array.isArray(this._value)) throw new TypeError('typedIncluded requires an array of scalar values');
-                this._value.forEach(Filter.getValueKey)
+            let currentValue = value === 'typedIncluded' ? me.value : null;
+
+            if (currentValue != null) {
+                if (!Array.isArray(currentValue)) throw new TypeError('typedIncluded requires an array of scalar values');
+                currentValue.forEach(Filter.getValueKey)
             }
         } catch (error) {
-            this._operator = oldValue;
+            me._operator = oldValue;
             throw error
         }
         return value
@@ -276,8 +324,10 @@ class Filter extends Base {
     }
 
     /**
-     * @param value
-     * @param oldValue
+     * @summary Fires `change` with the current operator, property and value, so the owning collection filters again.
+     * Fires nothing during construction or while `isUpdating` is true.
+     * @param {*} value    The new value of the changed config
+     * @param {*} oldValue Undefined during construction
      */
     fireChangeEvent(value, oldValue) {
         let me = this;
@@ -289,13 +339,13 @@ class Filter extends Base {
     }
 
     /**
-     * Checks if a collection item matches this filter
+     * Checks if this filter removes a collection item: a matching operator keeps it, a `filterBy` returning true does not
      * @param {Object} item The current collection item
      * @param {Array} filteredItems If the collection filterMode is not primitive contains the items which passed
      * the previous filters, otherwise all collection items
      * @param {Array} allItems all collection items
      * @param {Set|null} typedKeys=null Scan-local typed include keys.
-     * @returns {Boolean}
+     * @returns {Boolean} true when the item is filtered out
      */
     isFiltered(item, filteredItems, allItems, typedKeys=null) {
         return this.#decide(this.#readState(false, typedKeys), item, filteredItems, allItems)
@@ -345,14 +395,78 @@ class Filter extends Base {
         }
     }
 
-    static ['=='] (a, b) {return a == b}
+    /**
+     * @summary Loose equality: types are coerced, so `1` matches `'1'`, and `null` matches `undefined`.
+     * @param {*} a Record value
+     * @param {*} b Filter value
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
+    static ['=='](a, b) {return a == b}
+
+    /**
+     * @summary Strict equality: no coercion, so `1` does not match `'1'`, and `null` does not match `undefined`.
+     * @param {*} a Record value
+     * @param {*} b Filter value
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
     static ['==='](a, b) {return a === b}
-    static ['!='] (a, b) {return a != b}
+
+    /**
+     * @summary Loose inequality: matches when the values still differ after coercion, so `1` does not match `'1'`.
+     * @param {*} a Record value
+     * @param {*} b Filter value
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
+    static ['!='](a, b) {return a != b}
+
+    /**
+     * @summary Strict inequality: matches when type or value differ, so `1` matches `'1'`.
+     * @param {*} a Record value
+     * @param {*} b Filter value
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
     static ['!=='](a, b) {return a !== b}
-    static ['<']  (a, b) {return a < b}
-    static ['<='] (a, b) {return a <= b}
-    static ['>']  (a, b) {return a > b}
-    static ['>='] (a, b) {return a >= b}
+
+    /**
+     * @summary Matches when the record value is less than the filter value.
+     * Two strings compare as text. Against a number, `null` counts as 0 and `undefined` never matches.
+     * @param {*} a Record value
+     * @param {*} b Filter value
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
+    static ['<'](a, b) {return a < b}
+
+    /**
+     * @summary Matches when the record value is less than or equal to the filter value, coerced like `<`.
+     * @param {*} a Record value
+     * @param {*} b Filter value
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
+    static ['<='](a, b) {return a <= b}
+
+    /**
+     * @summary Matches when the record value is greater than the filter value, coerced like `<`.
+     * @param {*} a Record value
+     * @param {*} b Filter value
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
+    static ['>'](a, b) {return a > b}
+
+    /**
+     * @summary Matches when the record value is greater than or equal to the filter value, coerced like `<`.
+     * @param {*} a Record value
+     * @param {*} b Filter value
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
+    static ['>='](a, b) {return a >= b}
 
     /**
      * @summary Returns true when the record value does not start with the filter text (case-insensitive); nullish values are treated as `''`.
@@ -382,10 +496,25 @@ class Filter extends Base {
         return a.toLowerCase().endsWith(b.toLowerCase())
     }
 
+    /**
+     * @summary Matches when the filter value does not contain the record value; the inverse of `included`.
+     * @param {*}            a Record value
+     * @param {Array|String} b Filter value: the entries to reject, or a text to search
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
     static ['excluded'](a, b) {
         return b.indexOf(a) < 0
     }
 
+    /**
+     * @summary Matches when the filter value contains the record value.
+     * Array entries compare strictly (`1` is not `'1'`); a String is searched for the record value as a substring.
+     * @param {*}            a Record value
+     * @param {Array|String} b Filter value: the entries to accept, or a text to search
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
     static ['included'](a, b) {
         return b.indexOf(a) > -1
     }
@@ -436,10 +565,24 @@ class Filter extends Base {
         return operator === 'isDefined' || operator === 'isUndefined'
     }
 
+    /**
+     * @summary Matches every record value except `undefined`; `null` is defined, so it matches.
+     * @param {*} a Record value
+     * @param {*} b Unused, part of the shared operator signature
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
     static ['isDefined'](a, b) {
         return a !== undefined
     }
 
+    /**
+     * @summary Matches only `undefined`, for example a missing property; `null` does not match.
+     * @param {*} a Record value
+     * @param {*} b Unused, part of the shared operator signature
+     * @returns {Boolean} true for a match, which keeps the item
+     * @static
+     */
     static ['isUndefined'](a, b) {
         return a === undefined
     }
