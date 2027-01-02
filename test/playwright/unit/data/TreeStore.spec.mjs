@@ -1086,8 +1086,8 @@ test.describe('Neo.data.TreeStore (Bulk Operations)', () => {
         store.expandAll();
 
         // mimic the grid using internalId from the DOM to get the record
-        const rawObj = store._items[1];
-        const internalId = store.getInternalKey(rawObj);
+        const rawObj     = store._items[1];
+        const internalId = store.getInternalId(rawObj);
 
         // This is exactly what RowModel does: store.get(internalId)
         const record = store.get(internalId);

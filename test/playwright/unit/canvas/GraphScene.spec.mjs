@@ -243,6 +243,87 @@ test.describe('Neo.canvas.GraphScene — the scene checks', () => {
         renderer.destroy()
     });
 
+    test('keyboard entry and directional walks use projected connected nodes, not unrelated nearer nodes', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({height: 200, width: 400, devicePixelRatio: 1});
+        renderer.setScene({
+            edges    : [0, 1, 1, 0, 0, 2, 1, 4],
+            positions: [0, 0, 0, 2, 0, 0, 1, 1, 0, 0.5, 0, 0, 10, 0, 0]
+        });
+        renderer.setCamera({dist: renderer.fittedDistance * 0.5, pitch: 0, target: [0, 0, 0], yaw: 0});
+
+        expect(renderer.getKeyboardNode({})).toMatchObject({count: 2, index: 0, position: 0, total: 0});
+        expect(renderer.getKeyboardNode({direction: 'right', index: 0})).toMatchObject({count: 2, index: 1, position: 1, total: 2});
+        expect(renderer.getKeyboardNode({direction: 'up', index: 0})).toMatchObject({count: 1, index: 2, position: 2, total: 2});
+        expect(renderer.getKeyboardNode({direction: 'left', index: 0})).toBeNull();
+        expect(renderer.getKeyboardNode({direction: 'right', index: 1})).toMatchObject({index: 4, outside: true});
+        expect(renderer.getKeyboardNode({direction: 'right', index: 4})).toBeNull()
+    });
+
+    test('repeated relative keyboard camera steps accumulate and respect camera limits', () => {
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({height: 200, width: 400, devicePixelRatio: 1});
+        renderer.setScene({positions: [0, 0, 0, 4, 0, 0]});
+        renderer.setCamera({dist: renderer.fittedDistance * 2, pitch: 0, target: [0, 0, 0], yaw: 0});
+
+        const before = renderer.getStats().camera;
+
+        renderer.stepCamera({pitch: 0.1, yaw: 0.2, zoom: 0.85});
+        renderer.stepCamera({pitch: 0.1, yaw: 0.2, zoom: 0.85});
+        expect(renderer.camera.yaw).toBeCloseTo(0.4);
+        expect(renderer.camera.pitch).toBeCloseTo(0.2);
+        expect(renderer.camera.dist).toBeCloseTo(before.dist * 0.85 ** 2);
+        renderer.stepCamera({dx: 30, pitch: 5, zoom: 0.0001});
+        expect(renderer.camera.target).not.toEqual(before.target);
+        expect(renderer.camera.pitch).toBe(1.45);
+        expect(renderer.camera.dist).toBe(renderer.fittedDistance * renderer.zoom.min)
+    });
+
+    test('relative keyboard camera steps tolerate a canvas that has not received its first size', () => {
+        renderer.isPaused = true;
+        expect(renderer.canvasSize).toBeNull();
+
+        const before = renderer.getStats().camera;
+
+        renderer.stepCamera({pitch: 0.1, yaw: 0.2, zoom: 0.85});
+        expect(renderer.camera.yaw).toBeCloseTo(before.yaw + 0.2);
+        expect(renderer.camera.pitch).toBeCloseTo(before.pitch + 0.1);
+        expect(renderer.camera.dist).toBeCloseTo(Math.min(renderer.fittedDistance * renderer.zoom.max,
+            Math.max(renderer.fittedDistance * renderer.zoom.min, before.dist * 0.85)));
+        expect(renderer.camera.target).toEqual(before.target);
+
+        renderer.stepCamera({dx: 30, dy: -20});
+        expect(renderer.camera.target).toEqual(before.target);
+        expect(() => renderer.stepCamera()).not.toThrow()
+    });
+
+    test('keyboard entry takes a single drawn-points snapshot for a large scene', () => {
+        renderer.isPaused = true;
+        renderer.context = createContext(400, 200);
+        renderer.updateSize({height: 200, width: 400, devicePixelRatio: 1});
+
+        const positions = new Float32Array(300000);
+
+        for (let index = 0; index < 100000; index++) {
+            positions[index * 3] = index
+        }
+
+        renderer.setScene({positions});
+        renderer.setCamera({pitch: 0, target: [0, 0, 0], yaw: 0});
+
+        const readDrawnPoints = renderer.getDrawnPoints.bind(renderer);
+        let   calls           = 0;
+
+        renderer.getDrawnPoints = () => {
+            calls++;
+            return readDrawnPoints()
+        };
+
+        expect(renderer.getKeyboardNode({})).toMatchObject({index: 0});
+        expect(calls).toBe(1);
+        expect(renderer.getKeyboardNode()).toMatchObject({index: 0})
+    });
+
     const normalizeScene = scene => renderer.normalizeScene(scene);
 
     test('colours and sizes default, and every array settles into its typed form', () => {

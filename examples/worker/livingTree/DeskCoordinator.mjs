@@ -71,6 +71,12 @@ class DeskCoordinator extends DeskCoordinatorBase {
      */
     maxPixels = 12e6
     /**
+     * The last columns snapshot uploaded to the canvas worker, preventing redundant re-uploads when secondary windows join.
+     * @member {Object|null} plantedColumns=null
+     * @protected
+     */
+    plantedColumns = null
+    /**
      * The name of the scene behind all windows.
      * @member {String} sceneId='living-tree'
      */
@@ -81,6 +87,21 @@ class DeskCoordinator extends DeskCoordinatorBase {
      * @protected
      */
     seats = ''
+    /**
+     * True once the active scene already grew across multiple streaming pages so final settle keeps `time = 1`.
+     * @member {Boolean} streamedScene=false
+     * @protected
+     */
+    streamedScene = false
+
+    /**
+     * @summary Wires repository-change cleanup alongside the base desk listeners.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        TreeState.on('repochange', this.onRepoChange, this)
+    }
 
     /**
      * @summary Keeps the part of a window in which the tree may stand.
@@ -117,6 +138,61 @@ class DeskCoordinator extends DeskCoordinatorBase {
     }
 
     /**
+     * @summary Clears the previous repository's 3D scene before a new repository begins loading.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async onRepoChange() {
+        let me      = this,
+            carrier = me.getCarrierWindow();
+
+        me.set({
+            isPlanted     : false,
+            plantedColumns: null,
+            streamedScene : false
+        });
+
+        if (carrier?.canvas?.renderer) {
+            await carrier.canvas.renderer.setScene({canvasId: me.sceneId, windowId: carrier.windowId})
+        }
+    }
+
+    /**
+     * @summary Uploads progressive or final history snapshots to the canvas worker whenever the store emits `load`.
+     * @param {Object} [data] Store `load` event payload.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async onTicketsLoad(data) {
+        let me        = this,
+            carrier   = me.getCarrierWindow(),
+            {tickets} = TreeState.stores;
+
+        if (!carrier || !tickets.columns) {
+            return
+        }
+
+        let isNewSnapshot = !me.isPlanted || me.plantedColumns !== tickets.columns;
+
+        if (isNewSnapshot) {
+            me.isPlanted      = true;
+            me.plantedColumns = tickets.columns;
+
+            if (tickets.streamBatches > 1) {
+                me.streamedScene = true
+            }
+
+            await carrier.canvas.renderer.setScene({...tickets.columns, canvasId: me.sceneId, windowId: carrier.windowId});
+
+            if (!data?.isLoading && !me.streamedScene) {
+                TreeState.grow()
+            }
+        } else if (!data?.isLoading && !me.streamedScene && TreeState.getData('time') === 0) {
+            TreeState.grow()
+        }
+    }
+
+    /**
      * @summary The window has to be on the desk before its canvas arrives in the worker, so `registerWindow()` waits for that itself.
      * @protected
      */
@@ -131,15 +207,23 @@ class DeskCoordinator extends DeskCoordinatorBase {
             carrier   = me.getCarrierWindow(),
             {tickets} = TreeState.stores;
 
-        if (!tickets.isLoaded) {
-            // Another window may join while the first one still waits
-            me.isWaiting || tickets.on({load: me.plant, once: true, scope: me});
+        if (!me.isWaiting) {
+            tickets.un('load', me.onTicketsLoad, me);
+            tickets.on({load: me.onTicketsLoad, scope: me});
             me.isWaiting = true
-        } else if (!me.isPlanted && carrier) {
-            me.isPlanted = true;
+        }
 
-            await carrier.canvas.renderer.setScene({...tickets.columns, canvasId: me.sceneId, windowId: carrier.windowId});
-            TreeState.grow()
+        if ((tickets.isLoaded || tickets.isStreaming) && tickets.columns && carrier) {
+            if (!me.isPlanted || me.plantedColumns !== tickets.columns) {
+                me.isPlanted      = true;
+                me.plantedColumns = tickets.columns;
+
+                await carrier.canvas.renderer.setScene({...tickets.columns, canvasId: me.sceneId, windowId: carrier.windowId});
+
+                if (!tickets.isStreaming && !me.streamedScene) {
+                    TreeState.grow()
+                }
+            }
         }
     }
 

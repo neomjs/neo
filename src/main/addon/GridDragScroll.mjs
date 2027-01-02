@@ -23,6 +23,10 @@ import DomEvents from '../DomEvents.mjs';
  * down cancels a drag still tracking an earlier one, even when it reuses that contact's identifier, and a hidden
  * document ends any open drag.
  *
+ * **Quick Strokes:**
+ * The browser scrolls the rows itself on a quick stroke up or down. Sideways it has nothing to scroll, since the columns
+ * follow the scrollbar below the view. There a stroke drags from its first move on, and moves only the columns.
+ *
  * **Kinetic Scrolling:**
  * The addon implements physics-based inertial scrolling. When a user releases a drag with sufficient velocity,
  * the grid continues to scroll with a decay animation, simulating momentum and friction.
@@ -173,6 +177,20 @@ class GridDragScroll extends Base {
     }
 
     /**
+     * @summary Tells whether a touch heads sideways, in a grid whose columns reach beyond its view.
+     * @param {Object} monitor the tracked `monitorDrag`
+     * @returns {Boolean}
+     * @protected
+     */
+    isSidewaysStroke({inputType, lastX, lastY, registration, startX, startY}) {
+        let {containerElement} = registration;
+
+        return inputType === 'touch'
+            && Math.abs(lastX - startX) > Math.abs(lastY - startY)
+            && containerElement?.scrollWidth > containerElement?.clientWidth
+    }
+
+    /**
      * @summary Cancels an active touch drag without momentum when the browser cancels the contact or pointer stream.
      * @param {PointerEvent|TouchEvent} event
      */
@@ -266,7 +284,8 @@ class GridDragScroll extends Base {
         }
 
         let {registration} = drag,
-            {x, y}         = coords,
+            {x}            = coords,
+            y              = drag.isSideways ? drag.lastY : coords.y,
             deltaX         = drag.lastX - x,
             deltaY         = drag.lastY - y;
 
@@ -427,7 +446,7 @@ class GridDragScroll extends Base {
     }
 
     /**
-     * @summary Measures elapsed time and travel distance for the monitored contact, promoting into an active drag once both thresholds pass or releasing on multi-touch and uncancelable touch moves.
+     * @summary Measures elapsed time and travel distance for the monitored contact, promoting into an active drag once both thresholds pass or releasing on multi-touch and uncancelable touch moves. A stroke sideways needs the distance only.
      * @param {MouseEvent|TouchEvent|Object} event - Object in case it does get trigger via the mouseDownTimeout
      */
     onMonitorMove(event) {
@@ -453,10 +472,11 @@ class GridDragScroll extends Base {
             timeElapsed = Date.now() - me.mouseDownTime,
             dist        = DomEvents.getDistance(monitor.startX, monitor.startY, x, y) || 0;
 
-        monitor.lastX = x;
-        monitor.lastY = y;
+        monitor.lastX      = x;
+        monitor.lastY      = y;
+        monitor.isSideways = timeElapsed < me.delay && me.isSidewaysStroke(monitor);
 
-        if (timeElapsed >= me.delay && dist >= me.minDistance) {
+        if (dist >= me.minDistance && (monitor.isSideways || timeElapsed >= me.delay)) {
             if (event.type === 'touchmove' && event.cancelable !== false) {
                 event.preventDefault()
             }
@@ -627,6 +647,7 @@ class GridDragScroll extends Base {
             id          : monitor.id,
             registration: monitor.registration,
             history     : [{time: Date.now(), x, y}],
+            isSideways  : monitor.isSideways,
             lastX       : x,
             lastY       : y,
             target      : inputType === 'touch' ? (monitor.target ?? null) : null,

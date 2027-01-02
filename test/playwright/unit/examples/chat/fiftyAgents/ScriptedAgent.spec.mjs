@@ -159,6 +159,21 @@ test.describe('examples/chat/fiftyAgents: one scripted agent', () => {
         expect(getText(session.store.last())).toBe('one two three four five six seven eight nine ten')
     });
 
+    test('a run after a pause is dated in the present', async () => {
+        agent.set({jobs: [{ask: 'Count', steps: ['one two three']}, {ask: 'Look', steps: [job.steps[0]]}], random: () => 0, speed: 1});
+        session.send('Count');
+
+        await expect.poll(() => agent.words, {intervals: [5]}).toBe(1);
+        agent.paused = true;
+        await wait(1000);
+        agent.paused = false;
+        await expect.poll(() => session.status).toBe('idle');
+
+        session.send('Look');
+        await expect.poll(() => session.store.last().parts[0]?.type, {intervals: [5]}).toBe('toolCall');
+        expect(Math.abs(Date.now() - Date.parse(session.store.last().parts[0].startedAt))).toBeLessThan(500)
+    });
+
     test('a tool may finish in a pause, or its timer would count on', async () => {
         agent.set({jobs: [{ask: 'Look', steps: [job.steps[0], 'Found it.']}], random: () => 0, speed: 1});
         session.send('Look');

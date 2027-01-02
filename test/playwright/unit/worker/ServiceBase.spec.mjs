@@ -6,20 +6,49 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import ServiceBase    from '../../../../src/worker/ServiceBase.mjs';
+import {test as base, expect} from '@playwright/test';
+import Neo                    from '../../../../src/Neo.mjs';
+import * as core              from '../../../../src/core/_export.mjs';
+import ServiceBase            from '../../../../src/worker/ServiceBase.mjs';
 
-/**
- * @summary Pins the Service Worker cache policy for generated app data JSON.
- */
+// ServiceBase installs its event handlers and worker identity at construction, even in a unit process.
+const test = base.extend({
+    workerScope: [async ({}, use) => {
+        const saved = [];
+
+        try {
+            for (const [target, names] of [
+                [globalThis, ['caches', 'clients', 'fetch', 'onactivate', 'onfetch', 'oninstall', 'onmessage', 'registration']],
+                [Neo, ['currentWorker', 'workerId']]
+            ]) {
+                for (const name of names) {
+                    const descriptor = Object.getOwnPropertyDescriptor(target, name);
+
+                    saved.push([target, name, descriptor]);
+                    if (descriptor?.configurable && !descriptor.writable) {
+                        Object.defineProperty(target, name, {value: descriptor.value, writable: true})
+                    }
+                }
+            }
+
+            await use()
+        } finally {
+            for (const [target, name, descriptor] of saved) {
+                if (descriptor) {
+                    Object.defineProperty(target, name, descriptor)
+                } else {
+                    delete target[name]
+                }
+            }
+        }
+    }, {auto: true}]
+});
+
+/** @summary Pins the Service Worker's activation, cache policy and version reply. */
 test.describe('Neo.worker.ServiceBase', () => {
     test('loads generated resources/data JSON network-first before the generic resources cache', async () => {
         const
-            originalCaches = globalThis.caches,
-            originalFetch  = globalThis.fetch,
-            request        = {
+            request = {
                 method: 'GET',
                 url   : 'https://example.test/apps/portal/resources/data/pulls/index.json'
             },
@@ -65,9 +94,6 @@ test.describe('Neo.worker.ServiceBase', () => {
             expect(service.networkFirstPaths).toContain('/resources/data/');
             expect(fetchConfig).toEqual({cache: 'reload'})
         } finally {
-            globalThis.caches = originalCaches;
-            globalThis.fetch  = originalFetch;
-
             service.destroy()
         }
     });
@@ -75,14 +101,9 @@ test.describe('Neo.worker.ServiceBase', () => {
     /**
      * @summary Runs `fn` as the worker of a registration at `scope`, the way `ServiceWorkerGlobalScope` exposes it.
      */
-    const inScope = async (scope, fn) => {
+    const inScope = (scope, fn) => {
         globalThis.registration = {scope};
-
-        try {
-            return await fn()
-        } finally {
-            delete globalThis.registration
-        }
+        return fn()
     };
 
     test('two builds of one version get two cache names, and one build keeps its name', () => inScope('https://example.test/dist/production/', () => {
@@ -127,12 +148,16 @@ test.describe('Neo.worker.ServiceBase', () => {
         {scope: '/dist/production/', buildId: 'b', deleted: ['neo-runtime:/dist/production/:13.3.1', 'neo-runtime:/dist/production/:13.4.0:a']},
         {scope: '/dist/esm/',        buildId: 'c', deleted: ['neo-runtime:/dist/esm/:13.4.0:a', 'neo-runtime:/dist/esm/:13.4.0:b']}
     ].forEach(({buildId, deleted: expected, scope}) => {
-        test(`activation under ${scope} deletes its own superseded caches, and keeps its sibling's and the version-only ones`, () => inScope(`https://example.test${scope}`, async () => {
+        test(`activation under ${scope} retires only its old caches without taking over open pages`, () => inScope(`https://example.test${scope}`, async () => {
             const
-                originalCaches = globalThis.caches,
-                deleted        = [],
-                service        = Neo.create(ServiceBase, {buildId, version: '13.4.0', workerId: `service-cleanup-${buildId}`});
+                deleted = [],
+                pending = [],
+                service = Neo.create(ServiceBase, {buildId, version: '13.4.0', workerId: `service-cleanup-${buildId}`}),
+                cleanUp = service.cleanUpCaches.bind(service);
 
+            let claims = 0;
+
+            globalThis.clients = {async claim() {claims++}};
             globalThis.caches = {
                 async delete(name) {deleted.push(name); return true},
                 async keys() {
@@ -145,10 +170,17 @@ test.describe('Neo.worker.ServiceBase', () => {
             };
 
             try {
-                await service.cleanUpCaches();
-                expect(deleted.sort()).toEqual(expected)
+                // Await the real cleanup even though activation deliberately doesn't wait for it.
+                service.cleanUpCaches = () => {
+                    const work = cleanUp();
+                    pending.push(work);
+                    return work
+                };
+                globalThis.onactivate({waitUntil: promise => pending.push(promise)});
+                await Promise.all(pending);
+                expect(deleted.sort()).toEqual(expected);
+                expect(claims).toBe(0)
             } finally {
-                globalThis.caches = originalCaches;
                 service.destroy()
             }
         }))
@@ -156,10 +188,8 @@ test.describe('Neo.worker.ServiceBase', () => {
 
     test('offline, a network-first request answers from its own registration\'s cache only', () => inScope('https://example.test/dist/esm/', async () => {
         const
-            originalCaches = globalThis.caches,
-            originalFetch  = globalThis.fetch,
-            opened         = [],
-            service        = Neo.create(ServiceBase, {buildId: 'c', version: '13.4.0', workerId: 'service-offline-own-cache'});
+            opened  = [],
+            service = Neo.create(ServiceBase, {buildId: 'c', version: '13.4.0', workerId: 'service-offline-own-cache'});
 
         globalThis.fetch  = async () => {throw new TypeError('offline')};
         globalThis.caches = {
@@ -176,8 +206,6 @@ test.describe('Neo.worker.ServiceBase', () => {
             expect(await response).toBe('own copy');
             expect(opened).toEqual(['neo-runtime:/dist/esm/:13.4.0:c'])
         } finally {
-            globalThis.caches = originalCaches;
-            globalThis.fetch  = originalFetch;
             service.destroy()
         }
     }))

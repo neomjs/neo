@@ -618,6 +618,8 @@ class StoreSeal extends Base {
             }
         }
 
+        let inCollection = itemIndex !== -1 || map.has(pk) || map.has(rawKey) || map.has(rawPropertyKey);
+
         if (itemIndex !== -1) {
             collection._items[itemIndex] = record
         }
@@ -627,13 +629,14 @@ class StoreSeal extends Base {
             map.set(pk, record)
         }
 
-        if (collection.trackInternalId && internalKey && collection.internalIdMap.has(internalKey)) {
+        if (collection.trackInternalId && internalKey && (collection.internalIdMap.has(internalKey) || inCollection)) {
             collection.internalIdMap.set(internalKey, record)
         }
     }
 
     /**
-     * @summary Heals this store and its `allItems` mirror after lazy record hydration, capturing rollback slots
+     * @summary Heals this store and its `allItems` mirror after lazy record hydration, skipping the visible `_items`
+     * linear scan in O(1) via `this.map` when `index` is omitted for hidden rows, and capturing rollback slots
      * whenever a touched raw row hydrates inside an active `{seal}` callback.
      * @param {Object}          data
      * @param {Number}          [data.index]        Optional known index in `this._items`
@@ -649,13 +652,14 @@ class StoreSeal extends Base {
             trackSeal   = Boolean(ctx?.rawSet?.has(item)),
             pk          = me.getKey(record),
             internalKey = (me.trackInternalId || me.allItems?.trackInternalId) ? me.getInternalKey(record) : null,
+            isVisible   = index === undefined && (me.map.has(pk) || me.map.has(rawKey) || me.map.has(rawPropertyKey)),
             slots       = trackSeal ? [] : null;
 
         me.healHydratedCollection({
             collection: me,
             internalKey,
             item,
-            itemIndex : index === undefined ? me.indexOf(item) : index,
+            itemIndex : index === undefined ? (isVisible ? me.indexOf(item) : -1) : index,
             pk,
             rawKey,
             rawPropertyKey,
@@ -870,7 +874,9 @@ class StoreSeal extends Base {
 
         let copy = RecordFactory.restoreOwnValues(Neo.clone(item, false, true));
 
-        return model?.hasNestedFields ? Neo.clone(copy, true, true) : copy
+        copy = model?.hasNestedFields ? Neo.clone(copy, true, true) : copy;
+        RecordFactory.copyRawInternalId(item, copy);
+        return copy
     }
 
     /**
@@ -944,8 +950,12 @@ class StoreSeal extends Base {
                 map.set(mapKey, raw)
             }
 
-            if (hasInternalId && collection.internalIdMap?.get(internalKey) === record) {
-                collection.internalIdMap.set(internalKey, raw)
+            if (internalKey && collection.internalIdMap?.get(internalKey) === record) {
+                if (hasInternalId) {
+                    collection.internalIdMap.set(internalKey, raw)
+                } else {
+                    collection.internalIdMap.delete(internalKey)
+                }
             }
         }
 

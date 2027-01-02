@@ -61,8 +61,36 @@ export function emptyTree(TreeState) {
     tickets.suspendEvents = true;
     tickets.clear();
     tickets.suspendEvents = false;
-    Object.assign(tickets, {columns: null, isLoaded: false});
+    Object.assign(tickets, {activeRepo: null, columns: null, isLoaded: false, streamBatches: 0});
     Object.assign(TreeState, {closings: [], lastFrame: null, reached: null});
 
-    TreeState.setData({asOf: '', chosen: null, count: 0, dateText: '', isBlocked: false, isGrowing: false, isLoaded: false, marks: [], open: 0, time: 0})
+    TreeState.setData({
+        ascCount           : 0,
+        asOf               : '',
+        chosen             : null,
+        count              : 0,
+        coverageEnd        : '',
+        coverageMode       : 'full',
+        coverageStart      : '',
+        dateText           : '',
+        descCount          : 0,
+        errorCode          : null,
+        errorRepo          : '',
+        errorStatus        : null,
+        isBlocked          : false,
+        isGrowing          : false,
+        isIncomplete       : false,
+        isLoaded           : false,
+        isLoadingRepo      : false,
+        isRateLimited      : false,
+        isRefreshIncomplete: false,
+        loadedCount        : 0,
+        loadedPages        : 0,
+        marks              : [],
+        open               : 0,
+        pulls              : 0,
+        rateLimitResetAt   : null,
+        repo               : null,
+        time               : 0
+    })
 }

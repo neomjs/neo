@@ -1082,10 +1082,9 @@ class TreeStore extends Store {
      *
      * **Turbo Mode Consistency:**
      * In **Turbo Mode** (`autoInitRecords: false`), bulk projections deal with raw data objects.
-     * However, UI interactions (like Grid selections) rely on `SelectionModel` resolving DOM
-     * `data-record-id` values (which fallback to `internalId`) back to records via `store.get()`.
-     * To prevent `store.get()` from failing, this method explicitly invokes `getInternalId` to
-     * force generation of internal IDs on raw objects and perfectly synchronizes the `internalIdMap`.
+     * This method reads already-assigned internal IDs without forcing allocation for unseen rows,
+     * keeping `internalIdMap` synchronized for every row whose ID was requested via `getInternalId()`
+     * or created via Record hydration.
      *
      * @private
      */
@@ -1109,7 +1108,7 @@ class TreeStore extends Store {
             map.set(key, item);
 
             if (me.trackInternalId) {
-                internalId = me.getInternalId(item);
+                internalId = me.getInternalKey(item);
                 if (internalId) {
                     me.internalIdMap.set(internalId, item)
                 }
@@ -1634,7 +1633,6 @@ class TreeStore extends Store {
                 items        = me._items,
                 {map}        = me,
                 registerItem = item => {
-                    me.assignInternalId(item);
                     if (Object.hasOwn(item, initialIndexSymbol)) {
                         item[initialIndexSymbol] = me.initialIndexCounter++
                     }

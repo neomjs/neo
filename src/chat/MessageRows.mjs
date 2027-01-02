@@ -997,8 +997,9 @@ class MessageRows extends ComponentList {
     }
 
     /**
-     * @summary Reads real bounding rects for all active mounted slots in one main-thread RPC, verifies each
-     * slot's binding stamp before updating {@link #geometry}, and re-pins {@link #scrollTop}.
+     * @summary Reads transform-immune layout-box rects for all active mounted slots in one main-thread RPC
+     * via `Neo.main.DomAccess.getLayoutRect()`, verifies each slot's binding stamp before updating
+     * {@link #geometry}, and re-pins {@link #scrollTop}.
      * @returns {Promise<void>}
      * @protected
      */
@@ -1026,7 +1027,7 @@ class MessageRows extends ComponentList {
         let rects;
 
         try {
-            rects = await Neo.main.DomAccess.getBoundingClientRect({id: targets.map(t => t.slotId), windowId: me.windowId})
+            rects = await Neo.main.DomAccess.getLayoutRect({id: targets.map(t => t.slotId), windowId: me.windowId})
         } catch {
             return
         }

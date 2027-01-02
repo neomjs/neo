@@ -1,4 +1,3 @@
-import {internalId}    from '../core/ConfigSymbols.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Collection      from '../collection/Base.mjs';
 import EffectManager   from '../core/EffectManager.mjs';
@@ -351,9 +350,6 @@ class Store extends Collection {
     construct(config) {
         let me = this;
 
-        config = config || {};
-        config.itemFactory = me.assignInternalId.bind(me);
-
         super.construct(config);
 
         me.initOfflineJournal();
@@ -639,38 +635,6 @@ class Store extends Collection {
      */
     asContinuation(fn) {
         return this.#notifyAs(true, fn)
-    }
-
-    /**
-     * @summary Runs `fn` with its synchronous `load` notifications marked as continuation or as ordinary.
-     * The previous context returns afterwards, also when `fn` throws.
-     * @param {Boolean} continuation
-     * @param {Function} fn
-     * @returns {*} The return value of `fn`
-     * @private
-     */
-    #notifyAs(continuation, fn) {
-        let me = this, previous = me.#appendNotification;
-
-        me.#appendNotification = continuation;
-
-        try {
-            return fn()
-        } finally {
-            me.#appendNotification = previous
-        }
-    }
-
-    /**
-     * Identity Provider Hook.
-     * Assigns a stable, globally unique 'internalId' to items (Records or Raw Objects).
-     * This ensures DOM stability and security by decoupling the DOM ID from the data ID.
-     * @param {Object} item
-     */
-    assignInternalId(item) {
-        if (!item[internalId]) {
-            item[internalId] = Neo.getId('record')
-        }
     }
 
     /**
@@ -965,7 +929,10 @@ class Store extends Collection {
                             batch = me.map.size || me.allItems || me.holdsRecords() || keys.some(key => key != null)
                                 ? {keys: new Set(keys)} : null
                         }
-                        item = {...item, [keyProperty]: me.getNextKey(batch)}
+                        let source = item;
+
+                        item = {...item, [keyProperty]: me.getNextKey(batch)};
+                        RecordFactory.copyRawInternalId(source, item)
                     }
 
                     infer && me.inferFields(item);
@@ -1207,25 +1174,34 @@ class Store extends Collection {
     }
 
     /**
-     * Retrieves the stable internal ID of an item.
-     * @param {Object|Neo.data.Record} item
-     * @returns {String} e.g. 'neo-record-1'
+     * @summary Retrieves the stable internal ID of a record or raw row, lazily assigning and indexing it on demand.
+     *
+     * Raw Turbo-Mode rows incur zero ID allocation during bulk loads, filters, or sorts; IDs are minted only when
+     * requested and indexed in `internalIdMap` (and `allItems.internalIdMap`) when this store owns `item`.
+     * @param {Object|Neo.data.Record} item The record or raw row object
+     * @returns {String|null} e.g. `'neo-record-1'`
      */
     getInternalId(item) {
-        if (!item[internalId]) {
-            item[internalId] = Neo.getId('record')
+        let me = this,
+            id = RecordFactory.ensureInternalId(item),
+            key;
+
+        if (id) {
+            key = me.getKey(item);
+            me.trackInternalId && me.map.get(key) === item && me.internalIdMap?.set(id, item);
+            me.allItems?.trackInternalId && me.allItems.map.get(key) === item && me.allItems.internalIdMap?.set(id, item)
         }
 
-        return item[internalId]
+        return id
     }
 
     /**
-     * Hook to get the internal key of an item.
-     * @param {Object} item
+     * @summary Non-allocating hook to read an item's existing internal key (`null` until assigned on demand).
+     * @param {Object} item The record or raw row object
      * @returns {String|Number|null}
      */
     getInternalKey(item) {
-        return item[internalId]
+        return RecordFactory.getInternalId(item)
     }
 
     /**
@@ -1723,6 +1699,26 @@ class Store extends Collection {
      */
     modelOf(item) {
         return this.model
+    }
+
+    /**
+     * @summary Runs `fn` with its synchronous `load` notifications marked as continuation or as ordinary.
+     * The previous context returns afterwards, also when `fn` throws.
+     * @param {Boolean} continuation
+     * @param {Function} fn
+     * @returns {*} The return value of `fn`
+     * @private
+     */
+    #notifyAs(continuation, fn) {
+        let me = this, previous = me.#appendNotification;
+
+        me.#appendNotification = continuation;
+
+        try {
+            return fn()
+        } finally {
+            me.#appendNotification = previous
+        }
     }
 
     /**
