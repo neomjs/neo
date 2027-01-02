@@ -1741,8 +1741,7 @@ class GraphScene extends Base {
      * @protected
      */
     onAnimationSlot() {
-        let me                      = this,
-            {canRender, fences, gl} = me;
+        let me = this, {canRender, fences, gl} = me;
 
         // A wait of 0 only asks
         while (canRender && fences.length && gl.clientWaitSync(fences[0], gl.SYNC_FLUSH_COMMANDS_BIT, 0) !== gl.TIMEOUT_EXPIRED) {
@@ -1769,13 +1768,7 @@ class GraphScene extends Base {
 
         event.preventDefault();
 
-        me.set({
-            contextLost : true,
-            fences      : [],
-            labelProgram: null,
-            program     : null,
-            surfaces    : null
-        })
+        me.set({contextLost: true, fences: [], labelProgram: null, program: null, surfaces: null})
     }
 
     /**
