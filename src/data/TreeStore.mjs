@@ -199,6 +199,7 @@ class TreeStore extends Store {
      * @returns {null}
      */
     beforeSetHistory(value, oldValue) {
+        this.assertNotSealing();
         value && Neo.logError(`${this.className}: a TreeStore does not support history`);
 
         return null
@@ -215,6 +216,7 @@ class TreeStore extends Store {
      * @returns {Neo.data.normalizer.Path|null}
      */
     beforeSetPathNormalizer(value, oldValue) {
+        this.assertNotSealing();
         oldValue?.destroy();
 
         return value ? ClassSystemUtil.beforeSetInstance(value, PathNormalizer) : value
@@ -234,6 +236,7 @@ class TreeStore extends Store {
     clear() {
         let me = this;
 
+        me.assertNotSealing();
         super.onItemsRemoved(me.#allRecordsMap.values());
         me.#allRecordsMap.clear();
         me.#batchDerivedChanges.clear();
@@ -259,6 +262,7 @@ class TreeStore extends Store {
     clearFilters(silent=false) {
         let me = this;
 
+        me.assertNotSealing();
         me.filters = [];
         me._keptNodes?.clear();
         me._keptNodes = null;
@@ -281,8 +285,11 @@ class TreeStore extends Store {
      * @param {String|Number|Object|Neo.data.Record} nodeId
      */
     collapse(nodeId) {
-        let me   = this,
-            node = me.get(nodeId);
+        let me = this;
+
+        me.assertNotSealing();
+
+        let node = me.get(nodeId);
 
         if (!node || node.collapsed || node.isLeaf) {
             return
@@ -321,6 +328,8 @@ class TreeStore extends Store {
      */
     collapseAll(silent=false) {
         let me = this;
+
+        me.assertNotSealing();
 
         for (let item of me.#allRecordsMap.values()) {
             if (!item.isLeaf && item.collapsed === false) {
@@ -394,6 +403,7 @@ class TreeStore extends Store {
     destroy(...args) {
         let me = this;
 
+        me.assertNotSealing();
         me.pathNormalizer?.destroy();
         me.#allRecordsMap.clear();
         me.#batchDerivedChanges.clear();
@@ -427,6 +437,8 @@ class TreeStore extends Store {
         let me            = this,
             previousItems = me._items.slice();
 
+        me.assertNotSealing();
+
         // 1. Soft-hydrate sort fields and hierarchically sort each children array in the Structural Layer
         if (!me.sortStructuralChildren()) {
             me[isSorted] = false;
@@ -455,9 +467,57 @@ class TreeStore extends Store {
      * into the flat Projection Layer (`_items`).
      *
      * Supports asynchronous loading if children are missing and an API/URL is configured.
-     * @param {String|Number|Object|Neo.data.Record} nodeId
+     * Refuses synchronously while an `updateRows({seal})` callback is active.
+     * @param {String|Number|Object|Neo.data.Record} nodeId The node or key to expand
+     * @returns {Promise<void>}
      */
-    async expand(nodeId) {
+    expand(nodeId) {
+        this.assertNotSealing();
+        return this.expandNode(nodeId)
+    }
+
+    /**
+     * @summary Expands all nodes in the tree.
+     *
+     * Iterates through the entire structural layer, silently setting `collapsed = false`
+     * on all non-leaf nodes. The visible projection (`_items`) is then completely
+     * re-calculated from the roots, and a single `load` event is fired to trigger a forced UI refresh.
+     * This avoids the O(N^2) cost of triggering individual `splice` operations.
+     *
+     * @param {Boolean} [silent=false] True to prevent firing the 'load' event
+     */
+    expandAll(silent=false) {
+        let me = this;
+
+        me.assertNotSealing();
+
+        for (let item of me.#allRecordsMap.values()) {
+            if (!item.isLeaf && item.collapsed) {
+                if (item.isRecord) {
+                    item.setSilent({collapsed: false})
+                } else {
+                    item.collapsed = false
+                }
+            }
+        }
+
+        me.reprojectVisibleItems();
+
+        if (!silent && me[updatingIndex] === 0) {
+            me.fire('load', {
+                forceViewData: true,
+                items        : me._items
+            })
+        }
+    }
+
+    /**
+     * @summary Async implementation of {@link #expand} after synchronous seal-guard validation.
+     * @param {String|Number|Object|Neo.data.Record} nodeId The node or key to expand
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async expandNode(nodeId) {
         let me   = this,
             node = me.get(nodeId);
 
@@ -540,39 +600,6 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Expands all nodes in the tree.
-     *
-     * Iterates through the entire structural layer, silently setting `collapsed = false`
-     * on all non-leaf nodes. The visible projection (`_items`) is then completely
-     * re-calculated from the roots, and a single `load` event is fired to trigger a forced UI refresh.
-     * This avoids the O(N^2) cost of triggering individual `splice` operations.
-     *
-     * @param {Boolean} [silent=false] True to prevent firing the 'load' event
-     */
-    expandAll(silent=false) {
-        let me = this;
-
-        for (let item of me.#allRecordsMap.values()) {
-            if (!item.isLeaf && item.collapsed) {
-                if (item.isRecord) {
-                    item.setSilent({collapsed: false})
-                } else {
-                    item.collapsed = false
-                }
-            }
-        }
-
-        me.reprojectVisibleItems();
-
-        if (!silent && me[updatingIndex] === 0) {
-            me.fire('load', {
-                forceViewData: true,
-                items        : me._items
-            })
-        }
-    }
-
-    /**
      * @summary Overrides standard Collection filtering to provide ancestor-aware tree filtering with active autoSort
      * and settled-projection notifications.
      *
@@ -600,6 +627,8 @@ class TreeStore extends Store {
         let me            = this,
             activeFilters = me.filters.filter(f => f.effective),
             autoExpanded  = [];
+
+        me.assertNotSealing();
 
         // 1. Soft hydration (raw items in Turbo Mode or unhydrated tree nodes)
         if (me.model?.hasComplexFields && activeFilters.length > 0) {
@@ -951,25 +980,25 @@ class TreeStore extends Store {
 
         // If the item WAS a raw object, and IS NOW a Record, we must heal the Tree maps
         if (record && !RecordFactory.isRecord(item)) {
-            let key = me.getKey(record);
+            let key      = me.getKey(record),
+                entry    = me.getSealHydrationEntry(record),
+                parentId = me.normalizeParentKey(item.parentId),
+                siblings = me.#childrenMap.get(parentId),
+                idx;
+
+            if (entry) entry.treeSlot = {hadAll: me.#allRecordsMap.has(key), key, prevAll: me.#allRecordsMap.get(key)};
 
             // Heal the all-records map
             me.#allRecordsMap.set(key, record);
 
-            // Heal the children map to keep structural references consistent
-            let parentId = me.normalizeParentKey(item.parentId);
-            let siblings = me.#childrenMap.get(parentId);
-
             if (siblings) {
                 // Identity finds the raw object in practice. A re-add replaces it in the Structural Layer while the
                 // visible layer keeps its own object, so the key scan heals that node too, as `#addChild()` does.
-                let idx = siblings.indexOf(item);
-
-                if (idx < 0) {
-                    idx = siblings.findIndex(sibling => me.getKey(sibling) === key)
-                }
+                idx = siblings.indexOf(item);
+                if (idx < 0) idx = siblings.findIndex(sibling => me.getKey(sibling) === key);
 
                 if (idx > -1) {
+                    if (entry) Object.assign(entry.treeSlot, {prevSibling: siblings[idx], siblingIndex: idx, siblings});
                     siblings[idx] = record
                 }
             }
@@ -1014,6 +1043,8 @@ class TreeStore extends Store {
     materializePath(path, data={}) {
         let me = this,
             records;
+
+        me.assertNotSealing();
 
         if (!me.pathNormalizer) {
             me.pathNormalizer = {keyProperty: me.getKeyProperty()}
@@ -1126,6 +1157,28 @@ class TreeStore extends Store {
 
         me.#rebuildKeysAndCount();
         me.calcValueBands()
+    }
+
+    /**
+     * @summary Restores `#allRecordsMap` and `#childrenMap` slots alongside the base collection slots when a touched
+     * raw row hydrated during a failing `{seal}` callback rolls back.
+     * @param {Object}          entry            Hydration rollback descriptor captured during `seal`
+     * @param {Neo.data.Record} entry.record     Displaced Record created during `seal`
+     * @param {Object}          [entry.treeSlot] Pre-hydration `#allRecordsMap` and `#childrenMap` slot snapshot
+     * @protected
+     */
+    restoreHydratedRawRow(entry) {
+        let me                 = this,
+            {record, treeSlot} = entry;
+
+        super.restoreHydratedRawRow(entry);
+
+        if (treeSlot) {
+            let {hadAll, key, prevAll, prevSibling, siblingIndex, siblings} = treeSlot;
+
+            if (me.#allRecordsMap.get(key) === record) hadAll ? me.#allRecordsMap.set(key, prevAll) : me.#allRecordsMap.delete(key);
+            if (siblings?.[siblingIndex] === record) siblings[siblingIndex] = prevSibling
+        }
     }
 
     /**
@@ -1259,6 +1312,8 @@ class TreeStore extends Store {
             visibleToAdd    = [],
             nodesToRemove   = [],
             i, len, node, key, parentId;
+
+        me.assertNotSealing();
 
         // --- 1. Process Removals ---
         if (removeCountOrToRemoveArray) {
@@ -1769,8 +1824,11 @@ class TreeStore extends Store {
      * @param {String|Number} nodeId
      */
     toggle(nodeId) {
-        let me   = this,
-            node = me.get(nodeId);
+        let me = this;
+
+        me.assertNotSealing();
+
+        let node = me.get(nodeId);
 
         if (node) {
             me[node.collapsed ? 'expand' : 'collapse'](nodeId)
@@ -1795,6 +1853,8 @@ class TreeStore extends Store {
     updateKeyMaps(item, newKey) {
         let me     = this,
             oldKey = me.getKey(item);
+
+        me.assertNotSealing();
 
         if (oldKey === newKey) return false;
 
@@ -1849,6 +1909,8 @@ class TreeStore extends Store {
         let me       = this,
             siblings = me.#childrenMap.get(parentId),
             count    = 0;
+
+        me.assertNotSealing();
 
         // 1. Calculate visible sibling count without allocating an array
         if (siblings) {
