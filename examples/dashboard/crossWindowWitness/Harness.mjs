@@ -10,10 +10,11 @@ import Viewport  from '../../../src/container/Viewport.mjs';
  * (a registered remote target + a real `DockTabSortZone` source in the same `sortGroup`, the REAL
  * `DragCoordinator` + executor) that the unit spec drives in Node — but here it runs in a REAL
  * browser App-Worker, and it runs the FIRST gesture COLD: the source zone is created and dragged
- * without ever awaiting `resolveDragCoordinator`, so the drop depends entirely on `construct()`'s
- * off-hot-path preload having warmed `dragCoordinator` before the release. It stamps the outcome
- * (`transferCount` / `dropFires` / `remoteDropCommitted` / `coordinatorWarmed` / `pass`) onto the
- * `#witness-result` DOM node as data-attributes for an e2e to read via `page.evaluate` — the L3 receipt.
+ * without ever awaiting `resolveDragCoordinator` or sleeping, so the drop depends entirely on
+ * `construct()` binding the already-instantiated `DragCoordinator` synchronously before the first
+ * move. It stamps the outcome (`transferCount` / `dropFires` / `remoteDropCommitted` /
+ * `coordinatorWarmed` / `coordinatorWarmAtGesture` / `pass`) onto the `#witness-result` DOM node
+ * as data-attributes for an e2e to read via `page.evaluate` — the L3 receipt.
  * The node's text is the whole result, which also records where the transfer is decided: the
  * coordinator's warmth at the first move, its claim decisions, the engaged target and the preview at
  * the release.
@@ -61,17 +62,18 @@ class Harness extends Viewport {
         // depending on the mainView being mounted
         this.witnessResult = results;
 
-        el.vdom['data-status']             = 'done';
-        el.vdom['data-pass']               = String(results.pass === true);
-        el.vdom['data-transfer-count']     = String(results.transferCount ?? '');
-        el.vdom['data-drop-fires']         = String(results.dropFires ?? '');
-        el.vdom['data-remote-committed']   = String(results.remoteDropCommitted ?? '');
-        el.vdom['data-coordinator-warmed'] = String(results.coordinatorWarmed ?? '');
-        el.vdom['data-foreign-previews']   = String(results.foreignPreviews ?? '');
-        el.vdom['data-foreign-transfers']  = String(results.foreignTransfers ?? '');
-        el.vdom['data-foreign-proxy-hidden'] = String(results.foreignProxyHidden ?? '');
-        el.vdom['data-foreign-docs-intact']  = String(results.foreignDocsIntact ?? '');
-        el.vdom.text                       = JSON.stringify(results, null, 2);
+        el.vdom['data-status']                      = 'done';
+        el.vdom['data-pass']                        = String(results.pass === true);
+        el.vdom['data-transfer-count']              = String(results.transferCount ?? '');
+        el.vdom['data-drop-fires']                  = String(results.dropFires ?? '');
+        el.vdom['data-remote-committed']            = String(results.remoteDropCommitted ?? '');
+        el.vdom['data-coordinator-warmed']          = String(results.coordinatorWarmed ?? '');
+        el.vdom['data-coordinator-warm-at-gesture'] = String(results.coordinatorWarmAtGesture ?? '');
+        el.vdom['data-foreign-previews']            = String(results.foreignPreviews ?? '');
+        el.vdom['data-foreign-transfers']           = String(results.foreignTransfers ?? '');
+        el.vdom['data-foreign-proxy-hidden']        = String(results.foreignProxyHidden ?? '');
+        el.vdom['data-foreign-docs-intact']         = String(results.foreignDocsIntact ?? '');
+        el.vdom.text                                = JSON.stringify(results, null, 2);
         el.update()
     }
 
@@ -169,11 +171,8 @@ class Harness extends Viewport {
         zone.dragProxy     = {destroy: () => {}, hidden: false, id: 'tab-proxy'};
         zone.startIndex    = 0;
 
-        // one realistic frame gap models projection→gesture; the preload must have warmed by now,
-        // purely via construct() — NOT via an explicit resolveDragCoordinator await
-        await me.timeout(32);
-
-        // Read where the transfer is decided, so a red run explains itself. The witness is its App
+        // Read immediately after construct() — zero awaits, zero fixed sleep — so the witness
+        // proves synchronous coordinator binding before the first move. The witness is its App
         // Worker's only gesture, so the claim decisions from here on are this gesture's.
         coordinatorWarmAtGesture = !!zone.dragCoordinator;
         traceStart               = DragCoordinator.claimTrace.length;
@@ -205,7 +204,7 @@ class Harness extends Viewport {
             transferCount      : transfers.length,
             dropFires,
             remoteDropCommitted: zone.remoteDropCommitted,
-            coordinatorWarmed  : !!zone.dragCoordinator,
+            coordinatorWarmed  : coordinatorWarmAtGesture,
             foreignPreviews    : foreign.previews,
             foreignTransfers   : foreign.transfers + foreign.localCommits,
             foreignProxyHidden,
@@ -214,7 +213,7 @@ class Harness extends Viewport {
             engagedTarget,
             previewAtRelease,
             claims,
-            pass               : transfers.length === 1 && dropFires === 0 && zone.remoteDropCommitted === false && !!zone.dragCoordinator && foreignUntouched
+            pass               : transfers.length === 1 && dropFires === 0 && zone.remoteDropCommitted === false && coordinatorWarmAtGesture && foreignUntouched
         };
 
         participation.destroy();
