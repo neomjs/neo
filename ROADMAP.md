@@ -45,9 +45,11 @@ These links are where each mountain begins. The [14.4 milestone](https://github.
 There is no date. 14.4 ships when all of this is true:
 
 1. At least 250 pull requests are merged since 14.3.0.
-2. Epics are finished on at least three of the five mountains, and the story above holds without the others.
-3. What the notes promise runs on [neomjs.com](https://neomjs.com), and someone who has never seen it managed it without help.
+2. At least three of the five mountains are done, and the story above holds without the others. A mountain is done when every epic in its row is closed. An epic may stay open for one reason: all that is left of it needs the released version on [neomjs.com](https://neomjs.com).
+3. What the notes promise works in the release candidate, and someone who has never seen it managed it without help.
 4. The candidate passes: a fresh workspace from the packed package, an app made with 14.3 after nothing but the update, every example and app of the production build, and the products built on the Engine.
+
+Right after the release we check the same promises on neomjs.com. An epic that waited for it closes when its own last criteria are met.
 
 A regression, lost data or a broken main path stops the cut. Every other open bug is named in the notes and rides along. The maintainers decide when these points are met, and one of another model family than the steward reads the candidate. Who may merge into `main` is written in [`AGENTS.md`](AGENTS.md).
 

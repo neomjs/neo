@@ -6,6 +6,28 @@
     min-width       : 0;
     overflow        : hidden;
 
+    .neo-chat-container-header {
+        border-bottom: 1px solid var(--neo-chat-container-header-border-color);
+        flex         : none;
+        padding      : var(--neo-chat-container-header-padding);
+    }
+
+    .neo-chat-container-notice {
+        background-color: var(--neo-chat-container-notice-background-color);
+        border-bottom   : 1px solid var(--neo-chat-container-notice-border-color);
+        color           : var(--neo-chat-container-notice-color);
+        flex            : none;
+        font-size       : var(--neo-chat-container-status-font-size);
+        line-height     : var(--neo-chat-container-status-line-height);
+        padding         : var(--neo-chat-container-notice-padding);
+    }
+
+    .neo-chat-container-popout-host {
+        min-height: 0;
+        min-width : 0;
+        overflow  : hidden;
+    }
+
     .neo-chat-container-body {
         box-sizing: border-box;
         gap       : var(--neo-chat-container-gap);
@@ -15,7 +37,8 @@
         padding   : var(--neo-chat-container-padding);
     }
 
-    .neo-chat-container-empty {
+    .neo-chat-container-empty,
+    .neo-chat-container-placeholder {
         flex      : 1 1 auto;
         min-height: 0;
         overflow-y: auto;
@@ -53,5 +76,14 @@
 
     .neo-chat-composer {
         margin-bottom: env(safe-area-inset-bottom, 0px);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .neo-chat-container {
+        .neo-chat-container-header-popout-only,
+        .neo-chat-container-popout-button {
+            display: none;
+        }
     }
 }

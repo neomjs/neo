@@ -92,6 +92,43 @@
         }
     },
     {
+        "id": "fifty-agents",
+        "family": "multi-window",
+        "order": 146,
+        "alsoIn": [
+            "lists"
+        ],
+        "name": "Fifty agents at once",
+        "component": "Chat",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "Fifty agents are at work at the same time, and the page measures itself while they write.",
+        "lookFor": "Scroll the wall while everybody writes. Answer a question right on its tile, open one conversation in its own window, then pull the slider up to 200.",
+        "scope": "The answers are recorded, no model is connected. Allow popups for the second window. On a phone you get the list and one conversation.",
+        "keywords": [
+            "chat",
+            "agents",
+            "ai",
+            "streaming",
+            "ag-ui",
+            "approval",
+            "performance"
+        ],
+        "image": "devmode/fifty-agents-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/chat/fiftyAgents",
+        "urls": {
+            "devmode": "examples/chat/fiftyAgents/index.html",
+            "dist_dev": "dist/development/examples/chat/fiftyAgents/index.html",
+            "dist_esm": "dist/esm/examples/chat/fiftyAgents/index.html",
+            "dist_prod": "dist/production/examples/chat/fiftyAgents/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "multi-window-covid-gallery",
         "family": "multi-window",
         "order": 150,

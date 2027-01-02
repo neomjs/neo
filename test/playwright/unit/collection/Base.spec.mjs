@@ -716,4 +716,41 @@ test.describe('Neo.collection.Base — updateKey visibility & valueBandsMap', ()
         expect(collection.items.map(item => item.id)).toEqual([1, 2]);
         expect(collection.map.has(99)).toBe(false)
     });
+
+    test('a long list leaves in one pass over the items, with the same result as one by one', () => {
+        const [bulk, single] = [0, 1].map(() => {
+            const collection = Neo.create(Collection, {
+                items          : Array.from({length: 1000}, (_, id) => ({id})),
+                trackInternalId: true
+            });
+
+            created.push(collection);
+            return collection
+        });
+
+        const ids = Array.from({length: 300}, (_, i) => i * 7 % 1000); // not in the order of the items
+
+        let searches = 0,
+            event;
+
+        bulk._items.indexOf = function(...args) {
+            searches++;
+            return Array.prototype.indexOf.apply(this, args)
+        };
+
+        bulk.on('mutate', data => event = data);
+        bulk.map.set(5000, {id: 5000}); // the map knows it, the items do not
+
+        // Keys and items mixed, one key twice, one that nobody knows
+        bulk.remove([...ids.map((id, i) => i % 2 ? id : bulk.get(id)), ids[0], 4000, 5000]);
+        ids.forEach(id => single.remove(id));
+
+        expect(searches).toBe(0);
+        expect(event.removedItems.map(item => item.id)).toEqual(ids);
+        expect(bulk.items).toHaveLength(700);
+        expect(bulk.items.map(item => item.id)).toEqual(single.items.map(item => item.id));
+        expect([...bulk.map.keys()]).toEqual([...single.map.keys()]);
+        expect(bulk.internalIdMap.size).toBe(single.internalIdMap.size);
+        expect(bulk.count).toBe(700)
+    });
 });

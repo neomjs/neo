@@ -575,6 +575,14 @@ class SharedCanvas extends Canvas {
     }
 
     /**
+     * @summary Sends the size again, with the new ratio. A renderer that isn't ready yet gets both once it is.
+     * @protected
+     */
+    onPixelRatioChange() {
+        this.isCanvasReady && this.updateSize()
+    }
+
+    /**
      * @summary Reads {@link #themeVariables} from this canvas element on the main thread after any pending
      * theme-class VDOM update has settled, and forwards them to {@link #applyThemeVariables}. Stale reads from
      * an earlier theme switch, departed window, or cleared graph are ignored.
@@ -667,7 +675,7 @@ class SharedCanvas extends Canvas {
             me.canvasRect = pointerRect;
             me.offscreenRegistered && await me.renderer?.updateSize({
                 canvasId        : me.getCanvasId(),
-                devicePixelRatio: Neo.config.devicePixelRatio || 1,
+                devicePixelRatio: me.devicePixelRatio,
                 height          : rect.height,
                 width           : rect.width,
                 windowId        : me.windowId

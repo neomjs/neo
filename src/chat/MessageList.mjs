@@ -116,11 +116,11 @@ class MessageList extends Container {
                     cls      : ['neo-chat-message-list-announcer'],
                     module   : Component,
                     reference: 'announcer',
+                    role     : 'status',
                     text     : '',
                     vdom     : {
                         'aria-atomic': true,
-                        'aria-live'  : 'polite',
-                        role         : 'status'
+                        'aria-live'  : 'polite'
                     },
                     weight: 30
                 }
@@ -171,6 +171,12 @@ class MessageList extends Container {
      * @private
      */
     #announcedIds = new Set()
+    /**
+     * Invalidates an in-flight repeat when another message arrives or the conversation changes.
+     * @member {Number} #announcementSequence=0
+     * @private
+     */
+    #announcementSequence = 0
     /**
      * True from {@link #beforeSetStore} to {@link #afterSetStore} when this list instantiated the incoming store.
      * @member {Boolean} #buildsStore=false
@@ -227,8 +233,15 @@ class MessageList extends Container {
      * @protected
      */
     afterSetStore(value, oldValue) {
-        let me   = this,
-            list = me.getList();
+        let me        = this,
+            list      = me.getList(),
+            announcer = me.isConstructed && me.getReference('announcer');
+
+        me.#announcementSequence++;
+
+        if (announcer && !announcer.isDestroyed) {
+            announcer.text = ''
+        }
 
         if (oldValue && me.#storeListeners) {
             oldValue.un(me.#storeListeners);
@@ -250,7 +263,8 @@ class MessageList extends Container {
             me.#storeListeners = {
                 mutate      : me.onStoreMutate,
                 recordChange: me.onStoreRecordChange,
-                scope       : me
+                scope       : me,
+                updateKey   : me.onStoreUpdateKey
             };
             value.on(me.#storeListeners)
         }
@@ -269,10 +283,11 @@ class MessageList extends Container {
 
     /**
      * @summary Announces a finished message through the polite live region, never announcing streaming tokens.
-     * @param {Object|null} record
+     * @param {Object|null} record Message whose status changed or which arrived complete
+     * @returns {Promise<void>}
      * @protected
      */
-    announceFinishedMessage(record) {
+    async announceFinishedMessage(record) {
         let me   = this,
             list = me.getList();
 
@@ -298,10 +313,26 @@ class MessageList extends Container {
         let announcer = me.getReference('announcer');
 
         if (announcer && !announcer.isDestroyed) {
-            let roleLabel  = me.getRoleLabel(record.role),
-                rolePrefix = roleLabel ? `${roleLabel}: ` : '';
+            let roleLabel = me.getRoleLabel(record.role),
+                nextText  = roleLabel ? `${roleLabel}: ${text}` : text,
+                sequence  = ++me.#announcementSequence;
 
-            announcer.text = `${rolePrefix}${text}`
+            // An identical assignment produces no DOM mutation. Let the empty state render first.
+            if (announcer.mounted && announcer.vnodeInitialized && announcer.text === nextText) {
+                try {
+                    await announcer.set({text: ''})
+                } catch {
+                    // A failed render or teardown cancels the pending announcement.
+                    return
+                }
+
+                if (sequence !== me.#announcementSequence || me.isDestroyed ||
+                    announcer.isDestroyed || me.getReference('announcer') !== announcer) {
+                    return
+                }
+            }
+
+            announcer.text = nextText
         }
     }
 
@@ -341,6 +372,7 @@ class MessageList extends Container {
         }
 
         me.#announcedIds.clear();
+        me.#announcementSequence++;
 
         if (me.#ownedStore && !me.#ownedStore.isDestroyed) {
             me.#ownedStore.destroy()
@@ -468,6 +500,58 @@ class MessageList extends Container {
         if (statusField && statusField.oldValue === 'streaming' && statusField.value !== 'streaming') {
             me.announceFinishedMessage(record)
         }
+    }
+
+    /**
+     * @summary Follows a message's canonical key change across announcement tracking and shared card state,
+     * including offscreen rows whose DOM slot is not currently mounted.
+     * @param {Object}        data
+     * @param {Number|String} data.newKey
+     * @param {Number|String} data.oldKey
+     * @protected
+     */
+    onStoreUpdateKey({newKey, oldKey}) {
+        let me = this;
+
+        if (oldKey === newKey) return;
+
+        let oldId = String(oldKey),
+            newId = String(newKey);
+
+        if (me.#announcedIds.delete(oldId)) {
+            me.#announcedIds.add(newId)
+        }
+
+        let {expandedParts} = me;
+
+        if (!expandedParts) return;
+
+        let rekeySet = set => {
+            if (!set?.size) return;
+
+            let updates = [];
+
+            for (const entry of set) {
+                try {
+                    let parsed = JSON.parse(entry);
+
+                    if (Array.isArray(parsed) && parsed[0] === oldId) {
+                        parsed[0] = newId;
+                        updates.push([entry, JSON.stringify(parsed)])
+                    }
+                } catch {
+                    // Ignore non-tuple keys added by custom part renderers.
+                }
+            }
+
+            for (const [prev, next] of updates) {
+                set.delete(prev);
+                set.add(next)
+            }
+        };
+
+        rekeySet(expandedParts);
+        rekeySet(MessageView.autoOpenedByExpandedParts.get(expandedParts))
     }
 
     /**

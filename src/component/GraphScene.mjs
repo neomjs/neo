@@ -7,7 +7,7 @@ const hasRaf = typeof requestAnimationFrame === 'function';
  * @summary A declarative WebGL2 graph-scene component backed by {@link Neo.canvas.GraphSceneRegistry} in the
  * Canvas SharedWorker.
  *
- * Consumers supply `scene`, `focus`, `time`, `sceneStyle`, and `labelStyle` as reactive configs and listen
+ * Consumers supply `scene`, `graphFocus`, `time`, `sceneStyle`, and `labelStyle` as reactive configs and listen
  * for `nodeClick`, `nodeEnter`, `nodeLeave`, `cameraChange`, and `unsupported` events without writing a
  * custom host or worker class.
  *
@@ -15,6 +15,26 @@ const hasRaf = typeof requestAnimationFrame === 'function';
  * @extends Neo.app.SharedCanvas
  */
 class GraphScene extends SharedCanvas {
+    /**
+     * Method metadata advertised by {@link #toJSON} so an inspecting agent discovers the scene-reading
+     * and steering surface without reading source files.
+     * @member {Object} agentMethods
+     * @protected
+     * @static
+     */
+    static agentMethods = {
+        describeScene: 'describeScene({limit = 20}) -> bounded JSON summary (<= 4 KB) from renderer: counts (drawn + nodes), directed: false, extent, time, largest (drawn), clusters, view',
+        findNodes    : 'findNodes(nameOrIndexOrQuery) -> matching nodes (name searches text/labels only; use {index} for indices) with index, name/label, size, position; object form {name, index, cluster, limit = 20}',
+        fitScene     : 'fitScene() -> resets camera to fit the scene and emits cameraChange',
+        flyTo        : 'flyTo(indexOrName, {distance, duration}) -> eases camera to a drawn node (returns candidates if ambiguous or moved: false with reason if not drawn) and emits cameraChange',
+        frameScene   : 'frameScene({duration}) -> eases camera to overview and emits cameraChange',
+        getNeighbours: 'getNeighbours(indexOrNameOrQuery) -> read-only undirected neighbours (directed: false; returns candidates if ambiguous); object form {index, name, nodes, depth = 1, limit = 50}',
+        getPath      : 'getPath({from, to}) -> read-only undirected shortest path (directed: false) between two node indices or names (returns candidates if ambiguous)',
+        getViewState : 'getViewState({limit = 20}) -> read-only camera, lod, focusCount, and currently visible nodes or clusters in this window',
+        graphFocus   : 'config (set_instance_properties): {depth: 1, nodes: [index]} | {path: [from, to]} | null -> highlights nodes on screen',
+        setCamera    : 'setCamera({dist, pitch, target, touched = true, yaw}) -> sets clamped camera framing and emits cameraChange'
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.component.GraphScene'
@@ -46,10 +66,33 @@ class GraphScene extends SharedCanvas {
         }],
         /**
          * Nodes to bring into focus (`{depth, nodes}` or `{path}`), or `null` to show all nodes uniformly.
-         * @member {Object|null} focus_=null
+         * @member {Object|null} graphFocus_=null
          * @reactive
          */
-        focus_: null,
+        graphFocus_: null,
+        /**
+         * The current keyboard node and its position within the edge it was reached through, or null in camera mode.
+         * @member {Object|null} keyboardNode_=null
+         * @reactive
+         */
+        keyboardNode_: null,
+        /**
+         * Configurable key bindings for navigating the camera and walking the graph.
+         * @member {Object} keys
+         * @reactive
+         */
+        keys: {
+            '0'   : 'onKeyFit',
+            '+'   : 'onKeyZoomIn',
+            '='   : 'onKeyZoomIn',
+            '-'   : 'onKeyZoomOut',
+            Down  : 'onKeyDown',
+            Enter : 'onKeyEnter',
+            Escape: 'onKeyEscape',
+            Left  : 'onKeyLeft',
+            Right : 'onKeyRight',
+            Up    : 'onKeyUp'
+        },
         /**
          * Deep-merged label styling forwarded to the Canvas Worker renderer.
          * @member {Object} labelStyle_
@@ -76,6 +119,11 @@ class GraphScene extends SharedCanvas {
          * @member {String} rendererImportPath='src/canvas/GraphSceneRegistry.mjs'
          */
         rendererImportPath: 'src/canvas/GraphSceneRegistry.mjs',
+        /**
+         * @member {String} role='application'
+         * @reactive
+         */
+        role: 'application',
         /**
          * Graph scene payload (`{positions, colors, sizes, edges, paths, labels, names, clusters}`), or `null`.
          * @member {Object|null} scene_=null
@@ -111,10 +159,16 @@ class GraphScene extends SharedCanvas {
          */
         unsupportedText: 'WebGL2 is not supported in this browser.',
         /**
-         * @member {Object} _vdom={tag:'canvas',tabIndex:0,'data-neo-secondary-drag':'true'}
+         * Focusable canvas with keyboard help and a single polite live-region child.
+         * @member {Object} _vdom
          */
-        _vdom:
-        {tag: 'canvas', tabIndex: 0, 'data-neo-secondary-drag': 'true'}
+        _vdom: {
+            tag                      : 'canvas',
+            tabIndex                 : 0,
+            'aria-label'             : 'Graph scene. Use arrow keys to orbit, Shift and arrows to pan, plus or minus to zoom, zero to frame, Enter to navigate nodes and Escape to exit.',
+            'data-neo-secondary-drag': 'true',
+            cn                       : [{role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true', text: ''}]
+        }
     }
 
     /**
@@ -166,6 +220,18 @@ class GraphScene extends SharedCanvas {
      */
     isUnsupported = false
     /**
+     * Serializes asynchronous graph walks so successive key presses each use the preceding selection.
+     * @member {Promise|null} keyboardTask=null
+     * @protected
+     */
+    keyboardTask = null
+    /**
+     * Invalidates queued key walks on blur, Escape or scene replacement.
+     * @member {Number} keyboardToken=0
+     * @protected
+     */
+    keyboardToken = 0
+    /**
      * Last camera state emitted via `cameraChange`, used to avoid redundant event spam.
      * @member {Object|null} lastEmittedCamera=null
      * @protected
@@ -184,6 +250,12 @@ class GraphScene extends SharedCanvas {
      */
     pendingCameraTimer = null
     /**
+     * The window whose main thread owns this canvas's active key suppression.
+     * @member {String|null} registeredKeyboardWindowId=null
+     * @protected
+     */
+    registeredKeyboardWindowId = null
+    /**
      * Monotonic counter fencing stale `whenDrawn` resolutions across rapid `scene` updates.
      * @member {Number} scenesSent=0
      * @protected
@@ -191,12 +263,12 @@ class GraphScene extends SharedCanvas {
     scenesSent = 0
 
     /**
-     * @summary Propagates `focus` changes to the Canvas Worker renderer once ready.
+     * @summary Propagates `graphFocus` changes to the Canvas Worker renderer once ready.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
      */
-    afterSetFocus(value, oldValue) {
+    afterSetGraphFocus(value, oldValue) {
         let me = this;
 
         if (oldValue !== undefined && me.isCanvasReady && !me.isUnsupported) {
@@ -243,7 +315,7 @@ class GraphScene extends SharedCanvas {
         if (me.scene) {
             await me.sendScene()
         } else {
-            me.focus !== null && await me.sendFocus();
+            me.graphFocus !== null && await me.sendFocus();
             me.pendingCameraCapture && await me.pendingCameraCapture;
 
             if (!me.isDestroyed && me.isCanvasReady && me.cachedCamera) {
@@ -253,6 +325,39 @@ class GraphScene extends SharedCanvas {
                 me.renderer?.setCamera?.({canvasId, ...camera, windowId})
             }
         }
+    }
+
+    /**
+     * @summary Announces the selected node and brings it into view if its projected centre is outside the canvas.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetKeyboardNode(value, oldValue) {
+        let me = this, status = me.getVdomRoot()?.cn?.[0];
+
+        if (oldValue !== undefined) {
+            if (status?.role === 'status') {
+                status.text = value ? me.formatKeyboardNode(value) : '';
+                me.updateDepth = -1;
+                me.update()
+            }
+
+            if (value?.outside) {
+                me.flyTo(value.index)
+            }
+        }
+    }
+
+    /**
+     * @summary Synchronizes browser default cancellation with the configurable KeyNavigation bindings.
+     * @param {Neo.util.KeyNavigation|null} value
+     * @param {Neo.util.KeyNavigation|null} oldValue
+     * @protected
+     */
+    afterSetKeys(value, oldValue) {
+        super.afterSetKeys(value, oldValue);
+        this.mounted && this.registerKeyboardDefaults()
     }
 
     /**
@@ -270,6 +375,25 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
+     * @summary Registers keyboard defaults in the owning window when the canvas mounts.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        let me = this;
+
+        if (value) {
+            me.registerKeyboardDefaults()
+        } else if (oldValue) {
+            me.exitKeyboardScene();
+            me.unregisterKeyboardDefaults()
+        }
+    }
+
+    /**
      * @summary Propagates `scene` changes to the Canvas Worker renderer once ready.
      * @param {Object|null} value
      * @param {Object|null} oldValue
@@ -278,8 +402,13 @@ class GraphScene extends SharedCanvas {
     afterSetScene(value, oldValue) {
         let me = this;
 
-        if (oldValue !== undefined && me.isCanvasReady && !me.isUnsupported) {
-            me.sendScene()
+        if (oldValue !== undefined) {
+            me.exitKeyboardScene();
+            if (me.isCanvasReady && !me.isUnsupported) {
+                me.sendScene()
+            } else {
+                me.scenesSent++
+            }
         }
     }
 
@@ -298,17 +427,67 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Propagates `time` changes to the Canvas Worker renderer once ready.
-     * @param {Number} value
-     * @param {Number} oldValue
+     * @summary Propagates `time` changes to the Canvas Worker renderer once ready and emits `timeChange`.
+     * @param {Number} value    The new simulation time
+     * @param {Number} oldValue The previous simulation time
      * @protected
      */
     afterSetTime(value, oldValue) {
         let me = this;
 
-        if (oldValue !== undefined && me.isCanvasReady && !me.isUnsupported) {
-            me.renderer?.setTime?.({canvasId: me.getCanvasId(), time: value, windowId: me.windowId})
+        if (oldValue !== undefined) {
+            if (me.isCanvasReady && !me.isUnsupported) {
+                me.renderer?.setTime?.({canvasId: me.getCanvasId(), time: value, windowId: me.windowId})
+            }
+
+            me.fire('timeChange', {oldValue, time: value})
         }
+    }
+
+    /**
+     * @summary Cancels keyboard navigation and moves key suppression to the newly owning window.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        let me = this;
+
+        if (oldValue !== undefined && oldValue !== value) {
+            me.exitKeyboardScene();
+            me.unregisterKeyboardDefaults();
+
+            if (value && me.mounted && !me.isDestroyed && !me.isUnsupported) {
+                me.registerKeyboardDefaults()
+            }
+        }
+    }
+
+    /**
+     * @summary Sends a scene query to the renderer, fencing unready, unsupported, destroyed, and stale replies.
+     * @param {Object}   data                 Query dispatch options
+     * @param {*}        [data.destroyed]     Value returned when destroyed mid-await (defaults to `empty({})`)
+     * @param {Function} data.empty           Factory `(extra) => Object` building the empty/unready/stale response
+     * @param {String}   data.method          Remote method name on `this.renderer`
+     * @param {Object}   [data.payload={}]    Additional payload merged with `{canvasId, windowId}`
+     * @param {Boolean}  [data.readyFallback] When `true`, nullish replies map to `empty({ready: false})`
+     * @returns {Promise<*>}
+     * @protected
+     */
+    async ask({destroyed, empty, method, payload={}, readyFallback=false}) {
+        let me = this;
+
+        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.[method]) return empty({ready: false});
+
+        let sent   = me.scenesSent,
+            answer = await me.renderer[method]({...payload, canvasId: me.getCanvasId(), windowId: me.windowId});
+
+        if (me.isDestroyed) return destroyed !== undefined ? destroyed : empty({});
+        if (sent !== me.scenesSent) return empty({stale: true});
+
+        return answer ?? empty(readyFallback ? {ready: false} : {})
     }
 
     /**
@@ -343,13 +522,15 @@ class GraphScene extends SharedCanvas {
         let me    = this,
             graph = me.rendererGraph;
 
+        me.scenesSent++;
+
         if (graph && !me.isDestroyed && !me.isUnsupported) {
             let statsPromise = graph.renderer.getStats?.({canvasId: graph.canvasId, windowId: graph.windowId});
 
             if (statsPromise?.then) {
                 me.pendingCameraCapture = statsPromise.then(stats => {
                     if (!me.isDestroyed && stats?.camera) {
-                        me.cachedCamera = {...stats.camera, target: [...stats.camera.target]}
+                        me.cachedCamera = me.cloneCamera(stats.camera)
                     }
                 }).catch(() => {}).finally(() => {
                     me.pendingCameraCapture = null
@@ -358,6 +539,43 @@ class GraphScene extends SharedCanvas {
         }
 
         return super.clearRendererGraph()
+    }
+
+    /**
+     * @summary Returns a shallow clone of a camera snapshot with a copied `target` tuple when present.
+     * @param {Object|null} camera Camera snapshot or partial pre-ready camera update
+     * @returns {Object|null}
+     * @protected
+     */
+    cloneCamera(camera) {
+        return camera ? {...camera, ...(Array.isArray(camera.target) ? {target: [...camera.target]} : {})} : null
+    }
+
+    /**
+     * @summary Returns a bounded (<= 4 KB) plain-JSON summary of the active graph scene from the Canvas Worker.
+     * @param {Object} [options={}] Query options (`{limit}`)
+     * @returns {Promise<Object|null>}
+     */
+    describeScene(options={}) {
+        let me = this;
+
+        return me.ask({
+            destroyed: null,
+            empty    : extra => ({
+                clusters  : [],
+                counts    : {clusters: 0, drawn: 0, edges: 0, named: 0, nodes: 0, paths: 0, unnamed: 0},
+                directed  : false,
+                extent    : null,
+                graphFocus: me.graphFocus ? me.serializeConfig(me.graphFocus) : null,
+                largest   : [],
+                ...extra,
+                time: me.time,
+                view: {camera: me.cloneCamera(me.cachedCamera), focusCount: 0, lod: null, nodes: [], visibleCount: 0}
+            }),
+            method       : 'describeScene',
+            payload      : {limit: options?.limit},
+            readyFallback: true
+        })
     }
 
     /**
@@ -370,6 +588,8 @@ class GraphScene extends SharedCanvas {
         me.hoverToken++;
         me.scenesSent++;
         me.focusesSent++;
+        me.keyboardToken++;
+        me.unregisterKeyboardDefaults();
         me.hoverPending = false;
         me.hoverPointer = null;
 
@@ -401,9 +621,34 @@ class GraphScene extends SharedCanvas {
             return
         }
 
-        me.cachedCamera      = {...camera, target: [...camera.target]};
-        me.lastEmittedCamera = {...camera, target: [...camera.target]};
-        me.fire('cameraChange', {camera: {...camera, target: [...camera.target]}})
+        me.cachedCamera      = me.cloneCamera(camera);
+        me.lastEmittedCamera = me.cloneCamera(camera);
+        me.fire('cameraChange', {camera: me.cloneCamera(camera)})
+    }
+
+    /**
+     * @summary Leaves node-navigation mode, invalidating any queued or in-flight selections.
+     * @protected
+     */
+    exitKeyboardScene() {
+        let me = this;
+
+        me.keyboardToken++;
+        me.keyboardTask = null;
+        me.keyboardNode = null
+    }
+
+    /**
+     * @summary Searches the active scene by name, visible label, index, or cluster id via the Canvas Worker.
+     * @param {Object|String|Number|null} query Search filters or scalar name/index shorthand
+     * @returns {Promise<{matches: Object[], ready?: Boolean, reason?: String, stale?: Boolean, total: Number, truncated: Boolean}>}
+     */
+    findNodes(query) {
+        return this.ask({
+            empty  : extra => ({matches: [], ...extra, total: 0, truncated: false}),
+            method : 'findNodes',
+            payload: this.normalizeQuery(query)
+        })
     }
 
     /**
@@ -418,32 +663,62 @@ class GraphScene extends SharedCanvas {
         }
 
         await me.renderer.fit({canvasId: me.getCanvasId(), windowId: me.windowId});
+
+        if (me.isDestroyed || !me.isCanvasReady) {
+            return
+        }
+
         await me.emitCameraChange()
     }
 
     /**
-     * @summary Eases the renderer camera to a node index and emits `cameraChange` when the flight completes.
-     * @param {Number} index
-     * @param {Object} [opts={}]
-     * @param {Number} [opts.distance]
-     * @param {Number} [opts.duration]
-     * @returns {Promise<void>}
+     * @summary Eases the renderer camera to a drawn node index, name, or visible label and emits `cameraChange`.
+     * @param {Number|String|Object} index     Target node index, name/label, or `{index, name, distance, duration}`
+     * @param {Object}               [opts={}] Flight options (`{distance, duration}`)
+     * @returns {Promise<Object>}
      */
     async flyTo(index, opts={}) {
-        let me = this;
+        let me                               = this,
+            isObj                            = index && typeof index === 'object',
+            {index: rawIndex, name, ...rest} = isObj ? index : {},
+            target                           = isObj ? (rawIndex !== undefined ? rawIndex : name) : index,
+            options                          = isObj ? rest : opts,
+            payload                          = typeof target === 'string'
+                ? {name: target, ...options}
+                : Number.isInteger(target) && target >= 0 ? {index: target, ...options} : null;
 
-        if (!me.isCanvasReady || me.isUnsupported) {
-            return
-        }
+        if (!me.isCanvasReady || me.isUnsupported) return {moved: false, node: null, ready: false};
+        if (!payload) return {moved: false, node: null, reason: 'Invalid flyTo target: pass a non-negative integer index or a node name/label.'};
 
-        await me.renderer.flyTo({canvasId: me.getCanvasId(), index, ...opts, windowId: me.windowId});
-        me.scheduleCameraChange(Math.max(16, (opts.duration ?? 300) + 20))
+        let result = await me.ask({
+            destroyed: {moved: false, node: null},
+            empty    : extra => Object.keys(extra).length ? {moved: false, node: null, ...extra} : {index: payload.index, moved: true},
+            method   : 'flyTo',
+            payload
+        });
+
+        if (me.isDestroyed || result?.moved === false) return result;
+
+        options.duration === 0 ? await me.emitCameraChange() : me.scheduleCameraChange(Math.max(16, (options.duration ?? 300) + 20));
+
+        return result
+    }
+
+    /**
+     * @summary Formats the live announcement for a selected node. Applications may override the formatter.
+     * @param {Object} node
+     * @returns {String}
+     */
+    formatKeyboardNode({count, index, position, total}) {
+        let name = this.scene?.names?.texts?.[index] || String(index);
+
+        return `${name}, ${count} ${count === 1 ? 'neighbour' : 'neighbours'}${position ? `, neighbour ${position} of ${total}` : ''}`
     }
 
     /**
      * @summary Eases the renderer camera back to the fitted scene overview and emits `cameraChange`.
-     * @param {Object} [opts={}]
-     * @param {Number} [opts.duration]
+     * @param {Object} [opts={}]       Flight options
+     * @param {Number} [opts.duration] Flight duration in milliseconds
      * @returns {Promise<void>}
      */
     async frameScene(opts={}) {
@@ -454,7 +729,45 @@ class GraphScene extends SharedCanvas {
         }
 
         await me.renderer.frameScene({canvasId: me.getCanvasId(), ...opts, windowId: me.windowId});
-        me.scheduleCameraChange(Math.max(16, (opts.duration ?? 300) + 20))
+
+        if (me.isDestroyed || !me.isCanvasReady) {
+            return
+        }
+
+        if (opts.duration === 0) {
+            await me.emitCameraChange()
+        } else {
+            me.scheduleCameraChange(Math.max(16, (opts.duration ?? 300) + 20))
+        }
+    }
+
+    /**
+     * @summary Queries the Canvas Worker for read-only undirected neighbours without altering focus or camera.
+     * @param {Object|String|Number} [query={}] Neighbour query or scalar name/index shorthand
+     * @returns {Promise<Object>}
+     */
+    getNeighbours(query={}) {
+        let normalized = this.normalizeQuery(query),
+            depth      = Number.isInteger(normalized.depth) && normalized.depth >= 0 ? normalized.depth : 1;
+
+        return this.ask({
+            empty  : extra => ({depth, directed: false, neighbours: [], node: null, ...extra, total: 0, truncated: false}),
+            method : 'getNeighbours',
+            payload: {...normalized, depth}
+        })
+    }
+
+    /**
+     * @summary Queries the Canvas Worker for the read-only undirected shortest path between two nodes.
+     * @param {Object} [query={}] Query endpoints (`{from, to}`)
+     * @returns {Promise<Object>}
+     */
+    getPath(query={}) {
+        return this.ask({
+            empty  : extra => ({directed: false, found: false, from: null, length: 0, nodes: [], ...extra, to: null}),
+            method : 'getPath',
+            payload: query && typeof query === 'object' ? query : {}
+        })
     }
 
     /**
@@ -472,6 +785,22 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
+     * @summary Returns a read-only viewport snapshot (camera, LOD, focusCount, visible nodes or clusters).
+     * @param {Object} [options={}] Query options (`{limit}`)
+     * @returns {Promise<Object>}
+     */
+    getViewState(options={}) {
+        let me = this;
+
+        return me.ask({
+            empty        : extra => ({camera: me.cloneCamera(me.cachedCamera), focusCount: 0, lod: null, nodes: [], ...extra, visibleCount: 0}),
+            method       : 'getViewState',
+            payload      : {limit: options?.limit},
+            readyFallback: true
+        })
+    }
+
+    /**
      * @summary Renders fallback text when WebGL2 is unavailable and fires `unsupported`.
      * @protected
      */
@@ -479,13 +808,31 @@ class GraphScene extends SharedCanvas {
         let me = this;
 
         me.isUnsupported = true;
+        me.exitKeyboardScene();
+        me.unregisterKeyboardDefaults();
         me.drawn         = false;
         me.addCls('neo-graph-scene-unsupported');
         me.vdom.tag      = 'div';
         me.vdom.text     = me.unsupportedText;
+        me.role          = null;
+        delete me.vdom.cn;
+        delete me.vdom['aria-label'];
         delete me.vdom.tabIndex;
         me.update();
         me.fire('unsupported', {id: me.id, reason: 'webgl2-unsupported', windowId: me.windowId})
+    }
+
+    /**
+     * @summary Accepts plain keys, including Shift for panning, only from this canvas.
+     * @param {Object} data
+     * @returns {Boolean}
+     * @protected
+     */
+    isKeyboardInput(data) {
+        let me = this;
+
+        return me.isCanvasReady && !me.isUnsupported && data.target?.id === me.id &&
+            !data.altKey && !data.ctrlKey && !data.metaKey && !data.isComposing
     }
 
     /**
@@ -506,6 +853,45 @@ class GraphScene extends SharedCanvas {
             && a.target?.[0] === b.target?.[0]
             && a.target?.[1] === b.target?.[1]
             && a.target?.[2] === b.target?.[2]
+    }
+
+    /**
+     * @summary Moves the camera or walks an adjacent node in the requested screen direction.
+     * @param {Object} data
+     * @param {String} direction
+     * @protected
+     */
+    navigateKeyboard(data, direction) {
+        let me = this;
+
+        me.queueKeyboardAction(data, async token => {
+            if (me.keyboardNode) {
+                let node = await me.readKeyboardNode({direction, index: me.keyboardNode.index});
+
+                if (node && token === me.keyboardToken && !me.isDestroyed) {
+                    me.keyboardNode = node
+                }
+            } else {
+                let dx = direction === 'left' ? -1 : direction === 'right' ? 1 : 0,
+                    dy = direction === 'up' ? -1 : direction === 'down' ? 1 : 0;
+
+                me.stepKeyboardCamera(data.shiftKey ? {dx: dx * 30, dy: dy * 30} : {pitch: dy * 0.1, yaw: dx * 0.1})
+            }
+        })
+    }
+
+    /**
+     * @summary Normalizes scalar string/integer shorthand queries into plain filter objects while preserving
+     * object keys (including unknown keys so the reader can explain why a query matched nothing).
+     * @param {String|Number|Object|null|undefined} query
+     * @returns {Object}
+     * @protected
+     */
+    normalizeQuery(query) {
+        if (typeof query === 'string') return {name: query};
+        if (Number.isInteger(query))   return {index: query};
+
+        return query && typeof query === 'object' && !Array.isArray(query) ? query : {}
     }
 
     /**
@@ -555,6 +941,99 @@ class GraphScene extends SharedCanvas {
         if (!me.isDestroyed && me.isCanvasReady && index < 0) {
             await me.frameScene()
         }
+    }
+
+    /**
+     * @summary Ends node navigation when the canvas loses focus.
+     * @param {Object} data
+     */
+    onFocusLeave(data) {
+        super.onFocusLeave(data);
+        this.exitKeyboardScene()
+    }
+
+    /**
+     * @summary Navigates down with the current keyboard mode.
+     * @param {Object} data
+     */
+    onKeyDown(data) {
+        this.navigateKeyboard(data, 'down')
+    }
+
+    /**
+     * @summary Enters the graph or activates the current node with the same event as a pointer click.
+     * @param {Object} data
+     */
+    onKeyEnter(data) {
+        let me = this;
+
+        me.queueKeyboardAction(data, async token => {
+            let current = me.keyboardNode, node = await me.readKeyboardNode(current ? {index: current.index} : {});
+
+            if (node && token === me.keyboardToken && !me.isDestroyed) {
+                if (current) {
+                    me.fire('nodeClick', {index: node.index, x: node.x, y: node.y})
+                } else {
+                    me.keyboardNode = node
+                }
+            }
+        })
+    }
+
+    /**
+     * @summary Exits node navigation without moving browser focus from the canvas.
+     * @param {Object} data
+     */
+    onKeyEscape(data) {
+        this.isKeyboardInput(data) && this.exitKeyboardScene()
+    }
+
+    /**
+     * @summary Frames the whole graph from the keyboard.
+     * @param {Object} data
+     */
+    onKeyFit(data) {
+        this.queueKeyboardAction(data, () => this.fitScene())
+    }
+
+    /**
+     * @summary Navigates left with the current keyboard mode.
+     * @param {Object} data
+     */
+    onKeyLeft(data) {
+        this.navigateKeyboard(data, 'left')
+    }
+
+    /**
+     * @summary Navigates right with the current keyboard mode.
+     * @param {Object} data
+     */
+    onKeyRight(data) {
+        this.navigateKeyboard(data, 'right')
+    }
+
+    /**
+     * @summary Navigates up with the current keyboard mode.
+     * @param {Object} data
+     */
+    onKeyUp(data) {
+        this.navigateKeyboard(data, 'up')
+    }
+
+    /**
+     * @summary Zooms in with one relative camera step.
+     * @param {Object} data
+     */
+    onKeyZoomIn(data) {
+        this.queueKeyboardAction(data, () => this.stepKeyboardCamera({zoom: 0.85}))
+    }
+
+    /**
+     * @summary Zooms out with one relative camera step.
+     * @param {Object} data
+     */
+    onKeyZoomOut(data) {
+        this.queueKeyboardAction(data, () => this.stepKeyboardCamera({zoom: 1 / 0.85}))
     }
 
     /**
@@ -639,6 +1118,65 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
+     * @summary Orders navigation actions and discards work from a departed scene or focus session.
+     * @param {Object} data
+     * @param {Function} action
+     * @protected
+     */
+    queueKeyboardAction(data, action) {
+        let me = this;
+
+        if (!me.isKeyboardInput(data)) return;
+
+        let token = me.keyboardToken;
+
+        me.keyboardTask = Promise.resolve(me.keyboardTask).catch(() => {}).then(() => {
+            if (!me.isDestroyed && me.isCanvasReady && token === me.keyboardToken) {
+                return action(token)
+            }
+        })
+    }
+
+    /**
+     * @summary Queries the renderer for one keyboard selection using the current camera and graph.
+     * @param {Object} payload
+     * @returns {Promise<Object|null>}
+     * @protected
+     */
+    readKeyboardNode(payload) {
+        return this.ask({empty: () => null, method: 'getKeyboardNode', payload})
+    }
+
+    /**
+     * @summary Prevents browser scrolling or activation for this canvas's configured keyboard bindings.
+     * Modified browser shortcuts and Tab are not captured.
+     * @protected
+     */
+    registerKeyboardDefaults() {
+        let me         = this,
+            {windowId} = me,
+            domEvents  = Neo.main?.DomEvents,
+            keys       = me.keys?.keys,
+            names      = Array.isArray(keys) ? keys.map(item => item.key) : Object.keys(keys || {}).filter(key => key !== 'scope'),
+            aliases    = {down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', space: ' ', up: 'ArrowUp'},
+            mappedKeys = names.filter(key => typeof key === 'string' && key.toLowerCase() !== 'tab').map(key => ({
+                altKey: false, ctrlKey: false, key: aliases[key.toLowerCase()] ?? key, metaKey: false
+            }));
+
+        if (!windowId || me.isDestroyed || me.isUnsupported || !mappedKeys.length || !domEvents?.registerPreventDefaultKeys) {
+            me.unregisterKeyboardDefaults();
+            return
+        }
+
+        if (me.registeredKeyboardWindowId !== windowId) {
+            me.unregisterKeyboardDefaults()
+        }
+
+        domEvents.registerPreventDefaultKeys({id: me.id, keys: mappedKeys, windowId});
+        me.registeredKeyboardWindowId = windowId
+    }
+
+    /**
      * @summary Runs the frame-coalesced hover `pick` and emits `nodeLeave` / `nodeEnter` only on node transitions.
      * @returns {Promise<void>}
      * @protected
@@ -704,16 +1242,16 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Sends `focus` to the renderer and fences stale async responses.
+     * @summary Sends `graphFocus` to the renderer and fences stale async responses.
      * @returns {Promise<Uint32Array|Array>}
      * @protected
      */
     async sendFocus() {
-        let me      = this,
-            sent    = ++me.focusesSent,
-            {focus} = me,
-            payload = focus ? {...focus, canvasId: me.getCanvasId(), windowId: me.windowId} : {canvasId: me.getCanvasId(), windowId: me.windowId},
-            answer  = await me.renderer.setFocus({...payload, windowId: me.windowId});
+        let me           = this,
+            sent         = ++me.focusesSent,
+            {graphFocus} = me,
+            payload      = graphFocus ? {...graphFocus, canvasId: me.getCanvasId(), windowId: me.windowId} : {canvasId: me.getCanvasId(), windowId: me.windowId},
+            answer       = await me.renderer.setFocus({...payload, windowId: me.windowId});
 
         if (me.isDestroyed || sent !== me.focusesSent) {
             return []
@@ -721,13 +1259,13 @@ class GraphScene extends SharedCanvas {
 
         let nodes = Array.from(answer);
 
-        me.fire('graphFocusChange', {focus: me.focus, nodes});
+        me.fire('graphFocusChange', {graphFocus: me.graphFocus, nodes});
 
         return nodes
     }
 
     /**
-     * @summary Uploads `scene` to the renderer, reapplies `focus` and preserved `cachedCamera`, and updates `drawn`.
+     * @summary Uploads `scene` to the renderer, reapplies `graphFocus` and preserved `cachedCamera`, and updates `drawn`.
      * @returns {Promise<void>}
      * @protected
      */
@@ -745,7 +1283,7 @@ class GraphScene extends SharedCanvas {
             return
         }
 
-        me.focus !== null && await me.sendFocus();
+        me.graphFocus !== null && await me.sendFocus();
         me.pendingCameraCapture && await me.pendingCameraCapture;
 
         if (!me.isDestroyed && sent === me.scenesSent && me.cachedCamera) {
@@ -767,6 +1305,57 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
+     * @summary Sets camera framing on the Canvas Worker and emits `cameraChange`, matching user orbit/wheel steering.
+     * Clamps `dist` to the renderer's `zoom` range and `pitch` to `[-1.45, 1.45]`, and defaults `touched` to `true`
+     * so subsequent resizes preserve the framing.
+     * @param {Object}   camera           Camera parameters
+     * @param {Number}   [camera.dist]    Orbit distance from target (clamped to renderer `zoom` bounds)
+     * @param {Number}   [camera.pitch]   Vertical orbit angle in radians (clamped to `[-1.45, 1.45]`)
+     * @param {Number[]} [camera.target]  3D orbit target `[x, y, z]`
+     * @param {Boolean}  [camera.touched] Whether the camera counts as user-positioned (defaults to `true`)
+     * @param {Number}   [camera.yaw]     Horizontal orbit angle in radians
+     * @returns {Promise<void>}
+     */
+    async setCamera(camera) {
+        let me = this;
+
+        if (!camera || typeof camera !== 'object') {
+            return
+        }
+
+        let next = me.cloneCamera(camera);
+
+        if (!me.isCanvasReady || me.isUnsupported) {
+            me.cachedCamera = {
+                ...me.cachedCamera,
+                ...next,
+                touched: next.touched === undefined ? true : Boolean(next.touched)
+            };
+            return
+        }
+
+        await me.renderer.setCamera?.({canvasId: me.getCanvasId(), ...next, windowId: me.windowId});
+
+        if (me.isDestroyed || !me.isCanvasReady) {
+            return
+        }
+
+        await me.emitCameraChange()
+    }
+
+    /**
+     * @summary Sends one relative camera operation; a repeated key needs no camera readback.
+     * @param {Object} payload
+     * @protected
+     */
+    stepKeyboardCamera(payload) {
+        let me = this;
+
+        me.renderer?.stepCamera?.({canvasId: me.getCanvasId(), ...payload, windowId: me.windowId});
+        me.scheduleCameraChange(120)
+    }
+
+    /**
      * @summary Renders the current scene as an image `Blob` at the requested pixel dimensions on the Canvas Worker.
      * @param {Object} [options={}]
      * @returns {Promise<Blob|null>}
@@ -779,6 +1368,37 @@ class GraphScene extends SharedCanvas {
         }
 
         return me.renderer.toBlob({...options, canvasId: me.getCanvasId(), windowId: me.windowId})
+    }
+
+    /**
+     * @summary Serializes the component and advertises its scene-inspection and steering methods so an agent
+     * inspecting the instance discovers them without reading source files.
+     * @returns {Object}
+     */
+    toJSON() {
+        let me = this;
+
+        return {
+            ...super.toJSON(),
+            agentMethods: {...me.constructor.agentMethods},
+            drawn       : Boolean(me.drawn),
+            graphFocus  : me.graphFocus ? me.serializeConfig(me.graphFocus) : null,
+            nodeCount   : me.scene?.positions ? Math.floor(me.scene.positions.length / 3) : null,
+            time        : me.time
+        }
+    }
+
+    /**
+     * @summary Removes the main-thread key cancellation when the canvas leaves its window.
+     * @protected
+     */
+    unregisterKeyboardDefaults() {
+        let me = this, windowId = me.registeredKeyboardWindowId;
+
+        if (windowId) {
+            Neo.main?.DomEvents?.unregisterPreventDefaultKeys?.({id: me.id, windowId});
+            me.registeredKeyboardWindowId = null
+        }
     }
 
     /**
@@ -804,10 +1424,10 @@ class GraphScene extends SharedCanvas {
  */
 
 /**
- * Fires after a graph `focus` query resolves on the Canvas Worker.
+ * Fires after a `graphFocus` query resolves on the Canvas Worker.
  * @event graphFocusChange
  * @param {Object} data
- * @param {Object|null} data.focus
+ * @param {Object|null} data.graphFocus
  * @param {Number[]} data.nodes
  */
 
@@ -844,6 +1464,14 @@ class GraphScene extends SharedCanvas {
  * @param {Number} data.index
  * @param {Number} data.x
  * @param {Number} data.y
+ */
+
+/**
+ * Fires after `time` changes via reactive config update or agent steering.
+ * @event timeChange
+ * @param {Object} data
+ * @param {Number} data.oldValue
+ * @param {Number} data.time
  */
 
 /**

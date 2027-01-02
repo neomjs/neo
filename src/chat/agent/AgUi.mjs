@@ -47,6 +47,8 @@ class AgUi extends Base {
         /**
          * Configuration used to build a per-run {@link Neo.data.Pipeline}.
          * Merged deeply so adding `interceptors` keeps `connection.Stream` (`POST`) and `parser.EventStream` (`json: true`).
+         * The default connection opts into bounded refusal capture with `captureErrorBody: true`; inherited
+         * {@link Neo.chat.agent.Base#formatRunError} formats marked errors for `RUN_ERROR` and preserves interceptor messages.
          * Read when a run starts.
          * @member {Object} pipelineConfig
          */
@@ -56,8 +58,9 @@ class AgUi extends Base {
             merge         : 'deep',
             value         : {
                 connection: {
-                    method: 'POST',
-                    module: StreamConnection
+                    captureErrorBody: true,
+                    method          : 'POST',
+                    module          : StreamConnection
                 },
                 parser: {
                     json  : true,
@@ -78,13 +81,6 @@ class AgUi extends Base {
          */
         url: null
     }
-
-    /**
-     * Active per-run abort controllers aborted on {@link #destroy}.
-     * @member {Set<AbortController>} #activeRuns
-     * @private
-     */
-    #activeRuns = new Set()
 
     /**
      * @summary Builds the HTTP header map for one run, defaulting `Accept` to `text/event-stream` without clobbering caller headers.
@@ -114,34 +110,6 @@ class AgUi extends Base {
             this.pipelineConfig || {},
             'deep'
         ))
-    }
-
-    /**
-     * @summary Aborts every in-flight run before tearing down the agent instance.
-     * @param {...*} args Arguments forwarded to `super.destroy()`
-     */
-    destroy(...args) {
-        for (const controller of this.#activeRuns) {
-            controller.abort()
-        }
-
-        this.#activeRuns.clear();
-        super.destroy(...args)
-    }
-
-    /**
-     * @summary Delivers a non-empty AG-UI event array to `onEvents` unless destroyed or aborted.
-     * @param {Object}           data          Delivery payload
-     * @param {Object[]}         data.events   AG-UI events to deliver
-     * @param {Function|null}    data.onEvents Callback receiving the event batch
-     * @param {AbortSignal|null} data.signal   Optional cancellation signal
-     * @returns {void}
-     * @protected
-     */
-    emitEvents({events, onEvents, signal}) {
-        if (!this.isDestroying && !this.isDestroyed && !signal?.aborted && Neo.isFunction(onEvents) && events.length > 0) {
-            onEvents(events)
-        }
     }
 
     /**
@@ -196,7 +164,7 @@ class AgUi extends Base {
     async run(input={}, {onEvents, signal}={}) {
         let me               = this,
             sawTerminalEvent = false,
-            body, controller, headers, onData, onExternalAbort, onRunAbort, pipeline, result, runId, runSignal;
+            body, controller, headers, onData, onRunAbort, pipeline, release, result, runId, runSignal;
 
         if (me.isDestroying || me.isDestroyed) return;
 
@@ -210,11 +178,10 @@ class AgUi extends Base {
         headers    = me.buildHeaders(input);
         runId      = body?.runId || input?.runId || null;
         pipeline   = me.createPipeline();
-        controller = new AbortController();
+        ({controller, release} = me.startRun(signal));
         runSignal  = controller.signal;
 
-        onExternalAbort = () => controller.abort(signal.reason);
-        onRunAbort      = () => pipeline.connection?.abort?.();
+        onRunAbort = () => pipeline.connection?.abort?.();
 
         onData = payload => {
             if (runSignal.aborted || me.isDestroying || me.isDestroyed) return;
@@ -232,8 +199,6 @@ class AgUi extends Base {
             me.emitEvents({events, onEvents, signal: runSignal})
         };
 
-        me.#activeRuns.add(controller);
-        signal?.addEventListener('abort', onExternalAbort, {once: true});
         runSignal.addEventListener('abort', onRunAbort, {once: true});
         pipeline.on('data', onData);
 
@@ -270,7 +235,7 @@ class AgUi extends Base {
                 me.emitEvents({
                     events: [{
                         code   : error?.code ?? null,
-                        message: error?.message || String(error ?? 'AG-UI stream failed'),
+                        message: me.formatRunError(error, 'AG-UI stream failed'),
                         ...(runId ? {runId} : {}),
                         type   : 'RUN_ERROR'
                     }],
@@ -279,8 +244,7 @@ class AgUi extends Base {
                 })
             }
         } finally {
-            me.#activeRuns.delete(controller);
-            signal?.removeEventListener('abort', onExternalAbort);
+            release();
             runSignal.removeEventListener('abort', onRunAbort);
             pipeline.un('data', onData);
             pipeline.destroy()

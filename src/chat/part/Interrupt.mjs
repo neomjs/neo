@@ -171,6 +171,8 @@ class Interrupt extends Container {
     #lastToolCall = undefined
     /** @member {String|null} #lockedInterruptId=null */
     #lockedInterruptId = null
+    /** @member {Object|null} #lockedRecord=null */
+    #lockedRecord = null
     /** @member {Number} #submitVersion=0 */
     #submitVersion = 0
     /**
@@ -182,7 +184,7 @@ class Interrupt extends Container {
     schemaFields = null
 
     /**
-     * @summary Resets any stale single-resolve lock for a different interrupt and reconciles card state.
+     * @summary Resets any stale single-resolve lock for a different interrupt or record and reconciles card state.
      * @param {Object|null} value    Incoming interrupt part
      * @param {Object|null} oldValue Previous interrupt part
      * @protected
@@ -190,20 +192,31 @@ class Interrupt extends Container {
     afterSetPart(value, oldValue) {
         let me = this;
 
-        if (!value || value.id !== me.#lockedInterruptId) me.#lockedInterruptId = null;
+        if (!value || value.id !== me.#lockedInterruptId || me.record !== me.#lockedRecord) {
+            me.#lockedInterruptId = null;
+            me.#lockedRecord     = null
+        }
         if (me.isConstructed) me.syncState()
     }
 
     /**
-     * @summary Re-syncs a card referencing a tool call only when that tool call inside `record.parts` changed.
+     * @summary Clears a single-resolve lock held for a previous record and re-syncs a card referencing a tool call
+     * only when that tool call inside `record.parts` changed.
      * @param {Object|null} value    Incoming message record
      * @param {Object|null} oldValue Previous message record
      * @protected
      */
     afterSetRecord(value, oldValue) {
-        let me = this;
+        let me          = this,
+            lockCleared = false;
 
-        if (me.isConstructed && me.hasToolCallRef(me.part) && me.resolveToolCall(me.part) !== me.#lastToolCall) {
+        if (me.#lockedInterruptId !== null && me.record !== me.#lockedRecord) {
+            me.#lockedInterruptId = null;
+            me.#lockedRecord     = null;
+            lockCleared          = true
+        }
+
+        if (me.isConstructed && (lockCleared || (me.hasToolCallRef(me.part) && me.resolveToolCall(me.part) !== me.#lastToolCall))) {
             me.syncState(true)
         }
     }
@@ -448,7 +461,7 @@ class Interrupt extends Container {
             {part} = me,
             eventData;
 
-        if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
+        if (!part || part.resolution != null || me.isLockHeld(part)) return;
 
         if (status !== 'cancelled' && me.isPartExpired(part)) {
             me.syncState(true);
@@ -456,6 +469,7 @@ class Interrupt extends Container {
         }
 
         me.#lockedInterruptId = part.id;
+        me.#lockedRecord     = me.record;
         me.drafts?.delete(part.id);
         me.clearExpiryTimer();
         me.lockControls();
@@ -766,6 +780,17 @@ class Interrupt extends Container {
     }
 
     /**
+     * @summary Returns true when the single-resolve lock is held for `part` on the currently bound record.
+     * @param {Object|null} part Interrupt part object
+     * @returns {Boolean}
+     * @protected
+     */
+    isLockHeld(part) {
+        let me = this;
+        return Boolean(part && me.#lockedInterruptId === part.id && me.#lockedRecord === me.record)
+    }
+
+    /**
      * @summary Checks `multipleOf` on exact decimals, because `0.3 % 0.1` isn't 0 for floating-point numbers.
      * @param {Neo.form.field.Number} field Field holding the number
      * @param {Number}                step  Positive `multipleOf` divisor
@@ -931,12 +956,12 @@ class Interrupt extends Container {
     async onSubmitClick(data) {
         if (data?.detail > 1) return;
 
-        let me            = this,
-            {part}        = me,
-            submitVersion = ++me.#submitVersion,
+        let me             = this,
+            {part, record} = me,
+            submitVersion  = ++me.#submitVersion,
             entries, field, form, isEmpty, parsed, payload, raw, valid, val, values;
 
-        if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
+        if (!part || part.resolution != null || me.isLockHeld(part)) return;
 
         if (me.isPartExpired(part)) {
             me.syncState(true);
@@ -967,10 +992,10 @@ class Interrupt extends Container {
         }
 
         valid = await form.validate();
-        if (!valid || me.#submitVersion !== submitVersion || me.part !== part) return;
+        if (!valid || me.#submitVersion !== submitVersion || me.part !== part || me.record !== record) return;
 
         values = await form.getSubmitValues();
-        if (me.#submitVersion !== submitVersion || me.part !== part) return;
+        if (me.#submitVersion !== submitVersion || me.part !== part || me.record !== record) return;
 
         if (me.#inputMode === 'text') {
             payload = {text: values.text ?? ''}
@@ -1007,6 +1032,44 @@ class Interrupt extends Container {
     }
 
     /**
+     * @summary Hands focus from departing interrupt controls to the containing transcript when a card resolves or expires.
+     * @param {String|null} prevState Previous lifecycle state before synchronization
+     * @param {String}      state     Incoming lifecycle state
+     * @protected
+     */
+    restoreTranscriptFocus(prevState, state) {
+        let me          = this,
+            actions     = me.getReference('actions'),
+            form        = me.getFormContainer(),
+            resolved    = (prevState === 'active' || prevState === 'expired') && state === 'resolved',
+            expired     = prevState === 'active' && state === 'expired',
+            restoreFrom = null,
+            rows;
+
+        if (!resolved && !expired) return;
+
+        rows = me.up('chat-message-rows');
+        if (!rows) return;
+
+        if (form?.containsFocus) {
+            restoreFrom = form.id
+        } else if (actions?.containsFocus) {
+            restoreFrom = expired
+                ? (actions.items?.find(item => item.containsFocus)?.id ?? actions.id)
+                : actions.id
+        }
+
+        if (restoreFrom) {
+            Neo.main.DomAccess.focus({
+                id           : rows.id,
+                preventScroll: true,
+                restoreFrom,
+                windowId     : rows.windowId
+            })
+        }
+    }
+
+    /**
      * @summary Arms a wall-clock timeout for `part.expiresAt` so active cards transition live on expiry.
      * @param {Object|null} part Interrupt part object
      * @protected
@@ -1016,7 +1079,7 @@ class Interrupt extends Container {
             delay, ms;
 
         me.clearExpiryTimer();
-        if (!part || part.resolution != null || me.#lockedInterruptId === part.id) return;
+        if (!part || part.resolution != null || me.isLockHeld(part)) return;
 
         ms = me.getExpiryMs(part);
         if (ms === null) return;
@@ -1105,7 +1168,7 @@ class Interrupt extends Container {
             {part}   = me,
             state    = me.getCardState(part),
             toolCall = me.hasToolCallRef(part) ? me.resolveToolCall(part) : null,
-            locked   = Boolean(part && me.#lockedInterruptId === part.id),
+            locked   = me.isLockHeld(part),
             heading  = me.getReference('heading'),
             prompt   = me.getReference('prompt'),
             hasPrompt, headingText, prevState;
@@ -1147,6 +1210,7 @@ class Interrupt extends Container {
             prompt.update()
         }
 
+        me.restoreTranscriptFocus(prevState, state);
         me.syncDetails({locked, part});
         me.syncActions({locked, part});
         state === 'active' && !locked ? me.scheduleExpiryTimer(part) : me.clearExpiryTimer();

@@ -420,7 +420,7 @@ class GraphScene extends Base {
             weights[bundle++]       = weight
         }
 
-        return {bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], ranges, sizes: spans, weights}
+        return {bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], members, ranges, sizes: spans, weights}
     }
 
     /**
@@ -590,6 +590,45 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Maintains a bounded sorted top-`limit` selection in one pass where smaller `score` ranks first and
+     * ties preserve earlier indices.
+     * @param {Object}   data         Insertion parameters
+     * @param {Number}   data.index   Candidate index
+     * @param {Number[]} data.indices Mutable selected indices array
+     * @param {Number}   data.limit   Maximum retained entries
+     * @param {Number}   data.score   Sort key (smaller ranks earlier)
+     * @param {Number[]} data.scores  Mutable parallel score array
+     * @static
+     */
+    static insertTop({index, indices, limit, score, scores}) {
+        if (limit < 1 || (indices.length >= limit && score >= scores[limit - 1])) {
+            return
+        }
+
+        let low  = 0,
+            high = indices.length;
+
+        // after every node as near, so of two at one distance the first seen stays first
+        while (low < high) {
+            let middle = (low + high) >> 1;
+
+            if (scores[middle] <= score) {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+
+        indices.splice(low, 0, index);
+        scores.splice(low, 0, score);
+
+        if (indices.length > limit) {
+            indices.pop();
+            scores.pop()
+        }
+    }
+
+    /**
      * @summary The nodes nearest a point, nearest first, among those `accept` admits. One pass keeps the best
      * `limit` in order, so a frame can ask it of a whole scene.
      * @param {Object} options
@@ -610,26 +649,7 @@ class GraphScene extends Base {
             let distance = (positions[node * 3] - x) ** 2 + (positions[node * 3 + 1] - y) ** 2 + (positions[node * 3 + 2] - z) ** 2;
 
             if ((nodes.length < limit || distance < distances[limit - 1]) && (!accept || accept(node))) {
-                let low = 0, high = nodes.length;
-
-                // after every node as near, so of two at one distance the first seen stays first
-                while (low < high) {
-                    let middle = (low + high) >> 1;
-
-                    if (distances[middle] <= distance) {
-                        low = middle + 1
-                    } else {
-                        high = middle
-                    }
-                }
-
-                nodes.splice(low, 0, node);
-                distances.splice(low, 0, distance);
-
-                if (nodes.length > limit) {
-                    nodes.pop();
-                    distances.pop()
-                }
+                this.insertTop({index: node, indices: nodes, limit, score: distance, scores: distances})
             }
         }
 
@@ -1085,6 +1105,16 @@ class GraphScene extends Base {
      */
     drawnWaiters = []
     /**
+     * One fence behind every frame the graphics card may still be working on, the oldest first.
+     * @member {WebGLSync[]} fences=[]
+     * @protected
+     */
+    fences = []
+    /**
+     * @member {Function} renderLoop=this.onAnimationSlot.bind(this)
+     */
+    renderLoop = this.onAnimationSlot.bind(this)
+    /**
      * The distance the camera fitted at, the wheel's reference.
      * @member {Number} fittedDistance=3
      */
@@ -1364,7 +1394,7 @@ class GraphScene extends Base {
         me.drawnWaiters.splice(0).forEach(resolve => resolve(false));
 
         me.set({
-            contextLost: false, drawnLabels: [], flightPlan: null, focus: null, focusDims: null, focusPlan: null,
+            contextLost: false, drawnLabels: [], fences: [], flightPlan: null, focus: null, focusDims: null, focusPlan: null,
             focusShare : 1, focused: null, frames: 0, labelProgram: null, panAnchor: null, program: null, restores: 0, scene: null, view: null
         })
     }
@@ -1373,32 +1403,35 @@ class GraphScene extends Base {
      * @summary Remote entry: eases the camera to a node of the current scene. The node becomes the orbit's
      * target, and the distance moves to `distance` times the fitted distance, held within `zoom`. The camera
      * counts as taken, so a new scene keeps the framing, and a drag or the wheel ends the flight where it is.
-     * No node moves, and an index the scene lacks changes nothing.
+     * No node moves, and an index that is out of range or not drawn in the current view changes nothing.
      * @param {Object} data
      * @param {Number} data.index The node's index
      * @param {Number} [data.distance=this.flight.distance] A multiple of the fitted distance
      * @param {Number} [data.duration=this.flight.duration] Milliseconds; `0` lands at once
      * @param {String} [data.windowId] Routing only
+     * @returns {Boolean} True when a flight was started
      */
     flyTo({index, distance = this.flight.distance, duration = this.flight.duration}) {
-        let me = this, {camera, fittedDistance, scene, zoom} = me;
+        let me                                    = this,
+            {camera, fittedDistance, scene, zoom} = me,
+            target                                = scene && me.getDrawnPosition(index);
 
-        if (!scene || !Number.isInteger(index) || index < 0 || index >= scene.count) {
-            return
+        if (!target) {
+            return false
         }
-
-        let {positions} = scene;
 
         me.flightPlan = {
             duration,
             from : {dist: camera.dist, target: [...camera.target]},
             start: null,
-            to   : {dist: fittedDistance * Math.min(zoom.max, Math.max(zoom.min, distance)), target: [positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]]}
+            to   : {dist: fittedDistance * Math.min(zoom.max, Math.max(zoom.min, distance)), target: [...target]}
         };
 
         camera.touched = true;
         duration > 0 || me.stepFlight();
-        me.requestFrame()
+        me.requestFrame();
+
+        return true
     }
 
     /**
@@ -1416,6 +1449,147 @@ class GraphScene extends Base {
         camera.touched = true;
         duration > 0 || me.stepFlight();
         me.requestFrame()
+    }
+
+    /**
+     * @summary Points the current frame draws for picking and inspection: cluster centroids at the far
+     * level, else every node. Subclasses with hidden helper vertices or time-dependent visibility override
+     * this seam, returning `count` (currently drawn), `total` (all non-helper nodes), `kind`, `positions`,
+     * and optional `labels` (`Map` from drawn label node index to `[x, y, z]`) when label anchors live
+     * outside the pickable prefix.
+     * @returns {{count: Number, ids?: Number[], kind: String, labels?: Map<Number, Number[]>, positions: Float32Array, total: Number}|null}
+     * @protected
+     */
+    getDrawnPoints() {
+        let me = this, {scene} = me;
+
+        return !scene?.count ? null : me.getLodLevel() === 'far'
+            ? {count: scene.lod.count, ids: scene.lod.ids, kind: 'clusters', positions: scene.lod.centroids, total: scene.count}
+            : {count: scene.count, kind: 'nodes', positions: scene.positions, total: scene.count}
+    }
+
+    /**
+     * @summary Returns the current `[x, y, z]` world position of `index` when it is drawn right now (or
+     * represented inside a cluster at the far level), else `null`.
+     * @param {Number}      index                        Node index
+     * @param {Object|null} [drawn=this.getDrawnPoints()] Drawn-points snapshot for a batched query
+     * @returns {Number[]|null}
+     * @protected
+     */
+    getDrawnPosition(index, drawn=this.getDrawnPoints()) {
+        let {scene} = this;
+
+        if (!drawn || !Number.isInteger(index) || index < 0) {
+            return null
+        }
+
+        if (drawn.kind === 'clusters') {
+            return index < drawn.total
+                ? [scene.positions[index * 3], scene.positions[index * 3 + 1], scene.positions[index * 3 + 2]]
+                : null
+        }
+
+        if (index < drawn.count) {
+            let base = index * 3;
+
+            return [drawn.positions[base], drawn.positions[base + 1], drawn.positions[base + 2]]
+        }
+
+        return drawn.labels?.get(index) ?? null
+    }
+
+    /**
+     * @summary Resolves keyboard entry or one directional edge in the current camera's CSS-pixel projection.
+     * Returns only a bounded selection record; offscreen nodes remain eligible for navigation.
+     * @param {Object} [data={}]
+     * @param {Number} [data.index]     Current node, or omit it to enter at the centre.
+     * @param {String} [data.direction] One of left, right, up or down.
+     * @param {String} [data.canvasId]  Target canvas identifier
+     * @returns {Object|null}
+     */
+    getKeyboardNode(data={}) {
+        let me = this, {scene} = me;
+
+        if (!scene?.count || !me.canvasSize) return null;
+
+        let {height, M, offsetX, offsetY, pictureHeight, pictureWidth, width} = me.getViewFrame(data),
+            {direction, index}                                                = data,
+            drawn                                                             = me.getDrawnPoints(),
+            project                                                           = index => {
+                let position = me.getDrawnPosition(index, drawn),
+                    point    = position && me.constructor.project(M, ...position, pictureWidth, pictureHeight);
+
+                return point ? [point[0] - offsetX, point[1] - offsetY] : null
+            },
+            neighbours = index => {
+                scene.adjacency ??= me.constructor.adjacency(scene);
+                let {offsets, targets} = scene.adjacency;
+
+                return [...new Set(targets.subarray(offsets[index], offsets[index + 1]))].filter(node => node !== index).sort((a, b) => a - b)
+            },
+            origin, point, position = 0, total = 0;
+
+        if (direction) {
+            origin = project(index);
+            if (!origin) return null;
+
+            let adjacent = neighbours(index), bestAngle = Infinity, bestDistance = Infinity, bestIndex = -1;
+
+            adjacent.forEach((node, i) => {
+                let candidate = project(node);
+                if (!candidate) return;
+
+                let dx     = candidate[0] - origin[0], dy = candidate[1] - origin[1],
+                    along  = direction === 'left' ? -dx : direction === 'right' ? dx : direction === 'up' ? -dy : dy,
+                    across = direction === 'left' || direction === 'right' ? dy : dx;
+
+                if (along <= 0) return;
+
+                let angle = Math.abs(across / along), distance = Math.hypot(dx, dy);
+
+                if (angle < bestAngle || angle === bestAngle && distance < bestDistance) {
+                    bestAngle = angle;
+                    bestDistance = distance;
+                    bestIndex = node;
+                    position = i + 1;
+                    point = candidate
+                }
+            });
+
+            if (bestIndex < 0) return null;
+            index = bestIndex;
+            total = adjacent.length
+        } else if (Number.isInteger(index)) {
+            point = project(index)
+        } else {
+            let best = Infinity;
+
+            for (let node = 0; node < scene.count; node++) {
+                let candidate = project(node);
+                if (!candidate) continue;
+
+                let distance = Math.hypot(candidate[0] - width / 2, candidate[1] - height / 2);
+
+                if (distance < best) {
+                    best = distance;
+                    index = node;
+                    point = candidate
+                }
+            }
+        }
+
+        if (!point) return null;
+
+        let [x, y] = point;
+
+        return {
+            count  : neighbours(index).length,
+            index,
+            outside: x < 0 || y < 0 || x > width || y > height,
+            position,
+            total,
+            x, y
+        }
     }
 
     /**
@@ -1517,6 +1691,46 @@ class GraphScene extends Base {
         }
 
         return this.constructor.nearShare({fade: nearStyle.fade, near: lod.near, ratio: camera.dist / fittedDistance})
+    }
+
+    /**
+     * @summary Explains why `index` is not currently drawn (e.g. unborn at the current `time`).
+     * @param {Number} index   Node index
+     * @param {String} [label] Optional display name or label
+     * @returns {String}
+     * @protected
+     */
+    getNotDrawnReason(index, label) {
+        let drawn = this.getDrawnPoints(),
+            who   = label ? `Node ${index} (${label})` : `Node ${index}`;
+
+        return drawn && drawn.count < drawn.total
+            ? `${who} is not drawn at time ${Math.round((this.time ?? 0) * 1000) / 1000} (${drawn.count} of ${drawn.total} nodes drawn). Advance time to bring it into view.`
+            : `${who} is not currently drawn in this view.`
+    }
+
+    /**
+     * @summary Shared screen-projection matrix and CSS viewport frame used by both {@link #pick} and viewport
+     * inspection so window offsets and partial views follow one rule.
+     * @param {Object} [data]          Optional routing payload
+     * @param {String} [data.canvasId] Target window canvas identifier
+     * @returns {{height: Number, M: Float32Array, offsetX: Number, offsetY: Number, pictureHeight: Number, pictureWidth: Number, width: Number}}
+     * @protected
+     */
+    getViewFrame(data) {
+        let me                    = this,
+            {canvasSize, picture} = me,
+            {css}                 = picture,
+            pictureHeight         = css?.height ?? picture.height,
+            pictureWidth          = css?.width  ?? picture.width;
+
+        return {
+            height : canvasSize?.height ?? pictureHeight,
+            M      : me.matrix(false),
+            offsetX: css?.x ?? 0, offsetY: css?.y ?? 0,
+            pictureHeight, pictureWidth,
+            width  : canvasSize?.width ?? pictureWidth
+        }
     }
 
     /**
@@ -1723,6 +1937,31 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Draws the owed frame, or owes it to the next slot while the graphics card still has two on their way.
+     *
+     * An animation slot comes at the pace of the display, however long a frame takes. Without the question a slow card
+     * gets more frames than it can draw, and the picture falls behind by every one of them. With two on their way the
+     * card always has the next one ready, so a fast one loses nothing.
+     * @protected
+     */
+    onAnimationSlot() {
+        let me = this, {canRender, fences, gl} = me;
+
+        // A wait of 0 only asks
+        while (canRender && fences.length && gl.clientWaitSync(fences[0], gl.SYNC_FLUSH_COMMANDS_BIT, 0) !== gl.TIMEOUT_EXPIRED) {
+            gl.deleteSync(fences.shift())
+        }
+
+        if (canRender && fences.length > 1) {
+            me.animationId = null;
+            me.requestFrame()
+        } else {
+            me.render();
+            canRender && fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0))
+        }
+    }
+
+    /**
      * @summary The context is gone: its GL objects died with it, so they are dropped, not deleted. The
      * default prevented keeps the context restorable; the scene stays for the restore.
      * @param {Event} event
@@ -1733,12 +1972,7 @@ class GraphScene extends Base {
 
         event.preventDefault();
 
-        me.set({
-            contextLost : true,
-            labelProgram: null,
-            program     : null,
-            surfaces    : null
-        })
+        me.set({contextLost: true, fences: [], labelProgram: null, program: null, surfaces: null})
     }
 
     /**
@@ -1843,28 +2077,19 @@ class GraphScene extends Base {
      * `pickRadius`, against the current camera, so a hover answers right after an orbit. At the far level
      * no node is drawn, so none answers.
      * @param {Object} data
-     * @param {Number} data.x Canvas-relative, CSS pixels
-     * @param {Number} data.y
+     * @param {String} [data.canvasId] Optional window canvas identifier
+     * @param {Number} data.x          Canvas-relative, CSS pixels
+     * @param {Number} data.y          Canvas-relative, CSS pixels
      * @returns {Number} The node's index, or `-1`
      */
-    pick({x, y}) {
-        let me = this, {canvasSize, scene} = me;
+    pick(data) {
+        let me = this, drawn = me.canvasSize && me.getDrawnPoints();
 
-        if (!scene || !canvasSize || me.getLodLevel() === 'far') {
-            return -1
-        }
+        if (!drawn || drawn.kind !== 'nodes' || drawn.count < 1) return -1;
 
-        let {css} = me.picture;
+        let {M, offsetX, offsetY, pictureHeight, pictureWidth} = me.getViewFrame(data);
 
-        return me.constructor.pickNearest({
-            M        : me.matrix(false),
-            height   : css.height,
-            positions: scene.positions,
-            radius   : me.pickRadius,
-            width    : css.width,
-            x        : x + (css.x ?? 0),
-            y        : y + (css.y ?? 0)
-        })
+        return me.constructor.pickNearest({M, height: pictureHeight, positions: drawn.positions, radius: me.pickRadius, width: pictureWidth, x: data.x + offsetX, y: data.y + offsetY})
     }
 
     /**
@@ -1976,43 +2201,28 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Remote entry restoring camera framing across window transfers.
-     * @param {Object} camera
-     * @param {Number} [camera.dist]
-     * @param {Number} [camera.pitch]
-     * @param {Number[]} [camera.target]
-     * @param {Boolean} [camera.touched]
-     * @param {Number} [camera.yaw]
+     * @summary Remote entry setting or restoring camera framing. Clamps `dist` to the renderer's `zoom` range and
+     * `pitch` to `[-1.45, 1.45]`, and defaults `touched` to `true` so subsequent resizes keep the framing.
+     * @param {Object}   camera           Camera parameters
+     * @param {Number}   [camera.dist]    Orbit distance from target
+     * @param {Number}   [camera.pitch]   Vertical orbit angle in radians
+     * @param {Number[]} [camera.target]  3D orbit target `[x, y, z]`
+     * @param {Boolean}  [camera.touched] Whether the camera counts as user-positioned (defaults to `true`)
+     * @param {Number}   [camera.yaw]     Horizontal orbit angle in radians
      */
     setCamera(camera) {
-        if (!camera) {
-            return
-        }
+        if (!camera) return;
 
-        let me = this;
+        let me                                      = this,
+            {camera: current, fittedDistance, zoom} = me,
+            {dist, pitch, target, touched, yaw}     = camera;
 
         me.flightPlan = null;
-
-        if (Number.isFinite(camera.dist)) {
-            me.camera.dist = camera.dist
-        }
-
-        if (Number.isFinite(camera.pitch)) {
-            me.camera.pitch = Math.min(1.45, Math.max(-1.45, camera.pitch))
-        }
-
-        if (Number.isFinite(camera.yaw)) {
-            me.camera.yaw = camera.yaw
-        }
-
-        if (Array.isArray(camera.target) && camera.target.length === 3) {
-            me.camera.target = [...camera.target]
-        }
-
-        if (camera.touched !== undefined) {
-            me.camera.touched = Boolean(camera.touched)
-        }
-
+        Number.isFinite(dist)  && (current.dist  = Math.min(fittedDistance * zoom.max, Math.max(fittedDistance * zoom.min, dist)));
+        Number.isFinite(pitch) && (current.pitch = Math.min(1.45, Math.max(-1.45, pitch)));
+        Number.isFinite(yaw)   && (current.yaw   = yaw);
+        Array.isArray(target) && target.length === 3 && target.every(Number.isFinite) && (current.target = [...target]);
+        current.touched = touched === undefined ? true : Boolean(touched);
         me.requestFrame()
     }
 
@@ -2112,6 +2322,24 @@ class GraphScene extends Base {
         let {height, width, x = 0, y = 0} = view ?? {};
 
         this.view = width == null ? null : {height, width, x, y}
+    }
+
+    /**
+     * @summary Moves the camera by one relative keyboard step, atomically against its current state.
+     * @param {Object} [data={}]
+     * @param {Number} [data.yaw=0]   Horizontal orbit delta in radians
+     * @param {Number} [data.pitch=0] Vertical orbit delta in radians
+     * @param {Number} [data.dx=0]    Horizontal pan in CSS pixels
+     * @param {Number} [data.dy=0]    Vertical pan in CSS pixels
+     * @param {Number} [data.zoom=1]  Distance multiplier
+     */
+    stepCamera({dx=0, dy=0, pitch=0, yaw=0, zoom=1}={}) {
+        let me     = this, {camera, fov} = me, {css} = me.picture,
+            target = (dx || dy) && css?.width > 0 && css?.height > 0
+                ? me.constructor.panTarget({aspect: css.width / css.height, camera, dx, dy, fov, height: css.height, width: css.width})
+                : camera.target;
+
+        me.setCamera({dist: camera.dist * zoom, pitch: camera.pitch + pitch, target, yaw: camera.yaw + yaw})
     }
 
     /**

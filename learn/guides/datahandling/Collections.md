@@ -334,6 +334,36 @@ Silent/raw writes are not observed: call `store.filter()` explicitly and
 invalidate your option projection after those writes. An empty selection removes its contribution; selecting every
 current value still represents those explicit values and excludes future categories until they are selected.
 
+### Batch Row Updates and Atomic Seals
+
+For bulk or multi-row field edits on a `Neo.data.Store`, prefer `store.updateRows(changes, options)` over writing rows
+one by one or mutating raw objects directly:
+
+-   **`updateRows(changes)`**: Updates raw Turbo Mode rows in place without hydrating them and adopts already-hydrated
+    records together via `RecordFactory.applyPreparedFields()`. Opted-in filters and sorters (`reapplyOnRecordChange`)
+    that read a touched field reapply once for the whole batch. Unknown keys are skipped and returned in
+    `{errors, missing}`.
+-   **`rowsChange`, `isBatch`, and `isUpdatingRows`**: Each hydrated record in the batch fires `recordChange` with
+    `isBatch: true`, and `rowsChange` fires once at the end of the batch with `{fields, keys, origin}` after filters
+    and sorters have settled. `store.isUpdatingRows` stays `true` throughout batch writes and opted-in reapplication
+    and returns to `false` before the outermost `rowsChange` fires, allowing listeners to defer per-record redraws to
+    the single `rowsChange` notification.
+-   **Choosing a sealed writer**: `Neo.data.Store` provides three mutually exclusive sealed entry points:
+    -   **`updateRows(changes, {seal})`**: Public atomic seam for multi-store commits. Requires every requested key to
+        exist before writing, completes local raw/hydrated adoption and local `History` admission before invoking
+        synchronous `seal(rows)`, rejects Promises/thenables and re-entrant writes to the sealed store (warm records,
+        collection/projection mutators, and reactive or non-reactive store configs), and rolls back warm/raw rows
+        (including any touched raw row hydrated via `get()`, `getAt()`, or `allItems` during `seal`, restoring its raw
+        row and membership while retiring the displaced record), staged deltas, and local or nested shared-`History`
+        state if local admission or `seal` throws. `seal(rows)` sees the written warm and raw rows on the sealed store
+        (never a subclass's post-`super.writeRows()` derived state such as group aggregates). Supports
+        `updateRows([], {seal})` for sibling-only commits that still need shared-`History` admission or
+        nested-checkpoint semantics.
+    -   **`updateRowsSealed(changes, seal)`** *(protected)*: Internal `StoreHistory` replay path under
+        `writeOrigin: 'history'`, advancing or rewinding the history cursor inside its seal.
+    -   **`updateRowsReviewed(changes, admission)`** *(protected)*: Internal proposal/offline admission path that
+        verifies exact adopted scalar values and exact recorded `StoreHistory` steps before finalizing.
+
 ### Example: Filtering a Collection
 
 ```javascript readonly

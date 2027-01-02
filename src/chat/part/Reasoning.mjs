@@ -1,8 +1,8 @@
-import Catalog                   from '../../localization/Catalog.mjs';
-import Component                 from '../../component/Base.mjs';
-import Container                 from '../../container/Base.mjs';
-import {isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
-import MarkdownComponent         from '../../component/markdown/Component.mjs';
+import Catalog                               from '../../localization/Catalog.mjs';
+import Component                             from '../../component/Base.mjs';
+import Container                             from '../../container/Base.mjs';
+import {internalId, isDescriptor, mergeFrom} from '../../core/ConfigSymbols.mjs';
+import MarkdownComponent                     from '../../component/markdown/Component.mjs';
 
 /**
  * @summary Collapsible chat message part that presents agent reasoning without burying the answer.
@@ -434,6 +434,8 @@ class Reasoning extends Container {
 
     /**
      * @summary Builds a stable per-message/part composite key shared across pooled row swaps.
+     * Uses the record's `[internalId]` symbol (falling back to `record.id`) so announcement identity
+     * survives canonical key changes emitted by `Store#updateKey`.
      * @param {Object|null} part Reasoning part object
      * @returns {String|null}
      * @protected
@@ -443,12 +445,13 @@ class Reasoning extends Container {
             return null
         }
 
-        let recordId  = this.record?.id ?? null,
+        let me        = this,
+            recordId  = me.record?.[internalId] ?? me.record?.id ?? null,
             partId    = part.id ?? null,
             startedAt = part.startedAt ?? null;
 
         if (recordId === null && partId === null && startedAt === null) {
-            return JSON.stringify([this.id])
+            return JSON.stringify([me.id])
         }
 
         return JSON.stringify([recordId, partId, startedAt])

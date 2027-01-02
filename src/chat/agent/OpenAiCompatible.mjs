@@ -113,6 +113,8 @@ class OpenAiCompatible extends Base {
         /**
          * Configuration used to build a per-run {@link Neo.data.Pipeline}.
          * Merged deeply so adding `interceptors` keeps `connection.Stream` (`POST`) and `parser.EventStream` (`json: true`).
+         * The default connection opts into bounded refusal capture with `captureErrorBody: true`; inherited
+         * {@link Neo.chat.agent.Base#formatRunError} formats marked errors for `RUN_ERROR` and preserves interceptor messages.
          * Read when a run starts.
          * @member {Object} pipelineConfig
          */
@@ -122,8 +124,9 @@ class OpenAiCompatible extends Base {
             merge         : 'deep',
             value         : {
                 connection: {
-                    method: 'POST',
-                    module: StreamConnection
+                    captureErrorBody: true,
+                    method          : 'POST',
+                    module          : StreamConnection
                 },
                 parser: {
                     json  : true,
@@ -454,21 +457,6 @@ class OpenAiCompatible extends Base {
     }
 
     /**
-     * @summary Delivers a non-empty AG-UI event array to `onEvents` unless `signal` is already aborted.
-     * @param {Object}           data          Delivery payload
-     * @param {Object[]}         data.events   AG-UI events to deliver
-     * @param {Function|null}    data.onEvents Callback receiving the event batch
-     * @param {AbortSignal|null} data.signal   Optional cancellation signal
-     * @returns {void}
-     * @protected
-     */
-    emitEvents({events, onEvents, signal}) {
-        if (!signal?.aborted && Neo.isFunction(onEvents) && events.length > 0) {
-            onEvents(events)
-        }
-    }
-
-    /**
      * @summary Produces the closing AG-UI events at stream EOF, attaching `finishReason` and `usage` metadata to the last message event.
      * Emits `RUN_ERROR` when the stream closed without any `finish_reason`.
      * @param {Object} state Active run translation state
@@ -591,7 +579,7 @@ class OpenAiCompatible extends Base {
 
     /**
      * @summary Executes one streaming `/v1/chat/completions` request and delivers translated AG-UI event batches.
-     * Resolves when the answer finishes, fails with `RUN_ERROR`, or is aborted via `signal`.
+     * Resolves when the answer finishes, fails with `RUN_ERROR`, is aborted via `signal`, or the agent is destroyed.
      * @param {Object}      [input={}]         AG-UI `RunAgentInput` payload
      * @param {Object}      [options={}]       Streaming callbacks and cancellation options
      * @param {Function}    [options.onEvents] Callback invoked with each translated AG-UI event array
@@ -600,7 +588,9 @@ class OpenAiCompatible extends Base {
      */
     async run(input={}, {onEvents, signal}={}) {
         let me = this,
-            body, headers, onData, pipeline, result, state;
+            body, controller, headers, onData, pipeline, release, result, runSignal, state;
+
+        if (me.isDestroying || me.isDestroyed) return;
 
         if (!me.url) {
             throw new Error('Neo.chat.agent.OpenAiCompatible: url config is required')
@@ -608,13 +598,15 @@ class OpenAiCompatible extends Base {
 
         if (signal?.aborted) return;
 
-        state    = me.createRunState(input);
-        body     = me.getRequestBody(input);
-        headers  = me.buildHeaders(input);
-        pipeline = me.createPipeline();
+        state     = me.createRunState(input);
+        body      = me.getRequestBody(input);
+        headers   = me.buildHeaders(input);
+        pipeline  = me.createPipeline();
+        ({controller, release} = me.startRun(signal));
+        runSignal = controller.signal;
 
         onData = batch => {
-            if (signal?.aborted) return;
+            if (runSignal.aborted) return;
 
             let events = [],
                 items  = Array.isArray(batch) ? batch : [batch],
@@ -628,39 +620,40 @@ class OpenAiCompatible extends Base {
                 if (translated.length > 0) events.push(...translated)
             }
 
-            me.emitEvents({events, onEvents, signal})
+            me.emitEvents({events, onEvents, signal: runSignal})
         };
 
         pipeline.on('data', onData);
 
         try {
             await pipeline.ready();
-            if (signal?.aborted) return;
+            if (runSignal.aborted) return;
 
             result = await pipeline.read({
                 body,
                 headers,
                 method: 'POST',
-                signal,
+                signal: runSignal,
                 url   : me.url
             });
 
-            if (signal?.aborted || result?.aborted) return;
+            if (runSignal.aborted || result?.aborted) return;
 
-            me.emitEvents({events: me.finalizeRun(state), onEvents, signal})
+            me.emitEvents({events: me.finalizeRun(state), onEvents, signal: runSignal})
         } catch (error) {
-            if (signal?.aborted || error?.name === 'AbortError') return;
+            if (runSignal.aborted || error?.name === 'AbortError') return;
 
             me.emitEvents({
                 events: [{
                     code   : error?.code ?? null,
-                    message: error?.message || String(error ?? 'OpenAI-compatible stream failed'),
+                    message: me.formatRunError(error, 'OpenAI-compatible stream failed'),
                     type   : 'RUN_ERROR'
                 }],
                 onEvents,
-                signal
+                signal: runSignal
             })
         } finally {
+            release();
             pipeline.un('data', onData);
             pipeline.destroy()
         }

@@ -70,6 +70,25 @@ test.describe('Neo.container.Base: updates while a theme sheet is on its way', (
         expect(await page.evaluate(() => window.firstCursor)).toBe('pointer')
     });
 
+    test('what shares its container is drawn and told at once, also when a parent draws everything in the same moment', async ({page}) => {
+        await run(`
+            const {default: Button} = await import('/src/button/Base.mjs');
+
+            get('view').updateDepth = -1;
+            get('view').cls         = ['above'];
+            get('left').add({module: Button, id: 'later', text: 'Later'});
+            get('panel').cls = ['beside'];
+            get('panel').promiseUpdate().then(() => {globalThis.isTold = true})
+        `);
+
+        await expect(page.locator('#panel')).toHaveClass(/beside/);
+        await expect.poll(() => run('return globalThis.isTold')).toBe(true);
+        await expect(page.locator('#later')).toHaveCount(0);
+
+        release();
+        await expect(page.locator('#left > #later')).toBeVisible()
+    });
+
     test('a parent above it shows and hides other items at once', async ({page}) => {
         await run(`get('other').hidden = true`);
         await expect(page.locator('#other')).toHaveCount(0);

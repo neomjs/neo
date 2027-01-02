@@ -264,6 +264,7 @@ export const COMPONENT_MATRIX = Object.freeze([
         parts              : ['.neo-chat-thread-list', '.neo-list-item', '.neo-chat-thread-row', '.neo-chat-thread-title', '.neo-chat-thread-status', '.neo-chat-thread-time', '.neo-chat-thread-actions-btn']
     },
     // code
+    {id: 'code-diff', package: 'code', cellId: 'code-diff', stateTargetSelector: '.neo-code-diff-hunk-action', states: ['default', 'hover', 'focus'], parts: ['.neo-code-diff', '.neo-code-diff-hunk', '.neo-code-diff-hunk-action', '.neo-code-diff-line-add', '.neo-code-diff-line-remove', '.neo-code-diff-ln', '.neo-code-diff-sign', '.neo-code-diff-word-change']},
     {
         id                 : 'live-preview',
         package            : 'code',

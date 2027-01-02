@@ -120,12 +120,14 @@ test.describe('Neo.app.SharedCanvas — a hidden window pauses the render loop, 
     });
 
     test('the host follows itself into another window, and a destroyed host no longer listens', () => {
-        expect(windowA.listeners).toHaveLength(1);
+        const names = ({listeners}) => listeners.map(({name}) => name).sort();
+
+        expect(names(windowA)).toEqual(['pixelratiochange', 'visibilitychange']);
 
         host.windowId = 'visibility-window-b';
 
         expect(windowA.listeners, 'the old window lets go').toHaveLength(0);
-        expect(windowB.listeners).toHaveLength(1);
+        expect(names(windowB)).toEqual(['pixelratiochange', 'visibilitychange']);
 
         host.destroy();
 

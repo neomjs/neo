@@ -368,6 +368,21 @@ barRenderer: (bar, {vdom}) => {
 
 The hook receives `bar` (describing the event and its coordinates) and context `{vdom}` representing the virtual DOM node of the bar. You can append CSS classes, adjust inline styles, or insert nested child elements (e.g. status badges or icons).
 
+### Reading a short booking without opening the editor
+
+Add `barTooltip: {}` to the Scheduler config to show details on hover or keyboard focus. In the
+[studio example](https://neomjs.com/examples/scheduler/basic/), focus the rows, press Enter and then
+ArrowRight. The tooltip follows you from Quartet recording to Piano overdubs. It shows the full title,
+the room and the same dates the bar announces, using the time axis's locale and time zone.
+
+Press Escape to return to the rows. Space opens the editor and hides the tooltip. Escape in the editor
+takes you back to the same booking.
+
+The Scheduler defaults to `barTooltip: false`. Set it back to `false` at runtime to remove the shared
+tooltip. To change the delay, use `barTooltip: {showDelay: 500}`. A `renderer(record)` inside that
+config replaces all three lines. It returns HTML, so escape any record text you include with
+`Neo.util.String.escapeHtml`, as the default renderer does.
+
 ## 7. Where to Go Next
 
 To inspect a production-style implementation featuring local storage persistence, dynamic zoom presets, and interactive toolbar controls, explore the [Scheduler Basic Example source](https://github.com/neomjs/neo/blob/dev/examples/scheduler/basic/Viewport.mjs).

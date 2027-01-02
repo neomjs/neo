@@ -6,6 +6,13 @@
  */
 const EffectManager = {
     /**
+     * Callbacks invoked once an outermost pause/flush cycle settles (`pauseCounter === 0` and
+     * `pendingFlushes.length === 0`), even when no effects were queued while paused.
+     * @member {Set<Function>} afterFlushHooks=new Set()
+     * @protected
+     */
+    afterFlushHooks: new Set(),
+    /**
      * A stack to keep track of the currently active effect and its predecessors.
      * @member {Neo.core.Effect[]} effectStack=[]
      * @protected
@@ -58,9 +65,29 @@ const EffectManager = {
     queuedEffects: new Set(),
 
     /**
-     * Adds a `Neo.core.Config` instance as a dependency for the currently active effect,
+     * Registers a cleanup hook invoked once an outermost pause/flush cycle settles (`pauseCounter === 0`
+     * and `pendingFlushes.length === 0`), even when no effects were queued during the paused region.
+     * @param {Function} fn Callback to invoke after an outermost resume flush completes.
+     * @returns {Function} Unregisters this hook.
+     */
+    addAfterFlushHook(fn) {
+        if (typeof fn !== 'function') {
+            throw new TypeError('EffectManager.addAfterFlushHook: expected a function')
+        }
+
+        let me = this;
+
+        me.afterFlushHooks.add(fn);
+
+        return () => {
+            me.afterFlushHooks.delete(fn)
+        }
+    },
+
+    /**
+     * Adds a reactive dependency (`Neo.core.Config` or `{get, isEqual, subscribe}` point) for the active effect,
      * unless dependency tracking is explicitly paused.
-     * @param {Neo.core.Config} config The config instance to add as a dependency.
+     * @param {Neo.core.Config|Object} config The reactive dependency to add.
      */
     addDependency(config) {
         if (!this.isTrackingPaused) {
@@ -84,11 +111,75 @@ const EffectManager = {
     },
 
     /**
+     * Flushes queued effects and runs after-flush hooks once an outermost `resume()` drops `pauseCounter` to zero.
+     * @param {Error[]|null} [errors=null] Optional collector array for errors thrown while flushing effects.
+     * @protected
+     */
+    flush(errors=null) {
+        let me            = this,
+            collectErrors = Array.isArray(errors);
+
+        if (me.queuedEffects.size > 0) {
+            let flushThrew = false,
+                pending    = me.queuedEffects;
+
+            me.queuedEffects = new Set();
+            me.pendingFlushes.push(pending);
+
+            try {
+                while (me.pauseCounter === 0 && pending.size > 0) {
+                    let effect = pending.values().next().value;
+
+                    pending.delete(effect);
+
+                    if (collectErrors) {
+                        try {
+                            effect.run()
+                        } catch (error) {
+                            errors.push(error)
+                        }
+                    } else {
+                        effect.run()
+                    }
+                }
+            } catch (error) {
+                flushThrew = true;
+                throw error
+            } finally {
+                me.pendingFlushes.pop();
+
+                if (me.pauseCounter > 0 && pending.size > 0) {
+                    let queued = me.queuedEffects;
+
+                    me.queuedEffects = pending;
+                    queued.forEach(effect => pending.add(effect))
+                }
+
+                if (flushThrew && me.afterFlushHooks.size > 0 && me.pauseCounter === 0 && me.pendingFlushes.length === 0) {
+                    me.runAfterFlushHooks(null, true)
+                }
+            }
+        }
+
+        if (me.afterFlushHooks.size > 0 && me.pauseCounter === 0 && me.pendingFlushes.length === 0) {
+            me.runAfterFlushHooks(collectErrors ? errors : null, false)
+        }
+    },
+
+    /**
      * Returns the effect currently at the top of the stack (i.e., the one currently running).
      * @returns {Neo.core.Effect|null}
      */
     getActiveEffect() {
         return this.effectStack[this.effectStack.length - 1]
+    },
+
+    /**
+     * Checks if the manager is currently flushing queued effects inside `resume()`.
+     * @returns {Boolean} True while one or more flush frames are active on `pendingFlushes`.
+     */
+    isFlushing() {
+        return this.pendingFlushes.length > 0
     },
 
     /**
@@ -145,38 +236,20 @@ const EffectManager = {
     },
 
     /**
-     * Resumes effect execution. If the pause counter returns to zero and effects
-     * have been queued, they will all be executed synchronously.
+     * @summary Resumes effect execution and flushes queued effects once the pause counter returns to zero.
+     *
+     * When `errors` is an Array, each throwing effect's error and any after-flush hook error is collected into
+     * `errors` instead of aborting so remaining queued sibling effects and cleanup hooks still run. When `errors`
+     * is omitted or not an Array, the first thrown error propagates immediately while registered after-flush hooks
+     * still run once the outermost flush frame settles.
+     * @param {Error[]|null} [errors=null] Optional collector array for errors thrown while flushing effects.
      */
-    resume() {
+    resume(errors=null) {
         let me = this;
 
-        if (me.pauseCounter > 0) {
-            me.pauseCounter--;
-
-            if (me.pauseCounter === 0 && me.queuedEffects.size > 0) {
-                let pending = me.queuedEffects;
-
-                me.queuedEffects = new Set();
-                me.pendingFlushes.push(pending);
-
-                try {
-                    while (me.pauseCounter === 0 && pending.size > 0) {
-                        let effect = pending.values().next().value;
-
-                        pending.delete(effect);
-                        effect.run()
-                    }
-                } finally {
-                    me.pendingFlushes.pop();
-
-                    if (me.pauseCounter > 0 && pending.size > 0) {
-                        let queued = me.queuedEffects;
-
-                        me.queuedEffects = pending;
-                        queued.forEach(effect => pending.add(effect))
-                    }
-                }
+        if (me.pauseCounter > 0 && --me.pauseCounter === 0) {
+            if (me.queuedEffects.size > 0 || me.afterFlushHooks.size > 0) {
+                me.flush(errors)
             }
         }
     },
@@ -189,6 +262,47 @@ const EffectManager = {
     resumeTracking() {
         if (this.trackingPauseCounter > 0) {
             this.trackingPauseCounter--
+        }
+    },
+
+    /**
+     * Invokes registered after-flush hooks once an outermost pause/flush cycle settles.
+     * @param {Error[]|null} [errors=null]     Optional collector array for hook errors during `resume(errors)`.
+     * @param {Boolean}      [logErrors=false] True while unwinding from an effect error so hook errors do not mask it.
+     * @protected
+     */
+    runAfterFlushHooks(errors=null, logErrors=false) {
+        let me = this;
+
+        if (me.afterFlushHooks.size === 0) {
+            return
+        }
+
+        let collectErrors = Array.isArray(errors),
+            firstError    = null,
+            hasFirstError = false;
+
+        for (const hook of [...me.afterFlushHooks]) {
+            if (me.afterFlushHooks.has(hook)) {
+                try {
+                    hook()
+                } catch (error) {
+                    if (collectErrors) {
+                        errors.push(error)
+                    } else if (logErrors) {
+                        Neo.logError(error)
+                    } else if (!hasFirstError) {
+                        firstError    = error;
+                        hasFirstError = true
+                    } else {
+                        Neo.logError(error)
+                    }
+                }
+            }
+        }
+
+        if (hasFirstError) {
+            throw firstError
         }
     }
 };

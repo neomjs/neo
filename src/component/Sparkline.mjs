@@ -263,7 +263,7 @@ class Sparkline extends Canvas {
 
             await me.renderer?.register({
                 canvasId        : me.id,
-                devicePixelRatio: Neo.config.devicePixelRatio,
+                devicePixelRatio: me.devicePixelRatio,
                 labels          : me.labels,
                 theme           : me.resolveColorScheme(),
                 usePulse        : me.usePulse,
@@ -283,23 +283,7 @@ class Sparkline extends Canvas {
                 if (me.isDestroyed) return
             }
 
-            // Initial size sync
-            let rect = await me.getDomRect(me.id);
-
-            if (rect && !me.isDestroyed) {
-                await me.renderer?.updateSize({
-                    canvasId        : me.id,
-                    devicePixelRatio: Neo.config.devicePixelRatio,
-                    height          : rect.height,
-                    width           : rect.width,
-                    windowId        : me.windowId
-                });
-
-                if (me.isDestroyed) return;
-
-                me.#sized = me.offscreenRegistered;
-                me.syncDrawn()
-            }
+            await me.syncSize()
         } else {
             me.#sized = false;
             me.drawn  = false
@@ -375,27 +359,20 @@ class Sparkline extends Canvas {
     }
 
     /**
+     * @summary The same size on another monitor has more or fewer device pixels.
+     * @protected
+     */
+    onPixelRatioChange() {
+        this.offscreenRegistered && this.syncSize()
+    }
+
+    /**
      * Talks to the renderer only once this window's canvas worker adopted the canvas: the app worker's renderer
      * proxy exists as soon as ANY window's group registered it, even while this window's group boots or failed.
      * @param {Object} data
      */
     async onResize(data) {
-        let me = this;
-
-        if (me.offscreenRegistered) {
-            await me.renderer?.updateSize({
-                canvasId        : me.id,
-                devicePixelRatio: Neo.config.devicePixelRatio,
-                height          : data.contentRect.height,
-                width           : data.contentRect.width,
-                windowId        : me.windowId
-            });
-
-            if (me.isDestroyed) return;
-
-            me.#sized = me.offscreenRegistered;
-            me.syncDrawn()
-        }
+        this.offscreenRegistered && await this.syncSize(data.contentRect)
     }
 
     /**
@@ -410,6 +387,33 @@ class Sparkline extends Canvas {
         let me = this;
 
         me.drawn = me.offscreenRegistered && me.#sized && !!me.values
+    }
+
+    /**
+     * @summary Gives the renderer the size of the canvas and the pixel ratio of its window, then shows what it drew.
+     * @param {Object} [rect] Without one it is measured
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async syncSize(rect) {
+        let me = this;
+
+        rect ??= await me.getDomRect(me.id);
+
+        if (!rect || me.isDestroyed) return;
+
+        await me.renderer?.updateSize({
+            canvasId        : me.id,
+            devicePixelRatio: me.devicePixelRatio,
+            height          : rect.height,
+            width           : rect.width,
+            windowId        : me.windowId
+        });
+
+        if (me.isDestroyed) return;
+
+        me.#sized = me.offscreenRegistered;
+        me.syncDrawn()
     }
 }
 

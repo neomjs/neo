@@ -107,6 +107,9 @@
         padding          : .2em .4em;
         position         : absolute;
 
+        /* The header (4.7em at the font size of the view), the all-day row and the time axis cover the scroll container */
+        scroll-margin-block : calc(5.9em + var(--neo-calendar-week-allday-row-height, 0px)) 2px;
+        scroll-margin-inline: 50px;
 
         /* Physical left transition pairs with JS inline style.left */
         transition:
@@ -283,6 +286,7 @@
         overflow     : clip;
         padding      : 0 .4em;
         position     : absolute;
+        scroll-margin: 0 50px;
         transition   :
             background-color .15s ease-out,
             border-color     .15s ease-out,

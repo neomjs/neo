@@ -97,7 +97,8 @@ test.describe('Neo.list.Buffered — fixed-height component row windowing (#1755
         itemConfig=({record}) => ({module: PooledRow, text: record.name}),
         itemHeight=20,
         selectionModel=null,
-        store=null
+        store=null,
+        useInternalId=false
     } = {}) => {
         store ??= createStore(count);
 
@@ -110,7 +111,7 @@ test.describe('Neo.list.Buffered — fixed-height component row windowing (#1755
             itemHeight,
             selectionModel,
             store,
-            useInternalId: false
+            useInternalId
         });
 
         await list.initVnode();
@@ -140,6 +141,27 @@ test.describe('Neo.list.Buffered — fixed-height component row windowing (#1755
         expect(list.getItemRecordId(`${list.getLogicalIdPrefix()}not-a-key`)).toBe(null);
         expect(list.getItemRecordId('floating-menu__1')).toBe(null);
         expect(list.getItemRecordId('floating-menu__archive')).toBe(null)
+    });
+
+    test('internal ids resolve a mounted slot and logical id with an Integer key', async () => {
+        const {store} = await createList({count: 20, useInternalId: true});
+
+        const
+            record     = store.getAt(3),
+            internalId = store.getInternalId(record),
+            slot       = list.recordSlotMap.get(list.toRecordMapKey(internalId)),
+            logicalId  = list.getItemId(record),
+            child      = list.getVdomChild(logicalId);
+
+        // With useInternalId, the internal id is the record identity: getCanonicalKey() would reject
+        // 'neo-record-N' as an Integer key and collapse every lookup to null.
+        expect(list.getItemRecordId(list.getSlotId(slot))).toBe(internalId);
+        expect(list.getItemRecordId(logicalId)).toBe(internalId);
+        expect(store.get(list.getItemRecordId(list.getSlotId(slot)))).toBe(record);
+
+        // getVdomChild() maps the logical id through getItemRecordId() onto the mounted slot.
+        expect(child?.id).toBe(list.getSlotId(slot));
+        expect(child?.data.recordId).toBe(internalId)
     });
 
     test('5,000 records mount only viewport + buffer rows with honest semantic positions', async () => {

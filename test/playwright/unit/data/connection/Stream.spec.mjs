@@ -64,6 +64,292 @@ test.describe('Neo.data.connection.Stream', () => {
          globalThis.fetch = originalFetch;
     });
 
+    test('opt-in refusal capture preserves detail while ordinary reads never touch the body', async () => {
+        const originalFetch    = globalThis.fetch;
+        let   bodyReads        = 0;
+        const ordinaryResponse = {
+            ok     : false,
+            status : 404,
+            headers: new Headers(),
+            get body() {
+                bodyReads++;
+                return new ReadableStream()
+            }
+        };
+
+        try {
+            globalThis.fetch = async () => ordinaryResponse;
+            await expect(connection.read({url: 'http://test.com/404'})).rejects.toThrow('HTTP error! status: 404');
+            expect(bodyReads).toBe(0);
+
+            connection.captureErrorBody = true;
+            globalThis.fetch = async () => new Response('Model missing. Choose another.', {
+                status : 404,
+                headers: {'Content-Type': 'text/plain'}
+            });
+
+            const error = await connection.read({url: 'http://test.com/404'}).then(() => null, error => error);
+            expect(error.status).toBe(404);
+            expect(error.contentType).toBe('text/plain');
+            expect(error.body).toBe('Model missing. Choose another.')
+        } finally {
+            globalThis.fetch = originalFetch
+        }
+    });
+
+    test('opt-in refusal capture accepts the byte limit and bounds one byte over it', async () => {
+        const originalFetch = globalThis.fetch;
+        connection.captureErrorBody = true;
+
+        try {
+            for (const [size, expectedLength] of [[4096, 4096], [4097, 0]]) {
+                globalThis.fetch = async () => new Response('x'.repeat(size), {
+                    status : 404,
+                    headers: {'Content-Type': 'text/plain'}
+                });
+
+                const error = await connection.read({url: 'http://test.com/404'}).then(() => null, error => error);
+                expect(error.status).toBe(404);
+                expect(error.body.length).toBeLessThanOrEqual(4096);
+                expect(error.body).toHaveLength(expectedLength)
+            }
+        } finally {
+            globalThis.fetch = originalFetch
+        }
+    });
+
+    test('opt-in refusal byte limit cancels a continuing multi-chunk reader without Content-Length', async () => {
+        const originalFetch = globalThis.fetch,
+              headers       = new Headers({'Content-Type': 'text/plain'});
+        let cancelCount = 0, requestSignal;
+        connection.captureErrorBody = true;
+
+        globalThis.fetch = async (url, {signal}) => {
+            requestSignal = signal;
+            return new Response(new ReadableStream({
+                start(controller) {
+                    const encoder = new TextEncoder();
+                    controller.enqueue(encoder.encode('x'.repeat(2048)));
+                    controller.enqueue(encoder.encode('x'.repeat(2048)));
+                    controller.enqueue(encoder.encode('x'))
+                },
+                cancel() {
+                    cancelCount++
+                }
+            }), {status: 404, headers})
+        };
+
+        try {
+            const error = await connection.read({url: 'http://test.com/404'}).then(() => null, error => error);
+            expect(error.status).toBe(404);
+            expect(error.body).toBe('');
+            expect(cancelCount).toBe(1);
+            expect(requestSignal.aborted).toBe(false);
+            expect(headers.has('content-length')).toBe(false);
+            expect(connection.abortControllers.size).toBe(0)
+        } finally {
+            globalThis.fetch = originalFetch
+        }
+    });
+
+    test('opt-in refusal deadline cancels only the body reader', async () => {
+        const originalFetch = globalThis.fetch;
+        let   cancelCount   = 0, requestSignal;
+        connection.captureErrorBody = true;
+
+        globalThis.fetch = async (url, {signal}) => {
+            requestSignal = signal;
+            return new Response(new ReadableStream({
+                start(controller) {
+                    controller.enqueue(new TextEncoder().encode('partial'))
+                },
+                cancel() {
+                    cancelCount++
+                }
+            }), {status: 404, headers: {'Content-Type': 'text/plain'}})
+        };
+
+        try {
+            const error = await connection.read({url: 'http://test.com/404'}).then(() => null, error => error);
+            expect(error.status).toBe(404);
+            expect(cancelCount).toBe(1);
+            expect(requestSignal.aborted).toBe(false);
+            expect(connection.abortControllers.size).toBe(0)
+        } finally {
+            globalThis.fetch = originalFetch
+        }
+    });
+
+    test('opt-in refusal keeps an independent reader AbortError silent', async () => {
+        const originalFetch = globalThis.fetch;
+        connection.captureErrorBody = true;
+
+        globalThis.fetch = async () => ({
+            ok     : false,
+            status : 404,
+            headers: new Headers(),
+            body   : {
+                getReader() {
+                    return {
+                        read() {
+                            return Promise.reject(new DOMException('Independent cancellation', 'AbortError'))
+                        },
+                        cancel() {
+                            return Promise.resolve()
+                        },
+                        releaseLock() {}
+                    }
+                }
+            }
+        });
+
+        try {
+            expect(await connection.read({url: 'http://test.com/404'})).toEqual({aborted: true});
+            expect(connection.abortControllers.size).toBe(0)
+        } finally {
+            globalThis.fetch = originalFetch
+        }
+    });
+
+    test('deadline reader cancellation keeps the status error when cancel rejects with AbortError', async () => {
+        const originalFetch = globalThis.fetch;
+        let   cancelCount   = 0, rejectRead, requestSignal;
+        connection.captureErrorBody = true;
+
+        globalThis.fetch = async (url, {signal}) => {
+            requestSignal = signal;
+            return {
+                ok     : false,
+                status : 404,
+                headers: new Headers({'Content-Type': 'text/plain'}),
+                body   : {
+                    getReader() {
+                        return {
+                            read() {
+                                return new Promise((resolve, reject) => {rejectRead = reject})
+                            },
+                            cancel() {
+                                cancelCount++;
+                                rejectRead?.(new DOMException('Deadline cancellation', 'AbortError'));
+                                return Promise.resolve()
+                            },
+                            releaseLock() {}
+                        }
+                    }
+                }
+            }
+        };
+
+        try {
+            const error = await connection.read({url: 'http://test.com/404'}).then(() => null, error => error);
+            expect(error.status).toBe(404);
+            expect(error.message).toBe('HTTP error! status: 404');
+            expect(cancelCount).toBe(1);
+            expect(requestSignal.aborted).toBe(false);
+            expect(connection.abortControllers.size).toBe(0)
+        } finally {
+            globalThis.fetch = originalFetch
+        }
+    });
+
+    test('caller cancellation of a refused read leaves a concurrent successful stream readable', async () => {
+        const originalFetch = globalThis.fetch,
+              external      = new AbortController();
+        let failedSignal, successSignal;
+        connection.captureErrorBody = true;
+
+        globalThis.fetch = async (url, {signal}) => {
+            if (url.endsWith('/refusal')) {
+                failedSignal = signal;
+                return new Response(new ReadableStream({
+                    start(controller) {
+                        controller.enqueue(new TextEncoder().encode('partial'))
+                    }
+                }), {status: 404, headers: {'Content-Type': 'text/plain'}})
+            }
+
+            successSignal = signal;
+            return new Response('success', {status: 200})
+        };
+
+        try {
+            const failed = connection.read({url: 'http://test.com/refusal', signal: external.signal});
+            failed.catch(() => {});
+            const successful = await connection.read({url: 'http://test.com/success'});
+
+            await new Promise(resolve => setTimeout(resolve, 20));
+            external.abort();
+
+            expect(await failed).toEqual({aborted: true});
+            expect(await new Response(successful.stream).text()).toBe('success');
+            expect(failedSignal.aborted).toBe(true);
+            expect(successSignal.aborted).toBe(false);
+            expect(connection.abortControllers.size).toBe(0)
+        } finally {
+            external.abort();
+            globalThis.fetch = originalFetch
+        }
+    });
+
+    for (const action of ['abort', 'destroy']) {
+        test(`opt-in refusal connection ${action}() during a pending body read is silent`, async () => {
+            let   cancelCount   = 0, markReading, rejectRead, requestSignal;
+            const originalFetch = globalThis.fetch,
+                  reading       = new Promise(resolve => {markReading = resolve});
+            connection.captureErrorBody = true;
+
+            globalThis.fetch = async (url, {signal}) => {
+                requestSignal = signal;
+                return {
+                    ok     : false,
+                    status : 404,
+                    headers: new Headers({'Content-Type': 'text/plain'}),
+                    body   : {
+                        getReader() {
+                            return {
+                                read() {
+                                    markReading();
+                                    return new Promise((resolve, reject) => {rejectRead = reject})
+                                },
+                                cancel() {
+                                    cancelCount++;
+                                    rejectRead?.(new DOMException('Connection cancellation', 'AbortError'));
+                                    return Promise.resolve()
+                                },
+                                releaseLock() {}
+                            }
+                        }
+                    }
+                }
+            };
+
+            try {
+                const controllers = connection.abortControllers,
+                      pending     = connection.read({url: 'http://test.com/404'}),
+                      outcome     = pending.then(value => ({value}), error => ({error}));
+
+                await reading;
+                if (action === 'abort') {
+                    connection.abort()
+                } else {
+                    connection.destroy()
+                }
+
+                expect(await outcome).toEqual({value: {aborted: true}});
+                expect(cancelCount).toBe(1);
+                expect(requestSignal.aborted).toBe(true);
+                expect(controllers.size).toBe(0);
+                if (action === 'abort') {
+                    expect(connection.abortControllers.size).toBe(0)
+                } else {
+                    expect(connection.isDestroyed).toBe(true)
+                }
+            } finally {
+                globalThis.fetch = originalFetch
+            }
+        });
+    }
+
     test('abort() should abort the fetch request', async () => {
          const originalFetch = globalThis.fetch;
          let abortSignal;

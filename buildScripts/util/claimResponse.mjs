@@ -54,6 +54,9 @@ const OUTSIDE_PERMISSIONS = Object.freeze(['triage', 'read', 'none']);
  */
 export const CLAIM_WINDOW_HOURS = 24;
 
+/** @summary Claim states that affirm current priority. Unknown history can block a rival but cannot confer priority. */
+export const LIVE_CLAIM_STATUSES = Object.freeze(['active', 'extended', 'protected-pr', 'review-response-active']);
+
 /**
  * Canonical post-activation claim window in whole days (1 day = 24 hours).
  * @member {Number} CLAIM_WINDOW_DAYS
@@ -430,9 +433,45 @@ function assertPullRequestIdentity(pullRequest, {requireClosedAt = false} = {}) 
     if (requireClosedAt && !Number.isFinite(Date.parse(pullRequest?.closed_at))) throw new Error(`Pull request #${pullRequest.number} has an invalid closed_at timestamp`)
 }
 
-/** @summary True when `reply` came from this repository's workflow bot account. */
+/** @summary True when a comment or reaction came from the workflow bot account. */
 function isWorkflowBotComment(reply) {
     return reply?.user?.type === 'Bot' && reply.user.login === 'github-actions[bot]'
+}
+
+/**
+ * @summary Matches the responder's eyes on this request only. An edit that starts a new claim
+ * leaves old reactions attached, so a count or a reaction before the effective request cannot settle it.
+ * @param {Object} comment Issue comment with reactions read from its own endpoint
+ * @param {Object} effective Result of effectiveClaimTimestamp
+ * @param {Number} atMs Last observable instant
+ * @returns {Boolean}
+ */
+function hasQuietRefusal(comment, effective, atMs) {
+    return effective.status === 'exact' && Array.isArray(comment.claimReactions) && comment.claimReactions.some(reaction => {
+        const time = parseStrictIsoMs(reaction?.created_at);
+        return reaction?.content === 'eyes' && isWorkflowBotComment(reaction) && time >= effective.ms && time <= atMs
+    })
+}
+
+/**
+ * @summary An uncurated notice names a login only. Keep ambiguous requests pending and leave later retries alone.
+ * @param {Object} claim Candidate comment
+ * @param {Object} effective Result of effectiveClaimTimestamp
+ * @param {Object[]} ownComments Comments from the same claimant
+ * @param {Object[]} botComments Workflow replies through the observation time
+ * @returns {Boolean}
+ */
+function hasUncuratedNotice(claim, effective, ownComments, botComments) {
+    if (effective.status !== 'exact' || !isExplicitSlashClaim(claim.body)) return false;
+    const marker = uncuratedMarker(claim.user.login);
+    return botComments.some(reply => reply.body?.trimEnd().endsWith(marker) && follows(reply, claim) &&
+        Date.parse(reply.created_at) >= effective.ms &&
+        !ownComments.some(other => other.id !== claim.id && isExplicitSlashClaim(other.body) && follows(reply, other)))
+}
+
+/** @summary Identifies a workflow reply deferring a request for an uncurated issue to maintainer triage. */
+function uncuratedMarker(login) {
+    return `${MARKER_PREFIX}uncurated:@${lower(login)} -->`
 }
 
 /** @summary Only this workflow's bot can issue a claim receipt or own a refusal to update. */
@@ -792,7 +831,8 @@ export function evaluateClaimState({acceptedBefore, at, claimant, comments = [],
         if (!isOutsideHuman(c) || !isClaim(c.body)) continue;
         const eff = effectiveClaimTimestamp(c);
         if (eff.status === 'unknown') return {policy: '24h', reason: 'incomplete-edit-history', status: 'unknown'};
-        if (eff.ms < epochMs || eff.ms > atMs || botComments.some(reply => isRefusalCovering(reply, loginLower, c)) ||
+        if (eff.ms < epochMs || eff.ms > atMs || hasQuietRefusal(c, eff, atMs) || hasUncuratedNotice(c, eff, ownComments, botComments) ||
+            botComments.some(reply => isRefusalCovering(reply, loginLower, c)) ||
             hasWithdrawalAfter(ownComments, loginLower, c, eff.ms) || hasUnassignedAfter(sortedEvents, loginLower, eff.ms)) continue;
         liveClaims.push({comment: c, effectiveAt: eff.at, effectiveId: eff.editId ?? c.id, effectiveMs: eff.ms})
     }
@@ -989,14 +1029,14 @@ export function earlierClaim({claimant, comment, comments = [], events = [], iss
         }
         const state = states.get(login);
         if (state.commentId && state.commentId !== entry.comment.id) continue;
-        if (['active', 'extended', 'protected-pr', 'review-response-active', 'unknown'].includes(state.status)) return entry.comment
+        if (state.status === 'unknown' || LIVE_CLAIM_STATUSES.includes(state.status)) return entry.comment
     }
 
     return null
 }
 
 /**
- * Whether `login` is an outside contributor on `issue` rather than a team assignee.
+ * @summary Check outside status on the claimant's comments, falling back to issue authorship only without comments.
  * @param {String} login Lowercased login
  * @param {Object} options
  * @param {Object[]} [options.comments=[]]
@@ -1007,17 +1047,9 @@ export function earlierClaim({claimant, comment, comments = [], events = [], iss
 function isOutsideAssignee(login, {comments = [], issue}) {
     const ownComments = comments.filter(other => String(other.user?.login).toLowerCase() === login);
 
-    if (ownComments.some(other => !isOutsideHuman(other))) {
-        return false
-    }
-
-    if (ownComments.length > 0) {
-        return true
-    }
-
-    return String(issue?.user?.login).toLowerCase() === login &&
-        issue?.user?.type !== 'Bot' &&
-        !TEAM_ASSOCIATIONS.includes(issue?.author_association)
+    return ownComments.length > 0
+        ? ownComments.every(isOutsideHuman)
+        : String(issue?.user?.login).toLowerCase() === login && isOutsideHuman(issue)
 }
 
 /**
@@ -1087,10 +1119,9 @@ export function staleAssignees({comment, comments = [], events = [], issue, open
 }
 
 /**
- * What holds the issue for everyone except `claimant`: a live assignee (team assignees unconditionally; outside
- * assignees with an active, extended, protected-PR, or unknown-history claim), a qualified open pull request into
- * `repository` that resolves it (excluding speculative PRs opened after `claimant`'s claim or unqualified PRs), or a
- * live earlier claim. Each person is named once, and the claimant's own pull request holds nothing against them.
+ * @summary List current assignees and, until the claimant has a live acceptance, competing PRs and earlier claims.
+ * The bot weighed competing requests before issuing the receipt. Repeating that comparison at PR time would
+ * count a later, quietly refused request as earlier than the accepted one.
  * @param {Object} options
  * @param {String} options.claimant
  * @param {Object} options.comment The claim itself: `id`, `created_at`
@@ -1110,16 +1141,18 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
         policySinceMs = resolvePolicySinceMs(policySince),
         lapsed        = new Set(staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository}).map(lower)),
         named         = new Set(),
-        result        = [],
-        earlier       = (!issue || curatedLabel(issue))
-            ? earlierClaim({claimant, comment, comments, events, issue, openPullRequests, policySince, repository})
-            : null;
+        result        = [];
 
     for (const assignee of issue?.assignees || []) {
         const login = lower(assignee.login);
         if (lapsed.has(login)) continue;
         named.add(login);
         result.push({kind: 'assignee', login: assignee.login, ...(isPositiveInt(assignee.id) ? {id: assignee.id} : {})})
+    }
+
+    if (self && Number.isFinite(atMs)) {
+        const state = evaluateClaimState({at: atMs, claimant, comments, events, issue, openPullRequests, policySince, repository});
+        if (state.receiptId && LIVE_CLAIM_STATUSES.includes(state.status)) return result
     }
 
     for (const pullRequest of openPullRequests) {
@@ -1136,7 +1169,7 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
             });
             const hasOwnClaim = authorState.status !== 'none';
             const evalPr      = hasOwnClaim
-                ? {qualified: ['active', 'extended', 'protected-pr', 'review-response-active', 'unknown'].includes(authorState.status), unknown: authorState.status === 'unknown'}
+                ? {qualified: LIVE_CLAIM_STATUSES.includes(authorState.status), unknown: authorState.status === 'unknown'}
                 : evaluatePullRequestQualification(pullRequest, {atMs, claimantLogin: pullRequest.author, deadlineMs: Infinity, issueNumber: issue?.number, repository});
             if (!evalPr.qualified && !evalPr.unknown) continue
         }
@@ -1145,6 +1178,10 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
         result.push({kind: 'pull-request', login: pullRequest.author, number: pullRequest.number})
     }
 
+    const earlier = !issue || curatedLabel(issue)
+        ? earlierClaim({claimant, comment, comments, events, issue, openPullRequests, policySince, repository})
+        : null;
+
     if (earlier && !named.has(lower(earlier.user.login))) {
         result.push({kind: 'earlier-claim', login: earlier.user.login, ...(isPositiveInt(earlier.user?.id) ? {id: earlier.user.id} : {})})
     }
@@ -1152,21 +1189,6 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
     return result
 }
 
-/**
- * The reply text for a claim, carrying its marker.
- * @param {Object} options
- * @param {Boolean} [options.assigned=false] True when the workflow verified `addAssignees` succeeded
- * @param {String} options.claimant
- * @param {Number[]} [options.heldByClaimant=[]] Other open curated issue numbers already assigned to `claimant`
- * @param {Number} [options.claimLimit] Engine standing allowance. Legacy callers keep the single-claim reply.
- * @param {Number} [options.commentId] Triggering claim's REST comment ID, used to identify a refusal on replay.
- * @param {Object[]} [options.holders=[]] From {@link holders}
- * @param {Number[]} [options.alternatives=[]] From {@link pickAlternatives}
- * @param {String} options.label The curated label the alternatives share
- * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`
- * @param {Boolean} [options.welcomeBack=false] True when the claimant has a merged pull request across the organisation
- * @returns {String}
- */
 /**
  * @summary Builds the versioned claim acceptance receipt marker recording effective claim timestamp and window.
  * @param {Object} options
@@ -1210,36 +1232,11 @@ function renderAcceptedReply({assigned = false, claimant, effectiveAt = '', lega
             ? `Your claim reserves this issue for ${LEGACY_CLAIM_WINDOW_DAYS} days (any comment here resets the clock).`
             : `Your claim reserves this issue for ${CLAIM_WINDOW_HOURS} hours${effectiveAt ? ` from ${effectiveAt}` : ''} to open a substantive, ready-for-review pull request linked to this issue. Once opened on time, your priority stays protected through CI, review, and merge waits; if changes are requested, a ${REVIEW_RESPONSE_WINDOW_HOURS}-hour response window starts from the review and renews on substantive file-changing commits (plain comments and empty pushes do not renew it).`;
 
-    if (assigned) {
-        return [
-            `Thanks for claiming this, @${claimant}, and ${greeting}! Assigned to you — you can start now.`,
-            '',
-            terms,
-            '',
-            replyFooter(repoUrl, markers)
-        ].join('\n')
-    }
+    const status   = assigned ? 'Assigned to you — you can start now.' : "You're first in line, so you can start now.",
+          followUp = assigned ? '' : " A maintainer confirms the assignment when one is online, and that can take a while — your priority follows your claim comment, so you don't need to wait for assignment.",
+          footer   = replyFooter(repoUrl, markers, {extra: assigned ? '' : 'A maintainer follows up.'});
 
-    return [
-        `Thanks for claiming this, @${claimant}, and ${greeting}! You're first in line, so you can start now.`,
-        '',
-        `${terms} A maintainer confirms the assignment when one is online, and that can take a while — your priority follows your claim comment, so you don't need to wait for assignment.`,
-        '',
-        replyFooter(repoUrl, markers, {extra: 'A maintainer follows up.'})
-    ].join('\n')
-}
-
-/**
- * @summary Renders both assigned and fallback acceptance reply bodies for an eligible claim.
- * @param {Object} options
- * @returns {{assignedBody: String, body: String}}
- * @private
- */
-function buildAssignedBodies(options) {
-    return {
-        assignedBody: renderAcceptedReply({...options, assigned: true}),
-        body        : renderAcceptedReply({...options, assigned: false})
-    }
+    return [`Thanks for claiming this, @${claimant}, and ${greeting}! ${status}`, terms + followUp, footer].join('\n\n')
 }
 
 /**
@@ -1280,13 +1277,10 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
     if (held.length < 1) {
         const list = formatList(heldByClaimant.map(number => `#${number}`));
 
-        return [
-            claimLimit === undefined
-                ? `Thanks, @${claimant}! You're already assigned to ${list} — please finish or step back from that issue before claiming another curated one, so other contributors get a turn too.`
-                : `Thanks, @${claimant}! You already hold ${list}.${claimLimit === 2 ? '' : ' From five merged pull requests you can hold two at once.'} Please claim this again once a slot opens.`,
-            '',
-            refusal
-        ].join('\n')
+        const message = claimLimit === undefined
+            ? `Thanks, @${claimant}! You're already assigned to ${list} — please finish or step back from that issue before claiming another curated one, so other contributors get a turn too.`
+            : `Thanks, @${claimant}! You already hold ${list}.${claimLimit === 2 ? '' : ' From five merged pull requests you can hold two at once.'} Please claim this again once a slot opens.`;
+        return [message, refusal].join('\n\n')
     }
 
     // Holders are linked, not mentioned: an assignee should not be notified each time someone else is redirected.
@@ -1326,7 +1320,7 @@ export function decideUncuratedClaim({candidates = [], comment, comments = [], i
     if (issue?.state !== 'open' || issue.pull_request || curatedLabel(issue, offeredLabels || throughput?.offeredLabels) || (issue.assignees || []).length > 0 ||
         !comment?.user?.login || !isOutsideHuman(comment) || isOwnUncuratedIssue(issue, comment.user) || !isExplicitSlashClaim(comment.body)) return null;
 
-    const marker = `${MARKER_PREFIX}uncurated:@${lower(comment.user.login)} -->`;
+    const marker = uncuratedMarker(comment.user.login);
     if (comments.some(other => isWorkflowBotComment(other) && other.body?.includes(marker))) {
         return throughput?.quietRefusals ? {assign: false, reactOnly: true, reaction: 'eyes', reason: 'already-refused-on-ticket'} : null
     }
@@ -1413,7 +1407,8 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
 
     const claimant = comment.user.login, self = lower(claimant),
           eff      = effectiveClaimTimestamp(comment), epochMs = latestReopenEpochMs(events);
-    if (eff.status !== 'exact' || eff.ms < epochMs ||
+    if (eff.status !== 'exact' || eff.ms < epochMs || hasQuietRefusal(comment, eff, Infinity) ||
+        hasUncuratedNotice(comment, eff, comments.filter(c => lower(c.user?.login) === self), comments.filter(isWorkflowBotComment)) ||
         hasWithdrawalAfter(comments, self, comment, eff.ms) || hasUnassignedAfter(events, self, eff.ms)) return null;
 
     const repository = new URL(repoUrl).pathname.slice(1),
@@ -1465,12 +1460,14 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
         ? claimReceiptMarker({commentId: comment.id, effectiveAt: eff.at, issue: issue.number, login: claimant, repo: repository, windowHours: CLAIM_WINDOW_HOURS})
         : '';
 
+    const acceptance = {claimant, effectiveAt: eff.at, legacy, receiptMarker, repoUrl, welcomeBack};
     return {
-        assign     : true,
-        commentId  : comment.id,
-        effectiveAt: eff.at,
-        ...buildAssignedBodies({claimant, effectiveAt: eff.at, legacy, receiptMarker, repoUrl, welcomeBack}),
-        unassign   : staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository}).filter(login => lower(login) !== self)
+        assign      : true,
+        commentId   : comment.id,
+        effectiveAt : eff.at,
+        assignedBody: renderAcceptedReply({...acceptance, assigned: true}),
+        body        : renderAcceptedReply(acceptance),
+        unassign    : staleAssignees({comment, comments, events, issue, openPullRequests, policySince, repository}).filter(login => lower(login) !== self)
     }
 }
 

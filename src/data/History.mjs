@@ -58,6 +58,8 @@ class History extends Base {
 
     // The open admission: the rollback checkpoint and the flags the observers last heard of
     #admission = null
+    // Nested sub-checkpoints captured inside the active admission
+    #admissionCheckpoints = new WeakMap()
     // True while the participant applies a row
     #applying = false
     // The owned history: the frozen rows and the cursor
@@ -134,10 +136,11 @@ class History extends Base {
         let me = this;
 
         me.#admission ??= {
-            canRedo   : me.canRedo,
-            canUndo   : me.canUndo,
-            checkpoint: me.#history.captureState(),
-            events    : []
+            appendedStep: null,
+            canRedo     : me.canRedo,
+            canUndo     : me.canUndo,
+            checkpoint  : me.#history.captureState(),
+            events      : []
         }
     }
 
@@ -175,22 +178,25 @@ class History extends Base {
      * @protected
      */
     appendRow(row, onAdmitted) {
-        let me  = this,
-            own = !me.#admission,
-            retained;
+        let me = this;
 
         if (me.#applying) {
             return null
         }
 
+        let own        = !me.#admission,
+            checkpoint = own ? null : me.captureAdmissionCheckpoint(),
+            retained;
+
         me.admit();
 
         try {
             retained = me.#history.append(row);
+            me.#admission.appendedStep = retained;
             me.queueChange('append', retained);
             onAdmitted?.(retained)
         } catch (error) {
-            own && me.revert();
+            own ? me.revert() : me.restoreAdmissionCheckpoint(checkpoint);
             throw error
         }
 
@@ -215,6 +221,32 @@ class History extends Base {
         }
 
         return value
+    }
+
+    /**
+     * @summary Captures a nested rollback point inside the active admission so an inner failure can restore rows,
+     * cursor, redo tail, queued events and silent flags without closing the outer admission.
+     * @returns {Object} Frozen opaque checkpoint token valid only while this admission stays open
+     * @protected
+     */
+    captureAdmissionCheckpoint() {
+        let me        = this,
+            admission = me.#admission;
+
+        if (!admission || !me.#history) {
+            throw new Error(`${me.className}: cannot capture an admission checkpoint without an active admission`)
+        }
+
+        let token = Object.freeze({});
+
+        me.#admissionCheckpoints.set(token, Object.freeze({
+            admission,
+            appendedStep: admission.appendedStep,
+            checkpoint  : me.#history.captureState(),
+            eventCount  : admission.events.length
+        }));
+
+        return token
     }
 
     /**
@@ -273,6 +305,7 @@ class History extends Base {
     destroy() {
         let me = this;
 
+        me.#admissionCheckpoints = new WeakMap();
         me.#history?.destroy();
         me.#history = null;
 
@@ -378,6 +411,43 @@ class History extends Base {
     }
 
     /**
+     * @summary Verifies during an open admission that `step` is the exact retained Undo entry at the cursor.
+     * @param {Object|null} step Candidate step returned during admission
+     * @returns {Boolean}
+     * @protected
+     */
+    isAdmittedNextUndo(step) {
+        let me = this;
+
+        return Boolean(
+            step
+            && typeof step === 'object'
+            && !me.#applying
+            && me.#admission !== null
+            && me.#admission.appendedStep === step
+            && me.#history?.peek('undo') === step
+        )
+    }
+
+    /**
+     * @summary Reports whether `step` is the exact retained row that {@link #undo} would apply next.
+     * Checks object identity against the current Undo entry in constant time without exporting history.
+     * Returns `false` for absent steps, while busy (`applying` or `admitting`), or for retired, copied,
+     * or previous-lifetime steps (including after `hydrateState`).
+     * @param {Object|null} step Retained frozen step reference
+     * @returns {Boolean}
+     */
+    isNextUndo(step) {
+        let me = this;
+
+        if (!step || typeof step !== 'object' || me.#applying || me.#admission || !me.#history) {
+            return false
+        }
+
+        return me.#history.peek('undo') === step
+    }
+
+    /**
      * @summary Binds participant state to the candidate's frozen steps before publication.
      * @param {Object[]} retainedRows
      * @protected
@@ -436,6 +506,27 @@ class History extends Base {
      */
     redo() {
         return this.drive('redo')
+    }
+
+    /**
+     * @summary Restores an active admission to a nested checkpoint captured by {@link #captureAdmissionCheckpoint},
+     * reverting rows, cursor, redo tail, queued events and silent flags while leaving the outer admission open.
+     * @param {Object} checkpoint Opaque token returned by {@link #captureAdmissionCheckpoint}
+     * @protected
+     */
+    restoreAdmissionCheckpoint(checkpoint) {
+        let me    = this,
+            saved = me.#admissionCheckpoints.get(checkpoint);
+
+        if (!saved || !me.#history || me.#admission !== saved.admission) {
+            throw new TypeError(`${me.className}: checkpoint must belong to the active admission`)
+        }
+
+        me.#history.restoreState(saved.checkpoint);
+        saved.admission.appendedStep  = saved.appendedStep;
+        saved.admission.events.length = saved.eventCount;
+        me.#admissionCheckpoints.delete(checkpoint);
+        me.setFlags()
     }
 
     /**

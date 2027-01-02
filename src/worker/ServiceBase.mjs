@@ -365,17 +365,14 @@ class ServiceBase extends Base {
     }
 
     /**
-     * Handle the 'activate' event.
-     * Cleans up old caches that don't match the current version.
-     * @param {ExtendableMessageEvent} event
+     * @summary Starts scoped cache cleanup without taking over open pages.
+     * Claiming an uncontrolled page would trigger a reload and discard unsaved edits.
+     * The registering page can message the active worker until its next navigation.
+     * @see Neo.main.addon.ServiceWorker#registerServiceWorker
      */
-    onActivate(event) {
+    onActivate() {
         console.log('Neo ServiceWorker activated:', this.version);
 
-        // Claim clients immediately to take control of the page
-        event.waitUntil(globalThis.clients.claim());
-
-        // Perform cache cleanup lazily to avoid blocking the page load
         this.cleanUpCaches()
     }
 

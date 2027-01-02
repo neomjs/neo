@@ -481,5 +481,87 @@ test.describe('Neo.calendar.view.EditEventContainer', () => {
         } finally {
             process.off('unhandledRejection', onReject)
         }
+    });
+
+    test('afterSetMounted passes expectedFocusId and unmounts only when current mount focus is refused', async () => {
+        provider = createCalendarProvider();
+        editor   = Neo.create(EditEventContainer, {
+            appName,
+            stateProvider: provider
+        });
+
+        const eventsStore   = provider.getStore('events'),
+              ev1           = eventsStore.get(101),
+              ev2           = eventsStore.get(102),
+              originalFocus = Neo.main.DomAccess.focus,
+              focusCalls    = [];
+
+        let unmountCount = 0;
+
+        editor.record  = ev1;
+        editor.unmount = () => {
+            unmountCount++;
+            editor._mounted = false
+        };
+
+        try {
+            // Refused focus closes the mounted editor and clears expectedFocusId
+            Neo.main.DomAccess.focus = async data => {
+                focusCalls.push(data);
+                return {focused: false, id: data.id}
+            };
+
+            editor.expectedFocusId = 'appt-1';
+            editor._mounted        = true;
+            await editor.afterSetMounted(true, false);
+
+            expect(focusCalls).toHaveLength(1);
+            expect(focusCalls[0]).toMatchObject({expectedFocusId: 'appt-1', id: editor.down({name: 'title'}).getInputElId()});
+            expect(editor.expectedFocusId).toBeNull();
+            expect(unmountCount).toBe(1);
+            expect(editor.mounted).toBe(false);
+
+            // Accepted focus leaves the editor open
+            Neo.main.DomAccess.focus = async data => {
+                focusCalls.push(data);
+                return {focused: true, id: data.id}
+            };
+
+            editor.expectedFocusId = 'appt-1';
+            editor._mounted        = true;
+            await editor.afterSetMounted(true, false);
+
+            expect(unmountCount).toBe(1);
+            expect(editor.mounted).toBe(true);
+
+            // A stale refusal after re-opening for a new record does not close the newer mount
+            let resolveStale;
+
+            Neo.main.DomAccess.focus = data => {
+                focusCalls.push(data);
+
+                if (data.expectedFocusId === 'appt-1') {
+                    return new Promise(resolve => {resolveStale = resolve})
+                }
+
+                return Promise.resolve({focused: true, id: data.id})
+            };
+
+            editor.expectedFocusId = 'appt-1';
+            editor._mounted        = true;
+            const staleMount = editor.afterSetMounted(true, false);
+
+            editor.record          = ev2;
+            editor.expectedFocusId = 'appt-2';
+            await editor.afterSetMounted(true, false);
+
+            resolveStale({focused: false, id: editor.down({name: 'title'}).getInputElId()});
+            await staleMount;
+
+            expect(unmountCount).toBe(1);
+            expect(editor.mounted).toBe(true)
+        } finally {
+            Neo.main.DomAccess.focus = originalFocus
+        }
     })
 });

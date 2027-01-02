@@ -115,7 +115,7 @@ test.describe('Portal.model.Example matchesQuery', () => {
         }, ['mobile'])).toBe(false)
     });
 
-    for (const query of ['WebMCP', 'web mcp', 'webmcp', 'WEBMCP', 'ask browser', 'sales pipeline', 'Harbor Museum']) {
+    for (const query of ['WebMCP', 'web mcp', 'webmcp', 'WEBMCP', 'ask browser', 'sales pipeline', 'Harbor Museum', 'assistant', 'AI read app', 'crm']) {
         test(`finds the sales pipeline by "${query}"`, () => {
             const terms = Example.tokenizeSearchText(query);
 

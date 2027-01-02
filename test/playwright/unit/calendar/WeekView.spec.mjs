@@ -975,7 +975,8 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         expect(weekView.getAllDayLanesContainer().cn).toHaveLength(2);
 
         let resolveFocusTimer;
-        editor.timeout        = () => new Promise(resolve => {resolveFocusTimer = resolve});
+        // The first timer belongs to the focus leave, later ones to the listeners of the new mount
+        editor.timeout        = () => new Promise(resolve => {resolveFocusTimer ??= resolve});
         editor._mounted       = true;
         editor._containsFocus = false;
 
@@ -1209,12 +1210,14 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         });
 
         const viewId = component.id,
-              node   = ({color='blue', extra=[], height, id, left, start, end, title, top, width='calc(100% - 1px)'}) => ({
-                  cls     : ['neo-event', 'neo-draggable', `neo-${color}`, ...extra],
-                  flag    : id,
-                  id      : `${viewId}__${id}`,
-                  tabIndex: -1,
-                  cn      : [
+              node   = ({calendar='Work', color='blue', day, extra=[], height, id, left, start, end, title, top, width='calc(100% - 1px)'}) => ({
+                  'aria-label': `${title}, May ${day}, 2026, ${start} – ${end}, ${calendar}`,
+                  cls         : ['neo-event', 'neo-draggable', `neo-${color}`, ...extra],
+                  flag        : id,
+                  id          : `${viewId}__${id}`,
+                  role        : 'button',
+                  tabIndex    : -1,
+                  cn          : [
                       {cls: ['neo-event-time'],                       id: `${viewId}__time__${id}`,    text: start},
                       {cls: ['neo-event-title'],                      id: `${viewId}__title__${id}`,   text: title},
                       {cls: ['neo-event-time', 'neo-event-end-time'], id: `${viewId}__enddate__${id}`, removeDom: true, text: end}
@@ -1224,20 +1227,22 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
 
         expect(getColumnNodes(component)).toEqual({
             '2026-05-13': [
-                node({end: '10:00', height: 4.167, id: 1, left: '0%',  start: '09:00', title: 'Standup', top: 37.5,   width: 'calc(50% - 1px)'}),
-                node({color: 'green', end: '11:00', height: 6.25, id: 2, left: '50%', start: '09:30', title: 'Review', top: 39.583, width: 'calc(50% - 1px)'})
+                node({day: 13, end: '10:00', height: 4.167, id: 1, left: '0%',  start: '09:00', title: 'Standup', top: 37.5,   width: 'calc(50% - 1px)'}),
+                node({calendar: 'Team', color: 'green', day: 13, end: '11:00', height: 6.25, id: 2, left: '50%', start: '09:30', title: 'Review', top: 39.583, width: 'calc(50% - 1px)'})
             ],
-            '2026-05-14': [node({end: '23:30', extra: ['neo-overflow'], height: 2.083, id: 3, start: '23:00', title: 'Late call', top: 95.833})],
-            '2026-05-15': [node({end: '23:59', height: 8.264, id: 4, start: '22:00', title: 'Release', top: 91.667})]
+            '2026-05-14': [node({day: 14, end: '23:30', extra: ['neo-overflow'], height: 2.083, id: 3, start: '23:00', title: 'Late call', top: 95.833})],
+            '2026-05-15': [node({day: 15, end: '23:59', height: 8.264, id: 4, start: '22:00', title: 'Release', top: 91.667})]
         });
 
         expect(component.getAllDayLanesContainer().cn).toEqual([{
-            cls     : ['neo-allday-event', 'neo-blue'],
-            flag    : 5,
-            id      : `${viewId}__allday__5`,
-            tabIndex: -1,
-            style   : {height: '22px', left: 'calc(42.8571% + 1px)', top: '2px', width: 'calc(9.5238% - 3px)'},
-            cn      : [{cls: ['neo-event-title'], id: `${viewId}__allday__5__title`, text: 'Freeze'}]
+            'aria-label': 'Freeze, May 12\u2009–\u200913, 2026, All day, Work',
+            cls         : ['neo-allday-event', 'neo-blue'],
+            flag        : 5,
+            id          : `${viewId}__allday__5`,
+            role        : 'button',
+            tabIndex    : 0,
+            style       : {height: '22px', left: 'calc(42.8571% + 1px)', top: '2px', width: 'calc(9.5238% - 3px)'},
+            cn          : [{cls: ['neo-event-title'], id: `${viewId}__allday__5__title`, text: 'Freeze'}]
         }]);
 
         component.destroy();
@@ -1254,12 +1259,14 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
             });
 
             const viewId = component.id,
-                  part   = (suffix, continues, top) => ({
-                      cls     : ['neo-event', 'neo-blue', `neo-continues-${continues}`],
-                      flag    : 1,
-                      id      : `${viewId}__1${suffix}`,
-                      tabIndex: -1,
-                      cn      : [
+                  part   = (suffix, continues, top, tabIndex) => ({
+                      'aria-label': 'Night shift, May 13\u2009–\u200914, 2026, 22:00 – 02:00, Work',
+                      cls         : ['neo-event', 'neo-blue', `neo-continues-${continues}`],
+                      flag        : 1,
+                      id          : `${viewId}__1${suffix}`,
+                      role        : 'button',
+                      tabIndex,
+                      cn          : [
                           {cls: ['neo-event-time'],                       id: `${viewId}__time__1${suffix}`,    text: '22:00'},
                           {cls: ['neo-event-title'],                      id: `${viewId}__title__1${suffix}`,   text: 'Night shift'},
                           {cls: ['neo-event-time', 'neo-event-end-time'], id: `${viewId}__enddate__1${suffix}`, removeDom: true, text: '02:00'}
@@ -1268,8 +1275,8 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
                   });
 
             expect(getColumnNodes(component)).toEqual({
-                '2026-05-13': [part('', 'after', 91.667)],
-                '2026-05-14': [part('__2026-05-14', 'before', 0)]
+                '2026-05-13': [part('', 'after', 91.667, module === WeekComponent ? 0 : -1)],
+                '2026-05-14': [part('__2026-05-14', 'before', 0, module === DayComponent ? 0 : -1)]
             });
             expect(component.getAllDayLanesContainer().cn).toEqual([]);
 
@@ -1874,6 +1881,79 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
 
         editor.destroy();
         provider.destroy()
+    });
+
+    test('arrow keys move one tab stop through the visible appointments, and Enter opens what a double click opens (#25232)', async () => {
+        for (const module of [WeekComponent, DayComponent]) {
+            const eventsData = [
+                      {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 4,  startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
+                      {calendarId: 1, endDate: new Date(2026, 4, 13, 10), id: 10, startDate: new Date(2026, 4, 13,  9), title: 'Stand-up'},
+                      {calendarId: 2, endDate: new Date(2026, 4, 13, 10), id: 2,  startDate: new Date(2026, 4, 13,  9), title: 'Review'},
+                      {allDay: true, calendarId: 1, endDate: new Date(2026, 4, 13, 23, 59), id: 3, startDate: new Date(2026, 4, 13), title: 'Freeze'},
+                      {calendarId: 1, endDate: new Date(2026, 4,  4, 10), id: 5,  startDate: new Date(2026, 4,  4,  9), title: 'Last week'}
+                  ],
+                  {calendarStore, component, eventStore} = await createCalendarFixture({eventsData, module}),
+                  isWeek  = module === WeekComponent,
+                  first   = component.getAllDayEventId(3),
+                  ids     = [first, component.getEventId(2), component.getEventId(10), component.getEventId(4), ...(isWeek ? [`${component.getEventId(4)}__2026-05-14`] : [])],
+                  opened  = [],
+                  focused = [],
+                  stops   = () => component.getAppointments(component.getSlots()).filter(node => node.tabIndex === 0).map(node => node.id),
+                  path    = id => [{cls: component.getVdomChild(id).cls, id, offsetLeft: 0, rect: {width: 120}}, {cls: [], id: 'parent'}],
+                  press   = (key, id) => component.onAppointmentNavKey({key, path: path(id)});
+
+            component.focus = data => focused.push(data.id || data);
+            component.owner = {editEventContainer: {style: {}, initVnode() {opened.push([this.record.id, this.parentId, this.style])}, setSilent(values) {Object.assign(this, values)}}};
+            Object.defineProperty(component, 'data', {value: {events: {enableEdit: true}}});
+
+            // without a layout, the middle third of the rendered slots counts as visible
+            component.visibleSlotIds = null;
+            component.refreshTabStop();
+
+            expect(component.getVisibleAppointments().map(node => node.id)).toEqual(ids);
+            expect(stops()).toEqual([first]);
+
+            ids.slice(0, -1).forEach(id => press('ArrowRight', id));
+            expect(focused).toEqual(ids.slice(1));
+            expect(stops()).toEqual([ids.at(-1)]);
+
+            press('ArrowDown', ids.at(-1));
+            press('ArrowUp',   ids[1]);
+            press('ArrowLeft', first);
+            expect(focused.slice(ids.length - 1)).toEqual([first]);
+
+            // A key inside the editor, which hangs in a day column, is not for the view
+            component.onAppointmentNavKey({key: 'ArrowRight', path: [{cls: ['neo-textfield-input'], id: 'input'}, ...path(first)]});
+            component.onAppointmentOpenKey({path: [{cls: ['neo-textfield-input'], id: 'input'}, ...path(first)]});
+            expect(stops()).toEqual([first]);
+            expect(opened).toEqual([]);
+
+            for (const id of [first, ids[2]]) {
+                component.onAppointmentOpenKey({path: path(id)});
+                component.onEventDoubleClick({path: path(id)});
+
+                expect(opened.splice(0).map(JSON.stringify).reduce((a, b) => a === b && a)).toContain(`[${id === first ? 3 : 10},"parent",`);
+                expect(stops()).toEqual([id])
+            }
+
+            component.data.events.enableEdit = false;
+            component.onAppointmentOpenKey({path: path(first)});
+            expect(opened).toEqual([]);
+
+            // The tab stop stays with its record, and leaves with it
+            eventStore.get(10).set({allDay: true});
+            expect(stops()).toEqual([component.getAllDayEventId(10)]);
+            eventStore.remove(10);
+            expect(stops()).toEqual([first]);
+
+            component.visibleSlotIds = new Set();
+            component.refreshTabStop();
+            expect(stops()).toEqual([]);
+
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        }
     });
 });
 

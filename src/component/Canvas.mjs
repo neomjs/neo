@@ -139,6 +139,14 @@ class Canvas extends Component {
     }
 
     /**
+     * @summary Device pixels per CSS pixel on the monitor this canvas' own window is on.
+     * @returns {Number}
+     */
+    get devicePixelRatio() {
+        return (Neo.windowConfigs?.[this.windowId] || Neo.config).devicePixelRatio || 1
+    }
+
+    /**
      * Triggered after the drawn config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -210,7 +218,8 @@ class Canvas extends Component {
 
     /**
      * @summary Releases any prior window's offscreen registration when `windowId` moves to a new window, and schedules
-     * re-registration when a cross-window container move left the descendant mounted.
+     * re-registration when a cross-window container move left the descendant mounted. The pixel ratio to follow is the
+     * new window's from now on.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -223,6 +232,9 @@ class Canvas extends Component {
             id         = me.getCanvasId();
 
         me.#cancelPendingRegistration(id);
+
+        Neo.apps?.[oldValue]?.un('pixelratiochange', me.onPixelRatioChange, me);
+        Neo.apps?.[value]   ?.on('pixelratiochange', me.onPixelRatioChange, me);
 
         if (oldValue) {
             let transferId = me.#activeTransferId;
@@ -282,6 +294,8 @@ class Canvas extends Component {
         me.#activeTransferId = null;
         me.#mountGeneration++;
         me.#cancelPendingRegistration(id);
+
+        Neo.apps?.[me.windowId]?.un('pixelratiochange', me.onPixelRatioChange, me);
 
         if (me.offscreenRegistered) {
             Neo.worker.Canvas.unregisterCanvas({
@@ -374,6 +388,13 @@ class Canvas extends Component {
     onDomResize(data) {
         this.fire('resize', data)
     }
+
+    /**
+     * @summary This canvas' window has another {@link #devicePixelRatio} now. A subclass whose renderer draws at device
+     * resolution gives it its size again.
+     * @protected
+     */
+    onPixelRatioChange() {}
 
     /**
      * @summary Maps the theme this canvas actually renders under onto a light/dark hint.

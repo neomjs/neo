@@ -193,6 +193,8 @@ class DomEvents extends Base {
         window  .addEventListener('blur',              me.onWindowBlur       .bind(me));
         window  .addEventListener('focus',             me.onWindowFocus      .bind(me));
 
+        me.watchPixelRatio();
+
         if (Neo.config.useSharedWorkers) {
             window.addEventListener('pagehide', me.onPageHide.bind(me))
         }
@@ -1347,6 +1349,25 @@ class DomEvents extends Base {
      */
     unregisterPreventDefaultKeys(data) {
         delete preventDefaultKeys[data.id]
+    }
+
+    /**
+     * @summary Tells the app when this window's pixel ratio changes, because it moved to another monitor or was zoomed.
+     * A moved window keeps its size in CSS pixels, so nothing else reports it. A media query asks for one ratio only,
+     * so each change starts the next one.
+     * @protected
+     */
+    watchPixelRatio() {
+        let me = this;
+
+        matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => {
+            me.watchPixelRatio();
+
+            Neo.worker.Manager.sendMessage('app', {
+                action: 'pixelRatioChange',
+                data  : {devicePixelRatio: window.devicePixelRatio}
+            })
+        }, {once: true})
     }
 }
 

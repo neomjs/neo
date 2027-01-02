@@ -1138,13 +1138,11 @@ class DomAccess extends Base {
         target[data.autoGrow ? 'addEventListener' : 'removeEventListener']('input', me.monitorAutoGrowHandler);
 
         // Fix the height up immediately too
-        data.autoGrow && me.monitorAutoGrowHandler({
-            target
-        })
+        data.autoGrow && me.monitorAutoGrowHandler({target})
     }
 
     /**
-     *
+     * @summary Measures how tall a growing text area has to be for its text, without moving a scroller around or beside it.
      * @param {Event|Object} data
      * @param {String} [data.id]
      * @param {HTMLElement} [data.target]
@@ -1152,16 +1150,23 @@ class DomAccess extends Base {
     monitorAutoGrowHandler(data) {
         let target = data.target || this.getElement(data.id);
 
-        if (target) {
-            let {style}             = target,
-                {style: inputStyle} = target.closest('.neo-textarea');
+        if (!target) return;
 
-            // Measure the scrollHeight when forced to overflow, then set height to encompass the scrollHeight
-            style.height = style.minHeight = 0;
-            inputStyle.setProperty('--neo-textfield-input-height', `${target.scrollHeight + 5}px`);
-            inputStyle.setProperty('height', '');
-            style.height = style.minHeight = ''
-        }
+        let {style}                           = target,
+            {offsetHeight, style: fieldStyle} = target.closest('.neo-textarea'),
+            ownMinBlockSize                   = [fieldStyle.minBlockSize, fieldStyle.getPropertyPriority('min-block-size')];
+
+        // If the field folded with its text area, a scroller there would lose scroll range, and the browser would move it.
+        // For this moment `minBlockSize` wins over a `min-height` of the app, which stays as it is
+        fieldStyle.minBlockSize = `${offsetHeight + 1}px`;
+
+        // Measure the scrollHeight when forced to overflow, then set height to encompass the scrollHeight.
+        // Below its label, a text area would otherwise fill the height which the field keeps
+        Object.assign(style, {flex: 'none', height: 0, minHeight: 0});
+        fieldStyle.setProperty('--neo-textfield-input-height', `${target.scrollHeight + 5}px`);
+
+        style.flex = style.height = style.minHeight = fieldStyle.height = '';
+        fieldStyle.setProperty('min-block-size', ...ownMinBlockSize)
     }
 
     /**

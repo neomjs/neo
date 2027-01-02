@@ -105,7 +105,8 @@ class MessageRows extends ComponentList {
          */
         unseenCount_: 0,
         /**
-         * Key message rows by canonical Store record id so scroll anchors and RowGeometry survive record hydration.
+         * Key message rows by canonical Store record id so reloading the same conversation keeps the reader's
+         * scroll anchor stable; {@link #onStoreUpdateKey} follows key changes in place.
          * @member {Boolean} useInternalId=false
          */
         useInternalId: false,
@@ -218,6 +219,12 @@ class MessageRows extends ComponentList {
      * @private
      */
     #observedIds = new Set()
+    /**
+     * Window id on which {@link #observedIds} were registered, so cross-window moves unregister on the prior window.
+     * @member {String|null} #observedWindowId=null
+     * @private
+     */
+    #observedWindowId = null
     /**
      * Count of in-flight App-Worker-initiated `scrollTo` operations awaiting their main-thread RPC reply.
      * @member {Number} #pendingScrollTo=0
@@ -338,6 +345,8 @@ class MessageRows extends ComponentList {
 
             if (me.followEnd && me.store?.getCount() > 0) {
                 me.scrollToEnd().then(() => { !me.isDestroyed && me.checkReachStart() })
+            } else if (me.scrollTop > 0 && me.store?.getCount() > 0) {
+                me.syncDomScrollTop(me.scrollTop, false).then(() => { !me.isDestroyed && me.checkReachStart() })
             } else {
                 me.checkReachStart()
             }
@@ -379,7 +388,7 @@ class MessageRows extends ComponentList {
 
         if (me.geometry) me.geometry.store = value;
 
-        me.#storeMutateListener = value ? {mutate: me.onStoreMutate, scope: me} : null;
+        me.#storeMutateListener = value ? {mutate: me.onStoreMutate, updateKey: me.onStoreUpdateKey, scope: me} : null;
         value?.on(me.#storeMutateListener);
         me.unseenCount = 0;
         if (oldValue && value) me.followEnd = true;
@@ -988,8 +997,9 @@ class MessageRows extends ComponentList {
     }
 
     /**
-     * @summary Reads real bounding rects for all active mounted slots in one main-thread RPC, verifies each
-     * slot's binding stamp before updating {@link #geometry}, and re-pins {@link #scrollTop}.
+     * @summary Reads transform-immune layout-box rects for all active mounted slots in one main-thread RPC
+     * via `Neo.main.DomAccess.getLayoutRect()`, verifies each slot's binding stamp before updating
+     * {@link #geometry}, and re-pins {@link #scrollTop}.
      * @returns {Promise<void>}
      * @protected
      */
@@ -1017,7 +1027,7 @@ class MessageRows extends ComponentList {
         let rects;
 
         try {
-            rects = await Neo.main.DomAccess.getBoundingClientRect({id: targets.map(t => t.slotId), windowId: me.windowId})
+            rects = await Neo.main.DomAccess.getLayoutRect({id: targets.map(t => t.slotId), windowId: me.windowId})
         } catch {
             return
         }
@@ -1314,6 +1324,50 @@ class MessageRows extends ComponentList {
      * @summary Store emits `load` before `sort`; no second rebuild needed.
      */
     onStoreSort() {}
+
+    /**
+     * @summary Follows a record's canonical key change in place across slot map, scroll anchor, focus key,
+     * and mounted row VDOM without rebuilding the row or losing focus.
+     * @param {Object}        data
+     * @param {Object}        [data.item]
+     * @param {Number|String} data.newKey
+     * @param {Number|String} data.oldKey
+     * @protected
+     */
+    onStoreUpdateKey({newKey, oldKey}) {
+        let me = this;
+
+        if (!me.store || oldKey === newKey || me.useInternalId) return;
+
+        let oldMapKey = me.toRecordMapKey(oldKey),
+            newMapKey = me.toRecordMapKey(newKey);
+
+        if (me.anchorRecordId != null && me.toRecordMapKey(me.anchorRecordId) === oldMapKey) {
+            me.anchorRecordId = newKey
+        }
+
+        if (me.#focusedRecordId === oldMapKey) {
+            me.#focusedRecordId = newMapKey
+        }
+
+        let poolIndex = me.recordSlotMap.get(oldMapKey);
+
+        if (poolIndex === undefined) return;
+
+        me.recordSlotMap.delete(oldMapKey);
+        me.recordSlotMap.set(newMapKey, poolIndex);
+        me.slotRecordIds[poolIndex] = newKey;
+
+        let logicalIndex = me.#slotLogicalIndices[poolIndex],
+            inRange      = logicalIndex >= me.mountedRange[0] && logicalIndex < me.mountedRange[1],
+            orderIndex   = logicalIndex - me.mountedRange[0],
+            rowNode      = inRange ? me.getVdomRoot().cn?.[orderIndex + 1] : null;
+
+        if (rowNode?.data) {
+            rowNode.data.recordId = newKey;
+            me.mounted && me.update()
+        }
+    }
 
     /**
      * @summary Parses a binding-stamped slot id (`<id>__slot-<poolIndex>-<binding>`).
@@ -1625,6 +1679,12 @@ class MessageRows extends ComponentList {
 
         if (!ResizeObserver || !me.mounted || me.isDestroyed) return;
 
+        if (me.#observedWindowId && me.#observedWindowId !== windowId && me.#observedIds.size > 0) {
+            me.unregisterAllObservers()
+        }
+
+        me.#observedWindowId = windowId;
+
         let desired = new Set([id]);
 
         for (let p = 0; p < me.slotRecordIds.length; p++) {
@@ -1664,10 +1724,12 @@ class MessageRows extends ComponentList {
 
         if (me.#observedIds.size === 0) return;
 
-        let {id, windowId} = me,
-            ids            = [...me.#observedIds];
+        let {id}     = me,
+            windowId = me.#observedWindowId || me.windowId,
+            ids      = [...me.#observedIds];
 
         me.#observedIds.clear();
+        me.#observedWindowId = null;
 
         Neo.currentWorker?.getAddon?.('ResizeObserver', windowId)?.then(ResizeObserver => {
             if (!ResizeObserver) return;

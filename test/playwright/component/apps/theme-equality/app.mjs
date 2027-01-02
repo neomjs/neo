@@ -19,6 +19,7 @@ import Chip                  from '../../../../../src/component/Chip.mjs';
 import ChipField             from '../../../../../src/form/field/Chip.mjs';
 import ChipList              from '../../../../../src/list/Chip.mjs';
 import Clock                 from '../../../../../src/component/Clock.mjs';
+import CodeDiff              from '../../../../../src/code/Diff.mjs';
 import ComboBox              from '../../../../../src/form/field/ComboBox.mjs';
 import Component             from '../../../../../src/component/Base.mjs';
 import Container             from '../../../../../src/container/Base.mjs';
@@ -275,7 +276,17 @@ export const onStart = () => {
                     }
                 }),
 
-                // code (LivePreview container shell + TabContainer without external Monaco worker)
+                // code
+                cell('code-diff', {
+                    module     : CodeDiff,
+                    context    : 1,
+                    height     : 140,
+                    hunkActions: [{action: 'accept', text: 'Accept'}],
+                    mode       : 'unified',
+                    newText    : 'const alpha = 1;\nconst beta = 3;\nconst gamma = 4;\n',
+                    oldText    : 'const alpha = 1;\nconst beta = 2;\nconst gamma = 4;\n',
+                    width      : 380
+                }),
                 cell('live-preview', {
                     module: Container,
                     cls   : ['neo-code-live-preview'],

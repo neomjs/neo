@@ -1007,6 +1007,220 @@ test.describe('Neo.chat.part.Interrupt', () => {
         expect(Object.hasOwn(events[0].payload, 'optional')).toBe(false);
     });
 
+    test('single-resolve lock follows the bound record: equal message and interrupt ids on a distinct record unlock the recycled card', () => {
+        const alphaPart   = {id: 'int-shared', message: 'Alpha: proceed with the rollout?', reason: 'confirmation', resolution: null, type: 'interrupt'},
+              bravoPart   = {id: 'int-shared', message: 'Bravo: proceed with the rollback?', reason: 'confirmation', resolution: null, type: 'interrupt'},
+              alphaRecord = {id: 'msg-shared', parts: [alphaPart]},
+              bravoRecord = {id: 'msg-shared', parts: [bravoPart]};
+
+        instance = Neo.create(InterruptPart, {appName, part: alphaPart, record: alphaRecord});
+
+        const events = [];
+        instance.on('resolve', data => events.push(data));
+
+        // Answer Alpha's question -> the lock is held for (alphaRecord, 'int-shared')
+        instance.onConfirmYesClick();
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({interruptId: 'int-shared', payload: {approved: true}, status: 'resolved'});
+
+        // A rapid second click on the same card cannot send another answer
+        instance.onDenyClick();
+        expect(events).toHaveLength(1);
+
+        // A refresh of the same pending question (new part object, same id, same record) keeps the lock
+        instance.part = {...alphaPart};
+        expect(instance.getReference('actions').items.every(btn => btn.disabled)).toBe(true);
+        instance.onDenyClick();
+        expect(events).toHaveLength(1);
+
+        // Recycle the shared card to Bravo's record: distinct record and part objects with EQUAL message and
+        // interrupt ids. Record first, then part (the MessageView patch order).
+        instance.set({record: bravoRecord, part: bravoPart});
+
+        let actions = instance.getReference('actions');
+        expect(actions.items.map(btn => btn.text)).toEqual(['No', 'Yes']);
+        expect(actions.items.every(btn => !btn.disabled)).toBe(true);
+
+        // Bravo's unanswered card accepts an answer, and a rapid second click there is blocked too
+        instance.onDenyClick();
+        expect(events).toHaveLength(2);
+        expect(events[1]).toMatchObject({interruptId: 'int-shared', payload: {approved: false}, status: 'resolved'});
+
+        instance.onConfirmYesClick();
+        expect(events).toHaveLength(2);
+
+        // Recycle again with the part first this time: another distinct record, again equal ids
+        const alphaPart2   = {...alphaPart},
+              alphaRecord2 = {id: 'msg-shared', parts: [alphaPart2]};
+
+        instance.set({part: alphaPart2, record: alphaRecord2});
+
+        actions = instance.getReference('actions');
+        expect(actions.items.every(btn => !btn.disabled)).toBe(true);
+
+        instance.onConfirmYesClick();
+        expect(events).toHaveLength(3);
+
+        // Returning to the answered record cannot send another answer: the session applied the resolution
+        // in place (same record object, replaced part object)
+        const resolvedPart = {...alphaPart2, resolution: {payload: {approved: true}, resolvedAt: '2027-01-01T00:00:00.000Z', status: 'resolved'}};
+        alphaRecord2.parts[0] = resolvedPart;
+        instance.set({record: alphaRecord2, part: resolvedPart});
+
+        expect(instance.vdom['data-state']).toBe('resolved');
+        expect(instance.getReference('actions').items).toHaveLength(0);
+        instance.onDenyClick();
+        instance.onConfirmYesClick();
+        expect(events).toHaveLength(3);
+    });
+
+    test('afterSetRecord alone clears a stale lock: the same part object rebound to a distinct record re-enables the card despite the syncState cache', () => {
+        const part    = {id: 'int-shared', message: 'Alpha: proceed with the rollout?', reason: 'confirmation', resolution: null, type: 'interrupt'},
+              recordA = {id: 'msg-shared', parts: [part]},
+              recordB = {id: 'msg-shared', parts: [part]}; // same part object reference, distinct record object
+
+        instance = Neo.create(InterruptPart, {appName, part, record: recordA});
+
+        const events = [];
+        instance.on('resolve', data => events.push(data));
+
+        // Answer Alpha's question -> the lock is held for (recordA, 'int-shared') and the buttons are disabled
+        instance.onConfirmYesClick();
+        expect(events).toHaveLength(1);
+        expect(instance.getReference('actions').items.every(btn => btn.disabled)).toBe(true);
+
+        // Rebind ONLY the record (identical part object, no tool call reference): afterSetRecord must clear the
+        // stale lock and force a resync even though syncState's early-return cache would otherwise match
+        instance.record = recordB;
+
+        expect(instance.getReference('actions').items.every(btn => !btn.disabled)).toBe(true);
+
+        // The rebound card accepts an answer for the new record
+        instance.onDenyClick();
+        expect(events).toHaveLength(2);
+        expect(events[1]).toMatchObject({interruptId: 'int-shared', payload: {approved: false}, status: 'resolved'});
+    });
+
+    test('control: a distinct interrupt id on a recycled record still unlocks the card', () => {
+        const partA   = {id: 'int-control-a', message: 'First question?', reason: 'confirmation', resolution: null, type: 'interrupt'},
+              partB   = {id: 'int-control-b', message: 'Second question?', reason: 'confirmation', resolution: null, type: 'interrupt'},
+              recordA = {id: 'msg-control', parts: [partA]},
+              recordB = {id: 'msg-control', parts: [partB]};
+
+        instance = Neo.create(InterruptPart, {appName, part: partA, record: recordA});
+
+        const events = [];
+        instance.on('resolve', data => events.push(data));
+
+        instance.onConfirmYesClick();
+        expect(events).toHaveLength(1);
+
+        instance.set({record: recordB, part: partB});
+
+        const actions = instance.getReference('actions');
+        expect(actions.items.every(btn => !btn.disabled)).toBe(true);
+
+        instance.onDenyClick();
+        expect(events).toHaveLength(2);
+        expect(events[1]).toMatchObject({interruptId: 'int-control-b', payload: {approved: false}, status: 'resolved'})
+    });
+
+    test('an in-flight form submit stays fenced to the record and part it started on', async () => {
+        const events   = [],
+              flush    = () => new Promise(resolve => setTimeout(resolve, 0)),
+              makeCard = record => {
+                  const card = Neo.create(InterruptPart, {appName, part: record.parts[0], record});
+                  card.on('resolve', data => events.push(data));
+                  return card
+              },
+              makeInputRecord = (recordId, partId, message) => ({
+                  id   : recordId,
+                  parts: [{id: partId, message, reason: 'input_required', resolution: null, type: 'interrupt'}]
+              });
+
+        // 1. Record-only rebind while form.validate() is in flight (the part object is unchanged)
+        {
+            const recordA = makeInputRecord('msg-fence-1', 'int-fence-1', 'First asking'),
+                  recordB = {id: 'msg-fence-1', parts: [recordA.parts[0]]},
+                  card    = makeCard(recordA);
+
+            try {
+                const form = card.getFormContainer();
+                form.items[0].value = 'typed under record A';
+
+                let releaseValidate;
+                form.validate = () => new Promise(resolve => { releaseValidate = () => resolve(true) });
+
+                const submit = card.onSubmitClick();
+                card.record = recordB;
+                releaseValidate();
+                await submit;
+                await flush();
+
+                expect(events).toHaveLength(0)
+            } finally {
+                card.destroy()
+            }
+        }
+
+        // 2. Record-only rebind while form.getSubmitValues() is in flight (the first guard already passed)
+        {
+            const recordA = makeInputRecord('msg-fence-2', 'int-fence-2', 'Second asking'),
+                  recordB = {id: 'msg-fence-2', parts: [recordA.parts[0]]},
+                  card    = makeCard(recordA);
+
+            try {
+                const form = card.getFormContainer();
+                form.items[0].value = 'typed under record A';
+
+                let releaseValues, valuesRequested = false;
+                form.getSubmitValues = () => {
+                    valuesRequested = true;
+                    return new Promise(resolve => { releaseValues = () => resolve({text: 'typed under record A'}) })
+                };
+
+                const submit = card.onSubmitClick();
+
+                for (let i = 0; i < 100 && !valuesRequested; i++) await flush();
+                expect(valuesRequested).toBe(true);
+
+                card.record = recordB;
+                releaseValues();
+                await submit;
+                await flush();
+
+                expect(events).toHaveLength(0)
+            } finally {
+                card.destroy()
+            }
+        }
+
+        // 3. Full rebind (record and part) while form.validate() is in flight
+        {
+            const recordA = makeInputRecord('msg-fence-3', 'int-fence-3', 'Third asking'),
+                  recordB = makeInputRecord('msg-fence-3', 'int-fence-3', 'Third asking elsewhere'),
+                  card    = makeCard(recordA);
+
+            try {
+                const form = card.getFormContainer();
+                form.items[0].value = 'typed under record A';
+
+                let releaseValidate;
+                form.validate = () => new Promise(resolve => { releaseValidate = () => resolve(true) });
+
+                const submit = card.onSubmitClick();
+                card.set({record: recordB, part: recordB.parts[0]});
+                releaseValidate();
+                await submit;
+                await flush();
+
+                expect(events).toHaveLength(0)
+            } finally {
+                card.destroy()
+            }
+        }
+    });
+
     test('Contract Ledger: [mergeFrom], protected hooks, reference-identity configs, and live i18n (ADR 0046)', () => {
         // 1. Subclass hooks getDetailsConfig & getActions
         const custom = Neo.create(CustomInterrupt, {

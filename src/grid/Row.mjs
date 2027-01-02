@@ -88,6 +88,12 @@ class Row extends Component {
      * @protected
      */
     renderedPageOffset = 0
+    /**
+     * The record version this row last painted, so silent record updates invalidate recycled rows.
+     * @member {Number|null} renderedRecordVersion=null
+     * @protected
+     */
+    renderedRecordVersion = null
 
     /**
      * Gives a recycled cell the id of its new slot. A content-sized text container inside it takes the matching
@@ -420,6 +426,7 @@ class Row extends Component {
                 selectedColCls     = selectionModel?.selectedColumnCellCls || 'neo-selected';
 
             delete vdom.data?.recordId;
+            me.renderedRecordVersion = null;
 
             view?.rowSelectionModel ? view.rowSelectionModel.applyRowSelection(me, null) : delete vdom['aria-selected'];
 
@@ -466,8 +473,9 @@ class Row extends Component {
             cache              = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store},
             rowHeight;
 
-        me.renderedPageOffset = gridBody.pageOffset;
-        rowHeight             = me.getRowHeight(rowIndex) + 'px';
+        me.renderedPageOffset    = gridBody.pageOffset;
+        me.renderedRecordVersion = record.version ?? null;
+        rowHeight                = me.getRowHeight(rowIndex) + 'px';
 
         Object.assign(vdom, {
             data : {recordId, rowId: rowIndex},
@@ -992,30 +1000,32 @@ class Row extends Component {
     }
 
     /**
-     * @summary Updates this pooled row to display a record, refreshing cells when the record instance changes.
+     * @summary Updates this pooled row to display a record, refreshing cells when the record identity, row index,
+     * geometry, or record version changes.
      *
      * This is the core method of the Row Pooling architecture. It is called by `Neo.grid.Body`
      * during scrolling or rendering. It updates the internal state (`record`, `rowIndex`)
      * and triggers a VDOM update to reflect the new data.
      *
-     * @param {Object} data
-     * @param {Boolean} [data.force=false] True to force a VDOM update even if record and rowIndex are unchanged.
-     * @param {Object} data.record The new record to display.
-     * @param {Boolean} [data.recycle=true] True to reuse cell VDOMs only while retaining the same record instance.
-     * @param {Number} data.rowIndex The new row index.
+     * @param {Object}  data
+     * @param {Boolean} [data.force=false]  True to force a VDOM update even if record, version, and rowIndex are unchanged.
+     * @param {Object}  data.record         The new record to display.
+     * @param {Boolean} [data.recycle=true] True to reuse cell VDOMs only while retaining the same record instance and version.
+     * @param {Number}  data.rowIndex       The new row index.
      * @param {Boolean} [data.silent=false] True to prevent an immediate VDOM update (useful for batching).
      * @returns {Boolean} True when this row's VDOM was updated, false when skipped.
      */
     updateContent({force=false, record, recycle=true, rowIndex, silent=false}) {
-        let me = this;
+        let me          = this,
+            sameVersion = me.renderedRecordVersion === (record?.version ?? null);
 
         // Optimization: Skip VDOM generation if the state hasn't changed.
         // This prevents thousands of redundant updates during simple scrolling.
-        if (!force && me.record === record && me.rowIndex === rowIndex && !me.hasStaleGeometry()) {
+        if (!force && me.record === record && me.rowIndex === rowIndex && sameVersion && !me.hasStaleGeometry()) {
             return false
         }
 
-        recycle     = recycle && me.record === record;
+        recycle     = recycle && me.record === record && sameVersion;
         me.record   = record;
         me.rowIndex = rowIndex;
 

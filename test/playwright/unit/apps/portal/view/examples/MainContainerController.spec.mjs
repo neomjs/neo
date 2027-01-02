@@ -1597,7 +1597,10 @@ test.describe('Portal examples canonical catalog', () => {
     });
 
     test('places the 12 featured Start here demonstrations first in #21140 catalog order', () => {
-        expect(catalog.slice(0, 12).map(record => record.id)).toEqual(startHereIds);
+        // the Living Tree is authored beside the Mended Year, and it isn't featured: a visitor gets the 12 first
+        expect(catalog.slice(0, 13).map(record => record.id))
+            .toEqual(startHereIds.toSpliced(startHereIds.indexOf('mended-year') + 1, 0, 'living-tree'));
+        expect(ExampleCatalog.order(catalog).slice(0, 12).map(record => record.id)).toEqual(startHereIds);
         expect(catalog.filter(record => record.featured).map(record => record.id)).toEqual(startHereIds);
         expect(catalog.find(record => record.id === 'helix').name).toBe('3D Helix')
     });

@@ -27,6 +27,13 @@ class StoreHistory extends History {
     }
 
     /**
+     * Exact retained frozen step from the most recent `appendRow` inside {@link #append},
+     * read synchronously by {@link #recordEdits} so `append` preserves its Boolean contract.
+     * @member {Object|null}
+     * @private
+     */
+    #lastAppendedRow = null
+    /**
      * @summary Only retained steps keep proofs alive. Tokens reference no records and never enter step data.
      * @member {WeakMap}
      * @private
@@ -49,7 +56,12 @@ class StoreHistory extends History {
      * @returns {Boolean} Whether history recorded the edit
      */
     append(row) {
-        return Boolean(this.appendRow(row, retained => this.bindMemberships(retained)))
+        let me       = this,
+            retained = me.appendRow(row, step => me.bindMemberships(step));
+
+        me.#lastAppendedRow = retained;
+
+        return Boolean(retained)
     }
 
     /**
@@ -162,12 +174,14 @@ class StoreHistory extends History {
 
     /**
      * @summary Records a batch as one step, called inside its adoption seal: all rows hold their new values,
-     * and a thrown admission still rolls them back.
+     * and a thrown admission still rolls them back. Returns the exact retained, membership-bound frozen step,
+     * or `null` when no step was admitted.
      * @param {Object[]} rows   `{item, key, values}` per row, as `writeRows()` gets them
      * @param {Object[]} before The values each row held for its fields before the batch, in `rows` order
+     * @returns {Object|null}
      */
     recordBatch(rows, before) {
-        this.recordEdits(rows.map(({item, key, values}, index) => ({
+        return this.recordEdits(rows.map(({item, key, values}, index) => ({
             changes: Object.keys(values).map(name => ({
                 name,
                 oldValue: before[index][name],
@@ -179,8 +193,10 @@ class StoreHistory extends History {
 
     /**
      * @summary Records edits as one step, or none when an edit cannot be reversed. A calculated field derives from
-     * the others, and a field whose value did not change is no edit.
+     * the others, and a field whose value did not change is no edit. Returns the exact retained, membership-bound
+     * frozen step, or `null` when no step was admitted.
      * @param {Object[]} edits `{key, changes}` per edited row, `changes` being `{name, oldValue, value}` per field
+     * @returns {Object|null}
      */
     recordEdits(edits) {
         let me          = this,
@@ -204,7 +220,7 @@ class StoreHistory extends History {
                 to   = me.toPlain(value);
 
                 if (!field || name === keyProperty || from === undefined || to === undefined) {
-                    return
+                    return null
                 }
 
                 if (!Neo.isEqual(from, to)) {
@@ -216,7 +232,18 @@ class StoreHistory extends History {
             Object.keys(after).length > 0 && records.push({key, before, after})
         }
 
-        records.length > 0 && me.append({records})
+        if (!records.length) {
+            return null
+        }
+
+        me.#lastAppendedRow = null;
+
+        let recorded = me.append({records}),
+            retained = recorded ? me.#lastAppendedRow : null;
+
+        me.#lastAppendedRow = null;
+
+        return retained
     }
 
     /**

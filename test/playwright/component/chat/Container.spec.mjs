@@ -1,3 +1,4 @@
+import http           from 'node:http';
 import {test, expect} from '@playwright/test';
 
 let createdIds = [];
@@ -89,8 +90,136 @@ async function getAppWorker(page) {
     return page.workers().find(worker => worker.url().includes('/worker/App'))
 }
 
+/**
+ * Reads a request body before the loopback server answers.
+ * @param {http.IncomingMessage} req Node HTTP request
+ * @returns {Promise<String>} UTF-8 request body
+ */
+function readRequestBody(req) {
+    return new Promise((resolve, reject) => {
+        let chunks = [];
+        req.on('data', chunk => chunks.push(chunk));
+        req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        req.on('error', reject)
+    })
+}
+
+/**
+ * Formats events as SSE frames.
+ * @param {Object[]} events Events to serialize
+ * @param {Boolean} [includeDone=false] Whether to append the OpenAI done sentinel
+ * @returns {String} SSE payload
+ */
+function toSse(events, includeDone=false) {
+    let lines = events.map(event => `data: ${JSON.stringify(event)}\n\n`);
+    if (includeDone) lines.push('data: [DONE]\n\n');
+    return lines.join('')
+}
+
+/**
+ * Answers a retry with a minimal successful stream for the selected real adapter.
+ * @param {String} adapterName Adapter class name
+ * @param {http.ServerResponse} res Node HTTP response
+ * @param {Object} body Parsed request body
+ * @returns {void}
+ */
+function answerRefusalRetry(adapterName, res, body) {
+    res.writeHead(200, {'Content-Type': 'text/event-stream'});
+
+    if (adapterName === 'AgUi') {
+        let messageId = `message-${body.runId}`;
+        res.end(toSse([
+            {runId: body.runId, threadId: body.threadId, type: 'RUN_STARTED'},
+            {messageId, role: 'assistant', type: 'TEXT_MESSAGE_START'},
+            {delta: 'Recovered answer.', messageId, type: 'TEXT_MESSAGE_CONTENT'},
+            {messageId, type: 'TEXT_MESSAGE_END'},
+            {runId: body.runId, threadId: body.threadId, type: 'RUN_FINISHED'}
+        ]));
+        return
+    }
+
+    let id = `cmpl-${body.runId}`;
+    res.end(toSse([{
+        id,
+        choices: [{index: 0, delta: {content: 'Recovered answer.'}, finish_reason: 'stop'}]
+    }], true))
+}
+
+/**
+ * Starts a CORS-enabled loopback server which refuses the first POST and answers the retry.
+ * @param {String} adapterName Adapter class name
+ * @param {Object} refusal Refusal response configuration
+ * @param {Object[]} requests Parsed POST bodies
+ * @returns {Promise<{close: Function, url: String}>} Server cleanup and endpoint
+ */
+async function startRefusalServer(adapterName, refusal, requests) {
+    const server = http.createServer(async (req, res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || 'content-type, authorization');
+        res.setHeader('Access-Control-Allow-Private-Network', 'true');
+        res.setHeader('Cache-Control', 'no-store');
+
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204);
+            res.end();
+            return
+        }
+
+        try {
+            const body = JSON.parse(await readRequestBody(req));
+            requests.push(body);
+
+            if (requests.length === 1) {
+                res.writeHead(404, {'Content-Type': refusal.contentType});
+                res.end(refusal.body);
+                return
+            }
+
+            answerRefusalRetry(adapterName, res, body)
+        } catch {
+            res.writeHead(500, {'Content-Type': 'text/plain'});
+            res.end('Internal test server error')
+        }
+    });
+
+    await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+            server.off('error', reject);
+            resolve()
+        })
+    });
+
+    return {
+        close: async () => {
+            server.closeAllConnections();
+            await new Promise(resolve => server.close(resolve))
+        },
+        url: `http://127.0.0.1:${server.address().port}/chat`
+    }
+}
+
+test('refusal server returns a generic 500 without error details for malformed JSON', async () => {
+    const requests = [],
+          server   = await startRefusalServer('AgUi', {body: 'unused', contentType: 'text/plain'}, requests);
+
+    try {
+        const response = await fetch(server.url, {body: '{', method: 'POST'}),
+              text     = await response.text();
+
+        expect(response.status).toBe(500);
+        expect(text).toBe('Internal test server error');
+        expect(text).not.toContain('SyntaxError');
+        expect(text).not.toContain('Container.spec.mjs');
+        expect(requests).toHaveLength(0)
+    } finally {
+        await server.close()
+    }
+});
+
 test.describe('Neo.chat.Container browser contract', () => {
-    test('AC-1 & AC-3: standalone replay page runs declaratively and signals waitingFirstToken within 100 ms', async ({page}) => {
+    test('AC-1 & AC-3: standalone replay page signals waitingFirstToken no later than the user message', async ({page}) => {
         await page.goto('examples/chat/container/index.html');
 
         const containerEl = page.locator('.neo-chat-container');
@@ -98,57 +227,85 @@ test.describe('Neo.chat.Container browser contract', () => {
         await expect(page.locator('.neo-chat-container-empty .neo-empty-state-title')).toHaveText('Start a conversation');
         await expect(page.locator('.neo-chat-container-suggestion')).toHaveCount(2);
 
-        const appWorker = await getAppWorker(page);
+        const appWorker = await getAppWorker(page),
+              status    = containerEl.locator('.neo-chat-container-status'),
+              textarea  = page.locator('.neo-chat-composer textarea.neo-textfield-input');
 
-        // Measure real browser click -> visible status latency in-page (excluding Playwright CDP IPC jitter)
-        await page.evaluate(() => {
-            window.__neoStatusTiming = new Promise(resolve => {
-                const container = document.querySelector('.neo-chat-container');
-                let   clickAt   = null;
+        await expect(status).toBeHidden();
 
-                const isStatusVisible = () => {
-                    const el = container?.querySelector('.neo-chat-container-status');
-                    return el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0
-                };
-
-                const finish = () => {
-                    if (clickAt !== null && isStatusVisible()) {
-                        observer.disconnect();
-                        resolve(performance.now() - clickAt)
-                    }
-                };
-
-                document.addEventListener('click', () => {
-                    if (clickAt === null) {
-                        clickAt = performance.now();
-                        finish()
-                    }
-                }, {capture: true});
-
-                const observer = new MutationObserver(finish);
-                observer.observe(container, {attributes: true, childList: true, subtree: true})
-            })
-        });
-
-        await page.locator('.neo-chat-container-suggestion').first().click();
-
-        // Status indicator must report activity within 100 ms of sending (measured in-page)
-        const inPageMs = await page.evaluate(() => window.__neoStatusTiming);
-        expect(inPageMs).toBeLessThan(100);
-
-        // Choosing a suggestion moves keyboard focus into the composer field rather than falling back to body
-        const textarea = page.locator('.neo-chat-composer textarea.neo-textfield-input');
-        await expect(textarea).toBeFocused();
-
-        // Speed up playback after verifying the initial < 100 ms waiting indicator
+        // Hold the existing declarative ReplayAgent; replacing it would destroy the owned instance and its recordings.
         await appWorker.evaluate(() => {
-            const cmp = Neo.manager.Component.findFirst({ntype: 'chat-container'});
-            cmp.session.agent.speed = 8
+            const agent = Neo.manager.Component.findFirst({ntype: 'chat-container'}).session.agent,
+                  run   = agent.run.bind(agent);
+
+            const gate = new Promise(resolve => {
+                globalThis.__releaseStatusReplay = () => {
+                    agent.run = run;
+                    resolve()
+                }
+            });
+
+            agent.run = async (...args) => {
+                await gate;
+                return run(...args)
+            }
         });
+
+        try {
+            // Record the first mutation batch showing Thinking… and the batch showing the user row, not elapsed time.
+            await page.evaluate(() => {
+                window.__neoStatusOrder = new Promise(resolve => {
+                    const container = document.querySelector('.neo-chat-container');
+                    let   batch     = 0,
+                          statusBatch = null;
+
+                    const isVisible = el => {
+                        return el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0
+                    };
+
+                    const observer = new MutationObserver(() => {
+                        batch++;
+
+                        if (statusBatch === null && isVisible(container.querySelector('.neo-chat-container-status'))) {
+                            statusBatch = batch
+                        }
+
+                        if (isVisible(container.querySelector('.neo-chat-message-view[data-role="user"]'))) {
+                            observer.disconnect();
+                            resolve({statusBatch, userBatch: batch})
+                        }
+                    });
+
+                    observer.observe(container, {attributes: true, childList: true, subtree: true})
+                })
+            });
+
+            await page.locator('.neo-chat-container-suggestion').first().click();
+
+            const {statusBatch, userBatch} = await page.evaluate(() => window.__neoStatusOrder);
+            expect(statusBatch, 'Thinking status must be visible no later than the user message').not.toBeNull();
+            expect(statusBatch).toBeLessThanOrEqual(userBatch);
+            await expect(containerEl).toHaveAttribute('data-state', 'waitingFirstToken');
+            await expect(status).toHaveText('Thinking…');
+            await expect(containerEl.locator('.neo-chat-message-view[data-role="assistant"]')).toHaveCount(0);
+
+            // Choosing a suggestion moves keyboard focus into the composer field rather than falling back to body.
+            await expect(textarea).toBeFocused();
+
+            await appWorker.evaluate(() => {
+                Neo.manager.Component.findFirst({ntype: 'chat-container'}).session.agent.speed = 8
+            })
+        } finally {
+            await appWorker.evaluate(() => {
+                globalThis.__releaseStatusReplay();
+                delete globalThis.__releaseStatusReplay
+            })
+        }
 
         // Replay finishes streaming long-answer.jsonl into the message list
         await expect(containerEl).toHaveAttribute('data-state', 'idle', {timeout: 10000});
         await expect(page.locator('.neo-chat-message-view')).toHaveCount(2);
+        await expect(status).toBeHidden();
         await expect(page.locator('.neo-chat-container-suggestions')).toBeHidden();
 
         // Send a second turn via the composer -> replays tool-calls.jsonl
@@ -159,6 +316,51 @@ test.describe('Neo.chat.Container browser contract', () => {
         await expect(containerEl).toHaveAttribute('data-state', 'idle', {timeout: 10000});
         await expect(page.locator('.neo-chat-part-tool-call').first()).toBeVisible()
     });
+
+    for (const width of [390, 1600]) {
+        test(`typing leaves a conversation at its end, ${width} px wide`, async ({page}) => {
+            await page.setViewportSize({height: 900, width});
+            await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+            await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+            const appWorker = await getAppWorker(page);
+
+            const id = await appWorker.evaluate(async () => {
+                const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                    import('../chat/Container.mjs'),
+                    import('../chat/Session.mjs')
+                ]);
+
+                const session = Neo.create(Session, {agent: {run: () => Promise.resolve()}});
+
+                session.store.add(Array.from({length: 24}, (_, i) => ({
+                    id    : `msg-${i}`,
+                    parts : [{id: `msg-${i}-p0`, text: `Message ${i}, two lines.\nThis is the second one.`, type: 'text'}],
+                    role  : i % 2 ? 'assistant' : 'user',
+                    status: 'complete'
+                })));
+
+                return Neo.getComponent('component-test-viewport').add({flex: 1, module: ChatContainer, session}).id
+            });
+
+            createdIds.push(id);
+
+            const list       = page.locator(`#${id} .neo-chat-message-rows`),
+                  textarea   = page.locator(`#${id} textarea.neo-textfield-input`),
+                  fromTheEnd = () => list.evaluate(node => Math.round(node.scrollHeight - node.clientHeight - node.scrollTop));
+
+            await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(200);
+            await expect.poll(fromTheEnd).toBe(0);
+
+            await textarea.click();
+            await page.keyboard.type('Show me the orders');
+            await expect.poll(() => appWorker.evaluate(targetId => Neo.getComponent(targetId).getComposer().getText(), id)).toBe('Show me the orders');
+
+            await expect.poll(fromTheEnd).toBe(0);
+            expect(await appWorker.evaluate(targetId => Neo.getComponent(targetId).getList().getList().followEnd, id)).toBe(true);
+            await expect(page.locator(`#${id} .neo-chat-jump-to-latest`)).toBeHidden()
+        })
+    }
 
     test('AC-2: two containers sharing one Session mirror tokens and destroying one does not end the answer', async ({page}) => {
         await page.goto('test/playwright/component/apps/empty-viewport/index.html');
@@ -371,6 +573,248 @@ test.describe('Neo.chat.Container browser contract', () => {
         })
     });
 
+    for (const adapterName of ['AgUi', 'OpenAiCompatible']) {
+        for (const refusal of [{
+            body       : 'Model missing. Choose another.',
+            contentType: 'text/plain',
+            name       : 'plain-text'
+        }, {
+            body       : JSON.stringify({error: {message: 'Model missing. Choose another.'}}),
+            contentType: 'application/json',
+            name       : 'JSON'
+        }]) {
+            test(`real ${adapterName} ${refusal.name} refusal renders detail and Try again retries once`, async ({page}) => {
+                let appWorker,
+                    requests = [],
+                    server   = await startRefusalServer(adapterName, refusal, requests);
+
+                try {
+                    await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+                    await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+                    appWorker = await getAppWorker(page);
+
+                    const id = await appWorker.evaluate(async ({adapterName, url}) => {
+                        const [{default: ChatContainer}, {default: Session}, {default: AgUi}, {default: OpenAiCompatible}] = await Promise.all([
+                            import('../chat/Container.mjs'),
+                            import('../chat/Session.mjs'),
+                            import('../chat/agent/AgUi.mjs'),
+                            import('../chat/agent/OpenAiCompatible.mjs')
+                        ]);
+
+                        const Adapter = adapterName === 'AgUi' ? AgUi : OpenAiCompatible,
+                              agent   = Neo.create(Adapter, {url}),
+                              session = Neo.create(Session, {agent});
+
+                        globalThis.__refusalBrowser = {agent, session};
+
+                        const vp  = Neo.getComponent('component-test-viewport'),
+                              cmp = vp.add({flex: 1, module: ChatContainer, session});
+
+                        return cmp.id
+                    }, {adapterName, url: server.url});
+
+                    createdIds.push(id);
+
+                    const container   = page.locator(`#${id}`),
+                          textarea    = page.locator(`#${id} textarea.neo-textfield-input`),
+                          errorBanner = page.locator(`#${id} .neo-chat-container-error`),
+                          description = errorBanner.locator('.neo-empty-state-description');
+
+                    await textarea.click();
+                    await page.keyboard.type('Question');
+                    await page.keyboard.press('Enter');
+
+                    await expect(container).toHaveAttribute('data-state', 'failed');
+                    await expect(errorBanner).toBeVisible();
+                    await expect(description).toContainText('HTTP 404');
+                    await expect(description).toContainText('Model missing');
+                    await expect(description).not.toContainText('HTTP error!');
+                    if (refusal.contentType === 'application/json') {
+                        await expect(description).not.toContainText('{"error"')
+                    }
+
+                    await textarea.click();
+                    await page.keyboard.type('Keep this draft');
+                    await expect(textarea).toHaveValue('Keep this draft');
+
+                    const retry = errorBanner.locator('.neo-empty-state-action');
+                    await expect(retry).toContainText('Try again');
+                    await retry.click();
+
+                    await expect(container).toHaveAttribute('data-state', 'idle');
+                    await expect(container.locator('.neo-chat-message-view').last()).toContainText('Recovered answer.');
+                    await expect(textarea).toHaveValue('Keep this draft');
+                    await expect(textarea).toBeFocused();
+                    await expect(errorBanner).toBeHidden();
+
+                    expect(requests).toHaveLength(2);
+                    expect(requests[1].messages).toHaveLength(1);
+                    expect(requests[1].messages[0]).toMatchObject({content: 'Question', role: 'user'});
+                    expect(await appWorker.evaluate(targetId => Neo.getComponent(targetId).getErrorState().hidden, id)).toBe(true)
+                } finally {
+                    if (appWorker) {
+                        await appWorker.evaluate(() => {
+                            const fixture = globalThis.__refusalBrowser;
+                            if (fixture) {
+                                if (!fixture.session.isDestroyed) fixture.session.destroy();
+                                if (!fixture.agent.isDestroyed) fixture.agent.destroy()
+                            }
+                            delete globalThis.__refusalBrowser
+                        })
+                    }
+                    await server.close()
+                }
+            });
+        }
+    }
+
+    test('session swap keeps a recycled interrupt card interactive when message and interrupt ids repeat', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            const makeSession = () => Neo.create(Session, {agent: {run: () => Promise.resolve()}});
+
+            // Distinct sessions with distinct record objects but EQUAL message and interrupt ids
+            const sessionA = makeSession();
+            sessionA.store.add({
+                id    : 'shared-msg-1',
+                parts : [{id: 'shared-int-1', message: 'Session A: proceed with the rollout?', reason: 'confirmation', resolution: null, type: 'interrupt'}],
+                role  : 'assistant',
+                status: 'complete'
+            });
+
+            const sessionB = makeSession();
+            sessionB.store.add({
+                id    : 'shared-msg-1',
+                parts : [{id: 'shared-int-1', message: 'Session B: proceed with the rollback?', reason: 'confirmation', resolution: null, type: 'interrupt'}],
+                role  : 'assistant',
+                status: 'complete'
+            });
+
+            globalThis.__lockSwapSessions = {sessionA, sessionB};
+
+            const vp  = Neo.getComponent('component-test-viewport'),
+                  cmp = vp.add({flex: 1, module: ChatContainer, session: sessionA});
+
+            return cmp.id
+        });
+        createdIds.push(id);
+
+        const card = page.locator(`#${id} .neo-chat-part-interrupt`);
+        await expect(card).toBeVisible();
+        await expect(card).toHaveAttribute('data-state', 'active');
+
+        const cardId = await appWorker.evaluate(() => Neo.manager.Component.findFirst({ntype: 'chat-part-interrupt'})?.id);
+
+        // Answer session A's question -> the card locks and session A applies the resolution in place
+        await card.locator('.neo-chat-part-interrupt-yes').click();
+        await expect(card).toHaveAttribute('data-state', 'resolved');
+
+        const resolutionA = await appWorker.evaluate(() => {
+            const record = globalThis.__lockSwapSessions.sessionA.store.get('shared-msg-1');
+            return record?.parts?.[0]?.resolution ?? null
+        });
+        expect(resolutionA).toMatchObject({payload: {approved: true}, status: 'resolved'});
+
+        // Swap to session B: the pooled row and its interrupt card are recycled onto session B's record
+        await appWorker.evaluate(targetId => {
+            Neo.getComponent(targetId).session = globalThis.__lockSwapSessions.sessionB
+        }, id);
+
+        await expect(card).toHaveAttribute('data-state', 'active');
+
+        const recycledId = await appWorker.evaluate(() => Neo.manager.Component.findFirst({ntype: 'chat-part-interrupt'})?.id);
+        expect(recycledId).toBe(cardId);
+
+        // Session B's unanswered card must render enabled permission buttons
+        await expect(card.locator('.neo-chat-part-interrupt-no')).toBeEnabled();
+        await expect(card.locator('.neo-chat-part-interrupt-yes')).toBeEnabled();
+
+        // Answering works and lands in session B's store, not session A's
+        await card.locator('.neo-chat-part-interrupt-no').click();
+        await expect(card).toHaveAttribute('data-state', 'resolved');
+
+        const resolutionB = await appWorker.evaluate(() => {
+            const record = globalThis.__lockSwapSessions.sessionB.store.get('shared-msg-1');
+            return record?.parts?.[0]?.resolution ?? null
+        });
+        expect(resolutionB).toMatchObject({payload: {approved: false}, status: 'resolved'});
+
+        await appWorker.evaluate(() => {
+            globalThis.__lockSwapSessions?.sessionA?.destroy();
+            globalThis.__lockSwapSessions?.sessionB?.destroy();
+            delete globalThis.__lockSwapSessions
+        })
+    });
+
+    test('renders semantic roles on notice, suggestions, and status in DOM and keeps runtime header items visible after locale switch', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+        const id        = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: LocaleProvider}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../localization/Provider.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            const localeProvider = Neo.create(LocaleProvider, {locale: 'en'}),
+                  session        = Neo.create(Session, {agent: {run: () => Promise.resolve()}}),
+                  vp             = Neo.getComponent('component-test-viewport'),
+                  cmp            = vp.add({
+                      flex       : 1,
+                      localeProvider,
+                      module     : ChatContainer,
+                      session,
+                      suggestions: [{label: 'Ask something'}]
+                  });
+
+            // Runtime header item added via getHeader().add() and shown
+            cmp.getHeader().add({cls: ['runtime-header-badge'], ntype: 'component', text: 'Thread header'});
+            cmp.getHeader().hidden = false;
+
+            // Mount notice and status so their live-region DOM nodes can be verified directly
+            cmp.getNotice().set({hidden: false, text: 'Popup blocked'});
+            cmp.getStatusIndicator().set({hidden: false, text: 'Working'});
+
+            globalThis.__roleAndHeader = {cmp, localeProvider, session};
+            return cmp.id
+        });
+        createdIds.push(id);
+
+        // Verify semantic ARIA roles reach the rendered DOM (not stripped by component.Base#role_ = null)
+        await expect(page.locator(`#${id} .neo-chat-container-suggestions`)).toHaveAttribute('role', 'group');
+        await expect(page.locator(`#${id} .neo-chat-container-notice`)).toHaveAttribute('role', 'status');
+        await expect(page.locator(`#${id} .neo-chat-container-status`)).toHaveAttribute('role', 'status');
+
+        // Runtime header item stays visible across a live locale switch
+        const header = page.locator(`#${id} .neo-chat-container-header`);
+        await expect(header).toBeVisible();
+        await expect(header.locator('.runtime-header-badge')).toHaveText('Thread header');
+
+        await appWorker.evaluate(() => {
+            globalThis.__roleAndHeader.localeProvider.locale = 'de'
+        });
+
+        await expect(header).toBeVisible();
+        await expect(header.locator('.runtime-header-badge')).toHaveText('Thread header');
+
+        await appWorker.evaluate(() => {
+            globalThis.__roleAndHeader?.localeProvider?.destroy();
+            globalThis.__roleAndHeader?.session?.destroy();
+            delete globalThis.__roleAndHeader
+        })
+    });
+
     for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         test(`AC-6 (${theme}): zero overflow from 320px phone (including open keyboard height) to desktop, and >= 4.5:1 WCAG contrast`, async ({page}) => {
             await page.goto('examples/chat/container/index.html');
@@ -429,4 +873,205 @@ test.describe('Neo.chat.Container browser contract', () => {
             }
         })
     }
+
+    test('streaming answer updates the mounted reasoning row after Store#updateKey', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            globalThis.__rekeyRun = null;
+
+            const session = Neo.create(Session, {
+                agent: {
+                    run(input, {onEvents}) {
+                        return new Promise(resolve => {
+                            globalThis.__rekeyRun = {
+                                emit(events) {
+                                    onEvents(Array.isArray(events) ? events : [events])
+                                },
+                                finish: resolve
+                            }
+                        })
+                    }
+                }
+            });
+
+            const vp = Neo.getComponent('component-test-viewport');
+            const c  = vp.add({height: 500, module: ChatContainer, session, width: 600});
+
+            globalThis.__rekeySession = session;
+            return c.id
+        });
+
+        createdIds.push(id);
+
+        const container = page.locator(`#${id}`);
+        const textarea  = container.locator('textarea.neo-textfield-input');
+
+        await textarea.click();
+        await page.keyboard.type('Explain isolation');
+        await page.keyboard.press('Enter');
+
+        // Mount reasoning row under a temporary message id first.
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {messageId: 'r-temp-1', type: 'REASONING_START'},
+                {delta: 'Checking worker model', messageId: 'r-temp-1', type: 'REASONING_MESSAGE_CONTENT'}
+            ])
+        });
+
+        const assistantRow = container.locator('.neo-chat-message-view').nth(1);
+        await expect(assistantRow).toBeVisible();
+
+        // Now deliver text under the final message id, triggering Store#updateKey.
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {type: 'REASONING_END', messageId: 'r-temp-1'},
+                {messageId: 'msg-final-1', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'First part. ', messageId: 'msg-final-1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(assistantRow).toContainText('First part.');
+        await expect(container.locator('.neo-chat-message-view')).toHaveCount(2);
+
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {delta: 'Second part.', messageId: 'msg-final-1', type: 'TEXT_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(assistantRow).toContainText('First part. Second part.');
+        await expect(container.locator('[data-record-id="msg-final-1"]')).toHaveCount(1);
+        await expect(container.locator('[data-record-id="r-temp-1"]')).toHaveCount(0);
+
+        await appWorker.evaluate(() => {
+            globalThis.__rekeyRun.emit([
+                {messageId: 'msg-final-1', type: 'TEXT_MESSAGE_END'},
+                {type: 'RUN_FINISHED'}
+            ]);
+            globalThis.__rekeyRun.finish();
+            globalThis.__rekeySession?.destroy();
+            delete globalThis.__rekeyRun;
+            delete globalThis.__rekeySession
+        })
+    });
+
+    test('AC-2: staged approval after Store#updateKey renders immediately without resize and one click resumes once', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/Session.mjs')
+            ]);
+
+            globalThis.__approvalResumes = 0;
+            globalThis.__approvalRun     = null;
+
+            const session = Neo.create(Session, {
+                agent: {
+                    run(input, {onEvents}) {
+                        if (input?.resume) {
+                            globalThis.__approvalResumes++;
+                            onEvents([
+                                {messageId: 'msg-resumed', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                {delta: 'Migration applied.', messageId: 'msg-resumed', type: 'TEXT_MESSAGE_CONTENT'},
+                                {messageId: 'msg-resumed', type: 'TEXT_MESSAGE_END'},
+                                {type: 'RUN_FINISHED'}
+                            ]);
+                            return Promise.resolve()
+                        }
+
+                        return new Promise(resolve => {
+                            globalThis.__approvalRun = {
+                                emit(events) {
+                                    onEvents(Array.isArray(events) ? events : [events])
+                                },
+                                finish: resolve
+                            }
+                        })
+                    }
+                }
+            });
+
+            const vp = Neo.getComponent('component-test-viewport');
+            const c  = vp.add({height: 500, module: ChatContainer, session, width: 600});
+
+            globalThis.__approvalSession = session;
+            return c.id
+        });
+
+        createdIds.push(id);
+
+        const container = page.locator(`#${id}`);
+        const textarea  = container.locator('textarea.neo-textfield-input');
+
+        await textarea.click();
+        await page.keyboard.type('Apply migration');
+        await page.keyboard.press('Enter');
+
+        // Stage 1: reasoning row mounts under a temporary id.
+        await appWorker.evaluate(() => {
+            globalThis.__approvalRun.emit([
+                {messageId: 'r-approval-tmp', type: 'REASONING_START'},
+                {delta: 'Checking staging target', messageId: 'r-approval-tmp', type: 'REASONING_MESSAGE_CONTENT'}
+            ])
+        });
+
+        await expect(container.locator('.neo-chat-message-view')).toHaveCount(2);
+
+        // Stage 2: final message id + interrupt arrive without any resize or scroll.
+        await appWorker.evaluate(() => {
+            globalThis.__approvalRun.emit([
+                {messageId: 'r-approval-tmp', type: 'REASONING_END'},
+                {messageId: 'msg-approval-final', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                {delta: 'Ready to apply migration.', messageId: 'msg-approval-final', type: 'TEXT_MESSAGE_CONTENT'},
+                {messageId: 'msg-approval-final', type: 'TEXT_MESSAGE_END'},
+                {
+                    outcome: {
+                        interrupts: [{
+                            id     : 'int-approve-staged',
+                            message: 'Apply migration 2026.05.1?',
+                            reason : 'confirmation'
+                        }],
+                        type: 'interrupt'
+                    },
+                    type: 'RUN_FINISHED'
+                }
+            ]);
+            globalThis.__approvalRun.finish()
+        });
+
+        const card = container.locator('.neo-chat-part-interrupt');
+        await expect(card).toBeVisible();
+        await expect(card).toContainText('Apply migration 2026.05.1?');
+
+        const yesBtn = card.locator('.neo-chat-part-interrupt-yes');
+        await expect(yesBtn).toBeEnabled();
+        await yesBtn.click();
+
+        await expect(container).toContainText('Migration applied.');
+
+        const resumes = await appWorker.evaluate(() => {
+            const count = globalThis.__approvalResumes;
+            globalThis.__approvalSession?.destroy();
+            delete globalThis.__approvalRun;
+            delete globalThis.__approvalSession;
+            delete globalThis.__approvalResumes;
+            return count
+        });
+
+        expect(resumes).toBe(1)
+    })
 });

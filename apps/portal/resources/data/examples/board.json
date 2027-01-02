@@ -193,8 +193,8 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "component": "Board",
-        "feature": "Ask your browser about the deals before and after a move",
-        "keywords": ["webmcp", "web mcp"],
+        "feature": "Ask your AI assistant about deals in this app before and after a move",
+        "keywords": ["webmcp", "web mcp", "crm"],
         "lookFor": "Choose whether your browser’s tools may read the board. Then advance Harbor Museum: its $18,000 leaves Proposal and appears in Negotiation.",
         "order": 1241,
         "since": "14.0.0"

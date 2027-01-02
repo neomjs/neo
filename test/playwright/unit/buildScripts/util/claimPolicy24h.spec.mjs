@@ -126,6 +126,7 @@ function createResponderHarness({
     eventsMap         = new Map(),
     issuesMap         = new Map(),
     linkedPrNodesMap  = new Map(),
+    listReactions     = () => [],
     mergedCountByUser = () => 0,
     permissionByUser  = () => 'read',
     searchCandidates  = () => [25014, 25015, 25016]
@@ -201,6 +202,7 @@ function createResponderHarness({
             }
         },
         paginate: async (fn, args) => {
+            if (fn === github.rest.reactions.listForIssueComment) return listReactions(args);
             if (fn === github.rest.pulls.list)          return [];
             if (fn === github.rest.issues.listComments) return [...(commentsMap.get(args.issue_number) || [])];
             if (fn === github.rest.issues.listEvents)   return [...(eventsMap.get(args.issue_number) || [])];
@@ -248,7 +250,8 @@ function createResponderHarness({
                 merge : async args => { mergeCalls.push(args); return {data: {}} },
                 update: async args => { prUpdates.push(args); return {data: {}} }
             },
-            repos: {
+            reactions: {listForIssueComment: Symbol('listForIssueComment')},
+            repos    : {
                 getCollaboratorPermissionLevel: async ({username}) => ({data: {permission: permissionByUser(username)}}),
                 getContent                    : async ({path: file}) => {
                     const payloads = {
@@ -297,6 +300,122 @@ function createResponderHarness({
 
     return {assigned, created, execute, graphqlCalls, mergeCalls, prUpdates, unassigned, updated, warnings}
 }
+
+test.describe('quiet refusals on free issues', () => {
+    const
+        issue   = curatedIssue({labels: [{name: 'help wanted'}]}),
+        at      = '2027-01-01T10:00:00Z',
+        ask     = (id, login = 'alice') => comment(login, addMs(at, id * 1000), '/claim', {id, userId: login === 'alice' ? 71 : 72}),
+        denied  = ask(1),
+        later   = ask(8, 'bob'),
+        bot     = {login: 'github-actions[bot]', type: 'Bot'},
+        refusal = {content: 'eyes', created_at: addMs(at, 2000), user: bot},
+        state   = (comments, extra = {}) => evaluateClaimState({at: later.created_at, claimant: 'alice', comments, issue, repository: REPO_FULL, ...extra});
+
+    test('only the exact refused request drops out of the queue, even when the requester tries again', () => {
+        const
+            quiet  = {...denied, claimReactions: [refusal]},
+            hold   = prAdmissionMarker({actorId: 71, outcome: 'held', pr: 333, repo: REPO_FULL}),
+            heldPr = {author: 'alice', authorId: 71, comments: [{body: hold, user: bot}], number: 333, repository: REPO_FULL},
+            decide = comments => decideClaim({comment: later, comments: [...comments, later], issue, openPullRequests: [heldPr], repoUrl: REPO_URL});
+
+        expect(decide([quiet]).assign).toBe(true);
+        expect(decide([quiet, ask(4)]).assign).toBe(false);
+        expect(state([quiet, ask(4)]).commentId).toBe(4);
+        expect(decideClaim({comment: quiet, comments: [quiet], issue, repoUrl: REPO_URL})).toBeNull();
+
+        const first = decideClaim({comment: denied, comments: [denied], heldByClaimant: [77], issue, repoUrl: REPO_URL}),
+              reply = {...comment(bot.login, addMs(at, 2000), first.body, {id: 2}), user: bot},
+              retry = {...ask(3), claimReactions: [{...refusal, created_at: addMs(at, 4000)}]};
+        expect(decide([denied, reply, retry]).assign).toBe(true);
+        expect(decide([denied, reply, retry, ask(5)]).assign).toBe(false)
+    });
+
+    test('a reaction cannot drop a pending, edited, uncertain or accepted request', () => {
+        for (const reaction of [
+            {...refusal, user: later.user}, {...refusal, user: {...bot, login: 'other[bot]'}},
+            {...refusal, content: '+1'}, {...refusal, created_at: 'unknown'}, {...refusal, created_at: addMs(at, 9000)}
+        ]) {
+            expect(state([{...denied, claimReactions: [reaction]}]).status).toBe('active')
+        }
+
+        const quiet = {...denied, claimReactions: [refusal]},
+              edits = [{diff: '/claim', editedAt: addMs(at, 4000)}, {diff: 'Withdrawn', editedAt: addMs(at, 3000)}, {diff: '/claim', editedAt: denied.created_at}];
+        expect(state([{...quiet, editsIncomplete: true}]).status).toBe('unknown');
+        expect(state([{...quiet, updated_at: edits[0].editedAt, userContentEdits: edits}]).status).toBe('active');
+
+        const grant = decideClaim({comment: denied, comments: [denied], issue, repoUrl: REPO_URL}),
+              reply = {...comment(bot.login, addMs(at, 3000), grant.assignedBody, {id: 3}), user: bot};
+        expect(state([quiet, reply], {issue: {...issue, assignees: [denied.user]}})).toMatchObject({receiptId: 3, status: 'active'})
+    });
+
+    test('an uncurated notice cannot reserve a newly offered issue or silence the next request', () => {
+        const notice = decideUncuratedClaim({comment: denied, issue: {...issue, labels: []}, repoUrl: REPO_URL}),
+              reply  = {...comment(bot.login, addMs(at, 2000), notice.body, {id: 2}), user: bot};
+
+        expect(state([denied, reply]).status).toBe('none');
+        expect(decideClaim({comment: denied, comments: [denied, reply], issue, repoUrl: REPO_URL})).toBeNull();
+        expect(decideClaim({comment: later, comments: [denied, reply, later], issue, repoUrl: REPO_URL}).assign).toBe(true);
+        expect(state([denied, reply, ask(3)]).commentId).toBe(3);
+        expect(state([denied, ask(2), {...reply, id: 3, created_at: addMs(at, 3000)}]).status).toBe('active');
+        expect(state([denied, {...reply, user: later.user}]).status).toBe('active');
+        expect(state([{...denied, updated_at: addMs(at, 3000)}, reply]).status).toBe('active')
+    });
+
+    test('the live issue and both guidance reads fetch the reaction author only for candidate comments', async () => {
+        const now = new Date(Date.now() - MINUTE_MS).toISOString();
+        for (const body of ['/claim', 'How do I start?']) {
+            const
+                first   = {...denied, created_at: now, reactions: {eyes: 2}},
+                current = {...later, body, created_at: addMs(now, 3000)},
+                ignored = {...comment('other', now, 'Hello'), reactions: {eyes: 1}},
+                reads   = [],
+                harness = createResponderHarness({
+                    commentsMap  : new Map([[issue.number, [first, ignored, current]]]),
+                    issuesMap    : new Map([[issue.number, {...issue}]]),
+                    listReactions: args => {
+                        reads.push(args);
+                        return [{...refusal, user: later.user}, {...refusal, created_at: addMs(now, 2000)}]
+                    }
+                });
+            await harness.execute('issue_comment', {action: 'created', comment: current, issue});
+            expect(harness.warnings).toEqual([]);
+            expect(reads).toEqual(Array(body === '/claim' ? 1 : 2).fill({comment_id: first.id, content: 'eyes', owner: 'neomjs', per_page: 100, repo: 'neo'}));
+            expect(harness.created).toHaveLength(1);
+            if (body === '/claim') expect(harness.assigned[0].assignees).toEqual(['bob']);
+            else expect(harness.created[0].body).toContain('comment `/claim`')
+        }
+    });
+
+    test('a failed reaction lookup keeps the earlier request in place', async () => {
+        const harness = createResponderHarness({
+            commentsMap  : new Map([[issue.number, [{...denied, reactions: {eyes: 1}}, later]]]),
+            issuesMap    : new Map([[issue.number, {...issue}]]),
+            listReactions: () => { throw new Error('unavailable') }
+        });
+        await harness.execute('issue_comment', {action: 'created', comment: later, issue});
+        expect(harness.assigned).toEqual([]);
+        expect(harness.warnings).toHaveLength(1);
+        expect(harness.created[0].body).toContain('This one is taken')
+    });
+
+    test('guidance rechecks the reaction before inviting a contributor', async () => {
+        const now     = new Date(Date.now() - MINUTE_MS).toISOString(),
+              first   = {...denied, created_at: now, reactions: {eyes: 1}},
+              current = {...later, body: 'Where do I start?', created_at: addMs(now, 3000)},
+              replies = [[{...refusal, created_at: addMs(now, 2000)}], [{...refusal, user: later.user}]],
+              harness = createResponderHarness({
+                  commentsMap  : new Map([[issue.number, [first, current]]]),
+                  issuesMap    : new Map([[issue.number, {...issue}]]),
+                  listReactions: () => replies.shift()
+              });
+
+        await harness.execute('issue_comment', {action: 'created', comment: current, issue});
+        expect(replies).toEqual([]);
+        expect(harness.created).toEqual([]);
+        expect(first).not.toHaveProperty('claimReactions')
+    })
+});
 
 test.describe('accepted claim clock and return before the sweep', () => {
     const

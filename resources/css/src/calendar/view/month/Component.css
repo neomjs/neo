@@ -64,6 +64,8 @@
             font-size       : .7em;
             margin          : 1px;
             padding         : 3px;
+            /* The header with the day names, 3.75em at the font size of the view */
+            scroll-margin   : 5.4em 0 2px;
 
             &.neo-dragproxy {
                 position: relative !important;
@@ -132,6 +134,7 @@
             padding       : 0 3px;
             pointer-events: auto;
             position      : relative;
+            scroll-margin : 3.8em 0 2px;
 
             /* The calendar colors are tints. An opaque base keeps day borders and the weekend shade out of a bar. */
             &::before {

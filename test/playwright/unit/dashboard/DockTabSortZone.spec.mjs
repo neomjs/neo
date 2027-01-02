@@ -189,17 +189,20 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
         });
 
         test('resolves dockItemId from the dragged button index in owner.getTabButtons() when an earlier tab is overflow-withheld', async () => {
-            const withheldTab = {id: 'tab-0', hidden: true, vdom: {removeDom: true}},
-                  visibleTabA = {id: 'tab-1', vdom: {}},
-                  visibleTabB = {id: 'tab-2', vdom: {}},
-                  fired       = [],
-                  original    = TabHeaderSortZone.prototype.onDragStart;
+            const withheldTab       = {id: 'tab-0', hidden: true, vdom: {removeDom: true}},
+                  visibleTabA       = {id: 'tab-1', vdom: {}},
+                  visibleTabB       = {id: 'tab-2', vdom: {}},
+                  fired             = [],
+                  originalOnStart   = TabHeaderSortZone.prototype.onDragStart,
+                  originalDragStart = TabHeaderSortZone.prototype.dragStart;
 
-            TabHeaderSortZone.prototype.onDragStart = async function() {
+            TabHeaderSortZone.prototype.onDragStart = async function(data) {
                 // Simulate SortZone#onDragStart filtering out withheldTab: visibleTabA is index 0 in sortableItems
                 this.dragComponent = visibleTabA;
-                this.startIndex    = 0
+                this.startIndex    = 0;
+                await DockTabSortZone.prototype.dragStart.call(this, data)
             };
+            TabHeaderSortZone.prototype.dragStart = async function() {};
 
             const zone = {
                 dockItemIds     : ['audit', 'metrics', 'logs'],
@@ -235,7 +238,8 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                     ['dockTearOutEntry', 'metrics']
                 ])
             } finally {
-                TabHeaderSortZone.prototype.onDragStart = original
+                TabHeaderSortZone.prototype.onDragStart = originalOnStart;
+                TabHeaderSortZone.prototype.dragStart   = originalDragStart
             }
         })
     });
@@ -1064,5 +1068,215 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                 }
             })
         }
+    });
+
+    test.describe('DragCoordinator resolution — synchronous bind and async onDragStart fallback', () => {
+        let coordinator;
+
+        const createOwner = (tabs = []) => ({
+            addDomListeners   : () => {},
+            cls               : [],
+            dragResortable    : true,
+            getDomRect        : async () => ({x: 0, y: 0, width: 300, height: 32}),
+            getTabButtons     : () => tabs,
+            items             : tabs,
+            on                : () => {},
+            removeCls         : () => {},
+            removeDomListeners: () => {},
+            style             : {},
+            un                : () => {},
+            up                : () => ({
+                fire            : () => {},
+                getCardContainer: () => ({
+                    getDomRect: async () => ({x: 0, y: 32, width: 300, height: 200})
+                })
+            })
+        });
+
+        test.beforeAll(async () => {
+            coordinator = (await import('../../../../src/manager/DragCoordinator.mjs')).default
+        });
+
+        test('binds an already-instantiated DragCoordinator synchronously during construct() and resolveDragCoordinator()', async () => {
+            expect(Neo.typeOf(Neo.manager?.DragCoordinator)).toBe('NeoInstance');
+
+            const crossWindowZone = Neo.create(DockTabSortZone, {
+                owner    : createOwner(),
+                sortGroup: 'sync-coordinator-bind',
+                windowId : 'sync-win-a'
+            });
+            const inWindowZone = Neo.create(DockTabSortZone, {
+                owner   : createOwner(),
+                windowId: 'sync-win-b'
+            });
+
+            try {
+                // Zero awaits: construct() must have bound the live singleton synchronously.
+                expect(crossWindowZone.dragCoordinator).toBe(coordinator);
+                // An in-window zone without sortGroup remains inert.
+                expect(inWindowZone.dragCoordinator).toBeNull();
+
+                // Explicit resolveDragCoordinator() binds synchronously before its promise settles.
+                const promise = inWindowZone.resolveDragCoordinator();
+
+                expect(inWindowZone.dragCoordinator).toBe(coordinator);
+                expect(await promise).toBe(coordinator)
+            } finally {
+                crossWindowZone.destroy();
+                inWindowZone.destroy()
+            }
+        });
+
+        test('falls back to dynamic import when Neo.manager.DragCoordinator is not instantiated', async () => {
+            const hadCoordinator = Object.hasOwn(Neo.manager, 'DragCoordinator'),
+                  previous       = Neo.manager.DragCoordinator,
+                  zone           = Neo.create(DockTabSortZone, {
+                      owner   : createOwner(),
+                      windowId: 'async-fallback-win'
+                  });
+
+            try {
+                delete Neo.manager.DragCoordinator;
+
+                const promise = zone.resolveDragCoordinator();
+
+                expect(zone.dragCoordinator, 'absent singleton must take the async dynamic-import path').toBeNull();
+                expect(await promise).toBe(coordinator);
+                expect(zone.dragCoordinator).toBe(coordinator)
+            } finally {
+                if (hadCoordinator) {
+                    Neo.manager.DragCoordinator = previous
+                }
+                zone.destroy()
+            }
+        });
+
+        test('stack-handle onDragStart awaits a delayed resolveDragCoordinator before stamping dockSourceOwnershipId and calling dragStart', async () => {
+            const pending = Promise.withResolvers(),
+                  order   = [],
+                  tab     = {id: 'delayed-stack-tab', vdom: {id: 'delayed-stack-tab'}},
+                  zone    = Neo.create(DockTabSortZone, {
+                      dockGroupNodeId : 'main-tabs',
+                      dockItemIds     : ['terminal'],
+                      dockSourceNodeId: 'main-tabs',
+                      dockWorkspaceId : 'ws-main',
+                      owner           : createOwner([tab]),
+                      windowId        : 'delayed-stack-win'
+                  });
+
+            try {
+                zone.sortGroup              = 'delayed-stack-group';
+                zone.dragCoordinator        = null;
+                zone.resolveDragCoordinator = () => {
+                    order.push('resolve-start');
+                    return pending.promise.then(resolved => {
+                        zone.dragCoordinator = resolved;
+                        order.push('resolve-done');
+                        return resolved
+                    })
+                };
+                zone.dragStart = async () => {
+                    order.push(['dragStart', zone.dragComponent?.dockSourceOwnershipId])
+                };
+
+                const starting = zone.onDragStart({
+                    path      : [{id: 'delayed-stack-tab'}],
+                    target    : {cls: ['neo-dock-stack-handle']},
+                    targetPath: [{cls: ['neo-dock-stack-handle']}, {id: 'delayed-stack-tab'}]
+                });
+
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(order, 'dragStart must wait for delayed coordinator warm-up').toEqual(['resolve-start']);
+                expect(tab.dockSourceOwnershipId).toBeUndefined();
+
+                pending.resolve({resolveSourceOwnership: () => 'group-delayed-stack'});
+                await starting;
+
+                expect(order).toEqual(['resolve-start', 'resolve-done', ['dragStart', 'group-delayed-stack']]);
+                expect(tab).toMatchObject({
+                    dockGroupNodeId      : 'main-tabs',
+                    dockItemId           : 'terminal',
+                    dockSourceOwnershipId: 'group-delayed-stack',
+                    dockSourceWorkspaceId: 'ws-main'
+                })
+            } finally {
+                zone.destroy()
+            }
+        });
+
+        test('ordinary tab onDragStart awaits a delayed resolveDragCoordinator and stamps dockSourceOwnershipId before dragStart', async () => {
+            const pending           = Promise.withResolvers(),
+                  order             = [],
+                  tab               = {id: 'delayed-tab-0', vdom: {id: 'delayed-tab-0', cls: ['neo-tab-header-button']}},
+                  originalOnStart   = TabHeaderSortZone.prototype.onDragStart,
+                  originalDragStart = TabHeaderSortZone.prototype.dragStart,
+                  zone              = Neo.create(DockTabSortZone, {
+                      dockItemIds     : ['terminal'],
+                      dockSourceNodeId: 'side-tabs',
+                      dockWorkspaceId : 'ws-main',
+                      owner           : createOwner([tab]),
+                      windowId        : 'delayed-tab-win'
+                  });
+
+            TabHeaderSortZone.prototype.onDragStart = async function(data) {
+                order.push(['base-onDragStart', Boolean(this.dragCoordinator)]);
+                this.dragComponent = tab;
+                this.startIndex    = 0;
+                await this.dragStart(data)
+            };
+            TabHeaderSortZone.prototype.dragStart = async function() {
+                order.push([
+                    'super-dragStart',
+                    this.dragComponent?.dockSourceOwnershipId,
+                    this.dragComponent?.dockItemId,
+                    this.dragComponent?.dockSourceWorkspaceId
+                ])
+            };
+
+            try {
+                zone.sortGroup              = 'delayed-tab-group';
+                zone.dragCoordinator        = null;
+                zone.resolveDragCoordinator = () => {
+                    order.push('resolve-start');
+                    return pending.promise.then(resolved => {
+                        zone.dragCoordinator = resolved;
+                        order.push('resolve-done');
+                        return resolved
+                    })
+                };
+
+                const starting = zone.onDragStart({
+                    path: [{id: 'delayed-tab-0', cls: ['neo-tab-header-button']}]
+                });
+
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(order, 'base onDragStart must wait for delayed coordinator warm-up').toEqual(['resolve-start']);
+                expect(tab.dockSourceOwnershipId).toBeUndefined();
+
+                pending.resolve({resolveSourceOwnership: () => 'group-delayed-tab'});
+                await starting;
+
+                expect(order).toEqual([
+                    'resolve-start',
+                    'resolve-done',
+                    ['base-onDragStart', true],
+                    ['super-dragStart', 'group-delayed-tab', 'terminal', 'ws-main']
+                ]);
+                expect(tab).toMatchObject({
+                    dockItemId           : 'terminal',
+                    dockSourceOwnershipId: 'group-delayed-tab',
+                    dockSourceWorkspaceId: 'ws-main'
+                });
+                expect(tab.dockGroupNodeId).toBeUndefined()
+            } finally {
+                TabHeaderSortZone.prototype.onDragStart = originalOnStart;
+                TabHeaderSortZone.prototype.dragStart   = originalDragStart;
+                zone.destroy()
+            }
+        })
     })
 });
