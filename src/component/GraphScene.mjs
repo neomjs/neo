@@ -565,9 +565,9 @@ class GraphScene extends SharedCanvas {
         }
 
         let payload = typeof target === 'string'
-            ? {canvasId: me.getCanvasId(), name: target, ...options, windowId: me.windowId}
+            ? {canvasId: me.getCanvasId(), name: target, ...options}
             : Number.isInteger(target) && target >= 0
-                ? {canvasId: me.getCanvasId(), index: target, ...options, windowId: me.windowId}
+                ? {canvasId: me.getCanvasId(), index: target, ...options}
                 : null;
 
         if (!payload) {
@@ -575,7 +575,7 @@ class GraphScene extends SharedCanvas {
         }
 
         let sent   = me.scenesSent,
-            result = await me.renderer.flyTo(payload);
+            result = await me.renderer.flyTo({...payload, windowId: me.windowId});
 
         if (me.isDestroyed) return {moved: false, node: null};
         if (sent !== me.scenesSent) return {moved: false, node: null, stale: true};
