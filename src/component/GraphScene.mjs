@@ -79,6 +79,7 @@ class GraphScene extends SharedCanvas {
         /**
          * Configurable key bindings for navigating the camera and walking the graph.
          * @member {Object} keys
+         * @reactive
          */
         keys: {
             '0'   : 'onKeyFit',
@@ -158,7 +159,8 @@ class GraphScene extends SharedCanvas {
          */
         unsupportedText: 'WebGL2 is not supported in this browser.',
         /**
-         * @member {Object} _vdom={tag:'canvas',tabIndex:0,'data-neo-secondary-drag':'true'}
+         * Focusable canvas with keyboard help and a single polite live-region child.
+         * @member {Object} _vdom
          */
         _vdom: {
             tag                      : 'canvas',
@@ -248,6 +250,12 @@ class GraphScene extends SharedCanvas {
      */
     pendingCameraTimer = null
     /**
+     * The window whose main thread owns this canvas's active key suppression.
+     * @member {String|null} registeredKeyboardWindowId=null
+     * @protected
+     */
+    registeredKeyboardWindowId = null
+    /**
      * Monotonic counter fencing stale `whenDrawn` resolutions across rapid `scene` updates.
      * @member {Number} scenesSent=0
      * @protected
@@ -328,10 +336,12 @@ class GraphScene extends SharedCanvas {
     afterSetKeyboardNode(value, oldValue) {
         let me = this, status = me.getVdomRoot()?.cn?.[0];
 
-        if (oldValue !== undefined && status?.role === 'status') {
-            status.text = value ? me.formatKeyboardNode(value) : '';
-            me.updateDepth = -1;
-            me.update();
+        if (oldValue !== undefined) {
+            if (status?.role === 'status') {
+                status.text = value ? me.formatKeyboardNode(value) : '';
+                me.updateDepth = -1;
+                me.update()
+            }
 
             if (value?.outside) {
                 me.flyTo(value.index)
@@ -431,6 +441,27 @@ class GraphScene extends SharedCanvas {
             }
 
             me.fire('timeChange', {oldValue, time: value})
+        }
+    }
+
+    /**
+     * @summary Cancels keyboard navigation and moves key suppression to the newly owning window.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        let me = this;
+
+        if (oldValue !== undefined && oldValue !== value) {
+            me.exitKeyboardScene();
+            me.unregisterKeyboardDefaults();
+
+            if (value && me.mounted && !me.isDestroyed && !me.isUnsupported) {
+                me.registerKeyboardDefaults()
+            }
         }
     }
 
@@ -777,6 +808,8 @@ class GraphScene extends SharedCanvas {
         let me = this;
 
         me.isUnsupported = true;
+        me.exitKeyboardScene();
+        me.unregisterKeyboardDefaults();
         me.drawn         = false;
         me.addCls('neo-graph-scene-unsupported');
         me.vdom.tag      = 'div';
@@ -1120,17 +1153,27 @@ class GraphScene extends SharedCanvas {
      * @protected
      */
     registerKeyboardDefaults() {
-        let me     = this, keys = me.keys?.keys,
-            names  = Array.isArray(keys) ? keys.map(item => item.key) : Object.keys(keys || {}).filter(key => key !== 'scope'),
-            arrows = {Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp'};
+        let me         = this,
+            {windowId} = me,
+            domEvents  = Neo.main?.DomEvents,
+            keys       = me.keys?.keys,
+            names      = Array.isArray(keys) ? keys.map(item => item.key) : Object.keys(keys || {}).filter(key => key !== 'scope'),
+            aliases    = {down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', space: ' ', up: 'ArrowUp'},
+            mappedKeys = names.filter(key => typeof key === 'string' && key.toLowerCase() !== 'tab').map(key => ({
+                altKey: false, ctrlKey: false, key: aliases[key.toLowerCase()] ?? key, metaKey: false
+            }));
 
-        Neo.main?.DomEvents?.registerPreventDefaultKeys?.({
-            id  : me.id,
-            keys: names.filter(key => key.toLowerCase() !== 'tab').map(key => ({
-                altKey: false, ctrlKey: false, key: arrows[key] || (key === 'Space' ? ' ' : key), metaKey: false
-            })),
-            windowId: me.windowId
-        })
+        if (!windowId || me.isDestroyed || me.isUnsupported || !mappedKeys.length || !domEvents?.registerPreventDefaultKeys) {
+            me.unregisterKeyboardDefaults();
+            return
+        }
+
+        if (me.registeredKeyboardWindowId !== windowId) {
+            me.unregisterKeyboardDefaults()
+        }
+
+        domEvents.registerPreventDefaultKeys({id: me.id, keys: mappedKeys, windowId});
+        me.registeredKeyboardWindowId = windowId
     }
 
     /**
@@ -1350,7 +1393,12 @@ class GraphScene extends SharedCanvas {
      * @protected
      */
     unregisterKeyboardDefaults() {
-        Neo.main?.DomEvents?.unregisterPreventDefaultKeys?.({id: this.id, windowId: this.windowId})
+        let me = this, windowId = me.registeredKeyboardWindowId;
+
+        if (windowId) {
+            Neo.main?.DomEvents?.unregisterPreventDefaultKeys?.({id: me.id, windowId});
+            me.registeredKeyboardWindowId = null
+        }
     }
 
     /**

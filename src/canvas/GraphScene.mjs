@@ -1471,14 +1471,13 @@ class GraphScene extends Base {
     /**
      * @summary Returns the current `[x, y, z]` world position of `index` when it is drawn right now (or
      * represented inside a cluster at the far level), else `null`.
-     * @param {Number} index Node index
+     * @param {Number}      index                        Node index
+     * @param {Object|null} [drawn=this.getDrawnPoints()] Drawn-points snapshot for a batched query
      * @returns {Number[]|null}
      * @protected
      */
-    getDrawnPosition(index) {
-        let me      = this,
-            {scene} = me,
-            drawn   = me.getDrawnPoints();
+    getDrawnPosition(index, drawn=this.getDrawnPoints()) {
+        let {scene} = this;
 
         if (!drawn || !Number.isInteger(index) || index < 0) {
             return null
@@ -1502,21 +1501,22 @@ class GraphScene extends Base {
     /**
      * @summary Resolves keyboard entry or one directional edge in the current camera's CSS-pixel projection.
      * Returns only a bounded selection record; offscreen nodes remain eligible for navigation.
-     * @param {Object} data
-     * @param {Number} [data.index] Current node, or omit it to enter at the centre.
+     * @param {Object} [data={}]
+     * @param {Number} [data.index]     Current node, or omit it to enter at the centre.
      * @param {String} [data.direction] One of left, right, up or down.
-     * @param {String} [data.canvasId] Target canvas identifier
+     * @param {String} [data.canvasId]  Target canvas identifier
      * @returns {Object|null}
      */
-    getKeyboardNode(data) {
+    getKeyboardNode(data={}) {
         let me = this, {scene} = me;
 
         if (!scene?.count || !me.canvasSize) return null;
 
         let {height, M, offsetX, offsetY, pictureHeight, pictureWidth, width} = me.getViewFrame(data),
             {direction, index}                                                = data,
+            drawn                                                             = me.getDrawnPoints(),
             project                                                           = index => {
-                let position = me.getDrawnPosition(index),
+                let position = me.getDrawnPosition(index, drawn),
                     point    = position && me.constructor.project(M, ...position, pictureWidth, pictureHeight);
 
                 return point ? [point[0] - offsetX, point[1] - offsetY] : null
@@ -2326,16 +2326,18 @@ class GraphScene extends Base {
 
     /**
      * @summary Moves the camera by one relative keyboard step, atomically against its current state.
-     * @param {Object} data
-     * @param {Number} [data.yaw=0] Horizontal orbit delta in radians
+     * @param {Object} [data={}]
+     * @param {Number} [data.yaw=0]   Horizontal orbit delta in radians
      * @param {Number} [data.pitch=0] Vertical orbit delta in radians
-     * @param {Number} [data.dx=0] Horizontal pan in CSS pixels
-     * @param {Number} [data.dy=0] Vertical pan in CSS pixels
-     * @param {Number} [data.zoom=1] Distance multiplier
+     * @param {Number} [data.dx=0]    Horizontal pan in CSS pixels
+     * @param {Number} [data.dy=0]    Vertical pan in CSS pixels
+     * @param {Number} [data.zoom=1]  Distance multiplier
      */
-    stepCamera({dx=0, dy=0, pitch=0, yaw=0, zoom=1}) {
-        let me     = this, {camera, fov} = me, {height, width} = me.picture.css,
-            target = dx || dy ? me.constructor.panTarget({aspect: width / height, camera, dx, dy, fov, height, width}) : camera.target;
+    stepCamera({dx=0, dy=0, pitch=0, yaw=0, zoom=1}={}) {
+        let me     = this, {camera, fov} = me, {css} = me.picture,
+            target = (dx || dy) && css?.width > 0 && css?.height > 0
+                ? me.constructor.panTarget({aspect: css.width / css.height, camera, dx, dy, fov, height: css.height, width: css.width})
+                : camera.target;
 
         me.setCamera({dist: camera.dist * zoom, pitch: camera.pitch + pitch, target, yaw: camera.yaw + yaw})
     }
