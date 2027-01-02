@@ -15,7 +15,7 @@ class Effect {
      */
     componentId = null
     /**
-     * A Map containing Config instances as keys and their cleanup functions as values.
+     * A Map containing reactive dependency keys (`Neo.core.Config` or compatible points) and their cleanup functions.
      * @member {Map} dependencies=new Map()
      * @protected
      */
@@ -189,8 +189,8 @@ class Effect {
     }
 
     /**
-     * Adds a `Neo.core.Config` instance as a dependency for this effect.
-     * @param {Neo.core.Config} config The config instance to subscribe to.
+     * Adds a reactive dependency (`Neo.core.Config` or `{get, isEqual, subscribe}` point) for this effect.
+     * @param {Neo.core.Config|Object} config The reactive dependency to subscribe to.
      * @protected
      */
     addDependency(config) {
