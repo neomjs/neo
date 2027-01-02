@@ -407,8 +407,7 @@ class Component extends EventView {
     }
 
     /**
-     * @summary Runs mount setup for the active month view and cancels a pending edit-form mount when the view unmounts.
-     * Triggered after the mounted config got changed
+     * @summary Runs mount setup for the active month view.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -425,10 +424,6 @@ class Component extends EventView {
             }
 
             me.updateHeaderHeight(true)
-        } else {
-            // Cancel a pending edit-form mount when this view is no longer the active card.
-            // Read the stored instance to avoid creating the container via the getter.
-            me.owner?._editEventContainer?.cancelInitVnode()
         }
     }
 
@@ -945,12 +940,12 @@ class Component extends EventView {
      * @param {Object[]}      data.path     The DOM path of the input event, starting at the appointment as the anchor
      */
     openEvent({eventKey, path}) {
-        let me                                  = this,
-            [{cls, rect}, parentNode, weekNode] = path,
-            scrollContainerNode                 = path[3],
-            isBar                               = cls.includes('neo-month-bar'),
-            {style}                             = me.owner.editEventContainer,
-            scrollOffset                        = scrollContainerNode.scrollTop - scrollContainerNode.rect.top;
+        let me                                      = this,
+            [{cls, id, rect}, parentNode, weekNode] = path,
+            scrollContainerNode                     = path[3],
+            isBar                                   = cls.includes('neo-month-bar'),
+            {style}                                 = me.owner.editEventContainer,
+            scrollOffset                            = scrollContainerNode.scrollTop - scrollContainerNode.rect.top;
 
         Object.assign(style, {
             left: `${(isBar ? rect.left : rect.right + 15) - weekNode.rect.left}px`,
@@ -958,7 +953,7 @@ class Component extends EventView {
         });
 
         // A redraw can remove a bar's track, so the form hangs on the week row
-        me.showEditor({parentId: (isBar ? weekNode : parentNode).id, record: me.eventStore.get(eventKey), style})
+        me.showEditor({expectedFocusId: id, parentId: (isBar ? weekNode : parentNode).id, record: me.eventStore.get(eventKey), style})
     }
 
     /**

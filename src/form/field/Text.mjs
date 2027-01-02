@@ -1232,14 +1232,15 @@ class Text extends Field {
     }
 
     /**
-     * Calls focus() on the inputEl node instead
+     * @summary Calls `focus()` on the input element instead of the field wrapper.
      * @param {Object|String} [data={}] Focus options object; any id is replaced by the field's input element
+     * @returns {Promise<Object>} Resolves with the focus receipt from {@link Neo.main.DomAccess#focus}
      * @override
      */
     focus(data={}) {
         let options = Neo.isObject(data) ? data : {};
 
-        super.focus({...options, id: this.getInputElId()})
+        return super.focus({...options, id: this.getInputElId()})
     }
 
     /**
