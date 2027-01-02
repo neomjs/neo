@@ -350,9 +350,6 @@ class Store extends Collection {
     construct(config) {
         let me = this;
 
-        config = config || {};
-        config.itemFactory = me.assignInternalId.bind(me);
-
         super.construct(config);
 
         me.initOfflineJournal();
@@ -638,36 +635,6 @@ class Store extends Collection {
      */
     asContinuation(fn) {
         return this.#notifyAs(true, fn)
-    }
-
-    /**
-     * @summary Runs `fn` with its synchronous `load` notifications marked as continuation or as ordinary.
-     * The previous context returns afterwards, also when `fn` throws.
-     * @param {Boolean} continuation
-     * @param {Function} fn
-     * @returns {*} The return value of `fn`
-     * @private
-     */
-    #notifyAs(continuation, fn) {
-        let me = this, previous = me.#appendNotification;
-
-        me.#appendNotification = continuation;
-
-        try {
-            return fn()
-        } finally {
-            me.#appendNotification = previous
-        }
-    }
-
-    /**
-     * @summary Identity provider hook ensuring a stable internal ID for a record or raw row without mutating raw objects.
-     *
-     * Decouples DOM IDs from data keys by delegating to {@link Neo.data.RecordFactory#ensureInternalId}.
-     * @param {Object} item The record or raw row object
-     */
-    assignInternalId(item) {
-        RecordFactory.ensureInternalId(item)
     }
 
     /**
@@ -1207,16 +1174,29 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Retrieves the stable internal ID of a record or raw row, lazily assigning one if absent.
+     * @summary Retrieves the stable internal ID of a record or raw row, lazily assigning and indexing it on demand.
+     *
+     * Raw Turbo-Mode rows incur zero ID allocation during bulk loads, filters, or sorts; IDs are minted only when
+     * requested and indexed in `internalIdMap` (and `allItems.internalIdMap`) when this store owns `item`.
      * @param {Object|Neo.data.Record} item The record or raw row object
      * @returns {String|null} e.g. `'neo-record-1'`
      */
     getInternalId(item) {
-        return RecordFactory.ensureInternalId(item)
+        let me = this,
+            id = RecordFactory.ensureInternalId(item),
+            key;
+
+        if (id) {
+            key = me.getKey(item);
+            me.trackInternalId && me.map.get(key) === item && me.internalIdMap?.set(id, item);
+            me.allItems?.trackInternalId && me.allItems.map.get(key) === item && me.allItems.internalIdMap?.set(id, item)
+        }
+
+        return id
     }
 
     /**
-     * @summary Non-allocating hook to read an item's existing internal key.
+     * @summary Non-allocating hook to read an item's existing internal key (`null` until assigned on demand).
      * @param {Object} item The record or raw row object
      * @returns {String|Number|null}
      */
@@ -1719,6 +1699,26 @@ class Store extends Collection {
      */
     modelOf(item) {
         return this.model
+    }
+
+    /**
+     * @summary Runs `fn` with its synchronous `load` notifications marked as continuation or as ordinary.
+     * The previous context returns afterwards, also when `fn` throws.
+     * @param {Boolean} continuation
+     * @param {Function} fn
+     * @returns {*} The return value of `fn`
+     * @private
+     */
+    #notifyAs(continuation, fn) {
+        let me = this, previous = me.#appendNotification;
+
+        me.#appendNotification = continuation;
+
+        try {
+            return fn()
+        } finally {
+            me.#appendNotification = previous
+        }
     }
 
     /**

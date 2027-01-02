@@ -64,7 +64,13 @@ test.describe('Neo.data.Store internalId non-mutating raw-row identity', () => {
 
             store.add(rawRows);
 
+            // Lazy on-demand: zero internal IDs allocated during bulk load until requested
+            expect(store.internalIdMap.size).toBe(0);
+
             for (const raw of rawRows) {
+                expect(store.getInternalKey(raw)).toBeNull();
+                expect(Object.getOwnPropertySymbols(raw)).toEqual([]);
+
                 const id = store.getInternalId(raw);
 
                 expect(id).toMatch(/^neo-record-\d+$/);
@@ -80,12 +86,15 @@ test.describe('Neo.data.Store internalId non-mutating raw-row identity', () => {
             }));
 
             dataStore.data = structuredClone([buildWideRow(keyCount, 10), buildWideRow(keyCount, 11)]);
+            expect(dataStore.internalIdMap.size).toBe(0);
 
             for (const storedRaw of dataStore._items) {
-                const id = dataStore.getInternalKey(storedRaw);
+                expect(dataStore.getInternalKey(storedRaw)).toBeNull();
+
+                const id = dataStore.getInternalId(storedRaw);
 
                 expect(id).toMatch(/^neo-record-\d+$/);
-                expect(dataStore.getInternalId(storedRaw)).toBe(id);
+                expect(dataStore.getInternalKey(storedRaw)).toBe(id);
                 expect(dataStore.getByInternalId(id)).toBe(storedRaw);
                 expect(Object.getOwnPropertySymbols(storedRaw)).toEqual([]);
                 expect(Object.keys(storedRaw)).toEqual(expectedKeys)
@@ -112,9 +121,14 @@ test.describe('Neo.data.Store internalId non-mutating raw-row identity', () => {
 
         store.add([raw0, raw1]);
 
-        const id0 = store.getInternalKey(raw0),
-              id1 = store.getInternalKey(raw1);
+        expect(store.internalIdMap.size).toBe(0);
+        expect(store.getInternalKey(raw0)).toBeNull();
+        expect(store.getInternalKey(raw1)).toBeNull();
 
+        const id0 = store.getInternalId(raw0),
+              id1 = store.getInternalId(raw1);
+
+        expect(store.internalIdMap.size).toBe(2);
         expect(Object.getOwnPropertySymbols(raw0)).toEqual([]);
         expect(Object.getOwnPropertySymbols(raw1)).toEqual([]);
 
@@ -169,11 +183,15 @@ test.describe('Neo.data.Store internalId non-mutating raw-row identity', () => {
               }));
 
         store.add([raw0, raw1]);
-
-        const id0 = store.getInternalKey(raw0),
-              id1 = store.getInternalKey(raw1);
+        expect(store.internalIdMap.size).toBe(0);
 
         store.filters = [{property: 'active', value: true}];
+        expect(store.internalIdMap.size).toBe(0);
+        expect(store.allItems.internalIdMap.size).toBe(0);
+
+        // Requesting IDs lazily populates only the collections that hold each row
+        const id0 = store.getInternalId(raw0),
+              id1 = store.getInternalId(raw1);
 
         expect(store.getByInternalId(id0)).toBe(raw0);
         expect(store.getByInternalId(id1)).toBeNull();
@@ -181,6 +199,13 @@ test.describe('Neo.data.Store internalId non-mutating raw-row identity', () => {
         expect(store.allItems.getByInternalId(id1)).toBe(raw1);
         expect(Object.getOwnPropertySymbols(raw0)).toEqual([]);
         expect(Object.getOwnPropertySymbols(raw1)).toEqual([]);
+
+        // Clearing and re-applying filters preserves already-assigned lazy IDs
+        store.clearFilters();
+        expect(store.getByInternalId(id1)).toBe(raw1);
+        store.filters = [{property: 'active', value: true}];
+        expect(store.getByInternalId(id0)).toBe(raw0);
+        expect(store.getByInternalId(id1)).toBeNull();
 
         const rec0 = store.get(id0);
 
@@ -208,11 +233,23 @@ test.describe('Neo.data.Store internalId non-mutating raw-row identity', () => {
         store.add([rootRaw, childRaw]);
         store.expandAll();
 
-        const rawChild = store._items[1],
-              childId  = store.getInternalKey(rawChild);
+        // Bulk add + expandAll allocate zero internal IDs for untouched raw tree nodes
+        expect(store.internalIdMap.size).toBe(0);
+
+        const rawChild = store._items[1];
+
+        expect(store.getInternalKey(rawChild)).toBeNull();
+
+        const childId = store.getInternalId(rawChild);
 
         expect(childId).toMatch(/^neo-record-\d+$/);
         expect(Object.getOwnPropertySymbols(rawChild)).toEqual([]);
+        expect(store.getByInternalId(childId)).toBe(rawChild);
+
+        // Collapse + re-expand preserves the already-requested internalId in internalIdMap
+        store.collapseAll();
+        expect(store.getByInternalId(childId)).toBeNull();
+        store.expandAll();
         expect(store.getByInternalId(childId)).toBe(rawChild);
 
         const hydrated = store.get(childId);
@@ -255,12 +292,15 @@ test.describe('Neo.data.Store internalId non-mutating raw-row identity', () => {
         expect(store.getByInternalId(customId)).toBe(record)
     });
 
-    test('assignInternalId and getInternalId are idempotent, non-mutating, and safe on unseen/null inputs', () => {
-        const unseen = {id: 'u1', value: 42},
-              store  = track(Neo.create(Store, {
+    test('getInternalId is idempotent, non-mutating, ignores foreign objects in internalIdMap, and handles null inputs', () => {
+        const ownedRow = {id: 'u1', value: 1},
+              foreign  = {id: 'u1', value: 42},
+              store    = track(Neo.create(Store, {
                   autoInitRecords: false,
                   model          : {module: Model, fields: [{name: 'id', type: 'String'}, {name: 'value', type: 'Int'}]}
               }));
+
+        store.add(ownedRow);
 
         // Non-allocating lookups return null without mutating
         expect(RecordFactory.getInternalId(null)).toBeNull();
@@ -269,20 +309,155 @@ test.describe('Neo.data.Store internalId non-mutating raw-row identity', () => {
         expect(RecordFactory.ensureInternalId(null)).toBeNull();
         expect(RecordFactory.ensureInternalId(undefined)).toBeNull();
         expect(RecordFactory.ensureInternalId(123)).toBeNull();
-        expect(store.getInternalKey(unseen)).toBeNull();
-        expect(Object.getOwnPropertySymbols(unseen)).toEqual([]);
+        expect(store.getInternalKey(ownedRow)).toBeNull();
+        expect(store.getInternalKey(foreign)).toBeNull();
+        expect(Object.getOwnPropertySymbols(foreign)).toEqual([]);
 
-        // Repeated calls are idempotent and leave own symbols empty
-        store.assignInternalId(unseen);
+        // Requesting ID for a foreign object with the same key does not pollute store.internalIdMap
+        const foreignId = store.getInternalId(foreign);
 
-        const firstId = store.getInternalKey(unseen);
+        expect(foreignId).toMatch(/^neo-record-\d+$/);
+        expect(store.getInternalId(foreign)).toBe(foreignId);
+        expect(store.getInternalKey(foreign)).toBe(foreignId);
+        expect(store.getByInternalId(foreignId)).toBeNull();
+        expect(store.internalIdMap.size).toBe(0);
+        expect(Object.getOwnPropertySymbols(foreign)).toEqual([]);
 
-        expect(firstId).toMatch(/^neo-record-\d+$/);
-        store.assignInternalId(unseen);
-        expect(store.getInternalId(unseen)).toBe(firstId);
-        expect(store.getInternalId(unseen)).toBe(firstId);
-        expect(store.getInternalKey(unseen)).toBe(firstId);
-        expect(Object.getOwnPropertySymbols(unseen)).toEqual([])
+        // Requesting ID for the owned row registers it cleanly and is idempotent
+        const ownedId = store.getInternalId(ownedRow);
+
+        expect(ownedId).toMatch(/^neo-record-\d+$/);
+        expect(ownedId).not.toBe(foreignId);
+        expect(store.getInternalId(ownedRow)).toBe(ownedId);
+        expect(store.getInternalKey(ownedRow)).toBe(ownedId);
+        expect(store.getByInternalId(ownedId)).toBe(ownedRow);
+        expect(Object.getOwnPropertySymbols(ownedRow)).toEqual([])
+    });
+
+    test('updateRows seal hydration preserves internalId across commit and rollback for flat Store, nested fields, and TreeStore', () => {
+        // 1. Flat Store: commit preserves prior internalId; rollback restores raw row under prior internalId
+        const flatRaw1  = {id: 1, score: 10},
+              flatRaw2  = {id: 2, score: 20},
+              flatStore = track(Neo.create(Store, {
+                  autoInitRecords: false,
+                  model          : {
+                      module: Model,
+                      fields: [
+                          {name: 'id', type: 'Int'},
+                          {name: 'score', type: 'Int'}
+                      ]
+                  }
+              }));
+
+        flatStore.add([flatRaw1, flatRaw2]);
+
+        const priorFlatId = flatStore.getInternalId(flatRaw2);
+
+        // Failing seal on a row with prior ID restores raw row; failing seal on an unasked row leaves no stale map entry
+        let sealedFlat1 = null,
+            sealedFlat2 = null;
+
+        expect(() => flatStore.updateRows(
+            [{key: 1, values: {score: 11}}, {key: 2, values: {score: 22}}],
+            {
+                seal: () => {
+                    sealedFlat1 = flatStore.get(1);
+                    sealedFlat2 = flatStore.get(2);
+                    expect(sealedFlat2[internalId]).toBe(priorFlatId);
+                    expect(flatStore.getByInternalId(priorFlatId)).toBe(sealedFlat2);
+                    throw new Error('reject seal')
+                }
+            }
+        )).toThrow('reject seal');
+
+        expect(flatStore.getByInternalId(priorFlatId)).toBe(flatRaw2);
+        expect(flatStore.getByInternalId(sealedFlat1[internalId])).toBeNull();
+        expect(flatStore.internalIdMap.size).toBe(1);
+
+        // Committing seal keeps the exact prior internalId pointing to the hydrated Record
+        let committedFlat2 = null;
+
+        expect(flatStore.updateRows(
+            [{key: 2, values: {score: 25}}],
+            {
+                seal: () => {
+                    committedFlat2 = flatStore.get(2);
+                }
+            }
+        )).toEqual({errors: [], missing: []});
+
+        expect(RecordFactory.isRecord(committedFlat2)).toBe(true);
+        expect(committedFlat2[internalId]).toBe(priorFlatId);
+        expect(flatStore.getInternalId(committedFlat2)).toBe(priorFlatId);
+        expect(flatStore.getByInternalId(priorFlatId)).toBe(committedFlat2);
+        expect(Object.getOwnPropertySymbols(flatRaw2)).toEqual([]);
+
+        // 2. Nested-fields Store (model.hasNestedFields === true)
+        const nestedRaw   = {id: 2, meta: {score: 20}},
+              nestedStore = track(Neo.create(Store, {
+                  autoInitRecords: false,
+                  model          : {
+                      module: Model,
+                      fields: [
+                          {name: 'id', type: 'Int'},
+                          {name: 'meta.score', type: 'Int'}
+                      ]
+                  }
+              }));
+
+        nestedStore.add(nestedRaw);
+
+        const priorNestedId = nestedStore.getInternalId(nestedRaw);
+        let   sealedNested  = null;
+
+        expect(nestedStore.updateRows(
+            [{key: 2, values: {'meta.score': 99}}],
+            {
+                seal: () => {
+                    sealedNested = nestedStore.get(2);
+                }
+            }
+        )).toEqual({errors: [], missing: []});
+
+        expect(RecordFactory.isRecord(sealedNested)).toBe(true);
+        expect(sealedNested[internalId]).toBe(priorNestedId);
+        expect(nestedStore.getByInternalId(priorNestedId)).toBe(sealedNested);
+        expect(Object.getOwnPropertySymbols(nestedRaw)).toEqual([]);
+
+        // 3. TreeStore
+        const treeRoot  = {id: 'r', name: 'Root', isLeaf: false, collapsed: false},
+              treeChild = {id: 'c', parentId: 'r', name: 'Child', isLeaf: true},
+              treeStore = track(Neo.create(TreeStore, {
+                  autoInitRecords: false,
+                  model          : {
+                      module: TreeModel,
+                      fields: [
+                          {name: 'id', type: 'String'},
+                          {name: 'name', type: 'String'},
+                          {name: 'parentId', type: 'String', nullable: true}
+                      ]
+                  }
+              }));
+
+        treeStore.add([treeRoot, treeChild]);
+
+        const priorTreeId = treeStore.getInternalId(treeChild);
+        let   sealedTree  = null;
+
+        expect(treeStore.updateRows(
+            [{key: 'c', values: {name: 'Renamed'}}],
+            {
+                seal: () => {
+                    sealedTree = treeStore.get('c');
+                }
+            }
+        )).toEqual({errors: [], missing: []});
+
+        expect(RecordFactory.isRecord(sealedTree)).toBe(true);
+        expect(sealedTree[internalId]).toBe(priorTreeId);
+        expect(treeStore.getByInternalId(priorTreeId)).toBe(sealedTree);
+        expect(treeStore.get(priorTreeId)).toBe(sealedTree);
+        expect(Object.getOwnPropertySymbols(treeChild)).toEqual([])
     });
 
     test('eager createRecord preserves WeakMap internalId across unkeyed row spread without mutating source', () => {
