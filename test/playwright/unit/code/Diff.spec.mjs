@@ -61,6 +61,24 @@ function makeGappedFiles(gapSize=50) {
     }
 }
 
+/**
+ * Generates a three-hunk file pair whose hunks sit outside each other's buffered viewport window.
+ * @returns {{newText: String, oldText: String}}
+ */
+function makeThreeHunkFiles() {
+    const oldLines = Array.from({length: 120}, (_, i) => `const line_${i} = ${i};`),
+          newLines = [...oldLines];
+
+    newLines[2]   = 'const line_2 = "changed_start";';
+    newLines[55]  = 'const line_55 = "changed_mid";';
+    newLines[110] = 'const line_110 = "changed_end";';
+
+    return {
+        newText: newLines.join('\n') + '\n',
+        oldText: oldLines.join('\n') + '\n'
+    }
+}
+
 test.describe('Neo.code.Diff — unit contract', () => {
     let diff,
         seq = 0;
@@ -329,6 +347,290 @@ test.describe('Neo.code.Diff — unit contract', () => {
 
         diff.onKeyDown({altKey: true, key: 'ArrowUp', path: [], shiftKey: false});
         expect(diff.focusIndex).toBe(hunkIndices[1])
+    });
+
+    test('jumpToHunk updates focusedRecordId and prevents mid-jump createItems from clobbering focus before F7 wrap', async () => {
+        const {newText, oldText} = makeThreeHunkFiles(),
+              origNavigateTo     = Neo.main.addon.Navigator.navigateTo,
+              origScrollTo       = Neo.main.DomAccess.scrollTo,
+              navCalls           = [],
+              scrollResolvers    = [];
+
+        let holdScrollTo = false;
+
+        Neo.main.DomAccess.scrollTo = async data => {
+            if (holdScrollTo) {
+                await new Promise(resolve => scrollResolvers.push(resolve))
+            }
+            return origScrollTo(data)
+        };
+
+        Neo.main.addon.Navigator.navigateTo = data => {
+            navCalls.push(data);
+            const recordId = diff?.getItemRecordId(data.target),
+                  record   = recordId !== null && recordId !== undefined ? diff.store?.get(recordId) : null;
+
+            record && diff.fire('itemNavigate', {record})
+        };
+
+        try {
+            diff = Neo.create(CodeDiff, {
+                appName,
+                context: 12,
+                height : 110,
+                id     : `code-diff-jump-focus-${++seq}`,
+                mode   : 'unified',
+                newText,
+                oldText,
+                width  : 800
+            });
+
+            await diff.initVnode();
+            diff.mounted = true;
+
+            const hunkIndices = diff.store.items
+                .map((r, i) => (r.type === 'hunk' ? i : -1))
+                .filter(i => i >= 0);
+
+            expect(hunkIndices).toHaveLength(3);
+            expect(hunkIndices[0]).toBe(0);
+
+            // Seed mounted focus on hunk-1 (as happens after landing on hunk-1 via Navigator)
+            diff.focusIndex = hunkIndices[1];
+            await expect.poll(() => navCalls.length).toBe(1);
+
+            expect(diff.focusIndex).toBe(hunkIndices[1]);
+            expect(diff.focusedRecordId).toBe('hunk-1');
+            expect(hunkIndices[1]).toBeGreaterThanOrEqual(diff.mountedRange[0]);
+            expect(hunkIndices[1]).toBeLessThan(diff.mountedRange[1]);
+            expect(hunkIndices[2]).toBeGreaterThanOrEqual(diff.mountedRange[1]);
+
+            // Jump from hunk-1 to hunk-2 while pausing scrollTo so we can exercise a mid-jump createItems()
+            navCalls.length = 0;
+            holdScrollTo    = true;
+
+            diff.onKeyDown({altKey: false, key: 'F7', path: [], shiftKey: false});
+
+            const syncFocusIndex      = diff.focusIndex,
+                  syncFocusedRecordId = diff.focusedRecordId;
+
+            await expect.poll(() => scrollResolvers.length).toBe(1);
+
+            await diff.createItems();
+
+            const midJumpFocusIndex      = diff.focusIndex,
+                  midJumpFocusedRecordId = diff.focusedRecordId,
+                  midJumpRestoreCalls    = navCalls.filter(c => c.fromTarget).length;
+
+            holdScrollTo = false;
+            scrollResolvers.shift()();
+
+            await expect.poll(() => navCalls.filter(c => !c.fromTarget).length).toBe(1);
+
+            const afterHunk2FocusIndex      = diff.focusIndex,
+                  afterHunk2FocusedRecordId = diff.focusedRecordId,
+                  navCountBeforeWrap        = navCalls.filter(c => !c.fromTarget).length;
+
+            // Next F7 must wrap cleanly from hunk-2 to 0 / hunk-0 instead of staying on hunk-2
+            diff.onKeyDown({altKey: false, key: 'F7', path: [], shiftKey: false});
+            await expect.poll(() => navCalls.filter(c => !c.fromTarget).length).toBe(navCountBeforeWrap + 1);
+
+            expect({
+                afterHunk2FocusIndex,
+                afterHunk2FocusedRecordId,
+                afterWrapFocusIndex     : diff.focusIndex,
+                afterWrapFocusedRecordId: diff.focusedRecordId,
+                midJumpFocusIndex,
+                midJumpFocusedRecordId,
+                midJumpRestoreCalls,
+                syncFocusIndex,
+                syncFocusedRecordId
+            }).toEqual({
+                afterHunk2FocusIndex     : hunkIndices[2],
+                afterHunk2FocusedRecordId: 'hunk-2',
+                afterWrapFocusIndex      : 0,
+                afterWrapFocusedRecordId : 'hunk-0',
+                midJumpFocusIndex        : hunkIndices[2],
+                midJumpFocusedRecordId   : 'hunk-2',
+                midJumpRestoreCalls      : 0,
+                syncFocusIndex           : hunkIndices[2],
+                syncFocusedRecordId      : 'hunk-2'
+            })
+        } finally {
+            Neo.main.addon.Navigator.navigateTo = origNavigateTo;
+            Neo.main.DomAccess.scrollTo         = origScrollTo
+        }
+    });
+
+    test('rapid back-to-back jumpToHunk calls discard superseded jumps without clobbering focus', async () => {
+        const {newText, oldText} = makeThreeHunkFiles(),
+              origNavigateTo     = Neo.main.addon.Navigator.navigateTo,
+              origScrollTo       = Neo.main.DomAccess.scrollTo,
+              navCalls           = [],
+              scrollResolvers    = [];
+
+        let holdScrollTo = false;
+
+        Neo.main.DomAccess.scrollTo = async data => {
+            if (holdScrollTo) {
+                await new Promise(resolve => scrollResolvers.push(resolve))
+            }
+            return origScrollTo(data)
+        };
+
+        Neo.main.addon.Navigator.navigateTo = data => {
+            const recordId = diff?.getItemRecordId(data.target),
+                  record   = recordId !== null && recordId !== undefined ? diff.store?.get(recordId) : null;
+
+            navCalls.push({...data, recordId});
+            record && diff.fire('itemNavigate', {record})
+        };
+
+        try {
+            diff = Neo.create(CodeDiff, {
+                appName,
+                context: 12,
+                height : 110,
+                id     : `code-diff-rapid-jump-${++seq}`,
+                mode   : 'unified',
+                newText,
+                oldText,
+                width  : 800
+            });
+
+            await diff.initVnode();
+            diff.mounted = true;
+
+            const hunkIndices = diff.store.items
+                .map((r, i) => (r.type === 'hunk' ? i : -1))
+                .filter(i => i >= 0);
+
+            expect(hunkIndices).toHaveLength(3);
+
+            // Seed focus on hunk-0
+            diff.jumpToHunk(hunkIndices[0]);
+            await expect.poll(() => navCalls.length).toBe(1);
+            expect(diff.focusedRecordId).toBe('hunk-0');
+
+            // 1. Supersede an in-flight jump paused on scrollTo with a newer jump
+            navCalls.length = 0;
+            holdScrollTo    = true;
+
+            diff.jumpToHunk(hunkIndices[1]);
+            await expect.poll(() => scrollResolvers.length).toBe(1);
+
+            diff.jumpToHunk(hunkIndices[2]);
+            expect(diff.focusIndex).toBe(hunkIndices[2]);
+            expect(diff.focusedRecordId).toBe('hunk-2');
+
+            await expect.poll(() => scrollResolvers.length).toBe(2);
+
+            // Resolving the superseded jump's scrollTo must not navigate or drop the active jump guard
+            scrollResolvers.shift()();
+            await diff.createItems();
+
+            expect(navCalls).toHaveLength(0);
+            expect(diff.focusIndex).toBe(hunkIndices[2]);
+            expect(diff.focusedRecordId).toBe('hunk-2');
+
+            // Resolving the latest jump completes navigation solely for hunk-2
+            holdScrollTo = false;
+            scrollResolvers.shift()();
+
+            await expect.poll(() => navCalls.length).toBe(1);
+            expect(navCalls.map(c => c.recordId)).toEqual(['hunk-2']);
+            expect(navCalls[0].fromTarget).toBeUndefined();
+            expect(diff.focusIndex).toBe(hunkIndices[2]);
+            expect(diff.focusedRecordId).toBe('hunk-2');
+
+            // 2. Synchronous back-to-back jumpToHunk calls before promiseUpdate resolves
+            navCalls.length = 0;
+            diff.jumpToHunk(hunkIndices[0]);
+            diff.jumpToHunk(hunkIndices[1]);
+
+            await expect.poll(() => navCalls.length).toBe(1);
+            expect(navCalls.map(c => c.recordId)).toEqual(['hunk-1']);
+            expect(diff.focusIndex).toBe(hunkIndices[1]);
+            expect(diff.focusedRecordId).toBe('hunk-1');
+
+            // 3. Non-jump createItems superseded before promiseUpdate settles must not clobber the jump
+            navCalls.length = 0;
+            const pendingCreate = diff.createItems();
+            diff.jumpToHunk(hunkIndices[2]);
+
+            await pendingCreate;
+            await expect.poll(() => navCalls.filter(c => !c.fromTarget).length).toBe(1);
+
+            expect(navCalls.filter(c => c.fromTarget)).toHaveLength(0);
+            expect(diff.focusIndex).toBe(hunkIndices[2]);
+            expect(diff.focusedRecordId).toBe('hunk-2')
+        } finally {
+            Neo.main.addon.Navigator.navigateTo = origNavigateTo;
+            Neo.main.DomAccess.scrollTo         = origScrollTo
+        }
+    });
+
+    test('ordinary non-jump createItems preserves Buffered focus restoration when focused row moves or leaves range', async () => {
+        const {newText, oldText} = makeThreeHunkFiles(),
+              origNavigateTo     = Neo.main.addon.Navigator.navigateTo,
+              navCalls           = [];
+
+        Neo.main.addon.Navigator.navigateTo = data => navCalls.push(data);
+
+        try {
+            diff = Neo.create(CodeDiff, {
+                appName,
+                context: 12,
+                height : 110,
+                id     : `code-diff-nonjump-focus-${++seq}`,
+                mode   : 'unified',
+                newText,
+                oldText,
+                width  : 800
+            });
+
+            await diff.initVnode();
+            diff.mounted = true;
+
+            const row4Id = diff.getRecordId(diff.store.getAt(4));
+
+            diff.focusIndex = 4;
+            await expect.poll(() => navCalls.at(-1)?.target).toBe(diff.getSlotId(4));
+            expect(diff.focusedRecordId).toBe(row4Id);
+            navCalls.length = 0;
+
+            // Scroll modestly so row 4 stays mounted but moves to a different physical pool slot
+            diff.onScrollCapture({scrollLeft: 0, scrollTop: 5 * 22, target: {id: diff.id}});
+
+            await expect.poll(() => navCalls.length).toBe(1);
+
+            const shiftedStart = diff.mountedRange[0],
+                  newSlot      = 4 - shiftedStart;
+
+            expect(shiftedStart).toBeGreaterThan(0);
+            expect(shiftedStart).toBeLessThanOrEqual(4);
+            expect(diff.focusIndex).toBe(4);
+            expect(diff.focusedRecordId).toBe(row4Id);
+            expect(navCalls[0].fromTarget).toBe(diff.getSlotId(4));
+            expect(navCalls[0].target).toBe(diff.getSlotId(newSlot));
+
+            // Scroll far enough that row 4 leaves mountedRange; Buffered retargets to mountedStart
+            navCalls.length = 0;
+            diff.onScrollCapture({scrollLeft: 0, scrollTop: 25 * 22, target: {id: diff.id}});
+
+            await expect.poll(() => navCalls.length).toBe(1);
+
+            const retargetStart = diff.mountedRange[0],
+                  retargetId    = diff.getRecordId(diff.store.getAt(retargetStart));
+
+            expect(retargetStart).toBeGreaterThan(4);
+            expect(diff.focusIndex).toBe(retargetStart);
+            expect(diff.focusedRecordId).toBe(retargetId);
+            expect(navCalls[0].fromTarget).toBe(diff.getSlotId(newSlot));
+            expect(navCalls[0].target).toBe(diff.getSlotId(0))
+        } finally {
+            Neo.main.addon.Navigator.navigateTo = origNavigateTo
+        }
     });
 
     test('expandGap(id, "all") expands all 233 hidden lines in one call', async () => {
