@@ -25,6 +25,8 @@ export default {
     'neo.button.themeSwitcher.current'                      : 'Design: {theme}',
     'neo.button.themeSwitcher.switchTo'                     : 'Zu {theme} wechseln',
     'neo.button.themeSwitcher.theme'                        : 'Design',
+    'neo.calendar.event.allDay'                             : 'Ganztägig',
+    'neo.calendar.event.name'                               : '{title}, {date}, {time}, {calendar}',
     'neo.calendar.mainContainer.next'                       : 'Nächster Zeitraum',
     'neo.calendar.mainContainer.previous'                   : 'Vorheriger Zeitraum',
     'neo.calendar.mainContainer.settings'                   : 'Einstellungen ein- oder ausblenden',

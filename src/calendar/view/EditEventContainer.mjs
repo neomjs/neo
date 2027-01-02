@@ -58,6 +58,10 @@ class EditEventContainer extends FormContainer {
          */
         intlFormat_time: null,
         /**
+         * @member {Object} keys={Escape:'closeByKey'}
+         */
+        keys: {Escape: 'closeByKey'},
+        /**
          * @member {Neo.calendar.view.week.Component|null} owner=null
          */
         owner: null,
@@ -95,6 +99,11 @@ class EditEventContainer extends FormContainer {
      * @private
      */
     #isSyncingRecord = false
+    /**
+     * The view which opened the editor. It gets the focus back when a key or the delete button closes the editor.
+     * @member {Neo.calendar.view.EventView|null} eventView=null
+     */
+    eventView = null
 
     /**
      * @param {Object} config
@@ -139,6 +148,14 @@ class EditEventContainer extends FormContainer {
                 me.createItems()
             }
         }
+    }
+
+    /**
+     * @summary Closes the editor and gives the focus back to the view, where the appointment holds the tab stop.
+     */
+    closeByKey() {
+        this.unmount();
+        this.eventView?.focusTabStop()
     }
 
     /**
@@ -410,7 +427,7 @@ class EditEventContainer extends FormContainer {
         let me = this;
 
         me.getStateProvider().getStore('events').remove(me.record);
-        me.unmount()
+        me.closeByKey()
     }
 
     /**
