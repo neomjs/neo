@@ -627,6 +627,8 @@ class Worker extends Base {
         } else {
             me['on' + Neo.capitalize(action)](data, sourcePort)
         }
+
+        me.fire('messageReceived', data)
     }
 
     /**
@@ -890,6 +892,7 @@ class Worker extends Base {
         if (port) {
             message = new Message(opts);
             port.postMessage(message, transfer);
+            me.fire('messageSent', message)
         }
 
         return message
@@ -976,6 +979,20 @@ class Worker extends Base {
  * Fires after `Neo.config` took a change made at runtime.
  * @event neoConfigChange
  * @param {Object} data The changed keys of `Neo.config` with their new values
+ */
+
+/**
+ * Fires after this worker handed a message to another thread's port. Listen on `Neo.currentWorker`.
+ * @event messageSent
+ * @param {Neo.worker.Message} message The sent message, with its `action`, `origin`, `destination` and `windowId`.
+ * Listeners must not mutate it; the receiver has the same envelope as its own event object.
+ */
+
+/**
+ * Fires after this worker received a message from another thread. Listen on `Neo.currentWorker`.
+ * @event messageReceived
+ * @param {Object} message The received message, with its `action`, `origin`, `destination` and `windowId`
+ * @protected
  */
 
 export default Neo.setupClass(Worker);
