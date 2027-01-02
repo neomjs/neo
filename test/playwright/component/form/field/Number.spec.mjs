@@ -144,4 +144,46 @@ test.describe('Neo.form.field.Number', () => {
         await triggers.first().click();
         await expect(input).toHaveValue('1');
     });
+
+    test('text that is no number is an error once the field is left, and a value from code clears it', async ({page}) => {
+        const numberField = page.locator(`#${componentId}`),
+              input       = numberField.locator('input'),
+              error       = numberField.locator('.neo-textfield-error'),
+              hidesText   = () => input.evaluate(node => node.validity.badInput),
+              getValue    = () => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'value'}), componentId),
+              setConfigs  = configs => page.evaluate(configs => Neo.worker.App.setConfigs(configs), {id: componentId, ...configs}),
+              type        = async text => {
+                  await input.focus();
+                  await input.press('ControlOrMeta+a');
+                  await input.press('Backspace');
+                  await input.pressSequentially(text)
+              };
+
+        await setConfigs({minValue: -10, stepSize: 0.5, value: null});
+
+        for (const text of ['5-', '5.', '5+']) {
+            await type(text);
+            await expect.poll(getValue, text).toBeNull();
+            await expect(error, text).toHaveCount(0);
+
+            await input.press('Tab');
+            await expect(error, text).toHaveText('Invalid number');
+            expect(await hidesText(), text).toBe(true);
+
+            // The value is null already, and the text goes all the same
+            await setConfigs({value: null});
+            await expect(error, text).toHaveCount(0);
+            await expect.poll(hidesText, text).toBe(false)
+        }
+
+        // On the way to a number nothing complains
+        for (const [text, value] of [['5.5', 5.5], ['-5', -5]]) {
+            await type(text);
+            await expect.poll(getValue, text).toBe(value);
+            await expect(error, text).toHaveCount(0);
+            await input.press('Tab');
+            await expect(input, text).toHaveValue(text);
+            await expect(error, text).toHaveCount(0)
+        }
+    });
 });

@@ -328,6 +328,62 @@ test.describe('Neo.board.Card inline title editing & Neo.board.CardEditor', () =
         }])
     });
 
+    test('a progress the browser can not read keeps the editor open and the saved number; a readable one saves', () => {
+        store = createStore();
+        board = createBoard({store});
+
+        const
+            events   = recordChanges(store),
+            editor   = board.getCard('c1').openEditor(),
+            progress = editor.getField('progress'),
+            // What the browser reports for "50-"
+            unread   = () => progress.onInputValueChange({badInput: true, valid: false, value: ''});
+
+        expect(progress.disabledChars, 'the "e" a browser takes for an exponent never reaches the input').toEqual(['e', 'E']);
+
+        unread();
+        expect(editor.save()).toBeNull();
+        expect(editor.hidden).toBe(false);
+        expect(progress.error).toBe(progress.errorTextInvalidNumber);
+        expect(events).toEqual([]);
+
+        progress.onInputValueChange({badInput: false, valid: true, value: '60'});
+        expect(editor.save()).toEqual({progress: 60});
+        expect(editor.hidden).toBe(true);
+        expect(events).toHaveLength(1);
+
+        // The next card has no progress: nothing of the last one is left
+        board.getCard('c1').openEditor();
+        unread();
+        editor.save();
+        board.getCard('c2').openEditor();
+        expect(progress.error).toBeNull();
+        expect(progress.isValid()).toBe(true)
+    });
+
+    test('a new card with such a progress is not added, keeps its other values, and is added once when it reads', () => {
+        store = createStore();
+        board = createBoard({cardCreation: true, store});
+
+        const
+            count    = store.getCount(),
+            editor   = board.openCardCreator({status: 'backlog'}),
+            progress = editor.getField('progress');
+
+        editor.setFieldValue('title', 'New card');
+        progress.onInputValueChange({badInput: true, valid: false, value: ''});
+        expect(editor.save()).toBeNull();
+        expect(store.getCount()).toBe(count);
+        expect(editor.hidden).toBe(false);
+        expect(editor.draft).toBeTruthy();
+        expect(editor.getFieldValue('title')).toBe('New card');
+
+        progress.onInputValueChange({badInput: false, valid: true, value: '50'});
+        expect(editor.save()).toBeTruthy();
+        expect(store.getCount()).toBe(count + 1);
+        expect(store.items.find(({title}) => title === 'New card').progress).toBe(50)
+    });
+
     test('Cancel, Escape, and Save with no change write nothing', () => {
         store = createStore();
         board = createBoard({store});

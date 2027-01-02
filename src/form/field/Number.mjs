@@ -1,5 +1,4 @@
 import Catalog           from '../../localization/Catalog.mjs';
-import NeoArray          from '../../util/Array.mjs';
 import SpinDownTrigger   from './trigger/SpinDown.mjs';
 import SpinUpTrigger     from './trigger/SpinUp.mjs';
 import SpinUpDownTrigger from './trigger/SpinUpDown.mjs';
@@ -19,6 +18,10 @@ const
  * `Intl.NumberFormat` in the field's effective locale (explicit `locale`, owning `localeProvider`, or
  * `Neo.config.locale`), parses either `.` or `,` decimal separators, preserves partial spellings while focused,
  * and never lets `NaN` reach `value`.
+ *
+ * Text that is no number, such as `5-`, leaves `value` at null and the field invalid. The field stays quiet about it
+ * while it has the focus and shows `errorTextInvalidNumber` once it is left. A native input hides such text, so there
+ * the browser's `badInput` says that there is some.
  *
  * @class Neo.form.field.Number
  * @extends Neo.form.field.Text
@@ -54,7 +57,7 @@ class Number extends Text {
          */
         disabledChars: ['e', 'E'],
         /**
-         * Error text shown when `useLocalizedFormat` receives text that does not parse as a finite number.
+         * Error text shown when the input holds text that is no finite number.
          * @member {String} errorTextInvalidNumber
          * @default 'Invalid number'
          */
@@ -178,8 +181,8 @@ class Number extends Text {
      */
     #scientificFormatterKey = null
     /**
-     * Classification of the current user-typed text when `useLocalizedFormat` is active:
-     * `'empty'`, `'valid'`, `'partial'`, or `'invalid'`.
+     * Classification of the current user-typed text: `'empty'`, `'valid'`, `'partial'`, or `'invalid'`. Without
+     * `useLocalizedFormat` the browser reads the text, so the field only learns of what it could not read.
      * @member {String} localizedInputState='empty'
      * @protected
      */
@@ -318,6 +321,7 @@ class Number extends Text {
             }
 
             if (oldValue !== undefined) {
+                me.localizedInputState = 'empty';
                 me.syncLocalizedInputValue()
             }
         } else if (oldValue === true) {
@@ -355,7 +359,7 @@ class Number extends Text {
     afterSetValue(value, oldValue) {
         let me = this;
 
-        if (me.useLocalizedFormat && !me.#isSyncingFromInput) {
+        if (!me.#isSyncingFromInput) {
             me.rawInputValue       = null;
             me.localizedInputState = 'empty'
         }
@@ -427,11 +431,8 @@ class Number extends Text {
         let me = this;
 
         if (value === null || value === '') {
-            if (me.useLocalizedFormat && !me.#isSyncingFromInput && me.rawInputValue !== null && oldValue === null) {
-                me.rawInputValue       = null;
-                me.localizedInputState = 'empty';
-                me.syncLocalizedInputValue();
-                me.validate()
+            if (!me.#isSyncingFromInput && me.hasUnreadableInput() && oldValue === null) {
+                me.clearUnreadableInput()
             }
 
             return null
@@ -462,6 +463,27 @@ class Number extends Text {
         }
 
         return value
+    }
+
+    /**
+     * @summary Empties an input whose text never reached `value`. A native input reports such text as an empty value,
+     * so the vnode holds an empty one as well and a diff would write nothing.
+     * @protected
+     */
+    clearUnreadableInput() {
+        let me = this;
+
+        me.rawInputValue       = null;
+        me.localizedInputState = 'empty';
+
+        if (me.useLocalizedFormat) {
+            me.syncLocalizedInputValue()
+        } else if (me.mounted) {
+            Neo.applyDeltas(me.windowId, {id: me.getInputElId(), attributes: {value: null}})
+        }
+
+        me.toggleCls('neo-has-content', me.hasContent());
+        me.validate()
     }
 
     /**
@@ -605,13 +627,16 @@ class Number extends Text {
      * @returns {Boolean}
      */
     hasContent() {
-        let me = this;
+        return this.rawInputValue?.length > 0 || this.hasUnreadableInput() || super.hasContent()
+    }
 
-        if (me.useLocalizedFormat && me.rawInputValue?.length > 0) {
-            return true
-        }
-
-        return super.hasContent()
+    /**
+     * @summary True while the input holds text that is no number, so `value` is null although somebody typed.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasUnreadableInput() {
+        return this.localizedInputState === 'invalid' || this.localizedInputState === 'partial'
     }
 
     /**
@@ -678,7 +703,7 @@ class Number extends Text {
     }
 
     /**
-     * Returns true when `useLocalizedFormat` holds text that is invalid in the current focus state.
+     * Returns true when the input holds text that is invalid in the current focus state.
      * @returns {Boolean}
      * @protected
      */
@@ -696,7 +721,7 @@ class Number extends Text {
             {maxValue, minValue, value} = me,
             isNumber                    = Neo.isNumber(value);
 
-        if (me.useLocalizedFormat && (me.localizedInputState === 'invalid' || me.localizedInputState === 'partial')) {
+        if (me.hasUnreadableInput()) {
             return false
         }
 
@@ -779,7 +804,7 @@ class Number extends Text {
         let me      = this,
             {value} = me;
 
-        if (me.useLocalizedFormat && (me.localizedInputState === 'invalid' || me.localizedInputState === 'partial')) {
+        if (me.hasUnreadableInput()) {
             me.localizedInputState = 'invalid';
 
             if (Neo.isString(me.rawInputValue)) {
@@ -791,10 +816,8 @@ class Number extends Text {
             return
         }
 
-        if (me.useLocalizedFormat) {
-            me.rawInputValue       = null;
-            me.localizedInputState = 'empty'
-        }
+        me.rawInputValue       = null;
+        me.localizedInputState = 'empty';
 
         if (value !== null) {
             value = me.stepSizeDigits > 0 ? parseFloat(value) : parseInt(value);
@@ -818,25 +841,25 @@ class Number extends Text {
     }
 
     /**
-     * Captures raw typing and partial/invalid classifications while `useLocalizedFormat` is active so
-     * partial spellings survive focus and invalid text marks the field invalid without storing `NaN`.
+     * Captures raw typing and partial/invalid classifications so partial spellings survive focus and invalid text
+     * marks the field invalid without storing `NaN`.
      * @param {Object} data
      * @protected
      */
     onInputValueChange(data) {
-        let me = this;
+        let me = this,
+            rawInput, state;
 
-        if (!me.useLocalizedFormat) {
+        if (!me.useLocalizedFormat && !data.badInput && !me.hasUnreadableInput()) {
             return super.onInputValueChange(data)
         }
 
-        let rawInput = Neo.isString(data.value) ? data.value : (data.value == null ? '' : String(data.value)),
-            parsed   = me.parseLocalizedInput(rawInput),
-            cls;
+        rawInput = Neo.isString(data.value) ? data.value : (data.value == null ? '' : String(data.value));
+        state    = me.useLocalizedFormat ? me.parseLocalizedInput(rawInput).state : (data.badInput ? 'partial' : 'empty');
 
         me.#isSyncingFromInput = true;
-        me.rawInputValue       = parsed.state === 'empty' ? null : rawInput;
-        me.localizedInputState = parsed.state;
+        me.rawInputValue       = me.useLocalizedFormat && state !== 'empty' ? rawInput : null;
+        me.localizedInputState = state;
 
         try {
             super.onInputValueChange(data)
@@ -844,11 +867,8 @@ class Number extends Text {
             me.#isSyncingFromInput = false
         }
 
-        cls = me.cls;
-        NeoArray.toggle(cls, 'neo-has-content', me.hasContent());
-        me.cls = cls;
-
-        me.validate(parsed.state === 'partial' && me.containsFocus);
+        me.toggleCls('neo-has-content', me.hasContent());
+        me.validate(!me.useLocalizedFormat || (state === 'partial' && me.containsFocus));
         me.update()
     }
 
@@ -1210,29 +1230,27 @@ class Number extends Text {
     validate(silent=true) {
         let me = this;
 
-        if (me.useLocalizedFormat) {
-            if (me.isInvalidLocalizedInput()) {
-                if (!silent) {
-                    me.clean = false
-                }
+        if (me.isInvalidLocalizedInput()) {
+            if (!silent) {
+                me.clean = false
+            }
 
-                me._error = me.errorTextInvalidNumber;
-                !me.clean && me.updateError(me._error, silent);
+            me._error = me.errorTextInvalidNumber;
+            !me.clean && me.updateError(me._error, silent);
+            return false
+        }
+
+        if (me.localizedInputState === 'partial' && me.containsFocus) {
+            if (silent) {
+                me._error = null;
+                !me.clean && me.updateError(null, silent);
                 return false
             }
 
-            if (me.localizedInputState === 'partial' && me.containsFocus) {
-                if (silent) {
-                    me._error = null;
-                    !me.clean && me.updateError(null, silent);
-                    return false
-                }
-
-                me.clean  = false;
-                me._error = me.errorTextInvalidNumber;
-                me.updateError(me._error, false);
-                return false
-            }
+            me.clean  = false;
+            me._error = me.errorTextInvalidNumber;
+            me.updateError(me._error, false);
+            return false
         }
 
         let {maxValue, minValue, stepSize, value} = me,
