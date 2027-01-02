@@ -32,7 +32,7 @@ const
  */
 function createContext(canvas) {
     const
-        live = {Framebuffer: new Set(), Renderbuffer: new Set(), Texture: new Set()},
+        live = {Framebuffer: new Set(), Program: new Set(), Renderbuffer: new Set(), Texture: new Set(), VertexArray: new Set()},
         gl   = {
             canvas,
             live,
@@ -283,6 +283,30 @@ test.describe('Neo.examples.worker.livingTree.canvas.TreeScene', () => {
         expect(storages.at(-8)).toEqual([1500, 900]);
         // Nothing of the old film is left
         expect(count()).toEqual(counts)
+    });
+
+    test('lets go of the film with its canvas, and a later size finds none', () => {
+        open();
+
+        const {gl} = scene, {live} = gl, ours = [scene.film.finish, scene.film.shrink, scene.film.spread].map(({id}) => id);
+
+        expect(live.Framebuffer.size).toBe(9);
+
+        scene.clearGraph({canvasId: 'living-tree'});
+
+        expect(scene.film).toBeNull();
+        expect(['Framebuffer', 'Renderbuffer', 'Texture', 'VertexArray'].map(kind => live[kind].size)).toEqual([0, 0, 0, 0]);
+        expect(ours.some(id => live.Program.has(id))).toBe(false);
+        expect(() => scene.updateSize({height: 500, width: 500})).not.toThrow()
+    });
+
+    test('a lost context takes the film along, and the next one brings a new one', () => {
+        open();
+        scene.onContextLost({preventDefault() {}});
+        expect(scene.film).toBeNull();
+
+        scene.onContextRestored();
+        expect(scene.film.chain).toHaveLength(7)
     });
 
     test('draws a picture once it has its colours, with the names of the boughs', async () => {

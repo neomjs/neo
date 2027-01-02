@@ -196,8 +196,6 @@ const overlapOf = ([{viewRect: a}, {viewRect: b}]) => {
  * @returns {Promise<void>}
  */
 const expectSamePixels = async (appWorker, pages, message) => {
-    let picture;
-
     await expect.poll(async () => {
         const places = await readPlaces(appWorker),
               area   = overlapOf(places),
@@ -208,18 +206,15 @@ const expectSamePixels = async (appWorker, pages, message) => {
               })),
               [a, b] = shots.map(decodePng);
 
-        picture = shots[0];
-
         let differ = a.pixels.length === b.pixels.length ? 0 : Infinity;
 
         for (let i = 0; i < a.pixels.length; i++) {
             differ += a.pixels[i] !== b.pixels[i]
         }
 
-        return {differ, isLarge: area.width > 300 && area.height > 300}
-    }, {message, timeout: 20000}).toEqual({differ: 0, isLarge: true});
-
-    expect(countPixelsUnlikeDominant(picture).unlike, `${message}: and the area shows the tree`).toBeGreaterThan(5000)
+        // Two empty windows are the same picture, too
+        return {differ, isEmpty: countPixelsUnlikeDominant(shots[0]).unlike <= 5000, isLarge: area.width > 300 && area.height > 300}
+    }, {message, timeout: 20000}).toEqual({differ: 0, isEmpty: false, isLarge: true})
 };
 
 test.describe('examples/worker/livingTree', () => {

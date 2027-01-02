@@ -224,6 +224,15 @@ class TreeScene extends MultiWindowGraphScene {
     }
 
     /**
+     * @summary Lets go of the film, too.
+     * @param {Object} [data]
+     */
+    clearGraph(data) {
+        this.matchesGraph(data) && this.dropFilm();
+        super.clearGraph(data)
+    }
+
+    /**
      * @param {Object}   [shaders=growing]
      * @param {String[]} [uniforms]
      * @returns {Object}
@@ -341,6 +350,41 @@ class TreeScene extends MultiWindowGraphScene {
             gl.drawArrays(gl.POINTS, starts[of[row]], starts[of[row] + 1] - starts[of[row]]);
             gl.bindVertexArray(null)
         }
+    }
+
+    /**
+     * @summary Lets go of everything the film is made of.
+     * @protected
+     */
+    dropFilm() {
+        let me         = this,
+            {film, gl} = me;
+
+        if (film && gl && !me.contextLost) {
+            me.dropLayers();
+            gl.deleteVertexArray(film.corners);
+            [film.finish, film.shrink, film.spread].forEach(({id}) => gl.deleteProgram(id))
+        }
+
+        me.film = null
+    }
+
+    /**
+     * @summary Lets go of the pictures the film is as large as.
+     * @protected
+     */
+    dropLayers() {
+        let {film, gl} = this;
+
+        [film.base, ...film.chain ?? []].forEach(layer => {
+            if (layer) {
+                gl.deleteFramebuffer(layer.buffer);
+                gl.deleteTexture(layer.texture)
+            }
+        });
+
+        gl.deleteFramebuffer(film.samples ?? null);
+        gl.deleteRenderbuffer(film.store ?? null)
     }
 
     /**
@@ -473,6 +517,16 @@ class TreeScene extends MultiWindowGraphScene {
     }
 
     /**
+     * @summary A lost context took the film along. The next one makes a new one.
+     * @param {Event} event
+     * @protected
+     */
+    onContextLost(event) {
+        super.onContextLost(event);
+        this.film = null
+    }
+
+    /**
      * @summary Draws one picture from another one.
      * @param {Object} program
      * @param {Object} data
@@ -602,15 +656,7 @@ class TreeScene extends MultiWindowGraphScene {
             // Where pixels are small, two samples are enough, and the film takes half the memory
             samples         = Math.min(me.canvasSize?.devicePixelRatio >= 2 ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES));
 
-        [film.base, ...film.chain ?? []].forEach(layer => {
-            if (layer) {
-                gl.deleteFramebuffer(layer.buffer);
-                gl.deleteTexture(layer.texture)
-            }
-        });
-
-        gl.deleteFramebuffer(film.samples ?? null);
-        gl.deleteRenderbuffer(film.store ?? null);
+        me.dropLayers();
 
         film.base    = me.createLayer(width, height);
         film.chain   = Array.from({length: 7}, (layer, i) => me.createLayer(Math.max(2, width >> i + 1), Math.max(2, height >> i + 1)));
