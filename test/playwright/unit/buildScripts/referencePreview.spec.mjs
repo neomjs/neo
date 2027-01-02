@@ -1038,7 +1038,8 @@ test.describe('buildScripts/docs/referencePreview', () => {
     });
 
     test('fails closed when reference output exceeds maxOutputBytes budget and leaves no partial directory behind', async () => {
-        const tmpOut = path.join(os.tmpdir(), `neo-ref-budget-${process.pid}-${Date.now()}`);
+        const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-budget-')),
+              tmpOut     = path.join(scratchDir, 'out');
 
         try {
             await expect(buildReferencePreview({
@@ -1049,15 +1050,17 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 outputDir     : tmpOut
             })).rejects.toThrow(/exceeds the .* MB budget/);
 
-            expect(fs.existsSync(tmpOut)).toBe(false)
+            expect(fs.existsSync(tmpOut)).toBe(false);
+            expect(fs.readdirSync(scratchDir).filter(n => n.includes('.docs-output-tmp-'))).toEqual([])
         } finally {
-            fs.rmSync(tmpOut, {force: true, recursive: true})
+            fs.rmSync(scratchDir, {force: true, recursive: true})
         }
     });
 
     test('keeps the budget rejection the only fault when a failing extra write is staged with it, and the last good output survives', async () => {
-        const tmpOut    = path.join(os.tmpdir(), `neo-ref-budget-race-${process.pid}-${Date.now()}`),
-              unhandled = [];
+        const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-budget-race-')),
+              tmpOut     = path.join(scratchDir, 'out'),
+              unhandled  = [];
 
         const onUnhandled = error => unhandled.push(error);
         process.on('unhandledRejection', onUnhandled);
@@ -1071,8 +1074,6 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 outputDir : tmpOut
             });
             expect(JSON.parse(fs.readFileSync(path.join(tmpOut, 'keep.json'), 'utf8'))).toEqual({});
-
-            const stagingBefore = fs.readdirSync(path.dirname(tmpOut)).filter(n => n.includes('.docs-output-tmp-'));
 
             // Combined fault: oversized output AND a write whose target directory does not exist.
             // The budget must reject before any write starts, so the failing write is never observed
@@ -1092,17 +1093,17 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
             expect(unhandled).toEqual([]);
             expect(fs.existsSync(path.join(tmpOut, 'keep.json'))).toBe(true);
-            expect(fs.readdirSync(path.dirname(tmpOut)).filter(n => n.includes('.docs-output-tmp-')))
-                .toEqual(stagingBefore)
+            expect(fs.readdirSync(scratchDir).filter(n => n.includes('.docs-output-tmp-'))).toEqual([])
         } finally {
             process.off('unhandledRejection', onUnhandled);
-            fs.rmSync(tmpOut, {force: true, recursive: true})
+            fs.rmSync(scratchDir, {force: true, recursive: true})
         }
     });
 
     test('surfaces an in-budget extra-file write failure after sibling writes settle and leaves no partial output', async () => {
-        const tmpOut    = path.join(os.tmpdir(), `neo-ref-write-fail-${process.pid}-${Date.now()}`),
-              unhandled = [];
+        const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-write-fail-')),
+              tmpOut     = path.join(scratchDir, 'out'),
+              unhandled  = [];
 
         const onUnhandled = error => unhandled.push(error);
         process.on('unhandledRejection', onUnhandled);
@@ -1122,15 +1123,16 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
             expect(unhandled).toEqual([]);
             expect(fs.existsSync(tmpOut)).toBe(false);
-            expect(fs.readdirSync(path.dirname(tmpOut)).filter(n => n.includes('.docs-output-tmp-'))).toEqual([])
+            expect(fs.readdirSync(scratchDir).filter(n => n.includes('.docs-output-tmp-'))).toEqual([])
         } finally {
             process.off('unhandledRejection', onUnhandled);
-            fs.rmSync(tmpOut, {force: true, recursive: true})
+            fs.rmSync(scratchDir, {force: true, recursive: true})
         }
     });
 
     test('stages an asynchronous extraFiles factory result alongside the manifest', async () => {
-        const tmpOut = path.join(os.tmpdir(), `neo-ref-extra-factory-${process.pid}-${Date.now()}`);
+        const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-extra-factory-')),
+              tmpOut     = path.join(scratchDir, 'out');
 
         try {
             const result = await buildReferencePreview({
@@ -1146,9 +1148,10 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
             expect(JSON.parse(fs.readFileSync(path.join(tmpOut, 'hierarchy-roots.json'), 'utf8'))).toEqual({roots: 1});
             expect(JSON.parse(fs.readFileSync(path.join(tmpOut, 'files-count.json'), 'utf8'))).toEqual({count: 1});
-            expect(result.totalBytes).toBeGreaterThan(0)
+            expect(result.totalBytes).toBeGreaterThan(0);
+            expect(fs.readdirSync(scratchDir).filter(n => n.includes('.docs-output-tmp-'))).toEqual([])
         } finally {
-            fs.rmSync(tmpOut, {force: true, recursive: true})
+            fs.rmSync(scratchDir, {force: true, recursive: true})
         }
     });
 
