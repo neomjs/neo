@@ -2,12 +2,13 @@
  * @file test/playwright/unit/data/StoreUpdateRowsEffects.spec.mjs
  * @summary Verifies that `Neo.data.Store#updateRowBatch` pauses `EffectManager` across row adoption and
  * filter/sorter reapplication, flushes queued reactive `Effect`s once with settled visible state and
- * `isUpdatingRows === false` strictly before `rowsChange` (or defers to an outer `Neo.batch`), keeps
- * unrelated visible-only effects asleep on hidden-row batches, and isolates throwing sibling effects.
+ * `isUpdatingRows === false` strictly before `rowsChange` (or defers to any enclosing `EffectManager.pause()`
+ * such as `Neo.batch()`, an outer `set()`, or an `afterSet…()` hook), keeps unrelated visible-only effects
+ * asleep on hidden-row batches, returns effect errors in `result.errors`, and logs queued effect errors on
+ * abnormal throw-out.
  *
  * @see Neo.data.Store#updateRowBatch
  * @see Neo.core.EffectManager#resume
- * @see https://github.com/neomjs/neo/issues/25718
  */
 import {setup} from '../../setup.mjs';
 
@@ -16,6 +17,7 @@ setup({appConfig: {name: 'StoreUpdateRowsEffectsTest'}});
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Base           from '../../../../src/core/Base.mjs';
 import Config         from '../../../../src/core/Config.mjs';
 import Effect         from '../../../../src/core/Effect.mjs';
 import EffectManager  from '../../../../src/core/EffectManager.mjs';
@@ -25,7 +27,23 @@ import StateProvider  from '../../../../src/state/Provider.mjs';
 import Store          from '../../../../src/data/Store.mjs';
 import StoreHistory   from '../../../../src/data/StoreHistory.mjs';
 
-test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
+class BatchTriggerHost extends Base {
+    static config = {
+        className: 'Test.Unit.Data.StoreUpdateRowsEffects.BatchTriggerHost',
+        onTrigger: null,
+        step_    : 0
+    }
+
+    afterSetStep(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.onTrigger?.(value)
+        }
+    }
+}
+
+BatchTriggerHost = Neo.setupClass(BatchTriggerHost);
+
+test.describe('Store#updateRowBatch Effect pause and flush', () => {
     let owned, cleanups;
 
     test.beforeEach(() => {
@@ -325,6 +343,26 @@ test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
             ['effect:record',  8, [1, 4, 3, 2], false],
             ['effect:visible', 8, [1, 4, 3, 2], false]
         ]);
+        expect(EffectManager.pauseCounter).toBe(0);
+
+        // Enclosing Base#set() / afterSet…() hook also defers effect flush until the outermost pause ends
+        timeline.length = 0;
+
+        const host = track(Neo.create(BatchTriggerHost, {
+            onTrigger: value => {
+                store.updateRows([{key: 1, values: {score: value}}]);
+                expect(timeline, 'rowsChange fires synchronously inside afterSet while Effects stay deferred').toEqual([
+                    ['rowsChange', value, [1, 4, 3, 2], false]
+                ])
+            }
+        }));
+
+        host.set({step: 12});
+
+        expect(timeline, 'Effect flushes once after enclosing set()/afterSet exits').toEqual([
+            ['rowsChange',    12, [1, 4, 3, 2], false],
+            ['effect:record', 12, [1, 4, 3, 2], false]
+        ]);
         expect(EffectManager.pauseCounter).toBe(0)
     });
 
@@ -452,16 +490,24 @@ test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
         expect(ids(reevalStore)).toEqual([5, 3, 1])
     });
 
-    test('sibling-survives-throw, rowsChange delivery, error surfacing (1 and 2 errors), and pauseCounter balance', async () => {
+    test('sibling-survives-throw, rowsChange delivery, errors returned in result.errors, and pauseCounter balance', async () => {
         const {store, visibleKeys} = await createFixture({autoInitRecords: true, history: {module: StoreHistory}}),
               row1                 = store.get(1),
               provider             = track(Neo.create(StateProvider, {data: {row1}})),
+              recordErr            = new Error('recordChange listener boom'),
               err1                 = new Error('effect 1 boom'),
               err3                 = new Error('effect 3 boom'),
               timeline             = [];
 
-        let failEffect1 = true,
+        let failRecord  = false,
+            failEffect1 = true,
             failEffect3 = false;
+
+        store.on('recordChange', data => {
+            if (failRecord && data.record === row1) {
+                throw recordErr
+            }
+        });
 
         track(new Effect(() => {
             const score = provider.getData('row1.score');
@@ -497,21 +543,19 @@ test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
             timeline.push(['rowsChange', row1.score, ids(store), store.isUpdatingRows])
         });
 
-        // 1. Single throwing Effect: exact error surfaces, second sibling Effect and rowsChange both run with settled state
+        // 1. Single throwing Effect: returned in result.errors (no throw), sibling Effect and rowsChange still run
         timeline.length = 0;
 
-        let caughtSingle = null;
-        try {
-            store.updateRows([
-                {key: 1, values: {score: 9}},
-                {key: 2, values: {active: true}},
-                {key: 5, values: {active: false}}
-            ])
-        } catch (error) {
-            caughtSingle = error
-        }
+        const singleResult = store.updateRows([
+            {key: 1, values: {score: 9}},
+            {key: 2, values: {active: true}},
+            {key: 5, values: {active: false}}
+        ]);
 
-        expect(caughtSingle, 'single throwing effect surfaces its exact error').toBe(err1);
+        expect(singleResult, 'single throwing effect is returned in result.errors without throwing').toEqual({
+            errors : [err1],
+            missing: []
+        });
         expect(timeline, 'sibling effect runs with settled state and rowsChange still fires after effects').toEqual([
             ['effect:1',   9, [1, 3, 2], false],
             ['effect:2',   9, [1, 3, 2], false],
@@ -521,23 +565,21 @@ test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
         expect(store.isUpdatingRows).toBe(false);
         expect(store.history.admitting).toBe(false);
 
-        // 2. Two throwing Effects: AggregateError surfaces with both errors, healthy sibling and rowsChange still run
+        // 2. Two throwing Effects + throwing recordChange subscriber: all returned in order in result.errors
         timeline.length = 0;
+        failRecord      = true;
         failEffect1     = true;
         failEffect3     = true;
 
-        let caughtMulti = null;
-        try {
-            store.updateRows([
-                {key: 1, values: {score: 8}},
-                {key: 4, values: {active: true}}
-            ])
-        } catch (error) {
-            caughtMulti = error
-        }
+        const multiResult = store.updateRows([
+            {key: 1, values: {score: 8}},
+            {key: 4, values: {active: true}}
+        ]);
 
-        expect(caughtMulti).toBeInstanceOf(AggregateError);
-        expect(caughtMulti.errors).toEqual([err1, err3]);
+        expect(multiResult, 'recordChange and multiple Effect errors come back in order in result.errors').toEqual({
+            errors : [recordErr, err1, err3],
+            missing: []
+        });
         expect(timeline).toEqual([
             ['effect:1',   8, [1, 4, 3, 2], false],
             ['effect:2',   8, [1, 4, 3, 2], false],
@@ -548,13 +590,15 @@ test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
         expect(store.isUpdatingRows).toBe(false);
         expect(store.history.admitting).toBe(false);
 
-        // 3. Store is not wedged: subsequent healthy batch succeeds cleanly
+        // 3. Store is not wedged: subsequent healthy batch succeeds cleanly with empty errors
         timeline.length = 0;
+        failRecord      = false;
         failEffect1     = false;
         failEffect3     = false;
 
-        store.updateRows([{key: 1, values: {score: 7}}]);
+        const cleanResult = store.updateRows([{key: 1, values: {score: 7}}]);
 
+        expect(cleanResult).toEqual({errors: [], missing: []});
         expect(timeline).toEqual([
             ['effect:1',   7, [1, 4, 3, 2], false],
             ['effect:2',   7, [1, 4, 3, 2], false],
@@ -563,8 +607,8 @@ test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
         expect(EffectManager.pauseCounter).toBe(0)
     });
 
-    test('EffectManager.pauseCounter returns to 0 if writeRows or #reapply throws mid-batch', async () => {
-        // 1. Mid-batch converter throw inside writeRows
+    test('abnormal throw-out balances pauseCounter and logs queued Effect errors via Neo.logError without masking the write exception', async () => {
+        // 1. Mid-batch converter throw inside writeRows (no Effects queued -> Neo.logError not called)
         const store = track(Neo.create(Store, {
             autoInitRecords: true,
             model          : {
@@ -587,29 +631,39 @@ test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
         await store.ready();
 
         const provider = track(Neo.create(StateProvider, {data: {row1: store.get(1)}})),
-              seen     = [];
+              seen     = [],
+              logSpy   = Neo.logError,
+              logged   = [];
 
         track(new Effect(() => seen.push(provider.getData('row1.score'))));
         seen.length = 0;
 
-        expect(() => store.updateRows([
-            {key: 1, values: {score: 10}},
-            {key: 2, values: {grade: 'refused'}}
-        ])).toThrow('refused grade');
+        Neo.logError = error => logged.push(error);
 
+        try {
+            expect(() => store.updateRows([
+                {key: 1, values: {score: 10}},
+                {key: 2, values: {grade: 'refused'}}
+            ])).toThrow('refused grade')
+        } finally {
+            Neo.logError = logSpy
+        }
+
+        expect(logged, 'rolled-back writeRows queued no Effects to log').toEqual([]);
         expect(EffectManager.pauseCounter, 'pauseCounter balanced after writeRows failure').toBe(0);
         expect(store.isUpdatingRows).toBe(false);
         expect(seen, 'rolled-back batch did not wake Effect').toEqual([]);
 
         // Subsequent batch still flushes normally
-        store.updateRows([{key: 1, values: {score: 15}}]);
+        expect(store.updateRows([{key: 1, values: {score: 15}}])).toEqual({errors: [], missing: []});
         expect(seen).toEqual([15]);
         expect(EffectManager.pauseCounter).toBe(0);
 
-        // 2. Mid-batch throw inside #reapply after writeRows queued a throwing Effect
+        // 2. Mid-batch throw inside #reapply after writeRows queued a throwing Effect and a healthy sibling Effect
         let   explodeFilter = false;
         const filterErr     = new Error('filter exploded'),
-              effectErr = new Error('queued effect boom');
+              effectErr     = new Error('queued effect boom'),
+              siblingSeen   = [];
 
         const reapplyStore = track(Neo.create(Store, {
             autoInitRecords: true,
@@ -642,9 +696,26 @@ test.describe('Store#updateRowBatch Effect pause and flush (#25718)', () => {
             }
         }));
 
-        explodeFilter = true;
+        track(new Effect(() => {
+            const score = reapplyProvider.getData('row1.score');
 
-        expect(() => reapplyStore.updateRows([{key: 1, values: {score: 99}}])).toThrow(filterErr);
+            if (score === 99) {
+                siblingSeen.push(score)
+            }
+        }));
+
+        explodeFilter = true;
+        logged.length = 0;
+        Neo.logError  = error => logged.push(error);
+
+        try {
+            expect(() => reapplyStore.updateRows([{key: 1, values: {score: 99}}])).toThrow(filterErr)
+        } finally {
+            Neo.logError = logSpy
+        }
+
+        expect(logged, 'queued Effect error is logged via Neo.logError instead of swallowed or masking filterErr').toEqual([effectErr]);
+        expect(siblingSeen, 'healthy sibling Effect still flushed during abnormal resume').toEqual([99]);
         expect(EffectManager.pauseCounter, 'pauseCounter balanced after #reapply failure').toBe(0);
         expect(reapplyStore.isUpdatingRows).toBe(false);
         expect(reapplyStore.history.admitting, 'history admission still delivered after #reapply failure').toBe(false)

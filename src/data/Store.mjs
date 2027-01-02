@@ -1880,7 +1880,13 @@ class Store extends Collection {
         let me       = this,
             strategy = me.pushInsertStrategy;
 
-        if (!strategy || !pushInsertStrategies.has(strategy)) return;
+        if (!strategy) {
+            return
+        }
+
+        if (!pushInsertStrategies.has(strategy)) {
+            return
+        }
 
         if (strategy === 'reload') {
             me.load();
@@ -1888,11 +1894,15 @@ class Store extends Collection {
         }
 
         if (me.isPipelinePushProjectionUncertain()) {
-            strategy === 'reloadWhenUncertain' && me.load();
+            if (strategy === 'reloadWhenUncertain') {
+                me.load()
+            }
             return
         }
 
-        if (strategy === 'insert' || strategy === 'upsert' || strategy === 'reloadWhenUncertain') me.add(data)
+        if (strategy === 'insert' || strategy === 'upsert' || strategy === 'reloadWhenUncertain') {
+            me.add(data)
+        }
     }
 
     /**
@@ -2312,7 +2322,9 @@ class Store extends Collection {
      *
      * Wraps row adoption and filter/sorter reapplication in an {@link Neo.core.EffectManager} pause so queued
      * reactive effects flush once with `isUpdatingRows === false` and settled visible projection strictly before
-     * `rowsChange` fires (or defer to an enclosing `Neo.batch()`).
+     * `rowsChange` fires, collecting any thrown effect errors into `errors`. Any enclosing `EffectManager.pause()`
+     * (such as `Neo.batch()`, an outer `set()`, or an `afterSet…()` hook) defers flushing until the outermost
+     * pause ends.
      * @param {Object[]}    changes
      * @param {Object|null} [reviewed=null]
      * @returns {{errors: Error[], missing: Array}}
@@ -2351,12 +2363,12 @@ class Store extends Collection {
 
         if (rows.size) {
             // a recorded batch reaches the history's observers after its whole publication, rowsChange included
-            let effectErrors = [],
-                origin       = me.writeOrigin,
-                history      = me.shouldRecordHistory(origin) ? me.history : null,
-                opens        = history && !me.#historySeal && !history.admitting,
-                paused       = true,
-                written      = false, fields;
+            let origin  = me.writeOrigin,
+                history = me.shouldRecordHistory(origin) ? me.history : null,
+                opens   = history && !me.#historySeal && !history.admitting,
+                paused  = true,
+                written = false,
+                fields;
 
             rows = [...rows.values()];
             me.beginDeltaScope(reviewed, missing);
@@ -2384,14 +2396,16 @@ class Store extends Collection {
                 }
 
                 paused = false;
-                EffectManager.resume(effectErrors);
-                me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin});
-
-                if (effectErrors.length) {
-                    throw effectErrors.length === 1 ? effectErrors[0] : new AggregateError(effectErrors, 'One or more effects threw during Store#updateRowBatch flush')
-                }
+                EffectManager.resume(errors);
+                me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin})
             } finally {
-                paused && EffectManager.resume(effectErrors);
+                if (paused) {
+                    let abortedEffectErrors = [];
+
+                    EffectManager.resume(abortedEffectErrors);
+                    abortedEffectErrors.forEach(error => Neo.logError(error))
+                }
+
                 opens && (written ? history.deliver() : history.revert());
                 me.flushPendingDeltas(true, reviewed)
             }
@@ -2416,8 +2430,8 @@ class Store extends Collection {
      * @param {Object[]} changes
      * @param {Number|String} changes[].key
      * @param {Object} changes[].values Model field names (dotted for nested fields) and their values
-     * @returns {{errors: Error[], missing: Array}} The errors subscribers threw while the records published, and
-     * the keys the store does not hold
+     * @returns {{errors: Error[], missing: Array}} The errors subscribers and flushed reactive effects threw while
+     * the batch published, and the keys the store does not hold
      * @fires rowsChange
      */
     updateRows(changes) {
@@ -2837,8 +2851,8 @@ class Store extends Collection {
 /**
  * The rowsChange event fires once per {@link Neo.data.Store#updateRows} batch, after its rows hold their new values,
  * opted-in filters and sorters reapplied, and queued reactive effects flushed (unless deferred by an enclosing
- * `Neo.batch()`). A raw row publishes nothing else; each record of the batch published `recordChange` with
- * `isBatch: true` before it.
+ * `EffectManager.pause()`, such as `Neo.batch()`, an outer `set()`, or an `afterSet…()` hook). A raw row publishes
+ * nothing else; each record of the batch published `recordChange` with `isBatch: true` before it.
  * @event rowsChange
  * @param {String[]} fields The fields the batch wrote, also to the rows a subclass added
  * ({@link Neo.data.Store#writeRows}), and the model's calculated fields, which may read them
