@@ -1,6 +1,7 @@
 import {internalId}    from '../core/ConfigSymbols.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Collection      from '../collection/Base.mjs';
+import EffectManager   from '../core/EffectManager.mjs';
 import Filter          from '../collection/Filter.mjs';
 import Model           from './Model.mjs';
 import Observable      from '../core/Observable.mjs';
@@ -2318,6 +2319,12 @@ class Store extends Collection {
 
     /**
      * @summary Shared batch routine for {@link #updateRows} and {@link Neo.data.StoreOffline#updateRowsReviewed}.
+     *
+     * Wraps row adoption and filter/sorter reapplication in an {@link Neo.core.EffectManager} pause so queued
+     * reactive effects flush once with `isUpdatingRows === false` and settled visible projection strictly before
+     * `rowsChange` fires, collecting any thrown effect errors into `errors`. Any enclosing `EffectManager.pause()`
+     * (such as `Neo.batch()`, an outer `set()`, or an `afterSet…()` hook) defers flushing until the outermost
+     * pause ends.
      * @param {Object[]}    changes
      * @param {Object|null} [reviewed=null]
      * @returns {{errors: Error[], missing: Array}}
@@ -2359,12 +2366,14 @@ class Store extends Collection {
             let origin  = me.writeOrigin,
                 history = me.shouldRecordHistory(origin) ? me.history : null,
                 opens   = history && !me.#historySeal && !history.admitting,
+                paused  = true,
                 written = false,
                 fields;
 
             rows = [...rows.values()];
             me.beginDeltaScope(reviewed, missing);
             opens && history.admit();
+            EffectManager.pause();
 
             try {
                 me.#rowBatchDepth++;
@@ -2386,8 +2395,17 @@ class Store extends Collection {
                     me.#rowBatchDepth--
                 }
 
+                paused = false;
+                EffectManager.resume(errors);
                 me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin})
             } finally {
+                if (paused) {
+                    let abortedEffectErrors = [];
+
+                    EffectManager.resume(abortedEffectErrors);
+                    abortedEffectErrors.forEach(error => Neo.logError(error))
+                }
+
                 opens && (written ? history.deliver() : history.revert());
                 me.flushPendingDeltas(true, reviewed)
             }
@@ -2412,8 +2430,8 @@ class Store extends Collection {
      * @param {Object[]} changes
      * @param {Number|String} changes[].key
      * @param {Object} changes[].values Model field names (dotted for nested fields) and their values
-     * @returns {{errors: Error[], missing: Array}} The errors subscribers threw while the records published, and
-     * the keys the store does not hold
+     * @returns {{errors: Error[], missing: Array}} The errors subscribers and flushed reactive effects threw while
+     * the batch published, and the keys the store does not hold
      * @fires rowsChange
      */
     updateRows(changes) {
@@ -2831,9 +2849,10 @@ class Store extends Collection {
 }
 
 /**
- * The rowsChange event fires once per {@link Neo.data.Store#updateRows} batch, after its rows hold their new values
- * and opted-in filters and sorters reapplied. A raw row publishes nothing else; each record of the batch published
- * `recordChange` with `isBatch: true` before it.
+ * The rowsChange event fires once per {@link Neo.data.Store#updateRows} batch, after its rows hold their new values,
+ * opted-in filters and sorters reapplied, and queued reactive effects flushed (unless deferred by an enclosing
+ * `EffectManager.pause()`, such as `Neo.batch()`, an outer `set()`, or an `afterSet…()` hook). A raw row publishes
+ * nothing else; each record of the batch published `recordChange` with `isBatch: true` before it.
  * @event rowsChange
  * @param {String[]} fields The fields the batch wrote, also to the rows a subclass added
  * ({@link Neo.data.Store#writeRows}), and the model's calculated fields, which may read them

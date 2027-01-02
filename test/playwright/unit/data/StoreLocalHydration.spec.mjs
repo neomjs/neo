@@ -14,10 +14,13 @@ setup({appConfig: {name: 'StoreLocalHydrationTest'}});
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Effect         from '../../../../src/core/Effect.mjs';
+import EffectManager  from '../../../../src/core/EffectManager.mjs';
 import Model          from '../../../../src/data/Model.mjs';
 import OfflineJournal from '../../../../src/data/OfflineJournal.mjs';
 import Pipeline       from '../../../../src/data/Pipeline.mjs';
 import RecordFactory  from '../../../../src/data/RecordFactory.mjs';
+import StateProvider  from '../../../../src/state/Provider.mjs';
 import Store          from '../../../../src/data/Store.mjs';
 import StoreHistory   from '../../../../src/data/StoreHistory.mjs';
 
@@ -1240,5 +1243,87 @@ test.describe('Neo.data.Store cold-restart offline hydration & history recovery'
         expect(store3.get(1).name).toBe('before restart');
         expect(store3.history.undo()).toEqual({status: 'committed'});
         expect(store3.get(1).name).toBe('Row 1')
+    });
+
+    test('replays all queued offline edits and logs throwing reactive Effect errors without aborting subsequent edits', async () => {
+        const connection = createMemoryConnection({dbName: 'effect-throw-replay-db', initialRecords: seedRecords()});
+        const store1     = Neo.create(Store, {
+            autoInitRecords: true,
+            data           : seedRecords(),
+            model          : baseModel()
+        });
+        const journal1 = Neo.create(OfflineJournal, {
+            connection,
+            store: store1
+        });
+
+        // Persist two separate queued edits across two rows
+        store1.updateRows([{key: 1, values: {score: 45}}]);
+        store1.updateRows([{key: 2, values: {score: 99}}]);
+        await journal1.flush();
+
+        journal1.destroy();
+        store1.destroy();
+
+        const pipeline = createReadPipeline(connection);
+        const store2   = Neo.create(Store, {
+            autoInitRecords: true,
+            model          : baseModel(),
+            offlineJournal : {connection},
+            pipeline
+        });
+        owned.push(store2, pipeline);
+
+        const effectErr     = new Error('reactive effect boom on row 1'),
+              logged        = [],
+              updateResults = [],
+              logSpy        = Neo.logError,
+              origUpdate    = store2.updateRows.bind(store2);
+
+        let attached = false,
+            hydrate  = null;
+
+        store2.on('localHydrate', data => {hydrate = data});
+        store2.on('mutate', () => {
+            if (!attached && store2.get(1)) {
+                attached = true;
+
+                const provider = Neo.create(StateProvider, {data: {row1: store2.get(1)}});
+                const effect   = new Effect(() => {
+                    if (provider.getData('row1.score') === 45) {
+                        throw effectErr
+                    }
+                });
+
+                owned.push(provider, effect)
+            }
+        });
+
+        store2.updateRows = changes => {
+            const result = origUpdate(changes);
+            updateResults.push(result);
+            return result
+        };
+
+        Neo.logError = error => logged.push(error);
+
+        try {
+            await store2.load()
+        } finally {
+            Neo.logError = logSpy
+        }
+
+        expect(store2.get(1).score, 'first queued edit applied').toBe(45);
+        expect(store2.get(2).score, 'second queued edit applied despite first-row Effect error').toBe(99);
+        expect(updateResults, 'first updateRows returned the Effect error in errors; second succeeded cleanly').toEqual([
+            {errors: [effectErr], missing: []},
+            {errors: [],          missing: []}
+        ]);
+        expect(logged, 'StoreOffline logged the returned Effect error via Neo.logError').toEqual([effectErr]);
+        expect(hydrate, 'both queued edits replayed with zero skippedOps').toMatchObject({
+            replayedOps: 2,
+            skippedOps : []
+        });
+        expect(EffectManager.pauseCounter).toBe(0)
     })
 });

@@ -145,11 +145,16 @@ const EffectManager = {
     },
 
     /**
-     * Resumes effect execution. If the pause counter returns to zero and effects
-     * have been queued, they will all be executed synchronously.
+     * @summary Resumes effect execution and flushes queued effects once the pause counter returns to zero.
+     *
+     * When `errors` is an Array, each throwing effect's error is collected into `errors` instead of aborting
+     * the flush loop so remaining queued sibling effects still run. When `errors` is omitted or not an Array,
+     * the first thrown error propagates immediately.
+     * @param {Error[]|null} [errors=null] Optional collector array for errors thrown while flushing effects.
      */
-    resume() {
-        let me = this;
+    resume(errors=null) {
+        let me            = this,
+            collectErrors = Array.isArray(errors);
 
         if (me.pauseCounter > 0) {
             me.pauseCounter--;
@@ -165,7 +170,16 @@ const EffectManager = {
                         let effect = pending.values().next().value;
 
                         pending.delete(effect);
-                        effect.run()
+
+                        if (collectErrors) {
+                            try {
+                                effect.run()
+                            } catch (error) {
+                                errors.push(error)
+                            }
+                        } else {
+                            effect.run()
+                        }
                     }
                 } finally {
                     me.pendingFlushes.pop();
