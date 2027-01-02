@@ -1043,9 +1043,9 @@ test.describe('Neo.chat.Session', () => {
         }
     });
 
-    for (const rebind of ['store', 'session']) {
+    for (const rebind of ['store', 'session', 'reload', 'repopulate']) {
         for (const separate of [false, true]) {
-            test(`return to a waiting ${rebind} on the same message (separate pauses: ${separate})`, async () => {
+            test(`resume on the same message after ${rebind} (separate pauses: ${separate})`, async () => {
                 const store     = Neo.create(MessagesStore),
                       other     = Neo.create(MessagesStore),
                       questions = [{id: 'first', reason: 'confirmation'}, {id: 'second', reason: 'confirmation'}],
@@ -1067,8 +1067,8 @@ test.describe('Neo.chat.Session', () => {
                           }
                       }),
                       build = () => track(Neo.create(Session, {agent, store, threadId: 'shared'})),
-                      first = {interruptId: 'first', payload: {approved: true}, status: 'resolved'},
-                      last  = {interruptId: 'second', payload: {approved: false}, status: 'resolved'};
+                      first = {interruptId: 'first', payload: {approved: false}, status: 'resolved'},
+                      last  = {interruptId: 'second', payload: {approved: true}, status: 'resolved'};
                 let session = build();
 
                 try {
@@ -1080,6 +1080,19 @@ test.describe('Neo.chat.Session', () => {
                     if (rebind === 'session') {
                         session.destroy();
                         session = build()
+                    } else if (rebind === 'reload' || rebind === 'repopulate') {
+                        const original = store.get('ask').parts[1],
+                              copy     = JSON.parse(JSON.stringify(session.getMessageChain()));
+
+                        if (rebind === 'reload') {
+                            store.data = copy
+                        } else {
+                            store.clear();
+                            store.add(copy)
+                        }
+
+                        expect(store.get('ask').parts[1]).not.toBe(original);
+                        expect(store.get('ask').parts[1].resolution.payload).toEqual(first.payload)
                     } else {
                         // Identical ids and shared parts must not transfer the first Store's pending answer.
                         other.add({id: 'ask', parts: store.get('ask').parts, role: 'assistant', status: 'complete'});
@@ -1106,6 +1119,39 @@ test.describe('Neo.chat.Session', () => {
             })
         }
     }
+
+    test('reloading another branch with the same card id cannot consume an unsent decision', async () => {
+        const question = {id: 'first', type: 'interrupt'},
+              next     = {id: 'second', type: 'interrupt'},
+              store    = Neo.create(MessagesStore, {data: [
+                  {id: 'proposal', parts: [question, next], role: 'assistant'}
+              ]}),
+              agent    = Neo.create(MockAgent),
+              session  = track(Neo.create(Session, {agent, store}));
+
+        try {
+            await session.resolveInterrupt('first', {payload: {approved: false}});
+            const copy = JSON.parse(JSON.stringify(session.getMessageChain()));
+            expect(agent.inputs).toHaveLength(0);
+
+            store.data = [{id: 'other', parts: [
+                {...question, resolution: {payload: {approved: true}, status: 'resolved'}}, next
+            ], role: 'assistant'}];
+            await session.resolveInterrupt('second', {status: 'cancelled'});
+            expect(agent.inputs[0].resume).toEqual([{interruptId: 'second', status: 'cancelled'}]);
+
+            store.data = copy;
+            await session.resolveInterrupt('second', {status: 'cancelled'});
+            expect(agent.inputs[1].resume).toEqual([
+                {interruptId: 'first', payload: {approved: false}, status: 'resolved'},
+                {interruptId: 'second', status: 'cancelled'}
+            ])
+        } finally {
+            session.destroy();
+            agent.destroy();
+            store.destroy()
+        }
+    });
 
     test('AC-8b: synchronous answerToolCall inside a toolCall listener resumes without re-entrancy deadlock', async () => {
         let runCount = 0;

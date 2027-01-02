@@ -5,7 +5,7 @@ import MessagesStore   from './store/Messages.mjs';
 import {generateUUID}  from '../util/UUID.mjs';
 import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
-// A supplied Store can outlive its Session. Only answers still owed to the agent travel with it.
+// A supplied Store can outlive its Session and reload its records. Card IDs can repeat on another branch.
 const pendingAnswers = new WeakMap();
 
 /**
@@ -199,10 +199,12 @@ class Session extends Base {
 
         if (part.type === 'interrupt') {
             if (!unsent) {
-                unsent = new WeakSet();
+                unsent = new Map();
                 pendingAnswers.set(store, unsent)
             }
-            unsent.add(part)
+
+            if (!unsent.has(record.id)) unsent.set(record.id, new Set());
+            unsent.get(record.id).add(part.id)
         }
 
         parts[index] = part;
@@ -220,7 +222,12 @@ class Session extends Base {
 
         let resume = me.buildResumePayload(answers.map(answer => answer.id));
 
-        for (const answer of answers) unsent.delete(answer);
+        for (const {id, messageId} of answers) {
+            let ids = unsent.get(messageId);
+
+            ids.delete(id);
+            if (!ids.size) unsent.delete(messageId)
+        }
         return me.startRun({anchorMessageId: me.getActiveTipId(), resume})
     }
 
@@ -356,7 +363,7 @@ class Session extends Base {
 
     /**
      * @summary Collects open waits and the current pause's unsent answers in active branch order.
-     * @returns {{answers: Object[], openInterrupts: Object[], waitingToolCalls: Object[]}} Pending parts and wait descriptors
+     * @returns {{answers: Object[], openInterrupts: Object[], waitingToolCalls: Object[]}} Unsent message and interrupt IDs and open wait descriptors
      * @protected
      */
     collectPendingState() {
@@ -376,7 +383,7 @@ class Session extends Base {
                 if (part?.type !== 'interrupt') continue;
                 if (part.toolCallId) gatedToolIds.add(part.toolCallId);
                 if (part.resolution == null) openInterrupts.push({index: i, part, record});
-                else if (unsent?.has(part)) answers.push(part)
+                else if (unsent?.get(record.id)?.has(part.id)) answers.push({id: part.id, messageId: record.id})
             }
         }
 
