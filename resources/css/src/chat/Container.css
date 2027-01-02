@@ -49,6 +49,11 @@
         border-color    : var(--neo-chat-container-error-border-color);
         flex            : none;
         padding         : var(--neo-chat-container-error-padding);
+
+        &.neo-chat-container-off-path {
+            background-color: var(--neo-chat-container-off-path-background-color);
+            border-color    : var(--neo-chat-container-off-path-border-color);
+        }
     }
 
     .neo-chat-container-suggestions {

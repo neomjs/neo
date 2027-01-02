@@ -184,6 +184,8 @@
  "Neo.canvas.MultiWindowGraphScene": "Neo.canvas.GraphScene",
  "Neo.canvas.RoundTable": "Neo.canvas.Base",
  "Neo.canvas.Sparkline": "Neo.core.Base",
+ "Neo.chat.BranchSwitcher": "Neo.container.Base",
+ "Neo.chat.Branches": "Neo.core.Base",
  "Neo.chat.Composer": "Neo.container.Base",
  "Neo.chat.ComposerField": "Neo.form.field.TextArea",
  "Neo.chat.ComposerFiles": "Neo.component.Base",

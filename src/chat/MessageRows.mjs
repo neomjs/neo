@@ -1,5 +1,6 @@
-import ComponentList from '../list/Component.mjs';
-import RowGeometry   from '../grid/RowGeometry.mjs';
+import ComponentList  from '../list/Component.mjs';
+import RowGeometry    from '../grid/RowGeometry.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Variable-height, Store-bound virtualized message list backed by {@link Neo.grid.RowGeometry} and
@@ -44,6 +45,18 @@ class MessageRows extends ComponentList {
          * @member {String[]} baseCls=['neo-list','neo-chat-message-rows']
          */
         baseCls: ['neo-list', 'neo-chat-message-rows'],
+        /**
+         * Optional {@link Neo.chat.Branches} instance forwarded to pooled {@link Neo.chat.MessageView} rows.
+         * @member {Neo.chat.Branches|null} branches_={[isDescriptor]: true, clone: 'none', cloneOnGet: 'none', isEqual: (a, b) => a === b, value: null}
+         * @reactive
+         */
+        branches_: {
+            [isDescriptor]: true,
+            clone         : 'none',
+            cloneOnGet    : 'none',
+            isEqual       : (a, b) => a === b,
+            value         : null
+        },
         /**
          * Rows kept mounted above and below the visible viewport. Non-negative integers only.
          * @member {Number} bufferRowRange_=4
@@ -287,6 +300,22 @@ class MessageRows extends ComponentList {
             {keydown: me.onKeyDown, scope: me},
             {resize : me.onResize,  scope: me}
         ])
+    }
+
+    /**
+     * @summary Forwards {@link #branches} updates to any already-instantiated pooled row components supporting it.
+     * @param {Neo.chat.Branches|null} value
+     * @param {Neo.chat.Branches|null} oldValue
+     * @protected
+     */
+    afterSetBranches(value, oldValue) {
+        if (oldValue !== undefined && this.items) {
+            for (const item of this.items) {
+                if (item && !item.isDestroyed && 'branches' in item.constructor.config) {
+                    item.branches = value
+                }
+            }
+        }
     }
 
     /**
@@ -696,9 +725,14 @@ class MessageRows extends ComponentList {
             return [{cls: ['neo-chat-message-row-text'], id: `${me.getSlotId(poolIndex)}__text`, text: me.extractRecordText(record)}]
         }
 
-        let component = !reused && me.items?.[poolIndex]
+        let component = !reused && me.items?.[poolIndex] && me.items[poolIndex][me.recordProperty] === record
             ? me.items[poolIndex]
-            : me.getPooledComponent({extraConfig: {expandedParts: me.expandedParts}, logicalIndex, poolIndex, record});
+            : me.getPooledComponent({
+                extraConfig : {expandedParts: me.expandedParts, ...(me.branches ? {branches: me.branches} : {})},
+                logicalIndex,
+                poolIndex,
+                record
+            });
 
         return component
             ? [component.createVdomReference()]
@@ -1223,10 +1257,15 @@ class MessageRows extends ComponentList {
 
     /**
      * @summary Rebuilds bounded pool after Store loads, appends, or prepends, preserving bottom pin or reading anchor.
+     * @param {Object} [data] Optional store load payload
      * @returns {Promise<void>}
      */
-    onStoreLoad() {
+    onStoreLoad(data) {
         let me = this;
+
+        if (data?.sourceChanged) {
+            me.set({anchorOffset: 0, anchorRecordId: null, followEnd: true, scrollTop: 0, unseenCount: 0})
+        }
 
         if (me.followEnd) {
             me.scrollTop = me.getMaxScrollTop();
@@ -1295,7 +1334,7 @@ class MessageRows extends ComponentList {
         if (me.itemConfig && me.items?.[poolIndex]) {
             let previous  = me.items[poolIndex],
                 component = me.getPooledComponent({
-                    extraConfig : {expandedParts: me.expandedParts},
+                    extraConfig : {expandedParts: me.expandedParts, ...(me.branches ? {branches: me.branches} : {})},
                     logicalIndex: index,
                     poolIndex,
                     record,

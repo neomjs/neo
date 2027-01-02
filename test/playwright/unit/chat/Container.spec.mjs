@@ -20,6 +20,8 @@ import {test, expect}      from '@playwright/test';
 import Neo                 from '../../../../src/Neo.mjs';
 import * as core           from '../../../../src/core/_export.mjs';
 import * as ChatExports    from '../../../../src/chat/_export.mjs';
+import Branches            from '../../../../src/chat/Branches.mjs';
+import BranchSwitcher      from '../../../../src/chat/BranchSwitcher.mjs';
 import ChatContainer       from '../../../../src/chat/Container.mjs';
 import ContainerController from '../../../../src/chat/ContainerController.mjs';
 import Composer            from '../../../../src/chat/Composer.mjs';
@@ -170,6 +172,8 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
     });
 
     test('src/chat/_export.mjs exports the chat package surface', () => {
+        expect(ChatExports.Branches).toBe(Branches);
+        expect(ChatExports.BranchSwitcher).toBe(BranchSwitcher);
         expect(ChatExports.Composer).toBe(Composer);
         expect(ChatExports.Container).toBe(ChatContainer);
         expect(ChatExports.ContainerController).toBe(ContainerController);
@@ -366,8 +370,10 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         runs[0].emit([{delta: 'Hello ', messageId: 'a-1', type: 'TEXT_MESSAGE_CONTENT'}]);
         expect(containerA.state).toBe('running');
         expect(containerB.state).toBe('running');
-        expect(containerA.getList().store).toBe(session.store);
-        expect(containerB.getList().store).toBe(session.store);
+        expect(containerA.getList().store).toBe(containerA.branches.pathStore);
+        expect(containerB.getList().store).toBe(containerB.branches.pathStore);
+        expect(containerA.branches.store).toBe(session.store);
+        expect(containerB.branches.store).toBe(session.store);
 
         // Mid-stream third container attaches directly into 'running'
         const containerC = Neo.create(ChatContainer, {appName, session});
@@ -673,7 +679,8 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
 
         const composer = container.getComposer();
 
-        expect(container.getList().store).toBe(sessionA.store);
+        expect(container.getList().store).toBe(container.branches.pathStore);
+        expect(container.branches.store).toBe(sessionA.store);
         expect(countListeners(sessionA.store)).toBeGreaterThan(baseStoreAListeners);
 
         composer.draft = {files: [], text: 'Unsent draft for A'};
@@ -681,7 +688,8 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         // Swap to session B
         container.session = sessionB;
 
-        expect(container.getList().store).toBe(sessionB.store);
+        expect(container.getList().store).toBe(container.branches.pathStore);
+        expect(container.branches.store).toBe(sessionB.store);
         expect(composer.draft.text).toBe('');
         expect(countListeners(sessionA.store)).toBe(baseStoreAListeners);
 
@@ -702,7 +710,8 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         await oldRun;
 
         expect(syncCallsAfterSwap).toBe(0);
-        expect(container.getList().store).toBe(sessionB.store);
+        expect(container.getList().store).toBe(container.branches.pathStore);
+        expect(container.branches.store).toBe(sessionB.store);
 
         container.syncAll = origSyncAll;
         composer.draft    = {files: [], text: 'Unsent draft for B'};
@@ -710,7 +719,8 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         // Swap back to session A restores A's draft and messages
         container.session = sessionA;
 
-        expect(container.getList().store).toBe(sessionA.store);
+        expect(container.getList().store).toBe(container.branches.pathStore);
+        expect(container.branches.store).toBe(sessionA.store);
         expect(composer.draft.text).toBe('Unsent draft for A');
 
         // Destroy leaves zero listeners on session A

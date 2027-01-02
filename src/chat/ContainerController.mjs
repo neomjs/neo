@@ -109,6 +109,12 @@ class ContainerController extends ComponentController {
             return {reason: !session ? 'no-session' : 'unknown', success: false}
         }
 
+        let anchorId = session.getRetryAnchorId?.(messageId);
+
+        if (anchorId && view?.branches && session.status !== 'running' && session.status !== 'waiting') {
+            view.branches.followNextChild(anchorId)
+        }
+
         let promise = session.retry(messageId);
 
         view?.getList()?.scrollToEnd?.();
@@ -118,7 +124,7 @@ class ContainerController extends ComponentController {
     }
 
     /**
-     * @summary Submits a composed message to `session.send()`, aborting the composer submit (keeping typed text) when no session exists or while `running`/`waiting`.
+     * @summary Submits a composed message to `session.send()` from the active branch leaf, aborting the composer submit (keeping typed text) when no session exists or while `running`/`waiting`.
      * @param {Object}   data         Composer `send` event payload
      * @param {Boolean}  [data.abort] Set to `true` when submission is refused so the composer preserves its draft
      * @param {File[]}   [data.files] Attached files
@@ -126,7 +132,8 @@ class ContainerController extends ComponentController {
      * @returns {Promise<{reason?: String, success: Boolean}>|{reason: String, success: Boolean}}
      */
     send(data) {
-        let session = this.component?.session;
+        let view    = this.component,
+            session = view?.session;
 
         if (!session || session.status === 'running' || session.status === 'waiting') {
             if (data) {
@@ -136,10 +143,37 @@ class ContainerController extends ComponentController {
             return {reason: !session ? 'no-session' : session.status, success: false}
         }
 
-        let promise = session.send(data?.text ?? '', {files: data?.files ?? []});
+        let options = {files: data?.files ?? []};
 
-        this.component?.getList()?.scrollToEnd?.();
+        if (view?.branches) {
+            options.parentId = view.branches.activeLeafId
+        }
+
+        let promise = session.send(data?.text ?? '', options);
+
+        view?.getList()?.scrollToEnd?.();
         return promise
+    }
+
+    /**
+     * @summary Switches this container's active branch to the session's active/waiting/failed tip.
+     * @param {Object} [data] Originating button or `EmptyState` action payload
+     * @returns {Boolean} True when the branch view switched
+     */
+    showActiveBranch(data) {
+        let me    = this,
+            view  = me.component,
+            tipId = view?.session?.activeTipId;
+
+        if (!tipId || !view?.branches) {
+            return false
+        }
+
+        let switched = Boolean(view.branches.select(tipId));
+
+        switched && view.getList()?.scrollToEnd?.();
+        data?.domEvent && me.focusComposer(data.domEvent);
+        return switched
     }
 
     /**

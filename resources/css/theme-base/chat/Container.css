@@ -12,6 +12,8 @@
     --neo-chat-container-notice-border-color    : var(--neo-color-border-warning);
     --neo-chat-container-notice-color           : var(--neo-color-text-default);
     --neo-chat-container-notice-padding         : var(--neo-space-2) var(--neo-space-3);
+    --neo-chat-container-off-path-background-color: var(--neo-color-background-info-subtle);
+    --neo-chat-container-off-path-border-color    : var(--neo-color-border-info);
     --neo-chat-container-padding                : var(--neo-space-2);
     --neo-chat-container-status-color           : var(--neo-color-text-muted);
     --neo-chat-container-status-font-size       : var(--neo-font-size-small);

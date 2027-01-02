@@ -1,3 +1,4 @@
+import Branches                  from './Branches.mjs';
 import Button                    from '../button/Base.mjs';
 import Catalog                   from '../localization/Catalog.mjs';
 import ClassSystemUtil           from '../util/ClassSystem.mjs';
@@ -61,6 +62,26 @@ class ChatContainer extends Container {
         'neo.chat.container.errorTitle': {
             context: 'Heading shown on the chat failure banner when an agent run fails',
             default: 'Something went wrong'
+        },
+        'neo.chat.container.offPathAction': {
+            context: 'Button label that switches the view to the branch where a session run is active, waiting, or failed',
+            default: 'View active branch'
+        },
+        'neo.chat.container.offPathFailed': {
+            context: 'Notice explaining that a failed run occurred on a different branch from the one currently viewed',
+            default: 'A run failed on another branch.'
+        },
+        'neo.chat.container.offPathRunning': {
+            context: 'Notice explaining that a response is streaming on a different branch from the one currently viewed',
+            default: 'A response is running on another branch.'
+        },
+        'neo.chat.container.offPathTitle': {
+            context: 'Heading shown when the shared session is running, waiting, or failed on a different branch',
+            default: 'Active on another branch'
+        },
+        'neo.chat.container.offPathWaiting': {
+            context: 'Notice explaining that an open interrupt or tool wait is pending on a different branch',
+            default: 'Waiting for your answer on another branch.'
         },
         'neo.chat.container.popoutAction': {
             context: 'Header toolbar button label that moves the live conversation into a separate browser window',
@@ -403,6 +424,12 @@ class ChatContainer extends Container {
      */
     #body = null
     /**
+     * Owned {@link Neo.chat.Branches} instance tracking this container's independent branch path over {@link #session}.
+     * @member {Neo.chat.Branches|null} #branches=null
+     * @private
+     */
+    #branches = null
+    /**
      * True between {@link #beforeSetSession} and {@link #afterSetSession} when this container created the session.
      * @member {Boolean} #buildsSession=false
      * @private
@@ -514,6 +541,14 @@ class ChatContainer extends Container {
     #storeListeners = null
 
     /**
+     * Per-container {@link Neo.chat.Branches} manager providing this window's independent path view over {@link #session}.
+     * @returns {Neo.chat.Branches}
+     */
+    get branches() {
+        return this.#branches ??= Neo.create(Branches)
+    }
+
+    /**
      * Window id currently hosting the detached conversation, or `null` when embodied at home.
      * @returns {String|null}
      */
@@ -539,7 +574,7 @@ class ChatContainer extends Container {
             me.#sessionInterruptDrafts.set(oldValue, new Map(me.#interruptDrafts))
         }
 
-        me.unbindSession();
+        me.unbindSession(Boolean(!value || value.isDestroyed || !me.isConstructed));
 
         if (oldValue && oldValue === me.#ownedSession && !oldValue.isDestroyed) {
             oldValue.destroy()
@@ -627,18 +662,13 @@ class ChatContainer extends Container {
     async attach(domEvent=null) {
         let me = this;
 
-        if (me.isDestroyed || !me.#popout?.target) {
-            return false
-        }
+        if (me.isDestroyed || !me.#popout?.target) return false;
 
         me.#lastMoveEvent = domEvent;
 
         let closed = Boolean(await me.#popout.close());
 
-        if (!closed) {
-            me.#lastMoveEvent = null
-        }
-
+        if (!closed) me.#lastMoveEvent = null;
         return closed
     }
 
@@ -723,7 +753,7 @@ class ChatContainer extends Container {
     bindSession(session, isAttach=false) {
         let me = this;
 
-        me.unbindSession();
+        me.unbindSession(Boolean(!session || session.isDestroyed));
 
         if (!session || session.isDestroyed) {
             return
@@ -746,26 +776,30 @@ class ChatContainer extends Container {
     }
 
     /**
-     * @summary Subscribes to `mutate` and `recordChange` on the session's message store for streaming/empty state updates.
+     * @summary Binds {@link #branches} to `store` and observes its borrowed `pathStore` for visible streaming/empty updates.
      * @param {Neo.data.Store|null} store
      * @protected
      */
     bindStore(store) {
-        let me = this;
+        let me       = this,
+            branches = me.branches;
 
-        me.unbindStore();
+        me.unbindStore(false);
+        branches.store = store && !store.isDestroyed ? store : null;
 
-        if (!store || store.isDestroyed) {
+        if (!branches.store) {
             return
         }
 
-        me.#observedStore  = store;
+        me.#observedStore  = branches.pathStore;
         me.#storeListeners = {
+            filter      : me.onStoreUpdate,
             mutate      : me.onStoreUpdate,
             recordChange: me.onStoreUpdate,
             scope       : me
         };
-        store.on(me.#storeListeners)
+        branches.pathStore.on(me.#storeListeners);
+        branches.on('pathChange', me.onStoreUpdate, me)
     }
 
     /**
@@ -787,23 +821,12 @@ class ChatContainer extends Container {
             store   = session?.store,
             count   = store?.count || 0;
 
-        if (!session) {
-            return 'empty'
-        }
-
-        if (session.status === 'failed') {
-            return 'failed'
-        }
-
-        if (session.status === 'waiting') {
-            return 'waiting'
-        }
+        if (!session) return 'empty';
+        if (session.status === 'failed') return 'failed';
+        if (session.status === 'waiting') return 'waiting';
 
         if (session.status === 'running') {
-            if (!me.#runHasOutput && me.hasRunOutput(store)) {
-                me.#runHasOutput = true
-            }
-
+            if (!me.#runHasOutput && me.hasRunOutput(store)) me.#runHasOutput = true;
             return me.#runHasOutput ? 'running' : 'waitingFirstToken'
         }
 
@@ -828,6 +851,8 @@ class ChatContainer extends Container {
         }
 
         me.unbindSession();
+        me.#branches && !me.#branches.isDestroyed && me.#branches.destroy();
+        me.#branches = null;
         me.#interruptDrafts.clear();
 
         if (me.#ownedSession && !me.#ownedSession.isDestroyed) {
@@ -860,33 +885,17 @@ class ChatContainer extends Container {
     async detach(domEvent=null) {
         let me = this;
 
-        if (me.isDestroyed || !me.canPopout()) {
-            return false
-        }
-
-        if (!me.#popout) {
-            me.wirePopout()
-        }
-
-        if (!me.#popout) {
-            return false
-        }
+        if (me.isDestroyed || !me.canPopout()) return false;
+        if (!me.#popout) me.wirePopout();
+        if (!me.#popout) return false;
 
         me.#popout.url = me.windowUrl;
-
-        if (!me.isDetached()) {
-            me.#lastMoveEvent = domEvent
-        }
+        if (!me.isDetached()) me.#lastMoveEvent = domEvent;
 
         let opened = Boolean(await me.#popout.open());
 
-        if (me.isDestroyed) {
-            return false
-        }
-
-        if (!opened) {
-            me.#lastMoveEvent = null
-        }
+        if (me.isDestroyed) return false;
+        if (!opened) me.#lastMoveEvent = null;
 
         me.#popoutBlocked = !opened;
         me.syncPopoutControls();
@@ -903,15 +912,10 @@ class ChatContainer extends Container {
         let me       = this,
             composer = me.getComposer();
 
-        if (!composer || composer.isDestroyed) {
-            return
-        }
+        if (!composer || composer.isDestroyed) return;
 
         await composer.mountedPromise;
-
-        if (!me.isDestroyed && !composer.isDestroyed) {
-            me.controller?.focusComposer(domEvent)
-        }
+        if (!me.isDestroyed && !composer.isDestroyed) me.controller?.focusComposer(domEvent)
     }
 
     /**
@@ -968,7 +972,7 @@ class ChatContainer extends Container {
      */
     getFailureDescription() {
         let me       = this,
-            store    = me.session?.store,
+            store    = me.#branches?.pathStore || me.session?.store,
             rawError = null,
             i, msg, rec;
 
@@ -1048,25 +1052,19 @@ class ChatContainer extends Container {
      * @returns {String|null}
      */
     getRetryMessageId() {
-        let store = this.session?.store,
+        let store = this.#branches?.pathStore || this.session?.store,
             i, rec;
 
-        if (!store || store.count === 0) {
-            return null
+        if (!store || store.count === 0) return null;
+
+        for (i = store.count - 1; i >= 0; i--) {
+            rec = store.getAt(i);
+            if (rec?.status === 'failed') return rec.id
         }
 
         for (i = store.count - 1; i >= 0; i--) {
             rec = store.getAt(i);
-            if (rec?.status === 'failed') {
-                return rec.id
-            }
-        }
-
-        for (i = store.count - 1; i >= 0; i--) {
-            rec = store.getAt(i);
-            if (rec?.role === 'user') {
-                return rec.id
-            }
+            if (rec?.role === 'user') return rec.id
         }
 
         return store.getAt(store.count - 1)?.id ?? null
@@ -1112,25 +1110,13 @@ class ChatContainer extends Container {
      * @protected
      */
     hasAssistantTurnOutput(store) {
-        if (!store || store.count === 0) {
-            return false
-        }
+        let last = store?.count ? store.getAt(store.count - 1) : null;
 
-        let last = store.getAt(store.count - 1);
-
-        if (!last || last.role !== 'assistant' || !Array.isArray(last.parts) || last.parts.length === 0) {
-            return false
-        }
+        if (!last || last.role !== 'assistant' || !Array.isArray(last.parts) || last.parts.length === 0) return false;
 
         return last.parts.some(part => {
-            if (!part) {
-                return false
-            }
-
-            if (part.type === 'text' || part.type === 'reasoning') {
-                return typeof part.text === 'string' && part.text.length > 0
-            }
-
+            if (!part) return false;
+            if (part.type === 'text' || part.type === 'reasoning') return typeof part.text === 'string' && part.text.length > 0;
             return true
         })
     }
@@ -1142,18 +1128,11 @@ class ChatContainer extends Container {
      * @protected
      */
     hasRunOutput(store) {
-        if (!store || store.count === 0) {
-            return false
-        }
+        let last = store?.count ? store.getAt(store.count - 1) : null;
 
-        let last = store.getAt(store.count - 1);
+        if (!last || last.role !== 'assistant' || !this.hasAssistantTurnOutput(store)) return false;
 
-        if (!last || last.role !== 'assistant' || !this.hasAssistantTurnOutput(store)) {
-            return false
-        }
-
-        return last.id !== this.#runStartLastId ||
-            last.status === 'streaming' ||
+        return last.id !== this.#runStartLastId || last.status === 'streaming' ||
             last.parts.some(part => part?.type === 'toolCall' && part.status === 'running')
     }
 
@@ -1164,20 +1143,28 @@ class ChatContainer extends Container {
      * @protected
      */
     hasStreamingAssistantOutput(store) {
-        if (!store || store.count === 0) {
-            return false
-        }
+        let last = store?.count ? store.getAt(store.count - 1) : null;
 
-        let last = store.getAt(store.count - 1);
-
-        if (!last || last.role !== 'assistant' || !Array.isArray(last.parts) || last.parts.length === 0) {
-            return false
-        }
+        if (!last || last.role !== 'assistant' || !Array.isArray(last.parts) || last.parts.length === 0) return false;
 
         let isStreaming = last.status === 'streaming' ||
             last.parts.some(part => part?.type === 'toolCall' && part.status === 'running');
 
         return isStreaming && this.hasAssistantTurnOutput(store)
+    }
+
+    /**
+     * @summary Returns true when the active session is running, waiting, or failed on a branch other than the one shown here.
+     * @returns {Boolean}
+     * @protected
+     */
+    isActiveBranchOffPath() {
+        let me      = this,
+            session = me.session,
+            tipId   = session?.activeTipId,
+            status  = session?.status;
+
+        return Boolean(tipId && me.#branches && (status === 'running' || status === 'waiting' || status === 'failed') && !me.#branches.isOnPath(tipId))
     }
 
     /**
@@ -1234,17 +1221,9 @@ class ChatContainer extends Container {
         me.#lastMoveEvent = null;
         me.#popoutTarget  = null;
 
-        if (target && !target.isDestroyed) {
-            target.removeCls('neo-chat-container')
-        }
-
-        if (me.#body && !me.#body.isDestroyed) {
-            me.#body.parentComponent = null
-        }
-
-        if (me.#popoutHost && !me.#popoutHost.isDestroyed) {
-            me.#popoutHost.hidden = false
-        }
+        if (target && !target.isDestroyed) target.removeCls('neo-chat-container');
+        if (me.#body && !me.#body.isDestroyed) me.#body.parentComponent = null;
+        if (me.#popoutHost && !me.#popoutHost.isDestroyed) me.#popoutHost.hidden = false;
 
         me.syncAll();
         me.syncPopoutControls();
@@ -1267,18 +1246,14 @@ class ChatContainer extends Container {
         me.#popoutBlocked = false;
         me.#popoutTarget  = target;
 
-        if (me.#body && !me.#body.isDestroyed) {
-            me.#body.parentComponent = me
-        }
+        if (me.#body && !me.#body.isDestroyed) me.#body.parentComponent = me;
 
         if (target && !target.isDestroyed) {
             Neo.currentWorker?.insertThemeFiles?.(target.windowId, me.__proto__);
             target.addCls('neo-chat-container')
         }
 
-        if (me.#popoutHost && !me.#popoutHost.isDestroyed) {
-            me.#popoutHost.hidden = true
-        }
+        if (me.#popoutHost && !me.#popoutHost.isDestroyed) me.#popoutHost.hidden = true;
 
         me.syncAll();
         me.syncPopoutControls();
@@ -1302,16 +1277,10 @@ class ChatContainer extends Container {
     setStateValue(value) {
         let me = this;
 
-        if (me.isDestroyed || me.state === value) {
-            return
-        }
+        if (me.isDestroyed || me.state === value) return;
 
         me.#allowStateWrite = true;
-        try {
-            me.state = value
-        } finally {
-            me.#allowStateWrite = false
-        }
+        try {me.state = value} finally {me.#allowStateWrite = false}
     }
 
     /**
@@ -1322,10 +1291,7 @@ class ChatContainer extends Container {
         let me = this;
 
         me.syncRunStartState(false);
-
-        let nextState = me.deriveState();
-
-        me.setStateValue(nextState);
+        me.setStateValue(me.deriveState());
         me.syncList();
         me.syncEmptyAndStatus();
         me.syncComposer()
@@ -1340,14 +1306,9 @@ class ChatContainer extends Container {
             composer = me.getComposer(),
             session  = me.session;
 
-        if (!composer || composer.isDestroyed) {
-            return
-        }
+        if (!composer || composer.isDestroyed) return;
 
-        composer.set({
-            disabled: !session,
-            running : session?.status === 'running'
-        })
+        composer.set({disabled: !session, running: session?.status === 'running' && !me.isActiveBranchOffPath()})
     }
 
     /**
@@ -1362,9 +1323,10 @@ class ChatContainer extends Container {
             statusCmp      = me.getStatusIndicator(),
             hasSession     = Boolean(me.session),
             {state}        = me,
-            isFailed       = state === 'failed',
+            isOffPath      = me.isActiveBranchOffPath(),
+            isFailed       = !isOffPath && state === 'failed',
             isEmpty        = state === 'empty',
-            showStatus     = state === 'waitingFirstToken' || state === 'running' || state === 'waiting';
+            showStatus     = !isOffPath && (state === 'waitingFirstToken' || state === 'running' || state === 'waiting');
 
         if (empty && !empty.isDestroyed) {
             let patch = {hidden: !isEmpty};
@@ -1388,12 +1350,27 @@ class ChatContainer extends Container {
         }
 
         if (errorCmp && !errorCmp.isDestroyed) {
-            if (isFailed) {
+            errorCmp.toggleCls('neo-chat-container-off-path', isOffPath);
+
+            if (isOffPath) {
+                let offKey = me.session?.status === 'failed'
+                    ? 'neo.chat.container.offPathFailed'
+                    : (me.session?.status === 'waiting' ? 'neo.chat.container.offPathWaiting' : 'neo.chat.container.offPathRunning');
+
                 errorCmp.set({
-                    actionText : me.t('neo.chat.container.retry'),
-                    description: me.getStateText('failed'),
-                    hidden     : false,
-                    text       : me.t('neo.chat.container.errorTitle')
+                    actionHandler: 'showActiveBranch',
+                    actionText   : me.t('neo.chat.container.offPathAction'),
+                    description  : me.t(offKey),
+                    hidden       : false,
+                    text         : me.t('neo.chat.container.offPathTitle')
+                })
+            } else if (isFailed) {
+                errorCmp.set({
+                    actionHandler: 'retry',
+                    actionText   : me.t('neo.chat.container.retry'),
+                    description  : me.getStateText('failed'),
+                    hidden       : false,
+                    text         : me.t('neo.chat.container.errorTitle')
                 })
             } else {
                 errorCmp.hidden = true
@@ -1417,24 +1394,20 @@ class ChatContainer extends Container {
     }
 
     /**
-     * @summary Binds {@link #session}'s message store to the `list` slot and keeps messages visible whenever records exist.
+     * @summary Binds {@link #branches}' borrowed `pathStore` to the `list` slot and keeps messages visible whenever records exist.
      * @protected
      */
     syncList() {
-        let me          = this,
-            list        = me.getList(),
-            store       = me.session?.store || null,
-            hasMessages = Boolean(store && store.count > 0);
+        let me        = this,
+            list      = me.getList(),
+            branches  = me.branches,
+            pathStore = me.session ? branches.pathStore : null;
 
-        if (!list || list.isDestroyed) {
-            return
-        }
+        if (!list || list.isDestroyed) return;
 
-        if (list.store !== store) {
-            list.store = store
-        }
-
-        list.hidden = !hasMessages
+        if (list.branches !== branches) list.branches = branches;
+        if (list.store !== pathStore) list.store = pathStore;
+        list.hidden = !(pathStore && pathStore.count > 0)
     }
 
     /**
@@ -1583,9 +1556,10 @@ class ChatContainer extends Container {
 
     /**
      * @summary Removes all session config observers and message store listeners cleanly.
+     * @param {Boolean} [clearBranches=true] True to unbind {@link #branches} from the previous session store
      * @protected
      */
-    unbindSession() {
+    unbindSession(clearBranches=true) {
         let me = this;
 
         for (const cleanup of me.#sessionObservers) {
@@ -1596,18 +1570,24 @@ class ChatContainer extends Container {
         me.#observedStatus   = null;
         me.#runHasOutput     = false;
         me.#runStartLastId   = null;
-        me.unbindStore()
+        me.unbindStore(clearBranches)
     }
 
     /**
-     * @summary Detaches `mutate` and `recordChange` listeners from {@link #observedStore}.
+     * @summary Detaches `pathStore` and `pathChange` listeners and optionally unbinds {@link #branches} from the previous session store.
+     * @param {Boolean} [clearBranches=true] True to clear `branches.store` when tearing down or clearing the session
      * @protected
      */
-    unbindStore() {
+    unbindStore(clearBranches=true) {
         let me = this;
 
         if (me.#observedStore && me.#storeListeners) {
             me.#observedStore.un(me.#storeListeners)
+        }
+
+        if (me.#branches && !me.#branches.isDestroyed) {
+            me.#branches.un('pathChange', me.onStoreUpdate, me);
+            if (clearBranches) me.#branches.store = null
         }
 
         me.#observedStore  = null;

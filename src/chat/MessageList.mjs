@@ -68,6 +68,18 @@ class MessageList extends Container {
          */
         baseCls: ['neo-chat-message-list'],
         /**
+         * Optional {@link Neo.chat.Branches} instance forwarded to the inner {@link Neo.chat.MessageRows}.
+         * @member {Neo.chat.Branches|null} branches_={[isDescriptor]: true, clone: 'none', cloneOnGet: 'none', isEqual: (a, b) => a === b, value: null}
+         * @reactive
+         */
+        branches_: {
+            [isDescriptor]: true,
+            clone         : 'none',
+            cloneOnGet    : 'none',
+            isEqual       : (a, b) => a === b,
+            value         : null
+        },
+        /**
          * Shared `Set` of expanded part ids passed to all pooled rows so expanded cards survive recycling.
          * @member {Set<String>|null} expandedParts=null
          */
@@ -217,6 +229,20 @@ class MessageList extends Container {
     }
 
     /**
+     * @summary Forwards {@link #branches} swaps to the inner {@link Neo.chat.MessageRows}.
+     * @param {Neo.chat.Branches|null} value
+     * @param {Neo.chat.Branches|null} oldValue
+     * @protected
+     */
+    afterSetBranches(value, oldValue) {
+        let list = this.isConstructed ? this.getList() : null;
+
+        if (list && !list.isDestroyed) {
+            list.branches = value
+        }
+    }
+
+    /**
      * @summary Updates "Jump to latest" button visibility when {@link #followEnd_} changes.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -251,16 +277,10 @@ class MessageList extends Container {
         me.#announcedIds.clear();
 
         if (value) {
-            // Seed existing non-streaming records as already known so switching sessions does not speak old history.
-            for (const item of value.items || []) {
-                if (item && item.status !== 'streaming') {
-                    let key = value.getKey?.(item) ?? item.id;
-
-                    key !== undefined && key !== null && me.#announcedIds.add(String(key))
-                }
-            }
+            me.seedAnnouncedIds(value);
 
             me.#storeListeners = {
+                load        : me.onStoreLoad,
                 mutate      : me.onStoreMutate,
                 recordChange: me.onStoreRecordChange,
                 scope       : me,
@@ -450,6 +470,30 @@ class MessageList extends Container {
     }
 
     /**
+     * @summary Resets polite announcement tracking when a borrowed pathStore switches to another backing session store.
+     * @param {Object} [data] Store load payload
+     * @protected
+     */
+    onStoreLoad(data) {
+        let me = this;
+
+        if (!data?.sourceChanged) {
+            return
+        }
+
+        let announcer = me.isConstructed && me.getReference('announcer');
+
+        me.#announcementSequence++;
+
+        if (announcer && !announcer.isDestroyed) {
+            announcer.text = ''
+        }
+
+        me.#announcedIds.clear();
+        me.store && me.seedAnnouncedIds(me.store)
+    }
+
+    /**
      * @summary Announces newly added finished messages (skipping streaming messages and older prepends).
      * @param {Object}   data
      * @param {Object[]} [data.addedItems]
@@ -576,6 +620,23 @@ class MessageList extends Container {
     }
 
     /**
+     * @summary Marks existing non-streaming records in `store` as already known so initial loads stay silent.
+     * @param {Neo.data.Store} store Message store to seed from
+     * @protected
+     */
+    seedAnnouncedIds(store) {
+        let me = this;
+
+        for (const item of store.items || []) {
+            if (item && item.status !== 'streaming') {
+                let key = store.getKey?.(item) ?? item.id;
+
+                key !== undefined && key !== null && me.#announcedIds.add(String(key))
+            }
+        }
+    }
+
+    /**
      * @summary Synchronizes the "Jump to latest" button visibility and localized unseen-count text.
      * @protected
      */
@@ -626,6 +687,10 @@ class MessageList extends Container {
 
         if (list) {
             list.expandedParts = me.expandedParts;
+
+            if (me.branches !== null) {
+                list.branches = me.branches
+            }
 
             if (me.itemConfig !== null && list.itemConfig === null) {
                 list.itemConfig = me.itemConfig
