@@ -428,7 +428,8 @@ class Tickets extends Store {
      * @protected
      */
     readResponse(response) {
-        let payload = response?.data || response?.json || response;
+        let me      = this,
+            payload = response?.data || response?.json || response;
 
         if (payload?.numbers && payload?.days) {
             let {authors, by, days, marks, numbers, open, subs} = payload,
@@ -436,7 +437,8 @@ class Tickets extends Store {
                 opened                                          = 0,
                 items;
 
-            this.columns = payload;
+            me.activeRepo = null;
+            me.columns    = payload;
 
             items = numbers.map((gap, index) => {
                 id     += gap;
@@ -457,7 +459,7 @@ class Tickets extends Store {
 
         return {
             items     : Array.isArray(response?.data) ? response.data : [],
-            totalCount: response?.totalCount ?? this.count
+            totalCount: response?.totalCount ?? me.count
         }
     }
 

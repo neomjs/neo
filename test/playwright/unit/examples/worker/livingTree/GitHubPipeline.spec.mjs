@@ -9,18 +9,18 @@ import {setup} from '../../../../setup.mjs';
 
 setup({appConfig: {name: 'LivingTreeGitHubPipelineTest'}});
 
-import {expect, test}   from '@playwright/test';
-import Neo              from '../../../../../../src/Neo.mjs';
-import * as core        from '../../../../../../src/core/_export.mjs';
-import Pipeline         from '../../../../../../src/data/Pipeline.mjs';
-import Store            from '../../../../../../src/data/Store.mjs';
-import GitHubConnection from '../../../../../../examples/worker/livingTree/data/GitHubConnection.mjs';
-import GitHubNormalizer from '../../../../../../examples/worker/livingTree/data/GitHubNormalizer.mjs';
-import GitHubParser     from '../../../../../../examples/worker/livingTree/data/GitHubParser.mjs';
-import TicketModel      from '../../../../../../examples/worker/livingTree/TicketModel.mjs';
-import Tickets          from '../../../../../../examples/worker/livingTree/Tickets.mjs';
-import TreeLayout       from '../../../../../../examples/worker/livingTree/canvas/TreeLayout.mjs';
-import {openTreeState}  from './fixtures/history.mjs';
+import {expect, test}             from '@playwright/test';
+import Neo                        from '../../../../../../src/Neo.mjs';
+import * as core                  from '../../../../../../src/core/_export.mjs';
+import Pipeline                   from '../../../../../../src/data/Pipeline.mjs';
+import Store                      from '../../../../../../src/data/Store.mjs';
+import GitHubConnection           from '../../../../../../examples/worker/livingTree/data/GitHubConnection.mjs';
+import GitHubNormalizer           from '../../../../../../examples/worker/livingTree/data/GitHubNormalizer.mjs';
+import GitHubParser               from '../../../../../../examples/worker/livingTree/data/GitHubParser.mjs';
+import TicketModel                from '../../../../../../examples/worker/livingTree/TicketModel.mjs';
+import Tickets                    from '../../../../../../examples/worker/livingTree/Tickets.mjs';
+import TreeLayout                 from '../../../../../../examples/worker/livingTree/canvas/TreeLayout.mjs';
+import {emptyTree, openTreeState} from './fixtures/history.mjs';
 
 const TreeState = await openTreeState();
 
@@ -1030,52 +1030,56 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
         }
 
         // Switching TreeState from a populated repository to an empty one must clear dateText immediately
-        const tickets = TreeState.stores.tickets;
+        try {
+            const tickets = TreeState.stores.tickets;
 
-        tickets.activeRepo = 'acme/populated';
-        tickets.add([
-            {author: 'alice', closed: null, closedAt: null, createdAt: '2024-01-10', id: 1, kind: 'issue', number: 1, opened: 0, state: 'i', subs: 0}
-        ]);
-        tickets.columns = tickets.buildColumns('acme/populated');
-        TreeState.onTicketsLoad();
-        TreeState.setData('time', 1);
-        expect(TreeState.getData('dateText')).toBe('10 January 2024');
+            tickets.activeRepo = 'acme/populated';
+            tickets.add([
+                {author: 'alice', closed: null, closedAt: null, createdAt: '2024-01-10', id: 1, kind: 'issue', number: 1, opened: 0, state: 'i', subs: 0}
+            ]);
+            tickets.columns = tickets.buildColumns('acme/populated');
+            TreeState.onTicketsLoad();
+            TreeState.setData('time', 1);
+            expect(TreeState.getData('dateText')).toBe('10 January 2024');
 
-        tickets.set({activeRepo: 'acme/empty', columns: null, isLoaded: false, streamBatches: 0});
-        tickets.clear();
-        TreeState.setData({asOf: '', count: 0, dateText: '', repo: 'acme/empty', time: 0});
-        TreeState.onTicketsProgress({error: {code: 'empty', repo: 'acme/empty'}, phase: 'error'});
+            tickets.set({activeRepo: 'acme/empty', columns: null, isLoaded: false, streamBatches: 0});
+            tickets.clear();
+            TreeState.setData({asOf: '', count: 0, dateText: '', repo: 'acme/empty', time: 0});
+            TreeState.onTicketsProgress({error: {code: 'empty', repo: 'acme/empty'}, phase: 'error'});
 
-        expect(TreeState.getData('dateText')).toBe('');
-        expect(TreeState.getData('asOf')).toBe('');
-        expect(TreeState.getData('count')).toBe(0);
-        expect(TreeState.getData('errorText')).toContain('has no public issues or pull requests yet');
+            expect(TreeState.getData('dateText')).toBe('');
+            expect(TreeState.getData('asOf')).toBe('');
+            expect(TreeState.getData('count')).toBe(0);
+            expect(TreeState.getData('errorText')).toContain('has no public issues or pull requests yet');
 
-        // Coverage label formulas accurately reflect partial history and incomplete refresh without claiming "every Kth"
-        TreeState.setData({
-            coverageEnd        : '2020-04-10',
-            coverageMode       : 'partial',
-            coverageStart      : '2020-01-01',
-            estimatedTotal     : 6100,
-            isRefreshIncomplete: false,
-            loadedCount        : 100,
-            sampled            : false,
-            sampleStep         : 1
-        });
-        expect(TreeState.getData('samplingText')).toContain('Partial history: showing 100 of ~6,100 (2020)');
-        expect(TreeState.getData('samplingText')).not.toContain('every ');
+            // Coverage label formulas accurately reflect partial history and incomplete refresh without claiming "every Kth"
+            TreeState.setData({
+                coverageEnd        : '2020-04-10',
+                coverageMode       : 'partial',
+                coverageStart      : '2020-01-01',
+                estimatedTotal     : 6100,
+                isRefreshIncomplete: false,
+                loadedCount        : 100,
+                sampled            : false,
+                sampleStep         : 1
+            });
+            expect(TreeState.getData('samplingText')).toContain('Partial history: showing 100 of ~6,100 (2020)');
+            expect(TreeState.getData('samplingText')).not.toContain('every ');
 
-        TreeState.setData({
-            coverageEnd        : '2026-12-01',
-            coverageMode       : 'sampled',
-            coverageStart      : '2019-01-01',
-            estimatedTotal     : 6100,
-            isRefreshIncomplete: true,
-            loadedCount        : 5900,
-            sampled            : true,
-            sampleStep         : 1
-        });
-        expect(TreeState.getData('samplingText')).toContain('Sampled: 5,900 of 6,100 across 2019–2026');
-        expect(TreeState.getData('samplingText')).toContain('Incremental refresh paused at the request limit')
+            TreeState.setData({
+                coverageEnd        : '2026-12-01',
+                coverageMode       : 'sampled',
+                coverageStart      : '2019-01-01',
+                estimatedTotal     : 6100,
+                isRefreshIncomplete: true,
+                loadedCount        : 5900,
+                sampled            : true,
+                sampleStep         : 1
+            });
+            expect(TreeState.getData('samplingText')).toContain('Sampled: 5,900 of 6,100 across 2019–2026');
+            expect(TreeState.getData('samplingText')).toContain('Incremental refresh paused at the request limit')
+        } finally {
+            emptyTree(TreeState)
+        }
     })
 });
