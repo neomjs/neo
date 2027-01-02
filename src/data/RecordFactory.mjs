@@ -49,6 +49,12 @@ class RecordFactory extends Base {
      */
     #afterFlushCleanup = null
     /**
+     * Bound callback registered lazily with `EffectManager.addAfterFlushHook` while idle points await batch exit.
+     * @member {Function} #afterFlushHook
+     * @private
+     */
+    #afterFlushHook = () => this.sweepIdleTrackedPoints()
+    /**
      * Maps each generated record class back to the Model that created it.
      * @member {WeakMap} #classModels=new WeakMap()
      * @private
@@ -122,16 +128,6 @@ class RecordFactory extends Base {
     }
 
     /**
-     * @summary Registers the idle tracked-field sweep hook with {@link Neo.core.EffectManager}.
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-
-        this.#afterFlushCleanup = EffectManager.addAfterFlushHook(() => this.sweepIdleTrackedPoints())
-    }
-
-    /**
      * @summary Adds field accessors to an existing record class for fields a Model inferred after records exist.
      * A model whose class was not created yet needs no work: its next class reads `model.fields`.
      * @param {Neo.data.Model} model
@@ -195,6 +191,19 @@ class RecordFactory extends Base {
         });
 
         return data
+    }
+
+    /**
+     * @summary Unregisters the lazy `EffectManager` after-flush sweep hook if currently active.
+     * @protected
+     */
+    clearAfterFlushSweepHook() {
+        let me = this;
+
+        if (me.#afterFlushCleanup) {
+            me.#afterFlushCleanup();
+            me.#afterFlushCleanup = null
+        }
     }
 
     /**
@@ -540,13 +549,13 @@ class RecordFactory extends Base {
     }
 
     /**
-     * @summary Creates a lightweight subscription point compatible with `Neo.core.Effect#addDependency`
-     * without allocating a `Neo.core.Config` instance.
+     * @summary Creates a lightweight dependency point compatible with `Neo.core.Effect#addDependency`
+     * and `Neo.functional.useMemo` without allocating a `Neo.core.Config` instance.
      * @param {Object}  data
      * @param {Object}  data.entry     Owning tracked-record registry entry.
      * @param {String}  data.fieldName Declared or dotted field name represented by this point.
      * @param {Boolean} data.isVirtual True when the field is a virtual calculated field.
-     * @returns {Object} Subscription point exposing `subscribe()` and `notify()`.
+     * @returns {Object} Dependency point exposing `get()`, `isEqual()`, `subscribe()`, and `notify()`.
      * @protected
      */
     createTrackedFieldPoint({entry, fieldName, isVirtual}) {
@@ -555,8 +564,21 @@ class RecordFactory extends Base {
             point       = {
                 entry,
                 fieldName,
+                isEqual: Neo.isEqual,
                 isVirtual,
                 subscribers,
+
+                get() {
+                    if (!EffectManager.isTrackingPaused && EffectManager.getActiveEffect()) {
+                        if (entry.points.get(fieldName) === point) {
+                            EffectManager.addDependency(point)
+                        } else {
+                            return me.readField(entry.record, fieldName)
+                        }
+                    }
+
+                    return entry.record[fieldName]
+                },
 
                 notify() {
                     if (subscribers.size === 0) {
@@ -587,7 +609,9 @@ class RecordFactory extends Base {
                         if (subscribers.delete(sub) && subscribers.size === 0) {
                             me.#idleTrackedPoints.add(point);
 
-                            if (!EffectManager.isPaused() && !EffectManager.isFlushing()) {
+                            if (EffectManager.isPaused() || EffectManager.isFlushing()) {
+                                me.ensureAfterFlushSweepHook()
+                            } else {
                                 me.scheduleTrackedPointSweep()
                             }
                         }
@@ -633,14 +657,13 @@ class RecordFactory extends Base {
     }
 
     /**
-     * @summary Unregisters the after-flush sweep hook and releases idle tracked points on teardown.
+     * @summary Unregisters any active after-flush sweep hook and releases idle tracked points on teardown.
      * @param {...*} args Arguments forwarded to `super.destroy()`
      */
     destroy(...args) {
         let me = this;
 
-        me.#afterFlushCleanup?.();
-        me.#afterFlushCleanup = null;
+        me.clearAfterFlushSweepHook();
         me.sweepIdleTrackedPoints();
         super.destroy(...args)
     }
@@ -654,6 +677,18 @@ class RecordFactory extends Base {
         let cls = record?.constructor;
         if (cls) {
             this.#recordWriteEpochs.set(cls, (this.#recordWriteEpochs.get(cls) ?? 0) + 1)
+        }
+    }
+
+    /**
+     * @summary Lazily registers the after-flush sweep hook with {@link Neo.core.EffectManager} when absent.
+     * @protected
+     */
+    ensureAfterFlushSweepHook() {
+        let me = this;
+
+        if (!me.#afterFlushCleanup) {
+            me.#afterFlushCleanup = EffectManager.addAfterFlushHook(me.#afterFlushHook)
         }
     }
 
@@ -1203,9 +1238,9 @@ class RecordFactory extends Base {
      * @summary Reads a record field and registers a fine-grained dependency when an active Effect is tracking.
      *
      * Outside a running Effect, while tracking is paused, or for non-record objects, returns `record?.[fieldName]`
-     * directly with zero subscription-point or observer allocation. Inside a tracking Effect, shares one
-     * per-`(recordInstance, fieldName)` subscription point and one per-record `observeRecord` listener across all
-     * readers of that record instance. Generated field getters on record prototypes remain inert.
+     * directly with zero subscription-point or observer allocation. Inside a tracking Effect or `useMemo` collector,
+     * shares one per-`(recordInstance, fieldName)` dependency point (`get()`, `isEqual()`, `subscribe()`) and one
+     * per-record `observeRecord` listener across all readers. Generated field getters on record prototypes remain inert.
      * @param {Object} record    The record instance (or plain row object) to read from.
      * @param {String} fieldName The field name (or dotted path for nested fields) to read.
      * @returns {*} The current field value.
@@ -1274,7 +1309,13 @@ class RecordFactory extends Base {
             queueMicrotask(() => {
                 me.#sweepMicrotaskScheduled = false;
 
-                if (!EffectManager.isPaused() && !EffectManager.isFlushing()) {
+                if (me.#idleTrackedPoints.size === 0) {
+                    return
+                }
+
+                if (EffectManager.isPaused() || EffectManager.isFlushing()) {
+                    me.ensureAfterFlushSweepHook()
+                } else {
                     me.sweepIdleTrackedPoints()
                 }
             })
@@ -1401,11 +1442,13 @@ class RecordFactory extends Base {
 
     /**
      * @summary Releases tracked-field subscription points that still have zero subscribers, detaching each
-     * record's `observeRecord` listener once its last tracked point is swept.
+     * record's `observeRecord` listener once its last tracked point is swept, and removes the lazy after-flush hook.
      * @protected
      */
     sweepIdleTrackedPoints() {
         let me = this;
+
+        me.clearAfterFlushSweepHook();
 
         if (me.#idleTrackedPoints.size === 0) {
             return
@@ -1439,6 +1482,10 @@ class RecordFactory extends Base {
                 entry.stopObserving = null;
                 me.#trackedStats.liveObservers--
             }
+        }
+
+        if (me.#idleTrackedPoints.size > 0 && (EffectManager.isPaused() || EffectManager.isFlushing())) {
+            me.ensureAfterFlushSweepHook()
         }
     }
 }

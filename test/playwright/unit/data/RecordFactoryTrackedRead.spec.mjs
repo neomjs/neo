@@ -10,20 +10,32 @@
  */
 import {setup} from '../../setup.mjs';
 
-setup({appConfig: {name: 'RecordFactoryTrackedReadTest'}});
+setup({
+    appConfig: {
+        name: 'RecordFactoryTrackedReadTest'
+    },
+    neoConfig: {
+        allowVdomUpdatesInTests: true,
+        useDomApiRenderer      : true
+    }
+});
 
-import {readFileSync} from 'node:fs';
-import {test, expect} from '@playwright/test';
-import {internalId}   from '../../../../src/core/ConfigSymbols.mjs';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import Config         from '../../../../src/core/Config.mjs';
-import Effect         from '../../../../src/core/Effect.mjs';
-import EffectManager  from '../../../../src/core/EffectManager.mjs';
-import Model          from '../../../../src/data/Model.mjs';
-import RecordFactory  from '../../../../src/data/RecordFactory.mjs';
-import Store          from '../../../../src/data/Store.mjs';
-import StoreHistory   from '../../../../src/data/StoreHistory.mjs';
+import {readFileSync}     from 'node:fs';
+import {test, expect}     from '@playwright/test';
+import {internalId}       from '../../../../src/core/ConfigSymbols.mjs';
+import Neo                from '../../../../src/Neo.mjs';
+import * as core          from '../../../../src/core/_export.mjs';
+import Config             from '../../../../src/core/Config.mjs';
+import Effect             from '../../../../src/core/Effect.mjs';
+import EffectManager      from '../../../../src/core/EffectManager.mjs';
+import Model              from '../../../../src/data/Model.mjs';
+import RecordFactory      from '../../../../src/data/RecordFactory.mjs';
+import Store              from '../../../../src/data/Store.mjs';
+import StoreHistory       from '../../../../src/data/StoreHistory.mjs';
+import FunctionalBase     from '../../../../src/functional/component/Base.mjs';
+import useMemo            from '../../../../src/functional/useMemo.mjs';
+import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
+import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 
 test.describe('Neo.data.RecordFactory explicit tracked record-field reads', () => {
     let owned, cleanups;
@@ -39,6 +51,7 @@ test.describe('Neo.data.RecordFactory explicit tracked record-field reads', () =
         await Promise.resolve();
         expect(EffectManager.pauseCounter).toBe(0);
         expect(EffectManager.isFlushing()).toBe(false);
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
         expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(0);
         expect(RecordFactory.getTrackedFieldStats().liveObservers).toBe(0);
         expect(RecordFactory.getTrackedFieldStats().pendingSweepPoints).toBe(0)
@@ -725,6 +738,236 @@ test.describe('Neo.data.RecordFactory explicit tracked record-field reads', () =
 
         expect(logged).toEqual([hookErr]);
         expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(0)
+    });
+
+    test('works inside a functional component useMemo: renders, recomputes on field change, caches on unrelated changes, and sweeps on destroy', async () => {
+        const realApplyDeltas = Neo.applyDeltas;
+
+        Neo.applyDeltas = async () => {};
+        cleanups.push(() => {
+            Neo.applyDeltas = realApplyDeltas
+        });
+
+        const store = createDealStore(),
+              deal  = store.get(1);
+
+        let computeCount = 0,
+            renderCount  = 0;
+
+        class DealPriceCard extends FunctionalBase {
+            static config = {
+                className: 'Neo.Test.RecordFactoryTrackedRead.DealPriceCard',
+                record_  : null
+            }
+
+            createVdom(config) {
+                renderCount++;
+
+                const status = RecordFactory.readField(config.record, 'status'),
+                      label  = useMemo(() => {
+                          computeCount++;
+                          return `$${RecordFactory.readField(config.record, 'price')}`
+                      });
+
+                return {
+                    tag: 'div',
+                    id : config.id,
+                    cn : [
+                        {tag: 'span', id: `${config.id}-price`,  text: label},
+                        {tag: 'span', id: `${config.id}-status`, text: status}
+                    ]
+                }
+            }
+        }
+
+        const CardClass = Neo.setupClass(DealPriceCard),
+              component = track(Neo.create(CardClass, {
+                  appName: 'RecordFactoryTrackedReadTest',
+                  id     : 'tracked-read-usememo-card',
+                  record : deal
+              }));
+
+        await component.initVnode();
+        component.mounted = true;
+
+        // 1. First render computes and renders the memoized value
+        expect(renderCount).toBe(1);
+        expect(computeCount).toBe(1);
+        expect(component.vnode.childNodes[0].textContent).toBe('$10000');
+        expect(component.vnode.childNodes[1].textContent).toBe('open');
+        expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(2);
+        expect(RecordFactory.getTrackedFieldStats().liveObservers).toBe(1);
+
+        // 2. Updating the tracked field re-runs the memo and updates VDOM
+        deal.price = 12500;
+        await component.timeout(20);
+        expect(renderCount).toBe(2);
+        expect(computeCount).toBe(2);
+        expect(component.vnode.childNodes[0].textContent).toBe('$12500');
+
+        // 3. Updating another tracked field re-renders createVdom, but useMemo keeps the cached value via point.get()/isEqual()
+        deal.status = 'filled';
+        await component.timeout(20);
+        expect(renderCount).toBe(3);
+        expect(computeCount).toBe(2);
+        expect(component.vnode.childNodes[0].textContent).toBe('$12500');
+        expect(component.vnode.childNodes[1].textContent).toBe('filled');
+
+        // 4. Updating an untracked field triggers neither createVdom nor useMemo
+        deal.quantity = 99;
+        await component.timeout(20);
+        expect(renderCount).toBe(3);
+        expect(computeCount).toBe(2);
+
+        // 5. Updating price again after the cached render proves point.get() re-registered the dependency across the cache hit
+        store.updateRows([{key: 1, values: {price: 15000}}]);
+        await component.timeout(20);
+        expect(renderCount).toBe(4);
+        expect(computeCount).toBe(3);
+        expect(component.vnode.childNodes[0].textContent).toBe('$15000');
+
+        // 6. Virtual object-returning field exercises point.isEqual() (Object.is is false, Neo.isEqual is true -> keeps cache!)
+        const objectStore = track(Neo.create(Store, {
+            model: {
+                module: Model,
+                fields: [
+                    {name: 'id',    type: 'Integer'},
+                    {name: 'price', type: 'Integer'},
+                    {name: 'note',  type: 'String'},
+                    {
+                        name     : 'priceBox',
+                        virtual  : true,
+                        calculate: data => ({amount: data.price})
+                    }
+                ]
+            },
+            data: [{id: 1, price: 250, note: 'a'}]
+        }));
+
+        const boxRecord       = objectStore.get(1);
+        let   boxComputeCount = 0,
+              boxRenderCount  = 0;
+
+        class BoxPriceCard extends FunctionalBase {
+            static config = {
+                className: 'Neo.Test.RecordFactoryTrackedRead.BoxPriceCard',
+                record_  : null
+            }
+
+            createVdom(config) {
+                boxRenderCount++;
+
+                const formatted = useMemo(() => {
+                    boxComputeCount++;
+                    return `Box:${RecordFactory.readField(config.record, 'priceBox').amount}`
+                });
+
+                return {
+                    tag : 'span',
+                    id  : config.id,
+                    text: formatted
+                }
+            }
+        }
+
+        const BoxCardClass = Neo.setupClass(BoxPriceCard),
+              boxComponent = track(Neo.create(BoxCardClass, {
+                  appName: 'RecordFactoryTrackedReadTest',
+                  id     : 'tracked-read-usememo-box-card',
+                  record : boxRecord
+              }));
+
+        await boxComponent.initVnode();
+        boxComponent.mounted = true;
+
+        expect(boxRenderCount).toBe(1);
+        expect(boxComputeCount).toBe(1);
+        expect(boxComponent.vnode.textContent).toBe('Box:250');
+
+        // Unrelated field wakes virtual point -> calculate returns a new {amount: 250} object -> point.isEqual keeps cache
+        boxRecord.note = 'b';
+        await boxComponent.timeout(20);
+        expect(boxRenderCount).toBe(2);
+        expect(boxComputeCount).toBe(1);
+        expect(boxComponent.vnode.textContent).toBe('Box:250');
+
+        // Changing price returns {amount: 300} -> point.isEqual returns false -> recomputes memo
+        boxRecord.price = 300;
+        await boxComponent.timeout(20);
+        expect(boxRenderCount).toBe(3);
+        expect(boxComputeCount).toBe(2);
+        expect(boxComponent.vnode.textContent).toBe('Box:300');
+
+        // 7. Destroying both functional components releases all points and observers cleanly
+        component.destroy();
+        boxComponent.destroy();
+        await Promise.resolve();
+        expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(0);
+        expect(RecordFactory.getTrackedFieldStats().liveObservers).toBe(0);
+        expect(RecordFactory.getTrackedFieldStats().pendingSweepPoints).toBe(0);
+        expect(EffectManager.afterFlushHooks.size).toBe(0)
+    });
+
+    test('lazily registers EffectManager after-flush hook only while idle points await batch or flush exit', async () => {
+        const store = createDealStore(),
+              deal  = store.get(1);
+
+        // No hook registered at rest or during empty batches
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
+        Neo.batch(() => {
+            expect(EffectManager.afterFlushHooks.size).toBe(0)
+        });
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
+
+        // Active subscriptions keep afterFlushHooks empty
+        const effect1 = track(new Effect(() => RecordFactory.readField(deal, 'price')));
+
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
+
+        // First idle point inside a batch registers the hook; batch exit sweeps and unregisters it
+        Neo.batch(() => {
+            effect1.destroy();
+            expect(EffectManager.afterFlushHooks.size).toBe(1)
+        });
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
+        expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(0);
+
+        // Idle point re-subscribed during batch flush leaves pendingSweepPoints === 0 and still unregisters the hook
+        const effect2     = track(new Effect(() => RecordFactory.readField(deal, 'price'))),
+              statsBefore = RecordFactory.getTrackedFieldStats();
+        let   effect3;
+
+        Neo.batch(() => {
+            effect2.destroy();
+            expect(EffectManager.afterFlushHooks.size).toBe(1);
+            effect3 = track(new Effect(() => RecordFactory.readField(deal, 'price')))
+        });
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
+        expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(1);
+        expect(RecordFactory.getTrackedFieldStats().pendingSweepPoints).toBe(0);
+        expect(RecordFactory.getTrackedFieldStats().createdPoints - statsBefore.createdPoints, 'reused point during flush').toBe(0);
+
+        // Batched write re-running effect3 registers hook during flush and removes it when flush settles
+        store.updateRows([{key: 1, values: {price: 11111}}]);
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
+        expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(1);
+
+        // Unbatched destroy keeps afterFlushHooks empty; pausing before the microtask registers the hook and resume clears it
+        effect3.destroy();
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
+
+        EffectManager.pause();
+        try {
+            await Promise.resolve();
+            expect(EffectManager.afterFlushHooks.size).toBe(1);
+            expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(1)
+        } finally {
+            EffectManager.resume()
+        }
+
+        expect(EffectManager.afterFlushHooks.size).toBe(0);
+        expect(RecordFactory.getTrackedFieldStats().livePoints).toBe(0);
+        expect(RecordFactory.getTrackedFieldStats().liveObservers).toBe(0)
     });
 
     test('EffectManager remains layer-pure with zero imports from src/data or RecordFactory', () => {

@@ -85,9 +85,9 @@ const EffectManager = {
     },
 
     /**
-     * Adds a `Neo.core.Config` instance as a dependency for the currently active effect,
+     * Adds a reactive dependency (`Neo.core.Config` or `{get, isEqual, subscribe}` point) for the active effect,
      * unless dependency tracking is explicitly paused.
-     * @param {Neo.core.Config} config The config instance to add as a dependency.
+     * @param {Neo.core.Config|Object} config The reactive dependency to add.
      */
     addDependency(config) {
         if (!this.isTrackingPaused) {
@@ -107,6 +107,62 @@ const EffectManager = {
 
         for (let i = 0, len = me.pendingFlushes.length; i < len; i++) {
             me.pendingFlushes[i].delete(effect)
+        }
+    },
+
+    /**
+     * Flushes queued effects and runs after-flush hooks once an outermost `resume()` drops `pauseCounter` to zero.
+     * @param {Error[]|null} [errors=null] Optional collector array for errors thrown while flushing effects.
+     * @protected
+     */
+    flush(errors=null) {
+        let me            = this,
+            collectErrors = Array.isArray(errors);
+
+        if (me.queuedEffects.size > 0) {
+            let flushThrew = false,
+                pending    = me.queuedEffects;
+
+            me.queuedEffects = new Set();
+            me.pendingFlushes.push(pending);
+
+            try {
+                while (me.pauseCounter === 0 && pending.size > 0) {
+                    let effect = pending.values().next().value;
+
+                    pending.delete(effect);
+
+                    if (collectErrors) {
+                        try {
+                            effect.run()
+                        } catch (error) {
+                            errors.push(error)
+                        }
+                    } else {
+                        effect.run()
+                    }
+                }
+            } catch (error) {
+                flushThrew = true;
+                throw error
+            } finally {
+                me.pendingFlushes.pop();
+
+                if (me.pauseCounter > 0 && pending.size > 0) {
+                    let queued = me.queuedEffects;
+
+                    me.queuedEffects = pending;
+                    queued.forEach(effect => pending.add(effect))
+                }
+
+                if (flushThrew && me.afterFlushHooks.size > 0 && me.pauseCounter === 0 && me.pendingFlushes.length === 0) {
+                    me.runAfterFlushHooks(null, true)
+                }
+            }
+        }
+
+        if (me.afterFlushHooks.size > 0 && me.pauseCounter === 0 && me.pendingFlushes.length === 0) {
+            me.runAfterFlushHooks(collectErrors ? errors : null, false)
         }
     },
 
@@ -189,59 +245,11 @@ const EffectManager = {
      * @param {Error[]|null} [errors=null] Optional collector array for errors thrown while flushing effects.
      */
     resume(errors=null) {
-        let me            = this,
-            collectErrors = Array.isArray(errors);
+        let me = this;
 
-        if (me.pauseCounter > 0) {
-            me.pauseCounter--;
-
-            if (me.pauseCounter === 0) {
-                let flushThrew = false;
-
-                if (me.queuedEffects.size > 0) {
-                    let pending = me.queuedEffects;
-
-                    me.queuedEffects = new Set();
-                    me.pendingFlushes.push(pending);
-
-                    try {
-                        while (me.pauseCounter === 0 && pending.size > 0) {
-                            let effect = pending.values().next().value;
-
-                            pending.delete(effect);
-
-                            if (collectErrors) {
-                                try {
-                                    effect.run()
-                                } catch (error) {
-                                    errors.push(error)
-                                }
-                            } else {
-                                effect.run()
-                            }
-                        }
-                    } catch (error) {
-                        flushThrew = true;
-                        throw error
-                    } finally {
-                        me.pendingFlushes.pop();
-
-                        if (me.pauseCounter > 0 && pending.size > 0) {
-                            let queued = me.queuedEffects;
-
-                            me.queuedEffects = pending;
-                            queued.forEach(effect => pending.add(effect))
-                        }
-
-                        if (flushThrew && me.pauseCounter === 0 && me.pendingFlushes.length === 0) {
-                            me.runAfterFlushHooks(null, true)
-                        }
-                    }
-                }
-
-                if (me.pauseCounter === 0 && me.pendingFlushes.length === 0) {
-                    me.runAfterFlushHooks(collectErrors ? errors : null, false)
-                }
+        if (me.pauseCounter > 0 && --me.pauseCounter === 0) {
+            if (me.queuedEffects.size > 0 || me.afterFlushHooks.size > 0) {
+                me.flush(errors)
             }
         }
     },
