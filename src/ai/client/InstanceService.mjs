@@ -325,22 +325,32 @@ class InstanceService extends Service {
         }
 
         let
-            parentId = instance.parentId,
-            parent   = parentId ? Neo.getComponent(parentId) : null;
+            me              = this,
+            {owner, parent} = me.resolveStructuralOwner(instance);
 
-        if (!parent || typeof parent.indexOf !== 'function') {
+        if (!owner || typeof owner.indexOf !== 'function') {
             return null // a parentless / unresolvable target cannot be re-inserted — fail-closed
         }
 
         let
             index  = parent.indexOf(id),
-            config = this.safeSerialize(typeof instance.toJSON === 'function' ? instance.toJSON() : null);
+            config = me.safeSerialize(typeof instance.toJSON === 'function' ? instance.toJSON() : null);
 
         if (index < 0 || !config || typeof config !== 'object') {
             return null
         }
 
-        let targetSubtreePath = deriveSubtreePath(parentId, cid => Neo.getComponent(cid)?.parentId);
+        // A composite card container (Neo.tab.Container) owns the paired tab header button, so the snapshot carries the
+        // serializable header config that owner.insert(index, config) re-creates beside the card.
+        if (owner !== parent && !config.header) {
+            let header = me.serializeTabHeader(owner, index);
+
+            if (header) {
+                config.header = header
+            }
+        }
+
+        let targetSubtreePath = deriveSubtreePath(owner.id, cid => Neo.getComponent(cid)?.parentId);
 
         if (!targetSubtreePath) {
             return null
@@ -351,8 +361,8 @@ class InstanceService extends Service {
             originWriter: {agentId: context.agentId, sessionId: context.sessionId},
             targetSubtreePath,
             forward     : {tool: 'remove_component', args: {componentId: id}},
-            reverse     : {tool: 'call_method', args: {id: parentId, method: 'insert', args: [index, config]}},
-            label       : `remove ${id} from ${parentId}`
+            reverse     : {tool: 'call_method', args: {id: owner.id, method: 'insert', args: [index, config]}},
+            label       : `remove ${id} from ${owner.id}`
         }
     }
 
@@ -445,10 +455,20 @@ class InstanceService extends Service {
             Action.assertCanInstall({config: args, host: instance, writer: 'agent'});
             let
                 removeOp   = me.buildRemoveReverse({context, id, method, args, undoKind, instance}),
-                createArgs = undoKind === 'create_component' ? me.safeSerialize(args) : args;
+                createArgs = undoKind === 'create_component' ? me.safeSerialize(args) : args,
+                structural = method === 'destroy' && args.length === 1 && args[0] === true &&
+                    (undoKind === 'remove_component' || context?.undoReplay)
+                    ? me.resolveStructuralOwner(instance)
+                    : null;
 
             mutationStarted = true;
-            let result = await scope[methodName].call(scope, ...args);
+            // A structural remove goes through the owning container's remove(), so a TabContainer card also drops its
+            // paired tab header button and refreshes activeIndex, and a plain container splices parent.items. Only a
+            // target whose parent.items actually holds it is delegated; otherwise the raw destroy(true) call stays.
+            let result = structural && typeof structural.owner?.remove === 'function' &&
+                Array.isArray(structural.parent?.items) && structural.parent.items.includes(instance)
+                ? await structural.owner.remove(instance, true)
+                : await scope[methodName].call(scope, ...args);
 
             me.recordUndo(context, removeOp || me.buildCreateReverse({
                 context, id, method, args: createArgs, undoKind, result
@@ -1415,6 +1435,24 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Resolves which container structurally owns a component, lifting a composite card container.
+     *
+     * `Neo.tab.Container` keeps its cards in an internal `cardContainer`, so a card's `parent` is that body
+     * container and its structural owner is the parent that answers `getCardContainer()` with it (same idiom as
+     * `Neo.dashboard.dock.Workspace`).
+     * @param {Neo.component.Base} instance The component being removed.
+     * @returns {{owner: Neo.container.Base|null, parent: Neo.container.Base|null}}
+     * @protected
+     */
+    resolveStructuralOwner(instance) {
+        let parentId = instance?.parentId,
+            parent   = parentId ? Neo.getComponent(parentId) : null,
+            owner    = parent?.parent?.getCardContainer?.() === parent ? parent.parent : parent;
+
+        return {owner, parent}
+    }
+
+    /**
      * Returns a data-only snapshot of one committed transaction for Brain-side archive persistence.
      * The archive writer may only save its own current writer stack: provenance is preserved on the snapshot, but
      * the lookup remains keyed to the Bridge-stamped writer pair.
@@ -1460,6 +1498,35 @@ class InstanceService extends Service {
         }
 
         return {saved: true, transaction}
+    }
+
+    /**
+     * @summary Snapshots the serializable header config a `Neo.tab.Container` tab button was created from.
+     *
+     * Only user-facing header properties are kept; runtime values (`id`, `index`, `pressed`, `module`,
+     * `domListeners`) belong to the tab bar and are rebuilt by `insert()`. Returns `null` when no tab button sits at
+     * the index, so the caller can omit `config.header`.
+     * @param {Neo.tab.Container} owner The tab container whose header button is snapshotted.
+     * @param {Number} index The card/tab index.
+     * @returns {Object|null}
+     * @protected
+     */
+    serializeTabHeader(owner, index) {
+        let header = owner.getTabAtIndex?.(index);
+
+        if (!header) {
+            return null
+        }
+
+        let config = {};
+
+        for (const key of ['badgeText', 'closable', 'cls', 'disabled', 'flag', 'hidden', 'iconCls', 'text']) {
+            if (header[key] !== undefined && header[key] !== null) {
+                config[key] = header[key]
+            }
+        }
+
+        return config
     }
 
     /**
