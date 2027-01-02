@@ -380,5 +380,139 @@ test.describe('Neo.chat.Branches & Neo.chat.BranchSwitcher browser contract', ()
             delete globalThis.__dualRuns;
             delete globalThis.__dualRunPromise
         })
+    });
+
+    test('late first parent without a sibling fork renders question before answer in both views and sends all three messages', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        await page.evaluate(async () => {
+            await Neo.worker.App.setConfigs({
+                id    : 'component-test-viewport',
+                layout: {align: 'stretch', ntype: 'hbox'},
+                style : {gap: '12px', padding: '12px'}
+            })
+        });
+
+        for (const order of ['ordered', 'late-parent']) {
+            const ids = await appWorker.evaluate(async arrivalOrder => {
+                const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                    import('../chat/Container.mjs'),
+                    import('../chat/Session.mjs')
+                ]);
+
+                const capturedInputs = [],
+                      session        = Neo.create(Session, {
+                          agent: {
+                              run(input) {
+                                  capturedInputs.push(input);
+                                  return Promise.resolve()
+                              }
+                          }
+                      }),
+                      vp             = Neo.getComponent('component-test-viewport'),
+                      cA             = vp.add({flex: 1, module: ChatContainer, session}),
+                      cB             = vp.add({flex: 1, module: ChatContainer, session}),
+                      question       = {
+                          id      : 'question',
+                          parentId: null,
+                          parts   : [{id: 'p-q', text: 'Question first', type: 'text'}],
+                          role    : 'user',
+                          status  : 'complete'
+                      },
+                      answer         = {
+                          id      : 'answer',
+                          parentId: 'question',
+                          parts   : [{id: 'p-a', text: 'Answer second', type: 'text'}],
+                          role    : 'assistant',
+                          status  : 'complete'
+                      };
+
+                let missingBefore;
+
+                if (arrivalOrder === 'ordered') {
+                    session.store.add(question);
+                    session.store.add(answer);
+                    missingBefore = [cA.branches.missingParents, cB.branches.missingParents]
+                } else {
+                    session.store.add(answer);
+                    missingBefore = [cA.branches.missingParents, cB.branches.missingParents];
+                    session.store.add(question)
+                }
+
+                cA.branches.select('answer');
+                cB.branches.select('answer');
+
+                globalThis.__lateParentState = {
+                    cA,
+                    cB,
+                    capturedInputs,
+                    missingAfter : [cA.branches.missingParents, cB.branches.missingParents],
+                    missingBefore,
+                    session
+                };
+
+                return [cA.id, cB.id]
+            }, order);
+            createdIds.push(...ids);
+
+            const [idA, idB] = ids,
+                  viewA      = page.locator(`#${idA}`),
+                  viewB      = page.locator(`#${idB}`);
+
+            const state = await appWorker.evaluate(() => ({
+                activeLeafA  : globalThis.__lateParentState.cA.branches.activeLeafId,
+                activeLeafB  : globalThis.__lateParentState.cB.branches.activeLeafId,
+                missingAfter : globalThis.__lateParentState.missingAfter,
+                missingBefore: globalThis.__lateParentState.missingBefore
+            }));
+
+            if (order === 'late-parent') {
+                expect(state.missingBefore).toEqual([
+                    [{messageId: 'answer', parentId: 'question'}],
+                    [{messageId: 'answer', parentId: 'question'}]
+                ])
+            } else {
+                expect(state.missingBefore).toEqual([[], []])
+            }
+
+            expect(state.missingAfter).toEqual([[], []]);
+            expect(state.activeLeafA).toBe('answer');
+            expect(state.activeLeafB).toBe('answer');
+
+            for (const view of [viewA, viewB]) {
+                const rows = view.locator('.neo-chat-message-view');
+                await expect(rows).toHaveCount(2);
+                await expect(rows.nth(0)).toHaveAttribute('data-role', 'user');
+                await expect(rows.nth(0)).toContainText('Question first');
+                await expect(rows.nth(1)).toHaveAttribute('data-role', 'assistant');
+                await expect(rows.nth(1)).toContainText('Answer second')
+            }
+
+            const textareaA = viewA.locator('textarea.neo-textfield-input');
+            await textareaA.click();
+            await page.keyboard.type('What next?');
+            await page.keyboard.press('Enter');
+
+            await expect.poll(() => appWorker.evaluate(() => globalThis.__lateParentState.capturedInputs.length)).toBe(1);
+
+            const sentContents = await appWorker.evaluate(() =>
+                globalThis.__lateParentState.capturedInputs[0].messages.map(m => m.content)
+            );
+            expect(sentContents).toEqual(['Question first', 'Answer second', 'What next?']);
+
+            for (const id of ids.reverse()) {
+                const result = await page.evaluate(targetId => Neo.worker.App.destroyNeoInstance(targetId), id);
+                expect(result.success).toBe(true);
+                createdIds = createdIds.filter(item => item !== id)
+            }
+
+            await appWorker.evaluate(() => {
+                globalThis.__lateParentState?.session?.destroy();
+                delete globalThis.__lateParentState
+            })
+        }
     })
 });

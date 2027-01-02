@@ -221,13 +221,9 @@ class Branches extends Base {
     get activeLeafId() {
         let me = this;
 
-        if (!me.store || me.store.count === 0) {
-            return null
-        }
-
-        if (!me.#isBranched) {
+        if (!me.store || me.store.count === 0) return null;
+        if (!me.#indexBuilt) {
             let last = me.store.getAt(me.store.count - 1);
-
             return last ? me.getRecordKey(last) : null
         }
 
@@ -247,13 +243,7 @@ class Branches extends Base {
      * @returns {Array<{messageId: String|Number, parentId: String|Number}>}
      */
     get missingParents() {
-        let out = [];
-
-        for (const [messageId, parentId] of this.#reportedMissingParents) {
-            out.push({messageId, parentId})
-        }
-
-        return out
+        return [...this.#reportedMissingParents].map(([messageId, parentId]) => ({messageId, parentId}))
     }
 
     /**
@@ -265,13 +255,8 @@ class Branches extends Base {
         let me      = this,
             {store} = me;
 
-        if (!store || store.count === 0) {
-            return []
-        }
-
-        if (!me.#isBranched) {
-            return store._items.slice()
-        }
+        if (!store || store.count === 0) return [];
+        if (!me.#indexBuilt || me.isFlatUnlinked()) return store._items.slice();
 
         return me.buildPathRecords(me.#activeLeafId)
     }
@@ -431,6 +416,8 @@ class Branches extends Base {
 
         if (me.hasActiveForks()) {
             me.activateBranchFilter()
+        } else if (me.#indexBuilt && !me.isFlatUnlinked()) {
+            me.ensurePathStoreOrder()
         }
 
         if (oldValue !== undefined) {
@@ -610,40 +597,26 @@ class Branches extends Base {
 
     /**
      * @summary Ensures {@link #pathStore}'s visible `_items` match root-to-leaf chronological order without mutating {@link #store}.
+     * @returns {Boolean} True when {@link #pathStore} items were reordered
      * @protected
      */
     ensurePathStoreOrder() {
         let me        = this,
             pathStore = me.#pathStore;
 
-        if (!pathStore || !me.#isBranched) {
-            return
-        }
+        if (!pathStore || (!me.#isBranched && (!me.#indexBuilt || me.isFlatUnlinked()))) return false;
 
         let expected = me.buildPathRecords(me.#activeLeafId),
-            actual   = pathStore._items,
-            same     = expected.length === actual.length;
+            actual   = pathStore._items;
 
-        if (same) {
-            for (let i = 0; i < expected.length; i++) {
-                if (actual[i] !== expected[i]) {
-                    same = false;
-                    break
-                }
-            }
-        }
+        if (expected.length === actual.length && expected.every((item, i) => actual[i] === item)) return false;
 
-        if (!same) {
-            pathStore._items = expected;
-            pathStore.map.clear();
-            pathStore.internalIdMap?.clear();
-
-            for (const item of expected) {
-                pathStore.registerItem({item})
-            }
-
-            pathStore.count = expected.length
-        }
+        pathStore._items = expected;
+        pathStore.map.clear();
+        pathStore.internalIdMap?.clear();
+        for (const item of expected) pathStore.registerItem({item});
+        pathStore.count = expected.length;
+        return true
     }
 
     /**
@@ -744,13 +717,20 @@ class Branches extends Base {
      * @protected
      */
     hasActiveForks() {
-        let me = this;
+        return this.#forkParents.size > 0 && !this.isFlatUnlinked()
+    }
 
-        if (me.#forkParents.size === 0) {
-            return false
-        }
+    /**
+     * @summary Returns true when `items` disagrees with chronological root-to-leaf order for {@link #activeLeafId}.
+     * @param {Object[]} [items=this.#pathStore?._items] Record array to compare against the active tree path
+     * @returns {Boolean}
+     * @protected
+     */
+    hasPathOrderMismatch(items=this.#pathStore?._items) {
+        let me       = this,
+            expected = me.buildPathRecords(me.#activeLeafId);
 
-        return !me.isFlatUnlinked()
+        return !items || expected.length !== items.length || expected.some((item, i) => items[i] !== item)
     }
 
     /**
@@ -837,15 +817,8 @@ class Branches extends Base {
     isOnPath(messageId) {
         let me = this;
 
-        if (messageId == null || !me.store) {
-            return false
-        }
-
-        if (!me.#isBranched) {
-            return me.store.has(messageId)
-        }
-
-        return me.#pathIds.has(messageId)
+        if (messageId == null || !me.store) return false;
+        return me.#isBranched ? me.#pathIds.has(messageId) : me.store.has(messageId)
     }
 
     /**
@@ -955,7 +928,18 @@ class Branches extends Base {
 
             me.#indexBuilt = true;
             me.rebuildIndexFromStore(store);
-            if (!me.hasActiveForks()) return me.clearPendingMutateFlags();
+
+            if (!me.hasActiveForks()) {
+                if (!me.isFlatUnlinked() && me.hasPathOrderMismatch(store._items)) {
+                    pathStore.startUpdate(true);
+                    me.#silencedPathMutate     = true;
+                    me.#needsPathRefilter      = true;
+                    me.#pendingAffectedParents = null;
+                    return
+                }
+
+                return me.clearPendingMutateFlags()
+            }
 
             if (prevTailId != null && store.has(prevTailId)) {
                 let leaf = prevTailId;
@@ -999,23 +983,38 @@ class Branches extends Base {
         }
 
         for (const item of addedItems) {
-            let key       = me.getRecordKey(item),
-                parentKey = me.indexRecord(item, affectedParents);
+            let key               = me.getRecordKey(item),
+                hadWaitingOrphans = me.#orphansByMissingParent.has(key),
+                parentKey         = me.indexRecord(item, affectedParents);
 
-            if (me.#orphansByMissingParent.has(key)) reattachedOrphan = true;
+            if (hadWaitingOrphans) reattachedOrphan = true;
 
             if (me.#pendingFollowParentId !== null && parentKey === me.#pendingFollowParentId) {
                 followCandidate          = key;
                 me.#pendingFollowParentId = null
             } else if (!wasBranched && !me.hasActiveForks()) {
-                me.#activeLeafId = key;
-                me.#lastChildByParent.set(parentKey, key)
+                let nextLeaf = me.resolveLeafKey(key);
+
+                me.#activeLeafId = nextLeaf;
+                me.rememberPathEdges(nextLeaf)
             } else if ((me.#activeLeafId === null && parentKey === rootKey) || (me.#activeLeafId !== null && parentKey === me.#activeLeafId)) {
-                me.#activeLeafId = key;
-                me.#pathIds.add(key);
-                me.#lastChildByParent.set(parentKey, key);
+                let nextLeaf = hadWaitingOrphans ? me.resolveLeafKey(key) : key;
+
+                me.#activeLeafId = nextLeaf;
+                if (hadWaitingOrphans) {
+                    me.rememberPathEdges(nextLeaf);
+                    me.rebuildActivePathIds()
+                } else {
+                    me.#pathIds.add(key);
+                    me.#lastChildByParent.set(parentKey, key)
+                }
                 activePathTouched = true
             }
+        }
+
+        if (reattachedOrphan && me.#activeLeafId !== null) {
+            me.rememberPathEdges(me.#activeLeafId);
+            if (wasBranched) me.rebuildActivePathIds()
         }
 
         if (removedOnPath) {
@@ -1037,9 +1036,21 @@ class Branches extends Base {
             if (store.count === 0) {
                 me.#activeLeafId = null
             } else if (me.#activeLeafId === null || !store.has(me.#activeLeafId)) {
-                let last = store.getAt(store.count - 1);
-                me.#activeLeafId = last ? me.getRecordKey(last) : null
+                let last   = store.getAt(store.count - 1),
+                    lastId = last ? me.getRecordKey(last) : null;
+
+                me.#activeLeafId = lastId != null ? me.resolveLeafKey(lastId) : null;
+                me.#activeLeafId != null && me.rememberPathEdges(me.#activeLeafId)
             }
+
+            if (reattachedOrphan && !me.isFlatUnlinked()) {
+                pathStore.startUpdate(true);
+                me.#silencedPathMutate     = true;
+                me.#needsPathRefilter      = true;
+                me.#pendingAffectedParents = affectedParents;
+                return
+            }
+
             return me.clearPendingMutateFlags()
         }
 
@@ -1090,7 +1101,7 @@ class Branches extends Base {
         if (needsRefilter && pathStore && !pathStore.isDestroyed && !me.isDestroyed) {
             if (!me.#isBranched && me.hasActiveForks()) {
                 me.activateBranchFilter()
-            } else if (me.#isBranched) {
+            } else if (me.#isBranched || (me.#indexBuilt && !me.isFlatUnlinked())) {
                 me.syncPathStore()
             }
         }
@@ -1134,8 +1145,11 @@ class Branches extends Base {
                 me.activateBranchFilter();
                 let parentKey = me.#parentById.get(key);
                 parentKey !== undefined && me.notifyAffectedParents(new Set([parentKey]))
-            } else if (me.isOnPath(key) && pathStore.has(key)) {
-                pathStore.onRecordChange(data)
+            } else {
+                !me.isFlatUnlinked() && me.hasPathOrderMismatch() && me.syncPathStore();
+                if (me.isOnPath(key) && pathStore.has(key)) {
+                    pathStore.onRecordChange(data)
+                }
             }
             return
         }
@@ -1223,14 +1237,8 @@ class Branches extends Base {
         let me = this;
 
         me.#pathIds.clear();
-
-        if (me.#activeLeafId == null) {
-            return
-        }
-
-        for (const record of me.buildPathRecords(me.#activeLeafId)) {
-            me.#pathIds.add(me.getRecordKey(record))
-        }
+        if (me.#activeLeafId == null) return;
+        for (const record of me.buildPathRecords(me.#activeLeafId)) me.#pathIds.add(me.getRecordKey(record))
     }
 
     /**
@@ -1255,7 +1263,7 @@ class Branches extends Base {
         }
 
         if (last) {
-            let leafId = me.getRecordKey(last);
+            let leafId = me.resolveLeafKey(me.getRecordKey(last));
 
             me.#activeLeafId = leafId;
             me.rememberPathEdges(leafId)
@@ -1413,7 +1421,11 @@ class Branches extends Base {
         }
 
         if (!me.#isBranched) {
-            me.#lastChildByParent.set(newParentKey, key);
+            let nextLeaf = me.resolveLeafKey(key);
+
+            me.#activeLeafId = nextLeaf;
+            me.rememberPathEdges(nextLeaf);
+            !me.isFlatUnlinked() && me.hasPathOrderMismatch() && me.syncPathStore();
             me.notifyAffectedParents(affectedParents);
             return false
         }
@@ -1565,11 +1577,14 @@ class Branches extends Base {
         let me        = this,
             pathStore = me.#pathStore;
 
-        if (!pathStore || pathStore.isDestroyed || !me.#isBranched) return;
+        if (!pathStore || pathStore.isDestroyed || (!me.#isBranched && (!me.#indexBuilt || me.isFlatUnlinked()))) return;
 
         let oldItems = pathStore._items.slice();
 
-        pathStore.filter(true);
+        if (me.#isBranched) {
+            pathStore.filter(true)
+        }
+
         me.ensurePathStoreOrder();
         pathStore.fire('filter', {isFiltered: pathStore.isFiltered(), items: pathStore.items, oldItems, scope: pathStore})
     }

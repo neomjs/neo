@@ -764,5 +764,116 @@ test.describe('Neo.chat.Branches & Neo.chat.BranchSwitcher', () => {
             expect(es[key], `es missing ${key}`).toBeTruthy();
             expect(fr[key], `fr missing ${key}`).toBeTruthy()
         }
+    });
+
+    test('late first parent with no sibling fork reorders parent before child, keeps child leaf active across two views, and sends full history', async () => {
+        const origWarn = console.warn;
+
+        console.warn = () => {};
+
+        try {
+            for (const order of ['ordered', 'late-parent']) {
+                const capturedInputs = [],
+                      session        = Neo.create(Session, {
+                          agent: {
+                              run(input) {
+                                  capturedInputs.push(input);
+                                  return Promise.resolve()
+                              }
+                          }
+                      }),
+                      containerA     = Neo.create(ChatContainer, {appName, session}),
+                      containerB     = Neo.create(ChatContainer, {appName, session}),
+                      question       = {
+                          id      : 'question',
+                          parentId: null,
+                          parts   : [{id: 'p-q', text: 'First question', type: 'text'}],
+                          role    : 'user',
+                          status  : 'complete'
+                      },
+                      answer         = {
+                          id      : 'answer',
+                          parentId: 'question',
+                          parts   : [{id: 'p-a', text: 'First answer', type: 'text'}],
+                          role    : 'assistant',
+                          status  : 'complete'
+                      };
+
+                created.push(containerA, containerB, session);
+
+                if (order === 'ordered') {
+                    session.store.add(question);
+                    session.store.add(answer);
+                    expect(containerA.branches.missingParents).toEqual([]);
+                    expect(containerB.branches.missingParents).toEqual([])
+                } else {
+                    session.store.add(answer);
+                    expect(containerA.branches.missingParents).toEqual([{messageId: 'answer', parentId: 'question'}]);
+                    expect(containerB.branches.missingParents).toEqual([{messageId: 'answer', parentId: 'question'}]);
+
+                    session.store.add(question);
+                    expect(containerA.branches.missingParents).toEqual([]);
+                    expect(containerB.branches.missingParents).toEqual([])
+                }
+
+                containerA.branches.select('answer');
+                containerB.branches.select('answer');
+
+                for (const view of [containerA, containerB]) {
+                    expect(view.branches.isBranched).toBe(false);
+                    expect(view.branches.pathStore.filters).toHaveLength(0);
+                    expect(view.branches.pathStore.allItems).toBeNull();
+                    expect(view.branches.activeLeafId).toBe('answer');
+                    expect(view.branches.path.map(r => r.id)).toEqual(['question', 'answer']);
+                    expect(view.branches.pathStore.items.map(r => r.id)).toEqual(['question', 'answer'])
+                }
+
+                await containerA.controller.send({text: 'What next?'});
+
+                expect(capturedInputs).toHaveLength(1);
+                expect(capturedInputs[0].messages.map(m => m.content)).toEqual([
+                    'First question',
+                    'First answer',
+                    'What next?'
+                ]);
+
+                for (const view of [containerA, containerB]) {
+                    expect(view.branches.path.map(r => r.parts[0].text)).toEqual([
+                        'First question',
+                        'First answer',
+                        'What next?'
+                    ]);
+                    expect(view.branches.pathStore.items.map(r => r.parts[0].text)).toEqual([
+                        'First question',
+                        'First answer',
+                        'What next?'
+                    ])
+                }
+            }
+
+            // Batched out-of-order initial add and late attachment to an out-of-order store stay ordered too
+            const batchStore    = Neo.create(MessagesStore),
+                  batchBranches = Neo.create(Branches, {store: batchStore});
+
+            created.push(batchBranches, batchStore);
+            batchStore.add([
+                {id: 'answer', parentId: 'question', role: 'assistant', parts: [{id: 'pa', text: 'A', type: 'text'}], status: 'complete'},
+                {id: 'question', parentId: null, role: 'user', parts: [{id: 'pq', text: 'Q', type: 'text'}], status: 'complete'}
+            ]);
+
+            expect(batchBranches.missingParents).toEqual([]);
+            expect(batchBranches.activeLeafId).toBe('answer');
+            expect(batchBranches.path.map(r => r.id)).toEqual(['question', 'answer']);
+            expect(batchBranches.pathStore.items.map(r => r.id)).toEqual(['question', 'answer']);
+
+            const lateBranches = Neo.create(Branches, {store: batchStore});
+            created.push(lateBranches);
+
+            expect(lateBranches.activeLeafId).toBe('answer');
+            expect(lateBranches.path.map(r => r.id)).toEqual(['question', 'answer']);
+            expect(lateBranches.pathStore.items.map(r => r.id)).toEqual(['question', 'answer'])
+        } finally {
+            console.warn = origWarn
+        }
     })
 });
