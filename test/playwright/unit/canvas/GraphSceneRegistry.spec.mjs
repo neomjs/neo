@@ -193,5 +193,81 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
         expect(deletedVaos).toEqual([{vao: 'old-vao'}]);
         expect(g1.surfaces.beads.count).toBe(6);
         expect(g1.surfaces.beads.buffers.length).toBeGreaterThan(0)
+    });
+
+    test('getNeighbours, getPath, and getViewState answer read-only queries without mutating focus, camera, or frames', () => {
+        registry.initGraph({canvasId: 'c1', windowId: 'w1'});
+        const g1 = registry.getInstance({canvasId: 'c1'});
+
+        // Chain 0 - 1 - 2 - 3 plus isolated node 4 (behind camera at z = 50)
+        registry.setScene({
+            canvasId : 'c1',
+            edges    : [0, 1, 1, 2, 2, 3],
+            positions: [
+                0, 0, 0,
+                0.2, 0, 0,
+                0.4, 0, 0,
+                0.6, 0, 0,
+                0, 0, 50
+            ],
+            windowId: 'w1'
+        });
+        g1.camera = {dist: 3, pitch: 0, target: [0, 0, 0], touched: true, yaw: 0};
+
+        const beforeCamera = {...g1.camera, target: [...g1.camera.target]};
+        const beforeFrames = g1.frames;
+
+        // Read-only neighbourhood at depth 1 and depth 2
+        expect(registry.getNeighbours({canvasId: 'c1', depth: 1, index: 1})).toEqual({
+            depth    : 1,
+            nodes    : [0, 2],
+            total    : 2,
+            truncated: false
+        });
+        expect(registry.getNeighbours({canvasId: 'c1', depth: 2, index: 0, limit: 1})).toEqual({
+            depth    : 2,
+            nodes    : [1],
+            total    : 2,
+            truncated: true
+        });
+        expect(registry.getNeighbours({canvasId: 'c1', depth: 0, index: 1})).toEqual({
+            depth    : 0,
+            nodes    : [],
+            total    : 0,
+            truncated: false
+        });
+        expect(registry.getNeighbours({canvasId: 'c1', index: 99})).toEqual({
+            depth    : 1,
+            nodes    : [],
+            total    : 0,
+            truncated: false
+        });
+
+        // Read-only shortest path: connected, self, disconnected, out-of-range
+        expect(registry.getPath({canvasId: 'c1', from: 0, to: 3})).toEqual([0, 1, 2, 3]);
+        expect(registry.getPath({canvasId: 'c1', from: 2, to: 2})).toEqual([2]);
+        expect(registry.getPath({canvasId: 'c1', from: 0, to: 4})).toEqual([]);
+        expect(registry.getPath({canvasId: 'c1', from: 0, to: 99})).toEqual([]);
+
+        // Read-only view snapshot: node 0 is at orbit target (screen center), node 4 is behind camera
+        const view = registry.getViewState({canvasId: 'c1', limit: 3});
+        expect(view.camera).toEqual(beforeCamera);
+        expect(view.focusCount).toBe(0);
+        expect(view.lod).toBe('full');
+        expect(view.visibleCount).toBe(4);
+        expect(view.visibleNodes).toEqual([0, 1, 2]);
+        expect(view.visibleNodes).not.toContain(4);
+
+        // Zero side effects on focus, camera, or frames
+        expect(g1.focus).toBeNull();
+        expect(g1.focused).toBeNull();
+        expect(g1.focusDims).toBeNull();
+        expect(g1.camera).toEqual(beforeCamera);
+        expect(g1.frames).toBe(beforeFrames);
+
+        // Missing canvas returns safe empty/null values
+        expect(registry.getNeighbours({canvasId: 'missing', index: 0})).toEqual({depth: 1, nodes: [], total: 0, truncated: false});
+        expect(registry.getPath({canvasId: 'missing', from: 0, to: 1})).toEqual([]);
+        expect(registry.getViewState({canvasId: 'missing'})).toBeNull()
     })
 });

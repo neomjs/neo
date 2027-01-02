@@ -9,12 +9,13 @@ import {setup} from '../../setup.mjs';
 
 setup({appConfig: {name: 'ComponentGraphSceneTest'}});
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import Component      from '../../../../src/component/Base.mjs';
-import Container      from '../../../../src/container/Base.mjs';
-import GraphScene     from '../../../../src/component/GraphScene.mjs';
+import {test, expect}         from '@playwright/test';
+import {createClusteredScene} from '../../../../examples/component/graphScene/demoScene.mjs';
+import Neo                    from '../../../../src/Neo.mjs';
+import * as core              from '../../../../src/core/_export.mjs';
+import Component              from '../../../../src/component/Base.mjs';
+import Container              from '../../../../src/container/Base.mjs';
+import GraphScene             from '../../../../src/component/GraphScene.mjs';
 
 /**
  * Creates a spy renderer implementing the `Neo.canvas.GraphSceneRegistry` remote contract.
@@ -44,9 +45,27 @@ function createMockRenderer(overrides={}) {
             record('frameScene', payload);
             camera = {dist: 15, pitch: 0.2, target: [0, 0, 0], yaw: 0.1}
         },
+        getNeighbours: async payload => {
+            record('getNeighbours', payload);
+            return {depth: payload.depth ?? 1, nodes: [], total: 0, truncated: false}
+        },
+        getPath      : async payload => {
+            record('getPath', payload);
+            return []
+        },
         getStats     : async payload => {
             record('getStats', payload);
             return {camera: {...camera, target: [...camera.target]}, counts: {edges: 1, nodes: 3}}
+        },
+        getViewState : async payload => {
+            record('getViewState', payload);
+            return {
+                camera      : {...camera, target: [...camera.target]},
+                focusCount  : 0,
+                lod         : 'full',
+                visibleCount: 0,
+                visibleNodes: []
+            }
         },
         initGraph        : async payload => {record('initGraph',     payload)},
         isSupported      : async payload => {record('isSupported',   payload); return true},
@@ -561,6 +580,212 @@ test.describe('Neo.component.GraphScene', () => {
             expect(() => parent.remove(second)).not.toThrow();
             expect(second.isDestroyed).toBe(true);
             expect(focusCalls).toEqual([{id: first.id, restoreFrom: second.id}])
+        })
+    });
+
+    test.describe('agent scene inspection and steering', () => {
+        test('describeScene stays strictly under 4 KB for 100,000 clustered unnamed nodes and preserves index and position', async () => {
+            const clustered    = createClusteredScene({clusters: 64, edgesPerNode: 10, nodes: 100000, seed: 1});
+            const mockRenderer = createMockRenderer({
+                getViewState: async payload => {
+                    mockRenderer.calls.push({name: 'getViewState', payload});
+                    return {
+                        camera      : {dist: 2.5, pitch: 0.3, target: [0, 0, 0], touched: false, yaw: 0.7},
+                        focusCount  : 0,
+                        lod         : 'far',
+                        visibleCount: 100000,
+                        visibleNodes: Array.from({length: Math.min(payload.limit ?? 20, 100)}, (_, idx) => idx * 100)
+                    }
+                }
+            });
+            const {comp} = await createComponent({scene: clustered, time: 0.42}, mockRenderer);
+            comp.isCanvasReady = true;
+            await expect.poll(() => comp.drawn).toBe(true);
+
+            const description = await comp.describeScene();
+            const byteLength  = Buffer.byteLength(JSON.stringify(description), 'utf8');
+
+            expect(byteLength).toBeLessThan(4096);
+            expect(description.counts).toEqual({
+                clusters: 64,
+                edges   : 1000000,
+                named   : 0,
+                nodes   : 100000,
+                paths   : 1,
+                unnamed : 100000
+            });
+            expect(description.time).toBe(0.42);
+            expect(description.extent).toMatchObject({
+                center: expect.any(Array),
+                max   : expect.any(Array),
+                min   : expect.any(Array),
+                radius: expect.any(Number)
+            });
+            expect(description.largest.length).toBeGreaterThan(0);
+            expect(description.clusters.length).toBeGreaterThan(0);
+            expect(description.view.visibleCount).toBe(100000);
+            expect(description.view.nodes.length).toBeGreaterThan(0);
+
+            // Unnamed nodes carry index and 3D position and are never omitted
+            for (const entry of description.largest) {
+                expect(Number.isInteger(entry.index)).toBe(true);
+                expect(entry.name).toBeUndefined();
+                expect(entry.position).toHaveLength(3);
+                expect(typeof entry.size).toBe('number')
+            }
+
+            for (const entry of description.view.nodes) {
+                expect(Number.isInteger(entry.index)).toBe(true);
+                expect(entry.name).toBeUndefined();
+                expect(entry.position).toHaveLength(3)
+            }
+
+            // Even with an oversized limit request, byte cap remains strictly enforced
+            const hugeLimit      = await comp.describeScene({limit: 5000});
+            const hugeLimitBytes = Buffer.byteLength(JSON.stringify(hugeLimit), 'utf8');
+            expect(hugeLimitBytes).toBeLessThan(4096);
+            expect(hugeLimit.truncated).toBe(true);
+
+            // Read-only: setFocus was never invoked by describeScene
+            expect(mockRenderer.calls.filter(c => c.name === 'setFocus')).toHaveLength(0)
+        });
+
+        test('findNodes, getNeighbours, and getPath resolve names and unnamed nodes without mutating focus', async () => {
+            const scene = {
+                clusters : [0, 0, 1, 1],
+                edges    : [0, 1, 1, 2, 2, 3],
+                names    : {texts: ['app-shell', '', 'lodash-old', null]},
+                positions: [0, 0, 0, 1.25, 2.5, -0.5, 3, 4, 5, -2, 0.5, 1],
+                sizes    : [24, 18, 30, 12]
+            };
+            const mockRenderer = createMockRenderer({
+                getNeighbours: async payload => {
+                    mockRenderer.calls.push({name: 'getNeighbours', payload});
+                    const adj = {0: [1], 1: [0, 2], 2: [1, 3], 3: [2]};
+                    const out = adj[payload.index] ?? [];
+                    return {depth: payload.depth ?? 1, nodes: out.slice(0, payload.limit), total: out.length, truncated: out.length > payload.limit}
+                },
+                getPath: async payload => {
+                    mockRenderer.calls.push({name: 'getPath', payload});
+                    return payload.from === 0 && payload.to === 3 ? [0, 1, 2, 3] : []
+                }
+            });
+            const {comp} = await createComponent({scene}, mockRenderer);
+            comp.isCanvasReady = true;
+            await expect.poll(() => comp.drawn).toBe(true);
+
+            // Case-insensitive substring lookup finds named node with position and cluster
+            const lodashResult = comp.findNodes({name: 'LODASH'});
+            expect(lodashResult).toEqual({
+                matches  : [{cluster: 1, index: 2, name: 'lodash-old', position: [3, 4, 5], size: 30}],
+                total    : 1,
+                truncated: false
+            });
+
+            // Unnamed nodes are returned when queried by index, numeric string, or cluster
+            expect(comp.findNodes({index: [1, 3]}).matches).toEqual([
+                {cluster: 0, index: 1, position: [1.25, 2.5, -0.5], size: 18},
+                {cluster: 1, index: 3, position: [-2, 0.5, 1], size: 12}
+            ]);
+            expect(comp.findNodes({name: '#1'}).matches).toEqual([
+                {cluster: 0, index: 1, position: [1.25, 2.5, -0.5], size: 18}
+            ]);
+            expect(comp.findNodes({cluster: 0}).matches).toHaveLength(2);
+
+            // getNeighbours resolves by name and preserves unnamed neighbour {index, position}
+            const neighbours = await comp.getNeighbours({name: 'lodash-old'});
+            expect(neighbours).toEqual({
+                depth     : 1,
+                neighbours: [
+                    {cluster: 0, index: 1, position: [1.25, 2.5, -0.5]},
+                    {cluster: 1, index: 3, position: [-2, 0.5, 1]}
+                ],
+                node     : {cluster: 1, index: 2, name: 'lodash-old', position: [3, 4, 5]},
+                total    : 2,
+                truncated: false
+            });
+
+            // getPath accepts name + numeric index and preserves unnamed intermediate nodes
+            const path = await comp.getPath({from: 'app-shell', to: 3});
+            expect(path).toEqual({
+                found : true,
+                from  : {cluster: 0, index: 0, name: 'app-shell', position: [0, 0, 0]},
+                length: 3,
+                nodes : [
+                    {cluster: 0, index: 0, name: 'app-shell', position: [0, 0, 0]},
+                    {cluster: 0, index: 1, position: [1.25, 2.5, -0.5]},
+                    {cluster: 1, index: 2, name: 'lodash-old', position: [3, 4, 5]},
+                    {cluster: 1, index: 3, position: [-2, 0.5, 1]}
+                ],
+                to: {cluster: 1, index: 3, position: [-2, 0.5, 1]}
+            });
+
+            // Neither getNeighbours nor getPath altered graphFocus or called setFocus
+            expect(comp.graphFocus).toBeNull();
+            expect(mockRenderer.calls.filter(c => c.name === 'setFocus')).toHaveLength(0)
+        });
+
+        test('toJSON advertises agent methods and compact state without dumping raw scene arrays', async () => {
+            const {comp} = await createComponent({
+                graphFocus: {depth: 1, nodes: [0]},
+                scene     : {edges: [0, 1], positions: [0, 0, 0, 1, 0, 0]},
+                time      : 0.75
+            });
+
+            const json = comp.toJSON();
+
+            expect(json.className).toBe('Neo.component.GraphScene');
+            expect(json.ntype).toBe('graphscene');
+            expect(json.nodeCount).toBe(2);
+            expect(json.time).toBe(0.75);
+            expect(json.graphFocus).toEqual({depth: 1, nodes: [0]});
+            expect(json.scene).toBeUndefined();
+            expect(Object.keys(json.agentMethods).sort()).toEqual([
+                'describeScene',
+                'findNodes',
+                'fitScene',
+                'flyTo',
+                'frameScene',
+                'getNeighbours',
+                'getPath',
+                'setCamera'
+            ]);
+            expect(() => JSON.stringify(json)).not.toThrow()
+        });
+
+        test('agent steering via graphFocus, setCamera, flyTo, and time emits the same events as user input', async () => {
+            const scene = {
+                edges    : [0, 1],
+                names    : {texts: ['root', 'target']},
+                positions: [0, 0, 0, 2, 0, 0]
+            };
+            const {comp, mockRenderer} = await createComponent({scene});
+            comp.isCanvasReady = true;
+            await expect.poll(() => comp.drawn).toBe(true);
+
+            const cameraEvents = [];
+            const focusEvents  = [];
+            const timeEvents   = [];
+            comp.on('cameraChange',     e => cameraEvents.push(e.camera));
+            comp.on('graphFocusChange', e => focusEvents.push({graphFocus: e.graphFocus, nodes: e.nodes}));
+            comp.on('timeChange',       e => timeEvents.push({oldValue: e.oldValue, time: e.time}));
+
+            // Reactive config steering: graphFocus + time
+            comp.set({graphFocus: {depth: 1, nodes: [1]}, time: 0.65});
+            await expect.poll(() => focusEvents.length).toBe(1);
+            expect(focusEvents[0]).toEqual({graphFocus: {depth: 1, nodes: [1]}, nodes: [0, 1]});
+            expect(timeEvents).toEqual([{oldValue: 0, time: 0.65}]);
+            expect(mockRenderer.calls.find(c => c.name === 'setTime')?.payload.time).toBe(0.65);
+
+            // Camera steering: setCamera + flyTo by node name
+            await comp.setCamera({dist: 8, pitch: 0.4, target: [1, 2, 3], touched: true, yaw: 1.2});
+            expect(cameraEvents).toHaveLength(1);
+            expect(cameraEvents[0]).toEqual({dist: 8, pitch: 0.4, target: [1, 2, 3], yaw: 1.2});
+
+            await comp.flyTo({distance: 3, duration: 0, name: 'target'});
+            expect(cameraEvents).toHaveLength(2);
+            expect(cameraEvents[1]).toEqual({dist: 3, pitch: 0.25, target: [1, 0, 0], yaw: 0.5});
+            expect(mockRenderer.calls.find(c => c.name === 'flyTo')?.payload.index).toBe(1)
         })
     })
 });

@@ -35,7 +35,10 @@ class GraphSceneRegistry extends Base {
                 'fit',
                 'flyTo',
                 'frameScene',
+                'getNeighbours',
+                'getPath',
                 'getStats',
+                'getViewState',
                 'initGraph',
                 'isSupported',
                 'pause',
@@ -185,6 +188,72 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
+     * @summary Returns read-only neighbour node indices for `data.canvasId` without mutating focus or camera state.
+     * @param {Object}   data            Remote query payload
+     * @param {String}   data.canvasId   Target canvas identifier
+     * @param {Number}   [data.depth=1]  Maximum edge hops from the seed node(s)
+     * @param {Number}   [data.index]    Single seed node index
+     * @param {Number}   [data.limit=50] Maximum neighbours to return
+     * @param {Number[]} [data.nodes]    Seed node indices
+     * @returns {{depth: Number, nodes: Number[], total: Number, truncated: Boolean}}
+     */
+    getNeighbours(data) {
+        let instance = this.getInstance(data),
+            scene    = instance?.scene,
+            depth    = Number.isInteger(data?.depth) && data.depth >= 0 ? data.depth : 1,
+            limit    = Number.isInteger(data?.limit) && data.limit >= 0 ? data.limit : 50;
+
+        if (!scene) {
+            return {depth, nodes: [], total: 0, truncated: false}
+        }
+
+        let seeds = (Array.isArray(data?.nodes) ? data.nodes : Number.isInteger(data?.index) ? [data.index] : [])
+            .filter(node => Number.isInteger(node) && node >= 0 && node < scene.count);
+
+        if (!seeds.length) {
+            return {depth, nodes: [], total: 0, truncated: false}
+        }
+
+        scene.adjacency ??= instance.constructor.adjacency(scene);
+
+        let seedSet    = new Set(seeds),
+            reached    = instance.constructor.neighbourhood({adjacency: scene.adjacency, depth, nodes: seeds}),
+            neighbours = [];
+
+        for (let i = 0; i < reached.length; i++) {
+            seedSet.has(reached[i]) || neighbours.push(reached[i])
+        }
+
+        return {depth, nodes: neighbours.slice(0, limit), total: neighbours.length, truncated: neighbours.length > limit}
+    }
+
+    /**
+     * @summary Returns the read-only shortest path of node indices between `data.from` and `data.to` on `data.canvasId`
+     * without mutating focus or camera state.
+     * @param {Object} data          Remote query payload
+     * @param {String} data.canvasId Target canvas identifier
+     * @param {Number} data.from     Start node index
+     * @param {Number} data.to       Target node index
+     * @returns {Number[]}
+     */
+    getPath(data) {
+        let instance = this.getInstance(data),
+            scene    = instance?.scene;
+
+        if (!scene || !Number.isInteger(data?.from) || !Number.isInteger(data?.to)) {
+            return []
+        }
+
+        scene.adjacency ??= instance.constructor.adjacency(scene);
+
+        return Array.from(instance.constructor.shortestPath({
+            adjacency: scene.adjacency,
+            from     : data.from,
+            to       : data.to
+        }))
+    }
+
+    /**
      * @summary Returns diagnostic stats for `data.canvasId`, or `null` when unregistered.
      * @param {Object} data
      * @param {String} data.canvasId
@@ -192,6 +261,96 @@ class GraphSceneRegistry extends Base {
      */
     getStats(data) {
         return this.getInstance(data)?.getStats() ?? null
+    }
+
+    /**
+     * @summary Returns a read-only snapshot of camera framing, level of detail, focus count, and nodes currently inside
+     * the viewport for `data.canvasId` without mutating renderer state.
+     * @param {Object} data            Remote query payload
+     * @param {String} data.canvasId   Target canvas identifier
+     * @param {Number} [data.limit=20] Maximum visible node indices to return
+     * @returns {Object|null}
+     */
+    getViewState(data) {
+        let instance = this.getInstance(data);
+
+        if (!instance) {
+            return null
+        }
+
+        let {camera, scene} = instance,
+            limit           = Number.isInteger(data?.limit) && data.limit >= 0 ? data.limit : 20,
+            snapshot        = {
+                camera      : {...camera, target: [...camera.target]},
+                focusCount  : instance.focused ? instance.focused.length : 0,
+                lod         : instance.getLodLevel(),
+                visibleCount: 0,
+                visibleNodes: []
+            };
+
+        if (!scene?.count) {
+            return snapshot
+        }
+
+        let ctor   = instance.constructor,
+            part   = instance.graphWindows?.get(data.canvasId)?.part,
+            matrix = part && instance.picture.css
+                ? ctor.viewMatrix(instance.matrix(false), {full: instance.picture.css, part})
+                : instance.matrix(true),
+            positions = scene.positions,
+            count     = scene.count,
+            nodes     = [],
+            scores    = [],
+            visible   = 0;
+
+        for (let i = 0; i < count; i++) {
+            let base = i * 3,
+                x    = positions[base],
+                y    = positions[base + 1],
+                z    = positions[base + 2],
+                cw   = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
+
+            if (cw <= 0) continue;
+
+            let cx = matrix[0] * x + matrix[4] * y + matrix[8]  * z + matrix[12],
+                cy = matrix[1] * x + matrix[5] * y + matrix[9]  * z + matrix[13],
+                cz = matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14];
+
+            if (Math.abs(cx) > cw || Math.abs(cy) > cw || Math.abs(cz) > cw) continue;
+
+            visible++;
+
+            if (limit < 1) continue;
+
+            let invW  = 1 / cw,
+                ndcX  = cx * invW,
+                ndcY  = cy * invW,
+                score = ndcX * ndcX + ndcY * ndcY;
+
+            if (nodes.length < limit || score < scores[limit - 1]) {
+                let low  = 0,
+                    high = nodes.length;
+
+                while (low < high) {
+                    let mid = (low + high) >> 1;
+
+                    scores[mid] <= score ? (low = mid + 1) : (high = mid)
+                }
+
+                nodes.splice(low, 0, i);
+                scores.splice(low, 0, score);
+
+                if (nodes.length > limit) {
+                    nodes.pop();
+                    scores.pop()
+                }
+            }
+        }
+
+        snapshot.visibleCount = visible;
+        snapshot.visibleNodes = nodes;
+
+        return snapshot
     }
 
     /**
