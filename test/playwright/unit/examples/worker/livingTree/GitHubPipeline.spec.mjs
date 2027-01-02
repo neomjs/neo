@@ -2225,5 +2225,69 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             pipeline.destroy();
             tickets.githubPipeline = originalPipeline
         }
+    });
+
+    test('keeps coverageMode full and shows refresh-failed copy when a complete tree refreshes offline or hits HTTP 502 the next day', async () => {
+        const tickets          = TreeState.stores.tickets,
+              originalPipeline = tickets.githubPipeline,
+              cacheStorage     = createMemoryCacheStorage(),
+              items            = [
+                  makeRawIssue({author: 'alice', createdAt: '2026-09-20T00:00:00Z', number: 1, state: 'open', updatedAt: '2026-09-20T00:00:00Z'}),
+                  makeRawIssue({author: 'bob',   createdAt: '2026-09-21T00:00:00Z', number: 2, state: 'closed', updatedAt: '2026-09-21T00:00:00Z'})
+              ];
+
+        let utcDayValue = '2026-10-01';
+
+        const connection = Neo.create(GitHubConnection, {cacheStorage}),
+              pipeline   = Neo.create(Pipeline, {
+                  connection,
+                  normalizer     : Neo.create(GitHubNormalizer),
+                  parser         : Neo.create(GitHubParser),
+                  workerExecution: 'app'
+              });
+
+        connection.currentUtcDay = () => utcDayValue;
+        connection.nowIso        = () => `${utcDayValue}T12:00:00.000Z`;
+        tickets.githubPipeline   = pipeline;
+
+        try {
+            globalThis.fetch = createCursorRepoMock({items, repo: 'acme/full-offline'});
+            await TreeState.openRepo('acme/full-offline', {force: true});
+
+            expect(tickets.count).toBe(2);
+            expect(TreeState.getData('coverageMode')).toBe('full');
+            expect(TreeState.getData('isIncomplete')).toBe(false);
+
+            // Next day, offline network error on incremental refresh
+            emptyTree(TreeState);
+            utcDayValue      = '2026-10-02';
+            globalThis.fetch = withGitHubRules(async () => {
+                throw new TypeError('Network unreachable')
+            });
+
+            await TreeState.openRepo('acme/full-offline');
+
+            expect(tickets.count).toBe(2);
+            expect(TreeState.getData('coverageMode')).toBe('full');
+            expect(TreeState.getData('isIncomplete')).toBe(false);
+            expect(TreeState.getData('errorText')).toBe("Couldn't check for updates. Showing the tree as it was last loaded.");
+            expect(TreeState.getData('errorText')).not.toContain('stopped early');
+            expect(TreeState.getData('errorText')).not.toContain('remaining items were not loaded');
+
+            // Next day, HTTP 502 on incremental refresh
+            emptyTree(TreeState);
+            globalThis.fetch = withGitHubRules(async () => jsonResponse({body: {message: 'Bad Gateway'}, status: 502}));
+
+            await TreeState.openRepo('acme/full-offline');
+
+            expect(tickets.count).toBe(2);
+            expect(TreeState.getData('coverageMode')).toBe('full');
+            expect(TreeState.getData('isIncomplete')).toBe(false);
+            expect(TreeState.getData('errorText')).toBe("Couldn't check for updates. Showing the tree as it was last loaded.")
+        } finally {
+            emptyTree(TreeState);
+            pipeline.destroy();
+            tickets.githubPipeline = originalPipeline
+        }
     })
 });

@@ -88,11 +88,12 @@ class TreeState extends StateProvider {
             descriptionText: ({repo}) => repo
                 ? `Every issue and pull request of ${repo} is one light in this tree. Height is time.`
                 : 'Every ticket and every pull request of Neo.mjs, the software that runs this page, is one light in this tree. Height is time.',
-            errorText: ({errorCode, errorRepo, errorStatus, isIncomplete, loadedCount}) => TreeState.formatError({
+            errorText: ({coverageMode, errorCode, errorRepo, errorStatus, isIncomplete, loadedCount}) => TreeState.formatError({
+                coverageMode,
                 errorCode,
                 errorRepo,
                 errorStatus,
-                loadedCount: isIncomplete ? loadedCount : 0
+                loadedCount: isIncomplete || coverageMode === 'full' ? loadedCount : 0
             }),
             hintText: ({asOf, coverageMode, isBlocked, isIncomplete}) => isBlocked
                 ? 'The browser kept the second window closed. Allow pop-ups for this page, and try again.'
@@ -276,16 +277,23 @@ class TreeState extends StateProvider {
     /**
      * @summary Turns a structured repository error code into one human-readable sentence and a concrete next step.
      * @param {Object}      data
+     * @param {String|null} [data.coverageMode=null] Coverage mode of retained lights (`'full'` or `'partial'`).
      * @param {String|null} data.errorCode
      * @param {String}      data.errorRepo
      * @param {Number|null} data.errorStatus
-     * @param {Number}      [data.loadedCount=0] Count of lights already loaded when a mid-load error stopped progress.
+     * @param {Number}      [data.loadedCount=0]     Count of lights already loaded when an error interrupted loading or refresh.
      * @returns {String}
      * @static
      */
-    static formatError({errorCode, errorRepo, errorStatus, loadedCount=0}) {
+    static formatError({coverageMode=null, errorCode, errorRepo, errorStatus, loadedCount=0}) {
         if (!errorCode) {
             return ''
+        }
+
+        if (loadedCount > 0 && coverageMode === 'full') {
+            return errorCode === 'unauthorized'
+                ? "Couldn't check for updates (GitHub rejected that token). Showing the tree as it was last loaded."
+                : "Couldn't check for updates. Showing the tree as it was last loaded."
         }
 
         if (loadedCount > 0) {
@@ -648,15 +656,17 @@ class TreeState extends StateProvider {
         }
 
         if (progress.phase === 'error') {
-            let {code, repo, status} = progress.error || {},
-                {columns}            = me.stores.tickets,
-                keptPartial          = publishedCount > 0,
-                updates              = {
-                    ascCount        : keptPartial ? (progress.error?.ascCount || me.getData('ascCount')) : 0,
-                    coverageEnd     : keptPartial ? (columns?.asOf || me.getData('coverageEnd')) : '',
+            let {code, coverageMode: errorCoverage, repo, status} = progress.error || {},
+                {columns}                                         = me.stores.tickets,
+                hasLights                                         = publishedCount > 0,
+                keptFull                                          = hasLights && errorCoverage === 'full',
+                keptPartial                                       = hasLights && !keptFull,
+                updates                                           = {
+                    ascCount        : hasLights ? (progress.error?.ascCount || me.getData('ascCount')) : 0,
+                    coverageEnd     : hasLights ? (columns?.asOf || me.getData('coverageEnd')) : '',
                     coverageMode    : keptPartial ? 'partial' : 'full',
-                    coverageStart   : keptPartial ? (columns?.first || me.getData('coverageStart')) : '',
-                    descCount       : keptPartial ? (progress.error?.descCount || me.getData('descCount')) : 0,
+                    coverageStart   : hasLights ? (columns?.first || me.getData('coverageStart')) : '',
+                    descCount       : hasLights ? (progress.error?.descCount || me.getData('descCount')) : 0,
                     errorCode       : code || 'httpError',
                     errorRepo       : repo || activeRepo || '',
                     errorStatus     : status ?? null,
@@ -668,7 +678,7 @@ class TreeState extends StateProvider {
                     rateLimitResetAt: null
                 };
 
-            if (!keptPartial) {
+            if (!hasLights) {
                 Object.assign(updates, {
                     asOf    : '',
                     count   : 0,
@@ -821,7 +831,9 @@ class TreeState extends StateProvider {
             }
         } catch {
             if (me.loadGeneration === generation) {
-                let keptPartial = tickets.count > 0;
+                let hasLights   = tickets.count > 0,
+                    keptFull    = hasLights && me.getData('coverageMode') === 'full',
+                    keptPartial = hasLights && !keptFull;
 
                 me.setData({
                     coverageMode : keptPartial ? 'partial' : 'full',

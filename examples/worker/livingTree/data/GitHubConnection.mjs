@@ -349,18 +349,23 @@ class GitHubConnection extends Fetch {
     /**
      * @summary Builds a structured stream error chunk carrying retained item counts for mid-load failure reporting.
      * @param {Object}      data
-     * @param {Number}      [data.ascCount=0]    Items loaded from oldest end.
-     * @param {String}      data.code            Error code (`offline`, `httpError`, `crossOrigin`, etc.).
-     * @param {Number}      [data.descCount=0]   Items loaded from newest end.
-     * @param {Number|null} [data.loadId=null]   Caller load identifier.
-     * @param {Number}      [data.loadedCount=0] Total items already published.
-     * @param {String}      data.repo            Repository slug.
-     * @param {Number|null} [data.status=null]   Optional HTTP status code.
+     * @param {Number}      [data.ascCount=0]         Items loaded from oldest end.
+     * @param {String}      data.code                 Error code (`offline`, `httpError`, `crossOrigin`, etc.).
+     * @param {String|null} [data.coverageMode=null]  Existing coverage mode (`'full'` or `'partial'`) when known.
+     * @param {Number}      [data.descCount=0]        Items loaded from newest end.
+     * @param {Number|null} [data.loadId=null]        Caller load identifier.
+     * @param {Number}      [data.loadedCount=0]      Total items already published.
+     * @param {String}      data.repo                 Repository slug.
+     * @param {Number|null} [data.status=null]        Optional HTTP status code.
      * @returns {Object}
      * @protected
      */
-    createErrorChunk({ascCount=0, code, descCount=0, loadId=null, loadedCount=0, repo, status=null}) {
+    createErrorChunk({ascCount=0, code, coverageMode=null, descCount=0, loadId=null, loadedCount=0, repo, status=null}) {
         let error = {ascCount, code, descCount, loadId, loadedCount, repo};
+
+        if (coverageMode) {
+            error.coverageMode = coverageMode
+        }
 
         if (status != null) {
             error.status = status
@@ -1079,7 +1084,7 @@ class GitHubConnection extends Fetch {
 
         if (nextUrl && !me.isSameApiOrigin(nextUrl)) {
             me.setActiveSnapshot(null);
-            yield me.createErrorChunk({code: 'crossOrigin', loadId, loadedCount: cached.items.length, repo});
+            yield me.createErrorChunk({code: 'crossOrigin', coverageMode: progressBase.coverageMode, loadId, loadedCount: cached.items.length, repo});
             return
         }
 
@@ -1124,7 +1129,7 @@ class GitHubConnection extends Fetch {
 
             if (candidate.refused) {
                 me.setActiveSnapshot(null);
-                yield me.createErrorChunk({code: 'crossOrigin', loadId, loadedCount: cached.items.length, repo});
+                yield me.createErrorChunk({code: 'crossOrigin', coverageMode: progressBase.coverageMode, loadId, loadedCount: cached.items.length, repo});
                 return
             }
 
@@ -1405,12 +1410,13 @@ class GitHubConnection extends Fetch {
                 }
 
                 yield me.createErrorChunk({
-                    ascCount   : progressState.ascCount || 0,
+                    ascCount    : progressState.ascCount || 0,
                     code,
-                    descCount  : progressState.descCount || 0,
+                    coverageMode: progressState.coverageMode || null,
+                    descCount   : progressState.descCount || 0,
                     loadId,
-                    loadedCount: progressState.loadedCount || 0,
-                    repo       : progressState.repo
+                    loadedCount : progressState.loadedCount || 0,
+                    repo        : progressState.repo
                 });
                 return null
             }
@@ -1468,13 +1474,14 @@ class GitHubConnection extends Fetch {
                 : 'httpError';
 
             yield me.createErrorChunk({
-                ascCount   : progressState.ascCount || 0,
+                ascCount    : progressState.ascCount || 0,
                 code,
-                descCount  : progressState.descCount || 0,
+                coverageMode: progressState.coverageMode || null,
+                descCount   : progressState.descCount || 0,
                 loadId,
-                loadedCount: progressState.loadedCount || 0,
-                repo       : progressState.repo,
-                status     : response.status
+                loadedCount : progressState.loadedCount || 0,
+                repo        : progressState.repo,
+                status      : response.status
             });
             return null
         }
