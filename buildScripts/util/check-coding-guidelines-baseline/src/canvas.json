@@ -5,7 +5,6 @@
   "src/canvas/GraphScene.mjs": {
     "max-positional-params": ["GraphScene.drawAtlas","GraphScene.nearestClusters","GraphScene.orbitMatrix","GraphScene.project","GraphScene.vertexArray"],
     "method-order": ["GraphScene.atlasObjects","GraphScene.getLodLevel","GraphScene.normalizeLabels"],
-    "no-screaming-snake-case": ["LABEL_SHADERS"],
     "prefer-me-alias": ["GraphScene.dispose","GraphScene.flyTo","GraphScene.normalizeScene"]
   },
   "src/canvas/Header.mjs": {

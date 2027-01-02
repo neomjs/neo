@@ -1,6 +1,6 @@
 import Model from '../../../src/data/Model.mjs';
 
-const STATE_BADGE_CONFIGS = {
+const stateBadgeConfigs = {
     answered: {
         cls : 'neo-state-answered',
         icon: 'fa-circle-check',
@@ -24,7 +24,7 @@ const STATE_BADGE_CONFIGS = {
  * @returns {String}
  */
 function getDiscussionStateBadgeHtml(state) {
-    const config = STATE_BADGE_CONFIGS[String(state || '').toLowerCase()];
+    const config = stateBadgeConfigs[String(state || '').toLowerCase()];
 
     if (!config) return '';
 
