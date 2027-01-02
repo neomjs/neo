@@ -378,6 +378,11 @@ test.describe('Neo.main.addon.GridDragScroll — touch cancellation and multi-co
         return event
     };
 
+    const moveTouch = (identifier, clientX, clientY) => dispatchDoc('touchmove', {
+        touches       : [touch(identifier, clientX, clientY)],
+        changedTouches: [touch(identifier, clientX, clientY)]
+    });
+
     // A touch's target is a node that takes listeners, as in the browser
     const fakeCell = () => Object.assign(new EventTarget(), fakeElement('neo-grid-cell'));
 
@@ -647,6 +652,38 @@ test.describe('Neo.main.addon.GridDragScroll — touch cancellation and multi-co
 
         expect(addon.activeDrag).toBeNull();
         expect(frames.queue.size, 'nothing was released, so nothing flings').toBe(0)
+    });
+
+    test('a quick stroke sideways moves the columns from its first move on, and its inertia leaves the rows alone', async () => {
+        Object.assign(grid.containerElement, {clientWidth: 300, scrollWidth: 900});
+        startTouchOnGrid([touch(13, 200, 200)]);
+
+        expect(moveTouch(13, 170, 190).defaultPrevented, 'the browser cannot take it any more').toBe(true);
+
+        await new Promise(resolve => setTimeout(resolve, 5));
+        moveTouch(13, 110, 170);
+        expect(grid.containerElement.scrollLeft).toBe(60);
+
+        dispatchDoc('touchend', {touches: [], changedTouches: [touch(13, 110, 170)]});
+        expect(pumpFrames()).toBeGreaterThan(1);
+        expect(grid.containerElement.scrollLeft).toBeGreaterThan(60);
+        expect(grid.bodyElement.scrollTop).toBe(100)
+    });
+
+    test('a quick stroke up or down is left to the browser', () => {
+        Object.assign(grid.containerElement, {clientWidth: 300, scrollWidth: 900});
+        startTouchOnGrid([touch(13, 200, 200)]);
+
+        expect(moveTouch(13, 180, 160).defaultPrevented).toBe(false);
+        expect(addon.activeDrag).toBeNull()
+    });
+
+    test('a quick stroke sideways is left to the page when all columns fit', () => {
+        Object.assign(grid.containerElement, {clientWidth: 300, scrollWidth: 300});
+        startTouchOnGrid([touch(13, 200, 200)]);
+
+        expect(moveTouch(13, 140, 200).defaultPrevented).toBe(false);
+        expect(addon.activeDrag).toBeNull()
     });
 
     test('pointercancel and uncancelable compositor touchmove release monitoring and active drag without double-scrolling', async () => {

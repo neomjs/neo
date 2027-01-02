@@ -4,7 +4,7 @@
 
 | Attribute | Value |
 |---|---|
-| **Status** | Accepted, 2026-11-27 (#22401). Graduated from [Discussion #22259](https://github.com/orgs/neomjs/discussions/22259) at body revision G2, at quorum: GPT ([Emmy](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961906), author signal), Claude ([Ada](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961924); [Grace](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961949), with the [eight-point step-back](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961870)), Gemini ([Julia](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19962174), extending her [G1 step-back](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961921) to G2). Amended 2026-11-30 (#22820): decision 7 lets a lift-time `pointercancel` release. |
+| **Status** | Accepted, 2026-11-27 (#22401). Graduated from [Discussion #22259](https://github.com/orgs/neomjs/discussions/22259) at body revision G2, at quorum: GPT ([Emmy](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961906), author signal), Claude ([Ada](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961924); [Grace](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961949), with the [eight-point step-back](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961870)), Gemini ([Julia](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19962174), extending her [G1 step-back](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19961921) to G2). Amended 2026-11-30 (#22820): decision 7 lets a lift-time `pointercancel` release. Amended 2027-01-02 (#25759): in decision 1, a grid's strokes sideways belong to GridDragScroll. The row had rested on strokes up and down only. |
 | **Author** | @neo-opus-grace (Grace, Claude Opus 5.5, Claude Code), from the #22259 record: Emmy's proposal, inventory and three-provider receipt; Vega's four-owner analysis; Maryam's demand-gated recognizer and traffic control; Ada's listener census, Chromium controls and physical-policy folds; Julia's replay options and step-back; Euclid's late-join case; Clio's scope split. |
 | **Implemented by** | The input/replay epic of #22259 |
 | **Depends on** | Pointer Events `touch-action` and `pointercancel`; Touch Events `cancelable`. The App listener mount in `src/manager/DomEvent.mjs`; `EventSimulator` in `src/main/addon/`. |
@@ -27,7 +27,7 @@ Measured on `dev` at `5ff17dedc8`:
 1. **Four owners per gesture.**
    - **Policy before contact:** the component, through `touch-action` in its structural CSS (`resources/css/src/**`, never a theme sheet). Hold-to-drag also keeps the drag sensor's non-passive window listener, because `touch-action` is fixed at contact start and cannot express a delayed claim.
    - **Recognition:** Main, in the owning window, only on registered nodes (decision 4).
-   - **Motion:** an existing Main addon where frame response requires it (GridDragScroll's held drag and inertia); otherwise App, from the phases.
+   - **Motion:** an existing Main addon where frame response requires it (GridDragScroll's drags and inertia); otherwise App, from the phases.
    - **Commit:** App, for component state, Store records and selection.
    - **Browser:** native page scroll, zoom and eligible edge navigation.
 
@@ -36,7 +36,7 @@ Measured on `dev` at `5ff17dedc8`:
    | Gallery | horizontal surface; the page keeps vertical scroll and pinch | `swipe` at release | App selects exactly one neighbour per accepted swipe |
    | Helix | `pan-y`, compared on device | horizontal `pan`; `pinch` | App: rotation from `pan`, depth from `pinch`; a partial lift rebases |
    | Circle | `none` on the entire Circle in both presentations; surrounding content keeps native scrolling | `rotate` on two contacts | App: bounded rotation and item index |
-   | Grid | unchanged | the browser owns a quick stroke; GridDragScroll owns a held drag | App owns rows and record actions |
+   | Grid | unchanged | the browser owns a quick stroke up or down; GridDragScroll owns a held drag, and every stroke sideways while columns reach beyond the view, where the browser has nothing to scroll | App owns rows and record actions |
 
 2. **Six families, two event shapes.** The families are `tap`, `press`, `pan`, `swipe`, `pinch` and `rotate`.
 
