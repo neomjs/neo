@@ -60,6 +60,12 @@ class RecordFactory extends Base {
      */
     #preparedFields = null
     /**
+     * @summary Stable internal IDs for raw (unhydrated) row objects without mutating the objects.
+     * @member {WeakMap} #rawInternalIds=new WeakMap()
+     * @private
+     */
+    #rawInternalIds = new WeakMap()
+    /**
      * @summary Subscribers to committed changes, keyed by the record so store-less records can publish too.
      * @member {WeakMap} #recordObservers
      * @private
@@ -136,6 +142,27 @@ class RecordFactory extends Base {
         });
 
         return data
+    }
+
+    /**
+     * @summary Copies an existing raw-row `WeakMap` internal ID from `source` to `target` without mutating either object.
+     *
+     * Preserves pre-assigned identity when a caller clones a raw row (for example to attach an auto-generated
+     * primary key in {@link Neo.data.Store#createRecord}) before passing the clone to {@link #createRecord}.
+     * @param {Object|null} source Original raw row object
+     * @param {Object|null} target Cloned raw row object receiving the same internal ID
+     * @protected
+     */
+    copyRawInternalId(source, target) {
+        if (!source || typeof source !== 'object' || !target || typeof target !== 'object') {
+            return
+        }
+
+        let id = this.#rawInternalIds.get(source);
+
+        if (id && !Object.hasOwn(target, internalId)) {
+            this.#rawInternalIds.set(target, id)
+        }
     }
 
     /**
@@ -271,9 +298,10 @@ class RecordFactory extends Base {
                             delete config[initialIndexSymbol]
                         }
 
-                        if (Object.hasOwn(config, internalId)) {
-                            // We do NOT delete it from config because it's a Symbol and won't affect setOriginal/setSilent
-                            me[internalId] = config[internalId]
+                        let existingInternalId = (Object.hasOwn(config, internalId) && config[internalId]) || instance.#rawInternalIds.get(config);
+
+                        if (existingInternalId) {
+                            me[internalId] = existingInternalId
                         }
 
                         // the record parses the row's own data, never a value Soft Hydration kept on it
@@ -500,6 +528,55 @@ class RecordFactory extends Base {
         if (cls) {
             this.#recordWriteEpochs.set(cls, (this.#recordWriteEpochs.get(cls) ?? 0) + 1)
         }
+    }
+
+    /**
+     * @summary Returns an item's stable internal ID, lazily assigning one without mutating raw objects.
+     *
+     * `Record` instances store their ID in their fast-mode `[internalId]` class field; pre-tagged objects
+     * keep their existing `[internalId]` symbol; plain raw rows are indexed in a private `WeakMap` so wide
+     * objects stay in V8 fast-properties mode and are garbage-collected automatically when unreferenced.
+     * @param {Object|null} item A `Record` instance or raw row object
+     * @returns {String|null} The stable internal ID (e.g. `'neo-record-1'`), or `null` for non-object inputs
+     */
+    ensureInternalId(item) {
+        if (!item || typeof item !== 'object') {
+            return null
+        }
+
+        let id = item[internalId];
+
+        if (id) {
+            return id
+        }
+
+        if (this.isRecord(item)) {
+            return item[internalId] = Neo.getId('record')
+        }
+
+        let rawInternalIds = this.#rawInternalIds;
+
+        id = rawInternalIds.get(item);
+
+        if (!id) {
+            id = Neo.getId('record');
+            rawInternalIds.set(item, id)
+        }
+
+        return id
+    }
+
+    /**
+     * @summary Looks up an item's existing internal ID without allocating or mutating the object.
+     * @param {Object|null} item A `Record` instance or raw row object
+     * @returns {String|null} The existing internal ID, or `null` if none has been assigned
+     */
+    getInternalId(item) {
+        if (!item || typeof item !== 'object') {
+            return null
+        }
+
+        return item[internalId] || this.#rawInternalIds.get(item) || null
     }
 
     /**

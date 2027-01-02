@@ -1,4 +1,3 @@
-import {internalId}    from '../core/ConfigSymbols.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Collection      from '../collection/Base.mjs';
 import EffectManager   from '../core/EffectManager.mjs';
@@ -662,15 +661,13 @@ class Store extends Collection {
     }
 
     /**
-     * Identity Provider Hook.
-     * Assigns a stable, globally unique 'internalId' to items (Records or Raw Objects).
-     * This ensures DOM stability and security by decoupling the DOM ID from the data ID.
-     * @param {Object} item
+     * @summary Identity provider hook ensuring a stable internal ID for a record or raw row without mutating raw objects.
+     *
+     * Decouples DOM IDs from data keys by delegating to {@link Neo.data.RecordFactory#ensureInternalId}.
+     * @param {Object} item The record or raw row object
      */
     assignInternalId(item) {
-        if (!item[internalId]) {
-            item[internalId] = Neo.getId('record')
-        }
+        RecordFactory.ensureInternalId(item)
     }
 
     /**
@@ -965,7 +962,10 @@ class Store extends Collection {
                             batch = me.map.size || me.allItems || me.holdsRecords() || keys.some(key => key != null)
                                 ? {keys: new Set(keys)} : null
                         }
-                        item = {...item, [keyProperty]: me.getNextKey(batch)}
+                        let source = item;
+
+                        item = {...item, [keyProperty]: me.getNextKey(batch)};
+                        RecordFactory.copyRawInternalId(source, item)
                     }
 
                     infer && me.inferFields(item);
@@ -1207,25 +1207,21 @@ class Store extends Collection {
     }
 
     /**
-     * Retrieves the stable internal ID of an item.
-     * @param {Object|Neo.data.Record} item
-     * @returns {String} e.g. 'neo-record-1'
+     * @summary Retrieves the stable internal ID of a record or raw row, lazily assigning one if absent.
+     * @param {Object|Neo.data.Record} item The record or raw row object
+     * @returns {String|null} e.g. `'neo-record-1'`
      */
     getInternalId(item) {
-        if (!item[internalId]) {
-            item[internalId] = Neo.getId('record')
-        }
-
-        return item[internalId]
+        return RecordFactory.ensureInternalId(item)
     }
 
     /**
-     * Hook to get the internal key of an item.
-     * @param {Object} item
+     * @summary Non-allocating hook to read an item's existing internal key.
+     * @param {Object} item The record or raw row object
      * @returns {String|Number|null}
      */
     getInternalKey(item) {
-        return item[internalId]
+        return RecordFactory.getInternalId(item)
     }
 
     /**
