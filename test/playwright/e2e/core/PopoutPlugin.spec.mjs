@@ -1,6 +1,44 @@
 import {expect, test} from '../../fixtures.mjs';
 
-const APP_URL = '/test/playwright/component/apps/popout-plugin/index.html';
+const APP_URL          = '/test/playwright/component/apps/popout-plugin/index.html',
+      CHILD_CONFIG_URL = '**/popout-plugin/child/neo-config.json';
+
+/**
+ * Installs a one-shot route gate holding the next child `neo-config.json` request until `release()` is called.
+ * @param {import('@playwright/test').BrowserContext} context
+ * @returns {{held: Promise<void>, release: Function, dispose: Function}}
+ */
+async function holdNextChildConfig(context) {
+    let resolveHeld,
+        resolveRelease,
+        intercepted = false;
+
+    const held        = new Promise(resolve => {resolveHeld = resolve}),
+          releaseGate = new Promise(resolve => {resolveRelease = resolve});
+
+    const handler = async route => {
+        if (intercepted) {
+            await route.continue();
+            return
+        }
+
+        intercepted = true;
+        resolveHeld();
+        await releaseGate;
+        await route.continue()
+    };
+
+    await context.route(CHILD_CONFIG_URL, handler);
+
+    return {
+        held,
+        release: () => resolveRelease(),
+        dispose: async () => {
+            resolveRelease();
+            await context.unroute(CHILD_CONFIG_URL, handler)
+        }
+    }
+}
 
 test.describe('Neo.plugin.Popout multi-window lifecycle (#25705)', () => {
     test.setTimeout(90000);
@@ -300,4 +338,295 @@ test.describe('Neo.plugin.Popout multi-window lifecycle (#25705)', () => {
             }
         })
     }
+
+    test('delayed child after opener reload (fresh SharedWorker): stale child closes or shows notice and never steals the replacement panel', async ({context}) => {
+        const errors = {child: [], parent: []};
+        let   page   = null,
+            popup1    = null,
+            popup2    = null,
+            gate1     = null,
+            gate2     = null;
+
+        try {
+            page = await context.newPage();
+            page.on('pageerror', error => errors.parent.push(error.message));
+
+            await page.setViewportSize({height: 640, width: 1024});
+            await page.goto(APP_URL);
+
+            const popoutABtn = page.getByRole('button', {name: 'Pop out A'}),
+                  paneABtn   = page.locator('.popout-pane-a .pane-a-counter');
+
+            await expect(popoutABtn).toBeVisible({timeout: 30000});
+            const workerBefore = await page.evaluate(() => Neo.worker.App.getWorkerId());
+
+            // Part A: normal browser close on delayed child after fresh-worker opener reload
+            gate1 = await holdNextChildConfig(context);
+
+            const [opened1] = await Promise.all([
+                page.waitForEvent('popup'),
+                popoutABtn.click()
+            ]);
+            popup1 = opened1;
+            popup1.on('pageerror', error => errors.child.push(error.message));
+            await gate1.held;
+            expect(new URL(popup1.url()).searchParams.get('popoutToken')).toBeTruthy();
+
+            await page.reload();
+            await expect(paneABtn).toBeVisible({timeout: 15000});
+            const workerAfter1 = await page.evaluate(() => Neo.worker.App.getWorkerId());
+            expect(workerAfter1).not.toBe(workerBefore);
+
+            // Mutate replacement opener state so any panel theft would be immediately visible
+            await paneABtn.click();
+            await expect(paneABtn).toHaveText('Pane A count: 1');
+
+            gate1.release();
+            await expect.poll(() => popup1.isClosed(), {timeout: 15000}).toBe(true);
+            popup1 = null;
+            await gate1.dispose();
+            gate1 = null;
+
+            await expect(paneABtn).toBeVisible();
+            await expect(paneABtn).toHaveText('Pane A count: 1');
+
+            // Part B: browser refuses window.close() on delayed child after fresh-worker opener reload
+            gate2 = await holdNextChildConfig(context);
+
+            const [opened2] = await Promise.all([
+                page.waitForEvent('popup'),
+                popoutABtn.click()
+            ]);
+            popup2 = opened2;
+            popup2.on('pageerror', error => errors.child.push(error.message));
+            await gate2.held;
+            await popup2.evaluate(() => {window.close = () => {}});
+
+            await page.reload();
+            await expect(paneABtn).toBeVisible({timeout: 15000});
+            const workerAfter2 = await page.evaluate(() => Neo.worker.App.getWorkerId());
+            expect(workerAfter2).not.toBe(workerAfter1);
+
+            await paneABtn.click();
+            await expect(paneABtn).toHaveText('Pane A count: 1');
+
+            gate2.release();
+
+            const notice = popup2.locator('.neo-popout-opener-closed');
+            await expect(notice).toBeVisible({timeout: 15000});
+            await expect(notice).toHaveAttribute('role', 'status');
+            await expect(notice).toContainText('Main window closed or reloaded.');
+            await expect(paneABtn).toBeVisible();
+            await expect(paneABtn).toHaveText('Pane A count: 1');
+            expect(errors).toEqual({child: [], parent: []})
+        } finally {
+            gate1  && await gate1.dispose();
+            gate2  && await gate2.dispose();
+            popup1 && !popup1.isClosed() && await popup1.close();
+            popup2 && !popup2.isClosed() && await popup2.close();
+            page   && !page.isClosed()   && await page.close()
+        }
+    });
+
+    test('delayed Chat child after opener reload (fresh SharedWorker): stale child closes and keeps replacement Chat draft intact', async ({context}) => {
+        const errors = {child: [], parent: []};
+        let   page   = null,
+            popup    = null,
+            gate     = null;
+
+        try {
+            page = await context.newPage();
+            page.on('pageerror', error => errors.parent.push(error.message));
+
+            await page.setViewportSize({height: 640, width: 1024});
+            await page.goto(`${APP_URL}?mode=chat-owned`);
+
+            const popoutBtn = page.getByRole('button', {name: 'Open in its own window'}),
+                  composer  = page.locator('.neo-chat-composer textarea.neo-textfield-input');
+
+            await expect(popoutBtn).toBeVisible({timeout: 30000});
+            const workerBefore = await page.evaluate(() => Neo.worker.App.getWorkerId());
+
+            gate = await holdNextChildConfig(context);
+
+            const [opened] = await Promise.all([
+                page.waitForEvent('popup'),
+                popoutBtn.click()
+            ]);
+            popup = opened;
+            popup.on('pageerror', error => errors.child.push(error.message));
+            await gate.held;
+
+            await page.reload();
+            await expect(composer).toBeVisible({timeout: 15000});
+            const workerAfter = await page.evaluate(() => Neo.worker.App.getWorkerId());
+            expect(workerAfter).not.toBe(workerBefore);
+
+            await composer.fill('Fresh draft after reload');
+            await expect(composer).toHaveValue('Fresh draft after reload');
+
+            gate.release();
+            await expect.poll(() => popup.isClosed(), {timeout: 15000}).toBe(true);
+            popup = null;
+
+            await expect(page.locator('.neo-chat-container-body')).toBeVisible();
+            await expect(page.locator('.neo-chat-container-placeholder')).toBeHidden();
+            await expect(composer).toHaveValue('Fresh draft after reload');
+            expect(errors).toEqual({child: [], parent: []})
+        } finally {
+            gate  && await gate.dispose();
+            popup && !popup.isClosed() && await popup.close();
+            page  && !page.isClosed()  && await page.close()
+        }
+    });
+
+    test('delayed child after opener close before neo-config.json releases (fresh SharedWorker): closes cleanly or shows notice on refusal', async ({context}) => {
+        const errors    = {child: [], parent: []};
+        let   firstPage = null,
+            popup       = null,
+            gate        = null;
+
+        try {
+            // Part A: normal close in a brand-new SharedWorker with zero Popout instances
+            firstPage = await context.newPage();
+            firstPage.on('pageerror', error => errors.parent.push(error.message));
+            await firstPage.setViewportSize({height: 640, width: 1024});
+            await firstPage.goto(APP_URL);
+
+            const popoutABtn = firstPage.getByRole('button', {name: 'Pop out A'});
+            await expect(popoutABtn).toBeVisible({timeout: 30000});
+
+            gate = await holdNextChildConfig(context);
+
+            const [openedA] = await Promise.all([
+                firstPage.waitForEvent('popup'),
+                popoutABtn.click()
+            ]);
+            popup = openedA;
+            popup.on('pageerror', error => errors.child.push(error.message));
+            await gate.held;
+
+            await firstPage.close();
+            firstPage = null;
+
+            gate.release();
+            await expect.poll(() => popup.isClosed(), {timeout: 15000}).toBe(true);
+            popup = null;
+            await gate.dispose();
+            gate = null;
+
+            // Part B: browser refuses window.close() in a brand-new SharedWorker with zero Popout instances
+            firstPage = await context.newPage();
+            firstPage.on('pageerror', error => errors.parent.push(error.message));
+            await firstPage.setViewportSize({height: 640, width: 1024});
+            await firstPage.goto(APP_URL);
+            await expect(firstPage.getByRole('button', {name: 'Pop out A'})).toBeVisible({timeout: 30000});
+
+            gate = await holdNextChildConfig(context);
+
+            const [openedB] = await Promise.all([
+                firstPage.waitForEvent('popup'),
+                firstPage.getByRole('button', {name: 'Pop out A'}).click()
+            ]);
+            popup = openedB;
+            popup.on('pageerror', error => errors.child.push(error.message));
+            await gate.held;
+            await popup.evaluate(() => {window.close = () => {}});
+
+            await firstPage.close();
+            firstPage = null;
+
+            gate.release();
+
+            const notice = popup.locator('.neo-popout-opener-closed');
+            await expect(notice).toBeVisible({timeout: 15000});
+            await expect(notice).toHaveAttribute('role', 'status');
+            await expect(notice).toContainText('Main window closed or reloaded.');
+            expect(errors).toEqual({child: [], parent: []})
+        } finally {
+            gate      && await gate.dispose();
+            popup     && !popup.isClosed()     && await popup.close();
+            firstPage && !firstPage.isClosed() && await firstPage.close()
+        }
+    });
+
+    test('delayed unattached Chat child (closeOnOpenerDisconnect: false) with a second tab keeping the SharedWorker alive closes or shows notice', async ({context}) => {
+        const errors = {child: [], parent: []};
+        let   keeper = null,
+            chatPage   = null,
+            popup      = null,
+            gate       = null;
+
+        try {
+            keeper = await context.newPage();
+            await keeper.setViewportSize({height: 640, width: 1024});
+            await keeper.goto(APP_URL);
+            await expect(keeper.getByRole('button', {name: 'Pop out A'})).toBeVisible({timeout: 30000});
+            const keeperWorkerId = await keeper.evaluate(() => Neo.worker.App.getWorkerId());
+
+            // Part A: normal close for delayed unattached Chat child in the same SharedWorker
+            chatPage = await context.newPage();
+            chatPage.on('pageerror', error => errors.parent.push(error.message));
+            await chatPage.setViewportSize({height: 640, width: 1024});
+            await chatPage.goto(`${APP_URL}?mode=chat-owned`);
+
+            const popoutBtn = chatPage.getByRole('button', {name: 'Open in its own window'});
+            await expect(popoutBtn).toBeVisible({timeout: 30000});
+            expect(await chatPage.evaluate(() => Neo.worker.App.getWorkerId())).toBe(keeperWorkerId);
+
+            gate = await holdNextChildConfig(context);
+
+            const [openedA] = await Promise.all([
+                chatPage.waitForEvent('popup'),
+                popoutBtn.click()
+            ]);
+            popup = openedA;
+            popup.on('pageerror', error => errors.child.push(error.message));
+            await gate.held;
+
+            await chatPage.close();
+            chatPage = null;
+
+            gate.release();
+            await expect.poll(() => popup.isClosed(), {timeout: 15000}).toBe(true);
+            popup = null;
+            await gate.dispose();
+            gate = null;
+
+            // Part B: browser refuses window.close() for delayed unattached Chat child in the same SharedWorker
+            chatPage = await context.newPage();
+            chatPage.on('pageerror', error => errors.parent.push(error.message));
+            await chatPage.setViewportSize({height: 640, width: 1024});
+            await chatPage.goto(`${APP_URL}?mode=chat-owned`);
+            await expect(chatPage.getByRole('button', {name: 'Open in its own window'})).toBeVisible({timeout: 30000});
+            expect(await chatPage.evaluate(() => Neo.worker.App.getWorkerId())).toBe(keeperWorkerId);
+
+            gate = await holdNextChildConfig(context);
+
+            const [openedB] = await Promise.all([
+                chatPage.waitForEvent('popup'),
+                chatPage.getByRole('button', {name: 'Open in its own window'}).click()
+            ]);
+            popup = openedB;
+            popup.on('pageerror', error => errors.child.push(error.message));
+            await gate.held;
+            await popup.evaluate(() => {window.close = () => {}});
+
+            await chatPage.close();
+            chatPage = null;
+
+            gate.release();
+
+            const notice = popup.locator('.neo-popout-opener-closed');
+            await expect(notice).toBeVisible({timeout: 15000});
+            await expect(notice).toHaveAttribute('role', 'status');
+            await expect(notice).toContainText('Main window closed or reloaded.');
+            expect(errors).toEqual({child: [], parent: []})
+        } finally {
+            gate     && await gate.dispose();
+            popup    && !popup.isClosed()    && await popup.close();
+            chatPage && !chatPage.isClosed() && await chatPage.close();
+            keeper   && !keeper.isClosed()   && await keeper.close()
+        }
+    })
 });

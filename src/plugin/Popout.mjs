@@ -1,5 +1,6 @@
-import EmptyState from '../component/EmptyState.mjs';
-import Plugin     from './Base.mjs';
+import EmptyState     from '../component/EmptyState.mjs';
+import Plugin         from './Base.mjs';
+import {generateUUID} from '../util/UUID.mjs';
 
 /**
  * @summary Moves the items of a container into a browser window of their own, and back when that window closes.
@@ -19,6 +20,26 @@ import Plugin     from './Base.mjs';
  * @see Neo.code.LivePreview
  */
 class Popout extends Plugin {
+    /**
+     * @summary Shows a plain-text notice inside a popped-out window that the browser refused to close.
+     * @param {Neo.container.Base} target                                     The main view of the popped-out window
+     * @param {String}             [notice=Popout.config.openerClosedNotice]  Plain-text message to display
+     * @static
+     */
+    static showOpenerClosedNotice(target, notice=Popout.config.openerClosedNotice) {
+        if (notice && target && !target.isDestroyed) {
+            target.items.length && target.removeAll();
+            target.add({
+                module      : EmptyState,
+                cls         : ['neo-popout-opener-closed'],
+                contentAlign: 'center',
+                role        : 'status',
+                text        : notice,
+                ui          : 'plain'
+            })
+        }
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.plugin.Popout'
@@ -49,6 +70,13 @@ class Popout extends Plugin {
     }
 
     /**
+     * Per-open token minted by {@link #openWindow} and required on matching child-window connects so a delayed
+     * popup from a prior page generation cannot attach to a replacement plugin with the same sequential id.
+     * @member {String|null} openToken=null
+     * @protected
+     */
+    openToken = null
+    /**
      * True once the owner's window has disconnected, so teardown skips dead-opener close calls.
      * @member {Boolean} openerDisconnected=false
      * @protected
@@ -66,12 +94,6 @@ class Popout extends Plugin {
      * @protected
      */
     opening = null
-    /**
-     * True while {@link Neo.Main#windowOpen} is in flight for this plugin.
-     * @member {Boolean} openingWindow=false
-     * @protected
-     */
-    openingWindow = false
     /**
      * The main view of the other window, while it shows the items.
      * @member {Neo.container.Base|null} target=null
@@ -91,6 +113,27 @@ class Popout extends Plugin {
             disconnect: me.onWindowDisconnect,
             scope     : me
         })
+    }
+
+    /**
+     * @summary Builds the child-window URL with this plugin's `id` and per-open `popoutToken`, preserving any existing query parameters and hash.
+     * @param {String} url   Base child-app page URL
+     * @param {String} token Unique token minted for this open request
+     * @returns {String}
+     * @protected
+     */
+    buildPopupUrl(url, token) {
+        let hashIndex = url.indexOf('#'),
+            base      = hashIndex === -1 ? url : url.slice(0, hashIndex),
+            hash      = hashIndex === -1 ? ''  : url.slice(hashIndex),
+            queryIdx  = base.indexOf('?'),
+            path      = queryIdx === -1 ? base : base.slice(0, queryIdx),
+            params    = new URLSearchParams(queryIdx === -1 ? '' : base.slice(queryIdx + 1));
+
+        params.set('id', this.id);
+        params.set('popoutToken', token);
+
+        return `${path}?${params.toString()}${hash}`
     }
 
     /**
@@ -154,7 +197,7 @@ class Popout extends Plugin {
             scope     : me
         });
 
-        target?.removeAll();
+        target && !target.isDestroyed && target.removeAll();
 
         if (!openerDisconnected) {
             // The window which has opened it may be on its way out too
@@ -197,21 +240,25 @@ class Popout extends Plugin {
 
     /**
      * @summary Sends the items into the window which this plugin has opened.
-     * @param {Object} data
-     * @param {String} data.windowId
+     * @param {Object} data          Connect event payload from the App worker
+     * @param {String} data.windowId Connecting child window id
      * @protected
      */
-    onWindowConnect({windowId}) {
-        let me      = this,
-            {owner} = me,
-            home    = Neo.apps[owner.windowId]?.mainView,
-            target  = Neo.apps[windowId]?.mainView;
+    onWindowConnect(data) {
+        let me          = this,
+            {windowId}  = data,
+            {owner}     = me,
+            home        = Neo.apps[owner.windowId]?.mainView,
+            target      = Neo.apps[windowId]?.mainView,
+            params      = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search),
+            searchToken = params.get('popoutToken');
 
         if (me.openerDisconnected) {
             return
         }
 
-        if (target && new URLSearchParams(Neo.windowConfigs[windowId]?.url?.search).get('id') === me.id) {
+        if (target && params.get('id') === me.id && (!searchToken || searchToken === me.openToken)) {
+            data.claimed = true;
             target.theme = owner.getTheme();
             home && target.observeConfig(home, 'theme', () => {target.theme = owner.getTheme()});
 
@@ -223,8 +270,8 @@ class Popout extends Plugin {
 
     /**
      * @summary Brings the items back when the popped-out window closes, or closes it when the owner's window disconnects.
-     * @param {Object} data
-     * @param {String} data.windowId
+     * @param {Object} data          Disconnect event payload from the App worker
+     * @param {String} data.windowId Disconnecting window id
      * @protected
      */
     onWindowDisconnect({windowId}) {
@@ -245,15 +292,12 @@ class Popout extends Plugin {
 
         if (owner?.windowId === windowId) {
             me.openerDisconnected = true;
+            me.openToken          = null;
 
-            if (me.closeOnOpenerDisconnect) {
-                if (target && !target.isDestroyed) {
-                    me.target = null;
-                    me.closeTarget(target, me.openerClosedNotice);
-                    target.removeAll()
-                } else if (openerId === windowId || me.openingWindow) {
-                    me.watchLateConnect()
-                }
+            if (me.closeOnOpenerDisconnect && target && !target.isDestroyed) {
+                me.target = null;
+                me.closeTarget(target, me.openerClosedNotice);
+                target.removeAll()
             }
         }
     }
@@ -278,7 +322,12 @@ class Popout extends Plugin {
     async openWindow() {
         let me                                   = this,
             {id, openerId, owner, url, windowId} = me,
-            isOpen, left, rect, screen, top;
+            previousToken                        = me.openToken,
+            isOpen, left, rect, screen, token, top;
+
+        if (me.openerDisconnected) {
+            return false
+        }
 
         // A window which closed before it had joined this worker never said so
         if (openerId !== null && await me.trap(Neo.Main.windowFocus({windowId: openerId, windowName: id}))) {
@@ -286,25 +335,40 @@ class Popout extends Plugin {
         }
 
         [rect, screen] = await me.trap(Promise.all([owner.getDomRect(), Neo.Main.getWindowData({windowId})]));
-        left           = rect.left + screen.screenLeft;
-        top            = rect.top  + screen.screenTop + screen.outerHeight - screen.innerHeight;
 
-        me.openingWindow = true;
+        if (me.openerDisconnected) {
+            return false
+        }
+
+        left         = rect.left + screen.screenLeft;
+        top          = rect.top  + screen.screenTop + screen.outerHeight - screen.innerHeight;
+        token        = generateUUID();
+        me.openToken = token;
 
         try {
             isOpen = await Neo.Main.windowOpen({
-                url           : `${url}?id=${id}`,
+                url           : me.buildPopupUrl(url, token),
                 windowFeatures: `height=${rect.height},left=${left},top=${top},width=${rect.width}`,
                 windowId,
                 windowName    : id
             })
-        } finally {
-            if (!me.isDestroyed) {
-                me.openingWindow = false
+        } catch (error) {
+            if (!me.isDestroyed && me.openToken === token) {
+                me.openToken = previousToken
             }
+
+            throw error
+        }
+
+        if (!isOpen && !me.isDestroyed && me.openToken === token) {
+            me.openToken = previousToken
         }
 
         if (isOpen && (me.isDestroyed || me.openerDisconnected)) {
+            if (!me.isDestroyed && me.openToken === token) {
+                me.openToken = null
+            }
+
             await Neo.Main.windowClose({names: [id], windowId}).catch(Neo.emptyFn);
             return false
         }
@@ -323,46 +387,7 @@ class Popout extends Plugin {
      * @protected
      */
     showOpenerClosedNotice(target, notice) {
-        if (notice && target && !target.isDestroyed) {
-            target.items.length && target.removeAll();
-            target.add({
-                module      : EmptyState,
-                cls         : ['neo-popout-opener-closed'],
-                contentAlign: 'center',
-                role        : 'status',
-                text        : notice,
-                ui          : 'plain'
-            })
-        }
-    }
-
-    /**
-     * @summary Closes a popup that finishes booting after its opener already disconnected.
-     * @protected
-     */
-    watchLateConnect() {
-        let me     = this,
-            {id}   = me,
-            notice = me.openerClosedNotice,
-            worker = Neo.currentWorker,
-            timer;
-
-        let onConnect = ({windowId}) => {
-            let target = Neo.apps[windowId]?.mainView;
-
-            if (target && new URLSearchParams(Neo.windowConfigs[windowId]?.url?.search).get('id') === id) {
-                clearTimeout(timer);
-                worker.un({connect: onConnect});
-                me.closeTarget(target, notice)
-            }
-        };
-
-        timer = setTimeout(() => {
-            worker.un({connect: onConnect})
-        }, 30000);
-        timer.unref?.();
-
-        worker.on({connect: onConnect})
+        this.constructor.showOpenerClosedNotice(target, notice)
     }
 }
 

@@ -1,6 +1,14 @@
-import {setup} from '../../setup.mjs';
+import {execFile}      from 'node:child_process';
+import path            from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify}     from 'node:util';
+import {setup}         from '../../setup.mjs';
 
-const appName = 'PopoutPluginTest';
+const __dirname     = path.dirname(fileURLToPath(import.meta.url)),
+      REPO_ROOT     = path.resolve(__dirname, '../../../..'),
+      execFileAsync = promisify(execFile),
+      uuidPattern   = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      appName       = 'PopoutPluginTest';
 
 setup({appConfig: {name: appName}});
 
@@ -15,6 +23,22 @@ import Popout           from '../../../../src/plugin/Popout.mjs';
 const popup = 'popoutWindow';
 
 let calls, first, main, on, owner, plugin, second, un, view, windowConfigs, worker;
+
+/**
+ * Extracts the `?query` portion of a relative popup URL (excluding any `#hash`).
+ * @param {String} url
+ * @returns {String}
+ */
+function searchFromUrl(url) {
+    const queryIndex = url.indexOf('?'),
+          hashIndex  = url.indexOf('#');
+
+    if (queryIndex === -1) {
+        return ''
+    }
+
+    return hashIndex === -1 ? url.slice(queryIndex) : url.slice(queryIndex, hashIndex)
+}
 
 test.beforeEach(() => {
     ({Main: main, windowConfigs} = Neo);
@@ -32,7 +56,15 @@ test.beforeEach(() => {
         windowClose    : async data => {calls.push(['close', data]); return true},
         windowCloseSelf: async data => {calls.push(['closeSelf', data]); return true},
         windowFocus    : async data => {calls.push(['focus', data]); return true},
-        windowOpen     : async data => {calls.push(['open', data]); return true}
+        windowOpen     : async data => {
+            calls.push(['open', data]);
+
+            if (data.windowName === plugin.id) {
+                Neo.windowConfigs[popup] = {url: {search: searchFromUrl(data.url)}}
+            }
+
+            return true
+        }
     };
 
     owner  = Neo.create(Container, {appName, items: [{module: Component}, {module: Component}], plugins: [{module: Popout, url: './child/index.html'}], theme: 'neo-theme-neo-dark', windowId: 'home'});
@@ -53,14 +85,22 @@ test.afterEach(() => {
     Object.assign(Neo, {Main: main, windowConfigs})
 });
 
-test('the window opens where the container stands, and names it in its address', async () => {
+test('the window opens where the container stands, and names it and a per-open token in its address', async () => {
     expect(await plugin.open()).toBe(true);
+    expect(plugin.openToken).toMatch(uuidPattern);
     expect(calls).toEqual([['open', {
-        url           : `./child/index.html?id=${plugin.id}`,
+        url           : `./child/index.html?id=${plugin.id}&popoutToken=${plugin.openToken}`,
         windowFeatures: 'height=300,left=50,top=200,width=500',
         windowId      : owner.windowId,
         windowName    : plugin.id
     }]])
+});
+
+test('buildPopupUrl preserves existing query parameters and hash while setting id and popoutToken', () => {
+    expect(plugin.buildPopupUrl('./child/index.html?theme=dark&id=stale#pane', 'tok-1'))
+        .toBe(`./child/index.html?theme=dark&id=${plugin.id}&popoutToken=tok-1#pane`);
+    expect(plugin.buildPopupUrl('./child/index.html#pane', 'tok-2'))
+        .toBe(`./child/index.html?id=${plugin.id}&popoutToken=tok-2#pane`)
 });
 
 test('calls which come while it opens share one window, and a later one brings it to the front', async () => {
@@ -71,12 +111,16 @@ test('calls which come while it opens share one window, and a later one brings i
     expect(calls.slice(1)).toEqual([['focus', {windowId: owner.windowId, windowName: plugin.id}]])
 });
 
-test('a window which closed before it had joined is opened again', async () => {
+test('a window which closed before it had joined is opened again with a fresh popoutToken', async () => {
     await plugin.open();
+    const firstToken = plugin.openToken;
+
     Neo.Main.windowFocus = async () => false;
 
     expect(await plugin.open()).toBe(true);
-    expect(calls.map(([name]) => name)).toEqual(['open', 'open'])
+    expect(calls.map(([name]) => name)).toEqual(['open', 'open']);
+    expect(plugin.openToken).toMatch(uuidPattern);
+    expect(plugin.openToken).not.toBe(firstToken)
 });
 
 test('the same items go there and come back, in their order', async () => {
@@ -101,10 +145,20 @@ test('the same items go there and come back, in their order', async () => {
     expect(events).toEqual([view, 'popin'])
 });
 
-test('after a reload the items are there again, and the window still goes with its owner', async () => {
+test('after a reload the items are there again with the same openToken, and the window still goes with its owner', async () => {
     await plugin.open();
-    ['connect', 'disconnect', 'connect'].forEach(name => worker.fire(name, {windowId: popup}));
+    const token = plugin.openToken;
 
+    const firstConnect  = {windowId: popup},
+          secondConnect = {windowId: popup};
+
+    worker.fire('connect', firstConnect);
+    worker.fire('disconnect', {windowId: popup});
+    expect(plugin.openToken).toBe(token);
+    worker.fire('connect', secondConnect);
+
+    expect(firstConnect.claimed).toBe(true);
+    expect(secondConnect.claimed).toBe(true);
     expect(view.items).toEqual([first, second]);
 
     owner.destroy();
@@ -160,6 +214,7 @@ test('a window which the browser refuses leaves everything as it is', async () =
     Neo.Main.windowOpen = async () => false;
 
     expect(await plugin.open()).toBe(false);
+    expect(plugin.openToken).toBe(null);
     owner.destroy();
     expect(calls).toEqual([])
 });
@@ -308,19 +363,126 @@ test('closeOnOpenerDisconnect: false leaves the popped-out window open for its o
     }
 });
 
-test('when the opener disconnects before a newly opened popup connects, the late-connecting popup closes itself', async () => {
+test('when the opener disconnects before a newly opened popup connects, the stale token is cleared and left unclaimed', async () => {
     await plugin.open();
+    const staleSearch = Neo.windowConfigs[popup].url.search;
+
     worker.fire('disconnect', {windowId: owner.windowId});
+    expect(plugin.openToken).toBe(null);
+
+    const beforeReap = {windowId: popup};
+    worker.fire('connect', beforeReap);
+    expect(beforeReap.claimed).toBeUndefined();
+    expect(plugin.target).toBe(null);
+    expect(view.items).toEqual([]);
+
     owner.destroy();
 
-    expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([]);
-
-    // Popup finishes booting after opener is already gone
-    worker.fire('connect', {windowId: popup});
-    await Promise.resolve();
-
-    expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([['closeSelf', {windowId: popup}]]);
+    const afterReap = {windowId: popup};
+    Neo.windowConfigs[popup] = {url: {search: staleSearch}};
+    worker.fire('connect', afterReap);
+    expect(afterReap.claimed).toBeUndefined();
     expect(view.items).toEqual([])
+});
+
+test('a never-opened replacement plugin with the identical deterministic id refuses a stale popoutToken', async () => {
+    await plugin.open();
+    const staleId     = plugin.id,
+          staleSearch = Neo.windowConfigs[popup].url.search;
+
+    owner.destroy();
+
+    const replacementOwner = Neo.create(Container, {
+              appName,
+              items   : [{module: Component}],
+              plugins : [{id: staleId, module: Popout, url: './child/index.html'}],
+              windowId: 'reloaded-home'
+          }),
+          replacementPlugin = replacementOwner.getPlugin('popout'),
+          replacementItem   = replacementOwner.items[0];
+
+    replacementOwner.getDomRect = async () => ({height: 300, left: 40, top: 100, width: 500});
+
+    try {
+        expect(replacementPlugin.id).toBe(staleId);
+        expect(replacementPlugin.openToken).toBe(null);
+
+        Neo.windowConfigs[popup] = {url: {search: staleSearch}};
+        const staleConnect = {windowId: popup};
+        worker.fire('connect', staleConnect);
+
+        expect(staleConnect.claimed).toBeUndefined();
+        expect(replacementPlugin.target).toBe(null);
+        expect(replacementOwner.items).toEqual([replacementItem]);
+        expect(view.items).toEqual([]);
+
+        // Once the replacement plugin opens its own window, it still refuses the stale token and claims only its own
+        Neo.Main.windowOpen = async data => {
+            calls.push(['open', data]);
+            Neo.windowConfigs.freshPopup = {url: {search: searchFromUrl(data.url)}};
+            return true
+        };
+
+        const freshView = Neo.create(Container, {appName, windowId: 'freshPopup'});
+        Neo.apps.freshPopup = {mainView: freshView};
+
+        try {
+            expect(await replacementPlugin.open()).toBe(true);
+
+            const staleAgain = {windowId: popup};
+            worker.fire('connect', staleAgain);
+            expect(staleAgain.claimed).toBeUndefined();
+            expect(replacementOwner.items).toEqual([replacementItem]);
+
+            const freshConnect = {windowId: 'freshPopup'};
+            worker.fire('connect', freshConnect);
+            expect(freshConnect.claimed).toBe(true);
+            expect(replacementPlugin.target).toBe(freshView);
+            expect(freshView.items).toEqual([replacementItem])
+        } finally {
+            freshView.isDestroyed || freshView.destroy();
+            delete Neo.apps.freshPopup;
+            delete Neo.windowConfigs.freshPopup
+        }
+    } finally {
+        replacementOwner.isDestroyed || replacementOwner.destroy()
+    }
+});
+
+test('closeOnOpenerDisconnect: false leaves an unattached late-connecting popup unclaimed after opener disconnect', async () => {
+    const customOwner = Neo.create(Container, {
+              appName,
+              items   : [{module: Component}],
+              plugins : [{module: Popout, closeOnOpenerDisconnect: false, url: './child/index.html'}],
+              windowId: 'home'
+          }),
+          customPlugin = customOwner.getPlugin('popout'),
+          customView   = Neo.create(Container, {appName, windowId: 'lateChatPopup'});
+
+    Neo.apps.lateChatPopup     = {mainView: customView};
+    customOwner.getDomRect     = async () => ({height: 300, left: 40, top: 100, width: 500});
+    Neo.Main.windowOpen        = async data => {
+        calls.push(['open', data]);
+        Neo.windowConfigs.lateChatPopup = {url: {search: searchFromUrl(data.url)}};
+        return true
+    };
+
+    try {
+        await customPlugin.open();
+        worker.fire('disconnect', {windowId: 'home'});
+        expect(customPlugin.openToken).toBe(null);
+
+        const lateConnect = {windowId: 'lateChatPopup'};
+        worker.fire('connect', lateConnect);
+        expect(lateConnect.claimed).toBeUndefined();
+        expect(customPlugin.target).toBe(null);
+        expect(customView.items).toEqual([])
+    } finally {
+        customOwner.isDestroyed || customOwner.destroy();
+        customView.isDestroyed  || customView.destroy();
+        delete Neo.apps.lateChatPopup;
+        delete Neo.windowConfigs.lateChatPopup
+    }
 });
 
 test('when the opener leaves after the owner moved to another window, the popup stays open and close() falls back to windowCloseSelf', async () => {
@@ -375,4 +537,125 @@ test('two plugins in one app with two windows open: closing one leaves the other
         delete Neo.apps.otherPopup;
         delete Neo.windowConfigs.otherPopup
     }
+});
+
+/**
+ * @summary Exercises `Neo.worker.App#onConnect` unclaimed-`popoutToken` handling in an isolated worker realm with zero preloaded `Popout` instances.
+ * @param {'closed'|'refused'|'departed'|'claimed'|'no-token'} mode
+ * @returns {Promise<{closeSelfCalls: Object[], noticeRole: String|null, noticeText: String|null, itemCount: Number}>}
+ */
+async function runAppConnectCase(mode) {
+    const script = `
+        import Neo       from './src/Neo.mjs';
+        import * as core from './src/core/_export.mjs';
+        import {setup}   from './test/playwright/setup.mjs';
+
+        setup({mockMain: false, neoConfig: {unitTestMode: true, useSharedWorkers: true}});
+
+        globalThis.postMessage = () => {};
+        delete Neo.worker.App;
+
+        const {default: app}       = await import('./src/worker/App.mjs'),
+              {default: Container} = await import('./src/container/Base.mjs'),
+              mode                 = ${JSON.stringify(mode)},
+              closeSelfCalls       = [],
+              windowId             = 'child-win-1',
+              mainView             = Neo.create(Container, {appName: 'ChildApp', windowId}),
+              port                 = {appNames: new Set(['ChildApp']), id: 'port-1', port: {close() {}, postMessage() {}}, windowId};
+
+        Object.assign(app, {isSharedWorker: true, ports: [port], promises: {}});
+        app.timeout = () => Promise.resolve();
+
+        Neo.apps          = {[windowId]: {mainView}};
+        Neo.windowConfigs = {
+            [windowId]: {
+                url: {search: mode === 'no-token' ? '?popout=pane' : '?id=neo-plugin-popout-1&popoutToken=stale-token'}
+            }
+        };
+        Neo.Main = {
+            getWindowData  : async () => ({hidden: false}),
+            windowCloseSelf: async data => {
+                closeSelfCalls.push(data);
+
+                if (mode === 'departed') {
+                    throw Object.assign(new Error('Port closed'), {
+                        code: 'NEO_DEAD_PORT',
+                        name: 'PortDisconnectedError',
+                        windowId
+                    })
+                }
+
+                return mode === 'closed'
+            }
+        };
+
+        if (mode === 'claimed') {
+            app.on('connect', data => {data.claimed = true})
+        }
+
+        await app.onConnect({appName: 'ChildApp', sourcePort: port, windowId});
+        // Flush async closeUnclaimedPopout + lazy Popout import when browser refuses close
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        console.log('PROBE ' + JSON.stringify({
+            closeSelfCalls,
+            itemCount : mainView.items.length,
+            noticeRole: mainView.items[0]?.role ?? null,
+            noticeText: mainView.items[0]?.text ?? null
+        }));
+        process.exit(0)
+    `;
+
+    const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: REPO_ROOT, encoding: 'utf8', timeout: 15000
+    });
+
+    return JSON.parse(stdout.split('\n').find(line => line.startsWith('PROBE ')).substring(6))
+}
+
+test.describe('Neo.worker.App unclaimed popoutToken handling', () => {
+    test('closes an unclaimed popout child in a fresh worker with zero Popout instances', async () => {
+        expect(await runAppConnectCase('closed')).toEqual({
+            closeSelfCalls: [{windowId: 'child-win-1'}],
+            itemCount     : 0,
+            noticeRole    : null,
+            noticeText    : null
+        })
+    });
+
+    test('lazily renders the departed-opener notice when the browser refuses windowCloseSelf in a cold worker', async () => {
+        expect(await runAppConnectCase('refused')).toEqual({
+            closeSelfCalls: [{windowId: 'child-win-1'}],
+            itemCount     : 1,
+            noticeRole    : 'status',
+            noticeText    : 'Main window closed or reloaded.'
+        })
+    });
+
+    test('treats a PortDisconnectedError from windowCloseSelf as closed without adding a notice', async () => {
+        expect(await runAppConnectCase('departed')).toEqual({
+            closeSelfCalls: [{windowId: 'child-win-1'}],
+            itemCount     : 0,
+            noticeRole    : null,
+            noticeText    : null
+        })
+    });
+
+    test('does not close a popout child claimed by a live Popout listener', async () => {
+        expect(await runAppConnectCase('claimed')).toEqual({
+            closeSelfCalls: [],
+            itemCount     : 0,
+            noticeRole    : null,
+            noticeText    : null
+        })
+    });
+
+    test('ignores connecting windows without a popoutToken query parameter', async () => {
+        expect(await runAppConnectCase('no-token')).toEqual({
+            closeSelfCalls: [],
+            itemCount     : 0,
+            noticeRole    : null,
+            noticeText    : null
+        })
+    })
 });

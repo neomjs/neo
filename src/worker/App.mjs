@@ -253,6 +253,36 @@ class App extends Base {
     }
 
     /**
+     * @summary Closes a popout child window that no live {@link Neo.plugin.Popout} instance claimed on connect,
+     * showing a plain-text notice if the browser refuses to close it.
+     * @param {String} windowId Connecting popout child window id
+     * @returns {Promise<Boolean>} True when the window closed or departed; false when the browser refused
+     * @protected
+     */
+    async closeUnclaimedPopout(windowId) {
+        let me     = this,
+            closed = false;
+
+        try {
+            closed = Boolean(await Neo.Main.windowCloseSelf?.({windowId}))
+        } catch (error) {
+            if (me.isDeparture(error, windowId) || error?.code === 'NEO_DEAD_PORT' || error?.name === 'PortDisconnectedError') {
+                return true
+            }
+        }
+
+        if (!closed && !me.isWindowDeparted(windowId)) {
+            let {default: Popout} = await import('../plugin/Popout.mjs');
+
+            if (!me.isWindowDeparted(windowId)) {
+                Popout.showOpenerClosedNotice(Neo.apps?.[windowId]?.mainView)
+            }
+        }
+
+        return closed
+    }
+
+    /**
      * Remote method to use inside main threads for creating neo based class instances.
      * Be aware that you can only pass configs which can get converted into pure JSON.
      *
@@ -944,7 +974,13 @@ class App extends Base {
 
         windowData && me.hiddenTick.sync({hidden: windowData.hidden, windowId});
 
-        me.fire('connect', {appName, windowData, windowId})
+        let connectEvent = {appName, windowData, windowId};
+
+        me.fire('connect', connectEvent);
+
+        if (!connectEvent.claimed && new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('popoutToken')) {
+            me.closeUnclaimedPopout(windowId)
+        }
     }
 
     /**
