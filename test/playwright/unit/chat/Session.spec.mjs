@@ -1386,6 +1386,104 @@ test.describe('Neo.chat.Session', () => {
         }
     });
 
+    for (const snapshot of [true, false]) {
+        for (const approved of [true, false]) {
+            for (const target of ['question', 'answer', 'stop']) {
+                test(`retry of an earlier ${target} does not replay a later failed resume (snapshot=${snapshot}, approved=${approved})`, async () => {
+                    let runCount = 0;
+
+                    const agent = Neo.create(MockAgent, {
+                              handler: async (input, {onEvents}) => {
+                                  runCount++;
+
+                                  onEvents([{runId: input.runId, type: 'RUN_STARTED'}]);
+
+                                  if (runCount === 2) {
+                                      onEvents([
+                                          {messageId: 'a-int', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                          {delta: 'Approve sample?', messageId: 'a-int', type: 'TEXT_MESSAGE_CONTENT'},
+                                          {messageId: 'a-int', type: 'TEXT_MESSAGE_END'},
+                                          {parentMessageId: 'a-int', toolCallId: 'tc-sample', toolCallName: 'sample', type: 'TOOL_CALL_START'},
+                                          {delta: '{}', toolCallId: 'tc-sample', type: 'TOOL_CALL_ARGS'},
+                                          {toolCallId: 'tc-sample', type: 'TOOL_CALL_END'},
+                                          {
+                                              outcome: {
+                                                  interrupts: [{id: 'int-sample', message: 'Approve sample?', reason: 'approval', toolCallId: 'tc-sample'}],
+                                                  type      : 'interrupt'
+                                              },
+                                              runId: input.runId,
+                                              type : 'RUN_FINISHED'
+                                          }
+                                      ]);
+                                      return
+                                  }
+
+                                  if (runCount === 4 && target === 'stop') {
+                                      onEvents([
+                                          {messageId: 'a-stopped', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                          {delta: 'Stopped retry', messageId: 'a-stopped', type: 'TEXT_MESSAGE_CONTENT'}
+                                      ]);
+                                      session.stop();
+                                      return
+                                  }
+
+                                  if (runCount === 3) {
+                                      onEvents([
+                                          ...(snapshot ? [{messages: input.messages, type: 'MESSAGES_SNAPSHOT'}] : []),
+                                          {messageId: 'a-failed', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                          {delta: 'Partial answer', messageId: 'a-failed', type: 'TEXT_MESSAGE_CONTENT'},
+                                          {code: 'TIMEOUT', message: 'Timeout', type: 'RUN_ERROR'}
+                                      ]);
+                                      return
+                                  }
+
+                                  onEvents([
+                                      {messageId: `a-reply-${runCount}`, role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                      {delta: 'Answer', messageId: `a-reply-${runCount}`, type: 'TEXT_MESSAGE_CONTENT'},
+                                      {messageId: `a-reply-${runCount}`, type: 'TEXT_MESSAGE_END'},
+                                      {runId: input.runId, type: 'RUN_FINISHED'}
+                                  ])
+                              }
+                          }),
+                          session = track(Neo.create(Session, {agent}));
+
+                    try {
+                        await session.send('Explain Neo');
+
+                        const firstUserId = session.store.getAt(0).id;
+
+                        await session.send('Show sample');
+                        expect(session.status).toBe('waiting');
+
+                        await session.resolveInterrupt('int-sample', {payload: {approved}, status: 'resolved'});
+                        expect(session.status).toBe('failed');
+
+                        if (target === 'stop') {
+                            expect(await session.retry(firstUserId)).toEqual({success: true});
+                            expect('resume' in agent.inputs[3]).toBe(false);
+                            expect(session.store.get('a-stopped').status).toBe('stopped');
+
+                            expect(await session.retry('a-failed')).toEqual({success: true});
+                            expect(agent.inputs[4].messages).toEqual(agent.inputs[2].messages);
+                            expect(agent.inputs[4].resume).toEqual(agent.inputs[2].resume);
+                            expect(session.store.get('a-reply-5').parentId).toBe('a-int');
+                            return
+                        }
+
+                        expect(await session.retry(target === 'question' ? firstUserId : 'a-reply-1')).toEqual({success: true});
+                        expect(agent.inputs[3].messages.map(m => m.id)).toEqual([firstUserId]);
+                        expect('resume' in agent.inputs[3]).toBe(false);
+                        expect(session.store.get('a-reply-4').parentId).toBe(firstUserId);
+                        expect(session.store.get('a-reply-1').parentId).toBe(firstUserId)
+                    } finally {
+                        agent.destroy()
+                    }
+                });
+
+            }
+        }
+    }
+
     test('RA-5: applyRunEvents and linkBatchMessages stay O(batch) on 10,000-message stores and preserve reasoning adoption', async () => {
         const measureBatches = async existingCount => {
             const store   = Neo.create(MessagesStore),
