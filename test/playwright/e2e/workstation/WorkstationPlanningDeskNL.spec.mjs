@@ -102,13 +102,8 @@ test.describe('Workstation planning desk (Neural Link)', () => {
                       {message: 'dock animations settle before hovering a schedule bar', timeout: 10000}).toBe(0);
                   await expect(host.locator('.workstation-pane-scheduler .neo-is-scrolling')).toHaveCount(0, {timeout: 10000});
 
-                  // A newly mounted or popped-out schedule can finish syncing scrollLeft/tooltip delegation right
-                  // as the first hover arrives, cancelling showDelay once; reset the pointer off-bar before each try.
-                  await expect(async () => {
-                      await host.mouse.move(0, 0);
-                      await bar.hover();
-                      await expect(tooltip).toContainText('Tom Okafor', {timeout: 3000})
-                  }).toPass({timeout: 15000});
+                  await bar.hover();
+                  await expect(tooltip).toContainText('Tom Okafor', {timeout: 15000});
 
                   const lines = (await tooltip.innerText()).split('\n');
                   expect(lines).toEqual(['Fix the double-booking bug', 'Tom Okafor', expect.any(String)]);
