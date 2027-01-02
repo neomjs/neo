@@ -2,6 +2,7 @@ import BarTooltip             from '../timeline/BarTooltip.mjs';
 import Catalog                from '../localization/Catalog.mjs';
 import ClassSystemUtil        from '../util/ClassSystem.mjs';
 import EventEditor            from '../timeline/EventEditor.mjs';
+import EventRefusals          from './EventRefusals.mjs';
 import EventSelection         from './EventSelection.mjs';
 import EventStore             from '../timeline/store/Events.mjs';
 import GridContainer          from '../grid/Container.mjs';
@@ -299,7 +300,7 @@ class Container extends GridContainer {
         /**
          * @member {Neo.core.Base[]} mixins
          */
-        mixins: [BarTooltip, EventSelection],
+        mixins: [BarTooltip, EventRefusals, EventSelection],
         /**
          * Field name on event records holding completion percentage (`0..100`).
          * @member {String} percentDoneField_='percentDone'
@@ -1115,8 +1116,8 @@ class Container extends GridContainer {
      * @param {Neo.data.Model} record Current event record.
      * @param {Object} changes Requested changes.
      * @param {Object} [meta] Gesture metadata.
-     * @returns {Object|Boolean} Applied changes, `{status: 'refused', message}` for an editor range below the minimum,
-     * or false when the edit was not accepted.
+     * @returns {Object|Boolean} Applied changes, `{status: 'refused', message}` for an editor range below the minimum or
+     * an edit the app refuses, or false when the edit was not accepted.
      */
     commitTimelineEdit(record, changes, meta={}) {
         if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return false;
@@ -1514,9 +1515,10 @@ class Container extends GridContainer {
     /**
      * @summary Single writer for rescheduling, reassigning, or editing an event record (`drag`, `resize`, `keyboard`,
      * `EventEditor`, or programmatic/NL API). Validates and clamps `[startDate, endDate]` against {@link #timeAxis} and
-     * {@link #minimumDuration} (the editor is refused below the minimum first, in {@link #commitTimelineEdit}), merges
-     * any extra `fields` into one reactive `record.set(updates)` (running `eventStore.doSort()` only when
-     * `eventStore.sorters?.length > 0`), and fires `eventChange`. Returns `null` when nothing changed.
+     * {@link #minimumDuration} (the editor is refused below the minimum first, in {@link #commitTimelineEdit}), asks the
+     * app's rule ({@link #refuseEventEdit}), merges any extra `fields` into one reactive `record.set(updates)` (running
+     * `eventStore.doSort()` only when `eventStore.sorters?.length > 0`), and fires `eventChange`. Returns `null` when
+     * nothing changed.
      * @param {Neo.data.Model|Object|String|Number} eventIdOrRecord Record instance, record key, or single-object options `{record|key|eventId, startDate, endDate, resourceId, percentDone, title, fields, meta}`
      * @param {Object} [changes={}] Accepts `startDate` (or `[startDateField]`), `endDate` (or `[endDateField]`),
      * `resourceId`, `percentDone` (or `[percentDoneField]`), `title` (or `[titleField]`), and `fields` (plain object of extra model fields; `keyProperty` is refused)
@@ -1531,7 +1533,8 @@ class Container extends GridContainer {
      * @param {Boolean} [meta.clamp=true]
      * @param {String|null} [meta.resizeEdge=null]
      * @param {String} [meta.source='api'] Edit origin delivered as `eventChange.changeSource`; the event's `source` is the sender id.
-     * @returns {Object|null} The applied `updates` object, or `null` if no-op/invalid
+     * @returns {Object|null} The applied `updates` object, `{status: 'refused', message}` if the app refused the change,
+     * or `null` if no-op/invalid. A booking can have a `status` field of its own, so a refusal is the one with a `message`.
      */
     moveEvent(eventIdOrRecord, changes={}, meta={}) {
         ({eventIdOrRecord, changes, meta} = this.normalizeMoveEventArgs(eventIdOrRecord, changes, meta, arguments.length));
@@ -1668,10 +1671,11 @@ class Container extends GridContainer {
             return null
         }
 
-        let previous = {};
-        for (const key of Object.keys(updates)) {
-            let val = record[key];
-            previous[key] = val instanceof Date ? new Date(val.getTime()) : val
+        let edit    = me.describeEdit({meta, record, span: [startMs, endMs], updates}),
+            refusal = me.refuseEventEdit(edit);
+
+        if (refusal) {
+            return me.reportRefusal(edit, refusal)
         }
 
         record.set(updates);
@@ -1680,20 +1684,7 @@ class Container extends GridContainer {
             me.eventStore.doSort()
         }
 
-        let action = meta.action || (meta.resizeEdge ? 'resize' : 'move');
-
-        me.fire('eventChange', {
-            action,
-            changeSource: meta.source || 'api',
-            changes     : updates,
-            endDate     : nextEnd,
-            previous,
-            record,
-            resizeEdge  : meta.resizeEdge || null,
-            resourceId  : nextResource,
-            startDate   : nextStart,
-            updates
-        });
+        me.fire('eventChange', edit);
 
         return updates
     }
@@ -2339,6 +2330,24 @@ for (const configName of Object.keys(Container.timelineRelays)) {
  * @param {'start'|'end'|null} data.resizeEdge   The edge a resize moved
  * @param {String|Number}      data.resourceId
  * @param {Date}               data.startDate
+ * @param {Object}             data.updates      The same object as `changes`
+ */
+
+/**
+ * Fires after a change was refused, by {@link Neo.scheduler.EventRefusals#eventValidator} or by a rule of the Gantt's
+ * own. Nothing was written. It carries what {@link #event-eventChange} would have delivered, plus the reason.
+ * @event eventRefused
+ * @param {Object}             data
+ * @param {String}             data.action       `'move'` or `'resize'`, or the one the call named
+ * @param {String}             data.changeSource `'drag'`, `'resize'`, `'keyboard'`, `'editor'` or `'api'`
+ * @param {Object}             data.changes      The refused values by field name
+ * @param {Date}               data.endDate      The refused end
+ * @param {String}             data.message      Why, as announced
+ * @param {Object}             data.previous     The values the record keeps
+ * @param {Neo.data.Record}    data.record       The event's record
+ * @param {'start'|'end'|null} data.resizeEdge   The edge a resize tried to move
+ * @param {String|Number}      data.resourceId   The refused resource
+ * @param {Date}               data.startDate    The refused start
  * @param {Object}             data.updates      The same object as `changes`
  */
 

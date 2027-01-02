@@ -1664,13 +1664,15 @@ class Container extends SchedulerContainer {
     /**
      * @summary Updates a task and cascades dependent task dates.
      * @description Runs the edit's steps, each a `@protected` seam: {@link #resolveTaskDates},
-     * {@link #buildTaskUpdates} and {@link #refuseTaskEdit}, then {@link #consultScheduleService} for a task that
-     * {@link #isServiceTask} gives the service, else {@link #writeTaskEdit} and {@link #publishTaskEdit}.
+     * {@link #buildTaskUpdates}, {@link #refuseTaskEdit} and {@link #refuseEventEdit}, then
+     * {@link #consultScheduleService} for a task that {@link #isServiceTask} gives the service, else
+     * {@link #writeTaskEdit} and {@link #publishTaskEdit}.
      * @param {Neo.data.Model|String|Number|Object} taskIdOrRecord      Task, key, or an object containing a task key and changes.
      * @param {Object}                              [changes={}]        Start, end, title, completion, or additional fields under `fields`.
      * @param {Object}                              [meta={}]           Source, resize edge, and optional clamp and cascade controls.
      * @param {String}                              [meta.source='api'] Edit origin delivered as `taskChange.changeSource`; the event's `source` is the sender id.
-     * @returns {Object|null} Updates and cascade details, an external service receipt, or null for a no-op.
+     * @returns {Object|null} Updates and cascade details, `{status: 'refused', message}`, an external service receipt,
+     * or null for a no-op.
      */
     moveTask(taskIdOrRecord, changes={}, meta={}) {
         let me = this;
@@ -1707,10 +1709,11 @@ class Container extends SchedulerContainer {
         if (!Object.keys(updates).length) return null;
 
         // One read of the service: the one that admits the edit decides it, even if its admission replaces the schedule
-        let service = me.schedule,
-            refusal = me.refuseTaskEdit({...edit, service, updates});
+        let service  = me.schedule,
+            proposal = me.describeEdit({meta, record, span, updates}),
+            refusal  = me.refuseTaskEdit({...edit, service, updates}) || me.refuseEventEdit(proposal);
 
-        if (refusal) return refusal;
+        if (refusal) return me.reportRefusal(proposal, refusal);
         if (me.isServiceTask(record, service)) return me.consultScheduleService({...edit, service, updates});
 
         let written = me.writeTaskEdit({...edit, updates});
@@ -1904,19 +1907,11 @@ class Container extends SchedulerContainer {
         }
 
         me.fire('taskChange', {
-            action      : meta.action || (meta.resizeEdge ? 'resize' : 'move'),
+            ...me.describeEdit({meta, previous, record, span, updates}),
             cascaded,
-            changeSource: meta.source || 'api',
-            changes     : updates,
             changesById,
             cycles,
-            endDate     : new Date(span[1]),
-            previous,
-            previousById,
-            record,
-            resizeEdge  : meta.resizeEdge || null,
-            startDate   : new Date(span[0]),
-            updates
+            previousById
         });
 
         return {updates, cascaded, cycles}
@@ -2538,6 +2533,7 @@ class Container extends SchedulerContainer {
  * @param {String}             data.changeSource Origin of the edit, e.g. `api`, `editor` or `keyboard`.
  * @param {String}             data.source       The sender's component id.
  * @param {'start'|'end'|null} data.resizeEdge   The edge moved for a resize.
+ * @param {String|Number}      data.resourceId   The task's `resourceId` after the edit, if its model has one.
  */
 
 /**

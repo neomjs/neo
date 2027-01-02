@@ -16,6 +16,8 @@
     --depot-preview-pill-text: #1d4ed8;
     --depot-moved-pill-bg    : #dcfce7;
     --depot-moved-pill-text  : #166534;
+    --depot-refused-pill-bg  : #fee2e2;
+    --depot-refused-pill-text: #991b1b;
     --depot-resized-pill-bg  : #fef3c7;
     --depot-resized-pill-text: #92400e;
 }
@@ -38,6 +40,8 @@
     --depot-preview-pill-text: #dbeafe;
     --depot-moved-pill-bg    : #133529;
     --depot-moved-pill-text  : #a7f3d0;
+    --depot-refused-pill-bg  : #43191e;
+    --depot-refused-pill-text: #fecaca;
     --depot-resized-pill-bg  : #3b2a12;
     --depot-resized-pill-text: #fde68a;
 }

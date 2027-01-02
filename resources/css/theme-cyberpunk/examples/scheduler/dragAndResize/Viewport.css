@@ -16,6 +16,8 @@
     --depot-preview-pill-text: var(--neo-color-text-accent);
     --depot-moved-pill-bg    : color-mix(in srgb, #10b981 22%, var(--neo-color-background-surface-raised));
     --depot-moved-pill-text  : #6ee7b7;
+    --depot-refused-pill-bg  : color-mix(in srgb, #ef4444 24%, var(--neo-color-background-surface-raised));
+    --depot-refused-pill-text: #fca5a5;
     --depot-resized-pill-bg  : color-mix(in srgb, var(--neo-color-text-brand) 22%, var(--neo-color-background-surface-raised));
     --depot-resized-pill-text: var(--neo-color-text-brand);
 }

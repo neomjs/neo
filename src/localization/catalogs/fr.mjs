@@ -251,6 +251,7 @@ export default {
     'neo.menu.themePicker.scheme'                           : 'Jeu de couleurs',
     'neo.menu.themePicker.search'                           : 'Rechercher des thèmes',
     'neo.menu.themePicker.title'                            : 'Choisir un thème',
+    'neo.scheduler.eventRefusals.refused'                   : 'Impossible de modifier {title}',
     'neo.scheduler.keyboard.bar'                            : 'Utilisez les flèches pour naviguer entre les réservations. Échap revient à la navigation par ligne.',
     'neo.scheduler.keyboard.commands'                       : 'Actions de planification',
     'neo.scheduler.keyboard.earlier'                        : 'Avancer',

@@ -392,16 +392,17 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
         });
         await waitSettled(75 * 2.2);
 
-        // 5. Keyboard ArrowLeft moves later (+15m), ArrowRight moves earlier (-15m)
+        // 5. Keyboard ArrowRight moves earlier (-15m), ArrowLeft moves later (+15m). Earlier comes first: the van is at
+        // its next stop from 08:45, and the example refuses two stops at a time
         await stop14.focus();
-        await page.keyboard.press('Control+ArrowLeft');
+        await page.keyboard.press('Control+ArrowRight');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
-            startMs: Date.parse('2026-11-20T08:30:00.000Z'),
-            endMs  : Date.parse('2026-11-20T09:00:00.000Z')
+            startMs: Date.parse('2026-11-20T08:00:00.000Z'),
+            endMs  : Date.parse('2026-11-20T08:30:00.000Z')
         });
 
-        await page.keyboard.press('Control+ArrowRight');
+        await page.keyboard.press('Control+ArrowLeft');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T08:15:00.000Z'),

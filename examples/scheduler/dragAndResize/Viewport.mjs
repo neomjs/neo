@@ -17,7 +17,7 @@ const
     MIN_DURATION    = 30,
     DEFAULT_SNAP    = 15,
     SNAP_STEPS      = [5, 15, 30, 60],
-    INITIAL_PROMPT  = 'Drag Stop 14 onto Van 3 or pull a stop\'s edge to resize — stops snap to the 15-minute grid (30-min minimum).',
+    INITIAL_PROMPT  = 'Drag Stop 14 onto Van 3, or pull a stop\'s edge to resize it. A van takes one stop at a time.',
     BAR_CLS_BY_KIND = {
         cold   : 'neo-scheduler-bar-amber',
         freight: 'neo-scheduler-bar-violet',
@@ -225,6 +225,7 @@ class DepotViewport extends Viewport {
             editable                        : false,
             keyboardEditable                : true,
             enableResizingAcrossOppositeEdge: false,
+            eventValidator                  : 'up.validateStop',
             flex                            : 1,
             majorFormatter                  : tick => `${dayFormatter.format(tick.date)} · 07:00–19:00 UTC`,
             majorTickStep                   : 1,
@@ -264,17 +265,18 @@ class DepotViewport extends Viewport {
                 timeZone   : 'UTC'
             },
             listeners: {
-                eventChange: 'up.onStopChange'
+                eventChange : 'up.onStopChange',
+                eventRefused: 'up.onStopRefused'
             }
         }]
     }
 
     /**
-     * @summary Last committed status summary restored when a pointer gesture cancels or ends without mutating the record.
-     * @member {Object} #lastCommittedStatus
+     * @summary The status line of the last outcome, restored when a pointer gesture ends and nothing came of it.
+     * @member {Object} #lastStatus
      * @private
      */
-    #lastCommittedStatus = {
+    #lastStatus = {
         meta   : `${DEFAULT_SNAP}-min grid · ${MIN_DURATION}-min min`,
         pill   : 'Ready',
         pillCls: 'is-idle',
@@ -336,10 +338,10 @@ class DepotViewport extends Viewport {
     }
 
     /**
-     * @summary Clears resize preview state and restores the last committed status unless `eventChange` supersedes it.
+     * @summary Clears resize preview state and restores the last status unless `eventChange` or `eventRefused` supersedes it.
      */
     onGestureEnd() {
-        let {meta, pill, pillCls, text} = this.#lastCommittedStatus;
+        let {meta, pill, pillCls, text} = this.#lastStatus;
         this.toggleCls('depot-is-resizing', false);
         this.updateStatusDisplay({meta, pill, pillCls, text})
     }
@@ -393,7 +395,7 @@ class DepotViewport extends Viewport {
             me.getReference(`snap-${step}`).pressed = step === DEFAULT_SNAP
         }
 
-        me.#lastCommittedStatus = initial;
+        me.#lastStatus = initial;
         me.toggleCls('depot-is-resizing', false);
         me.updateStatusDisplay(initial);
         restoreBtn.disabled = true;
@@ -417,8 +419,8 @@ class DepotViewport extends Viewport {
         }
 
         let nextMeta = `${minutes}-min grid · ${MIN_DURATION}-min min`;
-        this.#lastCommittedStatus = {
-            ...this.#lastCommittedStatus,
+        this.#lastStatus = {
+            ...this.#lastStatus,
             meta: nextMeta
         };
 
@@ -446,11 +448,31 @@ class DepotViewport extends Viewport {
                 text   : summary
             };
 
-        this.#lastCommittedStatus = committed;
+        this.#lastStatus = committed;
         this.toggleCls('depot-is-resizing', false);
         this.updateStatusDisplay(committed);
         this.getReference('restore-sample').disabled = false;
         this.announce(`${label}: ${summary}`)
+    }
+
+    /**
+     * @summary Shows in the status bar why a stop stayed where it was. The scheduler announces the reason itself.
+     * @param {Object} data
+     * @param {String} data.message
+     */
+    onStopRefused({message}) {
+        let me            = this,
+            {snapMinutes} = me.getReference('scheduler').timeAxis;
+
+        me.#lastStatus = {
+            meta   : `${snapMinutes}-min grid · ${MIN_DURATION}-min min`,
+            pill   : 'Refused',
+            pillCls: 'is-refused',
+            text   : message
+        };
+
+        me.toggleCls('depot-is-resizing', false);
+        me.updateStatusDisplay(me.#lastStatus)
     }
 
     /**
@@ -466,6 +488,23 @@ class DepotViewport extends Viewport {
         });
         this.getReference('status-text').text = text;
         this.getReference('status-meta').text = meta
+    }
+
+    /**
+     * @summary The depot's rule: a van takes one stop at a time. The scheduler asks it before every change.
+     * @param {Object}         edit
+     * @param {Date}           edit.endDate
+     * @param {Neo.data.Model} edit.record
+     * @param {String}         edit.resourceId
+     * @param {Date}           edit.startDate
+     * @returns {Boolean|String} True, or why the stop has to stay
+     */
+    validateStop({endDate, record, resourceId, startDate}) {
+        let scheduler = this.getReference('scheduler'),
+            taken     = scheduler.getResourceEvents(resourceId, startDate, endDate).find(stop => stop !== record);
+
+        return !taken || `${scheduler.store.get(resourceId).name} is at ${taken.title} ` +
+            `from ${timeFormatter.format(taken.startDate)} to ${timeFormatter.format(taken.endDate)}`
     }
 }
 

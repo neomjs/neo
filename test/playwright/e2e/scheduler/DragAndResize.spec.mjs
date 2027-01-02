@@ -286,6 +286,78 @@ test.describe('Scheduler dragAndResize example', () => {
         })
     });
 
+    test('a van takes one stop at a time: a refused stop goes back and the status line says why', async ({page}) => {
+        const consoleErrors = [];
+        page.on('console', msg => msg.type() === 'error' && consoleErrors.push(msg.text()));
+        page.on('pageerror', err => consoleErrors.push(err.message));
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(EXAMPLE_URL);
+
+        const
+            menu    = page.getByRole('menu', {name: 'Scheduling commands'}),
+            pill    = page.locator('.depot-status-pill'),
+            reason  = 'Van 3 is at Stop 9 from 08:30 to 09:45',
+            spoken  = page.locator('.neo-scheduler-live-region'),
+            stop14  = page.locator('.neo-timeline-bar[data-event-id="stop-14"]'),
+            text    = page.locator('.depot-status-text'),
+            van3Row = page.locator('.neo-scheduler .neo-grid-row').filter({hasText: 'Van 3'}).first(),
+            times   = async () => {
+                const {endDate, resourceId, startDate} = await readWorkerBooking(page, 'stop-14');
+                return `${resourceId} ${startDate.slice(11, 16)} ${endDate.slice(11, 16)}`
+            },
+            // 2.2 px per minute
+            dragToVan3 = async minutes => {
+                const box = await stop14.boundingBox(), row = await van3Row.boundingBox(), x = box.x + box.width / 2;
+
+                await page.mouse.move(x, box.y + box.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(x + minutes * 2.2, row.y + row.height / 2, {steps: 12});
+                await expect(pill).toHaveText('Moving');
+                await page.mouse.up()
+            };
+
+        await expect(stop14).toBeVisible();
+        await expect(spoken).toHaveCount(0);
+
+        const home = await stop14.boundingBox();
+
+        // 07:15 + 75 minutes is 08:30, where Stop 9 stands
+        await dragToVan3(75);
+        await expect(pill).toHaveText('Refused');
+        await expect(text).toHaveText(reason);
+        await expect(spoken).toHaveText(reason);
+        await expect.poll(() => stop14.boundingBox()).toEqual(home);
+        expect(await times()).toBe('van-4 07:15 07:45');
+
+        // 07:30 is free, and a stop may end when the next one starts
+        await dragToVan3(15);
+        await expect(pill).toHaveText('Moved');
+        await expect(text).toHaveText('Stop 14 → Van 3, 07:30 to 08:00');
+
+        await stop14.focus();
+        await page.keyboard.press('Control+ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
+        await expect.poll(times).toBe('van-3 08:00 08:30');
+
+        // One step more would reach into Stop 9, by the shortcut and by the menu
+        await page.keyboard.press('Control+ArrowRight');
+        await expect(pill).toHaveText('Refused');
+        await expect(text).toHaveText(reason);
+
+        await page.keyboard.press('Enter');
+        await expect(menu.getByRole('menuitem', {name: 'Move earlier'})).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(menu.getByRole('menuitem', {name: 'Lengthen'})).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(menu).not.toBeVisible();
+        await expect(stop14).toBeFocused();
+        await expect(pill).toHaveText('Refused');
+        expect(await times()).toBe('van-3 08:00 08:30');
+
+        expect(consoleErrors).toEqual([])
+    });
+
     test('in RTL, start and end resize handles mirror onto the RTL time axis and resize their intended edges', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
         await page.goto(EXAMPLE_URL);

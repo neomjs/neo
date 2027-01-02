@@ -171,7 +171,48 @@ const updates = scheduler.moveEvent('ev-1', {
 });
 ```
 
-The method returns the applied updates, or `null` if the edit is invalid or produces no changes. The optional third argument accepts metadata; its `source` value sets `eventChange.changeSource` (default: `'api'`). The event's `source` remains the scheduler component ID.
+The method returns the applied updates, `{status: 'refused', message}` if your app's rule refuses the edit, or `null` if the edit is invalid or produces no changes. The optional third argument accepts metadata; its `source` value sets `eventChange.changeSource` (default: `'api'`). The event's `source` remains the scheduler component ID.
+
+### Saying No to a Change
+
+A room can't hold two bookings at once. Which changes are allowed is your app's rule, and the scheduler asks for it
+before it writes. Give it an `eventValidator`: a function, or the name of a method on the scheduler's controller or the
+scheduler.
+
+```javascript
+{
+    module        : Scheduler,
+    eventValidator: 'refuseDoubleBooking',
+    listeners     : {eventRefused: 'onRefused'},
+    reference     : 'scheduler'
+}
+
+// In the controller
+refuseDoubleBooking({endDate, record, resourceId, startDate}) {
+    let scheduler = this.getReference('scheduler'),
+        taken     = scheduler.getResourceEvents(resourceId, startDate, endDate).find(other => other !== record);
+
+    return !taken || `${taken.title} already holds that room`
+}
+
+onRefused({message}) {
+    this.getReference('status').text = message
+}
+```
+
+It gets what `eventChange` would deliver afterwards: the `record`, the new `startDate`, `endDate` and `resourceId`, the
+changed fields as `updates` with their `previous` values, and the `changeSource`. It answers like a form field's
+`validator`: `true` or nothing allows the change, `false` refuses it, and a String refuses it and is the reason.
+
+The scheduler asks on every path: drag, resize, keyboard, editor and `moveEvent()`. A refused change writes nothing. A
+dragged bar goes back to its place, the editor stays open and shows the reason, a screen reader hears it, and
+`moveEvent()` returns `{status: 'refused', message}`. After a drag nobody sees the reason unless you show it, which is
+what the `eventRefused` listener above is for. In the
+[delivery example](https://neomjs.com/examples/scheduler/dragAndResize/) a van takes one stop at a time. Drag Stop 14
+onto Van 3 at 08:30, and the line above the vans says who is there already.
+
+The validator answers at once and never writes. A change that has to wait for a person or a server is held as a draft,
+as the next section shows. To add a rule in a subclass, override `refuseEventEdit()`.
 
 ### Holding a Drag Until Someone Confirms It
 

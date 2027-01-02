@@ -251,6 +251,7 @@ export default {
     'neo.menu.themePicker.scheme'                           : 'Farbschema',
     'neo.menu.themePicker.search'                           : 'Designs durchsuchen',
     'neo.menu.themePicker.title'                            : 'Design auswählen',
+    'neo.scheduler.eventRefusals.refused'                   : '{title} kann nicht geändert werden',
     'neo.scheduler.keyboard.bar'                            : 'Mit den Pfeiltasten zwischen Buchungen wechseln. Escape kehrt zur Zeilennavigation zurück.',
     'neo.scheduler.keyboard.commands'                       : 'Planungsaktionen',
     'neo.scheduler.keyboard.earlier'                        : 'Vorverlegen',

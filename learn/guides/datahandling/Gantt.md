@@ -357,6 +357,7 @@ same way `task.set(...)` bypasses the cascade in section 3. The optional `meta` 
 `Neo.gantt.Container` provides direct gesture interaction for creating and adjusting links:
 
 - **`dependencyCreation: true`:** Enables interactive link drag handles on task bars. Users can click and drag from the edge of a predecessor task to connect to a successor task. This configuration can also be supplied as a filter function `(from, to) => Boolean` where both arguments are task records (with `to` being `null` while only the start of a prospective link is tested) to enforce domain-specific link rules.
+- **`eventValidator`:** Your app's own rule for a change, inherited from the scheduler and explained under *Saying No to a Change* in the [Scheduler guide](Scheduler.md). The chart asks it after its own rules and before a `schedule` service, for bars, cells, the editor and `moveTask()`. It is not asked about the people on a task, or about the successors a cascade moves along: `taskChange` names those in `cascaded`.
 - **`schedule` Service:** An application can lend the chart a schedule service via the `schedule` config. The service decides and writes task edits and links itself, and can accept, defer, or refuse changes.
 
 To inspect a complete application with local persistence, zoom presets, and interactive toolbar controls, see the [Gantt Basic Example source](https://github.com/neomjs/neo/blob/dev/examples/gantt/basic/Viewport.mjs). For related data patterns, explore the guides for [Grids](Grids.md) and [TreeStore](TreeStore.md).
