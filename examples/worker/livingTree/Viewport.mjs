@@ -212,7 +212,7 @@ class Viewport extends BaseViewport {
                             items: [{
                                 module: Button,
                                 bind  : {
-                                    hidden: ({coverageMode, errorText, isRefreshIncomplete}) => !errorText && !isRefreshIncomplete && coverageMode !== 'partial',
+                                    hidden: ({coverageMode, errorText, isRateLimited, isRefreshIncomplete}) => isRateLimited || (!errorText && !isRefreshIncomplete && coverageMode !== 'partial'),
                                     text  : ({coverageMode, errorText, isRefreshIncomplete}) => (!errorText && (isRefreshIncomplete || coverageMode === 'partial')) ? 'Load remaining' : 'Try again'
                                 },
                                 cls    : ['living-tree-retry-button'],

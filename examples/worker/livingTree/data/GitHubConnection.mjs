@@ -67,6 +67,18 @@ class GitHubConnection extends Fetch {
      */
     #abortController = null
     /**
+     * Latest unsaved dual-cursor progress snapshot so aborts and pauses persist partial work cleanly.
+     * @member {Object|null} #activeSnapshot=null
+     * @private
+     */
+    #activeSnapshot = null
+    /**
+     * In-flight Cache Storage write promises keyed by cache URL so reads never race recent pause writes.
+     * @member {Map<String, Promise<void>>} #pendingWrites
+     * @private
+     */
+    #pendingWrites = new Map()
+    /**
      * Optional personal GitHub token held strictly in Data Worker memory — never stored, logged or placed in URLs.
      * @member {String|null} #token=null
      * @private
@@ -170,11 +182,20 @@ class GitHubConnection extends Fetch {
     }
 
     /**
-     * @summary Aborts any in-flight HTTP fetch or active rate-limit countdown wait.
+     * @summary Aborts any in-flight HTTP fetch or active rate-limit countdown wait, saving active partial progress by default.
+     * @param {Object}  [data={}]
+     * @param {Boolean} [data.persist=true] True to persist active partial progress to Cache Storage before aborting.
      * @returns {{aborted: Boolean}}
      */
-    abort() {
-        let me = this;
+    abort({persist=true}={}) {
+        let me       = this,
+            snapshot = me.#activeSnapshot;
+
+        me.#activeSnapshot = null;
+
+        if (persist && snapshot && !snapshot.persisted) {
+            me.persistSnapshot(snapshot)
+        }
 
         if (me.#abortController) {
             me.#abortController.abort();
@@ -183,6 +204,44 @@ class GitHubConnection extends Fetch {
         }
 
         return {aborted: false}
+    }
+
+    /**
+     * @summary Builds the canonical Cache Storage snapshot record shared by paused, partial, and finished loads.
+     * @param {Object} data Snapshot fields describing items, cursors, coverage, and refresh state.
+     * @returns {Object}
+     * @protected
+     */
+    buildCachePayload(data) {
+        let items         = GitHubConnection.mergeSlimItems([], data.items || []),
+            partial       = Boolean(data.partial),
+            coverageMode  = partial ? 'partial' : 'full',
+            coverageStart = items[0]?.d || '',
+            coverageEnd   = items.at(-1)?.d || '',
+            since         = data.since || data.firstRequestAt || this.nowIso();
+
+        return {
+            ascCount         : data.ascCount || 0,
+            complete         : true,
+            coverageEnd,
+            coverageMode,
+            coverageStart,
+            descCount        : data.descCount || 0,
+            descStarted      : Boolean(data.descStarted),
+            fetchedDay       : data.fetchedDay || this.currentUtcDay(),
+            fetchedPages     : data.fetchedPages || 1,
+            firstRequestAt   : data.firstRequestAt || since,
+            items,
+            partial,
+            pendingAscUrl    : partial ? (data.pendingAscUrl || null) : null,
+            pendingDescUrl   : partial ? (data.pendingDescUrl || null) : null,
+            pendingRefreshUrl: data.refreshIncomplete ? (data.pendingRefreshUrl || null) : null,
+            pendingSinceAt   : data.refreshIncomplete ? (data.pendingSinceAt || null) : null,
+            refreshIncomplete: Boolean(data.refreshIncomplete),
+            repo             : data.repo,
+            since,
+            version          : 2
+        }
     }
 
     /**
@@ -222,17 +281,16 @@ class GitHubConnection extends Fetch {
     }
 
     /**
-     * @summary Compacts a raw GitHub page payload, detects overlap with the opposite cursor, deduplicates against `seenNumbers`, and advances `lastUpdatedAt`.
+     * @summary Compacts a raw GitHub page payload, detects overlap with the opposite cursor, and deduplicates against `seenNumbers`.
      * @param {Object}           data
-     * @param {String}           data.lastUpdatedAt       Highest `updated_at` seen prior to this page.
      * @param {Set<Number>|null} [data.oppositeSeen=null] Issue numbers already collected by the opposite cursor.
      * @param {*}                data.rawData             Parsed JSON response body from GitHub REST.
      * @param {Set<Number>}      data.seenNumbers         Combined deduplication set updated in place.
      * @param {Set<Number>|null} [data.sideSeen=null]     Issue numbers collected by this cursor, updated in place.
-     * @returns {{cacheItems: Object[], lastUpdatedAt: String, metOpposite: Boolean, rawCount: Number}}
+     * @returns {{cacheItems: Object[], metOpposite: Boolean, rawCount: Number}}
      * @protected
      */
-    collectPageItems({lastUpdatedAt, oppositeSeen=null, rawData, seenNumbers, sideSeen=null}) {
+    collectPageItems({oppositeSeen=null, rawData, seenNumbers, sideSeen=null}) {
         let rawItems    = Array.isArray(rawData) ? rawData : [],
             compact     = rawItems.map(item => GitHubConnection.compactItem(item)),
             metOpposite = false,
@@ -254,9 +312,8 @@ class GitHubConnection extends Fetch {
 
         return {
             cacheItems,
-            lastUpdatedAt: this.trackLastUpdated(lastUpdatedAt, compact),
             metOpposite,
-            rawCount     : rawItems.length
+            rawCount: rawItems.length
         }
     }
 
@@ -316,6 +373,35 @@ class GitHubConnection extends Fetch {
     }
 
     /**
+     * @summary Builds terminal stream metadata from a canonical cache payload and optional overrides.
+     * @param {Object} payload  Cache payload produced by {@link #buildCachePayload} or read from Cache Storage.
+     * @param {Object} [extras={}] Additional summary fields (`fromCache`, `incremental`, `loadId`, `repo`, etc.).
+     * @returns {Object}
+     * @protected
+     */
+    createSummary(payload, extras={}) {
+        let items   = Array.isArray(payload.items) ? payload.items : [],
+            partial = Boolean(payload.partial || payload.coverageMode === 'partial');
+
+        return {
+            ascCount         : payload.ascCount || 0,
+            complete         : !payload.refreshIncomplete,
+            coverageEnd      : payload.coverageEnd || items.at(-1)?.d || '',
+            coverageMode     : partial ? 'partial' : 'full',
+            coverageStart    : payload.coverageStart || items[0]?.d || '',
+            descCount        : payload.descCount || 0,
+            empty            : items.length === 0,
+            fromCache        : false,
+            incompleteRefresh: Boolean(payload.refreshIncomplete),
+            loadedCount      : items.length,
+            loadedPages      : payload.fetchedPages || 1,
+            partial,
+            repo             : payload.repo,
+            ...extras
+        }
+    }
+
+    /**
      * @summary Returns the current UTC calendar day as `YYYY-MM-DD`.
      * @returns {String}
      * @protected
@@ -329,7 +415,7 @@ class GitHubConnection extends Fetch {
      * @param {...*} args
      */
     destroy(...args) {
-        this.abort();
+        this.abort({persist: false});
         this.#token = null;
         super.destroy(...args)
     }
@@ -388,75 +474,69 @@ class GitHubConnection extends Fetch {
     }
 
     /**
-     * @summary Persists a finished full or partial dual-cursor snapshot to Cache Storage and emits its terminal `done` chunk.
+     * @summary Persists a finished or partial dual-cursor snapshot to Cache Storage, running the trailing `since=` refresh when a continued load meets.
      * @param {Object}      data
-     * @param {Object[]}    data.allItems Accumulated slim items across both cursors.
-     * @param {Number|null} data.loadId   Caller load identifier.
-     * @param {String}      data.repo     Repository slug (`owner/name`).
-     * @param {Object}      data.result   Result summary from {@link #streamDualCursors}.
-     * @param {AbortSignal} data.signal   Cancellation signal.
-     * @param {String}      data.todayUtc Current UTC calendar day (`YYYY-MM-DD`).
+     * @param {Object[]}    data.allItems          Accumulated slim items across both cursors.
+     * @param {Number}      data.budget            Total request budget for this load.
+     * @param {Boolean}     [data.continued=false] True when this load resumed from cache or a rate-limit pause.
+     * @param {String}      data.firstRequestAt    ISO timestamp captured immediately before the tree's first GitHub request.
+     * @param {Number|null} data.loadId            Caller load identifier.
+     * @param {String}      data.name              Repository name.
+     * @param {String}      data.owner             Repository owner.
+     * @param {String}      data.repo              Repository slug (`owner/name`).
+     * @param {Number}      [data.requestsUsed=0]  HTTP requests already spent in this load.
+     * @param {Object}      data.result            Result summary from {@link #streamDualCursors}.
+     * @param {AbortSignal} data.signal            Cancellation signal.
+     * @param {String}      [data.since]           Active incremental `since` cursor (defaults to `firstRequestAt`).
+     * @param {String}      data.todayUtc          Current UTC calendar day (`YYYY-MM-DD`).
      * @returns {AsyncGenerator<Object>}
      * @protected
      */
-    async *finalizeDualCursorLoad({allItems, loadId, repo, result, signal, todayUtc}) {
+    async *finalizeDualCursorLoad({allItems, budget, continued=false, firstRequestAt, loadId, name, owner, repo, requestsUsed=0, result, signal, since=null, todayUtc}) {
         let me = this;
 
+        me.#activeSnapshot = null;
+
         if (signal.aborted) {
             yield {loadId, repo, type: 'aborted'};
             return
         }
 
-        let finalItems    = GitHubConnection.mergeSlimItems([], allItems),
-            partial       = Boolean(result.partial),
-            coverageMode  = partial ? 'partial' : 'full',
-            coverageStart = finalItems[0]?.d || '',
-            coverageEnd   = finalItems.at(-1)?.d || '',
-            summary       = {
+        let partial     = Boolean(result.partial),
+            sinceCursor = since || firstRequestAt || me.nowIso(),
+            payload     = me.buildCachePayload({
                 ascCount         : result.ascCount,
-                complete         : true,
-                coverageEnd,
-                coverageMode,
-                coverageStart,
                 descCount        : result.descCount,
-                empty            : finalItems.length === 0,
-                fromCache        : false,
-                incompleteRefresh: false,
-                loadId,
-                loadedCount      : finalItems.length,
-                loadedPages      : result.fetchedPages,
+                descStarted      : result.descStarted,
+                fetchedDay       : todayUtc,
+                fetchedPages     : result.fetchedPages,
+                firstRequestAt   : firstRequestAt || sinceCursor,
+                items            : allItems,
                 partial,
-                repo
-            };
+                pendingAscUrl    : partial ? result.ascNextUrl : null,
+                pendingDescUrl   : partial ? result.descNextUrl : null,
+                refreshIncomplete: Boolean(continued && !partial),
+                repo,
+                since            : sinceCursor
+            });
 
-        await me.writeCache(repo, {
-            ascCount         : result.ascCount,
-            complete         : true,
-            coverageEnd,
-            coverageMode,
-            coverageStart,
-            descCount        : result.descCount,
-            descStarted      : Boolean(result.descStarted),
-            fetchedDay       : todayUtc,
-            fetchedPages     : result.fetchedPages,
-            items            : finalItems,
-            lastUpdatedAt    : result.lastUpdatedAt || new Date().toISOString(),
-            partial,
-            pendingAscUrl    : partial ? result.ascNextUrl : null,
-            pendingDescUrl   : partial ? result.descNextUrl : null,
-            pendingRefreshUrl: null,
-            pendingUpdatedAt : null,
-            refreshIncomplete: false,
-            repo,
-            version          : 2
-        });
+        await me.writeCache(repo, payload);
 
         if (signal.aborted) {
             yield {loadId, repo, type: 'aborted'};
             return
         }
 
-        yield {loadId, metadata: summary, repo, type: 'done'}
+        if (continued && !partial) {
+            let remainingBudget = Math.max(0, budget - requestsUsed);
+
+            if (remainingBudget > 0) {
+                yield* me.streamIncrementalRefresh({budget: remainingBudget, cached: payload, emitUpdatesOnly: true, loadId, name, owner, repo, signal, todayUtc});
+                return
+            }
+        }
+
+        yield {loadId, metadata: me.createSummary(payload, {loadId, repo}), repo, type: 'done'}
     }
 
     /**
@@ -546,6 +626,15 @@ class GitHubConnection extends Fetch {
     }
 
     /**
+     * @summary Returns the current UTC timestamp in ISO-8601 format.
+     * @returns {String}
+     * @protected
+     */
+    nowIso() {
+        return new Date().toISOString()
+    }
+
+    /**
      * @summary Parses `Link: rel="next"` and verifies its origin matches `apiBase` before it can be followed.
      * @param {String|null} header Raw `Link` response header.
      * @returns {{refused: Boolean, url: String|null}}
@@ -574,24 +663,50 @@ class GitHubConnection extends Fetch {
     }
 
     /**
+     * @summary Persists a paused or in-progress snapshot to Cache Storage once per dirty state.
+     * @param {Object|null} snapshot Active snapshot created via {@link #setActiveSnapshot}.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    persistSnapshot(snapshot) {
+        let me = this;
+
+        if (!snapshot || snapshot.persisted || !(snapshot.items?.length > 0)) {
+            return Promise.resolve()
+        }
+
+        snapshot.persisted = true;
+
+        return me.writeCache(snapshot.repo, me.buildCachePayload(snapshot))
+    }
+
+    /**
      * @summary Opens a cancellable dual-cursor stream of issue pages for `params.repo`.
      * @param {Object}      [params={}]
-     * @param {Boolean}     [params.force=false] True to continue partial history or bypass same-day cache reuse.
-     * @param {Number|null} [params.loadId=null] Caller-assigned monotonic load identifier for stale-batch filtering.
-     * @param {String}      [params.repo]        Target repository as `owner/name`.
+     * @param {Number}      [params.existingCount=0]    Rows already live on stage when continuing without clearing.
+     * @param {Boolean}     [params.force=false]        True to continue partial history or bypass same-day cache reuse.
+     * @param {Number|null} [params.loadId=null]        Caller-assigned monotonic load identifier for stale-batch filtering.
+     * @param {Boolean}     [params.preserveStage=false] True to avoid re-emitting cached rows already on stage.
+     * @param {String}      [params.repo]               Target repository as `owner/name`.
      * @returns {Promise<{loadId: Number|null, pages: AsyncGenerator, repo: String}>}
      */
     async read(params={}) {
-        let me         = this,
-            force      = Boolean(params.force),
-            loadId     = params.loadId ?? null,
-            repo       = typeof params.repo === 'string' ? params.repo.trim() : '',
-            controller = new AbortController();
+        let me            = this,
+            existingCount = Number(params.existingCount) || 0,
+            force         = Boolean(params.force),
+            loadId        = params.loadId ?? null,
+            preserveStage = Boolean(params.preserveStage),
+            repo          = typeof params.repo === 'string' ? params.repo.trim() : '',
+            controller    = new AbortController();
 
         me.abort();
         me.#abortController = controller;
 
-        return {loadId, pages: me.streamRepo({force, loadId, repo, signal: controller.signal}), repo}
+        return {
+            loadId,
+            pages: me.streamRepo({existingCount, force, loadId, preserveStage, repo, signal: controller.signal}),
+            repo
+        }
     }
 
     /**
@@ -608,9 +723,16 @@ class GitHubConnection extends Fetch {
             return null
         }
 
+        let key     = me.getCacheKey(repo),
+            pending = me.#pendingWrites.get(key);
+
+        if (pending) {
+            await pending
+        }
+
         try {
             let cache    = await storage.open(me.cacheName),
-                response = await cache.match(me.getCacheKey(repo));
+                response = await cache.match(key);
 
             return response ? await response.json() : null
         } catch {
@@ -632,6 +754,15 @@ class GitHubConnection extends Fetch {
         let waitSec = Number.isFinite(headers?.retryAfter) && headers.retryAfter > 0 ? headers.retryAfter : 60;
 
         return Date.now() + waitSec * 1000
+    }
+
+    /**
+     * @summary Records the latest in-progress dual-cursor or refresh snapshot so any pause or abort saves cleanly.
+     * @param {Object|null} snapshot Snapshot payload or `null` to clear.
+     * @protected
+     */
+    setActiveSnapshot(snapshot) {
+        this.#activeSnapshot = snapshot ? {persisted: false, ...snapshot} : null
     }
 
     /**
@@ -660,7 +791,7 @@ class GitHubConnection extends Fetch {
      * @param {Set<Number>} data.descSeen         Issue numbers seen from the descending end.
      * @param {Boolean}     data.descStarted      True once the initial `direction=desc` page has been requested.
      * @param {Number}      data.fetchedPages     Pages already published before entering the loop.
-     * @param {String}      data.lastUpdatedAt    Highest `updated_at` observed so far.
+     * @param {String}      data.firstRequestAt   ISO timestamp captured before the tree's very first request.
      * @param {Number|null} data.loadId           Caller load identifier for stale-event filtering.
      * @param {String}      data.name             Repository name.
      * @param {String}      data.owner            Repository owner.
@@ -669,21 +800,31 @@ class GitHubConnection extends Fetch {
      * @param {Boolean}     [data.resuming=false] True when continuing saved partial cursors from cache.
      * @param {Set<Number>} data.seenNumbers      Combined deduplication set across both cursors.
      * @param {AbortSignal} data.signal           Cancellation signal.
+     * @param {String}      data.since            Active incremental `since` cursor carried across pauses.
+     * @param {String}      data.todayUtc         Current UTC calendar day (`YYYY-MM-DD`).
      * @returns {AsyncGenerator<Object, Object|null>}
      * @protected
      */
     async *streamDualCursors({
         allItems, ascCount, ascNextUrl, ascSeen, budget, descCount, descNextUrl, descSeen,
-        descStarted, fetchedPages, lastUpdatedAt, loadId, name, owner, repo, requestsUsed,
-        resuming=false, seenNumbers, signal
+        descStarted, fetchedPages, firstRequestAt, loadId, name, owner, repo, requestsUsed,
+        resuming=false, seenNumbers, signal, since, todayUtc
     }) {
         let me            = this,
             cursorsMet    = false,
+            hadPause      = false,
             truncated     = false,
             nextDirection = descStarted ? (ascNextUrl ? 'asc' : 'desc') : 'desc',
             cursors       = {
                 asc : {count: ascCount,  nextUrl: ascNextUrl,  resumedOk: !resuming, seen: ascSeen,  seenUrls: new Set()},
                 desc: {count: descCount, nextUrl: descNextUrl, resumedOk: !resuming, seen: descSeen, seenUrls: new Set()}
+            },
+            onPause       = async reason => {
+                if (reason === 'rateLimited') {
+                    hadPause = true
+                }
+
+                await me.persistSnapshot(me.#activeSnapshot)
             };
 
         while (requestsUsed < budget) {
@@ -709,6 +850,7 @@ class GitHubConnection extends Fetch {
 
             if (cursorUrl) {
                 if (!me.isSameApiOrigin(cursorUrl)) {
+                    me.setActiveSnapshot(null);
                     yield me.createErrorChunk({ascCount: cursors.asc.count, code: 'crossOrigin', descCount: cursors.desc.count, loadId, loadedCount: allItems.length, repo});
                     return null
                 }
@@ -727,6 +869,7 @@ class GitHubConnection extends Fetch {
                 direction      : side,
                 loadId,
                 name,
+                onPause,
                 owner,
                 progressState  : me.createProgress({ascCount: cursors.asc.count, descCount: cursors.desc.count, loadId, loadedCount: allItems.length, loadedPages: fetchedPages, repo}),
                 recoverStatuses: isResumedHop ? [400, 410, 422] : null,
@@ -742,6 +885,7 @@ class GitHubConnection extends Fetch {
             requestsUsed++;
 
             if (response.recoverable) {
+                me.setActiveSnapshot(null);
                 return {expiredCursor: true}
             }
 
@@ -749,7 +893,6 @@ class GitHubConnection extends Fetch {
             side === 'desc' && (descStarted = true);
 
             let collected = me.collectPageItems({
-                    lastUpdatedAt,
                     oppositeSeen: opp.seen,
                     rawData     : response.data,
                     seenNumbers,
@@ -758,8 +901,6 @@ class GitHubConnection extends Fetch {
                 nextLink  = me.parseSafeNextUrl(response.headers.link),
                 pageItems = side === 'asc' ? collected.cacheItems : [...collected.cacheItems].reverse();
 
-            lastUpdatedAt = collected.lastUpdatedAt;
-
             if (pageItems.length > 0) {
                 cur.count += pageItems.length;
                 fetchedPages++;
@@ -767,6 +908,8 @@ class GitHubConnection extends Fetch {
             }
 
             if (nextLink.refused && !collected.metOpposite) {
+                me.setActiveSnapshot(null);
+
                 if (pageItems.length > 0) {
                     yield me.createPageChunk({
                         items   : pageItems,
@@ -796,11 +939,28 @@ class GitHubConnection extends Fetch {
                 truncated   = true
             }
 
+            if (allItems.length > 0) {
+                me.setActiveSnapshot({
+                    ascCount      : cursors.asc.count,
+                    descCount     : cursors.desc.count,
+                    descStarted,
+                    fetchedDay    : todayUtc,
+                    fetchedPages,
+                    firstRequestAt,
+                    items         : allItems,
+                    partial       : !cursorsMet,
+                    pendingAscUrl : cursors.asc.nextUrl,
+                    pendingDescUrl: cursors.desc.nextUrl,
+                    repo,
+                    since
+                })
+            }
+
             if (pageItems.length > 0) {
                 yield me.createPageChunk({
                     items   : pageItems,
                     loadId,
-                    progress: {ascCount: cursors.asc.count, complete: cursorsMet, descCount: cursors.desc.count, loadedCount: allItems.length, loadedPages: fetchedPages},
+                    progress: {ascCount: cursors.asc.count, complete: cursorsMet && !resuming && !hadPause, descCount: cursors.desc.count, loadedCount: allItems.length, loadedPages: fetchedPages},
                     repo
                 })
             }
@@ -821,45 +981,68 @@ class GitHubConnection extends Fetch {
             descStarted,
             expiredCursor: false,
             fetchedPages,
-            lastUpdatedAt,
+            hadPause,
             partial      : !cursorsMet,
+            requestsUsed,
             truncated
         }
     }
 
     /**
-     * @summary Incrementally refreshes a cached snapshot via `since=`, following same-origin `rel="next"` links within budget before committing freshness.
+     * @summary Incrementally refreshes a cached snapshot via `since=`, following same-origin `rel="next"` links within budget before advancing `since`.
      * @param {Object}      data
-     * @param {Number}      data.budget   Maximum HTTP requests allowed in this load.
-     * @param {Object}      data.cached   Previously cached repository snapshot.
-     * @param {Number|null} data.loadId   Caller load identifier for stale-event filtering.
-     * @param {String}      data.name     Repository name.
-     * @param {String}      data.owner    Repository owner.
-     * @param {String}      data.repo     Repository slug (`owner/name`).
-     * @param {AbortSignal} data.signal   Cancellation signal.
-     * @param {String}      data.todayUtc Current UTC calendar day (`YYYY-MM-DD`).
+     * @param {Number}      data.budget                   Maximum HTTP requests allowed in this load.
+     * @param {Object}      data.cached                   Previously cached repository snapshot.
+     * @param {Boolean}     [data.emitUpdatesOnly=false]  True when stage already holds `cached.items` and only new updates need publishing.
+     * @param {Number|null} data.loadId                   Caller load identifier for stale-event filtering.
+     * @param {String}      data.name                     Repository name.
+     * @param {String}      data.owner                    Repository owner.
+     * @param {String}      data.repo                     Repository slug (`owner/name`).
+     * @param {AbortSignal} data.signal                   Cancellation signal.
+     * @param {String}      data.todayUtc                 Current UTC calendar day (`YYYY-MM-DD`).
      * @returns {AsyncGenerator<Object>}
      * @protected
      */
-    async *streamIncrementalRefresh({budget, cached, loadId, name, owner, repo, signal, todayUtc}) {
-        let me           = this,
-            sinceCursor  = cached.lastUpdatedAt || `${cached.fetchedDay}T00:00:00Z`,
-            pendingUrl   = cached.refreshIncomplete && cached.pendingRefreshUrl ? cached.pendingRefreshUrl : null,
-            highWater    = cached.refreshIncomplete && cached.pendingUpdatedAt ? cached.pendingUpdatedAt : (cached.lastUpdatedAt || ''),
-            pagesLimit   = Math.max(1, Math.floor(budget)),
-            seenUrls     = new Set(),
-            updates      = [],
-            progressBase = me.createProgress({ascCount: cached.ascCount || 0, descCount: cached.descCount || 0, loadId, repo}),
-            response;
+    async *streamIncrementalRefresh({budget, cached, emitUpdatesOnly=false, loadId, name, owner, repo, signal, todayUtc}) {
+        let me               = this,
+            sinceCursor      = cached.since || cached.firstRequestAt || cached.lastUpdatedAt || `${cached.fetchedDay}T00:00:00Z`,
+            firstRequestAt   = cached.firstRequestAt || sinceCursor,
+            nextUrl          = cached.refreshIncomplete && cached.pendingRefreshUrl ? cached.pendingRefreshUrl : null,
+            refreshStartedAt = cached.refreshIncomplete && cached.pendingSinceAt ? cached.pendingSinceAt : me.nowIso(),
+            pagesLimit       = Math.max(1, Math.floor(budget)),
+            pagesUsed        = 0,
+            seenUrls         = new Set(),
+            updates          = [],
+            progressBase     = me.createProgress({ascCount: cached.ascCount || 0, descCount: cached.descCount || 0, loadId, loadedCount: cached.items.length, loadedPages: cached.fetchedPages || 1, repo}),
+            onPause          = async () => {await me.persistSnapshot(me.#activeSnapshot)};
 
-        if (pendingUrl && !me.isSameApiOrigin(pendingUrl)) {
+        if (nextUrl && !me.isSameApiOrigin(nextUrl)) {
+            me.setActiveSnapshot(null);
             yield me.createErrorChunk({code: 'crossOrigin', loadId, loadedCount: cached.items.length, repo});
             return
         }
 
-        if (pendingUrl) {
-            seenUrls.add(pendingUrl);
-            response = yield* me.streamRequest({loadId, name, owner, progressState: progressBase, recoverStatuses: [400, 410, 422], signal, url: pendingUrl});
+        while (pagesUsed < pagesLimit && (pagesUsed === 0 || nextUrl)) {
+            if (signal.aborted) {
+                yield {loadId, repo, type: 'aborted'};
+                return
+            }
+
+            let usingPending = pagesUsed === 0 && Boolean(nextUrl),
+                requestOpts  = {loadId, name, onPause, owner, progressState: {...progressBase, loadedPages: pagesUsed || progressBase.loadedPages}, signal};
+
+            if (nextUrl) {
+                seenUrls.add(nextUrl);
+                requestOpts.url = nextUrl;
+
+                if (usingPending) {
+                    requestOpts.recoverStatuses = [400, 410, 422]
+                }
+            } else {
+                requestOpts.since = sinceCursor
+            }
+
+            let response = yield* me.streamRequest(requestOpts);
 
             if (!response) {
                 return
@@ -867,140 +1050,99 @@ class GitHubConnection extends Fetch {
 
             if (response.recoverable) {
                 seenUrls.clear();
-                highWater = cached.lastUpdatedAt || '';
-                response  = yield* me.streamRequest({loadId, name, owner, progressState: progressBase, signal, since: sinceCursor});
-
-                if (!response) {
-                    return
-                }
-            }
-        } else {
-            response = yield* me.streamRequest({loadId, name, owner, progressState: progressBase, signal, since: sinceCursor});
-
-            if (!response) {
-                return
-            }
-        }
-
-        let pagesUsed = 1,
-            rawItems  = Array.isArray(response.data) ? response.data : [],
-            compact   = rawItems.map(item => GitHubConnection.compactItem(item)),
-            firstNext = rawItems.length > 0 ? me.parseSafeNextUrl(response.headers.link) : {refused: false, url: null};
-
-        if (firstNext.refused) {
-            yield me.createErrorChunk({code: 'crossOrigin', loadId, loadedCount: cached.items.length, repo});
-            return
-        }
-
-        let nextUrl = firstNext.url && !seenUrls.has(firstNext.url) ? firstNext.url : null;
-
-        highWater = me.trackLastUpdated(highWater, compact);
-        updates.push(...compact);
-
-        while (nextUrl && pagesUsed < pagesLimit) {
-            if (signal.aborted) {
-                yield {loadId, repo, type: 'aborted'};
-                return
-            }
-
-            seenUrls.add(nextUrl);
-            response = yield* me.streamRequest({loadId, name, owner, progressState: {...progressBase, loadedPages: pagesUsed}, signal, url: nextUrl});
-
-            if (!response) {
-                return
+                nextUrl          = null;
+                refreshStartedAt = me.nowIso();
+                continue
             }
 
             pagesUsed++;
-            rawItems  = Array.isArray(response.data) ? response.data : [];
-            compact   = rawItems.map(item => GitHubConnection.compactItem(item));
-            highWater = me.trackLastUpdated(highWater, compact);
-            updates.push(...compact);
 
-            let candidate = rawItems.length > 0 ? me.parseSafeNextUrl(response.headers.link) : {refused: false, url: null};
+            let rawItems  = Array.isArray(response.data) ? response.data : [],
+                compact   = rawItems.map(item => GitHubConnection.toCacheItem(GitHubConnection.compactItem(item))),
+                candidate = rawItems.length > 0 ? me.parseSafeNextUrl(response.headers.link) : {refused: false, url: null};
 
             if (candidate.refused) {
+                me.setActiveSnapshot(null);
                 yield me.createErrorChunk({code: 'crossOrigin', loadId, loadedCount: cached.items.length, repo});
                 return
             }
 
-            nextUrl = candidate.url && !seenUrls.has(candidate.url) ? candidate.url : null
+            updates.push(...compact);
+            nextUrl = candidate.url && !seenUrls.has(candidate.url) ? candidate.url : null;
+
+            if (nextUrl) {
+                me.setActiveSnapshot({
+                    ...cached,
+                    fetchedDay       : cached.fetchedDay,
+                    firstRequestAt,
+                    items            : GitHubConnection.mergeSlimItems(cached.items, updates),
+                    pendingRefreshUrl: nextUrl,
+                    pendingSinceAt   : refreshStartedAt,
+                    refreshIncomplete: true,
+                    repo,
+                    since            : sinceCursor
+                })
+            }
         }
+
+        me.setActiveSnapshot(null);
 
         if (signal.aborted) {
             yield {loadId, repo, type: 'aborted'};
             return
         }
 
-        let incomplete    = Boolean(nextUrl),
-            merged        = GitHubConnection.mergeSlimItems(cached.items, updates.map(item => GitHubConnection.toCacheItem(item))),
-            partial       = Boolean(cached.partial || cached.coverageMode === 'partial'),
-            coverageMode  = partial ? 'partial' : 'full',
-            coverageStart = merged[0]?.d || '',
-            coverageEnd   = merged.at(-1)?.d || '',
-            ascCount      = cached.ascCount || (partial ? merged.length : 0),
-            descCount     = cached.descCount || 0,
-            fetchedPages  = cached.fetchedPages || 1,
-            summary       = {
-                ascCount,
-                coverageEnd,
-                coverageMode,
-                coverageStart,
-                descCount,
-                fromCache        : false,
-                incompleteRefresh: incomplete,
-                incremental      : true,
-                loadId,
-                loadedCount      : merged.length,
-                loadedPages      : fetchedPages,
+        let incomplete = Boolean(nextUrl),
+            merged     = GitHubConnection.mergeSlimItems(cached.items, updates),
+            partial    = Boolean(cached.partial || cached.coverageMode === 'partial'),
+            payload    = me.buildCachePayload({
+                ascCount         : cached.ascCount || (partial ? merged.length : 0),
+                descCount        : cached.descCount || 0,
+                descStarted      : Boolean(cached.descStarted),
+                fetchedDay       : incomplete ? cached.fetchedDay : todayUtc,
+                fetchedPages     : cached.fetchedPages || 1,
+                firstRequestAt,
+                items            : merged,
                 partial,
-                repo
-            };
+                pendingAscUrl    : cached.pendingAscUrl || null,
+                pendingDescUrl   : cached.pendingDescUrl || null,
+                pendingRefreshUrl: incomplete ? nextUrl : null,
+                pendingSinceAt   : incomplete ? refreshStartedAt : null,
+                refreshIncomplete: incomplete,
+                repo,
+                since            : incomplete ? sinceCursor : refreshStartedAt
+            }),
+            summary    = me.createSummary(payload, {incremental: true, loadId, repo});
 
-        await me.writeCache(repo, {
-            ascCount,
-            complete         : true,
-            coverageEnd,
-            coverageMode,
-            coverageStart,
-            descCount,
-            descStarted      : Boolean(cached.descStarted),
-            fetchedDay       : incomplete ? cached.fetchedDay : todayUtc,
-            fetchedPages,
-            items            : merged,
-            lastUpdatedAt    : incomplete ? (cached.lastUpdatedAt || '') : (highWater || cached.lastUpdatedAt || new Date().toISOString()),
-            partial,
-            pendingAscUrl    : cached.pendingAscUrl || null,
-            pendingDescUrl   : cached.pendingDescUrl || null,
-            pendingRefreshUrl: incomplete ? nextUrl : null,
-            pendingUpdatedAt : incomplete ? highWater : null,
-            refreshIncomplete: incomplete,
-            repo,
-            version          : 2
-        });
+        await me.writeCache(repo, payload);
 
         if (signal.aborted) {
             yield {loadId, repo, type: 'aborted'};
             return
         }
 
-        if (merged.length > 0) {
-            yield me.createPageChunk({items: merged, loadId, progress: {...summary, complete: true}, repo})
+        let pageItems = emitUpdatesOnly ? updates : merged;
+
+        if (pageItems.length > 0) {
+            yield me.createPageChunk({items: pageItems, loadId, progress: {...summary, complete: true}, repo})
         }
 
-        yield {loadId, metadata: {...summary, complete: !incomplete, empty: merged.length === 0}, repo, type: 'done'}
+        yield {loadId, metadata: summary, repo, type: 'done'}
     }
 
     /**
      * @summary Streams cached, incrementally refreshed, resumed partial, or fresh dual-cursor GitHub issues for one repository.
      * @param {Object}      data
-     * @param {Boolean}     [data.force=false] True to continue partial history or bypass same-day cache reuse.
-     * @param {Number|null} [data.loadId=null] Caller load identifier for stale-event filtering.
-     * @param {String}      data.repo          Target `owner/name`.
-     * @param {AbortSignal} data.signal        Cancellation signal.
+     * @param {Number}      [data.existingCount=0]     Rows already live on stage when continuing without clearing.
+     * @param {Boolean}     [data.force=false]         True to continue partial history or bypass same-day cache reuse.
+     * @param {Number|null} [data.loadId=null]         Caller load identifier for stale-event filtering.
+     * @param {Boolean}     [data.preserveStage=false] True to avoid re-emitting cached rows already live on stage.
+     * @param {String}      data.repo                  Target `owner/name`.
+     * @param {AbortSignal} data.signal                Cancellation signal.
      * @returns {AsyncGenerator<Object>}
      * @protected
      */
-    async *streamRepo({force=false, loadId=null, repo, signal}) {
+    async *streamRepo({existingCount=0, force=false, loadId=null, preserveStage=false, repo, signal}) {
         let me = this;
 
         if (!GitHubConnection.isValidRepoSlug(repo)) {
@@ -1021,36 +1163,47 @@ class GitHubConnection extends Fetch {
         }
 
         if (cached?.complete && Array.isArray(cached.items)) {
+            let emitUpdatesOnly = Boolean(preserveStage && cached.items.length <= existingCount);
+
             if (cached.refreshIncomplete) {
-                yield* me.streamIncrementalRefresh({budget, cached, loadId, name, owner, repo, signal, todayUtc});
+                yield* me.streamIncrementalRefresh({budget, cached, emitUpdatesOnly, loadId, name, owner, repo, signal, todayUtc});
                 return
             }
 
-            if (isPartial && (canExpand || force) && (cached.pendingAscUrl || cached.pendingDescUrl)) {
-                let cachedItems  = cached.items,
-                    allItems     = [...cachedItems],
-                    seenNumbers  = new Set(cachedItems.map(item => item.n)),
-                    ascCount     = Math.min(cached.ascCount || 0, cachedItems.length),
-                    descCount    = Math.min(cached.descCount || 0, cachedItems.length - ascCount),
-                    ascSeen      = new Set(cachedItems.slice(0, ascCount).map(item => item.n)),
-                    descSeen     = new Set(descCount > 0 ? cachedItems.slice(cachedItems.length - descCount).map(item => item.n) : []),
-                    fetchedPages = cached.fetchedPages || 1;
+            let hasPendingCursor = Boolean(cached.pendingAscUrl || cached.pendingDescUrl || !cached.descStarted);
 
-                if (cachedItems.length > 0) {
+            if (isPartial && (canExpand || force) && hasPendingCursor) {
+                let cachedItems    = cached.items,
+                    allItems       = [...cachedItems],
+                    seenNumbers    = new Set(cachedItems.map(item => item.n)),
+                    ascCount       = Math.min(cached.ascCount || 0, cachedItems.length),
+                    descCount      = Math.min(cached.descCount || 0, cachedItems.length - ascCount),
+                    ascSeen        = new Set(cachedItems.slice(0, ascCount).map(item => item.n)),
+                    descSeen       = new Set(cachedItems.slice(ascCount).map(item => item.n)),
+                    fetchedPages   = cached.fetchedPages || 1,
+                    since          = cached.since || cached.firstRequestAt || cached.lastUpdatedAt || me.nowIso(),
+                    firstRequestAt = cached.firstRequestAt || since;
+
+                if (!emitUpdatesOnly && cachedItems.length > 0) {
                     yield me.createPageChunk({
-                        fromCache: true,
-                        items    : cachedItems,
-                        loadId,
-                        progress : {ascCount, complete: false, descCount, loadedCount: cachedItems.length, loadedPages: fetchedPages},
-                        repo
+                        fromCache: true, items: cachedItems, loadId, repo,
+                        progress : {ascCount, complete: false, descCount, loadedCount: cachedItems.length, loadedPages: fetchedPages}
                     })
+                } else {
+                    yield {loadId, progress: me.createProgress({ascCount, complete: false, descCount, loadId, loadedCount: cachedItems.length, loadedPages: fetchedPages, repo}), repo, type: 'progress'}
                 }
+
+                me.setActiveSnapshot({
+                    ascCount, descCount, descStarted: Boolean(cached.descStarted), fetchedDay: cached.fetchedDay || todayUtc,
+                    fetchedPages, firstRequestAt, items: allItems, partial: true,
+                    pendingAscUrl: cached.pendingAscUrl || null, pendingDescUrl: cached.pendingDescUrl || null, persisted: true, repo, since
+                });
 
                 let resumed = yield* me.streamDualCursors({
                     allItems, ascCount, ascNextUrl: cached.pendingAscUrl || null, ascSeen, budget,
                     descCount, descNextUrl: cached.pendingDescUrl || null, descSeen,
-                    descStarted: Boolean(cached.descStarted), fetchedPages, lastUpdatedAt: cached.lastUpdatedAt || '',
-                    loadId, name, owner, repo, requestsUsed: 0, resuming: true, seenNumbers, signal
+                    descStarted: Boolean(cached.descStarted), fetchedPages, firstRequestAt,
+                    loadId, name, owner, repo, requestsUsed: 0, resuming: true, seenNumbers, signal, since, todayUtc
                 });
 
                 if (!resumed) {
@@ -1058,52 +1211,38 @@ class GitHubConnection extends Fetch {
                 }
 
                 if (!resumed.expiredCursor) {
-                    yield* me.finalizeDualCursorLoad({allItems, loadId, repo, result: resumed, signal, todayUtc});
+                    yield* me.finalizeDualCursorLoad({allItems, budget, continued: true, firstRequestAt, loadId, name, owner, repo, requestsUsed: resumed.requestsUsed, result: resumed, signal, since, todayUtc});
                     return
                 }
             }
 
             if (!canExpand && !force) {
                 if (cached.fetchedDay === todayUtc) {
-                    let count   = cached.items.length,
-                        summary = {
-                            ascCount         : cached.ascCount || 0,
-                            complete         : true,
-                            coverageEnd      : cached.coverageEnd || cached.items.at(-1)?.d || '',
-                            coverageMode     : isPartial ? 'partial' : 'full',
-                            coverageStart    : cached.coverageStart || cached.items[0]?.d || '',
-                            descCount        : cached.descCount || 0,
-                            fromCache        : true,
-                            incompleteRefresh: false,
-                            loadId,
-                            loadedCount      : count,
-                            loadedPages      : cached.fetchedPages || 1,
-                            partial          : isPartial,
-                            repo
-                        };
+                    let summary = me.createSummary(cached, {complete: true, fromCache: true, incompleteRefresh: false, loadId, repo});
 
-                    if (count > 0) {
+                    if (cached.items.length > 0 && !emitUpdatesOnly) {
                         yield me.createPageChunk({fromCache: true, items: cached.items, loadId, progress: {...summary, phase: 'cached'}, repo})
                     }
 
-                    yield {loadId, metadata: {...summary, empty: count === 0}, repo, type: 'done'};
+                    yield {loadId, metadata: summary, repo, type: 'done'};
                     return
                 }
 
-                yield* me.streamIncrementalRefresh({budget, cached, loadId, name, owner, repo, signal, todayUtc});
+                yield* me.streamIncrementalRefresh({budget, cached, emitUpdatesOnly, loadId, name, owner, repo, signal, todayUtc});
                 return
             }
         }
 
-        let firstResponse = yield* me.streamRequest({
-            direction    : 'asc',
-            loadId,
-            name,
-            owner,
-            progressState: me.createProgress({loadId, repo}),
-            signal,
-            sort         : 'created'
-        });
+        let firstRequestAt = me.nowIso(),
+            firstResponse  = yield* me.streamRequest({
+                direction    : 'asc',
+                loadId,
+                name,
+                owner,
+                progressState: me.createProgress({loadId, repo}),
+                signal,
+                sort         : 'created'
+            });
 
         if (!firstResponse) {
             return
@@ -1112,7 +1251,7 @@ class GitHubConnection extends Fetch {
         let seenNumbers    = new Set(),
             ascSeen        = new Set(),
             descSeen       = new Set(),
-            firstCollected = me.collectPageItems({lastUpdatedAt: '', rawData: firstResponse.data, seenNumbers, sideSeen: ascSeen}),
+            firstCollected = me.collectPageItems({rawData: firstResponse.data, seenNumbers, sideSeen: ascSeen}),
             firstCache     = firstCollected.cacheItems,
             allItems       = [...firstCache],
             firstNext      = me.parseSafeNextUrl(firstResponse.headers.link);
@@ -1132,40 +1271,40 @@ class GitHubConnection extends Fetch {
         }
 
         if (firstNext.refused) {
+            me.setActiveSnapshot(null);
             yield me.createErrorChunk({ascCount: firstCache.length, code: 'crossOrigin', loadId, loadedCount: allItems.length, repo});
             return
+        }
+
+        if (allItems.length > 0) {
+            me.setActiveSnapshot({
+                ascCount: firstCache.length, descCount: 0, descStarted: false, fetchedDay: todayUtc, fetchedPages: 1,
+                firstRequestAt, items: allItems, partial: Boolean(firstNext.url), pendingAscUrl: firstNext.url,
+                pendingDescUrl: null, repo, since: firstRequestAt
+            })
         }
 
         let result = firstNext.url
             ? yield* me.streamDualCursors({
                 allItems, ascCount: firstCache.length, ascNextUrl: firstNext.url, ascSeen, budget,
                 descCount    : 0, descNextUrl: null, descSeen, descStarted: false, fetchedPages: 1,
-                lastUpdatedAt: firstCollected.lastUpdatedAt, loadId, name, owner, repo, requestsUsed: 1, seenNumbers, signal
+                firstRequestAt, loadId, name, owner, repo, requestsUsed: 1, seenNumbers, signal,
+                since        : firstRequestAt, todayUtc
             })
-            : {
-                ascCount     : firstCache.length,
-                ascNextUrl   : null,
-                cursorsMet   : true,
-                descCount    : 0,
-                descNextUrl  : null,
-                descStarted  : false,
-                fetchedPages : 1,
-                lastUpdatedAt: firstCollected.lastUpdatedAt,
-                partial      : false,
-                truncated    : false
-            };
+            : {ascCount: firstCache.length, ascNextUrl: null, cursorsMet: true, descCount: 0, descNextUrl: null, descStarted: false, fetchedPages: 1, hadPause: false, partial: false, requestsUsed: 1, truncated: false};
 
         if (result) {
-            yield* me.finalizeDualCursorLoad({allItems, loadId, repo, result, signal, todayUtc})
+            yield* me.finalizeDualCursorLoad({allItems, budget, continued: Boolean(result.hadPause), firstRequestAt, loadId, name, owner, repo, requestsUsed: result.requestsUsed, result, signal, since: firstRequestAt, todayUtc})
         }
     }
 
     /**
-     * @summary Fetches one cursor page or `since` refresh, pausing on rate limit until `X-RateLimit-Reset` passes.
+     * @summary Fetches one cursor page or `since` refresh, saving partial progress before pausing on rate limit or error.
      * @param {Object}        data
      * @param {String}        [data.direction='asc']     Sort direction.
      * @param {Number|null}   [data.loadId=null]         Caller load identifier.
      * @param {String}        data.name                  Repository name.
+     * @param {Function|null} [data.onPause=null]        Optional async hook invoked to save progress before pausing or stopping.
      * @param {String}        data.owner                 Repository owner.
      * @param {Number|null}   [data.page=null]           Optional 1-based page number.
      * @param {Number|null}   [data.perPage=null]        Optional page size override.
@@ -1178,7 +1317,7 @@ class GitHubConnection extends Fetch {
      * @returns {AsyncGenerator<Object, Object|null>}
      * @protected
      */
-    async *streamRequest({direction='asc', loadId=null, name, owner, page=null, perPage=null, progressState, recoverStatuses=null, signal, since=null, sort='created', url=null}) {
+    async *streamRequest({direction='asc', loadId=null, name, onPause=null, owner, page=null, perPage=null, progressState, recoverStatuses=null, signal, since=null, sort='created', url=null}) {
         let me = this;
 
         while (true) {
@@ -1197,9 +1336,17 @@ class GitHubConnection extends Fetch {
                     return null
                 }
 
+                let code = error?.code === 'crossOrigin' ? 'crossOrigin' : 'offline';
+
+                if (code === 'crossOrigin') {
+                    me.setActiveSnapshot(null)
+                } else {
+                    await onPause?.('error')
+                }
+
                 yield me.createErrorChunk({
                     ascCount   : progressState.ascCount || 0,
-                    code       : error?.code === 'crossOrigin' ? 'crossOrigin' : 'offline',
+                    code,
                     descCount  : progressState.descCount || 0,
                     loadId,
                     loadedCount: progressState.loadedCount || 0,
@@ -1219,6 +1366,13 @@ class GitHubConnection extends Fetch {
 
             if (me.isRateLimitResponse(response)) {
                 let resetAt = me.resolveResetAt(response.headers);
+
+                await onPause?.('rateLimited');
+
+                if (signal.aborted) {
+                    yield {loadId, repo: progressState.repo, type: 'aborted'};
+                    return null
+                }
 
                 yield {loadId, progress: {...progressState, loadId, phase: 'rateLimited', resetAt}, repo: progressState.repo, type: 'progress'};
 
@@ -1241,6 +1395,8 @@ class GitHubConnection extends Fetch {
             if (Array.isArray(recoverStatuses) && recoverStatuses.includes(response.status)) {
                 return {...response, recoverable: true}
             }
+
+            await onPause?.('error');
 
             let code = response.status === 404 ? 'notFound'
                 : response.status === 401 ? 'unauthorized'
@@ -1279,25 +1435,6 @@ class GitHubConnection extends Fetch {
     }
 
     /**
-     * @summary Returns the latest ISO timestamp across a baseline timestamp and incoming compact items.
-     * @param {String}   baseline Previous maximum ISO timestamp.
-     * @param {Object[]} items    Compact items carrying optional `u` timestamps.
-     * @returns {String}
-     * @protected
-     */
-    trackLastUpdated(baseline, items) {
-        let latest = baseline || '';
-
-        for (let item of items) {
-            if (item.u && item.u > latest) {
-                latest = item.u
-            }
-        }
-
-        return latest
-    }
-
-    /**
      * @summary Waits until `timestampMs`, rejecting immediately when `signal` aborts.
      * @param {Number}      timestampMs Target epoch timestamp in milliseconds.
      * @param {AbortSignal} signal      Cancellation signal.
@@ -1330,7 +1467,7 @@ class GitHubConnection extends Fetch {
     }
 
     /**
-     * @summary Persists a compact repository snapshot in Cache Storage.
+     * @summary Persists a compact repository snapshot in Cache Storage, serializing writes per repository key.
      * @param {String} repo    Repository slug.
      * @param {Object} payload Compact cache payload without titles, bodies or tokens.
      * @returns {Promise<void>}
@@ -1344,15 +1481,29 @@ class GitHubConnection extends Fetch {
             return
         }
 
-        try {
-            let cache    = await storage.open(me.cacheName),
-                response = new Response(JSON.stringify(payload), {
-                    headers: {'content-type': 'application/json'}
-                });
+        let key   = me.getCacheKey(repo),
+            prev  = me.#pendingWrites.get(key) || Promise.resolve(),
+            write = prev.then(async () => {
+                try {
+                    let cache    = await storage.open(me.cacheName),
+                        response = new Response(JSON.stringify(payload), {
+                            headers: {'content-type': 'application/json'}
+                        });
 
-            await cache.put(me.getCacheKey(repo), response)
-        } catch {
-            // Quota or private-browsing storage restrictions stay non-fatal.
+                    await cache.put(key, response)
+                } catch {
+                    // Quota or private-browsing storage restrictions stay non-fatal.
+                }
+            });
+
+        me.#pendingWrites.set(key, write);
+
+        try {
+            await write
+        } finally {
+            if (me.#pendingWrites.get(key) === write) {
+                me.#pendingWrites.delete(key)
+            }
         }
     }
 }

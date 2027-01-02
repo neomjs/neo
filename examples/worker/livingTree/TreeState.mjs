@@ -21,6 +21,12 @@ const
  */
 class TreeState extends StateProvider {
     /**
+     * Minimum normalized track separation `[0, 1]` between adjacent slider marks so labels never collide.
+     * @member {Number} minMarkGap=0.08
+     * @static
+     */
+    static minMarkGap = 0.08
+    /**
      * What a mark of the file means, if the row is done.
      * @member {Object} states={I: 'Closed', M: 'Merged', P: 'Closed without a merge'}
      * @static
@@ -126,7 +132,11 @@ class TreeState extends StateProvider {
 
                 return `GitHub rate limit reached. ${keptText} at ${clock} (${waitText}), or enter a personal token to continue immediately.`
             },
-            samplingText: ({ascCount, coverageEnd, coverageMode, coverageStart, descCount, errorCode, isRefreshIncomplete, loadedCount}) => {
+            samplingText: ({ascCount, coverageEnd, coverageMode, coverageStart, descCount, errorCode, isRateLimited, isRefreshIncomplete, loadedCount}) => {
+                if (isRateLimited) {
+                    return ''
+                }
+
                 let parts = [],
                     span  = TreeState.formatDateSpan(coverageStart, coverageEnd),
                     range = span ? ` (${span})` : '';
@@ -216,6 +226,29 @@ class TreeState extends StateProvider {
      */
     static count(value) {
         return value.toLocaleString('en-US')
+    }
+
+    /**
+     * @summary Drops any slider mark whose normalized track position would touch or overlap the previously kept mark.
+     * @param {{label: String, value: Number}[]} marks                         Candidate marks in ascending order.
+     * @param {Number}                           [minGap=TreeState.minMarkGap] Minimum separation in `[0, 1]` track units.
+     * @returns {{label: String, value: Number}[]}
+     * @static
+     */
+    static filterMarks(marks, minGap=TreeState.minMarkGap) {
+        let kept      = [],
+            lastValue = null;
+
+        for (let entry of marks || []) {
+            if (lastValue !== null && entry.value - lastValue < minGap) {
+                continue
+            }
+
+            kept.push(entry);
+            lastValue = entry.value
+        }
+
+        return kept
     }
 
     /**
@@ -376,7 +409,7 @@ class TreeState extends StateProvider {
             }
         }
 
-        return marks
+        return TreeState.filterMarks(marks)
     }
 
     /**
@@ -585,8 +618,13 @@ class TreeState extends StateProvider {
         }
 
         if (progress.phase === 'rateLimited') {
+            let {columns} = me.stores.tickets;
+
             me.setData({
                 ascCount        : progress.ascCount ?? me.getData('ascCount'),
+                coverageEnd     : columns?.asOf || me.getData('coverageEnd'),
+                coverageMode    : 'partial',
+                coverageStart   : columns?.first || me.getData('coverageStart'),
                 descCount       : progress.descCount ?? me.getData('descCount'),
                 errorCode       : null,
                 isIncomplete    : false,
@@ -611,9 +649,14 @@ class TreeState extends StateProvider {
 
         if (progress.phase === 'error') {
             let {code, repo, status} = progress.error || {},
+                {columns}            = me.stores.tickets,
                 keptPartial          = publishedCount > 0,
                 updates              = {
+                    ascCount        : keptPartial ? (progress.error?.ascCount || me.getData('ascCount')) : 0,
+                    coverageEnd     : keptPartial ? (columns?.asOf || me.getData('coverageEnd')) : '',
                     coverageMode    : keptPartial ? 'partial' : 'full',
+                    coverageStart   : keptPartial ? (columns?.first || me.getData('coverageStart')) : '',
+                    descCount       : keptPartial ? (progress.error?.descCount || me.getData('descCount')) : 0,
                     errorCode       : code || 'httpError',
                     errorRepo       : repo || activeRepo || '',
                     errorStatus     : status ?? null,
@@ -627,15 +670,13 @@ class TreeState extends StateProvider {
 
             if (!keptPartial) {
                 Object.assign(updates, {
-                    ascCount : 0,
-                    asOf     : '',
-                    count    : 0,
-                    dateText : '',
-                    descCount: 0,
-                    isLoaded : false,
-                    marks    : [],
-                    open     : 0,
-                    pulls    : 0
+                    asOf    : '',
+                    count   : 0,
+                    dateText: '',
+                    isLoaded: false,
+                    marks   : [],
+                    open    : 0,
+                    pulls   : 0
                 })
             }
 
@@ -691,12 +732,13 @@ class TreeState extends StateProvider {
 
     /**
      * @summary Opens a public GitHub repository (`owner/name`) or restores Neo.mjs's bundled tree when empty.
-     * @param {String|null} rawRepo               Repository slug, GitHub URL, or empty/null for Neo.mjs bundled history.
+     * @param {String|null} rawRepo                       Repository slug, GitHub URL, or empty/null for Neo.mjs bundled history.
      * @param {Object}      [options={}]
-     * @param {Boolean}     [options.force=false] True to reload or continue partial coverage even when the repo is already active.
+     * @param {Boolean}     [options.force=false]         True to reload or continue partial coverage even when the repo is already active.
+     * @param {Boolean}     [options.preserveStage=false] True to keep already-loaded lights on stage while continuing the same repo.
      * @returns {Promise<{ok: Boolean, repo: String|null}>}
      */
-    async openRepo(rawRepo, {force=false}={}) {
+    async openRepo(rawRepo, {force=false, preserveStage=false}={}) {
         let me     = this,
             parsed = me.parseRepoInput(rawRepo);
 
@@ -719,48 +761,61 @@ class TreeState extends StateProvider {
             return {ok: true, repo: targetRepo}
         }
 
-        let generation = ++me.loadGeneration;
+        let generation = ++me.loadGeneration,
+            keepStage  = Boolean(preserveStage && targetRepo && targetRepo === current && tickets.count > 0);
 
-        tickets.set({activeRepo: targetRepo, columns: null, isLoaded: false, streamBatches: 0});
-        tickets.count > 0 && tickets.clear();
+        if (keepStage) {
+            me.setData({
+                errorCode       : null,
+                errorRepo       : '',
+                errorStatus     : null,
+                isLoadingRepo   : true,
+                isRateLimited   : false,
+                rateLimitResetAt: null,
+                repoInput       : targetRepo
+            })
+        } else {
+            tickets.set({activeRepo: targetRepo, columns: null, isLoaded: false, streamBatches: 0});
+            tickets.count > 0 && tickets.clear();
 
-        me.set({closings: [], lastFrame: null, pulls: [0], reached: null});
-        me.setData({
-            ascCount           : 0,
-            asOf               : '',
-            chosen             : null,
-            count              : 0,
-            coverageEnd        : '',
-            coverageMode       : 'full',
-            coverageStart      : '',
-            dateText           : '',
-            descCount          : 0,
-            errorCode          : null,
-            errorRepo          : '',
-            errorStatus        : null,
-            fromCache          : false,
-            isGrowing          : false,
-            isIncomplete       : false,
-            isLoaded           : false,
-            isLoadingRepo      : Boolean(targetRepo),
-            isRateLimited      : false,
-            isRefreshIncomplete: false,
-            loadedCount        : 0,
-            loadedPages        : 0,
-            marks              : [],
-            open               : 0,
-            pulls              : 0,
-            rateLimitResetAt   : null,
-            repo               : targetRepo,
-            repoInput          : targetRepo || '',
-            time               : 0
-        });
+            me.set({closings: [], lastFrame: null, pulls: [0], reached: null});
+            me.setData({
+                ascCount           : 0,
+                asOf               : '',
+                chosen             : null,
+                count              : 0,
+                coverageEnd        : '',
+                coverageMode       : 'full',
+                coverageStart      : '',
+                dateText           : '',
+                descCount          : 0,
+                errorCode          : null,
+                errorRepo          : '',
+                errorStatus        : null,
+                fromCache          : false,
+                isGrowing          : false,
+                isIncomplete       : false,
+                isLoaded           : false,
+                isLoadingRepo      : Boolean(targetRepo),
+                isRateLimited      : false,
+                isRefreshIncomplete: false,
+                loadedCount        : 0,
+                loadedPages        : 0,
+                marks              : [],
+                open               : 0,
+                pulls              : 0,
+                rateLimitResetAt   : null,
+                repo               : targetRepo,
+                repoInput          : targetRepo || '',
+                time               : 0
+            });
 
-        me.fire('repochange', {repo: targetRepo});
+            me.fire('repochange', {repo: targetRepo})
+        }
 
         try {
             if (targetRepo) {
-                await tickets.loadRepo(targetRepo, {force})
+                await tickets.loadRepo(targetRepo, {append: keepStage, force})
             } else {
                 await tickets.loadBundled()
             }
@@ -833,20 +888,54 @@ class TreeState extends StateProvider {
     }
 
     /**
-     * @summary Sends a personal GitHub token strictly to Data Worker memory and reloads when expanding or unblocking a repo.
+     * @summary Sends a personal GitHub token strictly to Data Worker memory, continuing partial loads without clearing the stage.
      * @param {String|null} token Personal GitHub access token, or empty/null to clear.
      * @returns {Promise<Boolean>} True when a token is active in Data Worker memory.
      */
     async setToken(token) {
-        let me       = this,
-            hasToken = await me.stores.tickets.setToken(token);
+        let me        = this,
+            hasToken  = await me.stores.tickets.setToken(token),
+            {tickets} = me.stores,
+            repo      = me.getData('repo'),
+            errorCode = me.getData('errorCode');
 
         me.setData('hasToken', hasToken);
 
-        let repo = me.getData('repo');
+        if (!repo) {
+            return hasToken
+        }
 
-        if (repo && (hasToken || me.getData('errorCode') === 'unauthorized')) {
-            await me.openRepo(repo, {force: true})
+        if (!hasToken) {
+            if (tickets.count > 0) {
+                if (errorCode === 'unauthorized') {
+                    me.setData({
+                        errorCode   : null,
+                        errorRepo   : '',
+                        errorStatus : null,
+                        isIncomplete: false
+                    })
+                }
+
+                return hasToken
+            }
+
+            if (errorCode === 'unauthorized') {
+                await me.openRepo(repo, {force: true})
+            }
+
+            return hasToken
+        }
+
+        let needsContinuation = me.getData('isRateLimited')
+            || me.getData('isLoadingRepo')
+            || me.getData('coverageMode') === 'partial'
+            || me.getData('isIncomplete')
+            || me.getData('isRefreshIncomplete')
+            || Boolean(errorCode && errorCode !== 'invalidRepo' && errorCode !== 'empty')
+            || (!tickets.isLoaded && tickets.count === 0);
+
+        if (needsContinuation) {
+            await me.openRepo(repo, {force: true, preserveStage: true})
         }
 
         return hasToken

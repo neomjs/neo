@@ -426,22 +426,26 @@ class Tickets extends Store {
 
     /**
      * @summary Streams a public GitHub repository's issues through the Data Worker pipeline.
-     * @param {String}  repo                 Target repository as `owner/name`.
+     * @param {String}  repo                   Target repository as `owner/name`.
      * @param {Object}  [options={}]
-     * @param {Boolean} [options.force=false] True to continue partial history or bypass same-day cache reuse.
+     * @param {Boolean} [options.append=false] True to keep existing stage rows while continuing a partial load.
+     * @param {Boolean} [options.force=false]  True to continue partial history or bypass same-day cache reuse.
      * @returns {Promise<Object[]|null>}
      */
-    async loadRepo(repo, {force=false}={}) {
-        let me       = this,
-            loadId   = ++me.activeLoadId,
-            pipeline = me.ensureGitHubPipeline();
+    async loadRepo(repo, {append=false, force=false}={}) {
+        let me            = this,
+            loadId        = ++me.activeLoadId,
+            pipeline      = me.ensureGitHubPipeline(),
+            preserveStage = Boolean(append && me.activeRepo === repo && me.count > 0);
 
-        me.set({
-            activeRepo   : repo,
-            columns      : null,
-            isLoaded     : false,
-            streamBatches: 0
-        });
+        if (!preserveStage) {
+            me.set({
+                activeRepo   : repo,
+                columns      : null,
+                isLoaded     : false,
+                streamBatches: 0
+            })
+        }
 
         await me.abortGitHub();
 
@@ -463,7 +467,16 @@ class Tickets extends Store {
 
         me.pipeline = pipeline;
 
-        return me.load({params: {force, loadId, repo}})
+        return me.load({
+            append: preserveStage,
+            params: {
+                existingCount: preserveStage ? me.count : 0,
+                force,
+                loadId,
+                preserveStage,
+                repo
+            }
+        })
     }
 
     /**

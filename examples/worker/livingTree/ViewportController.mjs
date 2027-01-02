@@ -46,11 +46,11 @@ class ViewportController extends ComponentController {
             field = me.getReference('token-field'),
             token = field?.value || '';
 
-        await TreeState.setToken(token);
-
         if (field && token) {
             field.value = null
         }
+
+        await TreeState.setToken(token)
     }
 
     /**
@@ -188,7 +188,7 @@ class ViewportController extends ComponentController {
             field  = me.getReference('repo-field'),
             target = TreeState.getData('repo') || field?.value || null;
 
-        await me.openRepo(target, {force: true, syncRoute: Boolean(target)})
+        await me.openRepo(target, {force: true, preserveStage: true, syncRoute: Boolean(target)})
     }
 
     /**
@@ -237,19 +237,20 @@ class ViewportController extends ComponentController {
 
     /**
      * @summary Validates and opens a repository via `TreeState`, syncing `?repo=owner/name` and the document title.
-     * @param {String|null} rawRepo                 Target `owner/name` or empty/null for bundled Neo.mjs.
+     * @param {String|null} rawRepo                       Target `owner/name` or empty/null for bundled Neo.mjs.
      * @param {Object}      [options={}]
-     * @param {Boolean}     [options.force=false]   True to force a reload of the same repository.
-     * @param {Boolean}     [options.syncRoute=true] True to update `?repo=` in the browser address bar.
+     * @param {Boolean}     [options.force=false]         True to force a reload of the same repository.
+     * @param {Boolean}     [options.preserveStage=false] True to keep already-loaded lights on stage while continuing.
+     * @param {Boolean}     [options.syncRoute=true]      True to update `?repo=` in the browser address bar.
      * @returns {Promise<void>}
      * @protected
      */
-    async openRepo(rawRepo, {force=false, syncRoute=true}={}) {
+    async openRepo(rawRepo, {force=false, preserveStage=false, syncRoute=true}={}) {
         let me     = this,
             parsed = TreeState.parseRepoInput(rawRepo);
 
         if (parsed === null) {
-            await TreeState.openRepo(rawRepo, {force});
+            await TreeState.openRepo(rawRepo, {force, preserveStage});
             return
         }
 
@@ -260,7 +261,7 @@ class ViewportController extends ComponentController {
         }
 
         me.updateDocumentTitle(targetRepo);
-        await TreeState.openRepo(targetRepo, {force})
+        await TreeState.openRepo(targetRepo, {force, preserveStage})
     }
 
     /**

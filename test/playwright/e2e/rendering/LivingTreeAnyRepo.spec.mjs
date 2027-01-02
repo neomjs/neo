@@ -78,14 +78,18 @@ function sendCursorPage({items, origin, repo, res, url}) {
     const direction = url.searchParams.get('direction') === 'desc' ? 'desc' : 'asc',
           perPage   = Math.max(1, Number(url.searchParams.get('per_page') || 100)),
           after     = url.searchParams.get('after'),
+          since     = url.searchParams.get('since'),
           offset    = after ? Number(after.replace(/^(?:asc|desc)-/, '')) : 0,
-          ordered   = direction === 'desc' ? [...items].reverse() : items,
+          source    = since ? items.filter(item => (item.updated_at || item.created_at || '') >= since) : items,
+          ordered   = direction === 'desc' ? [...source].reverse() : source,
           slice     = ordered.slice(offset, offset + perPage),
           nextOff   = offset + slice.length,
           headers   = {};
 
     if (nextOff < ordered.length) {
-        headers.link = `<${origin}/repos/${repo}/issues?direction=${direction}&per_page=${perPage}&sort=created&state=all&after=${direction}-${nextOff}>; rel="next"`
+        const sinceQuery = since ? `&since=${encodeURIComponent(since)}` : '';
+
+        headers.link = `<${origin}/repos/${repo}/issues?direction=${direction}&per_page=${perPage}&sort=created&state=all${sinceQuery}&after=${direction}-${nextOff}>; rel="next"`
     }
 
     res.sendJson({body: slice, headers});
@@ -672,10 +676,12 @@ test.describe('examples/worker/livingTree — any public repository', () => {
                   key     = 'https://living-tree.cache/v1/repos/acme/paged-since',
                   payload = await (await cache.match(key)).json();
 
-            payload.fetchedDay    = '2024-06-10';
-            payload.lastUpdatedAt = '2024-06-05T09:00:00Z';
+            payload.fetchedDay = '2024-06-10';
+            payload.since      = '2024-06-05T09:00:00Z';
             await cache.put(key, new Response(JSON.stringify(payload), {headers: {'content-type': 'application/json'}}))
         });
+
+        const refreshStartedBefore = new Date().toISOString();
 
         requests.length = 0;
         await page.reload();
@@ -690,7 +696,7 @@ test.describe('examples/worker/livingTree — any public repository', () => {
 
         expect(committedCache.items).toHaveLength(103);
         expect(committedCache.items.some(item => item.n === 103)).toBe(true);
-        expect(committedCache.lastUpdatedAt).toBe(row3Updated);
+        expect(committedCache.since >= refreshStartedBefore).toBe(true);
         expect(committedCache.refreshIncomplete).toBe(false);
 
         // 2. Budget-exhausted incremental refresh surfaces incomplete status, keeps prior cursor, and recovers remaining rows
@@ -702,8 +708,8 @@ test.describe('examples/worker/livingTree — any public repository', () => {
                   key     = 'https://living-tree.cache/v1/repos/acme/refresh-budget',
                   payload = await (await cache.match(key)).json();
 
-            payload.fetchedDay    = '2024-06-10';
-            payload.lastUpdatedAt = '2024-06-05T09:00:00Z';
+            payload.fetchedDay = '2024-06-10';
+            payload.since      = '2024-06-05T09:00:00Z';
             await cache.put(key, new Response(JSON.stringify(payload), {headers: {'content-type': 'application/json'}}))
         });
 
@@ -720,7 +726,7 @@ test.describe('examples/worker/livingTree — any public repository', () => {
             return (await cache.match('https://living-tree.cache/v1/repos/acme/refresh-budget')).json()
         });
 
-        expect(pausedCache.lastUpdatedAt).toBe('2024-06-05T09:00:00Z');
+        expect(pausedCache.since).toBe('2024-06-05T09:00:00Z');
         expect(pausedCache.refreshIncomplete).toBe(true);
         expect(pausedCache.pendingRefreshUrl).toContain('after=61');
 
@@ -828,5 +834,130 @@ test.describe('examples/worker/livingTree — any public repository', () => {
         await expect(page.locator('.living-tree-error')).toContainText('has no public issues or pull requests yet', {timeout: 15000});
         await expect(page.locator('.living-tree-count')).toBeHidden();
         await expect(page.locator('.living-tree-date')).toHaveText('')
+    });
+
+    test('persists a rate-limit pause, keeps stage across wrong token/Clear/reopen, discovers mid-gap issues via first-request since, and separates slider year labels', async ({page}) => {
+        const items = [
+                  ...buildIssueList({count: 200, endMs: Date.parse('2020-11-15T12:00:00Z'), startMs: Date.parse('2014-08-29T12:00:00Z'), startNum: 1, updatedAt: '2020-12-01T00:00:00Z'}),
+                  ...buildIssueList({count: 200, endMs: Date.parse('2022-11-15T12:00:00Z'), startMs: Date.parse('2021-01-15T12:00:00Z'), startNum: 201, updatedAt: '2022-12-01T00:00:00Z'}),
+                  ...buildIssueList({count: 200, endMs: Date.parse('2026-12-01T12:00:00Z'), startMs: Date.parse('2023-02-01T12:00:00Z'), startNum: 401, updatedAt: '2026-12-15T00:00:00Z'})
+              ],
+              requests = [];
+        let   unauthHits = 0;
+
+        mockServer = await startMockGitHub((req, res, url) => {
+            const auth = req.headers.authorization || '';
+
+            requests.push({auth, offset: Number((url.searchParams.get('after') || '').replace(/^(?:asc|desc)-/, '') || 0), since: url.searchParams.get('since'), url: url.href});
+
+            if (auth === 'Bearer ghp_WrongTokenE2E') {
+                res.sendJson({body: {message: 'Bad credentials'}, status: 401});
+                return
+            }
+
+            if (!auth) {
+                unauthHits++;
+
+                if (unauthHits === 5) {
+                    const resetSec = Math.ceil((Date.now() + 3600000) / 1000);
+
+                    res.sendJson({
+                        body   : {message: 'API rate limit exceeded'},
+                        headers: {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetSec)},
+                        status : 403
+                    });
+                    return
+                }
+            }
+
+            sendCursorPage({items, origin: mockServer.origin, repo: 'acme/pause-flow', res, url})
+        });
+
+        await routeNeoConfig(page, mockServer.origin);
+        await page.goto(`${baseRoute}&repo=acme/pause-flow`);
+
+        const warning = page.locator('.living-tree-warning');
+
+        await expect(warning).toBeVisible({timeout: 15000});
+        await expect(page.locator('.living-tree-count')).toContainText('400 lights');
+
+        // 1. Slider year labels never overlap even while the 2021–2022 middle is missing
+        const labelBoxes = await page.locator('.living-tree-controls .neo-slider-mark-label').evaluateAll(els =>
+            els.map(el => {
+                const rect = el.getBoundingClientRect();
+
+                return {left: rect.left, right: rect.right, text: el.textContent}
+            }).sort((a, b) => a.left - b.left)
+        );
+
+        expect(labelBoxes.length).toBeGreaterThanOrEqual(4);
+
+        for (let i = 1; i < labelBoxes.length; i++) {
+            expect(labelBoxes[i].left, `label ${labelBoxes[i].text} must not overlap ${labelBoxes[i - 1].text}`).toBeGreaterThan(labelBoxes[i - 1].right)
+        }
+
+        // 2. Mistyped token leaves all 400 lights on stage and reports token refusal
+        const tokenInput = page.getByLabel('Personal GitHub token');
+
+        await expect(tokenInput).toBeVisible();
+        await tokenInput.fill('ghp_WrongTokenE2E');
+        await page.locator('.living-tree-token-apply').click();
+        await expect(page.locator('.living-tree-error')).toContainText('400 loaded — stopped early (GitHub rejected that token)', {timeout: 15000});
+        await expect(page.locator('.living-tree-count')).toContainText('400 lights');
+
+        // 3. Pressing Clear keeps all 400 lights on stage with 0 requests and restores partial notice
+        requests.length = 0;
+        await page.locator('.living-tree-token-clear').click();
+        await expect(page.locator('.living-tree-error')).toBeHidden({timeout: 15000});
+        await expect(page.locator('.living-tree-notice')).toContainText('Partial history: 400 loaded', {timeout: 15000});
+        await expect(page.locator('.living-tree-count')).toContainText('400 lights');
+        expect(requests).toHaveLength(0);
+
+        // 4. Going back to Neo.mjs and reopening acme/pause-flow restores all 400 lights from Cache Storage with 0 requests
+        await page.locator('.living-tree-reset-button').click();
+        await expect(page.locator('h1')).toHaveText('The Living Tree', {timeout: 15000});
+
+        requests.length = 0;
+        const repoInput = page.getByLabel('GitHub repository');
+
+        await repoInput.fill('acme/pause-flow');
+        await repoInput.press('Enter');
+        await expect(page.locator('h1')).toHaveText('acme/pause-flow', {timeout: 15000});
+        await expect(page.locator('.living-tree-count')).toContainText('400 lights', {timeout: 15000});
+        expect(requests).toHaveLength(0);
+
+        // 5. File a new entry between the two halves (after T0), then enter a valid token -> bridges ONLY middle + discovers entry 601 via since=
+        const midGapTime = new Date(Date.now() + 60000).toISOString();
+
+        items.push({
+            body      : 'Filed between halves',
+            closed_at : null,
+            created_at: midGapTime,
+            number    : 601,
+            state     : 'open',
+            title     : 'Filed between halves',
+            updated_at: midGapTime,
+            user      : {login: 'grace'}
+        });
+
+        requests.length = 0;
+        await tokenInput.fill('ghp_RightTokenE2E');
+        await page.locator('.living-tree-token-apply').click();
+        await expect(page.locator('.living-tree-count')).toContainText('601 lights', {timeout: 15000});
+        await expect(page.locator('.living-tree-notice')).toBeHidden({timeout: 15000});
+
+        const cursorReqs  = requests.filter(r => !r.since),
+              refreshReqs = requests.filter(r => Boolean(r.since));
+
+        expect(cursorReqs.every(r => r.offset >= 200)).toBe(true);
+        expect(refreshReqs).toHaveLength(1);
+
+        // 6. Applying another valid token on the now-complete tree makes 0 requests
+        requests.length = 0;
+        await tokenInput.fill('ghp_ExtraValidTokenE2E');
+        await page.locator('.living-tree-token-apply').click();
+        await page.waitForTimeout(300);
+        expect(requests).toHaveLength(0);
+        await expect(page.locator('.living-tree-count')).toContainText('601 lights')
     })
 });
