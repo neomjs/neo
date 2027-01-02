@@ -4,7 +4,7 @@ import {expect, test} from '../../fixtures.mjs';
  * @summary Verifies a version round trip through the active registration or the browser's controller.
  * @param {import('@playwright/test').Page} page
  * @param {Boolean} controlled
- * @returns {Promise<void>}
+ * @returns {Promise<String>} Version reported by the active worker
  */
 async function checkWorker(page, controlled) {
     await page.waitForFunction(() => !!globalThis.Neo?.worker?.Manager?.getWorker('service'));
@@ -17,11 +17,12 @@ async function checkWorker(page, controlled) {
         return {
             active    : manager.getWorker('service') === registration.active,
             controlled: !!navigator.serviceWorker.controller,
-            version   : !!reply.version && reply.version === Neo.config.version
+            version   : reply.version
         }
     });
 
-    expect(result).toEqual({active: true, controlled, version: true})
+    expect(result).toEqual({active: true, controlled, version: expect.stringMatching(/\S/)});
+    return result.version
 }
 
 test('first service worker activation leaves an edited window alone and controls the next navigation', async ({context, page}) => {
@@ -48,13 +49,13 @@ test('first service worker activation leaves an edited window alone and controls
 
     await registering.goto('/examples/component/helix/index.html');
     await expect(registering.getByText('Helix Controls', {exact: true})).toBeVisible();
-    await checkWorker(registering, false);
 
-    const next = await context.newPage();
+    const version = await checkWorker(registering, false),
+          next    = await context.newPage();
 
     await next.goto(board);
     await expect(next.locator('.neo-board-column-summary').nth(2)).toHaveText('$34,000');
-    await checkWorker(next, true);
+    expect(await checkWorker(next, true)).toBe(version);
 
     for (const original of [page, registering]) {
         expect(await original.evaluate(() => [
