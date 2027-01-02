@@ -1,0 +1,61 @@
+{
+  "name": "neo-agent-skills",
+  "version": "2.37.10",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "neo-agent-skills",
+      "version": "2.37.10",
+      "license": "MIT",
+      "dependencies": {
+        "acorn": "^8.18.0",
+        "semver": "^7.8.5"
+      },
+      "bin": {
+        "neo-agent-skills-agents-md": "scripts/generate-agents-md.mjs",
+        "neo-agent-skills-approval-freshness": "scripts/check-approval-freshness.mjs",
+        "neo-agent-skills-commit-authorship": "scripts/check-commit-authorship.mjs",
+        "neo-agent-skills-discussion-fidelity": "scripts/check-discussion-fidelity.mjs",
+        "neo-agent-skills-guides": "scripts/check-guides.mjs",
+        "neo-agent-skills-materialize": "scripts/materialize-harness-skills.mjs",
+        "neo-agent-skills-npm-overrides": "scripts/check-npm-overrides.mjs",
+        "neo-agent-skills-pr-body": "scripts/check-pr-body.mjs",
+        "neo-agent-skills-pr-review-body": "scripts/check-pr-review-body.mjs",
+        "neo-agent-skills-public-docs": "scripts/check-public-docs.mjs",
+        "neo-agent-skills-secrets": "scripts/check-secrets.mjs",
+        "neo-agent-skills-substrate-size": "scripts/check-substrate-size.mjs",
+        "neo-agent-skills-ticket-archaeology": "scripts/check-ticket-archaeology.mjs",
+        "neo-agent-skills-ticket-body": "scripts/check-ticket-body.mjs",
+        "neo-agent-skills-workflow-concurrency": "scripts/check-workflow-concurrency.mjs"
+      },
+      "engines": {
+        "node": ">=24.0.0"
+      }
+    },
+    "node_modules/acorn": {
+      "version": "8.19.2",
+      "resolved": "https://registry.npmjs.org/acorn/-/acorn-8.19.2.tgz",
+      "integrity": "sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==",
+      "license": "MIT",
+      "bin": {
+        "acorn": "bin/acorn"
+      },
+      "engines": {
+        "node": ">=0.4.0"
+      }
+    },
+    "node_modules/semver": {
+      "version": "7.8.6",
+      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+      "license": "ISC",
+      "bin": {
+        "semver": "bin/semver.js"
+      },
+      "engines": {
+        "node": ">=10"
+      }
+    }
+  }
+}

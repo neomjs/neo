@@ -7,6 +7,7 @@
         "test/playwright/e2e/component",
         "test/playwright/e2e/core",
         "test/playwright/e2e/dashboard",
+        "test/playwright/e2e/dependencyGalaxy/DependencyGalaxy.spec.mjs",
         "test/playwright/e2e/desktop",
         "test/playwright/e2e/dialog",
         "test/playwright/e2e/finance",

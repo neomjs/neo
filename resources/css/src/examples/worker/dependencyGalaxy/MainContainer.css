@@ -1,0 +1,51 @@
+.dependency-galaxy-controls {
+    padding: 12px 16px;
+    gap: 12px;
+    align-content: flex-start;
+    overflow: auto;
+}
+
+.dependency-galaxy-heading strong {
+    font-size: 20px;
+    font-weight: 650;
+}
+
+.dependency-galaxy-drop-zone {
+    border: 1px dashed currentColor;
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+}
+
+.dependency-galaxy-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 12px;
+}
+
+.dependency-galaxy-production { color: #159ba8; }
+.dependency-galaxy-development { color: #8c66ff; }
+.dependency-galaxy-duplicate { color: #e88b26; }
+
+.dependency-galaxy-details {
+    white-space: pre-wrap;
+    padding: 16px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    line-height: 1.7;
+}
+
+@media (max-width: 719px) {
+    .dependency-galaxy-controls {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        justify-content: flex-start;
+    }
+
+    .dependency-galaxy-controls > * {
+        flex: none;
+        max-width: 100%;
+    }
+}

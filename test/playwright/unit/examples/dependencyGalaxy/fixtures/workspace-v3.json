@@ -1,0 +1,49 @@
+{
+  "name": "fixture-root",
+  "version": "1.0.0",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "fixture-root",
+      "version": "1.0.0",
+      "workspaces": [
+        "packages/*"
+      ],
+      "dependencies": {
+        "fixture-leaf": "file:vendor/leaf"
+      }
+    },
+    "node_modules/fixture-a": {
+      "resolved": "packages/a",
+      "link": true
+    },
+    "node_modules/fixture-b": {
+      "resolved": "packages/b",
+      "link": true
+    },
+    "node_modules/fixture-leaf": {
+      "resolved": "vendor/leaf",
+      "link": true
+    },
+    "packages/a": {
+      "name": "fixture-a",
+      "version": "1.0.0",
+      "dependencies": {
+        "fixture-b": "1.0.0",
+        "fixture-leaf": "file:../../vendor/leaf"
+      }
+    },
+    "packages/b": {
+      "name": "fixture-b",
+      "version": "1.0.0",
+      "peerDependencies": {
+        "fixture-leaf": "1.0.0"
+      }
+    },
+    "vendor/leaf": {
+      "name": "fixture-leaf",
+      "version": "1.0.0"
+    }
+  }
+}
