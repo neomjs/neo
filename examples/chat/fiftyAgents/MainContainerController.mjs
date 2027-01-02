@@ -71,10 +71,13 @@ class MainContainerController extends ComponentController {
 
         await me.component.promiseUpdate();
 
-        let {items} = me.getReference('conversations');
-
         // A detached conversation can stay hidden in this window, so take the visible one.
-        items.find(item => !item.hidden)?.getController().getReference('back')?.focus()
+        let {items} = me.getReference('conversations'),
+            back    = items.find(item => !item.hidden)?.getController().getReference('back');
+
+        // Next to a detached conversation the visible one is new, and can still be on its way into the page.
+        await back?.mountedPromise;
+        back?.focus()
     }
 
     /**
