@@ -33,6 +33,50 @@
     margin: 0;
 }
 
+.neo-toolbar :is(.neo-textfield, .neo-selectfield, .neo-checkboxfield, .neo-sliderfield, .neo-filter-numbercontainer) {
+    margin-block: 0;
+}
+
+/* When a horizontal toolbar with default center or bottom alignment holds a visible top-labeled
+   field, anchor items at the top of the control band and hoist top labels into a shared label
+   band above the controls. Controls align at the same top edge across themes and densities while
+   validation errors of any length stay in flow beneath their field without shifting siblings or
+   overlapping wrapped rows below. */
+.neo-toolbar:not(.neo-flex-direction-column, .neo-flex-direction-column-reverse):is(.neo-flex-align-center, .neo-flex-align-end):has(
+    > .neo-textfield.label-top > .neo-textfield-label:not(:empty),
+    > .neo-selectfield:not(.label-left) > .neo-selectfield-label:not(:empty),
+    > .neo-checkboxfield.neo-label-top > .neo-checkbox-label > .neo-checkbox-label:not(:empty),
+    > .neo-sliderfield.neo-label-top > .neo-sliderfield-body > .neo-sliderfield-label:not(:empty)
+) {
+    --neo-toolbar-label-band: calc(var(--neo-font-size-body, 14px) * 1.45 + 3px);
+
+    align-items: flex-start;
+
+    > * {
+        margin-block-start: var(--neo-toolbar-label-band);
+    }
+
+    > .neo-textfield.label-top,
+    > .neo-selectfield:not(.label-left),
+    > .neo-checkboxfield.neo-label-top > .neo-checkbox-label,
+    > .neo-sliderfield.neo-label-top > .neo-sliderfield-body {
+        position: relative;
+    }
+
+    > .neo-textfield.label-top > .neo-textfield-label:not(:empty),
+    > .neo-selectfield:not(.label-left) > .neo-selectfield-label:not(:empty),
+    > .neo-checkboxfield.neo-label-top > .neo-checkbox-label > .neo-checkbox-label:not(:empty),
+    > .neo-sliderfield.neo-label-top > .neo-sliderfield-body > .neo-sliderfield-label:not(:empty) {
+        bottom            : 100%;
+        inset-inline-start: 0;
+        max-width         : 100%;
+        overflow          : hidden;
+        position          : absolute;
+        text-overflow     : ellipsis;
+        white-space       : nowrap;
+    }
+}
+
 /* A phone's toolbar padding for a button without a size; a size class re-values the variable on the button itself */
 @media (max-width: 600px) {
     :where(.neo-toolbar) {
@@ -49,8 +93,13 @@
        measurement filters by; it never reaches a rendered node, so there is nothing to style. */
 }
 
+/* A side toolbar's buttons turn their text by 90°, so the lying button's fixed height becomes the
+   cross-axis width and the box follows the turned content instead (#24559). The tab strip's own
+   side rules (tab/header/Toolbar.css) stay more specific and keep winning. */
 .neo-toolbar.neo-dock-left .neo-button {
+    height: unset;
     padding: 12px 6px;
+    width: var(--neo-button-height);
 }
 
 .neo-toolbar.neo-dock-left .neo-button.icon-start {
@@ -115,7 +164,9 @@
 }
 
 .neo-toolbar.neo-dock-right .neo-button {
+    height: unset;
     padding: 12px 6px;
+    width: var(--neo-button-height);
 }
 
 .neo-toolbar.neo-dock-right .neo-button.icon-start {

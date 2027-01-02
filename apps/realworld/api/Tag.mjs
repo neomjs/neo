@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Service for reading the popular article tags from the RealWorld API.
  * @class RealWorld.api.Tag
  * @extends RealWorld.api.Base
  * @singleton

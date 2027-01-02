@@ -1,9 +1,10 @@
-import AbstractComponent from '../component/Abstract.mjs';
-import ClassSystemUtil   from '../util/ClassSystem.mjs';
-import Component         from '../component/Base.mjs';
-import NeoArray          from '../util/Array.mjs';
-import RowModel          from '../selection/table/RowModel.mjs';
-import VDomUtil          from '../util/VDom.mjs';
+import AbstractComponent     from '../component/Abstract.mjs';
+import ClassSystemUtil       from '../util/ClassSystem.mjs';
+import Component             from '../component/Base.mjs';
+import NeoArray              from '../util/Array.mjs';
+import RowModel              from '../selection/table/RowModel.mjs';
+import VDomUtil              from '../util/VDom.mjs';
+import {resolveCellRenderer} from '../util/CellRenderer.mjs';
 
 /**
  * @summary Renders table rows and keeps their cells synchronized with store changes.
@@ -138,13 +139,13 @@ class TableBody extends Component {
     }
 
     /**
-     * Triggered after the selectionModel config got changed
-     * @param {Neo.selection.Model} value
-     * @param {Neo.selection.Model} oldValue
+     * @summary Registers a newly assigned selection model once the body is constructed.
+     * @param {Neo.selection.Model|null} value    The new selection model instance
+     * @param {Neo.selection.Model|null} oldValue The previous selection model instance
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        this.vnodeInitialized && value.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     /**
@@ -243,9 +244,9 @@ class TableBody extends Component {
             }
         }
 
-        me.bindCallback(column.renderer, 'renderer', column.rendererScope || tableContainer, column);
+        let renderer = Neo.isString(column.renderer) ? resolveCellRenderer(column) : column.renderer;
 
-        rendererOutput = column.renderer.call(column.rendererScope || tableContainer, {
+        rendererOutput = renderer ? renderer.call(column.rendererScope || tableContainer, {
             column,
             columnIndex,
             component: me.createdCellComponents?.get(cellId),
@@ -254,7 +255,7 @@ class TableBody extends Component {
             rowIndex,
             tableContainer,
             value    : fieldValue
-        });
+        }) : fieldValue;
 
         if (Neo.typeOf(rendererOutput) === 'Object' && (rendererOutput.className || rendererOutput.module || rendererOutput.ntype)) {
             let instance = me.createdCellComponents?.get(cellId);
@@ -301,7 +302,7 @@ class TableBody extends Component {
                 break
             }
             case 'Object': {
-                if (rendererOutput.html || rendererOutput.text) {
+                if (Object.hasOwn(rendererOutput, 'html') || Object.hasOwn(rendererOutput, 'text')) {
                     rendererOutput.cls && cellCls.push(...rendererOutput.cls);
                 } else {
                     rendererOutput = [rendererOutput];
@@ -337,7 +338,7 @@ class TableBody extends Component {
             tag  : 'td',
             id   : cellId,
             cls  : cellCls,
-            style: rendererOutput.style || {}
+            style: Neo.isObject(rendererOutput.style) ? {...rendererOutput.style} : (rendererOutput.style || {})
         };
 
         if (colspan && Object.keys(colspan).includes(dataField)) {
@@ -346,9 +347,9 @@ class TableBody extends Component {
 
         if (Neo.typeOf(rendererOutput) === 'Object') {
             if (Object.hasOwn(rendererOutput, 'html')) {
-                cellConfig.html = rendererOutput.html  || ''
+                cellConfig.html = String(rendererOutput.html ?? '')
             } else {
-                cellConfig.text = rendererOutput.text  || ''
+                cellConfig.text = String(rendererOutput.text ?? '')
             }
         } else {
             cellConfig.cn = rendererOutput
@@ -370,9 +371,10 @@ class TableBody extends Component {
     }
 
     /**
-     * @param {Object} opts
-     * @param {Object} opts.record
-     * @param {Number} [opts.rowIndex]
+     * @summary Builds a `<tr>` VDOM node for a record, applying column renderers, colspans, flex widths, and sticky left/right dock offsets.
+     * @param {Object} opts            Row creation options
+     * @param {Object} opts.record     The record to render
+     * @param {Number} [opts.rowIndex] Optional row index in the bound store
      * @returns {Object}
      */
     createRow({record, rowIndex}) {
@@ -380,18 +382,19 @@ class TableBody extends Component {
             rowIndex = this.store.indexOf(record)
         }
 
-        let me              = this,
-            tableContainer  = me.parent,
-            colspan         = record[me.colspanField],
-            colspanKeys     = colspan && Object.keys(colspan),
-            columns         = tableContainer.items[0].items,
-            colCount        = columns.length,
-            dockLeftMargin  = 0,
-            dockRightMargin = 0,
-            id              = me.getRowId(record, rowIndex),
-            {selectedRows}  = me,
-            trCls           = me.getTrClass(record, rowIndex),
-            config, column, columnIndex, i, tableRow;
+        let me               = this,
+            tableContainer   = me.parent,
+            colspan          = record[me.colspanField],
+            colspanKeys      = colspan && Object.keys(colspan),
+            columns          = tableContainer.items[0].items,
+            colCount         = columns.length,
+            dockLeftMargin   = 0,
+            dockRightMargin  = 0,
+            id               = me.getRowId(record, rowIndex),
+            rightDockedByEnd = [],
+            {selectedRows}   = me,
+            trCls            = me.getTrClass(record, rowIndex),
+            config, column, endIndex, i, span, tableRow;
 
         me.recordVnodeMap[id] = rowIndex;
 
@@ -417,6 +420,7 @@ class TableBody extends Component {
         for (i=0; i < colCount; i++) {
             column = columns[i];
             config = me.applyRendererOutput({column, columnIndex: i, record, rowIndex, tableContainer});
+            span   = colspanKeys?.includes(column.dataField) ? Math.max(0, colspan[column.dataField] - 1) : 0;
 
             if (column.dock) {
                 config.cls = ['neo-locked', ...config.cls || []];
@@ -424,6 +428,9 @@ class TableBody extends Component {
                 if (column.dock === 'left') {
                     config.style.left = dockLeftMargin + 'px';
                     dockLeftMargin += (column.width + 1) // todo: borders fix
+                } else if (column.dock === 'right') {
+                    endIndex = Math.min(colCount - 1, i + span);
+                    rightDockedByEnd[endIndex] = config
                 }
             }
 
@@ -433,14 +440,16 @@ class TableBody extends Component {
 
             tableRow.cn.push(config);
 
-            if (colspanKeys?.includes(column.dataField)) {
-                let span = colspan[column.dataField] - 1;
+            if (span > 0) {
+                for (let k = 1; k <= span; k++) {
+                    let skippedColumn = columns[i + k];
 
-                if (me.createdCellComponents?.size > 0 && me.store?.model) {
-                    for (let k = 1; k <= span; k++) {
-                        let skippedColumn = columns[i + k];
+                    if (skippedColumn) {
+                        if (skippedColumn.dock === 'left') {
+                            dockLeftMargin += (skippedColumn.width + 1) // todo: borders fix
+                        }
 
-                        if (skippedColumn) {
+                        if (me.createdCellComponents?.size > 0 && me.store?.model) {
                             let skippedCellId = me.getCellId(record, skippedColumn.dataField);
 
                             if (me.createdCellComponents.has(skippedCellId)) {
@@ -455,22 +464,18 @@ class TableBody extends Component {
             }
         }
 
-        for (i=0; i < colCount; i++) {
-            columnIndex = colCount - i -1;
-            column      = columns[columnIndex];
-
-            if (column.dock === 'right') {
-                tableRow.cn[columnIndex].style.right = dockRightMargin + 'px';
-                dockRightMargin += (column.width + 1) // todo: borders fix
+        for (i = colCount - 1; i >= 0; i--) {
+            if (rightDockedByEnd[i]) {
+                rightDockedByEnd[i].style.right = dockRightMargin + 'px'
             }
 
-            if (colspanKeys?.includes(column.dataField)) {
-                i += (colspan[column.dataField] - 1)
+            if (columns[i].dock === 'right') {
+                dockRightMargin += (columns[i].width + 1) // todo: borders fix
             }
         }
 
-        // the dock margins are the same for each row
-        rowIndex === 0 && Object.assign(tableContainer, {dockLeftMargin, dockRightMargin});
+        // the dock margins are the same for each row. A single set() lets the container sync its scrollbar rule once.
+        rowIndex === 0 && tableContainer.set({dockLeftMargin, dockRightMargin});
 
         return tableRow
     }
@@ -490,6 +495,9 @@ class TableBody extends Component {
         for (; i < countRecords; i++) {
             rows.push(me.createRow({record: store.getAt(i), rowIndex: i}))
         }
+
+        // Without a row 0, createRow() never reports the dock margins, so derive them from the columns
+        countRecords === 0 && me.parent.set(me.getDockMargins());
 
         if (me.createdCellComponents?.size > 0) {
             for (const [cellId, instance] of me.createdCellComponents) {
@@ -513,11 +521,15 @@ class TableBody extends Component {
     }
 
     /**
-     * @param args
+     * @summary Tears down body-owned cell components, selection model, and store listeners before component destruction.
+     * @param {...*} args Arguments forwarded to `super.destroy`
      */
     destroy(...args) {
-        this.destroyCreatedCellComponents();
-        this.store = null;
+        let me = this;
+
+        me.destroyCreatedCellComponents();
+        me.selectionModel?.destroy?.();
+        me.store = null;
         super.destroy(...args)
     }
 
@@ -606,6 +618,26 @@ class TableBody extends Component {
      */
     getDataField(cellId) {
         return cellId.split('__')[2]
+    }
+
+    /**
+     * @summary Sums the widths of the left and right docked columns, matching the offsets {@link #createRow} computes.
+     * @returns {{dockLeftMargin: Number, dockRightMargin: Number}}
+     * @protected
+     */
+    getDockMargins() {
+        let dockLeftMargin  = 0,
+            dockRightMargin = 0;
+
+        (this.parent.items?.[0]?.items || []).forEach(column => {
+            if (column.dock === 'left') {
+                dockLeftMargin += (column.width + 1) // todo: borders fix
+            } else if (column.dock === 'right') {
+                dockRightMargin += (column.width + 1) // todo: borders fix
+            }
+        });
+
+        return {dockLeftMargin, dockRightMargin}
     }
 
     /**
@@ -810,39 +842,43 @@ class TableBody extends Component {
     }
 
     /**
-     * @summary Repaints an individual record edit, leaving batch repaints to {@link #onStoreRowsChange}.
+     * @summary Repaints an individual record edit while preserving docked/flex cell attributes, leaving batch repaints to {@link #onStoreRowsChange}.
      * E.g. myRecord.foo = 'bar';
-     * @param {Object} opts
-     * @param {Object[]} opts.fields Each field object contains the keys: name, oldValue, value
-     * @param {Boolean} [opts.isBatch]
-     * @param {Neo.data.Model} opts.model The model instance of the changed record
-     * @param {Object} opts.record
+     * @param {Object}         opts           Record change payload
+     * @param {Object[]}       opts.fields    Each field object contains the keys: name, oldValue, value
+     * @param {Boolean}        [opts.isBatch] True when part of a bulk store batch
+     * @param {Neo.data.Model} opts.model     The model instance of the changed record
+     * @param {Object}         opts.record    The modified record
      */
     onStoreRecordChange({fields, isBatch, record}) {
         let me                     = this,
-            fieldNames             = fields.map(field => field.name),
-            needsUpdate            = false,
-            tableContainer         = me.parent,
-            rowIndex               = me.store.indexOf(record),
             {selectionModel, vdom} = me,
-            cellId, cellNode, cellVdom, column, columnIndex, scope, selected;
+            cellId, cellNode, cellVdom, column, columnIndex, fieldNames, needsUpdate, rowIndex, selected, slotIndex, tableContainer;
 
         if (isBatch) {
             selected = fields.find(field => field.name === me.selectedRecordField);
 
-            if (selected && selectionModel.ntype === 'selection-table-rowmodel') {
+            if (selected && selectionModel?.ntype === 'selection-table-rowmodel') {
                 selectionModel[selected.value ? 'select' : 'deselect'](me.getRowId(record))
             }
             return
         }
 
+        fieldNames     = fields.map(field => field.name);
+        needsUpdate    = false;
+        rowIndex       = me.store.indexOf(record);
+        tableContainer = me.parent;
+
         if (fieldNames.includes(me.colspanField)) {
-            me.vdom.cn[rowIndex] = me.createRow({record, rowIndex});
-            me.update()
+            // A filtered record has no row
+            if (rowIndex > -1) {
+                me.vdom.cn[rowIndex] = me.createRow({record, rowIndex});
+                me.update()
+            }
         } else {
             fields.forEach(field => {
                 if (field.name === me.selectedRecordField) {
-                    if (selectionModel.ntype === 'selection-table-rowmodel') {
+                    if (selectionModel?.ntype === 'selection-table-rowmodel') {
                         selectionModel[field.value ? 'select' : 'deselect'](me.getRowId(record))
                     }
                 } else {
@@ -851,13 +887,30 @@ class TableBody extends Component {
 
                     // the vdom might not exist yet => nothing to do in this case
                     if (cellNode?.vdom) {
-                        column      = me.getColumn(field.name);
-                        columnIndex = cellNode.index;
-                        needsUpdate = true;
-                        scope       = column.rendererScope || tableContainer;
-                        cellVdom    = me.applyRendererOutput({cellId, column, columnIndex, record, rowIndex, tableContainer});
+                        column = me.getColumn(field.name);
 
-                        cellNode.parentNode.cn[columnIndex] = cellVdom
+                        if (column) {
+                            slotIndex   = cellNode.index;
+                            columnIndex = me.getColumn(field.name, true);
+                            needsUpdate = true;
+                            cellVdom    = me.applyRendererOutput({cellId, column, columnIndex, record, rowIndex, tableContainer});
+
+                            if (column.dock) {
+                                NeoArray.unshift(cellVdom.cls, 'neo-locked');
+
+                                if (column.dock === 'left' && cellNode.vdom.style?.left !== undefined) {
+                                    cellVdom.style.left = cellNode.vdom.style.left
+                                } else if (column.dock === 'right' && cellNode.vdom.style?.right !== undefined) {
+                                    cellVdom.style.right = cellNode.vdom.style.right
+                                }
+                            }
+
+                            if (column.flex) {
+                                cellVdom.style.width = '100%'
+                            }
+
+                            cellNode.parentNode.cn[slotIndex] = cellVdom
+                        }
                     }
                 }
             })
@@ -903,12 +956,12 @@ class TableBody extends Component {
  */
 
 /**
- * Fires when a row gets selected. After a click or an arrow key it fires twice: with the ids first, then with the record.
+ * Fires once when the selection changes to a row, by a click, an arrow key or code.
  * @event select
  * @param {Object}            data
- * @param {Neo.data.Record}   [data.record]    The row, in the second one
- * @param {Neo.data.Record[]} [data.records]   In the first one
- * @param {String[]}          [data.selection] The ids of all selected rows, in the first one
+ * @param {Neo.data.Record}   [data.record]  The selected row, when it is a single one
+ * @param {Neo.data.Record[]} data.records   The newly selected rows
+ * @param {String[]}          data.selection The ids of all selected rows
  */
 
 export default Neo.setupClass(TableBody);

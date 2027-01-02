@@ -100,6 +100,60 @@ to make it easier to see the source code for every class being used. But in an
 actual applications the controller class would be coded in its own source file &mdash; named something
 like `MainViewController.mjs` &mdash; and that would be imported into the view.)
 
+## Save a button's action with the view
+
+Imagine reopening a saved sales board. The **Mark won** button still has its label.
+What should happen when you press it? If the edit is part of the view, you can
+save it in JSON alongside the column that shows the button.
+
+Try `examples/grid/dealActions/` in a development checkout. Both desks read this
+same handler from `handler.json`.
+
+```json
+{"set": {"status": "won"}, "on": "record"}
+```
+
+In the first desk, press **Mark won** for Harbor Museum. The app declines the
+edit. In the second, the Grid and form both change from proposal to won.
+Press **Undo**. The Store restores the proposal in both places. The two desks
+have the same name and share a window, yet each has its own Store and its own
+permissions.
+
+The button resolves `record` at the click. Sort by Deal and click a different
+row. The Grid can reuse a button for another deal, so saving a row number or a
+specific Record in the handler would change the wrong deal.
+
+```mermaid
+flowchart TD
+    click[Mark won] --> owner[Find the app that owns the button]
+    owner --> grant{Can this writer set a field?}
+    grant -->|No| message[Show the refusal]
+    grant -->|Yes| record[Resolve the current record]
+    record --> update[Store.updateRows]
+    update --> grid[Grid cell]
+    update --> form[Bound form]
+    update --> history[StoreHistory]
+```
+
+The application grants the verbs. In the example the first desk sets
+`actionGrants: {person: []}` and the second sets `actionGrants: {person: ['set']}`.
+The app checks the grant again on every click. With no grant configuration a
+person can set, create and remove. An agent or remote writer needs an explicit
+grant. Everybody needs one to call a method.
+
+Use the button's `handler` for one action or a list. The runtime checks static
+targets, names and permissions before starting, then checks the grants again
+as each step runs. Every value arrives as you saved it. An action has no
+condition and computes nothing: for that, write a method and save its name,
+such as `handler: 'onMarkWon'`. The example's `DealButton` awaits
+`super.callHandler(data)` to display the answer.
+
+`results` contains one entry per completed step, with its `value` and whether
+it was `reversible`. A failure before any step completes returns `refused`.
+A later failure returns `interrupted` and the completed results. Neither
+status rolls back effects. Even a method that fails can have sent a request.
+Existing functions and named handlers still work.
+
 ## Neo.core.Observable
 
 The ability to fire events and add listeners is provided by `Neo.core.Observable`, which is mixed into

@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary RealWorld2 service for loading the popular tags.
  * @class RealWorld2.api.Tag
  * @extends RealWorld2.api.Base
  * @singleton

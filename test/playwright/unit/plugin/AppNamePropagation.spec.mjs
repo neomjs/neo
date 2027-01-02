@@ -31,7 +31,7 @@ class MockTableOwner extends Component {
         className: 'Test.Unit.Plugin.AppNamePropagation.MockTableOwner'
     }
 
-    body           = {keys: {add: Neo.emptyFn}}
+    body           = {keys: {add: Neo.emptyFn}, on: Neo.emptyFn}
     selectionModel = null
 }
 MockTableOwner = Neo.setupClass(MockTableOwner);
@@ -126,7 +126,7 @@ test.describe('Neo.plugin.Base appName propagation', () => {
 
     test('AC-5: explicit plugin.appName is preserved across owner construction', () => {
         const host = Neo.create(Component, {
-            appName : appName,
+            appName,
             windowId: 1,
             plugins : [{module: TrackedPlugin, appName: 'NeoPluginAppNamePropagationUnitTest-Explicit'}]
         });

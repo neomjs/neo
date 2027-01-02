@@ -1,7 +1,7 @@
 import Base from './Base.mjs';
 
 /**
- * Addon to register WebComponents
+ * @summary Addon to register WebComponents.
  * @class Neo.main.addon.WebComponent
  * @extends Neo.main.addon.Base
  */

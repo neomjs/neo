@@ -1,6 +1,5 @@
 {
   "src/core/Base.mjs": {
-    "class-summary-first": ["Base"],
     "max-positional-params": ["Base.beforeSetEnumValue","Base.bindCallback","Base.observeConfig"],
     "method-jsdoc": ["Base.<computed>"],
     "method-order": ["Base.assertFieldsShadowNoConfig","Base.getMixins","Base.registerAsync","Base.trap"]

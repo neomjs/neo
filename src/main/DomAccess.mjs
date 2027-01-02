@@ -5,10 +5,8 @@ import Rectangle  from '../util/Rectangle.mjs';
 import StringUtil from '../util/String.mjs';
 
 const
-    doPreventDefault = e => e.preventDefault(),
-    filterTabbable   = e => !e.classList.contains('neo-focus-trap') && DomUtils.isTabbable(e) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
-    lengthRE         = /^\d*\.?\d+[a-z]+$/i,
+    lengthRE = /^\d*\.?\d+[a-z]+$/i,
 
     capturePassive = {
         capture: true,
@@ -35,14 +33,7 @@ const
         Alt    : 1,
         Meta   : 1,
         Control: 1
-    },
-    /**
-     * @summary Identifies the JSON-safe viewport Rectangle accepted by floating alignment.
-     * @param {*} value
-     * @returns {Boolean}
-     */
-    isSerializedRectangle = value => Boolean(value) && !value.nodeType &&
-        ['x', 'y', 'width', 'height'].every(key => Number.isFinite(value[key]));
+    };
 
 /**
  * @summary Main-thread singleton providing remote DOM access, geometry reads, focus control, and floating alignment.
@@ -140,6 +131,33 @@ class DomAccess extends Base {
     modalScope = null
 
     /**
+     * TreeWalker node filter accepting tabbable elements outside focus-trap sentinels.
+     * @param {HTMLElement} node Candidate DOM element
+     * @returns {Number}
+     * @protected
+     * @static
+     */
+    static filterTabbable(node) {return !node.classList.contains('neo-focus-trap') && DomUtils.isTabbable(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP}
+
+    /**
+     * @summary Identifies the JSON-safe viewport Rectangle accepted by floating alignment.
+     * @param {*} value Candidate alignment target
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isSerializedRectangle(value) {return Boolean(value) && !value.nodeType &&
+        ['x', 'y', 'width', 'height'].every(key => Number.isFinite(value[key]))}
+
+    /**
+     * Cancels the default browser action for a DOM event listener.
+     * @param {Event} event Native DOM event
+     * @protected
+     * @static
+     */
+    static preventDefault(event) {event.preventDefault()}
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -163,7 +181,7 @@ class DomAccess extends Base {
         if (!me._modalMask) {
             me._modalMask = document.createElement('div');
             me._modalMask.className = 'neo-dialog-modal-mask';
-            me._modalMask.addEventListener('mousedown', doPreventDefault, {capture : true})
+            me._modalMask.addEventListener('mousedown', DomAccess.preventDefault, {capture : true})
         }
 
         return me._modalMask
@@ -255,7 +273,7 @@ class DomAccess extends Base {
             align          = {...data},
             lastAlign      = me._aligns?.get(data.id),
             targetIsObject = typeof data.target === 'object' && !data.target?.nodeType,
-            targetIsRect   = isSerializedRectangle(data.target);
+            targetIsRect   = DomAccess.isSerializedRectangle(data.target);
 
         // The previous zone class is NOT dropped here. Removing it before the zone search knows the
         // new result means every resync passes through a classless frame, even when the zone is
@@ -413,77 +431,60 @@ class DomAccess extends Base {
      * @returns {Object|Promise<Object>} obj.id => the passed id; focused when expectedFocusId is supplied
      */
     focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, expectedFocusId}) {
-        let me = this;
-
-        let result = focused => expectedFocusId ? {id, focused} : {id};
+        let me     = this,
+            result = focused => expectedFocusId ? {id, focused} : {id};
 
         if (expectedFocusId && document.activeElement !== me.getElement(expectedFocusId)) {
             return result(false)
         }
 
         if (restoreFrom) {
-            return me.settleFocusDeparture(restoreFrom).then(lost =>
+            return me.settleFocusDeparture(restoreFrom, {targetId: id}).then(lost =>
                 lost() ? me.focus({children, id, modality, preventScroll, unlessFocusWithin, expectedFocusId}) : result(false))
         }
-
-        let node = me.getElement(id);
 
         if (unlessFocusWithin && me.getElement(unlessFocusWithin)?.contains(document.activeElement)) {
             return result(false)
         }
 
-        let generation = ++me.#focusGeneration;
+        let node       = me.getElement(id),
+            generation = ++me.#focusGeneration;
 
         if (node?.isConnected && getComputedStyle(node).visibility === 'hidden') {
             return me.settleFocusVisibility({generation, node}).then(ready =>
                 ready() ? me.focus({children, id, modality, preventScroll, unlessFocusWithin, expectedFocusId}) : result(false))
         }
 
+        if (node && children && !DomUtils.isFocusable(node)) {
+            node = DomUtils.query(node, DomUtils.isFocusable)
+        }
+
         if (node) {
-            // The children property means focus inner elements if possible.
-            if (!DomUtils.isFocusable(node) && children) {
-                // query for the first focusable descendent
-                node = DomUtils.query(node, DomUtils.isFocusable)
+            // Apply modality before focus. The first key after a pointer gesture restores the keyboard ring.
+            if (modality === 'pointer' || modality === 'keyboard') {
+                let {classList} = node,
+                    pointer     = 'neo-focus-pointer',
+                    keyboard    = 'neo-focus-keyboard',
+                    onKeydown   = () => classList.replace(pointer, keyboard);
+
+                if (modality === 'pointer') {
+                    classList.add(pointer);
+                    node.addEventListener('keydown', onKeydown, {once: true})
+                } else {
+                    classList.add(keyboard);
+                    classList.remove(pointer)
+                }
+
+                node.addEventListener('blur', () => {
+                    classList.remove(pointer, keyboard);
+                    node.removeEventListener('keydown', onKeydown)
+                }, {once: true})
             }
 
-            if (node) {
-                // Modality is an explicit contract: :focus-visible cannot survive the async worker→main
-                // programmatic focus (and a tabindex=-1 node has no reliable user-agent ring to fall back on).
-                // The class is applied immediately before focus() so class + focus land atomically (no flash).
-                // 'pointer' suppresses the accidental ring (resources/css/src/Global.css); the first keydown
-                // without an intervening blur swaps it to the intentional keyboard ring; both self-clear on blur.
-                if (modality === 'pointer') {
-                    node.classList.add('neo-focus-pointer');
+            node.focus({preventScroll});
 
-                    let onKeydown = () => {
-                            node.classList.replace('neo-focus-pointer', 'neo-focus-keyboard');
-                            node.removeEventListener('keydown', onKeydown)
-                        },
-                        onBlur    = () => {
-                            node.classList.remove('neo-focus-pointer', 'neo-focus-keyboard');
-                            node.removeEventListener('keydown', onKeydown);
-                            node.removeEventListener('blur',    onBlur)
-                        };
-
-                    node.addEventListener('keydown', onKeydown);
-                    node.addEventListener('blur',    onBlur)
-                } else if (modality === 'keyboard') {
-                    node.classList.add('neo-focus-keyboard');
-                    node.classList.remove('neo-focus-pointer');
-
-                    let onBlur = () => {
-                        node.classList.remove('neo-focus-keyboard');
-                        node.removeEventListener('blur', onBlur)
-                    };
-
-                    node.addEventListener('blur', onBlur)
-                }
-
-                node.focus({preventScroll});
-
-                if (Neo.isNumber(node.selectionStart)) {
-                    node.selectionStart = node.selectionEnd = node.value.length
-                }
+            if (Neo.isNumber(node.selectionStart)) {
+                node.selectionStart = node.selectionEnd = node.value.length
             }
         }
 
@@ -1519,34 +1520,51 @@ class DomAccess extends Base {
      * arrives here. DOM containment cannot decide while the departure plays out: a dock refresh moves the element the
      * user just focused out of the subtree it removes, and a floating descendant that holds the focus, such as a
      * picker on the body or a submenu beside its menu, leaves before its owner or after it. The read therefore settles
-     * once the departing element has left the document with focus on the body, or when `timeout` passes. Focus is
+     * once the departing element has left the document with focus on the body, or when `timeout` passes. A pair of
+     * buttons can stay mounted: settle as soon as the source disables and its successor is enabled, in either order.
+     * While the source stays mounted, only the original button can receive that handoff. Once the source leaves,
+     * the destination can be redrawn under its id. Focus is
      * lost when it fell to the body, or when the element still holds it at the timeout; a focus that still lives on
      * elsewhere then is the user's. The promise resolves the read itself, not its answer: a caller applies it in the
      * same step as its focus, since a later mutation observer or microtask can move focus after the settle.
-     * @param {String} id The departing element
-     * @param {Number} [timeout=200]
+     * @param {String} id                    The departing element
+     * @param {Object} [options]             Handoff options
+     * @param {String} [options.targetId]    The destination element id
+     * @param {Number} [options.timeout=200] Maximum wait in ms
      * @returns {Promise<Function>} Resolves `() => Boolean`, true while focus is lost
      * @protected
      */
-    settleFocusDeparture(id, timeout=200) {
-        let node   = this.getElement(id),
-            onBody = () => !document.activeElement || document.activeElement === document.body,
-            lost   = () => Boolean(node?.isConnected && node.contains(document.activeElement)) || onBody();
+    settleFocusDeparture(id, {targetId, timeout=200}={}) {
+        let me      = this,
+            node    = me.getElement(id),
+            target  = node?.localName === 'button' && targetId && me.getElement(targetId),
+            buttons = target?.localName === 'button',
+            onBody  = () => !document.activeElement || document.activeElement === document.body,
+            ready   = () => node?.isConnected ? buttons && node.disabled && target.isConnected && !target.matches(':disabled') : onBody(),
+            lost    = () => (!buttons || !node.isConnected || me.getElement(targetId) === target) &&
+                (onBody() || Boolean(node?.isConnected && node.contains(document.activeElement))),
+            handoff = () => (!buttons || ready()) && lost();
 
-        if (!node?.isConnected && onBody()) {
-            return Promise.resolve(lost)
+        if (ready()) {
+            return Promise.resolve(handoff)
         }
 
         return new Promise(resolve => {
-            let observer = new MutationObserver(() => node?.isConnected || !onBody() || settle()),
-                timer    = setTimeout(() => settle(), timeout),
-                settle   = () => {
+            let observer = new MutationObserver(() => ready() && settle(handoff)),
+                timer    = setTimeout(() => settle(lost), timeout),
+                settle   = read => {
                     observer.disconnect();
                     clearTimeout(timer);
-                    resolve(lost)
+                    resolve(read)
                 };
 
-            observer.observe(document, {childList: true, subtree: true})
+            observer.observe(document, {childList: true, subtree: true});
+            if (buttons) {
+                let filter = {attributeFilter: ['disabled']};
+
+                observer.observe(node, filter);
+                observer.observe(target, filter)
+            }
         })
     }
 
@@ -1566,31 +1584,25 @@ class DomAccess extends Base {
         let me            = this,
             activeAtStart = document.activeElement,
             isVisible     = () => node.isConnected && getComputedStyle(node).visibility !== 'hidden',
-            ready         = () => me.#focusGeneration === generation
-                && isVisible()
-                && (document.activeElement === activeAtStart || !document.activeElement || document.activeElement === document.body);
+            isCurrent     = () => me.#focusGeneration === generation && node.isConnected &&
+                (document.activeElement === activeAtStart || !document.activeElement || document.activeElement === document.body),
+            ready         = () => isCurrent() && isVisible();
 
         if (isVisible()) {
             return Promise.resolve(ready)
         }
 
         return new Promise(resolve => {
-            let observer, timer,
-                settle = () => {
+            let check    = () => (!isCurrent() || isVisible()) && settle(),
+                observer = new MutationObserver(check),
+                timer    = setTimeout(() => settle(), timeout),
+                settle   = () => {
                     observer.disconnect();
                     document.removeEventListener('focusin', check, true);
                     clearTimeout(timer);
                     resolve(ready)
-                },
-                check  = () => {
-                    if (me.#focusGeneration !== generation || !node.isConnected || isVisible() ||
-                        (document.activeElement !== activeAtStart && document.activeElement && document.activeElement !== document.body)) {
-                        settle()
-                    }
                 };
 
-            observer = new MutationObserver(check);
-            timer    = setTimeout(settle, timeout);
             document.addEventListener('focusin', check, true);
 
             for (let el = node; el; el = el.parentElement) {
@@ -1614,10 +1626,13 @@ class DomAccess extends Base {
      * @param {Number} [data.delay=50] Milliseconds the caller has to apply its DOM change
      * @param {Object} [data.reveal] Origin for a circular reveal, or an `edge` for a soft edge that crosses the
      * viewport — see DomUtils.createRevealAnimation()
-     * @returns {Promise<Boolean>} False when native capture is unavailable, fails to start or ends before its callback
+     * @param {Number} [data.reveal.startAt] The `Date.now()` moment at which the reveal begins, for several windows that
+     * run one together. A window that is ready later joins it where it is by then. By default it begins when it is ready
+     * @returns {Promise<Boolean>} False when native capture is unavailable, fails to start or ends before its callback,
+     * and in a window nobody sees, which the browser shows no transition in
      */
     async startViewTransition(data) {
-        if (!document.startViewTransition) {
+        if (!document.startViewTransition || document.hidden) {
             return false
         }
 
@@ -1648,9 +1663,7 @@ class DomAccess extends Base {
         if (animate) {
             transition.ready.then(() => {
                 if (reveal) {
-                    for (let layer of [reveal.oldLayer, reveal]) {
-                        effects.push(document.documentElement.animate(layer.keyframes, layer.options))
-                    }
+                    DomUtils.animateReveal({effects, reveal, startAt: data.reveal.startAt})
                 } else {
                     document.documentElement.animate(animate.keyframes, animate.options)
                 }
@@ -1803,7 +1816,7 @@ class DomAccess extends Base {
         if (trap) {
             if (!subject.$treeWalker) {
                 subject.$treeWalker = document.createTreeWalker(subject, NodeFilter.SHOW_ELEMENT, {
-                    acceptNode: filterTabbable
+                    acceptNode: DomAccess.filterTabbable
                 });
                 topFocusTrap = subject.$topFocusTrap = document.createElement('div');
                 bottomFocusTrap = subject.$bottomFocusTrap = document.createElement('div');

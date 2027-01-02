@@ -1,6 +1,8 @@
 import Card            from './Card.mjs';
 import CardEditor      from './CardEditor.mjs';
 import CardItems       from './CardItems.mjs';
+import CardOperations  from './CardOperations.mjs';
+import CardRefusals    from './CardRefusals.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Column          from './Column.mjs';
 import ColumnSortZone  from './ColumnSortZone.mjs';
@@ -150,6 +152,10 @@ class Board extends Container {
          */
         layout: {ntype: 'hbox', align: 'stretch'},
         /**
+         * @member {Neo.core.Base[]} mixins=[CardRefusals, CardOperations]
+         */
+        mixins: [CardRefusals, CardOperations],
+        /**
          * The record field that ranks a card inside its column
          * @member {String} orderField='order'
          */
@@ -182,6 +188,13 @@ class Board extends Container {
         store_: null
     }
 
+    /**
+     * The records of a drop {@link #getMoveRefusal} already admitted as a whole. {@link #moveCard} does not ask again
+     * for them, so a rule that reads the board cannot stop a drop halfway.
+     * @member {Set<Object>|null} admittedRecords=null
+     * @protected
+     */
+    admittedRecords = null
     /**
      * The board's one shared {@link Neo.board.CardEditor}, created on first open and reused across cards
      * @member {Neo.board.CardEditor|null} cardEditor=null
@@ -410,6 +423,7 @@ class Board extends Container {
                 if (!value) {
                     column.selectWindow([]);
                     column.count = 0;
+                    column.statusTotal = 0;
                     column.syncSummary();
                     column.updateSpacers()
                 }
@@ -488,17 +502,17 @@ class Board extends Container {
         me.cardMap.set(me.getKey(record), card);
 
         // A card created before the zone exists is armed by the zone's own first pass
-        me.sortZone?.armCard(card);
+        me.sortZone?.armCard(card, me.sortZone.isResortable());
 
         return card
     }
 
     /**
      * @summary The config of a column instance
-     * @param {Object} config `{status, title, wipLimit, collapsed, color, laneValue, locked, maxRenderedCards, overscan, retainOffscreen}`
+     * @param {Object} config `{status, title, wipLimit, collapsed, color, laneValue, locked, maxRenderedCards, overscan, retainOffscreen, addButtonConfig}`
      * @returns {Object}
      */
-    createColumnConfig({status, title, wipLimit=null, collapsed=false, color=null, laneValue=null, locked=false, maxRenderedCards=100, overscan=10, retainOffscreen=null}) {
+    createColumnConfig({status, title, wipLimit=null, collapsed=false, color=null, laneValue=null, locked=false, maxRenderedCards=100, overscan=10, retainOffscreen=null, addButtonConfig=null}) {
         let me = this;
 
         return {
@@ -507,6 +521,7 @@ class Board extends Container {
             // Columns keep their own width and the board scrolls; the hbox would otherwise share the width out
             flex : 'none',
             id   : me.getColumnId(status, laneValue),
+            addButtonConfig,
             collapsed,
             color,
             laneValue,
@@ -540,8 +555,9 @@ class Board extends Container {
     }
 
     /**
-     * @summary Unbinds the store, destroys the selection model, column sort zone, and card editor, and forgets the
-     * cards before the container tears down; a store this board created retires after it
+     * @summary Unbinds the store, closes an open removal question, destroys the selection model, column sort zone,
+     * and card editor, and forgets the cards before the container tears down; a store this board created retires
+     * after it
      * @param {...*} args
      */
     destroy(...args) {
@@ -549,6 +565,7 @@ class Board extends Container {
             {store} = me;
 
         store?.un({filter: me.onStoreLoad, load: me.onStoreLoad, recordChange: me.onStoreRecordChange, scope: me});
+        me.closeConfirmDialog?.();
         me.selectionModel?.destroy();
         me.selectionModel = null;
         me.columnSortZone?.destroy();
@@ -655,7 +672,9 @@ class Board extends Container {
     }
 
     /**
-     * @summary Returns the board's shared {@link Neo.board.CardEditor} instance, creating it lazily on first access
+     * @summary Returns the board's shared {@link Neo.board.CardEditor} instance, creating it lazily on first access.
+     * The editor links back through `parentComponent`, so it resolves the app's language and locale provider
+     * through the board instead of standing outside every tree
      * @returns {Neo.board.CardEditor}
      */
     getCardEditor() {
@@ -663,11 +682,12 @@ class Board extends Container {
 
         if (!me.cardEditor || me.cardEditor.isDestroyed) {
             me.cardEditor = Neo.create(me.cardEditorModule, {
-                appName : me.appName,
-                board   : me,
-                id      : `${me.id}__editor`,
-                theme   : me.theme,
-                windowId: me.windowId,
+                appName        : me.appName,
+                board          : me,
+                id             : `${me.id}__editor`,
+                parentComponent: me,
+                theme          : me.theme,
+                windowId       : me.windowId,
                 ...me.cardEditorConfig
             })
         }
@@ -818,6 +838,24 @@ class Board extends Container {
      */
     getColumnRecords(status, lane=null) {
         return this.#recordsForColumn(this.store, status, lane)
+    }
+
+    /**
+     * @summary The canonical records of a column in order, filter-hidden ones included, optionally without one
+     * record. Both writers rank against this slice: {@link #planMove} for a card that exists, {@link #addCard}
+     * for a new one, so a hidden card never collides with a fresh `order`.
+     * @param {Object} options
+     * @param {String} options.status
+     * @param {String|null} [options.lane=null]
+     * @param {Object|null} [options.excludeRecord=null] A record to leave out, for a writer that replaces it
+     * @returns {Object[]}
+     * @protected
+     */
+    getColumnSlice({status, lane=null, excludeRecord=null}) {
+        let me    = this,
+            slice = me.#recordsForColumn(me.store?.allItems || me.store, status, lane);
+
+        return excludeRecord ? slice.filter(record => record !== excludeRecord) : slice
     }
 
     /**
@@ -993,6 +1031,17 @@ class Board extends Container {
     }
 
     /**
+     * @summary The number of records with `status`, in every lane and including those a filter hides
+     * @param {String} status
+     * @returns {Number}
+     */
+    getStatusTotal(status) {
+        let {statusField, store} = this;
+
+        return this.#adopt(store?.allItems || store).filter(record => record[statusField] === status).length
+    }
+
+    /**
      * @summary Moves a card. This is the board's one writer: the drag zone, the card editor and an agent on the
      * Neural Link (`call_method(boardId, 'moveCard', [{key, status, index}])`) all commit through it.
      * @description The moved record resolves from `record`, then its store `key`, then `cardId`. An agent addresses
@@ -1011,6 +1060,9 @@ class Board extends Container {
      * reports `order` alone. A rebalance settles the projection even when the final set changes nothing, unless an
      * outer batch owns that settlement. `cardMove` fires after the set, with both ends; hidden destinations carry no
      * visible-position announcement.
+     *
+     * A move that would change the record asks {@link #getMoveRefusal} first. A refused one writes nothing, announces
+     * the message, fires `cardRefused` and returns the refusal ({@link #isRefusal}).
      * @param {Object} data
      * @param {Object|null} [data.record=null] The record to move, or
      * @param {String|Number|null} [data.key=null] its key, rendered or not, or
@@ -1021,50 +1073,41 @@ class Board extends Container {
      * @param {String|Number|null} [data.beforeId=null] The key of the card to land in front of
      * @param {String|Number|null} [data.afterId=null] The key of the card to land behind
      * @param {Object} [data.fields={}] More fields for the same set; the move's own status, lane and order win
-     * @returns {Object|null} The moved record, or null when the record or the target column does not resolve
+     * @returns {Object|null} The moved record, `{status: 'refused', message}` for a refused move, or null when the
+     * record or the target column does not resolve
      */
-    moveCard({record=null, key=null, cardId=null, status, lane=undefined, index=null, beforeId=null, afterId=null, fields={}}) {
+    moveCard({fields={}, ...move}) {
         let me                                   = this,
             {laneField, orderField, statusField} = me,
+            plan                                 = me.planMove(move),
             rebalanced                           = false,
-            changes, from, order, position, slice, visible;
+            changes, from, lane, order, position, prevOrder, record, refusal, slice, status;
 
-        record ??= key    != null ? me.getSourceRecord(key)
-                 : cardId != null ? Neo.getComponent(cardId)?.record ?? null
-                 : null;
-        status ??= record?.[statusField];
-        lane     = laneField ? (lane !== undefined ? (lane ?? null) : (record?.[laneField] ?? null)) : null;
-
-        if (!record || !me.store || me.getSourceRecord(me.getKey(record)) !== record || !me.getColumn(status, lane)) {
+        if (!plan) {
             return null
         }
 
-        from    = me.getCardPosition(record);
-        visible = me.getColumnRecords(status, lane).filter(item => item !== record);
-        slice   = me.#recordsForColumn(me.store.allItems || me.store, status, lane).filter(item => item !== record);
+        ({from, lane, position, record, slice, status} = plan);
 
-        if (beforeId != null) {
-            position = slice.findIndex(item => me.getKey(item) === beforeId)
-        } else if (afterId != null) {
-            position = slice.findIndex(item => me.getKey(item) === afterId);
-            position > -1 && position++
-        } else if (index != null && index >= 0 && visible.length) {
-            let boundary = Math.min(index, visible.length);
-            position = boundary < visible.length ? slice.indexOf(visible[boundary]) : slice.indexOf(visible.at(-1)) + 1
-        }
-
-        position = position == null || position < 0 ? slice.length : Math.min(position, slice.length);
-        let prevOrder = record[orderField];
+        prevOrder = record[orderField];
         order     = me.getMoveOrder(slice, position);
+        changes   = {...fields, [statusField]: status, [orderField]: order};
+        laneField && (changes[laneField] = lane);
+
+        // A null order renumbers the column, so that move always writes
+        if (!me.admittedRecords?.has(record) && Object.keys(changes).some(name => !Neo.isEqual(changes[name], record[name]))) {
+            refusal = me.getMoveRefusal({...move, record});
+
+            if (refusal) {
+                return me.reportRefusal(refusal)
+            }
+        }
 
         if (order === null) {
             me.rebalanceColumn(status, lane);
-            rebalanced = true;
-            order = me.getMoveOrder(slice, position)
+            rebalanced          = true;
+            changes[orderField] = me.getMoveOrder(slice, position)
         }
-
-        changes = {...fields, [statusField]: status, [orderField]: order};
-        laneField && (changes[laneField] = lane);
 
         let previous = {};
         for (const fieldKey of Object.keys(changes)) {
@@ -1169,7 +1212,7 @@ class Board extends Container {
         }
 
         let population = store.allItems || store;
-        population.items.forEach(record => {
+        me.#adopt(population).forEach(record => {
             if (!Number.isFinite(record[orderField])) {
                 let key = me.getColumnId(record[statusField], laneField ? record[laneField] : null);
 
@@ -1215,6 +1258,7 @@ class Board extends Container {
 
         me.applyLaneLayout();
         me.isProjectable = true;
+        me.editable || me.toggleCls('neo-board-readonly', true);
         me.ensureLiveRegion();
         me.project();
         me.selectionModel?.register(me)
@@ -1285,7 +1329,9 @@ class Board extends Container {
 
             isVisible && target && me.reconcileColumn(target, projection);
             from   && from   !== target && me.reconcileColumn(from, projection);
-            holder && holder !== target && holder !== from && me.reconcileColumn(holder, projection)
+            holder && holder !== target && holder !== from && me.reconcileColumn(holder, projection);
+
+            (changed(statusField) || (laneField && changed(laneField))) && me.syncStatusTotals()
         } else if (isVisible && me.columnSummary && changed(me.columnSummary.field)) {
             me.getColumn(record[statusField], laneField ? record[laneField] ?? null : null)?.syncSummary()
         }
@@ -1294,6 +1340,47 @@ class Board extends Container {
         card = me.cardMap.get(me.getKey(record));
         card?.onRecordChange(fields);
         card?.parent?.parent instanceof Column && card.parent.parent.scheduleWindowMeasurement()
+    }
+
+    /**
+     * @summary Resolves the arguments of {@link #moveCard} to a record, both ends and the slot, without writing.
+     * @param {Object} move
+     * @returns {Object|null} Null when the record or the target column does not resolve
+     * @protected
+     */
+    planMove({record=null, key=null, cardId=null, status, lane=undefined, index=null, beforeId=null, afterId=null}) {
+        let me                       = this,
+            {laneField, statusField} = me,
+            before, position, slice, visible, visibleSet;
+
+        record ??= key    != null ? me.getSourceRecord(key)
+                 : cardId != null ? Neo.getComponent(cardId)?.record ?? null
+                 : null;
+        status ??= record?.[statusField];
+        lane     = laneField ? (lane !== undefined ? (lane ?? null) : (record?.[laneField] ?? null)) : null;
+
+        if (!record || !me.store || me.getSourceRecord(me.getKey(record)) !== record || !me.getColumn(status, lane)) {
+            return null
+        }
+
+        visible = me.getColumnRecords(status, lane).filter(item => item !== record);
+        slice   = me.getColumnSlice({status, lane, excludeRecord: record});
+
+        if (beforeId != null) {
+            position = slice.findIndex(item => me.getKey(item) === beforeId)
+        } else if (afterId != null) {
+            position = slice.findIndex(item => me.getKey(item) === afterId);
+            position > -1 && position++
+        } else if (index != null && index >= 0 && visible.length) {
+            let boundary = Math.min(index, visible.length);
+            position = boundary < visible.length ? slice.indexOf(visible[boundary]) : slice.indexOf(visible.at(-1)) + 1
+        }
+
+        position   = position == null || position < 0 ? slice.length : Math.min(position, slice.length);
+        visibleSet = new Set(visible);
+        before     = slice.slice(0, position).filter(item => visibleSet.has(item));
+
+        return {before, from: me.getCardPosition(record), lane, position, record, slice, status}
     }
 
     /**
@@ -1396,6 +1483,7 @@ class Board extends Container {
         }
 
         me.getColumns().forEach(column => me.reconcileColumn(column));
+        me.syncStatusTotals();
         me.columnSortZone?.adjustItemCls(Boolean(me.columnsResortable));
 
         // Filtering hides a record; only canonical removal or replacement retires its Card.
@@ -1624,6 +1712,25 @@ class Board extends Container {
     }
 
     /**
+     * @summary Gives every column the number of records its status holds, in all lanes and under any filter; the WIP
+     * mark follows it. One pass over the store serves all columns.
+     */
+    syncStatusTotals() {
+        let me                   = this,
+            {statusField, store} = me,
+            totals               = new Map();
+
+        me.#adopt(store?.allItems || store).forEach(record => {
+            let status = record[statusField];
+            totals.set(status, (totals.get(status) || 0) + 1)
+        });
+
+        me.getColumns().forEach(column => {
+            column.statusTotal = totals.get(column.status) || 0
+        })
+    }
+
+    /**
      * @summary Evicts only this column's oldest offscreen cards, never a card adopted by another column.
      * @param {Neo.board.Column} column
      * @param {Number} limit Maximum retained card count.
@@ -1703,6 +1810,18 @@ class Board extends Container {
  * @param {Object}          data.previous The old values of the fields in `changes`
  * @param {Neo.data.Record} data.record
  * @param {Object}          data.to       The new place as `{index, lane, status}`; `index` is -1 for a hidden card
+ */
+
+/**
+ * Fires after the board refused a move, from a drag, a key, the card editor or code. Nothing was written. A refused
+ * drop of several cards fires it once, for the first card a rule refused.
+ * @event cardRefused
+ * @param {Object}          data
+ * @param {String}          data.action  Always `'move'`
+ * @param {Object}          data.from    The card's place as `{index, lane, status}`
+ * @param {String}          data.message Why, as announced
+ * @param {Neo.data.Record} data.record
+ * @param {Object}          data.to      The refused place as `{index, lane, status}`
  */
 
 /**

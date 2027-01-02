@@ -239,5 +239,153 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
         respond(200, '# Title');
 
         expect(await settle(xhr.promiseRequest({url: '/docs/title.md'}))).toMatchObject({resolved: {response: '# Title', status: 200}})
+    });
+
+    test.describe('teardown during in-flight requests (#24956)', () => {
+        let connections, nativeXhrs;
+
+        test.beforeEach(() => {
+            connections = [];
+            nativeXhrs  = [];
+
+            /** @summary Manual-settlement XHR stub that records aborts and lets tests fire late events. */
+            globalThis.XMLHttpRequest = class ControllableXhr {
+                aborted   = false
+                listeners = {}
+
+                constructor() {
+                    nativeXhrs.push(this)
+                }
+
+                abort() {
+                    this.aborted = true;
+                    this.deliver('abort', {status: 0, response: ''})
+                }
+
+                addEventListener(type, fn) {
+                    this.listeners[type] = fn
+                }
+
+                deliver(event, fields={status: 200, response: JSON.stringify(rows)}) {
+                    Object.assign(this, {readyState: 4, statusText: '', ...fields});
+                    this.listeners[event]?.({currentTarget: this, target: this, type: event})
+                }
+
+                getAllResponseHeaders() {
+                    return ''
+                }
+
+                open(method, url) {
+                    this.method = method;
+                    this.url    = url
+                }
+
+                setRequestHeader() {}
+
+                send() {}
+            }
+        });
+
+        test.afterEach(() => {
+            connections.forEach(connection => !connection.isDestroyed && connection.destroy())
+        });
+
+        test('destroy() aborts in-flight promiseJson/promiseRequest, rejects with Neo.isDestroyed, and ignores late events', async () => {
+            const conn      = Neo.create(Xhr),
+                  callbacks = [];
+
+            connections.push(conn);
+
+            const jsonRead = settle(conn.promiseJson({url: '/docs/a.json'})),
+                  rawRead  = settle(conn.promiseRequest({url: '/docs/b.md'}));
+
+            conn.request({url: '/docs/c.json'}, (...args) => callbacks.push(args));
+
+            expect(nativeXhrs).toHaveLength(3);
+
+            conn.destroy();
+
+            expect(nativeXhrs.map(item => item.aborted)).toEqual([true, true, true]);
+            expect(await jsonRead).toEqual({rejected: Neo.isDestroyed});
+            expect(await rawRead).toEqual({rejected: Neo.isDestroyed});
+            expect(callbacks).toEqual([]);
+
+            // Late load/error/abort events after destroy must neither throw nor invoke callbacks
+            expect(() => {
+                nativeXhrs[0].deliver('load', {status: 200, response: JSON.stringify(rows)});
+                nativeXhrs[1].deliver('error', {status: 0, response: ''});
+                nativeXhrs[2].deliver('abort', {status: 0, response: ''})
+            }).not.toThrow();
+
+            expect(callbacks).toEqual([]);
+
+            // Subsequent calls on a destroyed connection create no new XMLHttpRequest
+            expect(conn.request({url: '/docs/after.json'})).toBeNull();
+            expect(await settle(conn.promiseJson({url: '/docs/after.json'}))).toEqual({rejected: Neo.isDestroyed});
+            expect(await settle(conn.promiseRequest({url: '/docs/after.md'}))).toEqual({rejected: Neo.isDestroyed});
+            expect(nativeXhrs).toHaveLength(3)
+        });
+
+        test('destroying one Xhr connection aborts only its own requests and leaves sibling connections intact', async () => {
+            const connA = Neo.create(Xhr),
+                  connB = Neo.create(Xhr);
+
+            connections.push(connA, connB);
+
+            expect(connA.requests).not.toBe(connB.requests);
+
+            const readA = settle(connA.promiseJson({url: '/docs/a.json'})),
+                  readB = settle(connB.promiseJson({url: '/docs/b.json'}));
+
+            expect(nativeXhrs).toHaveLength(2);
+
+            connA.destroy();
+
+            expect(nativeXhrs[0].aborted).toBe(true);
+            expect(nativeXhrs[1].aborted).toBe(false);
+            expect(await readA).toEqual({rejected: Neo.isDestroyed});
+
+            nativeXhrs[1].deliver('load', {status: 200, response: JSON.stringify(rows)});
+            expect(await readB).toMatchObject({resolved: {json: rows, status: 200}})
+        });
+
+        test('shared {requests: {}} config option isolates sibling registries on destroy while keeping same-owner abort', async () => {
+            const options = {requests: {}},
+                  connA   = Neo.create(Xhr, {...options}),
+                  connB   = Neo.create(Xhr, {...options});
+
+            connections.push(connA, connB);
+
+            expect(connA.requests).not.toBe(options.requests);
+            expect(connB.requests).not.toBe(options.requests);
+            expect(connA.requests).not.toBe(connB.requests);
+
+            const readB = settle(connB.promiseJson({url: '/docs/b.json'}));
+
+            expect(nativeXhrs).toHaveLength(1);
+
+            connA.destroy();
+
+            expect(nativeXhrs[0].aborted).toBe(false);
+
+            nativeXhrs[0].deliver('load', {status: 200, response: JSON.stringify(rows)});
+            expect(await readB).toMatchObject({resolved: {json: rows, status: 200}});
+            expect(connB.requests).toEqual({});
+            expect(options.requests).toEqual({});
+
+            // Same-owner teardown still aborts B's own held request and suppresses late native events
+            const readB2 = settle(connB.promiseJson({url: '/docs/b-2.json'}));
+
+            expect(nativeXhrs).toHaveLength(2);
+
+            connB.destroy();
+
+            expect(nativeXhrs[1].aborted).toBe(true);
+            expect(await readB2).toEqual({rejected: Neo.isDestroyed});
+            expect(() => {
+                nativeXhrs[1].deliver('load', {status: 200, response: JSON.stringify(rows)});
+                nativeXhrs[1].deliver('error', {status: 0, response: ''})
+            }).not.toThrow()
+        })
     })
 });

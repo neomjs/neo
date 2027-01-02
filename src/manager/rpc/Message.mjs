@@ -69,32 +69,6 @@ class Message extends Base {
     }
 
     /**
-     * @param {Object} msg
-     * @param {Function} callback
-     */
-    onMessageStream(msg, callback) {
-        let api = Neo.manager.rpc.Api.get(`${msg.service}.${msg.method}`);
-
-        if (api.type !== 'websocket') {
-            console.error('onMessageStream is only supported for websocket connections', msg);
-            return
-        }
-
-        this.onMessageStreamWebsocket(msg, api, callback)
-    }
-
-    /**
-     * @param {Object} msg
-     */
-    onMessageStreamUnsubscribe(msg) {
-        let api = Neo.manager.rpc.Api.get(`${msg.service}.${msg.method}`);
-
-        if (api?.type === 'websocket') {
-            this.onMessageStreamUnsubscribeWebsocket(msg, api)
-        }
-    }
-
-    /**
      *
      * @param {Object} msg
      * @param {Object} api
@@ -131,22 +105,40 @@ class Message extends Base {
 
     /**
      * @param {Object} msg
-     * @param {Object} api
-     * @protected
-     * @returns {Promise<any>}
+     * @param {Function} callback
      */
-    async onMessageWebsocket(msg, api) {
-        let me         = this,
-            {url}      = api,
-            connection = me.socketConnections[url];
+    onMessageStream(msg, callback) {
+        let api = Neo.manager.rpc.Api.get(`${msg.service}.${msg.method}`);
 
-        if (!connection) {
-            let module = await import('../../data/connection/WebSocket.mjs');
-
-            me.socketConnections[url] = connection = Neo.create(module.default, {serverAddress: url})
+        if (api.type !== 'websocket') {
+            console.error('onMessageStream is only supported for websocket connections', msg);
+            return
         }
 
-        return await connection.promiseMessage(msg)
+        this.onMessageStreamWebsocket(msg, api, callback)
+    }
+
+    /**
+     * @param {Object} msg
+     */
+    onMessageStreamUnsubscribe(msg) {
+        let api = Neo.manager.rpc.Api.get(`${msg.service}.${msg.method}`);
+
+        if (api?.type === 'websocket') {
+            this.onMessageStreamUnsubscribeWebsocket(msg, api)
+        }
+    }
+
+    /**
+     * @param {Object} msg
+     * @param {Object} api
+     * @protected
+     */
+    onMessageStreamUnsubscribeWebsocket(msg, api) {
+        let connection = this.socketConnections[api.url];
+        if (connection) {
+            connection.unregisterStream(msg)
+        }
     }
 
     /**
@@ -174,12 +166,20 @@ class Message extends Base {
      * @param {Object} msg
      * @param {Object} api
      * @protected
+     * @returns {Promise<any>}
      */
-    onMessageStreamUnsubscribeWebsocket(msg, api) {
-        let connection = this.socketConnections[api.url];
-        if (connection) {
-            connection.unregisterStream(msg)
+    async onMessageWebsocket(msg, api) {
+        let me         = this,
+            {url}      = api,
+            connection = me.socketConnections[url];
+
+        if (!connection) {
+            let module = await import('../../data/connection/WebSocket.mjs');
+
+            me.socketConnections[url] = connection = Neo.create(module.default, {serverAddress: url})
         }
+
+        return await connection.promiseMessage(msg)
     }
 
     /**

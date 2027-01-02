@@ -129,5 +129,61 @@ test.describe('table header resize', () => {
 
         await expect.poll(() => offset(country)).toBeLessThan(2);
         await expect.poll(() => offset(cell)).toBeLessThan(2)
+    });
+
+    test('pressing Escape cancels a resize, restores column width, and leaves drag-reorder working', async ({page}) => {
+        await page.goto('/examples/table/container/index.html');
+
+        const toolbar = page.locator('.neo-table-header-toolbar'),
+              header  = await pinHeader(page, 'Specification'),
+              column  = await header.evaluate(th => th.cellIndex),
+              cell    = page.locator(`tbody tr:first-child td:nth-child(${column + 1})`),
+              order   = () => page.locator('thead th').allTextContents(),
+              box     = await header.boundingBox(),
+              x       = box.x + box.width - 3,
+              y       = box.y + box.height / 2,
+              handle  = header.locator('.neo-resizable-right');
+
+        await expect(async () => {
+            await page.mouse.move(x - 30, y);
+            await page.mouse.move(x, y, {steps: 4});
+            await expect(handle).toHaveCount(1, {timeout: 250})
+        }).toPass();
+
+        const hb = await handle.boundingBox(),
+              hx = hb.x + hb.width / 2,
+              hy = hb.y + hb.height / 2;
+
+        await page.mouse.move(hx, hy);
+        await page.mouse.down();
+        await page.mouse.move(hx + 100, hy, {steps: 16});
+
+        await expect(toolbar).toHaveClass(/neo-is-resizing/);
+        await expect.poll(() => widthOf(header)).toBeGreaterThan(box.width + 60);
+
+        await page.keyboard.press('Escape');
+        await page.mouse.up();
+
+        // 1. Toolbar clears resizing marker and headers return to full opacity
+        await expect(toolbar).not.toHaveClass(/neo-is-resizing/);
+        await expect.poll(() => header.locator('button').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+
+        // 2. Column header and body cell return to their pre-drag width
+        await expect.poll(async () => Math.abs(await widthOf(header) - box.width)).toBeLessThan(2);
+        await expect.poll(async () => Math.abs(await widthOf(cell) - await widthOf(header))).toBeLessThan(2);
+
+        // 3. Header drag-reorder still works after cancellation
+        const source = await pinHeader(page, 'Area'),
+              sb     = await source.boundingBox(),
+              fb     = await header.boundingBox(),
+              ry     = sb.y + sb.height / 2;
+
+        await page.mouse.move(sb.x + sb.width / 2, ry);
+        await page.mouse.down();
+        await page.mouse.move(sb.x + sb.width / 2 - 20, ry, {steps: 4});
+        await page.mouse.move(fb.x + 10, ry, {steps: 12});
+        await page.mouse.up();
+
+        await expect.poll(async () => (await order())[0].trim()).toBe('Area')
     })
 });

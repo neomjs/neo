@@ -1,13 +1,13 @@
-import ComponentController                      from '../../../src/controller/Component.mjs';
-import Component                                from '../../../src/component/Base.mjs';
-import Container                                from '../../../src/container/Base.mjs';
-import {ROLE_CATEGORIES, loadThemeHookManifest} from '../../../src/util/Theme.mjs';
-import Button                                   from '../../../src/button/Base.mjs';
-import GridContainer                            from '../../../src/grid/Container.mjs';
-import Filter                                   from '../../../src/collection/Filter.mjs';
-import HookStore                                from './HookStore.mjs';
-import HookCell                                 from './HookCell.mjs';
-import SearchFilter                             from '../../../src/collection/SearchFilter.mjs';
+import ComponentController                     from '../../../src/controller/Component.mjs';
+import Component                               from '../../../src/component/Base.mjs';
+import Container                               from '../../../src/container/Base.mjs';
+import {loadThemeHookManifest, roleCategories} from '../../../src/util/Theme.mjs';
+import Button                                  from '../../../src/button/Base.mjs';
+import GridContainer                           from '../../../src/grid/Container.mjs';
+import Filter                                  from '../../../src/collection/Filter.mjs';
+import HookStore                               from './HookStore.mjs';
+import HookCell                                from './HookCell.mjs';
+import SearchFilter                            from '../../../src/collection/SearchFilter.mjs';
 
 /**
  * @summary Controls the Theme Variables Explorer views and their data.
@@ -15,6 +15,14 @@ import SearchFilter                             from '../../../src/collection/Se
  * @extends Neo.controller.Component
  */
 class VariablesViewportController extends ComponentController {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.theme.variables.ViewportController'
+         * @protected
+         */
+        className: 'Neo.examples.theme.variables.ViewportController'
+    }
+
     /**
      * @summary Announces clipboard success or failure through the Explorer's live region.
      * @param {String} message Accessible clipboard status message.
@@ -322,7 +330,7 @@ class VariablesViewportController extends ComponentController {
     getRoleCategory(role) {
         let normalized = role.toLowerCase();
 
-        return ROLE_CATEGORIES.find(category => normalized.startsWith(`--neo-${category}-`)) || 'other';
+        return roleCategories.find(category => normalized.startsWith(`--neo-${category}-`)) || 'other';
     }
 
     /**
@@ -954,6 +962,4 @@ class VariablesViewportController extends ComponentController {
     }
 }
 
-Neo.setupClass(VariablesViewportController);
-
-export default VariablesViewportController;
+export default Neo.setupClass(VariablesViewportController);

@@ -1,0 +1,8 @@
+{
+    "appPath"        : "examples/worker/mendedYear/app.mjs",
+    "basePath"       : "../../../",
+    "environment"    : "development",
+    "mainPath"       : "./Main.mjs",
+    "themes"         : ["neo-theme-vega-dark", "neo-theme-vega-light"],
+    "useCanvasWorker": true
+}

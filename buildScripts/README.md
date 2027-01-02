@@ -82,7 +82,8 @@ published package that middleware-v2 reads it from.
 
 **A cover is the frame a visitor lands on.** A covered record without a recipe is captured from its landing frame:
 a 960×540 viewport at device scale 1⅓ (a 1280×720 JPEG), the whole frame, once the network is idle, a configured theme
-shows on `<body>` or inside it, the app's view has mounted and the DOM has held still for a second. Each is shot twice,
+shows on `<body>` or inside it, the app's view has mounted and the DOM has held still for a second. A simulation never
+holds still: after 15 seconds it is caught in motion, and `report.json` says `isMoving`. Each is shot twice,
 opened with `?theme=` as the catalog in that theme opens it: Neo Dark under the base name (`devmode/<id>-<suffix>.jpg`)
 and Neo Light as its partner (`devmode/<id>-<suffix>-light.jpg`), so a card's cover follows the Portal's theme. A pass
 whose frame opens in the other scheme (an example that ignores `?theme=`) fails: a light frame is no dark cover, and a
@@ -94,6 +95,18 @@ and delete an example's recipe once it lands on its state. A recipe cover is dar
 when its recipe goes. The catalog owns IDs and development URLs; each remaining
 recipe supplies its viewport, theme action, feature-state checks and 640×360 CSS region. Captures produce 1280×720
 JPEGs of at most 150,000 bytes.
+
+Some examples ask the visitor to choose before starting Neo. For that first screen, set `data-neo-landing-ready`
+on the single top-level `<main>` once its scheme, choices and handlers are ready. The camera checks that the heading
+and at least one usable button or link are visible in the frame. It records the rendered `color-scheme` as
+`openedScheme` and checks it against the requested dark or light pass. An app with a configured launch theme still
+needs to show that theme. Once Neo starts, only an app theme can satisfy the check.
+
+To capture the choice in a browser with WebMCP, run
+`npm run capture-examples -- --record board-sales-pipeline --webmcp` against the local server. This option enables
+the Chromium feature for a single landing record and checks that the browser offers it. The camera leaves both
+choices untouched. Omit the flag to capture the browser's default behavior.
+
 Each run uses a new empty output directory under `test-results/example-covers/` unless `--output-dir`
 names another empty directory. `report.json` records successful files, checksums and failures;
 `sheet.html` shows the actual covers at 445 px. Failed state/data checks produce no cover.
@@ -175,6 +188,7 @@ scanned files to parse, so a syntax error cannot erase known findings.
 - `copyFile.mjs` / `copyFolder.mjs`: File system operations.
 - `measure-esm-vs-bundled.mjs`: Reproducible HTTP/2 and HTTP/3 `dist/esm`, `dist/production`, and `esbuild --splitting` measurement harness.
 - `minifyFile.mjs` / `minifyHtml.mjs`: Terser/HTMLMinifier wrappers.
+- `resolve-sha.mjs`: Resolves a commit id from before the history rewrite of August 2026 (`npm run resolve-sha`, see below).
 - `Sanitizer.mjs`: Input sanitization for CLI prompts.
 - `fileServer.mjs`: The development server `npm run server-start` runs (see below).
 
@@ -472,8 +486,33 @@ start the server.
 npm run create-component -- --no-preview
 ```
 
+## `npm run resolve-sha`
+**Script:** `buildScripts/util/resolve-sha.mjs`
+
+Resolves a commit id from before the history rewrite of 21 August 2026
+([#17376](https://github.com/neomjs/neo/issues/17376)). Tickets, pull requests, ADRs and release notes written before
+that day cite ids which git answers with `unknown revision`. The commit usually exists under a new id.
+
+```bash
+npm run resolve-sha -- fc40216031
+# fc40216031 -> 96be3ff1deb0275d9dd97aeb216639e22fd2853a (neo)
+
+npm run resolve-sha -- --scan learn/agentos/decisions
+# one line per citation of a pre-rewrite commit below that path, then the counts
+```
+
+- An id is 7 to 40 hex characters. The answer names the repository (`neo` or `pages`), and says when the commit was
+  dropped, when several commits share the prefix, and when the successor is not in the local clone.
+- Resolving exits 1 when an id has no successor. A scan is a report and exits 0. It takes several paths and counts a
+  file once, however many of them reach it.
+- The maps cover that one rewrite. An id they do not know may be a current one, one of the few commits which earlier
+  force pushes discarded from the tip of `dev` (for those there is no map), or no commit at all. The tool cannot tell
+  these apart: its answer says that this rewrite did not replace the id, never that the commit did not exist.
+- The maps come from the comments of that ticket: fetched once, checked against pinned SHA-256 digests, and cached
+  in the temp folder. `NEO_SHA_BRIDGE_DIR` names a folder which already holds the extracted maps.
+
 ## `npm run server-start`
-**Script:** `node ./buildScripts/util/fileServer.mjs --open`
+**Script:** `node ./buildScripts/util/fileServer.mjs --open --auto-refresh`
 
 Starts the development server: it serves the working directory as files, the way dev mode loads them.
 - Opens the browser on the served root. `-- --open <path>` opens a path under it, `-- --no-open` opens nothing.
@@ -487,9 +526,10 @@ Starts the development server: it serves the working directory as files, the way
 
 ### Live reload in development
 
-Run `npm run server-start -- --auto-refresh`. Saving source in `apps/`, `examples/`, `src/`, or the
+`npm run server-start` refreshes what you have open. Saving source in `apps/`, `examples/`, `src/`, or the
 configured development app mount reloads a ready single-window app on its current route. Rapid
-source saves share one update once the edits settle.
+source saves share one update once the edits settle. All windows of a browser share one connection for
+this, so any number of them can stay open.
 
 When multiple windows use the same App SharedWorker, a source save shows a notice and keeps the
 windows open. The guard also holds navigation while a popup is opening or while Neo is starting.
@@ -502,9 +542,9 @@ theme build. Completed updates under `dist/development/css/` also refresh the st
 the app keeps its current state. A failed theme build leaves the last good styles applied. If the
 server reports that theme watching is unavailable, build the development themes and restart it.
 
-The plain `server-start` command keeps its usual static behavior. Compiled production and ESM pages
-keep their original HTML when served alongside development apps. Use `--no-auto-refresh` to turn the
-development watcher off explicitly.
+Compiled production and ESM pages keep their original HTML when served alongside development apps.
+`npm run server-start -- --no-auto-refresh` serves every page as it is and watches nothing. So does the
+file server when you start it directly, unless you pass `--auto-refresh`.
 
 ## `npm run test`
 **Script:** `playwright test -c test/playwright/playwright.config.mjs`

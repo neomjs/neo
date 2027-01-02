@@ -1066,7 +1066,9 @@ class Toolbar extends Container {
     }
 
     /**
-     * Cleans up focus-subject hover DOM listeners before destroying the toolbar.
+     * Cleans up focus-subject hover DOM listeners and ends the Navigator subscription before
+     * destroying the toolbar: `component.Base#destroy` does not unmount, so the subscription
+     * would outlive the destroyed component otherwise.
      * @param {...*} args
      */
     destroy(...args) {
@@ -1078,6 +1080,8 @@ class Toolbar extends Container {
                 {mouseleave: me.onFocusSubjectMouseLeave, scope: me}
             ])
         }
+
+        me.navigator && me.syncKeyboardNavigation(false);
 
         me.focusSubject          = null;
         me.contextualRevealHolds = null;

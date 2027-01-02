@@ -245,6 +245,20 @@ export function extractMethodParams(fnNode, jsdoc) {
 }
 
 /**
+ * @summary Builds optional JSDoc metadata fields (`codeExamples`, `see`, `throws`) omitting empty arrays.
+ * @param {Object}  jsdoc
+ * @param {Boolean} [includeThrows=false]
+ * @returns {Object}
+ */
+export function optionalJsdocMeta(jsdoc, includeThrows=false) {
+    return {
+        ...(jsdoc.examples?.length > 0 ? {codeExamples: jsdoc.examples} : {}),
+        ...(jsdoc.see?.length > 0 ? {see: jsdoc.see} : {}),
+        ...(includeThrows && jsdoc.throws?.length > 0 ? {throws: jsdoc.throws} : {})
+    }
+}
+
+/**
  * @summary Reads leading JSDoc parsed record for an AST node (allowing `//` line comments in between).
  * @param {String}   source
  * @param {Object[]} comments
@@ -343,6 +357,7 @@ export function extractConfigObject({canonicalSrcPath, comments, configNode, con
 
         configs.push({
             access         : propJsdoc.access || 'public',
+            ...optionalJsdocMeta(propJsdoc),
             declaresReactivity,
             default        : resolvedDefault,
             deprecated     : propJsdoc.deprecated || false,
@@ -375,6 +390,7 @@ export function recordAccessor({accessorMap, canonicalSrcPath, elemJsdoc, isStat
     const key      = `${isStatic ? 'static:' : ''}${name}`,
           existing = accessorMap.get(key) || {
               access         : 'public',
+              codeExamples   : [],
               deprecated     : false,
               description    : '',
               descriptionHtml: '',
@@ -382,10 +398,12 @@ export function recordAccessor({accessorMap, canonicalSrcPath, elemJsdoc, isStat
               hasSetter      : false,
               line,
               name,
+              see            : [],
               source         : {line, path: canonicalSrcPath},
               sourceKey      : name,
               static         : Boolean(isStatic),
               summary        : '',
+              throws         : [],
               type           : ''
           };
 
@@ -399,6 +417,13 @@ export function recordAccessor({accessorMap, canonicalSrcPath, elemJsdoc, isStat
 
     if (elemJsdoc.access) existing.access = elemJsdoc.access;
     if (elemJsdoc.deprecated) existing.deprecated = elemJsdoc.deprecated;
+    if (elemJsdoc.examples?.length) existing.codeExamples.push(...elemJsdoc.examples);
+    if (elemJsdoc.see?.length) {
+        for (const entry of elemJsdoc.see) {
+            if (!existing.see.includes(entry)) existing.see.push(entry)
+        }
+    }
+    if (elemJsdoc.throws?.length) existing.throws.push(...elemJsdoc.throws);
     if (!existing.summary && elemJsdoc.summary) existing.summary = elemJsdoc.summary;
     if (!existing.description) {
         const prose = combineProse(elemJsdoc.summary, elemJsdoc.description);
@@ -422,6 +447,7 @@ export function recordAccessor({accessorMap, canonicalSrcPath, elemJsdoc, isStat
 export function finalizeAccessors(accessorMap) {
     return [...accessorMap.values()].map(acc => ({
         access         : acc.access,
+        ...(acc.codeExamples.length > 0 ? {codeExamples: acc.codeExamples} : {}),
         default        : {state: 'computed'},
         deprecated     : acc.deprecated,
         description    : acc.description,
@@ -430,10 +456,12 @@ export function finalizeAccessors(accessorMap) {
         line           : acc.line,
         name           : acc.name,
         readOnly       : acc.hasGetter && !acc.hasSetter,
-        source         : acc.source,
-        sourceKey      : acc.sourceKey,
-        static         : acc.static,
-        summary        : acc.summary,
+        ...(acc.see.length > 0 ? {see: acc.see} : {}),
+        source   : acc.source,
+        sourceKey: acc.sourceKey,
+        static   : acc.static,
+        summary  : acc.summary,
+        ...(acc.throws.length > 0 ? {throws: acc.throws} : {}),
         type           : acc.type
     }))
 }
@@ -474,8 +502,9 @@ export function extractObjectMembers({
             const prose = combineProse(propJsdoc.summary, propJsdoc.description);
 
             methods.push({
-                access         : propJsdoc.access || 'public',
-                async          : Boolean(prop.value?.async),
+                access: propJsdoc.access || 'public',
+                async : Boolean(prop.value?.async),
+                ...optionalJsdocMeta(propJsdoc, true),
                 default        : {state: 'not-applicable'},
                 deprecated     : propJsdoc.deprecated || false,
                 description    : prose,
@@ -504,6 +533,7 @@ export function extractObjectMembers({
 
         fields.push({
             access         : propJsdoc.access || 'public',
+            ...optionalJsdocMeta(propJsdoc),
             default        : resolvedDefault,
             deprecated     : propJsdoc.deprecated || false,
             description    : prose,
@@ -570,6 +600,7 @@ export function buildEvents({canonicalSrcPath, diagnostics, eventComments, fireS
 
         events.push({
             access         : evDoc.access || 'public',
+            ...optionalJsdocMeta(evDoc),
             default        : {state: 'not-applicable'},
             deprecated     : evDoc.deprecated || false,
             description    : prose,
@@ -623,6 +654,7 @@ export function createClassRecord({
     canonicalSrcPath,
     classJsdoc,
     configs,
+    constructorExamples = [],
     declaredNtype,
     declaredSingleton,
     derived,
@@ -640,42 +672,44 @@ export function createClassRecord({
     srcPath,
     uniqueMixins
 }) {
-    const dotIdx     = canonicalId.lastIndexOf('.'),
-          shortName  = dotIdx > -1 ? canonicalId.slice(dotIdx + 1) : canonicalId,
-          namespace  = dotIdx > -1 ? canonicalId.slice(0, dotIdx) : '',
-          classProse = combineProse(classJsdoc.summary, classJsdoc.description);
+    const dotIdx       = canonicalId.lastIndexOf('.'),
+          shortName    = dotIdx > -1 ? canonicalId.slice(dotIdx + 1) : canonicalId,
+          namespace    = dotIdx > -1 ? canonicalId.slice(0, dotIdx) : '',
+          classProse   = combineProse(classJsdoc.summary, classJsdoc.description),
+          codeExamples = [...(classJsdoc.examples || []), ...constructorExamples];
 
     return {
         absPath,
         accessors,
         additionalThemeFiles: additionalThemes,
+        ...(codeExamples.length > 0 ? {codeExamples} : {}),
         configs,
-        deprecated          : classJsdoc.deprecated || false,
-        description         : classProse,
-        descriptionHtml     : classProse ? marked.parse(classProse).trim() : '',
+        deprecated     : classJsdoc.deprecated || false,
+        description    : classProse,
+        descriptionHtml: classProse ? marked.parse(classProse).trim() : '',
         diagnostics,
         endLine,
         events,
         fields,
-        id                  : canonicalId,
+        id             : canonicalId,
         isEngineSource,
         isModule,
         line,
         methods,
-        mixinEntries        : uniqueMixins,
-        mixins              : uniqueMixins.map(m => m.classId),
-        name                : shortName,
+        mixinEntries   : uniqueMixins,
+        mixins         : uniqueMixins.map(m => m.classId),
+        name           : shortName,
         namespace,
-        ntype               : declaredNtype,
+        ntype          : declaredNtype,
         parent,
         parentBinding,
-        pathClassName       : derived?.className || null,
-        repoPath            : repoPath ?? (isEngineSource ? canonicalSrcPath : null),
-        root                : derived?.root || 'src',
-        see                 : classJsdoc.see,
-        singleton           : declaredSingleton,
-        source              : canonicalSrcPath,
+        pathClassName  : derived?.className || null,
+        repoPath       : repoPath ?? (isEngineSource ? canonicalSrcPath : null),
+        root           : derived?.root || 'src',
+        ...(classJsdoc.see?.length > 0 ? {see: classJsdoc.see} : {}),
+        singleton: declaredSingleton,
+        source   : canonicalSrcPath,
         srcPath,
-        summary             : classJsdoc.summary || ''
+        summary  : classJsdoc.summary || ''
     }
 }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "families": ["grid-table", "gantt", "scheduler", "calendar", "board", "charts", "dashboard", "apps", "dialogs", "lists", "layouts", "tabs", "forms", "components", "buttons"],
+  "families": ["grid-table", "gantt", "scheduler", "calendar", "board", "canvas", "charts", "dashboard", "apps", "dialogs", "lists", "layouts", "tabs", "forms", "components", "buttons"],
   "suffix": "14",
   "tiles": [
     "examples/form/field/checkbox", {"path": "examples/form/field/chip", "width": 220},

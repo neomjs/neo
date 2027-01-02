@@ -2,6 +2,8 @@ import Container from '../../../../src/container/Base.mjs';
 import Label     from '../../../../src/component/Label.mjs';
 
 /**
+ * @summary Access denied page of the Route app, shown when no user is active or the route contains the ID of a different user.
+ *
  * @class Route.view.center.CardAdministrationDenied
  * @extends Neo.container.Base
  */

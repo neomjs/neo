@@ -3,6 +3,8 @@ import HistoricalData from '../../store/HistoricalData.mjs';
 import Util           from '../../Util.mjs';
 
 /**
+ * @summary Table container showing the historical time series of the selected country.
+ *
  * @class SharedCovid.view.country.HistoricalDataTable
  * @extends Neo.table.Container
  */

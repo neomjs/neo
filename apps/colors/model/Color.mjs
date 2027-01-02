@@ -1,6 +1,8 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Data model of a grid row in the Colors app, with an ID and one color field for each column from A to Z.
+ *
  * @class Colors.model.Color
  * @extends Neo.data.Model
  */

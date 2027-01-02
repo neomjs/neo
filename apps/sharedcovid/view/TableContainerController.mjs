@@ -2,6 +2,8 @@ import ComponentController from '../../../src/controller/Component.mjs';
 import NeoArray            from '../../../src/util/Array.mjs';
 
 /**
+ * @summary Controller for the SharedCovid table container: loads the selected country's historical data and handles the panel controls.
+ *
  * @class SharedCovid.view.TableContainerController
  * @extends Neo.controller.Component
  */

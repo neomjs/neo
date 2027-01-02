@@ -80,7 +80,7 @@ class SortZone extends BaseSortZone {
      * @returns {Object}
      */
     getDragProxyConfig() {
-        const
+        let
             config    = super.getDragProxyConfig(),
             container = this.owner?.up?.('tab-container'),
             variant   = container?.ui && `neo-${container.ntype}-${container.ui}`;
@@ -112,7 +112,7 @@ class SortZone extends BaseSortZone {
      * @param {Object} data
      */
     async processDragEnd(data) {
-        const promise = super.processDragEnd(data);
+        let promise = super.processDragEnd(data);
 
         this.timeout(300).then(() => {
             let {owner} = this;

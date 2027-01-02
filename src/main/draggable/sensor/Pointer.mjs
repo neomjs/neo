@@ -204,7 +204,7 @@ class Pointer extends Base {
      * @protected
      */
     getEventPoint(event, pointerType=this.pointerType) {
-        const round = pointerType === 'touch' ? value => value : Math.floor;
+        let round = pointerType === 'touch' ? value => value : Math.floor;
 
         return {
             clientX: round(event.clientX),
@@ -292,7 +292,7 @@ class Pointer extends Base {
                 me.lastMoveEvent = event
             }
 
-            const
+            let
                 point                = me.getEventPoint(event),
                 start                = me.getEventPoint(me.startEvent),
                 {delay, minDistance} = me.getThresholds(me.pointerType),
@@ -302,7 +302,7 @@ class Pointer extends Base {
             me.point = point;
 
             if ((delayElapsed || timeElapsed >= delay) && distanceTravelled >= minDistance) {
-                const moveEvent = me.lastMoveEvent || me.startEvent;
+                let moveEvent = me.lastMoveEvent || me.startEvent;
 
                 clearTimeout(me.pointerDownTimeout);
                 document.removeEventListener('pointermove', me.onDistanceChange);
@@ -358,7 +358,7 @@ class Pointer extends Base {
             }
 
             if (target) {
-                const
+                let
                     {pointerId, pointerType} = event,
                     {delay}                  = me.getThresholds(pointerType);
 

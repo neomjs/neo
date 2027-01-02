@@ -491,3 +491,65 @@ test.describe('Neo.form.field.ZipCode <-> Neo.form.field.Country linking', () =>
         }
     });
 });
+
+test.describe('Neo.form.field.ZipCode — user-supplied inputPattern', () => {
+    const createField = config => Neo.create(ZipCode, {appName, ...config});
+
+    test('a supplied pattern survives creation without a countryCode', () => {
+        const inputPattern = /^\d$/,
+              field        = createField({inputPattern, value: 'abc'});
+
+        expect(field.inputPattern).toBe(inputPattern);
+        expect(field.validate(), 'abc should not match a single-digit pattern').toBe(false);
+
+        field.value = '1';
+        expect(field.validate()).toBe(true)
+    });
+
+    test('a country pattern wins, and clearing the country restores the supplied pattern', () => {
+        const inputPattern = /^\d$/,
+              field        = createField({inputPattern, value: '1'});
+
+        field.countryCode = 'DE';
+        expect(field.inputPattern).toBe(ZipCode.countryCodes.DE);
+        expect(field.validate(), 'a single digit is not a German zip code').toBe(false);
+
+        field.value = '10115';
+        expect(field.validate()).toBe(true);
+
+        field.countryCode = null;
+        expect(field.inputPattern, 'clearing the country must restore the supplied pattern, not keep the German one').toBe(inputPattern);
+
+        field.value = 'abc';
+        expect(field.validate()).toBe(false);
+
+        field.value = '1';
+        expect(field.validate()).toBe(true)
+    });
+
+    test('a country pattern also wins when both are supplied at creation', () => {
+        const field = createField({countryCode: 'DE', inputPattern: /^\d$/, value: '10115'});
+
+        expect(field.inputPattern).toBe(ZipCode.countryCodes.DE);
+        expect(field.validate()).toBe(true)
+    });
+
+    test('an unknown country uses the supplied pattern', () => {
+        const inputPattern = /^\d$/,
+              field        = createField({countryCode: 'US', inputPattern, value: 'abc'});
+
+        expect(field.inputPattern).toBe(inputPattern);
+        expect(field.validate()).toBe(false);
+
+        field.value = '1';
+        expect(field.validate()).toBe(true)
+    });
+
+    test('without a supplied pattern or a country, any value passes', () => {
+        const field = createField({value: 'not a zip at all'});
+
+        expect(field.countryCode).toBe(null);
+        expect(field.inputPattern).toBe(null);
+        expect(field.validate()).toBe(true)
+    });
+});

@@ -15,8 +15,7 @@ import {generateUUID}                                                           
 const vdomReplyTimeout = 30_000;
 
 /**
- * The App worker contains most parts of the Engine as well as all apps which get created.
- * See the tutorials for further infos.
+ * @summary The App worker contains most parts of the engine as well as all apps which get created.
  * @class Neo.worker.App
  * @extends Neo.worker.Base
  * @singleton
@@ -109,8 +108,8 @@ class App extends Base {
     /**
      * The theme sheets each window holds: `windowId → mapClassName → folder → entry`. `mapClassName` is a registered
      * class's theme-map key, `appThemeFolder` included, and an entry is `{state: 'pending', holdsMounts, promise}` (one
-     * request, which concurrent loads join, and whether it holds the mount barrier) or `{state: 'loaded'}`. A rejected
-     * request leaves no entry, so the next load of its theme requests it again.
+     * request, which concurrent loads join, and whether what needs the class waits for it) or `{state: 'loaded'}`. A
+     * rejected request leaves no entry, so the next load of its theme requests it again.
      * @member {Map.<String, Map.<String, Map.<String, Object>>>} themeRegistry
      * @protected
      */
@@ -120,6 +119,11 @@ class App extends Base {
      * @protected
      */
     vdomHelperPromise = null
+    /**
+     * @member {WeakMap} webMcpOpenings Pending browser openings by document config, canceled on a cold page exit.
+     * @protected
+     */
+    webMcpOpenings = new WeakMap()
     /**
      * @member {String} workerId='app'
      * @protected
@@ -152,9 +156,8 @@ class App extends Base {
      * @protected
      */
     afterSetCountLoadingThemeFiles(value, oldValue) {
-        if (value === 0 && oldValue !== undefined) {
-            this.fire('themeFilesLoaded')
-        }
+        value < oldValue && this.fire('themeFilesArrived');
+        value === 0 && oldValue !== undefined && this.fire('themeFilesLoaded')
     }
 
     /**
@@ -169,7 +172,7 @@ class App extends Base {
             deltas = [deltas]
         }
 
-        const message = {action: 'updateVdom', deltas};
+        let message = {action: 'updateVdom', deltas};
 
         if (meta) {
             message.meta = meta
@@ -193,14 +196,46 @@ class App extends Base {
     }
 
     /**
+     * @summary Whether theme sheets which one of these components needs are still on their way to a window: those of its
+     * class, its parents and `additionalThemeFiles`, and the same for each part it holds
+     * ({@link Neo.component.Abstract#getThemedParts}). Nothing appears before the sheets of `Neo.Global`.
+     * @param {String}                    windowId
+     * @param {Neo.component.Abstract[]} components
+     * @returns {Boolean}
+     */
+    awaitsThemeFiles(windowId, components) {
+        let me        = this,
+            checked   = new Set(),
+            pending   = new Set(),
+            isPending = className => pending.has(me.getThemeMapKey(className)),
+            needs     = proto => {
+                // What is above the Neo classes, or is none, has no name to look up
+                if (!proto?.className || checked.has(proto)) {
+                    return false
+                }
+
+                checked.add(proto);
+
+                return isPending(proto.className) || Boolean(proto.additionalThemeFiles?.some(isPending)) || needs(proto.__proto__)
+            };
+
+        me.themeRegistry.get(windowId)?.forEach((entries, mapClassName) => {
+            [...entries.values()].some(entry => entry.holdsMounts) && pending.add(mapClassName)
+        });
+
+        return pending.size > 0 && (pending.has('Neo.Global') ||
+            components.some(component => component.getThemedParts().some(needs)))
+    }
+
+    /**
      * @summary Whether a window can paint a theme now: it admits the theme, and every class it holds has the theme's
-     * sheets loaded or requested behind the mount barrier. A `theme` config naming a theme that fails this waits for its
-     * load (`Neo.component.Base#beforeSetTheme`).
+     * sheets loaded or requested for its mount. A `theme` config naming a theme that fails this waits for its load
+     * (`Neo.component.Base#beforeSetTheme`).
      *
-     * The barrier holds every mount and update until its requests settle, and a class requests behind it before its
-     * first instance mounts, so nothing paints before those sheets are in. A runtime load holds no paint
-     * ({@link #loadThemeFiles}): its theme fails this until its sheets are in. No window paints anything: a
-     * component without one holds its theme for the window it gets, whatever the app lists.
+     * A class requests its sheets before its first instance mounts, and no update shows that instance before they are
+     * in ({@link #awaitsThemeFiles}). A runtime load holds no paint ({@link #loadThemeFiles}): its theme fails this until
+     * its sheets are in. No window paints anything: a component without one holds its theme for the window it gets,
+     * whatever the app lists.
      * @param {String|null} windowId
      * @param {String}      theme
      * @returns {Boolean}
@@ -225,8 +260,7 @@ class App extends Base {
      * is not available (e.g. React wrappers). For native Neo.mjs E2E testing,
      * use the Neural Link Bridge instead.
      *
-     * Mounting a component into the document.body
-     * @example:
+     * @example <caption>Mounting a component into the document.body</caption>
      *     Neo.worker.App.createNeoInstance({
      *         ntype        : 'button',
      *         autoInitVnode: true,
@@ -234,12 +268,11 @@ class App extends Base {
      *         text         : 'Hi Nige!'
      *     }).then(result => console.log(result.id))
      *
-     * Inserting a component into a container
-     * @example:
+     * @example <caption>Inserting a component into a container</caption>
      *     Neo.worker.App.createNeoInstance({
      *         ntype      : 'button',
      *         parentId   : 'neo-container-3',
-     *         parentIndex: 0
+     *         parentIndex: 0,
      *         text       : 'Hi Nige!'
      *     }).then(result => console.log(result.id))
      *
@@ -341,7 +374,7 @@ class App extends Base {
      * is not available (e.g. React wrappers). For native Neo.mjs E2E testing,
      * use the Neural Link Bridge instead.
      *
-     * @example:
+     * @example
      *     Neo.worker.App.destroyNeoInstance('neo-button-3').then(result => console.log(result.success))
      *
      * @param {String} id
@@ -411,7 +444,7 @@ class App extends Base {
     }
 
     /**
-     * Cache to track which main thread addons have been instructed to load per window.
+     * The import of each main thread addon by window: `{[windowId]: {[name]: Promise<Boolean>}}`
      * @member {Object} windowAddons={}
      * @protected
      */
@@ -441,29 +474,29 @@ class App extends Base {
     canvasGroups = null
 
     /**
-     * Convenience shortcut to lazy-load main thread addons, in case they are not imported yet
+     * Convenience shortcut to lazy-load main thread addons, in case they are not imported yet. Requests that arrive while
+     * an addon loads wait for the same import, so their callers go on in the order they asked.
      * @param {String} name
      * @param {String} windowId
      * @returns {Promise<Neo.main.addon.Base>} The namespace of the addon to use via remote method access
      */
     async getAddon(name, windowId) {
-        let me = this;
-
-        me.windowAddons[windowId] ??= {};
-
-        // If we already instructed this specific window to load the addon, we can return the global proxy.
-        if (me.windowAddons[windowId][name]) {
-            return Neo.main?.addon?.[name];
-        }
+        let addons = this.windowAddons[windowId] ??= {};
 
         // We must forcefully import the addon on the target window thread if it's the first time
         // this specific window is requesting it via RMA, because the newly spawned windows
         // might not have it loaded in their main.js bundle native configuration.
-        await Neo.Main.importAddon({name, windowId});
+        addons[name] ??= Neo.Main.importAddon({name, windowId});
 
-        me.windowAddons[windowId][name] = true;
+        try {
+            await addons[name]
+        } catch (e) {
+            // The next request tries again
+            delete addons[name];
+            throw e
+        }
 
-        return Neo.main.addon[name]
+        return Neo.main?.addon?.[name]
     }
 
     /**
@@ -522,6 +555,16 @@ class App extends Base {
 
         return [...new Set(['src', 'theme-base', ...themes.flatMap(theme => themeMap[theme] || [])])]
             .filter(folder => available.includes(folder))
+    }
+
+    /**
+     * @summary The key of a class in the theme map. An app's classes stand below its `appThemeFolder`.
+     * @param {String} className
+     * @returns {String}
+     * @protected
+     */
+    getThemeMapKey(className) {
+        return getThemeNamespace(className, Neo.appsByName[className.split('.')[0]]?.[0]?.appThemeFolder)
     }
 
     /**
@@ -671,14 +714,8 @@ class App extends Base {
             return
         }
 
-        // we need to modify app related class names
-        if (!className.startsWith('Neo.')) {
-            mapClassName = getThemeNamespace(className, Neo.appsByName[className.split('.')[0]]?.[0]?.appThemeFolder);
-            className    = getThemeNamespace(className)
-        }
-
-        mapClassName ??= className;
-        registry       = me.getThemeRegistry(windowId);
+        mapClassName = me.getThemeMapKey(className);
+        registry     = me.getThemeRegistry(windowId);
 
         // A registered class registered its parents first
         if (registry.has(mapClassName)) {
@@ -695,7 +732,7 @@ class App extends Base {
 
         if (Neo.ns(mapClassName, false, cssMap.fileInfo)) {
             // A class an SSR server rendered (`config.cssMap`) arrived with its listed themes' sheets
-            me.registerThemeClass({delivered: !!Neo.ns(`${windowId}.${className}`, false, cssMap), mapClassName, windowId});
+            me.registerThemeClass({delivered: !!Neo.ns(`${windowId}.${getThemeNamespace(className)}`, false, cssMap), mapClassName, windowId});
             me.requestThemeSheets({holdMounts: true, mapClassName, themes: me.getWindowThemes(windowId), windowId})
         }
     }
@@ -724,7 +761,7 @@ class App extends Base {
      * The window admits the theme as the load starts, so a class that mounts meanwhile requests it too. Before the theme
      * map arrives, the load waits for it: the window's classes register as it lands, with the admitted theme among
      * their requests. A load whose sheets are all loaded resolves without asking Main, and one in flight is joined.
-     * The load never holds the mount barrier (`countLoadingThemeFiles`), so a painted view keeps updating meanwhile.
+     * No mount or update waits for the load, so a painted view keeps updating meanwhile.
      * A failed load rejects: its sheets keep no entry, so loading the theme again requests them again, and a theme the
      * window did not admit before leaves the admitted ones.
      * @param {String} windowId
@@ -941,14 +978,14 @@ class App extends Base {
      * @param {Object} data
      */
     onFragmentChange(data) {
-        const payload = data?.data;
+        let payload = data?.data;
 
         if (payload) {
-            const {fragment, hashString, windowId} = payload;
+            let {fragment, hashString, windowId} = payload;
 
             HashHistory.updateFragment(payload);
 
-            for (const cfg of [Neo.windowConfigs?.[windowId], Neo.config]) {
+            for (let cfg of [Neo.windowConfigs?.[windowId], Neo.config]) {
                 if (cfg?.hash && cfg.hash.windowId === windowId && cfg.hash.hashString === hashString) {
                     fragment ? (cfg.hash.fragment = fragment) : delete cfg.hash.fragment
                 }
@@ -999,12 +1036,12 @@ class App extends Base {
             module.onStart();
             delete Neo.bootingWindowId;
 
-            const initialHash = appConfig.hash;
+            let initialHash = appConfig.hash;
 
             // short delay to ensure Component Controllers are ready
             if (initialHash) {
                 return me.timeout(5).then(() => {
-                    const windowStillLive = (!hasWindowConfig || Boolean(Neo.windowConfigs?.[windowId])) && !me.isWindowDeparted?.(windowId);
+                    let windowStillLive = (!hasWindowConfig || Boolean(Neo.windowConfigs?.[windowId])) && !me.isWindowDeparted?.(windowId);
 
                     if (windowStillLive && !HashHistory.getCount(windowId)) {
                         HashHistory.push(initialHash)
@@ -1083,7 +1120,7 @@ class App extends Base {
 
         Neo.windowConfigs = Neo.windowConfigs || {};
 
-        const windowConfig = Neo.clone(data, true);
+        let windowConfig = Neo.clone(data, true);
 
         windowConfig.devRefresh = msg.devRefresh === true &&
             (data.environment === 'development' || data.environment === 'dist/development');
@@ -1134,7 +1171,7 @@ class App extends Base {
 
         config.remotesApiUrl && import('../remotes/Api.mjs');
 
-        const aiClientBoot = me.resolveAiClientBoot(config);
+        let aiClientBoot = me.resolveAiClientBoot(config);
 
         if (aiClientBoot) {
             me.aiClientPromise = import('../ai/Client.mjs').then(({default: client}) => {
@@ -1185,7 +1222,7 @@ class App extends Base {
                 if (event.data.action === 'vdomChannelActive') {
                     // A departing window can deliver its provisional port after a sibling delivered the replacement.
                     // Only the port still owned by VDom can answer this handshake.
-                    const previous = me.channelPorts.vdom;
+                    let previous = me.channelPorts.vdom;
                     if (previous && previous !== port) {
                         me.rejectVdomReplies(previous);
                         previous.close()
@@ -1215,7 +1252,7 @@ class App extends Base {
      * @protected
      */
     onReply(msg) {
-        const pending = this.promises[msg.replyId];
+        let pending = this.promises[msg.replyId];
 
         if (pending?.vdomPort && !msg.reject && msg.success === true) {
             pending.mainAckReceived = true;
@@ -1231,7 +1268,7 @@ class App extends Base {
      * @protected
      */
     onVdomTreeReply({replyId, domAckRequired, data}) {
-        const pending = this.promises[replyId];
+        let pending = this.promises[replyId];
 
         if (!pending?.vdomPort) return;
 
@@ -1258,7 +1295,7 @@ class App extends Base {
      * @protected
      */
     rejectVdomReplies(port, windowId) {
-        for (const [replyId, pending] of Object.entries(this.promises)) {
+        for (let [replyId, pending] of Object.entries(this.promises)) {
             if (port && pending.vdomPort === port && (!windowId || !this.isSharedWorker || pending.windowId === windowId)) {
                 this.onReply({replyId, reject: true, data: new Error('VDom channel failed before update completed')})
             }
@@ -1276,17 +1313,17 @@ class App extends Base {
         if (dest !== 'vdom' || !Message.isVdomUpdate(opts)) {
             return super.promiseMessage(dest, opts, transfer)
         }
-        const port = this.channelPorts.vdom;
+        let port = this.channelPorts.vdom;
         if (!port) return Promise.reject(new Error('VDom update channel is unavailable'));
 
-        const result  = super.promiseMessage(dest, opts, transfer),
+        let result    = super.promiseMessage(dest, opts, transfer),
               id      = opts.id,
               pending = this.promises[id];
 
         if (!pending) return result;
 
         pending.vdomPort = port;
-        const timer = setTimeout(() => {
+        let timer = setTimeout(() => {
             if (this.promises[id] === pending) {
                 this.onReply({replyId: id, reject: true, data: new Error('VDom update timed out waiting for its tree and DOM acknowledgement')})
             }
@@ -1332,6 +1369,51 @@ class App extends Base {
      */
     onFontChange(msg) {
         this.fire('fontChange', msg.data)
+    }
+
+    /**
+     * @summary Route an opted-in document through its own App worker connection.
+     * The receiving port owns the window. An out-of-date visit cannot carry a response into its replacement.
+     * @param {Object} msg Browser activation, retirement or tool call
+     * @param {Object} [sourcePort] Connection selected by the worker
+     * @protected
+     */
+    async onWebMcp(msg, sourcePort) {
+        let me       = this,
+            windowId = me.isSharedWorker ? sourcePort?.windowId : Neo.config.windowId,
+            config   = Neo.windowConfigs?.[windowId],
+            current  = () => windowId && (!me.isSharedWorker || sourcePort && me.isCurrentPort(sourcePort, {windowId})),
+            result   = {error: 'Unavailable'};
+
+        if (!current()) return;
+
+        try {
+            if (msg.windowId === windowId && (msg.phase === 'close' || ['read', 'write'].includes(config?.webMcp))) {
+                let client = Neo.ai?.Client, openings = me.webMcpOpenings;
+
+                if (msg.phase === 'open') {
+                    openings.set(config, msg);
+                    let modules = [import('../ai/Client.mjs'), import('../ai/client/BrowserTools.mjs')];
+                    if (config.webMcp === 'write') modules.push(import('../ai/client/BrowserWriter.mjs'));
+                    await Promise.all(modules);
+                    client = Neo.ai.Client;
+                    if (openings.get(config) !== msg) return;
+                    openings.delete(config)
+                } else if (msg.phase === 'close' && !msg.visitId) {
+                    openings.delete(config)
+                }
+
+                if (current() && config === Neo.windowConfigs?.[windowId]) {
+                    result = await client?.handleWebMcp(msg, sourcePort) ?? result
+                }
+            }
+        } catch {
+            // The caller receives a bounded error without implementation details.
+        }
+
+        if (msg.phase === 'execute' && current()) {
+            me.resolve({id: msg.id, origin: 'main', port: sourcePort?.id, windowId}, result)
+        }
     }
 
     /**
@@ -1521,8 +1603,8 @@ class App extends Base {
      * entries of its call.
      * @param {Object}   data
      * @param {Boolean}  [data.holdMounts=false] Count the call in `countLoadingThemeFiles` until its reply settles,
-     *                                           resolved or rejected, which holds every window's mounts and updates: a
-     *                                           mounting class's sheets do, a runtime switch's do not
+     *                                           resolved or rejected, and hold what needs the class in this window
+     *                                           meanwhile: a mounting class's sheets do, a runtime switch's do not
      * @param {String}   data.mapClassName       The class's theme-map key
      * @param {String[]} data.themes             The themes to load
      * @param {String}   data.windowId
@@ -1801,6 +1883,12 @@ class App extends Base {
  * @param {String} [data.fragment] The new fragment, absent when it was removed
  * @param {String} data.hashString The unchanged pathname route
  * @param {String} data.windowId
+ */
+
+/**
+ * Fires when theme sheets which hold mounts have arrived in a window. Others can still be on their way there, so a
+ * listener asks for its own ({@link Neo.worker.App#awaitsThemeFiles}). Carries no data.
+ * @event themeFilesArrived
  */
 
 /**

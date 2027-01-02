@@ -1,6 +1,7 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Tree-node model for the portal Tickets view, covering GitHub issues with lazy chunk folders.
  * @class Portal.model.Ticket
  * @extends Neo.data.Model
  */

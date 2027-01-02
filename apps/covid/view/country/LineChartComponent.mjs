@@ -1,6 +1,8 @@
 import AmChartComponent from '../../../../src/component/wrapper/AmChart.mjs';
 
 /**
+ * @summary AmChart wrapper drawing the selected country's historical data as a line chart.
+ *
  * @class Covid.view.country.LineChartComponent
  * @extends Neo.component.wrapper.AmChart
  */

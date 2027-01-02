@@ -6,23 +6,23 @@ setup({
     }
 });
 
-import {test, expect}                                          from '@playwright/test';
-import fs                                                      from 'node:fs';
-import os                                                      from 'node:os';
-import path                                                    from 'node:path';
-import {fileURLToPath}                                         from 'node:url';
-import {getPublishedExampleFamilies}                           from '../../../../../../../buildScripts/docs/seo/seoJson.mjs';
-import {EXAMPLES_DIR, orderCatalog, readExampleCatalog}        from '../../../../../../../buildScripts/util/exampleCatalog.mjs';
-import Neo                                                     from '../../../../../../../src/Neo.mjs';
-import * as core                                               from '../../../../../../../src/core/_export.mjs';
-import Sorter                                                  from '../../../../../../../src/collection/Sorter.mjs';
-import Example                                                 from '../../../../../../../apps/portal/model/Example.mjs';
-import ExampleCatalog                                          from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
-import {editionFamily, editionResource, withEditionMembership} from '../../../../../../../apps/portal/connection/catalogRecords.mjs';
-import ExampleGroup                                            from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
-import ExamplesList                                            from '../../../../../../../apps/portal/view/examples/List.mjs';
-import ExamplesStore                                           from '../../../../../../../apps/portal/store/Examples.mjs';
-import ExamplesMainContainer                                   from '../../../../../../../apps/portal/view/examples/MainContainer.mjs';
+import {test, expect}                                                             from '@playwright/test';
+import fs                                                                         from 'node:fs';
+import os                                                                         from 'node:os';
+import path                                                                       from 'node:path';
+import {fileURLToPath}                                                            from 'node:url';
+import {getPublishedExampleFamilies}                                              from '../../../../../../../buildScripts/docs/seo/seoJson.mjs';
+import {EXAMPLES_DIR, orderCatalog, readExampleCatalog}                           from '../../../../../../../buildScripts/util/exampleCatalog.mjs';
+import Neo                                                                        from '../../../../../../../src/Neo.mjs';
+import * as core                                                                  from '../../../../../../../src/core/_export.mjs';
+import Sorter                                                                     from '../../../../../../../src/collection/Sorter.mjs';
+import Example                                                                    from '../../../../../../../apps/portal/model/Example.mjs';
+import ExampleCatalog                                                             from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
+import {exampleReleaseLine, releaseLines, whatsNewFamily, withWhatsNewMembership} from '../../../../../../../src/util/ExampleLink.mjs';
+import ExampleGroup                                                               from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
+import ExamplesList                                                               from '../../../../../../../apps/portal/view/examples/List.mjs';
+import ExamplesStore                                                              from '../../../../../../../apps/portal/store/Examples.mjs';
+import ExamplesMainContainer                                                      from '../../../../../../../apps/portal/view/examples/MainContainer.mjs';
 
 const
     directory = path.dirname(fileURLToPath(import.meta.url)),
@@ -294,7 +294,7 @@ test.describe('Portal examples overview and group pages', () => {
         expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3')
     });
 
-    test('the hoisted group index links unbanded Apps plus every band with its count, and marks the open destination', async () => {
+    test('the hoisted group index links the groups above the bands plus every band with its count, and marks the open destination', async () => {
         const view  = createView(),
               index = view.getGroupIndex(),
               mobIx = view.getOverview().down({reference: 'overview-group-index'}),
@@ -600,43 +600,95 @@ test.describe('Portal examples overview and group pages', () => {
         })
     });
 
-    test('an edition borrows each canonical card once and hides its first-screen action when no member publishes', async () => {
-        const fixture = {id: 'preview-01', exampleIds: ['finance', 'finance', 'grid-big-data', 'missing-id']},
-              records = withEditionMembership(rawCatalog, fixture),
-              view    = createView(records),
-              action  = () => view.down({reference: 'start-heading'}).vdom.cn[2];
+    test("the What's new group derives its members from the newest release line, and no example names it by hand", async () => {
+        const rows = [
+            {id: 'newer', name: 'Newer', family: 'charts', since: '14.3.0', image: 'a.png', urls: {dist_prod: 'examples/a/index.html'}},
+            {id: 'unreleased', name: 'Unreleased', family: 'apps', image: 'b.png', urls: {dist_prod: 'examples/b/index.html'}},
+            {id: 'patch', name: 'Patch', family: 'apps', since: '14.3.1', image: 'c.png', urls: {dist_prod: 'examples/c/index.html'}},
+            {id: 'older', name: 'Older', family: 'lists', since: '14.2.0', image: 'd.png', urls: {dist_prod: 'examples/d/index.html'}},
+            {id: 'book', name: 'Book', family: 'lists', since: '14.2.0', image: 'e.png', urls: {dist_prod: 'examples/e/index.html'}, alsoIn: [whatsNewFamily]},
+            {id: 'flagship', name: 'Flagship', family: 'charts', since: '14.3.0', featured: true, image: 'f.png', urls: {dist_prod: 'examples/f/index.html'}}
+        ],
+              derived = withWhatsNewMembership(structuredClone(rows));
 
-        expect(action()).toMatchObject({text: 'New in Preview 01', href: '#/examples/new-in-preview-01', removeDom: false});
-        expect(view.getGroupStore().get(editionFamily)).toMatchObject({count: 0, crossCount: 2});
-        expect(pageIds(view, editionFamily)).toEqual(['grid-big-data', 'finance']);
-        expect(pageIds(view, 'apps')).toContain('finance');
-        expect(records.find(r => r.id === 'grid-big-data').featured).toBe(true);
-        expect(rawCatalog.find(r => r.id === 'finance').alsoIn).not.toContain(editionFamily);
+        // the newest line and the unreleased records derive; `14.3.1` joins `14.3.0`; the book keeps its hand-written entry
+        expect(derived.find(row => row.id === 'newer').alsoIn).toEqual([whatsNewFamily]);
+        expect(derived.find(row => row.id === 'unreleased').alsoIn).toEqual([whatsNewFamily]);
+        expect(derived.find(row => row.id === 'patch').alsoIn).toEqual([whatsNewFamily]);
+        expect(derived.find(row => row.id === 'older').alsoIn).toBeUndefined();
+        expect(derived.find(row => row.id === 'book').alsoIn).toEqual([whatsNewFamily]);
+        // the input stays untouched
+        expect(rows.find(row => row.id === 'newer').alsoIn).toBeUndefined();
 
-        await view.getController().onExamplesRoute({itemId: editionFamily});
-        expect(openCard(view)).toBe(editionFamily);
-        view.getCatalogStore().data = withEditionMembership(rawCatalog, {...fixture, exampleIds: ['missing-id']});
-        expect(view.getGroupPage(editionFamily)).toBeFalsy();
-        expect(action().removeDom).toBe(true);
-        expect(openCard(view)).toBe('overview')
+        // a catalog without any `since` derives no member: the group is the book alone
+        const timeless = withWhatsNewMembership([
+            {id: 'book', family: 'lists', image: 'e.png', urls: {dist_prod: 'examples/e/index.html'}, alsoIn: [whatsNewFamily]},
+            {id: 'plain', family: 'apps', image: 'b.png', urls: {dist_prod: 'examples/b/index.html'}}
+        ]);
+        expect(timeless.find(row => row.id === 'book').alsoIn).toEqual([whatsNewFamily]);
+        expect(timeless.find(row => row.id === 'plain').alsoIn).toBeUndefined();
+
+        const view = createView(derived);
+
+        expect(derived.find(row => row.id === 'flagship').alsoIn).toEqual([whatsNewFamily]);
+        expect(view.getGroupStore().get(whatsNewFamily)).toMatchObject({count: 0, crossCount: 5});
+        expect(pageIds(view, whatsNewFamily)).toEqual(['newer', 'unreleased', 'patch', 'book', 'flagship']);
+        expect(view.getGroupPage(whatsNewFamily)).toBeTruthy();
+
+        // the published address of the 3 Dec preview keeps opening the group
+        await view.getController().onExamplesRoute({itemId: 'new-in-preview-01'});
+        expect(openCard(view)).toBe(whatsNewFamily);
+
+        // the alias keeps the raw page query: the old address with a device filter opens the group and keeps the filter
+        await view.getController().onExamplesRoute({itemId: 'new-in-preview-01'}, {search: 'env=phone'});
+        expect(openCard(view)).toBe(whatsNewFamily);
+        expect(view.environmentFilter).toBe('phone');
+        expect(view.getController().environmentFilterSource).toBe('url')
     });
 
-    test('the search index publishes the same edition members and omits the route for a missing or empty edition', async () => {
-        const root    = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-edition-seo-')),
-              file    = path.join(root, 'resources', editionResource),
-              options = {root, examplesDir: path.join(repoRoot, EXAMPLES_DIR),
-                  familyDefinitions: ExamplesMainContainer.config.familyDefinitions},
-              group = async () => (await getPublishedExampleFamilies(options)).find(item => item.family === editionFamily);
-        try {
-            expect(await group()).toBeUndefined();
-            fs.mkdirSync(path.dirname(file), {recursive: true});
-            fs.writeFileSync(file, JSON.stringify({id: 'preview-01', exampleIds: []}));
-            expect(await group()).toBeUndefined();
-            fs.writeFileSync(file, JSON.stringify({id: 'preview-01', exampleIds: ['finance', 'finance', 'absent']}));
-            expect((await group()).records.map(row => row.id)).toEqual(['finance'])
-        } finally {
-            fs.rmSync(root, {recursive: true, force: true})
+    test("the What's new page names the newest release line, and every other group keeps its sentence", () => {
+        const definitions = ExamplesMainContainer.config.familyDefinitions,
+              sentence    = family => definitions.find(definition => definition.family === family).sentence,
+              line        = (view, family) => view.getGroupPage(family).down({reference: 'group-heading'}).vdom.cn[1].text,
+              row         = (id, since, config) => ({
+                  id, name: id, family: 'charts', image: `${id}.png`, urls: {dist_prod: `examples/${id}/index.html`}, ...(since && {since}), ...config
+              }),
+              lent        = {family: 'lists', alsoIn: [whatsNewFamily]};
+
+        for (const [name, rows, expected] of [
+            ['released members',              [row('a', '14.3.0'), row('b', '14.2.0')],                        '1 live example · Added in Neo.mjs 14.3'],
+            ['an older record lent by hand',  [row('a', '14.3.0'), row('b', '14.2.0', lent)],                  '2 live examples · Added in Neo.mjs 14.3'],
+            ['a member no release holds yet', [row('a', '14.3.0'), row('b')],                                  '2 live examples · Added in Neo.mjs 14.3 and since'],
+            ['one this build cannot open',    [row('a', '14.3.0'), row('b', null, {hiddenIn: ['dist_prod']})], '1 live example · Added in Neo.mjs 14.3'],
+            ['a patch release',               [row('a', '14.3.0'), row('b', '14.3.1')],                        '2 live examples · Added in Neo.mjs 14.3'],
+            ['a two-digit minor',             [row('a', '14.9.0'), row('b', '14.10.0')],                       '1 live example · Added in Neo.mjs 14.10'],
+            ['a catalog without `since`',     [row('a'), row('b', null, lent)],                                `1 live example · ${sentence(whatsNewFamily)}`]
+        ]) {
+            const view = createView(ExampleCatalog.published(rows));
+
+            expect(line(view, whatsNewFamily), name).toBe(expected);
+            expect(line(view, 'charts'), name).toContain(` · ${sentence('charts')}`);
+            view.destroy()
         }
+
+        exampleView = null
+    });
+
+    test("the search index publishes the derived members of the What's new group from the shared rule", async () => {
+        const options = {examplesDir: path.join(repoRoot, EXAMPLES_DIR),
+                familyDefinitions: ExamplesMainContainer.config.familyDefinitions},
+              group     = async () => (await getPublishedExampleFamilies(options)).find(item => item.family === whatsNewFamily),
+              line      = releaseLines(rawCatalog).at(-1),
+              published = await group();
+
+        expect(published).toBeTruthy();
+        // the illustrated book leads and the unreleased demonstrations follow; nothing from an older line joins
+        expect(published.records.map(row => row.id)).toContain('gallery-book');
+        expect(published.records.map(row => row.id)).toContain('mended-year');
+        expect(published.records.map(row => row.id)).not.toContain('finance');
+        published.records.forEach(row => {
+            expect(!row.since || exampleReleaseLine(row.since) === line || row.id === 'gallery-book', row.id).toBe(true)
+        })
     });
 
     for (const [name, images, published] of [
@@ -988,6 +1040,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
             expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
             expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
+            expect(overview.down({reference: 'overview-action-gravity-desk'})).toMatchObject({hidden: false, ui: 'tertiary'});
 
             // Switching to phone-ready updates Overview, GroupPage stores, GroupIndex counts, and Storage
             controller.onSelectEnvironment({component: {environmentValue: 'phone'}});
@@ -1001,6 +1054,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-gallery-book'}).iconCls).toBe('fa fa-play');
             expect(overview.down({reference: 'overview-action-gallery-book'}).iconPosition).toBe('start');
             expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(true);
+            expect(overview.down({reference: 'overview-action-gravity-desk'})).toMatchObject({hidden: false, ui: 'tertiary'});
             expect(overview.down({reference: 'overview-intro'}).vdom.cn[0].text)
                 .toBe(`${phone.length} phone-ready examples in ${phoneGroups.length} groups`);
             expect(overview.getList().store.items.map(r => r.id))
@@ -1177,14 +1231,12 @@ test.describe('Portal examples overview and group pages', () => {
 });
 
 const {records: rawCatalog} = await readExampleCatalog(path.join(repoRoot, EXAMPLES_DIR)),
-      editionPath           = path.join(repoRoot, 'resources', editionResource),
-      edition               = fs.existsSync(editionPath) ? JSON.parse(fs.readFileSync(editionPath, 'utf8')) : null,
-      catalog               = withEditionMembership(rawCatalog, edition),
+      catalog               = withWhatsNewMembership(rawCatalog),
       modes                 = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
       // the 12 Start here demonstrations placed first in featured catalog order
       startHereIds = [
-          'workstation', 'gallery-book', 'devindex', 'neon-optics', 'marbling-room', 'grid-big-data',
-          'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop', 'seed-library'
+          'workstation', 'gallery-book', 'overprint', 'neon-optics', 'gravity-desk', 'mended-year',
+          'grid-big-data', 'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop'
       ],
       componentExampleIds = [
           'carousel', 'chip', 'circle', 'clock', 'magic-move-text',
@@ -1194,12 +1246,13 @@ const {records: rawCatalog} = await readExampleCatalog(path.join(repoRoot, EXAMP
       ],
       // every group: each has a card or tile a production build opens on this catalog, in definition order
       publishedRoutes = [
-          ...(catalog.some(record => record.alsoIn?.includes(editionFamily)) ? ['/examples/' + editionFamily] : []),
-          '/examples/apps', '/examples/grid', '/examples/tree', '/examples/lists', '/examples/charts',
+          ...(catalog.some(record => record.alsoIn?.includes(whatsNewFamily)) ? ['/examples/' + whatsNewFamily] : []),
+          '/examples/apps', '/examples/canvas', '/examples/multi-window',
+          '/examples/grid', '/examples/tree', '/examples/lists', '/examples/charts',
           '/examples/calendar', '/examples/scheduler', '/examples/gantt', '/examples/board',
           '/examples/dashboard', '/examples/tabs', '/examples/layouts', '/examples/dialogs',
           '/examples/forms', '/examples/buttons', '/examples/components',
-          '/examples/multi-window', '/examples/platform', '/examples/state', '/examples/functional', '/examples/drag-drop'
+          '/examples/platform', '/examples/state', '/examples/functional', '/examples/drag-drop'
       ],
       // [home count, count from other groups] per published group in a production build, in definition order, from the
       // records by the view's rule. A group's records live in its own file, whose diff says which group gained what, so
@@ -1349,6 +1402,7 @@ test.describe('Portal examples canonical catalog', () => {
         const groups = ExamplesMainContainer.config.familyDefinitions.map(definition => definition.family),
               moved  = {
                   apps        : ['webdesktop', 'devindex', 'covid-dashboard', 'portal'],
+                  canvas      : ['offscreen-canvas'],
                   components  : ['liquid-glass'],
                   dashboard   : ['dock-choreography', 'dock-layouts', 'dock-cross-window', 'dock-tear-out'],
                   dialogs     : ['dialog-drag-drop'],
@@ -1356,15 +1410,15 @@ test.describe('Portal examples canonical catalog', () => {
                   'grid-table': ['timeline-basic'],
                   layouts     : ['layout-form'],
                   lists       : ['helix', 'covid-helix', 'covid-gallery', 'gallery'],
-                  platform    : ['offscreen-canvas'],
                   scheduler   : ['scheduler-basic'],
                   state       : ['state-provider'],
                   tabs        : ['tab-container']
               };
 
-        expect(groups[0]).toBe(editionFamily);
+        expect(groups[0]).toBe(whatsNewFamily);
         expect(new Set(ExamplesMainContainer.config.familyDefinitions.map(definition => definition.band).filter(Boolean)).size).toBe(5);
-        expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'apps').band).toBeNull();
+        expect(ExamplesMainContainer.config.familyDefinitions.filter(definition => !definition.band).map(definition => definition.family))
+            .toEqual([whatsNewFamily, 'apps', 'canvas', 'multi-window']);
         expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'forms').tileHeading).toBe('Field types');
 
         catalog.forEach(record => {
@@ -1423,6 +1477,17 @@ test.describe('Portal examples canonical catalog', () => {
         expect(rows.map(row => row.id)).toEqual(['old', 'older', 'before', 'newest', 'unreleased', 'featured', 'newestTie'])
     });
 
+    test('display order joins a patch release to its release line', () => {
+        const rows = [
+            {id: 'patch', order: 10, since: '14.3.1'},
+            {id: 'minor', order: 20, since: '14.3.0'},
+            {id: 'older', order: 30, since: '14.2.0'}
+        ];
+
+        // `14.3.1` shares the newest line's tier with `14.3.0`, in authored order; 14.2.0 closes the list
+        expect(ExampleCatalog.order(rows).map(row => row.id)).toEqual(['patch', 'minor', 'older'])
+    });
+
     test('display order keeps the order given when no record carries `since`', () => {
         const rows = [{id: 'a', order: 20}, {id: 'b', order: 10, featured: true}];
 
@@ -1436,18 +1501,16 @@ test.describe('Portal examples canonical catalog', () => {
                   .map(record => record.id);
 
         const apps = [
-            'workstation', 'devindex', 'webdesktop', 'seed-library', 'pattern-room', 'copper-signal-desk', 'umbra',
-            'middle-watch', 'note-g', 'daybook', 'campanile-studio', 'proof-desk', 'shared-covid'
+            'workstation', 'overprint', 'webdesktop', 'seed-library', 'pattern-room', 'copper-signal-desk', 'umbra',
+            'middle-watch', 'note-g', 'daybook', 'campanile-studio', 'proof-desk', 'devindex', 'shared-covid'
         ];
 
         expect(cards('apps').filter(id => apps.includes(id))).toEqual(apps);
 
         const multiWindow = [
-            'workstation', 'neon-optics', 'webdesktop', 'resonance-table', 'aether-tunnel', 'last-connection',
-            'glass-house', 'umbra', 'proof-desk'
+            'workstation', 'neon-optics', 'gravity-desk', 'webdesktop', 'resonance-table', 'aether-tunnel',
+            'last-connection', 'glass-house', 'umbra', 'proof-desk'
         ];
-
-        if (catalog.some(record => record.id === 'gravity-desk')) multiWindow.splice(3, 0, 'gravity-desk');
 
         expect(cards('multi-window').filter(id => multiWindow.includes(id))).toEqual(multiWindow);
         // the overview keeps its featured cards in authored order
@@ -1459,20 +1522,14 @@ test.describe('Portal examples canonical catalog', () => {
      * @summary The section's catalog Store, its folder reads held: each request waits until the test answers it.
      * @returns {{store: Portal.store.Examples, url: String, index: String[], requests: Map<String, Function>}}
      */
-    function createHeldCatalog(editionData=edition) {
+    function createHeldCatalog() {
         const {pipeline} = ExamplesMainContainer.config.stateProvider.stores.catalog,
               dir        = path.join(repoRoot, EXAMPLES_DIR),
               requests   = new Map(),
               store      = Neo.create(ExamplesStore, {pipeline: {...pipeline, connection: {...pipeline.connection}}});
 
-        store.pipeline.connection.promiseJson = ({url}) => new Promise((resolve, reject) => {
-            requests.set(url, () => {
-                if (url.endsWith(editionResource)) {
-                    if (!editionData) return reject({status: 404});
-                    return resolve({json: editionData})
-                }
-                resolve({json: JSON.parse(fs.readFileSync(path.join(dir, path.basename(url)), 'utf8'))})
-            })
+        store.pipeline.connection.promiseJson = ({url}) => new Promise(resolve => {
+            requests.set(url, () => resolve({json: JSON.parse(fs.readFileSync(path.join(dir, path.basename(url)), 'utf8'))}))
         });
 
         return {store, url: pipeline.connection.url, index: JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')), requests}
@@ -1492,8 +1549,8 @@ test.describe('Portal examples canonical catalog', () => {
             expect([store.isLoadPending, store.isLoading]).toEqual([true, true]);
             await expect.poll(() => [...requests.keys()]).toEqual([url]);
             requests.get(url)();
-            await expect.poll(() => requests.size).toBe(index.length + 2);
-            expect([...requests.keys()].slice(1)).toEqual([...groupUrls, Neo.config.resourcesPath + editionResource]);
+            await expect.poll(() => requests.size).toBe(index.length + 1);
+            expect([...requests.keys()].slice(1)).toEqual(groupUrls);
             expect([store.isLoadPending, store.isLoading]).toEqual([true, true]);
 
             [...requests.values()].slice(1).forEach(answer => answer());
@@ -1514,7 +1571,7 @@ test.describe('Portal examples canonical catalog', () => {
 
         await expect.poll(() => requests.size).toBe(1);
         requests.get(url)();
-        await expect.poll(() => requests.size).toBe(index.length + 2);
+        await expect.poll(() => requests.size).toBe(index.length + 1);
 
         store.destroy();
         [...requests.values()].slice(1).forEach(answer => answer());
@@ -1522,17 +1579,18 @@ test.describe('Portal examples canonical catalog', () => {
         await expect(loading).rejects.toBe(Neo.isDestroyed)
     });
 
-    test('an unavailable edition leaves the canonical catalog and its original memberships usable', async () => {
-        const {store, url, index, requests} = createHeldCatalog(null);
+    test("the catalog store read derives the What's new membership on the way out", async () => {
+        const {store, url, index, requests} = createHeldCatalog();
         try {
             const loading = store.load();
             await expect.poll(() => requests.size).toBe(1);
             requests.get(url)();
-            await expect.poll(() => requests.size).toBe(index.length + 2);
+            await expect.poll(() => requests.size).toBe(index.length + 1);
             [...requests.values()].slice(1).forEach(answer => answer());
             const rows = await loading;
             expect(rows).toHaveLength(rawCatalog.length);
-            expect(rows.find(record => record.id === 'finance').alsoIn).toEqual(rawCatalog.find(record => record.id === 'finance').alsoIn)
+            expect(rows.find(record => record.id === 'mended-year').alsoIn).toContain(whatsNewFamily);
+            expect(rows.find(record => record.id === 'finance').alsoIn).not.toContain(whatsNewFamily)
         } finally {
             store.destroy()
         }
@@ -1611,9 +1669,9 @@ test.describe('Portal examples canonical catalog', () => {
         }
 
         expect(catalogStore.get('gravity-desk')).toMatchObject({
-            alsoIn       : ['platform', 'charts'],
+            alsoIn       : ['multi-window', 'platform', 'new'],
             environments : ['Desktop', 'Mobile'],
-            family       : 'multi-window',
+            family       : 'canvas',
             name         : 'Gravity Desk',
             sharedWorkers: true,
             sourceUrl    : 'examples/worker/gravityDesk',
@@ -1889,7 +1947,7 @@ test.describe('Portal examples canonical catalog', () => {
 
         view.getStateProvider().setData({size: 'x-small'});
         expect(overview.compactLead).toBe(true);
-        expect(intro.vdom.cn[1].text).toBe('Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.');
+        expect(intro.vdom.cn[1].text).toBe('Turn the pages of Gallery Book or launch planets in Gravity Desk.');
 
         view.getStateProvider().setData({size: 'large'});
         expect(overview.compactLead).toBe(false);

@@ -99,7 +99,7 @@ class EventDragZone extends DragZone {
             vdom      = me.dragProxyConfig?.vdom,
             clone     = VDomUtil.clone(vdom ? vdom : me.dragElement);
 
-        const config = {
+        let config = {
             module          : DragProxyComponent,
             appName         : me.appName,
             moveInMainThread: me.moveInMainThread,

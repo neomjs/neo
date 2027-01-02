@@ -4,6 +4,8 @@ import DomAccess from '../DomAccess.mjs';
 import DomEvents from '../DomEvents.mjs';
 
 /**
+ * @summary Adds support for using the Monaco Code Editor within neo.
+ *
  * Adds support for using the Monaco Code Editor within neo.
  * Repository: https://github.com/microsoft/monaco-editor
  * API: https://microsoft.github.io/monaco-editor/typedoc/index.html
@@ -189,7 +191,7 @@ class MonacoEditor extends Base {
      * @protected
      */
     registerMermaidLanguage() {
-        const {languages} = monaco;
+        let {languages} = monaco;
 
         if (languages.getLanguages().some(language => language.id === 'mermaid')) {
             return
@@ -253,7 +255,7 @@ class MonacoEditor extends Base {
      * @param {String} data.value
      */
     setLanguage(data) {
-        const model = this.map[data.id]?.getModel();
+        let model = this.map[data.id]?.getModel();
 
         model && monaco.editor.setModelLanguage(model, data.value)
     }

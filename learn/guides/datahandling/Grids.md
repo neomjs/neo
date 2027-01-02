@@ -227,7 +227,11 @@ Neo.mjs provides several specialized column types:
 
 - `Neo.grid.column.Base`: The default column type.
 - `Neo.grid.column.Index`: Displays the row number.
-- `Neo.grid.column.Component`: Renders a Neo.mjs component inside each cell.
+- `Neo.grid.column.Component`: Renders a Neo.mjs component inside each cell. When the cell component is a
+  `Neo.container.Base` returning record-derived `items` (for example, an action-button bar), `Container#items_`
+  reconciles same-class, same-identity (`id`, `name`, `reference`), non-bound child configs in place during row
+  recycling — updating labels, handlers, and resetting omitted keys to defaults without destroying or recreating child
+  components on scroll or sort.
 - `Neo.grid.column.Currency`: For formatting currency values.
 - `Neo.grid.column.AnimatedChange`: Animates cell value changes.
 - `Neo.grid.column.AnimatedCurrency`: Animates currency cell value changes.
@@ -253,6 +257,30 @@ about the cell, record, and store.
     renderer: data => `${data.record.firstname} ${data.record.lastname}`
 }
 ```
+
+### Components in Cells
+
+With `component`, each cell of a column holds a component. A function returns its config for a record:
+
+```javascript readonly
+{
+    dataField: 'id',
+    text     : 'Order',
+    component: ({record}) => ({
+        module : Button,
+        handler: () => console.log(`Buy ${record.symbol}`),
+        text   : `Buy ${record.symbol}`
+    })
+}
+```
+
+A grid recycles its rows, so the component gets this config again for each record that its row shows. A click runs the
+handler for the record that was under the pointer when it went down, even if the grid has sorted since. No handler runs if
+the store has lost that record by then, if it has no row any more, or if its button is disabled or hidden there.
+
+A new record with the key of a removed one is another record, so it doesn't get the click. With `useInternalId: false` on
+the grid, the key alone says which record it is. Then a click also survives a reload of the store. If your app uses the key
+of a removed record again for something else, keep the default.
 
 ### Nested Record Fields
 
@@ -280,6 +308,8 @@ columns: [
 The `examples/grid/nestedRecordFields` example provides a live demonstration of this feature.
 
 ### Grouped Column Headers
+
+<!-- neo-api: Neo.grid.Container/config/columns -->
 
 An entry of `columns` that holds its own `columns` array is a header group. Its `text` labels one header cell that spans its columns, in a row above the column headers. Groups and ungrouped columns go in the same array, and each region shows them in the order you declare them.
 
@@ -1003,6 +1033,25 @@ selected rows' records, or `[]` when the model selects cells or columns, or ther
 holds the grid's row ids instead, which are the store's internal ids while `useInternalId` is `true` (the default), not
 the record keys. To react to a change, listen to the model's `selectionChange` event, which carries the `records`.
 
+### Keyboard Navigation
+
+The selection model also decides what the keys do, once the focus is in the grid. The row or cell they reach is
+selected and scrolled into sight:
+
+| Key | Row model | Cell model |
+|---|---|---|
+| Up, Down | The row above or below, wrapping at both ends | The same column in the row above or below, wrapping at both ends |
+| Left, Right | Collapses or expands the selected row of a tree grid | The cell before or after, wrapping at both ends |
+| Home, End | The first or last row | The first or last cell of the row |
+| Ctrl+Home, Ctrl+End | The first or last row | The first cell of the first row, or the last cell of the last row |
+| PageUp, PageDown | One screen of rows up or down | One screen of rows up or down, in the same column |
+
+Home, End and the page keys stop at the first and the last row. The combined models move like `CellModel` and take the
+row or the column along. A `ColumnModel` moves its column with Left and Right only, so the browser scrolls the grid with
+the other keys, as it does with no model at all. An open cell editor keeps its own keys, Home and End included.
+
+[Grid Accessibility](./GridAccessibility.md) lists the keys per model.
+
 ## Cell Editing
 
 A grid that renders only what is visible meets a hard question the moment someone types into it. The cell under the
@@ -1164,10 +1213,11 @@ where its new value belongs.
 Locking or unlocking a column moves it to another body. The editor stays out of every cell until the bodies have
 swapped their columns, then returns with its draft.
 
-A suspended edit still answers Tab and Shift+Tab: they commit it and edit the next or previous cell. An arrow on the
-View commits the suspended draft before the selection model moves to the next row or cell, ending the edit. Either
-gesture blocks when the draft is invalid: selection stays put, the cell is scrolled back into sight, and the same
-editor takes focus with its validation error visible. Arrows inside an embodied editor keep their field's meaning.
+A suspended edit still answers Tab and Shift+Tab: they commit it and edit the next or previous cell. An arrow, Home, End
+or a page key on the View commits the suspended draft before the selection model moves to another row or cell, ending
+the edit. Either gesture blocks when the draft is invalid: selection stays put, the cell is scrolled back into sight,
+and the same editor takes focus with its validation error visible. Inside an embodied editor these keys keep their
+field's meaning.
 
 An IME composition in flight when its row leaves the pool survives as the draft. The composed text reaches the field
 as it is typed, so there is nothing that only the DOM holds.

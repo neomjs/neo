@@ -2,7 +2,6 @@
   "src/dialog/Base.mjs": {
     "method-jsdoc": ["Dialog.executeHeaderAction"],
     "method-order": ["Dialog.#afterAnimation","Dialog.#releaseBoundaryObservation","Dialog.afterSetTitle","Dialog.initVnode"],
-    "no-method-const": ["Dialog.afterSetDraggable","Dialog.afterSetResizable","Dialog.focusOnArrival","Dialog.getFirstField","Dialog.settleSheetSnap","Dialog.show","Dialog.syncDesktopResize","Dialog.syncTrapFocus"],
     "no-private-methods": ["Dialog.#afterAnimation","Dialog.#fitToBoundary","Dialog.#geometry","Dialog.#hasArea","Dialog.#isGeometryHeld","Dialog.#releaseBoundaryObservation","Dialog.#syncBoundaryListener"],
     "prefer-me-alias": ["Dialog.closeOrHide","Dialog.syncDesktopResize","Dialog.syncModalMask"]
   },

@@ -7,11 +7,12 @@ import Plugin from './Base.mjs';
  */
 class Responsive extends Plugin {
     /**
-     * Per-window registry tracking whether a viewport resize listener for `document.body` orientation classes is active.
-     * @member {Object} apps={}
+     * The Viewports which keep the orientation class on the `document.body` of their window up to date.
+     * @member {WeakSet<Neo.container.Viewport>} bodyClsViewports=new WeakSet()
+     * @protected
      * @static
      */
-    static apps = {}
+    static bodyClsViewports = new WeakSet()
 
     static config = {
         /**
@@ -109,21 +110,17 @@ class Responsive extends Plugin {
 
     /**
      * @summary Ensures one Viewport resize listener per window updates `document.body` orientation classes.
+     * The class describes the window, so the listener belongs to the Viewport and stays when this plugin goes or moves.
      * @param {Neo.container.Viewport|null} [viewport=this.getViewport()]
      */
     handleBodyCls(viewport=this.getViewport()) {
-        let me         = this,
-            {windowId} = me.owner,
-            {apps}     = me.constructor;
+        let me                 = this,
+            {bodyClsViewports} = me.constructor;
 
-        if (viewport && !apps[windowId]?.activeBodyUpdate) {
-            apps[windowId] = {
-                appId           : viewport.id,
-                activeBodyUpdate: true
-            };
-
+        if (viewport && !bodyClsViewports.has(viewport)) {
+            bodyClsViewports.add(viewport);
             viewport.monitorSize = true;
-            viewport.on('resize', me.onResizeBody, me)
+            viewport.on('resize', me.onResizeBody, viewport)
         }
     }
 
@@ -221,17 +218,16 @@ class Responsive extends Plugin {
     }
 
     /**
-     * Add either neo-landscape or neo-portrait to the parent viewport component.
+     * @summary Adds `neo-landscape` or `neo-portrait` to the Viewport's window `document.body` (called with the Viewport as `this`).
      * @param {Object} data
      */
     onResizeBody(data) {
-        let me          = this,
-            newRect     = data.contentRect,
+        let newRect     = data.contentRect,
             isLandscape = newRect.width >= newRect.height,
             addCls      = isLandscape ? 'neo-landscape' : 'neo-portrait',
             removeCls   = isLandscape ? 'neo-portrait' : 'neo-landscape';
 
-        Neo.applyDeltas(me.owner.windowId, {
+        Neo.applyDeltas(this.windowId, {
             id : 'document.body',
             cls: {
                 add   : [addCls],

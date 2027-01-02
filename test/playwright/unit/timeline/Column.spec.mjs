@@ -15,16 +15,18 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import BaseColumn     from '../../../../src/grid/column/Base.mjs';
-import GridContainer  from '../../../../src/grid/Container.mjs';
-import Store          from '../../../../src/data/Store.mjs';
-import EventStore     from '../../../../src/timeline/store/Events.mjs';
-import TimeAxis       from '../../../../src/timeline/TimeAxis.mjs';
-import TimeAxisHeader from '../../../../src/timeline/TimeAxisHeader.mjs';
-import TimelineColumn from '../../../../src/timeline/Column.mjs';
+import {test, expect}     from '@playwright/test';
+import Neo                from '../../../../src/Neo.mjs';
+import * as core          from '../../../../src/core/_export.mjs';
+import BaseColumn         from '../../../../src/grid/column/Base.mjs';
+import GridContainer      from '../../../../src/grid/Container.mjs';
+import GanttColumn        from '../../../../src/gantt/Column.mjs';
+import Store              from '../../../../src/data/Store.mjs';
+import SchedulerContainer from '../../../../src/scheduler/Container.mjs';
+import EventStore         from '../../../../src/timeline/store/Events.mjs';
+import TimeAxis           from '../../../../src/timeline/TimeAxis.mjs';
+import TimeAxisHeader     from '../../../../src/timeline/TimeAxisHeader.mjs';
+import TimelineColumn     from '../../../../src/timeline/Column.mjs';
 
 test.describe('Neo.timeline.Column', () => {
     test('extends Neo.grid.column.Base and registers Neo.timeline.Column', () => {
@@ -699,6 +701,182 @@ test.describe('Neo.timeline.Column bar accessible name', () => {
         } finally {
             col.destroy();
             axis.destroy()
+        }
+    });
+
+    test('a Gantt column subclass keeps the drag-create track for unscheduled tasks', () => {
+        let CustomGanttColumn = class extends GanttColumn {
+            static config = {
+                className: 'Test.Unit.Timeline.CustomGanttColumn'
+            }
+        };
+        CustomGanttColumn = Neo.setupClass(CustomGanttColumn);
+
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 0, 0, 0, 0),
+            end        : new Date(2026, 10, 10, 0, 0, 0, 0),
+            pxPerMinute: 1
+        });
+        const col = Neo.create(CustomGanttColumn, {
+            appName,
+            bufferPx     : 60,
+            timeAxis     : axis,
+            viewportWidth: 360
+        });
+
+        try {
+            const unscheduled = col.cellRenderer({
+                record: {id: 'r-unsched', name: 'Unscheduled'},
+                row   : {id: 'row-unsched'}
+            });
+            const scheduled = col.cellRenderer({
+                record: {
+                    id       : 'r-sched',
+                    name     : 'Scheduled',
+                    startDate: new Date(2026, 10, 9, 1, 0, 0, 0),
+                    endDate  : new Date(2026, 10, 9, 3, 0, 0, 0)
+                },
+                row: {id: 'row-sched'}
+            });
+
+            expect(unscheduled.cn[0].cls).toEqual(['neo-timeline-track', 'neo-draggable']);
+            expect(scheduled.cn[0].cls).toEqual(['neo-timeline-track'])
+        } finally {
+            col.destroy();
+            axis.destroy()
+        }
+    });
+});
+
+test.describe('Neo.timeline.Column#getBarNodeId', () => {
+    test('resolves the bar node id when an unlocked column precedes the timeline column in Grid and Scheduler', async () => {
+        const
+            axis          = Neo.create(TimeAxis, {
+                start      : new Date('2026-11-09T00:00:00Z'),
+                end        : new Date('2026-11-10T00:00:00Z'),
+                pxPerMinute: 1,
+                tickUnit   : 'hour'
+            }),
+            resourceStore = Neo.create(Store, {
+                keyProperty: 'id',
+                model      : {
+                    fields: [{name: 'id'}, {name: 'name'}, {name: 'notes'}]
+                },
+                data       : [
+                    {id: 'r-1', name: 'Resource 1', notes: 'Unlocked lead cell'}
+                ]
+            }),
+            eventStore    = Neo.create(EventStore, {
+                data: [{
+                    id        : 'ev-1',
+                    resourceId: 'r-1',
+                    title     : 'Window 1',
+                    startDate : new Date('2026-11-09T02:00:00Z'),
+                    endDate   : new Date('2026-11-09T04:00:00Z')
+                }]
+            }),
+            grid          = Neo.create(GridContainer, {
+                appName,
+                rowHeight: 40,
+                store    : resourceStore,
+                columns  : [
+                    {dataField: 'name',  text: 'Resource', locked: 'start', width: 160},
+                    {dataField: 'notes', text: 'Notes',    width: 140},
+                    {
+                        module       : TimelineColumn,
+                        ntype        : 'timeline-header',
+                        dataField    : 'timeline',
+                        text         : 'Schedule',
+                        timeAxis     : axis,
+                        eventStore,
+                        bufferPx     : 120,
+                        viewportWidth: 480
+                    }
+                ]
+            }),
+            scheduler     = Neo.create(SchedulerContainer, {
+                appName,
+                eventStore,
+                resourceColumns: [
+                    {dataField: 'name',  text: 'Resource', width: 160, locked: 'start'},
+                    {dataField: 'notes', text: 'Notes',    width: 140, locked: null}
+                ],
+                store        : resourceStore,
+                timeAxis     : axis,
+                viewportWidth: 480
+            });
+
+        try {
+            grid.body.containerWidth       = 800;
+            grid.view.availableHeight      = 160;
+            await grid.headerToolbar.passSizeToBody();
+
+            scheduler.body.containerWidth  = 800;
+            scheduler.view.availableHeight = 160;
+            await scheduler.headerToolbar.passSizeToBody();
+
+            const
+                gridRow      = grid.body.items.find(row => row.record?.id === 'r-1'),
+                gridCol      = grid.columns.get('timeline'),
+                schedulerRow = scheduler.body.items.find(row => row.record?.id === 'r-1');
+
+            expect(gridRow.vdom.cn.length).toBeGreaterThanOrEqual(2);
+            expect(gridRow.vdom.cn[0].data.field).toBe('notes');
+            expect(gridRow.vdom.cn[1].data.field).toBe('timeline');
+            expect(gridCol.getBarNodeId(gridRow.vdom, 'ev-1')).toBe(`${gridRow.id}__bar__ev-1`);
+
+            expect(schedulerRow.vdom.cn.length).toBeGreaterThanOrEqual(2);
+            expect(schedulerRow.vdom.cn[0].data.field).toBe('notes');
+            expect(schedulerRow.vdom.cn[1].data.field).toBe('timeline');
+            expect(scheduler.timelineColumn.getBarNodeId(schedulerRow.vdom, 'ev-1')).toBe(`${schedulerRow.id}__bar__ev-1`);
+            expect(scheduler.findBarId('ev-1')).toBe(`${schedulerRow.id}__bar__ev-1`);
+
+            // Removing the resource pools the row (row.record becomes null with display: none) while keeping stale cells
+            resourceStore.remove('r-1');
+            expect(scheduler.findBarId('ev-1')).toBeNull()
+        } finally {
+            scheduler.destroy();
+            grid.destroy();
+            eventStore.destroy();
+            resourceStore.destroy();
+            axis.destroy()
+        }
+    });
+
+    test('returns null for nullish inputs or missing events and matches numeric 0 without matching non-bar track children', () => {
+        const col = Neo.create(TimelineColumn, {appName});
+
+        try {
+            const rowVdom = {
+                id: 'row-edge',
+                cn: [{
+                    cls : ['neo-grid-cell', 'neo-timeline-cell'],
+                    data: {field: 'timeline', recordId: 'r-1'},
+                    cn  : [{
+                        cls: ['neo-timeline-cell'],
+                        cn : [{
+                            cls: ['neo-timeline-track'],
+                            cn : [
+                                {id: 'row-edge__now', cls: ['neo-timeline-now']},
+                                {id: 'row-edge__bar__0', cls: ['neo-timeline-bar'], data: {eventId: '0'}},
+                                {id: 'row-edge__bar__removed', removeDom: true, cls: ['neo-timeline-bar'], data: {eventId: 'gone'}}
+                            ]
+                        }]
+                    }]
+                }]
+            };
+
+            expect(col.getBarNodeId(null, '0')).toBeNull();
+            expect(col.getBarNodeId(undefined, '0')).toBeNull();
+            expect(col.getBarNodeId({}, '0')).toBeNull();
+            expect(col.getBarNodeId(rowVdom, null)).toBeNull();
+            expect(col.getBarNodeId(rowVdom, undefined)).toBeNull();
+            expect(col.getBarNodeId(rowVdom, 'missing')).toBeNull();
+            expect(col.getBarNodeId(rowVdom, '')).toBeNull();
+            expect(col.getBarNodeId(rowVdom, 'gone')).toBeNull();
+            expect(col.getBarNodeId(rowVdom, 0)).toBe('row-edge__bar__0')
+        } finally {
+            col.destroy()
         }
     });
 });

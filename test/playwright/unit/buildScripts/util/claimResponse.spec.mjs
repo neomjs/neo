@@ -6,39 +6,54 @@ import * as yaml      from 'js-yaml';
 
 import * as claimResponseModule from '../../../../../buildScripts/util/claimResponse.mjs';
 import {
+    CLAIM_24H_SINCE,
     CLAIM_RELEASE_SINCE,
     CLAIM_WINDOW_DAYS,
+    CLAIM_WINDOW_HOURS,
+    LEGACY_CLAIM_WINDOW_DAYS,
+    REVIEW_RESPONSE_WINDOW_HOURS,
     TEAM_ASSOCIATIONS,
-    changedCloseTargets,
+    claimReceiptMarker,
     claimRecords,
     claimText,
     closeTargets,
     decideClaim,
-    decidePullRequestRelease,
-    decidePullRequestTarget,
-    decideReply,
-    decideTargetRemoval,
-    decideWithdrawal,
+    decideUncuratedClaim,
     earlierClaim,
+    effectiveClaimTimestamp,
+    evaluateClaimState,
+    evaluatePullRequestQualification,
     holders,
     isClaim,
+    isExplicitSlashClaim,
     isTeamPermission,
     isWithdrawal,
+    latestReopenEpochMs,
     overlapMarker,
+    parseFiniteExtension,
     pickAlternatives,
     releaseMarker,
-    renderOverlapNotice,
     renderReply,
-    renderWithdrawalReply,
     replyMarker,
     staleAssignees,
     withdrawalMarker
 } from '../../../../../buildScripts/util/claimResponse.mjs';
 import {
+    changedCloseTargets,
+    coordinationMarker,
+    decideCompetingPrCoordination,
+    decidePullRequestRelease,
+    decidePullRequestTarget,
     decideScheduledExpiry,
+    decideTargetRemoval,
+    decideWithdrawal,
     expiryMarker,
+    renderCoordinationNotice,
     renderExpiryNotice,
-    renderScheduledExpirySummary
+    renderOverlapNotice,
+    renderScheduledExpirySummary,
+    renderWithdrawalReply,
+    selectCompetingPrCandidate
 } from '../../../../../buildScripts/util/claimExpiry.mjs';
 import {decideClaimHint} from '../../../../../buildScripts/util/claimGuidance.mjs';
 import {standing}        from '../../../../../buildScripts/util/contributorStanding.mjs';
@@ -83,6 +98,10 @@ const withdrawnClaim = comment('withdrawn-claimant', '2026-09-24T18:20:27Z', "Hi
 const withdrawal     = comment('withdrawn-claimant', '2026-09-24T18:36:29Z', "I'm stepping back from this one because the repository requires formal assignment before work starts, and I can't self-assign it. Please consider it available for another contributor.");
 
 const CANDIDATES = [19129, 19132, 19133, 19134, 19137, 19140];
+
+const NO_BLOCKERS = {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0};
+
+const decideReply = options => decideClaim(options)?.body ?? null;
 
 test.describe('buildScripts/util/claimResponse', () => {
     test.describe('isClaim reads intent, not keywords', () => {
@@ -162,9 +181,9 @@ test.describe('buildScripts/util/claimResponse', () => {
 
     test.describe('decideClaimHint guidance without ownership (#21194)', () => {
         const
-            now     = '2026-11-16T21:30:00Z',
+            now     = '2026-12-28T21:30:00Z',
             issue   = gfiIssue({number: 42, state: 'open'}),
-            unknown = comment('outside-dev', '2026-11-16T21:18:45Z',
+            unknown = comment('outside-dev', '2026-12-28T21:18:45Z',
                 'I can help after we agree on scope and payment. Work will not begin until we agree.', {id: 123}),
             marker  = '<!-- claim-guidance:v1 {"repo":"neomjs/neo","issue":42,"to":123} -->',
             hint    = (overrides = {}) => decideClaimHint({
@@ -207,7 +226,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             for (const id of [undefined, 0, -1, 1.5, '123', Number.MAX_SAFE_INTEGER + 1]) {
                 expect(hint({comment: {...unknown, user: {...unknown.user, id}}}), String(id)).toBeNull();
             }
-            for (const at of [undefined, null, 'not-a-date', '2026-11-16T21:18:44Z']) {
+            for (const at of [undefined, null, 'not-a-date', '2026-12-28T21:18:44Z']) {
                 expect(hint({now: at}), String(at)).toBeNull();
             }
             for (const key of ['comments', 'events', 'openPullRequests']) {
@@ -229,9 +248,9 @@ test.describe('buildScripts/util/claimResponse', () => {
 
         test('uses current holder state, including own claims and upstream PRs newer than the triggering comment', () => {
             const
-                ownClaim   = comment('outside-dev', '2026-11-16T21:20:00Z', '/claim', {id: 123}),
-                otherClaim = comment('other-dev', '2026-11-16T21:20:00Z', '/claim', {id: 456}),
-                release    = comment('other-dev', '2026-11-16T21:25:00Z', '/unclaim', {id: 456}),
+                ownClaim   = comment('outside-dev', '2026-12-28T21:20:00Z', '/claim', {id: 123}),
+                otherClaim = comment('other-dev', '2026-12-28T21:20:00Z', '/claim', {id: 456}),
+                release    = comment('other-dev', '2026-12-28T21:25:00Z', '/unclaim', {id: 456}),
                 expired    = comment('silent-dev', daysAfter(now, -CLAIM_WINDOW_DAYS - 1), '/claim', {id: 789});
             for (const claim of [ownClaim, otherClaim]) {
                 expect(hint({comments: [unknown, claim]})).toBeNull();
@@ -249,8 +268,8 @@ test.describe('buildScripts/util/claimResponse', () => {
 
         test('deduplicates replay and account renames, while keeping repository, issue and other accounts independent', () => {
             const
-                reply   = comment('github-actions[bot]', '2026-11-16T21:19:00Z', hint(), {type: 'Bot'}),
-                renamed = comment('renamed-dev', '2026-11-16T21:21:00Z', 'Is this available?', {id: 123});
+                reply   = comment('github-actions[bot]', '2026-12-28T21:19:00Z', hint(), {type: 'Bot'}),
+                renamed = comment('renamed-dev', '2026-12-28T21:21:00Z', 'Is this available?', {id: 123});
             expect(unknown.id).not.toBe(unknown.user.id);
             expect(hint({comments: [unknown, reply]})).toBeNull();
             expect(hint({comment: renamed, comments: [unknown, reply, renamed]})).toBeNull();
@@ -263,7 +282,7 @@ test.describe('buildScripts/util/claimResponse', () => {
         });
 
         test('ignores copied, other-bot, inline, malformed and unknown-version guidance receipts', () => {
-            const genuine = comment('github-actions[bot]', '2026-11-16T21:19:00Z', marker, {type: 'Bot'});
+            const genuine = comment('github-actions[bot]', '2026-12-28T21:19:00Z', marker, {type: 'Bot'});
             expect(hint({comments: [unknown, genuine]})).toBeNull();
             for (const forged of [
                 {...genuine, user: {login: 'outside-dev', type: 'User', id: 123}},
@@ -280,11 +299,11 @@ test.describe('buildScripts/util/claimResponse', () => {
         });
 
         test('a hint reserves nothing and cannot suppress the same contributor or another contributor later claiming', () => {
-            const reply = comment('github-actions[bot]', '2026-11-16T21:19:00Z', hint(), {type: 'Bot'});
+            const reply = comment('github-actions[bot]', '2026-12-28T21:19:00Z', hint(), {type: 'Bot'});
             expect(claimRecords([reply])).toEqual([]);
             for (const [login, id] of [['outside-dev', 123], ['other-dev', 456]]) {
                 const
-                    laterClaim = comment(login, '2026-11-16T21:22:00Z', '/claim', {id}),
+                    laterClaim = comment(login, '2026-12-28T21:22:00Z', '/claim', {id}),
                     comments   = [unknown, reply, laterClaim],
                     options    = {comment: laterClaim, comments, events: [], issue, repoUrl: REPO_URL};
                 expect(earlierClaim({...options, claimant: login})).toBeNull();
@@ -319,12 +338,15 @@ test.describe('buildScripts/util/claimResponse', () => {
     });
 
     test.describe('decideReply', () => {
-        test('the first claimant is first in line and may start now, with no promised time', () => {
-            const reply = decideReply({comment: firstClaim, comments: [firstClaim], issue: gfiIssue(), candidates: CANDIDATES, repoUrl: REPO_URL});
+        test('the first claimant is first in line and may start now, with no promised maintainer ETA', () => {
+            const
+                postClaim = comment('first-claimant', '2026-12-27T15:40:38Z', "I'd like to work on this."),
+                reply     = decideReply({comment: postClaim, comments: [postClaim], issue: gfiIssue(), candidates: CANDIDATES, repoUrl: REPO_URL});
 
             expect(reply).toContain("@first-claimant, and welcome! You're first in line, so you can start now.");
+            expect(reply).toContain('24 hours');
             expect(reply).toContain('can take a while');
-            expect(reply).not.toMatch(/\b(hour|day|minute)s?\b/);
+            expect(reply).toContain("your priority follows your claim comment, so you don't need to wait for assignment");
             expect(reply).toContain(replyMarker('first-claimant'))
         });
 
@@ -346,7 +368,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(reply).toContain('@second-claimant');
             expect(reply).not.toContain('#19143');
             expect(reply.match(/^- #\d+$/gm).length).toBe(3);
-            expect(reply).toContain(encodeURIComponent('no:assignee -linked:pr'))
+            expect(reply).toContain(encodeURIComponent('no:assignee -linked:pr -is:blocked'))
         });
 
         test("no reply to the assignee, the team, a bot, a pull request, or an uncurated issue", () => {
@@ -378,30 +400,40 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(earlierClaim({claimant: 'newcomer', comment: next, comments: [withdrawnClaim, next]}).user.login).toBe('withdrawn-claimant')
         });
 
-        test(`an unassigned earlier claim holds for ${CLAIM_WINDOW_DAYS} days, then lapses`, () => {
+        test(`an unassigned earlier claim holds for ${CLAIM_WINDOW_HOURS} hours post-activation, then lapses`, () => {
             const
-                claimAt         = '2026-09-23T15:40:38Z',
+                claimAt         = '2026-12-27T15:40:38Z',
+                activeFirst     = comment('first-claimant', claimAt, "I'd like to work on this."),
                 participleClaim = comment('participle-claimant', daysAfter(claimAt, 0), 'Claiming #19143. Working on the fix.'),
-                recent          = comment('newcomer', daysAfter(claimAt, CLAIM_WINDOW_DAYS - 1), 'Can I take this?'),
-                late            = comment('newcomer', daysAfter(claimAt, CLAIM_WINDOW_DAYS + 1), 'Can I take this?');
+                recent          = comment('newcomer', new Date(Date.parse(claimAt) + 23 * 60 * 60 * 1000).toISOString(), 'Can I take this?'),
+                late            = comment('newcomer', new Date(Date.parse(claimAt) + 24 * 60 * 60 * 1000 + 1).toISOString(), 'Can I take this?');
 
-            expect(decideReply({comment: recent, comments: [firstClaim, recent], issue: gfiIssue(), candidates: CANDIDATES, repoUrl: REPO_URL})).toContain('This one is taken: [first-claimant](https://github.com/first-claimant) asked first.');
+            expect(decideReply({comment: recent, comments: [activeFirst, recent], issue: gfiIssue(), candidates: CANDIDATES, repoUrl: REPO_URL})).toContain('This one is taken: [first-claimant](https://github.com/first-claimant) asked first.');
             expect(decideReply({comment: recent, comments: [participleClaim, recent], issue: gfiIssue(), candidates: CANDIDATES, repoUrl: REPO_URL})).toContain('This one is taken: [participle-claimant](https://github.com/participle-claimant) asked first.');
-            expect(decideReply({comment: late, comments: [firstClaim, late], issue: gfiIssue(), repoUrl: REPO_URL})).toContain("You're first in line")
+            expect(decideReply({comment: late, comments: [activeFirst, late], issue: gfiIssue(), repoUrl: REPO_URL})).toContain("You're first in line")
         });
 
-        test(`any later comment from the claimant keeps the claim: the ${CLAIM_WINDOW_DAYS} days run from their latest word`, () => {
+        test(`grandfathered pre-activation claims keep their ${LEGACY_CLAIM_WINDOW_DAYS}-day comment-renewal promise, while post-activation chatter never renews`, () => {
             const
-                claimAt    = '2026-10-31T10:00:00Z',
-                claim      = comment('slow-claimant', claimAt, "I'd like to work on this."),
-                progressAt = daysAfter(claimAt, CLAIM_WINDOW_DAYS * 2),
+                legacyAt   = '2026-10-31T10:00:00Z',
+                claim      = comment('slow-claimant', legacyAt, "I'd like to work on this."),
+                progressAt = daysAfter(legacyAt, LEGACY_CLAIM_WINDOW_DAYS - 1),
                 progress   = comment('slow-claimant', progressAt, 'Implementation is complete; tests are in progress.'),
                 second     = comment('newcomer', daysAfter(progressAt, 1), "I'd like to work on this."),
-                silent     = comment('newcomer', daysAfter(progressAt, CLAIM_WINDOW_DAYS + 1), "I'd like to work on this.");
+                silent     = comment('newcomer', daysAfter(progressAt, LEGACY_CLAIM_WINDOW_DAYS + 1), "I'd like to work on this.");
 
             expect(isClaim(progress.body)).toBe(false);
             expect(decideReply({comment: second, comments: [claim, progress, second], issue: gfiIssue(), candidates: CANDIDATES, repoUrl: REPO_URL})).toContain('This one is taken: [slow-claimant](https://github.com/slow-claimant) asked first.');
-            expect(decideReply({comment: silent, comments: [claim, progress, silent], issue: gfiIssue(), repoUrl: REPO_URL})).toContain("You're first in line")
+            expect(decideReply({comment: silent, comments: [claim, progress, silent], issue: gfiIssue(), repoUrl: REPO_URL})).toContain("You're first in line");
+
+            // Post-activation: plain chatter never renews the 24h clock
+            const
+                postAt      = '2026-12-27T10:00:00Z',
+                postClaim   = comment('chatty-claimant', postAt, '/claim'),
+                postChatter = comment('chatty-claimant', new Date(Date.parse(postAt) + 20 * 60 * 60 * 1000).toISOString(), 'Thanks, still working on it!'),
+                postNext    = comment('newcomer', new Date(Date.parse(postAt) + 24 * 60 * 60 * 1000 + 60_000).toISOString(), '/claim');
+
+            expect(decideReply({comment: postNext, comments: [postClaim, postChatter, postNext], issue: gfiIssue(), repoUrl: REPO_URL})).toContain("You're first in line")
         });
 
         test("the claimant's own open pull request holds nothing against them", () => {
@@ -447,126 +479,151 @@ test.describe('buildScripts/util/claimResponse', () => {
         expect(reply).toContain(`${REPO_URL}/blob/dev/CONTRIBUTING.md`)
     });
 
-    test.describe(`decideClaim, single-issue cap, ${CLAIM_WINDOW_DAYS}-day expiry, unassign release and workflow script`, () => {
-        test('the window is three days: a claim four days old has lapsed, and the reply names the window', () => {
+    test.describe(`decideClaim, single-issue cap, ${CLAIM_WINDOW_HOURS}-hour expiry, unassign release and workflow script`, () => {
+        test('the canonical window is 24 hours post-activation while pre-activation promises keep 3 days', () => {
             const
-                claimAt    = '2026-11-01T10:00:00Z',
+                claimAt    = '2026-12-27T10:00:00Z',
                 oldClaim   = comment('StaleClaimant', claimAt, "I'd like to claim this issue."),
-                day4Claim  = comment('day4-newcomer', daysAfter(claimAt, 4), "I'd like to work on this."),
+                lateClaim  = comment('day2-newcomer', new Date(Date.parse(claimAt) + 24 * 60 * 60 * 1000 + 60_000).toISOString(), "I'd like to work on this."),
                 staleIssue = gfiIssue({assignees: [{login: 'StaleClaimant'}]});
 
-            // The ticket's decision, not the current constant: seven days would keep this issue parked
-            expect(CLAIM_WINDOW_DAYS).toBe(3);
+            expect(CLAIM_WINDOW_HOURS).toBe(24);
+            expect(CLAIM_WINDOW_DAYS).toBe(1);
+            expect(LEGACY_CLAIM_WINDOW_DAYS).toBe(3);
             expect(staleAssignees({
-                comment   : day4Claim,
-                comments  : [oldClaim, day4Claim],
+                comment   : lateClaim,
+                comments  : [oldClaim, lateClaim],
                 issue     : staleIssue,
                 repository: 'neomjs/neo'
             })).toEqual(['StaleClaimant']);
-            expect(decideClaim({
-                comment : day4Claim,
-                comments: [oldClaim, day4Claim],
+            const accepted = decideClaim({
+                comment : lateClaim,
+                comments: [oldClaim, lateClaim],
                 issue   : staleIssue,
                 repoUrl : REPO_URL
-            }).assignedBody).toContain('reserves this issue for 3 days')
+            });
+            expect(accepted.assignedBody).toContain('reserves this issue for 24 hours');
+            expect(accepted.assignedBody).not.toContain('first approve-worthy PR');
+            expect(accepted.assignedBody).toContain(claimReceiptMarker({
+                commentId  : lateClaim.id,
+                effectiveAt: lateClaim.created_at,
+                issue      : 19143,
+                login      : 'day2-newcomer',
+                repo       : 'neomjs/neo',
+                windowHours: 24
+            }))
         });
 
         test('first in line with no other curated assignment gets assign: true and assignedBody while decideReply stays String|null', () => {
-            const decision = decideClaim({
-                candidates: CANDIDATES,
-                comment   : firstClaim,
-                comments  : [firstClaim],
-                issue     : gfiIssue(),
-                repoUrl   : REPO_URL
-            });
+            const
+                postClaim = comment('first-claimant', '2026-12-27T15:40:38Z', "I'd like to work on this."),
+                decision  = decideClaim({
+                    candidates: CANDIDATES,
+                    comment   : postClaim,
+                    comments  : [postClaim],
+                    issue     : gfiIssue(),
+                    repoUrl   : REPO_URL
+                });
 
             expect(decision.assign).toBe(true);
             expect(decision.unassign).toEqual([]);
             expect(decision.assignedBody).toContain('Assigned to you — you can start now.');
-            expect(decision.assignedBody).toContain(`reserves this issue for ${CLAIM_WINDOW_DAYS} days`);
-            expect(decision.assignedBody).toContain('first approve-worthy PR');
+            expect(decision.assignedBody).toContain(`reserves this issue for ${CLAIM_WINDOW_HOURS} hours`);
+            expect(decision.assignedBody).toContain('substantive, ready-for-review pull request');
+            expect(decision.assignedBody).not.toContain('first approve-worthy PR');
             expect(decision.assignedBody).toContain(replyMarker('first-claimant'));
             expect(decision.body).toContain("You're first in line, so you can start now.");
-            expect(typeof decideReply({comment: firstClaim, comments: [firstClaim], issue: gfiIssue(), repoUrl: REPO_URL})).toBe('string')
+            expect(typeof decideReply({comment: postClaim, comments: [postClaim], issue: gfiIssue(), repoUrl: REPO_URL})).toBe('string')
         });
 
-        test(`an outside-contributor assignee holds until day ${CLAIM_WINDOW_DAYS - 1} and lapses after ${CLAIM_WINDOW_DAYS} silent days unless they have an open PR or team status`, () => {
+        test('an outside-contributor assignee holds for 24h from claim event and lapses past 24h unless holding a qualifying PR or team status', () => {
             const
-                claimAt       = '2026-11-01T10:00:00Z',
+                claimAt       = '2026-12-27T10:00:00Z',
                 initialClaim  = comment('StaleClaimant', claimAt, "I'd like to claim this issue."),
-                day6Claim     = comment('holding-newcomer', daysAfter(claimAt, CLAIM_WINDOW_DAYS - 1), "I'd like to work on this."),
-                day8Claim     = comment('lapsed-newcomer', daysAfter(claimAt, CLAIM_WINDOW_DAYS + 1), "I'd like to work on this."),
+                withinClaim   = comment('holding-newcomer', new Date(Date.parse(claimAt) + 23 * 60 * 60 * 1000).toISOString(), "I'd like to work on this."),
+                expiredClaim  = comment('lapsed-newcomer', new Date(Date.parse(claimAt) + 24 * 60 * 60 * 1000 + 60_000).toISOString(), "I'd like to work on this."),
                 assignedIssue = gfiIssue({assignees: [{login: 'StaleClaimant'}]});
 
-            // One day short of the window: still holds
-            const day6Decision = decideClaim({
+            // Within 24h: still holds
+            const withinDecision = decideClaim({
                 candidates: CANDIDATES,
-                comment   : day6Claim,
-                comments  : [initialClaim, day6Claim],
+                comment   : withinClaim,
+                comments  : [initialClaim, withinClaim],
                 issue     : assignedIssue,
                 repoUrl   : REPO_URL
             });
 
-            expect(day6Decision.assign).toBe(false);
-            expect(day6Decision.body).toContain("This one is taken: it's assigned to [StaleClaimant](https://github.com/StaleClaimant).");
+            expect(withinDecision.assign).toBe(false);
+            expect(withinDecision.body).toContain("This one is taken: it's assigned to [StaleClaimant](https://github.com/StaleClaimant).");
 
-            // Past the window with no open PR: lapses and hands over with unassign: ['StaleClaimant']
+            // Past 24h with no qualifying PR: lapses and hands over with unassign: ['StaleClaimant']
             expect(staleAssignees({
-                comment   : day8Claim,
-                comments  : [initialClaim, day8Claim],
+                comment   : expiredClaim,
+                comments  : [initialClaim, expiredClaim],
                 issue     : assignedIssue,
                 repository: 'neomjs/neo'
             })).toEqual(['StaleClaimant']);
             expect(holders({
-                claimant  : 'day8-newcomer',
-                comment   : day8Claim,
-                comments  : [initialClaim, day8Claim],
+                claimant  : 'lapsed-newcomer',
+                comment   : expiredClaim,
+                comments  : [initialClaim, expiredClaim],
                 issue     : assignedIssue,
                 repository: 'neomjs/neo'
             })).toEqual([]);
 
-            const day8Decision = decideClaim({
+            const lapsedDecision = decideClaim({
                 candidates: CANDIDATES,
-                comment   : day8Claim,
-                comments  : [initialClaim, day8Claim],
+                comment   : expiredClaim,
+                comments  : [initialClaim, expiredClaim],
                 issue     : assignedIssue,
                 repoUrl   : REPO_URL
             });
 
-            expect(day8Decision.assign).toBe(true);
-            expect(day8Decision.unassign).toEqual(['StaleClaimant']);
-            expect(day8Decision.assignedBody).toContain('Thanks for claiming this, @lapsed-newcomer, and welcome! Assigned to you');
+            expect(lapsedDecision.assign).toBe(true);
+            expect(lapsedDecision.unassign).toEqual(['StaleClaimant']);
+            expect(lapsedDecision.assignedBody).toContain('Thanks for claiming this, @lapsed-newcomer, and welcome! Assigned to you');
 
-            // Past the window on issue comments, but has an open PR into neomjs/neo: still holds
+            // Past 24h, but has a timely substantive ready-for-review linked PR into neomjs/neo: still holds
             const withPrDecision = decideClaim({
                 candidates      : CANDIDATES,
-                comment         : day8Claim,
-                comments        : [initialClaim, day8Claim],
+                comment         : expiredClaim,
+                comments        : [initialClaim, expiredClaim],
                 issue           : assignedIssue,
-                openPullRequests: [{number: 20799, author: 'StaleClaimant', repository: 'neomjs/neo'}],
+                openPullRequests: [{
+                    additions   : 40,
+                    author      : 'StaleClaimant',
+                    body        : 'Resolves #19143',
+                    changedFiles: 2,
+                    createdAt   : '2026-12-27T12:00:00Z',
+                    deletions   : 5,
+                    isDraft     : false,
+                    number      : 20799,
+                    repository  : 'neomjs/neo'
+                }],
                 repoUrl         : REPO_URL
             });
 
             expect(withPrDecision.assign).toBe(false);
             expect(withPrDecision.body).toContain("it's assigned to [StaleClaimant](https://github.com/StaleClaimant) and #20799 is open for it.");
 
-            // Past the window since the initial claim comment, but manually assigned inside it: still holds
-            const recentAssignDecision = decideClaim({
+            // Delayed bot assignment inside the 24h window does NOT extend the 24h claim clock beyond claimAt + 24h
+            const delayedAssignDecision = decideClaim({
                 candidates: CANDIDATES,
-                comment   : day8Claim,
-                comments  : [initialClaim, day8Claim],
-                events    : [{event: 'assigned', assignee: {login: 'StaleClaimant'}, created_at: daysAfter(claimAt, CLAIM_WINDOW_DAYS - 1)}],
+                comment   : expiredClaim,
+                comments  : [initialClaim, expiredClaim],
+                events    : [{event: 'assigned', assignee: {login: 'StaleClaimant'}, created_at: '2026-12-27T12:17:00Z'}],
                 issue     : assignedIssue,
                 repoUrl   : REPO_URL
             });
 
-            expect(recentAssignDecision.assign).toBe(false);
+            expect(delayedAssignDecision.assign).toBe(true);
+            expect(delayedAssignDecision.unassign).toEqual(['StaleClaimant']);
 
             // Team assignees (both self-assigned with zero comments and MEMBER commenters) never lapse
             const
-                teamComment = comment('neo-opus-grace', '2026-10-20T10:00:00Z', 'Taking this lane.', {association: 'MEMBER'}),
+                teamComment = comment('neo-opus-grace', '2026-12-27T10:00:00Z', 'Taking this lane.', {association: 'MEMBER'}),
                 silentTeam  = gfiIssue({assignees: [{login: 'neo-opus-grace'}]}),
-                lateClaim   = comment('day20-newcomer', '2026-11-09T10:00:01Z', "I'd like to work on this.");
+                lateClaim   = comment('day20-newcomer', '2026-12-30T10:00:01Z', "I'd like to work on this.");
 
             expect(decideClaim({comment: lateClaim, comments: [lateClaim], issue: silentTeam, repoUrl: REPO_URL}).assign).toBe(false);
             expect(decideClaim({comment: lateClaim, comments: [teamComment, lateClaim], issue: silentTeam, repoUrl: REPO_URL}).assign).toBe(false)
@@ -617,7 +674,6 @@ test.describe('buildScripts/util/claimResponse', () => {
             ]) {
                 expect(make(again, [foreign], {heldByClaimant: [20957]}).updateCommentId).toBeUndefined()
             }
-            expect(decideReply({comment: again, comments: [ask, firstReply, again], issue, repoUrl: REPO_URL})).toBeNull();
 
             const accepted = comment('github-actions[bot]', '2026-11-14T13:01:03Z', make(again, [firstReply]).assignedBody, {type: 'Bot'});
             expect(make(again, [firstReply, accepted])).toBeNull();
@@ -716,19 +772,60 @@ test.describe('buildScripts/util/claimResponse', () => {
 
             expect(raw).not.toMatch(/^concurrency:/m);
             expect(raw).toMatch(/\n    if: >-[\s\S]*?\n    concurrency:\n      group: claim-responder\n      cancel-in-progress: false\n      queue: max\n/);
-            expect(raw).toContain('for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs; do');
+            expect(raw).toContain('for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs contributorPolicy.mjs contributorThroughput.mjs heldPullRequest.mjs; do');
+
+            const mockPolicyContent = async ({path: file}) => {
+                const payloads = {
+                    'contributors/paused.json': '[]',
+                    'contributors/policy.json': JSON.stringify({
+                        schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                        maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                        offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                    }),
+                    'contributors/regulars.json': '[]'
+                };
+                if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                throw Object.assign(new Error(`Unexpected path: ${file}`), {status: 404})
+            };
 
             process.env.GITHUB_WORKSPACE = process.cwd();
 
-            const runScenario = async ({assignedItems = [], addAssigneesImpl, claim = firstClaim, comments = [firstClaim], events = [], issue = gfiIssue({state: 'open'}), count = {total_count: 0, incomplete_results: false}, alternativesError, workspace = process.cwd()}) => {
+            const runScenario = async ({assignedItems = [], addAssigneesImpl, claim = firstClaim, comments = [firstClaim], events = [], heldHasOldPr = true, issue = gfiIssue({state: 'open'}), count = {total_count: 0, incomplete_results: false}, alternativesError, workspace = process.cwd()}) => {
                 const posted = [], assignedCalls = [], unassignedCalls = [], warnings = [], listForRepoCalls = [], countQueries = [];
 
                 const github = {
-                    graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                    graphql : async query => {
+                        if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                const num = Number(m[2]);
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: assignedItems.some(it => it.number === num) ? [{login: claim.user.login}] : [], pageInfo: {hasNextPage: false}},
+                                    closedByPullRequestsReferences: {
+                                        nodes   : heldHasOldPr && assignedItems.some(it => it.number === num)
+                                            ? [{author: {login: claim.user.login}, createdAt: '2026-11-01T00:00:00Z', merged: false, number: 20000 + num, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
+                                            : [],
+                                        pageInfo: {hasNextPage: false}
+                                    },
+                                    comments     : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels       : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                                    number       : num,
+                                    state        : 'OPEN',
+                                    timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                    },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return comments;
                         if (fn === github.rest.issues.listEvents)   return events;
-                        if (fn === github.rest.issues.listForRepo)  { listForRepoCalls.push(args); return assignedItems }
+                        if (fn === github.rest.issues.listForRepo)  {
+                            if (args.creator) return [];
+                            listForRepoCalls.push(args);
+                            return assignedItems
+                        }
                         throw new Error('unexpected paginate target')
                     },
                     rest    : {
@@ -741,16 +838,20 @@ test.describe('buildScripts/util/claimResponse', () => {
                             listForRepo    : Symbol('listForRepo'),
                             removeAssignees: async args => { unassignedCalls.push(args); return {data: {}} }
                         },
+                        repos : {getContent: mockPolicyContent},
                         search: {
                             issuesAndPullRequests: async ({q}) => {
                                 if (q.startsWith('org:')) {
-                                    countQueries.push(q);
-                                    if (count instanceof Error) throw count;
-                                    return {data: count}
+                                    if (q.includes('is:merged')) {
+                                        countQueries.push(q);
+                                        if (count instanceof Error) throw count;
+                                        return {data: count}
+                                    }
+                                    return {data: {incomplete_results: false, items: [], total_count: 0}}
                                 }
                                 expect(q).not.toContain('assignee:');
                                 if (alternativesError) throw alternativesError;
-                                return {data: {items: [{number: 20691}, {number: 20692}]}}
+                                return {data: {incomplete_results: false, items: [{number: 20691}, {number: 20692}], total_count: 2}}
                             }
                         }
                     }
@@ -803,7 +904,7 @@ test.describe('buildScripts/util/claimResponse', () => {
 
                 // 2. GitHub returns HTTP 201 with empty assignees -> posts fallback body without removing stale assignees
                 const
-                    staleAt    = '2026-11-01T10:00:00Z',
+                    staleAt    = '2026-12-27T10:00:00Z',
                     staleClaim = comment('StaleClaimant', staleAt, "I'd like to claim this issue."),
                     freshClaim = comment('lapsed-newcomer', daysAfter(staleAt, CLAIM_WINDOW_DAYS + 1), "I'd like to work on this."),
                     staleIssue = gfiIssue({assignees: [{login: 'StaleClaimant'}], state: 'open'});
@@ -871,6 +972,9 @@ test.describe('buildScripts/util/claimResponse', () => {
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimResponse.mjs'), path.join(util, 'claimResponse.mjs'));
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimGuidance.mjs'), path.join(util, 'claimGuidance.mjs'));
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimExpiry.mjs'), path.join(util, 'claimExpiry.mjs'));
+                        fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/contributorPolicy.mjs'), path.join(util, 'contributorPolicy.mjs'));
+                        fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/contributorThroughput.mjs'), path.join(util, 'contributorThroughput.mjs'));
+                        fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/heldPullRequest.mjs'), path.join(util, 'heldPullRequest.mjs'));
                         if (broken) fs.writeFileSync(path.join(util, 'contributorStanding.mjs'), 'export const = broken');
                         const fallback = await runScenario({workspace, assignedItems: oneHeld, addAssigneesImpl: async () => { throw new Error('must not assign') }});
                         expect(fallback.assignedCalls).toEqual([]);
@@ -910,11 +1014,31 @@ test.describe('buildScripts/util/claimResponse', () => {
                     burstPosted     = [];
 
                 const sharedGithub = {
-                    graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                    graphql : async query => {
+                        if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                const num  = Number(m[2]);
+                                const item = store.get(num);
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: (item?.assignees || []).map(a => ({login: a.login})), pageInfo: {hasNextPage: false}},
+                                    closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                                    comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels                        : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                                    number                        : num,
+                                    state                         : 'OPEN',
+                                    timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                    },
                     paginate: async (fn, args) => {
                         if (fn === sharedGithub.rest.issues.listComments) return commentsByIssue.get(args.issue_number) || [];
                         if (fn === sharedGithub.rest.issues.listEvents)   return [];
                         if (fn === sharedGithub.rest.issues.listForRepo) {
+                            if (args.creator) return [];
                             return [...store.values()].filter(item =>
                                 item.state === args.state &&
                                 (item.assignees || []).some(a => a.login.toLowerCase() === args.assignee.toLowerCase())
@@ -937,11 +1061,12 @@ test.describe('buildScripts/util/claimResponse', () => {
                             listForRepo    : Symbol('listForRepo'),
                             removeAssignees: async () => ({data: {}})
                         },
+                        repos : {getContent: mockPolicyContent},
                         search: {
                             // Lagging search index still shows both issues unassigned during the second run
                             issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                                ? {data: {total_count: mergedCount, incomplete_results: false}}
-                                : {data: {items: [{number: 19143}, {number: 20691}, {number: 20692}]}}
+                                ? {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCount : 0}}
+                                : {data: {incomplete_results: false, items: [{number: 19143}, {number: 20691}, {number: 20692}], total_count: 3}}
                         }
                     }
                 };
@@ -996,7 +1121,30 @@ test.describe('buildScripts/util/claimResponse', () => {
                   comments = [], events = [], created = [], updated = [], assigned = [], warnings = [];
             let   current = first, aliceAtCapacity = true, failUpdate = false;
             const github  = {
-                graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                graphql : async query => {
+                    if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                        const repoObj = {};
+                        for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                            const num = Number(m[2]);
+                            repoObj[m[1]] = {
+                                assignees                     : {nodes: aliceAtCapacity && num === 20717 ? [{login: 'alice'}] : [], pageInfo: {hasNextPage: false}},
+                                closedByPullRequestsReferences: {
+                                    nodes   : aliceAtCapacity && num === 20717
+                                        ? [{author: {login: 'alice'}, createdAt: '2026-11-10T00:00:00Z', merged: false, number: 20700, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
+                                        : [],
+                                    pageInfo: {hasNextPage: false}
+                                },
+                                comments     : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                labels       : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                                number       : num,
+                                state        : 'OPEN',
+                                timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                            }
+                        }
+                        return {repository: repoObj}
+                    }
+                    return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                },
                 paginate: async (fn, args) => {
                     if (fn === github.rest.issues.listComments) return comments;
                     if (fn === github.rest.issues.listEvents) return events;
@@ -1024,8 +1172,23 @@ test.describe('buildScripts/util/claimResponse', () => {
                             return {data: target}
                         }
                     },
+                    repos: {
+                        getContent: async ({path: file}) => {
+                            const payloads = {
+                                'contributors/paused.json': '[]',
+                                'contributors/policy.json': JSON.stringify({
+                                    schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                    maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                    offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                }),
+                                'contributors/regulars.json': '[]'
+                            };
+                            if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                            throw Object.assign(new Error(`Unexpected path: ${file}`), {status: 404})
+                        }
+                    },
                     search: {issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                        ? {data:{total_count:0,incomplete_results:false}} : {data:{items:[]}}}
+                        ? {data:{incomplete_results:false,items:[],total_count:0}} : {data:{incomplete_results:false,items:[],total_count:0}}}
                 }
             },
             core = {info: () => {}, warning: message => warnings.push(message)},
@@ -1339,12 +1502,13 @@ test.describe('buildScripts/util/claimResponse', () => {
 
         test('decideTargetRemoval releases only verifiable PR-created bot assignments and throws on uncertain provenance', () => {
             const
-                pr    = pullRequestFixture({createdAt: '2026-11-15T17:10:00Z'}),
-                issue = gfiIssue({assignees: [{id: 7001, login: 'pr-contributor'}], state: 'open'});
+                pr       = pullRequestFixture({createdAt: '2026-11-15T17:10:00Z'}),
+                assignee = {id: 7001, login: 'pr-contributor', type: 'User'},
+                issue    = gfiIssue({assignees: [assignee], state: 'open'});
 
-            // Bot-assigned at/after PR created, no independent claim or sibling PR -> unassign
+            // Real GitHub REST shape: `actor` is the assignee (`User`), `assigner` is `github-actions[bot]` (`Bot`) -> unassign
             expect(decideTargetRemoval({
-                events     : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
@@ -1358,15 +1522,15 @@ test.describe('buildScripts/util/claimResponse', () => {
                     {type: 'Bot'});
             expect(decideTargetRemoval({
                 comments   : [refusedOld, botRefused],
-                events     : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
             })).toEqual({assignee: 'pr-contributor', unassign: true});
 
-            // Manual maintainer assignment stays
+            // Manual maintainer assignment stays (`actor` = assignee `User`, `assigner` = maintainer `User`)
             expect(decideTargetRemoval({
-                events     : [{actor: {login: 'tobiu', type: 'User'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:12:00Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'tobiu', type: 'User'}, assignee, created_at: '2026-11-15T17:12:00Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
@@ -1375,7 +1539,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             // Independent live claim comment stays
             expect(decideTargetRemoval({
                 comments   : [comment('pr-contributor', '2026-11-15T16:50:00Z', "I'd like to work on this.", {id: 7001})],
-                events     : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T16:50:05Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T16:50:05Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
@@ -1383,23 +1547,29 @@ test.describe('buildScripts/util/claimResponse', () => {
 
             // Another open PR targeting the issue keeps ownership
             expect(decideTargetRemoval({
-                events          : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                events          : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
                 issue,
                 openPullRequests: [{author: 'pr-contributor', number: 21509, repository: 'neomjs/neo'}],
                 pullRequest     : pr,
                 repository      : 'neomjs/neo'
             })).toEqual({unassign: false});
 
-            // Uncertain provenance cases fail visibly
+            // Uncertain provenance cases fail visibly (including missing `assigner` even when `actor` is present)
             expect(() => decideTargetRemoval({events: [], issue, pullRequest: pr, repository: 'neomjs/neo'})).toThrow('no assigned event');
             expect(() => decideTargetRemoval({
-                events     : [{actor: {login: 'other-bot[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                events     : [{actor: assignee, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
-            })).toThrow('unexpected actor');
+            })).toThrow('assigned assigner missing');
             expect(() => decideTargetRemoval({
-                events     : [{actor: {login: 'github-actions[bot]', type: 'Bot'}, assignee: {login: 'pr-contributor'}, created_at: '2026-11-15T16:00:00Z', event: 'assigned'}],
+                events     : [{actor: assignee, assigner: {login: 'other-bot[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T17:10:04Z', event: 'assigned'}],
+                issue,
+                pullRequest: pr,
+                repository : 'neomjs/neo'
+            })).toThrow('unexpected assigner');
+            expect(() => decideTargetRemoval({
+                events     : [{actor: assignee, assigner: {login: 'github-actions[bot]', type: 'Bot'}, assignee, created_at: '2026-11-15T16:00:00Z', event: 'assigned'}],
                 issue,
                 pullRequest: pr,
                 repository : 'neomjs/neo'
@@ -1578,20 +1748,41 @@ test.describe('buildScripts/util/claimResponse', () => {
                 let reads = 0;
 
                 const github = {
-                    graphql : async (query, vars) => ({
-                        repository: {
-                            issue: {
-                                closedByPullRequestsReferences: {
-                                    nodes   : pullLinks.get(vars.number) || [],
-                                    pageInfo: {hasNextPage: graphqlHasNextPage}
+                    graphql : async (query, vars) => {
+                        if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                const num  = Number(m[2]);
+                                const item = issues.get(num);
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: (item?.assignees || []).map(a => ({login: a.login})), pageInfo: {hasNextPage: false}},
+                                    closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                                    comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels                        : {nodes: (item?.labels || []).map(l => ({name: l.name || l})), pageInfo: {hasNextPage: false}},
+                                    number                        : num,
+                                    state                         : String(item?.state || 'open').toUpperCase(),
+                                    timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {
+                            repository: {
+                                issue: {
+                                    blockedBy                     : NO_BLOCKERS,
+                                    closedByPullRequestsReferences: {
+                                        nodes   : pullLinks.get(vars.number) || [],
+                                        pageInfo: {hasNextPage: graphqlHasNextPage}
+                                    }
                                 }
                             }
                         }
-                    }),
+                    },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return [...(comments.get(args.issue_number) || [])];
                         if (fn === github.rest.issues.listEvents)   return [...(events.get(args.issue_number) || [])];
                         if (fn === github.rest.issues.listForRepo) {
+                            if (args.creator) return [];
                             return [...issues.values()].filter(item =>
                                 item.state === args.state &&
                                 (item.assignees || []).some(a => a.login.toLowerCase() === args.assignee.toLowerCase())
@@ -1652,12 +1843,25 @@ test.describe('buildScripts/util/claimResponse', () => {
                         repos: {
                             getCollaboratorPermissionLevel: async ({username}) => ({
                                 data: {permission: typeof permission === 'function' ? permission(username) : permission}
-                            })
+                            }),
+                            getContent: async ({path: file}) => {
+                                const payloads = {
+                                    'contributors/paused.json': '[]',
+                                    'contributors/policy.json': JSON.stringify({
+                                        schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                        maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                        offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                    }),
+                                    'contributors/regulars.json': '[]'
+                                };
+                                if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                                throw Object.assign(new Error(`Unexpected path: ${file}`), {status: 404})
+                            }
                         },
                         search: {
                             issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                                ? {data: {incomplete_results: false, total_count: mergedCount}}
-                                : {data: {items: [{number: 20691}, {number: 20695}]}}
+                                ? {data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? mergedCount : 0}}
+                                : {data: {incomplete_results: false, items: [{number: 20691}, {number: 20695}], total_count: 2}}
                         }
                     }
                 };
@@ -1710,10 +1914,11 @@ test.describe('buildScripts/util/claimResponse', () => {
                 expect(h1.assigned).toHaveLength(1);
                 expect(h1.created).toEqual([]);
 
-                // Bot assigned event enables clean swap from old issue to new issue without exceeding 1-slot cap
+                // Bot assigned event (real REST shape: `actor` = assignee `User`, `assigner` = `github-actions[bot]`) enables clean swap
                 h1.events.get(19143).push({
-                    actor     : {login: 'github-actions[bot]', type: 'Bot'},
-                    assignee  : {login: 'outside-dev'},
+                    actor     : {login: 'outside-dev', type: 'User'},
+                    assigner  : {login: 'github-actions[bot]', type: 'Bot'},
+                    assignee  : {login: 'outside-dev', type: 'User'},
                     created_at: '2026-11-15T17:10:02Z',
                     event     : 'assigned'
                 });
@@ -1874,7 +2079,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(workflow.on.schedule).toEqual([{cron: '17 */6 * * *'}]);
             expect(workflow.on.workflow_call).toBeNull();
             expect(respondJob.if.replace(/\s+/g, ' ')).toContain(
-                `github.event_name == 'schedule' && github.repository == 'neomjs/neo'`
+                `( github.event_name == 'schedule' && github.repository_owner == 'neomjs' )`
             );
 
             expect(respondJob.if.replace(/\s+/g, ' ')).toContain(
@@ -1882,7 +2087,8 @@ test.describe('buildScripts/util/claimResponse', () => {
             );
 
             expect(workflow.concurrency).toBeUndefined();
-            expect(Object.keys(workflow.jobs)).toEqual(['respond']);
+            expect(Object.keys(workflow.jobs)).toEqual(['release', 'respond']);
+            expect(workflow.jobs.release?.concurrency).toBeUndefined();
             expect(respondJob?.concurrency).toEqual({
                 group               : 'claim-responder',
                 'cancel-in-progress': false,
@@ -1964,7 +2170,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                         .map(([name]) => `called:${name}`)
                 ];
 
-                if (owners.length !== 1 || calledJobs.length !== 1) {
+                if (owners.length !== 1 || calledJobs.filter(job => Boolean(job?.concurrency)).length !== 1) {
                     throw new Error(`Expected exactly one claim-responder concurrency owner, found ${owners.join(', ') || 'none'}`);
                 }
 
@@ -2054,7 +2260,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                 siblingClaim  = comment('outside-sibling-dev', '2026-11-16T02:00:00Z', "I'd like to work on this.", {id: 8801});
 
             const github = {
-                graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                graphql : async () => ({repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
                 paginate: async fn => {
                     if (fn === github.rest.issues.listComments) return [siblingClaim];
                     if (fn === github.rest.issues.listEvents)   return [];
@@ -2073,11 +2279,26 @@ test.describe('buildScripts/util/claimResponse', () => {
                         listEvents   : Symbol('listEvents'),
                         listForRepo  : Symbol('listForRepo')
                     },
-                    repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}})},
+                    repos : {
+                        getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
+                        getContent                    : async ({path: file}) => {
+                            const payloads = {
+                                'contributors/paused.json': '[]',
+                                'contributors/policy.json': JSON.stringify({
+                                    schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                    maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                    offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                }),
+                                'contributors/regulars.json': '[]'
+                            };
+                            if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                            throw Object.assign(new Error(`Unexpected path: ${file}`), {status: 404})
+                        }
+                    },
                     search: {
                         issuesAndPullRequests: async ({q}) => q.startsWith('org:')
-                            ? {data: {incomplete_results: false, total_count: 0}}
-                            : {data: {items: []}}
+                            ? {data: {incomplete_results: false, items: [], total_count: 0}}
+                            : {data: {incomplete_results: false, items: [], total_count: 0}}
                     }
                 }
             };
@@ -2393,6 +2614,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                     graphql : async () => ({
                         repository: {
                             issue: {
+                                blockedBy                     : NO_BLOCKERS,
                                 closedByPullRequestsReferences: {
                                     nodes   : openPrs,
                                     pageInfo: {hasNextPage: false}
@@ -2643,11 +2865,11 @@ test.describe('buildScripts/util/claimResponse', () => {
             })).toBeNull();
 
             const decision = decideClaim({
-                comment       : authorClaim,
-                comments      : [strangerClaim, authorClaim],
+                comment    : authorClaim,
+                comments   : [strangerClaim, authorClaim],
                 issue,
-                repoUrl       : REPO_URL,
-                welcomeBack   : true
+                repoUrl    : REPO_URL,
+                welcomeBack: true
             });
 
             expect(decision.assign).toBe(false);
@@ -2783,7 +3005,7 @@ test.describe('buildScripts/util/claimResponse', () => {
 
                 const github = {
                     graphql : async () => ({
-                        repository: {issue: {closedByPullRequestsReferences: {nodes: openPrNodes, pageInfo: {hasNextPage: false}}}}
+                        repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: openPrNodes, pageInfo: {hasNextPage: false}}}}
                     }),
                     paginate: async fn => {
                         if (fn === github.rest.issues.listComments) return [...comments];
@@ -2930,7 +3152,31 @@ test.describe('buildScripts/util/claimResponse', () => {
                     standingRepoCalls = [];
 
                 const github = {
-                    graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                    graphql : async query => {
+                        if (typeof query === 'string' && query.includes('ContributorThroughputIssues')) {
+                            const repoObj = {};
+                            for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                                const num    = Number(m[2]);
+                                const isHeld = heldIssues.some(h => h.number === num);
+                                repoObj[m[1]] = {
+                                    assignees                     : {nodes: isHeld ? [{login: 'Beehtrix'}] : [], pageInfo: {hasNextPage: false}},
+                                    closedByPullRequestsReferences: {
+                                        nodes   : isHeld
+                                            ? [{author: {login: 'Beehtrix'}, createdAt: '2026-11-20T00:00:00Z', merged: false, number: 20700, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
+                                            : [],
+                                        pageInfo: {hasNextPage: false}
+                                    },
+                                    comments     : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                    labels       : {nodes: [{name: 'good first issue'}], pageInfo: {hasNextPage: false}},
+                                    number       : num,
+                                    state        : 'OPEN',
+                                    timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                                }
+                            }
+                            return {repository: repoObj}
+                        }
+                        return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                    },
                     paginate: async (fn, args) => {
                         if (fn === github.rest.issues.listComments) return [...commentsSeed];
                         if (fn === github.rest.issues.listEvents)   return [];
@@ -2940,6 +3186,8 @@ test.describe('buildScripts/util/claimResponse', () => {
                         }
                         if (fn === github.rest.issues.listForRepo) {
                             if (args.assignee) return heldIssues;
+                            if (args.mentioned) return [];
+                            if (args.state === 'all' || args.state === 'open') return [];
                             standingRepoCalls.push(args);
                             return listForRepoStandingImpl(args)
                         }
@@ -2960,6 +3208,19 @@ test.describe('buildScripts/util/claimResponse', () => {
                         },
                         repos : {
                             getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
+                            getContent                    : async ({path: file}) => {
+                                const payloads = {
+                                    'contributors/paused.json': '[]',
+                                    'contributors/policy.json': JSON.stringify({
+                                        schemaVersion          : 1, since: '2027-01-01T00:00:00Z', maxTicketsPerDay: 3, maxOpenTickets: 3,
+                                        maxReleasedPushesPerDay: 3, heldPrAutoCloseDays: 7, maxRefusalsPerDay: 2, goodFirstIssueMaxMerges: 5,
+                                        offeredLabels          : ['good first issue', 'help wanted', 'help appreciated'], protectedFiles: ['.github/**']
+                                    }),
+                                    'contributors/regulars.json': '[]'
+                                };
+                                if (Object.hasOwn(payloads, file)) return {data: {content: Buffer.from(payloads[file]).toString('base64'), encoding: 'base64'}};
+                                throw Object.assign(new Error(`Unexpected path: ${file}`), {status: 404})
+                            },
                             listForOrg                    : Symbol('listForOrg')
                         },
                         search: {
@@ -2968,7 +3229,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                                     orgSearchQueries.push(q);
                                     return searchAuthorImpl(q)
                                 }
-                                return {data: {items: []}}
+                                return {data: {incomplete_results: false, items: [], total_count: 0}}
                             }
                         }
                     }
@@ -3106,7 +3367,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                     }
                 }
 
-                // 5. Ordinary searchable user performs ONLY 1 Search call and 0 listForOrg / standing listForRepo calls
+                // 5. Ordinary searchable user performs 0 listForOrg / standing listForRepo calls (no 422 repo-scan fallback)
                 for (const [eventName, payload, issueSeed] of [
                     ['issue_comment', {action: 'created', comment: claimOne, issue: {number: 19143, state: 'open'}}, gfiIssue({number: 19143, state: 'open'})],
                     ['issues', {action: 'opened', issue: openedIssue}, openedIssue],
@@ -3117,9 +3378,11 @@ test.describe('buildScripts/util/claimResponse', () => {
                         eventName,
                         issueSeed,
                         payload,
-                        searchAuthorImpl: async () => ({data: {incomplete_results: false, total_count: 2}})
+                        searchAuthorImpl: async q => ({
+                            data: {incomplete_results: false, items: [], total_count: q.includes('is:merged') ? 2 : 0}
+                        })
                     });
-                    expect(happy.orgSearchQueries).toEqual(['org:neomjs is:public is:pr is:merged author:Beehtrix']);
+                    expect(happy.orgSearchQueries[0]).toBe('org:neomjs is:public is:pr is:merged author:Beehtrix');
                     expect(happy.listForOrgCalls).toEqual([]);
                     expect(happy.standingRepoCalls).toEqual([]);
                     expect(happy.warnings).toEqual([])
@@ -3131,13 +3394,13 @@ test.describe('buildScripts/util/claimResponse', () => {
         });
     });
 
-    test.describe('scheduled expired-claim release (#23626)', () => {
+    test.describe('scheduled expired-claim release (#23626 / #24978)', () => {
         const
-            CLAIM_AT          = '2026-11-26T19:16:37Z',
-            ASSIGN_AT         = '2026-11-26T19:16:49Z',
-            EXPIRED_AT        = daysAfter(ASSIGN_AT, CLAIM_WINDOW_DAYS + 1),
-            EXACT_BOUNDARY_AT = new Date(Date.parse(ASSIGN_AT) + CLAIM_WINDOW_DAYS * DAY_MS).toISOString(),
-            PAST_BOUNDARY_AT  = new Date(Date.parse(ASSIGN_AT) + CLAIM_WINDOW_DAYS * DAY_MS + 1).toISOString(),
+            CLAIM_AT          = '2026-12-27T19:16:37Z',
+            ASSIGN_AT         = '2026-12-27T19:16:49Z',
+            EXPIRED_AT        = daysAfter(CLAIM_AT, CLAIM_WINDOW_DAYS + 1),
+            EXACT_BOUNDARY_AT = new Date(Date.parse(CLAIM_AT) + CLAIM_WINDOW_HOURS * 60 * 60 * 1000).toISOString(),
+            PAST_BOUNDARY_AT  = new Date(Date.parse(CLAIM_AT) + CLAIM_WINDOW_HOURS * 60 * 60 * 1000 + 1).toISOString(),
             assignedEv        = (login, createdAt = ASSIGN_AT) => ({assignee: {login}, created_at: createdAt, event: 'assigned'}),
             unassignedEv      = (login, createdAt) => ({assignee: {login}, created_at: createdAt, event: 'unassigned'}),
             openGfiIssue      = (overrides = {}) => gfiIssue({state: 'open', ...overrides});
@@ -3145,7 +3408,7 @@ test.describe('buildScripts/util/claimResponse', () => {
         test('expiryMarker and claimRecords validate exact wire shape and bot provenance', () => {
             const valid = expiryMarker({assignedAt: ASSIGN_AT, issue: 22251, login: 'dharamdan01', repo: 'neomjs/neo'});
             expect(valid).toBe(
-                '<!-- neo-claim:v1 {"kind":"expiry","repo":"neomjs/neo","issue":22251,"login":"dharamdan01","assignedAt":"2026-11-26T19:16:49Z"} -->'
+                '<!-- neo-claim:v1 {"kind":"expiry","repo":"neomjs/neo","issue":22251,"login":"dharamdan01","assignedAt":"2026-12-27T19:16:49Z"} -->'
             );
 
             const
@@ -3170,7 +3433,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(() => expiryMarker({assignedAt: 'bad-ts', issue: 1, login: 'a', repo: 'neomjs/neo'})).toThrow()
         });
 
-        test('AC-1: releases confirmed >72h outside claims on open curated issues and enforces exact boundary and controls', () => {
+        test('AC-1: releases confirmed >24h outside claims on open curated issues, preserves grandfathered 3d promises, and enforces exact boundary and controls', () => {
             const
                 claim      = comment('dharamdan01', CLAIM_AT, 'I would like to contribute to this project. Could you assign this issue to me?'),
                 baseIssue  = openGfiIssue({assignees: [{login: 'dharamdan01', type: 'User'}], number: 22251}),
@@ -3183,7 +3446,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                     repoUrl         : REPO_URL
                 };
 
-            // Exact 72h boundary stays active; 72h + 1ms expires
+            // Exact 24h boundary from claim comment stays active; 24h + 1ms expires (late assignment adds zero extra time)
             expect(decideScheduledExpiry({...baseParams, now: EXACT_BOUNDARY_AT})).toEqual({
                 releases: [],
                 skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
@@ -3195,40 +3458,69 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(expired.releases[0]).toMatchObject({
                 assignedAt    : ASSIGN_AT,
                 assignee      : 'dharamdan01',
-                lastActivityAt: new Date(Date.parse(ASSIGN_AT)).toISOString(),
+                lastActivityAt: new Date(Date.parse(CLAIM_AT)).toISOString(),
                 marker        : expiryMarker({assignedAt: ASSIGN_AT, issue: 22251, login: 'dharamdan01', repo: 'neomjs/neo'})
             });
-            expect(expired.releases[0].body).toContain("Released @dharamdan01's claim after 3 days");
+            expect(expired.releases[0].body).toContain("Released @dharamdan01's claim after 24 hours");
             expect(expired.releases[0].body).toContain('anyone (including @dharamdan01) can comment `/claim` to take it');
             expect(expired.releases[0].body).toContain(expired.releases[0].marker);
 
-            // Active comment renewal resets the 3-day clock
-            const renewal = comment('dharamdan01', daysAfter(ASSIGN_AT, 2), 'Still working through the CLI tests.');
+            // Plain comment chatter does NOT renew a post-activation 24h claim
+            const chatter = comment('dharamdan01', new Date(Date.parse(CLAIM_AT) + 20 * 60 * 60 * 1000).toISOString(), 'Still working through the CLI tests.');
             expect(decideScheduledExpiry({
                 ...baseParams,
-                comments: [claim, renewal],
-                now     : EXPIRED_AT
+                comments: [claim, chatter],
+                now     : PAST_BOUNDARY_AT
+            }).releases).toHaveLength(1);
+
+            // Grandfathered pre-activation claim keeps its 3-day window and comment renewal
+            const
+                legacyClaimAt  = '2026-11-26T19:16:37Z',
+                legacyAssignAt = '2026-11-26T19:16:49Z',
+                legacyClaim    = comment('dharamdan01', legacyClaimAt, '/claim'),
+                legacyRenewal  = comment('dharamdan01', daysAfter(legacyAssignAt, 2), 'Still working through the CLI tests.');
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                comments: [legacyClaim, legacyRenewal],
+                events  : [assignedEv('dharamdan01', legacyAssignAt)],
+                now     : daysAfter(legacyAssignAt, 4)
+            })).toEqual({
+                releases: [],
+                skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
+            });
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                comments: [legacyClaim],
+                events  : [assignedEv('dharamdan01', legacyAssignAt)],
+                now     : daysAfter(legacyAssignAt, 4)
+            }).releases[0].body).toContain("Released @dharamdan01's claim after 3 days");
+
+            // Reassignment after unassignment starts a new cycle (even without a newer comment)
+            const reassignedAt = daysAfter(CLAIM_AT, 2);
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                events: [assignedEv('dharamdan01', ASSIGN_AT), unassignedEv('dharamdan01', daysAfter(CLAIM_AT, 1)), assignedEv('dharamdan01', reassignedAt)],
+                now   : new Date(Date.parse(reassignedAt) + 12 * 60 * 60 * 1000).toISOString()
             })).toEqual({
                 releases: [],
                 skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
             });
 
-            // Renewed assigned event resets the 3-day clock even without a newer comment
-            const reassignedAt = daysAfter(ASSIGN_AT, 3);
-            expect(decideScheduledExpiry({
-                ...baseParams,
-                events: [assignedEv('dharamdan01', ASSIGN_AT), unassignedEv('dharamdan01', daysAfter(ASSIGN_AT, 2)), assignedEv('dharamdan01', reassignedAt)],
-                now   : EXPIRED_AT
-            })).toEqual({
-                releases: [],
-                skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
-            });
-
-            // Open PR into neomjs/neo preserves the hold (GraphQL state: OPEN covers drafts too); fork-targeted PR does not
+            // Timely substantive ready-for-review PR into neomjs/neo preserves the hold; fork-targeted PR does not
             expect(decideScheduledExpiry({
                 ...baseParams,
                 now             : EXPIRED_AT,
-                openPullRequests: [{author: 'dharamdan01', number: 22500, repository: 'neomjs/neo'}]
+                openPullRequests: [{
+                    additions   : 30,
+                    author      : 'dharamdan01',
+                    body        : 'Resolves #22251',
+                    changedFiles: 2,
+                    createdAt   : new Date(Date.parse(CLAIM_AT) + 2 * 60 * 60 * 1000).toISOString(),
+                    deletions   : 5,
+                    isDraft     : false,
+                    number      : 22500,
+                    repository  : 'neomjs/neo'
+                }]
             })).toEqual({
                 releases: [],
                 skipped : [{assignee: 'dharamdan01', reason: 'open-pr-hold'}]
@@ -3242,8 +3534,7 @@ test.describe('buildScripts/util/claimResponse', () => {
             expect(forkOnly.releases).toHaveLength(1);
             expect(forkOnly.releases[0].body).toContain('This issue is free again');
 
-            // Withdrawn-but-still-assigned claimant (e.g. failed unassign) is released via staleAssignees(), without
-            // restarting the 3-day clock — both when past 3 days and within 3 days — unless reassigned or holding an open PR
+            // Withdrawn-but-still-assigned claimant (e.g. failed unassign) is released immediately with truthful notice
             for (const withdrawText of ['/unclaim', 'Please unassign me.']) {
                 const
                     day8Withdraw = comment('dharamdan01', daysAfter(ASSIGN_AT, 8), withdrawText),
@@ -3259,41 +3550,30 @@ test.describe('buildScripts/util/claimResponse', () => {
                 expect(releasedOld.releases[0].lastActivityAt, withdrawText).toBe(new Date(Date.parse(ASSIGN_AT)).toISOString());
                 expect(releasedOld.releases[0].body, withdrawText).toContain("Released @dharamdan01's claim after their withdrawal.");
 
-                // Immediate release on withdrawal (<72h) also uses the truthful withdrawal notice rather than "after 3 days"
+                // Immediate release on withdrawal (<24h) also uses the truthful withdrawal notice
                 const
-                    earlyWithdraw = comment('dharamdan01', daysAfter(ASSIGN_AT, 1), withdrawText),
+                    earlyWithdraw = comment('dharamdan01', new Date(Date.parse(ASSIGN_AT) + 2 * 60 * 60 * 1000).toISOString(), withdrawText),
                     releasedEarly = decideScheduledExpiry({
                         ...baseParams,
                         comments: [claim, earlyWithdraw],
-                        now     : daysAfter(ASSIGN_AT, 2)
+                        now     : new Date(Date.parse(ASSIGN_AT) + 4 * 60 * 60 * 1000).toISOString()
                     });
                 expect(releasedEarly.releases, withdrawText).toHaveLength(1);
                 expect(releasedEarly.releases[0].withdrawn, withdrawText).toBe(true);
                 expect(releasedEarly.releases[0].body, withdrawText).toContain("Released @dharamdan01's claim after their withdrawal.");
-                expect(releasedEarly.releases[0].body, withdrawText).not.toContain('after 3 days');
+                expect(releasedEarly.releases[0].body, withdrawText).not.toContain('after 24 hours');
 
-                // Reassignment after withdrawal restores an active claim until the new 3-day window elapses
-                const reassignedAfterWithdraw = daysAfter(ASSIGN_AT, 2);
+                // Reassignment after withdrawal restores an active claim until the new 24h window elapses
+                const reassignedAfterWithdraw = new Date(Date.parse(ASSIGN_AT) + 6 * 60 * 60 * 1000).toISOString();
                 expect(decideScheduledExpiry({
                     ...baseParams,
                     comments: [claim, earlyWithdraw],
                     events  : [assignedEv('dharamdan01', ASSIGN_AT), assignedEv('dharamdan01', reassignedAfterWithdraw)],
-                    now     : daysAfter(ASSIGN_AT, 4)
+                    now     : new Date(Date.parse(reassignedAfterWithdraw) + 12 * 60 * 60 * 1000).toISOString()
                 }), withdrawText).toEqual({
                     releases: [],
                     skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
                 });
-
-                // Open PR into neomjs/neo still holds even after a withdrawal comment
-                expect(decideScheduledExpiry({
-                    ...baseParams,
-                    comments        : [claim, day8Withdraw],
-                    now             : tenDaysLater,
-                    openPullRequests: [{author: 'dharamdan01', number: 22502, repository: 'neomjs/neo'}]
-                }), withdrawText).toEqual({
-                    releases: [],
-                    skipped : [{assignee: 'dharamdan01', reason: 'open-pr-hold'}]
-                })
             }
 
             // Team assignments (by collaborator permission or comment association), bots, and non-curated / closed issues are preserved
@@ -3450,15 +3730,15 @@ test.describe('buildScripts/util/claimResponse', () => {
                 AsyncFunction = Object.getPrototypeOf(async function () {}).constructor,
                 runStep       = new AsyncFunction('github', 'context', 'core', scriptBlock),
                 prevWorkspace = process.env.GITHUB_WORKSPACE,
-                staleAt       = new Date(Date.now() - (CLAIM_WINDOW_DAYS + 2) * DAY_MS).toISOString(),
+                staleAt       = daysAfter(CLAIM_24H_SINCE, -1),
                 staleAssignAt = new Date(Date.parse(staleAt) + 10_000).toISOString(),
-                freshAt       = new Date(Date.now() - DAY_MS).toISOString();
+                freshAt       = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
             const runScheduledHarness = async ({
                 commentsMap      = new Map(),
                 createCommentFn  = null,
                 eventsMap        = new Map(),
-                graphqlHandler   = async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                graphqlHandler   = async () => ({repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
                 issuesMap        = new Map(),
                 permissionFn     = async () => 'none',
                 removeFn         = null,
@@ -3582,6 +3862,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                                 return {
                                     repository: {
                                         issue: {
+                                            blockedBy                     : NO_BLOCKERS,
                                             closedByPullRequestsReferences: {
                                                 nodes   : [{author: {login: 'pr-dev'}, number: 22999, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}],
                                                 pageInfo: {hasNextPage: false}
@@ -3590,7 +3871,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                                     }
                                 }
                             }
-                            return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                            return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                         }
                     };
 
@@ -3618,12 +3899,14 @@ test.describe('buildScripts/util/claimResponse', () => {
                 expect(run2.unassigned).toEqual([]);
                 expect(run2.created).toEqual([]);
 
-                // 3. Pre-write race re-check preserves hold on new comment, re-assignment, new open PR, permission promotion, closure, or second-read failure
-                for (const raceKind of ['comment', 'reassigned', 'open-pr', 'team-perm', 'closed', 'incomplete-read']) {
+                // 3. Only the earlier promise lets a progress comment renew an expired claim on the second read.
+                for (const raceKind of ['legacy-comment', 'current-comment', 'reassigned', 'open-pr', 'team-perm', 'closed', 'incomplete-read']) {
                     const
+                        claimAt      = raceKind === 'current-comment' ? CLAIM_24H_SINCE : staleAt,
+                        assignedAt   = new Date(Date.parse(claimAt) + 10_000).toISOString(),
                         raceIssues   = new Map([[22260, openGfiIssue({assignees: [{login: 'racer', type: 'User'}], number: 22260})]]),
-                        raceComments = new Map([[22260, [comment('racer', staleAt, '/claim')]]]),
-                        raceEvents   = new Map([[22260, [assignedEv('racer', staleAssignAt)]]]);
+                        raceComments = new Map([[22260, [comment('racer', claimAt, '/claim')]]]),
+                        raceEvents   = new Map([[22260, [assignedEv('racer', assignedAt)]]]);
                     let
                         reads     = 0,
                         permReads = 0;
@@ -3636,20 +3919,28 @@ test.describe('buildScripts/util/claimResponse', () => {
                         graphqlHandler: async () => {
                             reads++;
                             if (reads === 1) {
-                                if (raceKind === 'comment')    raceComments.set(22260, [...raceComments.get(22260), comment('racer', new Date().toISOString(), 'Pushing tests now')]);
+                                if (raceKind.endsWith('-comment')) {
+                                    raceComments.set(22260, [...raceComments.get(22260), comment('racer', new Date().toISOString(), 'Pushing tests now')])
+                                }
                                 if (raceKind === 'reassigned') raceEvents.set(22260, [...raceEvents.get(22260), assignedEv('racer', new Date().toISOString())]);
                                 if (raceKind === 'closed')     raceIssues.set(22260, openGfiIssue({assignees: [{login: 'racer', type: 'User'}], number: 22260, state: 'closed'}));
-                                return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                                return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
                             }
                             if (raceKind === 'incomplete-read') throw new Error('second read timeout');
                             const nodes = raceKind === 'open-pr'
                                 ? [{author: {login: 'racer'}, number: 23000, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
                                 : [];
-                            return {repository: {issue: {closedByPullRequestsReferences: {nodes, pageInfo: {hasNextPage: false}}}}}
+                            return {repository: {issue: {blockedBy: NO_BLOCKERS, closedByPullRequestsReferences: {nodes, pageInfo: {hasNextPage: false}}}}}
                         }
                     });
 
                     expect(reads, raceKind).toBe(2);
+                    if (raceKind === 'current-comment') {
+                        expect(raceRun.unassigned).toEqual([{assignees: ['racer'], issue_number: 22260, owner: 'neomjs', repo: 'neo'}]);
+                        expect(raceRun.created).toHaveLength(1);
+                        expect(raceRun.created[0].body).toContain(`after ${CLAIM_WINDOW_HOURS} hours`);
+                        continue
+                    }
                     expect(raceRun.unassigned, raceKind).toEqual([]);
                     expect(raceRun.created, raceKind).toEqual([])
                 }

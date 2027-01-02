@@ -3,6 +3,8 @@ import Container from '../../../src/container/Base.mjs';
 import Label     from '../../../src/component/Label.mjs';
 
 /**
+ * @summary Header of the Route app, showing the Neo.mjs logo and the title of the showcase.
+ *
  * @class Route.view.HeaderContainer
  * @extends Neo.container.Base
  */

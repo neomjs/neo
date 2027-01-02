@@ -2,6 +2,7 @@ import Component from '../../../../src/component/Base.mjs';
 import VDomUtil  from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary Authentication form which switches between the sign-up and sign-in modes.
  * @class RealWorld.view.user.SignUpComponent
  * @extends Neo.component.Base
  */

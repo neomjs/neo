@@ -15,6 +15,17 @@
         border-top-color: var(--neo-board-wip-color);
     }
 
+    /* A drop here would be refused: the dragged card is over the column. The ring is a shadow, so nothing moves. */
+    &.neo-board-column-refused {
+        border-color: var(--neo-board-refused-color);
+        box-shadow  : 0 0 0 1px var(--neo-board-refused-color);
+
+        .neo-board-card.neo-board-card-slot::after {
+            background  : transparent;
+            border-color: var(--neo-board-refused-color);
+        }
+    }
+
     &.neo-board-column-collapsed {
         min-width: var(--neo-board-column-collapsed-width);
         width    : var(--neo-board-column-collapsed-width);
@@ -87,7 +98,8 @@
         white-space         : nowrap;
     }
 
-    .neo-board-column-count {
+    .neo-board-column-count,
+    .neo-board-column-shown {
         background   : var(--neo-board-column-count-background, var(--neo-board-badge-background));
         border-radius: var(--neo-board-badge-border-radius);
         color        : var(--neo-board-badge-color);
@@ -100,6 +112,11 @@
             background: var(--neo-board-wip-badge-background-color, var(--neo-board-wip-color));
             color     : var(--neo-board-wip-contrast-color);
         }
+    }
+
+    /* The cell's own count stands in front of the status total */
+    .neo-board-column-shown {
+        order: -1;
     }
 
     .neo-board-column-collapse {

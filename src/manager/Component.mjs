@@ -2,6 +2,9 @@ import Manager   from './Base.mjs';
 import VDomUtil  from '../util/VDom.mjs';
 import VNodeUtil from '../util/VNode.mjs';
 
+// These are meant for the record that a pooled row showed, while hover, focus and scroll belong to the place
+const recordEvents = new Set(['click', 'contextmenu', 'dblclick', 'keydown', 'keyup', 'mousedown', 'mouseup']);
+
 /**
  * @summary The register of all components in the App worker, with lookup by id, by selector and along the tree.
  *
@@ -94,9 +97,7 @@ class Component extends Manager {
         vnode.childNodes = childNodes;
 
         for (let index = 0, len = childNodes.length; index < len; index++) {
-            const childNode = childNodes[index];
-
-            let
+            let childNode   = childNodes[index],
                 childNodeId = childNode.id,
                 component,
                 componentId,
@@ -182,6 +183,21 @@ class Component extends Manager {
         }
 
         return null
+    }
+
+    /**
+     * @summary Leads a DOM event to the row that shows its record now.
+     *
+     * The App worker binds the rows of a pool to other records ahead of the page. An event names the record that the page
+     * showed, and the row knows where that one went, see {@link Neo.grid.Row#followRecord}.
+     * @param {String} eventName
+     * @param {Object} data
+     * @returns {Object} `data` itself unless a row has moved on
+     */
+    followRecord(eventName, data) {
+        let node = recordEvents.has(eventName) && data.path?.find(({data, id}) => data?.recordId && this.get(id)?.followRecord);
+
+        return node ? this.get(node.id).followRecord(data, node.data.recordId) : data
     }
 
     /**
@@ -312,31 +328,30 @@ class Component extends Manager {
     /**
      * !! For debugging purposes only !!
      *
-     * Get the first component based on the ntype or other properties
+     * Get the first component based on the ntype or other properties.
+     * The `returnFirstMatch` flag allows returning all matching items instead of
+     * stopping after the first result.
      *
      * @param {String|Object|Array} componentDescription
      * @param {Boolean} returnFirstMatch=true
      * @returns {Neo.component.Base|null|Neo.component.Base[]}
      *
      * @example
-     // as String: ntype[comma separated propterties]
-     Neo.first('toolbar button[text=Try me,icon=people]')
-     // as Object: Add properties. ntype is optional
-     Neo.first({
-                icon: 'people'
-            })
-     // as Array: An Array of Objects. No Strings allowed
-     Neo.first([{
-                ntype: 'toolbar'
-            },{
-                ntype: 'button', text: 'Try me', icon: 'people
-            }])
-
-     * The returnFirstMatch flag allows to return all items and
-     * not stop after the first result.
+     * // as String: ntype[comma separated properties]
+     * Neo.first('toolbar button[text=Try me,icon=people]')
+     * // as Object: Add properties. ntype is optional
+     * Neo.first({
+     *     icon: 'people'
+     * })
+     * // as Array: An Array of Objects. No Strings allowed
+     * Neo.first([{
+     *     ntype: 'toolbar'
+     * }, {
+     *     ntype: 'button', text: 'Try me', icon: 'people'
+     * }])
      *
      * @example
-     Neo.first('button', false) // => [Button, Button, Button]
+     * Neo.first('button', false) // => [Button, Button, Button]
      */
     getFirst(componentDescription, returnFirstMatch=true) {
         let objects = [],
@@ -345,8 +360,8 @@ class Component extends Manager {
 
         /* create an array of objects from string */
         if (Neo.isString(componentDescription)) {
-            const regex = /(\w*)(\[[^\]]*\])|(\w*)/g;
-            let match;
+            let regex = /(\w*)(\[[^\]]*\])|(\w*)/g,
+                match;
 
             /* generate objects which contain the information */
             while (match = regex.exec(componentDescription)) {
@@ -356,13 +371,13 @@ class Component extends Manager {
                 obj = {ntype};
 
                 if (pairs) {
-                    const pairsRegex = /\[(.*?)\]/,
-                          pairsMatch = pairs.match(pairsRegex);
+                    let pairsRegex = /\[(.*?)\]/,
+                        pairsMatch = pairs.match(pairsRegex);
 
                     if (pairsMatch) {
-                        const pairs = pairsMatch[1].split(',');
+                        let pairs = pairsMatch[1].split(',');
                         pairs.forEach((pair) => {
-                            const [key, value] = pair.split('=');
+                            let [key, value] = pair.split('=');
                             obj[key] = value.replace(/"/g, '')
                         });
                     }
@@ -378,7 +393,7 @@ class Component extends Manager {
         }
 
         /* find the correct child using down() */
-        const result = objects.reduce((acc, key) => {
+        let result = objects.reduce((acc, key) => {
             if (acc) {
                 let child = acc.down(key, returnFirstMatch);
 
@@ -415,10 +430,10 @@ class Component extends Manager {
         // `ownerMap` holds only components with a `parentComponent`, so it is small, and empty in an app without
         // menus, overflow controls or a drag in flight: the size check keeps that walk at one Map read per node
         if (ownedIds) {
-            const rendered = new Set(children.map(child => child.id));
+            let rendered = new Set(children.map(child => child.id));
 
             ownedIds.forEach(id => {
-                const owned = !rendered.has(id) && me.get(id);
+                let owned = !rendered.has(id) && me.get(id);
 
                 owned && children.push(owned)
             })
@@ -593,7 +608,7 @@ class Component extends Manager {
      * @protected
      */
     removeFromIndex(index, key, id) {
-        const set = index.get(key);
+        let set = index.get(key);
 
         if (set) {
             set.delete(id);
@@ -616,7 +631,7 @@ class Component extends Manager {
             }
 
             if (component) {
-                const {id, parentComponent, parentId, vdom} = component;
+                let {id, parentComponent, parentId, vdom} = component;
 
                 if (vdom && id !== vdom.id) {
                     me.wrapperNodes.delete(vdom.id)
@@ -631,18 +646,24 @@ class Component extends Manager {
     }
 
     /**
-     * Returns the first component which matches the config-selector.
-     * Use returnFirstMatch=false to get an array of all matching items instead.
-     * If no match is found, returns null in case returnFirstMatch === true, otherwise an empty Array.
-     * @param {String} componentId
-     * @param {Object|String|null} config
-     * @param {Boolean} returnFirstMatch=true
+     * @summary Returns the first ancestor component matching the config-selector, matching `ntype` across the prototype chain (just like {@link #down}).
+     * Use `returnFirstMatch=false` to get an array of all matching ancestors in bottom-up order instead.
+     * If no match is found or `componentId` is unknown, returns `null` when `returnFirstMatch === true`, otherwise an empty Array.
+     * @param {String}             componentId             The id of the starting component
+     * @param {Object|String|null} config                  An `ntype` string, a config selector object, or `null`
+     * @param {Boolean}            [returnFirstMatch=true] True to return the first match, false for all matches
      * @returns {Neo.component.Base|Neo.component.Base[]|null}
      */
     up(componentId, config, returnFirstMatch=true) {
-        let component   = this.get(componentId),
+        let me          = this,
+            component   = me.get(componentId),
             returnArray = [],
+            visited     = new Set(),
             configArray, configLength, matchArray;
+
+        if (!component) {
+            return returnFirstMatch ? null : returnArray
+        }
 
         if (Neo.isString(config)) {
             config = {
@@ -658,8 +679,6 @@ class Component extends Manager {
         // `parent` prefers the OWNER over the render parent, so a menu, a submenu or a drag proxy's content walks
         // up through the component that owns it rather than the node that draws it. The visited set ends a
         // `parentComponent` cycle, which the owner link makes expressible
-        const visited = new Set();
-
         while (component) {
             component = component.parent;
 
@@ -672,7 +691,9 @@ class Component extends Manager {
             matchArray = [];
 
             configArray.forEach(([key, value]) => {
-                if (component[key] === value) {
+                if ((component[key] === value)
+                    || (key === 'ntype' && me.hasPrototypePropertyValue(component, key, value)))
+                {
                     matchArray.push(true)
                 }
             });

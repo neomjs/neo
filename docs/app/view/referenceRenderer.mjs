@@ -1,9 +1,14 @@
-import {architecture} from './illustrations.mjs';
+import {architecture}           from './illustrations.mjs';
+import {renderPractice}         from './practiceLinks.mjs';
+import {referenceLandingTopics} from './referenceLandingTopics.mjs';
 import {
     hasBlockMarkdown,
     renderCodeBlock,
+    renderCodeExamples,
+    renderDeprecationNotice,
     renderInlineProse,
-    renderMarkdown
+    renderMarkdown,
+    renderSeeAlso
 } from './referenceMarkdown.mjs';
 import {
     SEARCH_RESULT_LIMIT,
@@ -119,6 +124,9 @@ function renderExamples(reader, record) {
         [{of}]    = examples,
         [stage]   = article.items,
         popout    = stage?.getPlugin?.('popout'),
+        sharing   = stage?.getExperimentRecipe?.(),
+        status    = sharing?.unsupported ? 'Some changed settings cannot be shared.' : stage?.experimentStatus || '',
+        liveText  = status === 'Shared configuration restored.' ? 'Shared' : of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live',
         linkText  = ({title}, index) => index === 0 && stage || examples.length === 1 && !of ? 'Open example' :
             of ? `Open ${borrowedExampleName(of)}` : title,
         navigation = {
@@ -147,8 +155,21 @@ function renderExamples(reader, record) {
             cn          : [{
                 cls: ['stage-bar'],
                 cn : [
-                    {tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'},
+                    {tag: 'span', cls: ['stage-live'], text: liveText},
                     {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-button', 'stage-reset'], text: 'Reset', type: 'button'},
+                    ...(sharing?.recipe ? [{
+                        tag         : 'button',
+                        'aria-label': 'Copy experiment link',
+                        cls         : ['stage-button', 'stage-copy-experiment'],
+                        text        : status === 'Experiment link copied.' ? 'Copied' : status === 'The experiment link could not be copied.' ? 'Retry copy' : 'Copy link',
+                        title       : 'Copy the changed inspector settings only',
+                        type        : 'button'
+                    }] : sharing?.unsupported || status === 'This shared configuration could not be fully restored.' ? [{
+                        tag  : 'span',
+                        cls  : ['stage-button'],
+                        text : sharing?.unsupported ? 'Cannot share' : 'Link invalid',
+                        title: status
+                    }] : []),
                     ...(popout ? [renderPopoutButton(popout)] : []),
                     navigation
                 ]
@@ -156,7 +177,8 @@ function renderExamples(reader, record) {
             article.getVdomItemsRoot(),
             ...(stage.configs.length ? [renderExampleCode(reader, stage)] : []),
             ...(stage.eventList      ? [{componentId: stage.eventList.id}] : [])]
-        }]
+        },
+        {tag: 'p', role: 'status', cls: ['route-status', 'stage-experiment-status'], text: status}]
     }] : [navigation]
 }
 
@@ -215,17 +237,69 @@ function renderMixins(reader, record) {
 }
 
 /**
- * @summary Renders the head of a class page. Below a running example the first config still has to fit on the first
- * screen, so there only the first paragraph of the description stays open.
+ * @summary Renders `@throws` entries with catalog-linked error types and inline prose descriptions.
+ * @param {Object}   reader       Active reader.
+ * @param {Object[]} [throwsList] Parsed `throws` entries.
+ * @returns {Object[]}
+ */
+function renderThrows(reader, throwsList) {
+    if (!throwsList?.length) return [];
+
+    return [
+        {tag: 'h2', text: 'Throws'},
+        {
+            tag: 'ul',
+            cls: ['member-throws'],
+            cn : throwsList.map(({description, type, typeReferences}) => ({
+                tag: 'li',
+                cn : [
+                    ...(type ? [renderType(reader, type, typeReferences)] : []),
+                    ...(description ? [{tag: 'span', cn: renderInlineProse(reader, description)}] : [])
+                ]
+            }))
+        }
+    ]
+}
+
+/**
+ * @summary Shows a copyable import relative to a view in the reader's workspace.
+ * @param {Object} reader
+ * @param {Object} record
+ * @returns {Object[]}
+ */
+function renderImport(reader, record) {
+    let path = record.repoPath || record.source;
+
+    if (!path) return [];
+
+    let prefix = record.isEngineSource && reader.docsRoot.pathname.includes('/node_modules/neo.mjs/') ? 'node_modules/neo.mjs/' : '',
+        code   = `import ${record.importName || record.name} from '../../../${prefix}${path}';`;
+
+    return [{
+        cls: ['class-import'],
+        cn : [
+            renderCodeBlock(reader, {code}),
+            {tag: 'small', text: 'From apps/<name>/view/ — adjust ../ for other depths.'}
+        ]
+    }]
+}
+
+/**
+ * @summary Keeps the first paragraph and import above the example and member list.
  * @param {Object} reader Active reader.
  * @param {Object} record Class record.
  * @returns {Object[]}
  */
 function renderClassIntro(reader, record) {
-    let live       = reader.article.items.length > 0,
-        prose      = record.description ? renderMarkdown(reader, record.description) : [],
-        summary    = live ? prose.slice(0, 1) : prose,
-        more       = [...prose.slice(summary.length), ...renderMixins(reader, record)],
+    let prose   = record.description ? renderMarkdown(reader, record.description) : [],
+        fold    = reader.article.items.length > 0 || prose.length > 2,
+        summary = fold ? prose.slice(0, 1) : prose,
+        more    = [
+            ...prose.slice(summary.length),
+            ...renderMixins(reader, record),
+            ...renderCodeExamples(reader, record.codeExamples, 'h3'),
+            ...renderSeeAlso(reader, record.see, 'h3')
+        ],
         sourceNode = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
 
     return [
@@ -243,18 +317,22 @@ function renderClassIntro(reader, record) {
             cls: ['title-line'],
             cn : [
                 {tag: 'h1', id: reader.headingId, tabindex: -1, text: record.id},
-                ...(record.ntype || record.singleton ? [{
+                ...(record.ntype || record.singleton || record.deprecated ? [{
                     cls: ['class-badges'],
                     cn : [
                         ...(record.ntype ? [{tag: 'span', cls: ['badge'], text: `ntype: ${record.ntype}`}] : []),
-                        ...(record.singleton ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'singleton'}] : [])
+                        ...(record.singleton ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'singleton'}] : []),
+                        ...(record.deprecated ? [{tag: 'span', cls: ['badge', 'badge-deprecated'], text: 'deprecated'}] : [])
                     ]
                 }] : []),
                 ...renderExtends(reader, record)
             ]
         },
+        ...renderDeprecationNotice(reader, record.deprecated),
+        ...renderPractice(reader, record),
         ...(summary.length ? [{cls: ['summary', 'md-prose'], cn: summary}] : []),
-        ...(live && more.length ? [{
+        ...renderImport(reader, record),
+        ...(fold && more.length ? [{
             tag: 'details',
             id : `${reader.id}__more-${record.id}`,
             cls: ['class-more'],
@@ -270,7 +348,9 @@ function renderClassIntro(reader, record) {
  * @returns {Object[]}
  */
 export function renderClass(reader, record) {
-    let allMembers = reader.allClassMembers(record),
+    // Register the intro's copy buttons before the stage can add its own code on a later render.
+    let intro      = renderClassIntro(reader, record),
+        allMembers = reader.allClassMembers(record),
         kinds      = reader.activeMemberKinds,
         filter     = reader.memberFilter.trim(),
         query      = filter.toLowerCase(),
@@ -401,7 +481,7 @@ export function renderClass(reader, record) {
     ];
 
     return [
-        {cls: ['class-intro'], cn: renderClassIntro(reader, record)},
+        {cls: ['class-intro'], cn: intro},
         {tag: 'aside', cls: ['class-rail'], cn: rail},
         {
             cls: ['class-items'],
@@ -529,7 +609,13 @@ function renderMemberCard(reader, record, member) {
                     ...(member.type ? [renderType(reader, member.type, member.typeReferences)] : []),
                     ...(member.reactive && member.kind === 'config' ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'reactive'}] : []),
                     ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
-                    ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : [])
+                    ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : []),
+                    ...(member.deprecated ? [{tag: 'span', cls: ['badge', 'badge-deprecated'], text: 'deprecated'}] : []),
+                    ...(member.throws?.length ? [{
+                        tag : 'span',
+                        cls : ['badge', 'badge-throws'],
+                        text: ['throws', [...new Set(member.throws.map(t => t.type).filter(Boolean))].join(' | ')].filter(Boolean).join(' ')
+                    }] : [])
                 ]
             }, ...(member.default?.state === 'literal' ? [{
                 cls: ['member-card-default'],
@@ -578,17 +664,27 @@ export function renderLanding(reader) {
     let {src, workspace} = reader.catalog?.counts || {},
         ownClasses       = workspace?.classes,
         added            = ownClasses ? ` Your workspace adds ${ownClasses.toLocaleString('en-US')} ${ownClasses === 1 ? 'class' : 'classes'}.` : '',
-        overview         = [
-            ['Neo.button.Base',     'Buttons',       'circle-dot',        'Use icons, menus and click handlers.'],
-            ['Neo.grid.Container',  'Data grids',    'table-cells',       'Build tables with columns, sorting and editing.'],
-            ['Neo.data.Store',      'Stores',        'database',          'Load, filter and update records.'],
-            ['Neo.component.Base',  'Components',    'cube',              'Create a view and handle its lifecycle.'],
-            ['Neo.container.Base',  'Containers',    'layer-group',       'Arrange children and manage their layout.'],
-            ['Neo.state.Provider',  'State',         'diagram-project',   'Bind views to shared data and formulas.'],
-            ['Neo.core.Base',       'Class system',  'code',              'Define configs, hooks and inheritance.'],
-            ['Neo.button.Split',    'Split buttons', 'square-caret-down', 'Pair a primary action with a menu.'],
-            ['Neo.grid.View',       'Grid views',    'grip',              'Render and navigate rows and cells.']
-        ].filter(([id]) => reader.catalogClasses.has(id));
+        overview         = referenceLandingTopics.filter(([id]) => reader.catalogClasses.has(id)),
+        scopeLink        = id => reader.catalogClasses.has(id)
+            ? {tag: 'a', href: reader.classHref(id), cn: [{tag: 'code', text: id}]}
+            : {tag: 'code', text: id},
+        scopeNote        = {
+            tag: 'p',
+            cls: ['landing-scope-note'],
+            cn : [
+                {tag: 'span', text: 'Engine classes include foundational primitives (like '},
+                scopeLink('Neo.component.Markdown'),
+                {tag: 'span', text: ' and '},
+                scopeLink('Neo.tree.List'),
+                {tag: 'span', text: ') and reusable application building blocks under '},
+                {tag: 'code', text: 'Neo.app.content'},
+                {tag: 'span', text: ' (like '},
+                scopeLink('Neo.app.content.Component'),
+                {tag: 'span', text: ' and '},
+                scopeLink('Neo.app.content.TreeList'),
+                {tag: 'span', text: '). Bundled example apps live outside these counts.'}
+            ]
+        };
 
     return [
         {
@@ -603,7 +699,8 @@ export function renderLanding(reader) {
                         cls: ['stat-card'],
                         cn : [{tag: 'strong', text: src[key].toLocaleString('en-US')}, {tag: 'span', text}]
                     }))
-                }] : [])
+                }] : []),
+                scopeNote
             ]
         },
         ...(overview.length ? [
@@ -653,6 +750,7 @@ export function renderMember(reader) {
         parameters    = member.kind === 'method' ? member.params ?? member.payload : member.payload,
         defaultState  = member.default?.state,
         sourceNode    = sourceLinkNode(reader, {line: member.source?.line, member, record: currentClass, sourcePath: member.source?.path}),
+        practice      = renderPractice(reader, currentClass, member),
         memberExample = classExamples(currentClass)[0],
         payload       = parameters || [];
 
@@ -660,7 +758,10 @@ export function renderMember(reader) {
         {tag: 'p', cls: ['class-path'], cn: [{tag: 'a', href: reader.classHref(currentClass.id), text: currentClass.id}]},
         {tag: 'h1', id: reader.headingId, tabindex: -1, text: member.name},
         {tag: 'p', cls: ['member-kind'], text: kindLabel(member)},
+        ...(member.deprecated ? [{tag: 'span', cls: ['badge', 'badge-deprecated', 'member-deprecated'], text: 'deprecated'}] : []),
+        ...renderDeprecationNotice(reader, member.deprecated),
         ...(member.description ? [{cls: ['summary', 'md-prose'], cn: renderMarkdown(reader, member.description)}] : []),
+        ...practice,
         {tag: 'dl', cls: ['facts'], cn: [
             ...(member.signature ? [{tag: 'dt', text: 'Signature'}, {tag: 'dd', cn: [{tag: 'code', text: member.signature}]}] : []),
             ...(type ? [{tag: 'dt', text: 'Type'}, {tag: 'dd', cls: ['reference-type'], cn: [renderType(reader, type, member.typeReferences)]}] : []),
@@ -705,11 +806,17 @@ export function renderMember(reader) {
         ...(member.returns?.length ? [{tag: 'h2', text: 'Returns'}, {tag: 'ul', cn: member.returns.map(result => ({tag: 'li', cn: [
             renderType(reader, result.type, result.typeReferences), ...(result.description ? [{tag: 'span', cn: renderProse(reader, ' ' + result.description)}] : [])
         ]}))}] : []),
+        ...renderThrows(reader, member.throws),
+        ...renderCodeExamples(reader, member.codeExamples, 'h2'),
+        ...renderSeeAlso(reader, member.see, 'h2'),
         {tag: 'nav', 'aria-label': 'Related resources', cls: ['member-resources'], cn: [
             ...(sourceNode ? [sourceNode] : []),
             ...(memberExample ? [{
                 tag: 'a',
                 ...reader.exampleLink(memberExample.path),
+                target: '_blank',
+                rel   : 'noopener noreferrer',
+                ...(practice.length && {text: 'Class example'}),
                 ...(memberExample.of && {text: `Open ${borrowedExampleName(memberExample.of)}`})
             }] : [])
         ]}

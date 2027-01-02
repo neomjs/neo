@@ -122,13 +122,12 @@ async function runCase(body) {
 }
 
 /**
- * @summary A theme-file load holds every window's vdom work until its reply settles, so a reply that can never resolve
- * must still release it.
+ * @summary What needs a theme file waits until the reply of its load settles, so a reply that can never resolve must
+ * still release it.
  *
- * `countLoadingThemeFiles` is worker-wide: while it is above zero, every `initVnode(true)` and every `updateVdom()` of
- * every window waits for `themeFilesLoaded`. A window that departs while one of its theme files loads rejects that
- * reply — its port's retirement settles the call in flight, and a call sent later finds no live port — and the count
- * must fall all the same.
+ * `countLoadingThemeFiles` is worker-wide: while it is above zero, every mount and update of every window asks whether
+ * it needs one of the files. A window that departs while one of its theme files loads rejects that reply — its port's
+ * retirement settles the call in flight, and a call sent later finds no live port — and the count must fall all the same.
  */
 test.describe('Neo.worker.App theme-file loads of a departed window', () => {
     for (const [folder, projection, expected] of [

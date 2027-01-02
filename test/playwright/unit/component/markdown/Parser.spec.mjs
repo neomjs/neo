@@ -1,5 +1,5 @@
-import {test, expect} from '@playwright/test';
-import MarkdownParser, {BLOCK_TYPES, SAFE_DESTINATION} from '../../../../../src/component/markdown/Parser.mjs';
+import {test, expect}                                from '@playwright/test';
+import MarkdownParser, {blockTypes, safeDestination} from '../../../../../src/component/markdown/Parser.mjs';
 
 /**
  * @summary Pins the streaming markdown parser's id-stability, security, and segmentation contracts.
@@ -194,12 +194,12 @@ test.describe('MarkdownParser — transcript-grade security defaults', () => {
         // The contract is accept-known, so EVERY unknown scheme fails by construction —
         // including the ones incomplete denylists historically miss.
         ['javascript:alert(1)', 'data:text/html;base64,x', 'vbscript:msgbox(1)', 'file:///etc/passwd', 'intent://x']
-            .forEach(destination => expect(SAFE_DESTINATION.test(destination)).toBe(false));
+            .forEach(destination => expect(safeDestination.test(destination)).toBe(false));
 
-        expect(SAFE_DESTINATION.test('https://neomjs.com')).toBe(true);
-        expect(SAFE_DESTINATION.test('mailto:team@neomjs.com')).toBe(true);
-        expect(SAFE_DESTINATION.test('#fragment')).toBe(true);
-        expect(SAFE_DESTINATION.test('./relative/path')).toBe(true)
+        expect(safeDestination.test('https://neomjs.com')).toBe(true);
+        expect(safeDestination.test('mailto:team@neomjs.com')).toBe(true);
+        expect(safeDestination.test('#fragment')).toBe(true);
+        expect(safeDestination.test('./relative/path')).toBe(true)
     });
 
     test('raw HTML lines land in text nodes — inert by the engine textContent contract', () => {
@@ -245,16 +245,17 @@ test.describe('MarkdownParser — extended block grammar', () => {
         expect(blocks[1].cn.map(item => item.tag)).toEqual(['li', 'li'])
     });
 
-    test('preserves ordered-list starts across separated producer ranks, including zero, without changing normal or unordered lists', () => {
+    test('preserves ordered-list starts across distinct lists, including zero, while keeping blank-line-separated same-delimiter items in one CommonMark loose list', () => {
         const parser = new MarkdownParser({idPrefix: 'list-start'}),
-              blocks = parser.update('1. first\n2. second\n\n2. restarted rank\n\n0. zero rank\n\n- unordered\n\n');
+              blocks = parser.update('1. first\n2. second\n\n2. same list loose item\n\n2) restarted rank\n\n0. zero rank\n\n- unordered\n\n');
 
         expect(blocks.map(block => block.tag)).toEqual(['ol', 'ol', 'ol', 'ul']);
         expect(blocks[0].start).toBeUndefined();
-        expect(blocks[0].cn).toHaveLength(2);
+        expect(blocks[0].cn).toHaveLength(3);
         expect(blocks[1].start).toBe('2');
         expect(blocks[2].start).toBe('0');
         expect(blocks[3].start).toBeUndefined();
+        expect(textOf([blocks[0].cn[2]])).toBe('same list loose item');
         expect(textOf([blocks[1].cn[0]])).toBe('restarted rank');
         expect(textOf([blocks[2].cn[0]])).toBe('zero rank');
         expect(textOf([blocks[3].cn[0]])).toBe('unordered')
@@ -371,18 +372,29 @@ test.describe('MarkdownParser — a streamed document ends as its one-shot parse
     const shape = nodes => nodes.map(node => ({tag: node.tag, text: textOf(node.cn ?? [])}));
 
     [1, 2, 3, 5, 7, 11, 24].forEach(size => {
-        test(`in chunks of ${size} characters, with every id naming one kind of node`, () => {
+        test(`in chunks of ${size} characters, with every id naming one kind of node under one parent`, () => {
             documents.forEach(source => {
                 const expected = shape(new MarkdownParser({idPrefix: 'whole'}).update(source)),
                       parser   = new MarkdownParser({idPrefix: 'stream'}),
                       kinds    = new Map(),
-                      // The differ matches nodes by id: one id naming a text node, then a table head, keeps the text
-                      track    = nodes => nodes.forEach(node => {
-                          const kind = node.vtype === 'text' ? '#text' : node.tag;
+                      parents  = new Map(),
+                      // The differ matches nodes by id: one id naming two kinds or two parents corrupts the DOM
+                      track    = (nodes, parentId = 'root') => nodes.forEach(node => {
+                          const kind       = node.vtype === 'text' ? '#text' : node.tag,
+                                prevKind   = kinds.get(node.id),
+                                prevParent = parents.get(node.id);
 
-                          expect(kinds.get(node.id) ?? kind, `${node.id} names one kind of node`).toBe(kind);
+                          if (prevKind !== undefined && prevKind !== kind) {
+                              expect(prevKind, `${node.id} names one kind of node`).toBe(kind)
+                          }
+
+                          if (prevParent !== undefined && prevParent !== parentId) {
+                              expect(prevParent, `${node.id} keeps one parent`).toBe(parentId)
+                          }
+
                           kinds.set(node.id, kind);
-                          node.cn && track(node.cn)
+                          parents.set(node.id, parentId);
+                          node.cn && track(node.cn, node.id)
                       });
 
                 let blocks;
@@ -399,15 +411,261 @@ test.describe('MarkdownParser — a streamed document ends as its one-shot parse
 });
 
 test.describe('MarkdownParser — vdom shape discipline', () => {
-    test('every emitted node carries an explicit deterministic id', () => {
+    test('every emitted node carries an explicit deterministic parent-scoped id', () => {
         const parser = new MarkdownParser({idPrefix: 'ids'});
 
         const blocks = parser.update('# H\n\nText with **bold** and `code`.\n\n```js\nx\n```\n');
         const ids    = collectIds(blocks);
 
         expect(ids.length).toBeGreaterThan(6);
-        // A child id carries its node's kind: `-t3` for a text node, `-strong2` for an element
-        ids.forEach(id => expect(id).toMatch(/^ids__md-\d+(-[a-z]+\d+)?$/));
-        expect(new Set(ids).size).toBe(ids.length)
+        // Every child id carries its parent id and node kind: `ids__md-1-strong1-t0`
+        ids.forEach(id => expect(id).toMatch(/^ids__md-\d+(-[a-z]+\d+)*$/));
+        expect(new Set(ids).size).toBe(ids.length);
+
+        const assertParentPrefix = nodes => nodes.forEach(node => {
+            (node.cn ?? []).forEach(child => {
+                expect(child.id.startsWith(`${node.id}-`), `${child.id} must be scoped under ${node.id}`).toBe(true)
+            });
+            node.cn && assertParentPrefix(node.cn)
+        });
+        assertParentPrefix(blocks)
+    });
+});
+
+test.describe('MarkdownParser — code fences, highlighter, codeHeader, and rebuildBlocks', () => {
+    const assertNoHtml = nodes => nodes.forEach(node => {
+        expect(node.html).toBeUndefined();
+        expect(node.innerHTML).toBeUndefined();
+        node.cn && assertNoHtml(node.cn)
+    });
+
+    const assertParentPrefix = nodes => nodes.forEach(node => {
+        (node.cn ?? []).forEach(child => {
+            expect(child.id.startsWith(`${node.id}-`), `${child.id} must be scoped under ${node.id}`).toBe(true)
+        });
+        node.cn && assertParentPrefix(node.cn)
+    });
+
+    test('accepts c++, c#, f#, and trailing info words on fences while rejecting backticks in backtick info strings', () => {
+        const parser = new MarkdownParser({idPrefix: 'lang'});
+
+        const blocks = parser.update([
+            '```c++',
+            'int x = 1;',
+            '```',
+            '',
+            '```c# title="Program.cs"',
+            'var n = 2;',
+            '```',
+            '',
+            '~~~f# `meta`',
+            'let y = 3',
+            '~~~',
+            '',
+            '```not`a`fence',
+            'plain paragraph line',
+            ''
+        ].join('\n'));
+
+        expect(blocks.map(b => b.tag)).toEqual(['pre', 'pre', 'pre', 'p']);
+        expect(blocks[0].cn[0].cls).toEqual(['language-c++']);
+        expect(textOf(blocks[0].cn)).toBe('int x = 1;');
+        expect(blocks[1].cn[0].cls).toEqual(['language-c#']);
+        expect(textOf(blocks[1].cn)).toBe('var n = 2;');
+        expect(blocks[2].cn[0].cls).toEqual(['language-f#']);
+        expect(textOf(blocks[2].cn)).toBe('let y = 3');
+        expect(blocks[3].tag).toBe('p');
+        expect(textOf(blocks[3].cn)).toContain('plain paragraph line')
+    });
+
+    test('codeHeader wraps header + pre inside div.neo-md-code-block with deterministic parent-scoped ids', () => {
+        const parser = new MarkdownParser({
+            idPrefix  : 'hdr',
+            codeHeader: lang => ({
+                tag: 'div',
+                cls: ['neo-md-code-header'],
+                cn : [
+                    ...(lang ? [{tag: 'span', cls: ['neo-md-code-lang'], cn: [{vtype: 'text', text: lang}]}] : []),
+                    {tag: 'button', cls: ['neo-md-code-copy'], type: 'button', cn: [{vtype: 'text', text: 'Copy'}]}
+                ]
+            }),
+            highlighter: (text, lang) => lang === 'js'
+                ? [{tag: 'span', cls: ['hljs-keyword'], cn: [{vtype: 'text', text}]}]
+                : null
+        });
+
+        const blocks = parser.update('```js\nconst a = 1;\n```\n\n```\nplain\n```\n');
+
+        expect(blocks).toHaveLength(2);
+        expect(blocks[0].tag).toBe('div');
+        expect(blocks[0].cls).toEqual(['neo-md-code-block']);
+        expect(blocks[0].cn[0].cls).toEqual(['neo-md-code-header']);
+        expect(blocks[0].cn[1].tag).toBe('pre');
+        expect(blocks[0].cn[1].cn[0].cls).toEqual(['language-js', 'hljs']);
+        expect(blocks[0].cn[1].cn[0].cn[0].tag).toBe('span');
+
+        // Unhighlighted block omits hljs class and language badge.
+        expect(blocks[1].tag).toBe('div');
+        expect(blocks[1].cn[0].cn).toHaveLength(1);
+        expect(blocks[1].cn[1].cn[0].cls).toBeUndefined();
+
+        const ids = collectIds(blocks);
+
+        ids.forEach(id => expect(id).toMatch(/^hdr__md-\d+(-[a-z]+\d+)*$/));
+        expect(new Set(ids).size).toBe(ids.length);
+        assertParentPrefix(blocks);
+        assertNoHtml(blocks)
+    });
+
+    test('open unclosed fence only highlights finished lines; closed fence on last line highlights all lines', () => {
+        const calls  = [];
+        const parser = new MarkdownParser({
+            idPrefix   : 'slice',
+            highlighter: (text, lang) => {
+                calls.push({lang, text});
+                return [{tag: 'span', cls: ['tok'], cn: [{vtype: 'text', text}]}]
+            }
+        });
+
+        // Single open line: highlighter must not run yet.
+        let blocks = parser.update('```js\nconst a = 1');
+
+        expect(calls).toEqual([]);
+        expect(textOf(blocks[0].cn)).toBe('const a = 1');
+
+        // Second line is open and unclosed: only line 1 is passed to highlighter; line 2 stays plain text.
+        blocks = parser.update('```js\nconst a = 1;\nconst b = "unclosed');
+
+        expect(calls).toEqual([{lang: 'js', text: 'const a = 1;'}]);
+        expect(blocks[0].cn[0].cn).toHaveLength(2);
+        expect(blocks[0].cn[0].cn[0].tag).toBe('span');
+        expect(blocks[0].cn[0].cn[1].vtype).toBe('text');
+        expect(blocks[0].cn[0].cn[1].text).toBe('\nconst b = "unclosed');
+        expect(textOf(blocks[0].cn)).toBe('const a = 1;\nconst b = "unclosed');
+
+        // Closing fence arrives on the last line (still open to segmenter, but closed === true): all lines color.
+        calls.length = 0;
+        blocks = parser.update('```js\nconst a = 1;\nconst b = "ok";\n```');
+
+        expect(calls).toEqual([{lang: 'js', text: 'const a = 1;\nconst b = "ok";'}]);
+        expect(blocks[0].cn[0].cn).toHaveLength(1);
+        expect(textOf(blocks[0].cn)).toBe('const a = 1;\nconst b = "ok";')
+    });
+
+    test('rebuildBlocks preserves existing block ids and untouched sibling references without bumping sequence', () => {
+        let enabled = false;
+
+        const parser = new MarkdownParser({
+            idPrefix   : 'rebuild',
+            highlighter: text => enabled ? [{tag: 'span', cls: ['hljs-keyword'], cn: [{vtype: 'text', text}]}] : null
+        });
+
+        const before                               = parser.update('# Head\n\n```js\nconst x = 1;\n```\n\nTail\n\n');
+        const [headBefore, codeBefore, tailBefore] = before;
+
+        expect(codeBefore.cn[0].cls).toEqual(['language-js']);
+
+        enabled = true;
+        const after = parser.rebuildBlocks(block => block.hasCode);
+
+        // Non-code blocks keep strict reference equality; code block keeps its exact id.
+        expect(after[0]).toBe(headBefore);
+        expect(after[2]).toBe(tailBefore);
+        expect(after[1].id).toBe(codeBefore.id);
+        expect(after[1].cn[0].cls).toEqual(['language-js', 'hljs']);
+
+        // Sequence did not bump during rebuild: next appended block gets the very next seq number.
+        const seqOf = id => Number(id.split('__md-')[1]);
+        const next  = parser.update('# Head\n\n```js\nconst x = 1;\n```\n\nTail\n\nAfter');
+
+        expect(seqOf(next[3].id)).toBe(seqOf(tailBefore.id) + 1)
+    });
+
+    test('getCodeText and rebuildBlocks work for top-level and nested code blocks (lists & blockquotes)', () => {
+        let enabled = false;
+
+        const parser = new MarkdownParser({
+            idPrefix   : 'nested-code',
+            codeHeader : lang => ({tag: 'div', cls: ['neo-md-code-header'], cn: [{tag: 'button', cls: ['neo-md-code-copy']}]}),
+            highlighter: text => enabled ? [{tag: 'span', cls: ['hljs-keyword'], cn: [{vtype: 'text', text}]}] : null
+        });
+
+        const source = [
+            'Intro',
+            '',
+            '```js',
+            'const top = 1;',
+            '```',
+            '',
+            '- Step one',
+            '  ```js',
+            '  const inList = 2;',
+            '  ```',
+            '',
+            '```c++',
+            'int openVal = 3;'
+        ].join('\n');
+
+        const blocks                                    = parser.update(source),
+              [paraBlock, topCode, listBlock, openCode] = blocks,
+              nestedCode                                = listBlock.cn[0].cn.find(node => node.cls?.includes('neo-md-code-block'));
+
+        expect(parser.getCodeText(paraBlock.id)).toBeNull();
+        expect(parser.getCodeText('missing-id')).toBeNull();
+        expect(parser.getCodeText(topCode.id)).toBe('const top = 1;');
+        expect(parser.getCodeText(nestedCode.id)).toBe('const inList = 2;');
+        expect(parser.getCodeText(openCode.id)).toBe('int openVal = 3;');
+        assertParentPrefix(blocks);
+
+        enabled = true;
+        const rebuilt = parser.rebuildBlocks(block => block.hasCode);
+
+        expect(rebuilt[0]).toBe(paraBlock);
+        expect(rebuilt[1].id).toBe(topCode.id);
+        expect(rebuilt[2].id).toBe(listBlock.id);
+        expect(rebuilt[2].cn[0].cn.find(node => node.cls?.includes('neo-md-code-block')).cn[1].cn[0].cls)
+            .toEqual(['language-js', 'hljs'])
+    });
+
+    test('char-by-char streaming with codeHeader and highlighter never collides id kind or parent', () => {
+        const source = '# Title\n\n```js\nconst a = 1;\nconst b = 2;\n```\n\n- step\n  ```js\n  let c = 3;\n  ```\n',
+              parser = new MarkdownParser({
+                  idPrefix  : 'stream-code',
+                  codeHeader: lang => ({
+                      tag: 'div',
+                      cls: ['neo-md-code-header'],
+                      cn : [
+                          ...(lang ? [{tag: 'span', cls: ['neo-md-code-lang'], cn: [{vtype: 'text', text: lang}]}] : []),
+                          {tag: 'button', cls: ['neo-md-code-copy'], type: 'button', cn: [{vtype: 'text', text: 'Copy'}]}
+                      ]
+                  }),
+                  highlighter: text => [{tag: 'span', cls: ['hljs-keyword'], cn: [{vtype: 'text', text}]}]
+              }),
+              kinds   = new Map(),
+              parents = new Map(),
+              track   = (nodes, parentId = 'root') => nodes.forEach(node => {
+                  const kind       = node.vtype === 'text' ? '#text' : node.tag,
+                        prevKind   = kinds.get(node.id),
+                        prevParent = parents.get(node.id);
+
+                  if (prevKind !== undefined && prevKind !== kind) {
+                      expect(prevKind, `${node.id} names one kind of node`).toBe(kind)
+                  }
+
+                  if (prevParent !== undefined && prevParent !== parentId) {
+                      expect(prevParent, `${node.id} keeps one parent`).toBe(parentId)
+                  }
+
+                  kinds.set(node.id, kind);
+                  parents.set(node.id, parentId);
+                  node.cn && track(node.cn, node.id)
+              });
+
+        for (let end = 1; end <= source.length; end++) {
+            const blocks = parser.update(source.slice(0, end));
+
+            track(blocks);
+            assertParentPrefix(blocks)
+        }
     });
 });

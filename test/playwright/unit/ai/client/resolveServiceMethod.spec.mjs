@@ -6,16 +6,16 @@ setup({
     }
 });
 
-import {test, expect}                                          from '@playwright/test';
-import Neo                                                     from '../../../../../src/Neo.mjs';
-import * as core                                               from '../../../../../src/core/_export.mjs';
-import ComponentService,   {registerComponentServiceMethods}   from '../../../../../src/ai/client/ComponentService.mjs';
-import DataService,        {registerDataServiceMethods}        from '../../../../../src/ai/client/DataService.mjs';
-import DockService,        {registerDockServiceMethods}        from '../../../../../src/ai/client/DockService.mjs';
-import InstanceService,    {registerInstanceServiceMethods}    from '../../../../../src/ai/client/InstanceService.mjs';
-import InteractionService, {registerInteractionServiceMethods} from '../../../../../src/ai/client/InteractionService.mjs';
-import RuntimeService,     {registerRuntimeServiceMethods}     from '../../../../../src/ai/client/RuntimeService.mjs';
-import {resolveServiceMethod}                                  from '../../../../../src/ai/client/resolveServiceMethod.mjs';
+import {test, expect}         from '@playwright/test';
+import Neo                    from '../../../../../src/Neo.mjs';
+import * as core              from '../../../../../src/core/_export.mjs';
+import ComponentService       from '../../../../../src/ai/client/ComponentService.mjs';
+import DataService            from '../../../../../src/ai/client/DataService.mjs';
+import DockService            from '../../../../../src/ai/client/DockService.mjs';
+import InstanceService        from '../../../../../src/ai/client/InstanceService.mjs';
+import InteractionService     from '../../../../../src/ai/client/InteractionService.mjs';
+import RuntimeService         from '../../../../../src/ai/client/RuntimeService.mjs';
+import {resolveServiceMethod} from '../../../../../src/ai/client/resolveServiceMethod.mjs';
 
 /**
  * The wire names this client answers: one per call the Brain's Neural Link services send for an
@@ -24,7 +24,7 @@ import {resolveServiceMethod}                                  from '../../../..
  */
 const WIRE_METHODS = [
     'abort_transaction', 'begin_transaction', 'call_method', 'capture_perspective', 'check_namespace',
-    'close_window', 'commit_transaction', 'create_instance', 'diff_dock_topology', 'drive_drag',
+    'close_window', 'commit_transaction', 'create_component', 'create_instance', 'diff_dock_topology', 'drive_drag',
     'execute_dock_operation', 'find_instances', 'focus_window', 'get_component_tree', 'get_computed_styles',
     'get_dock_topology',
     'get_dom_event_listeners', 'get_dom_event_summary', 'get_dom_rect', 'get_drag_state', 'get_drag_trace',
@@ -32,7 +32,7 @@ const WIRE_METHODS = [
     'get_route_history', 'get_vdom_tree', 'get_vdom_vnode', 'get_vnode_tree', 'highlight_component',
     'inspect_class', 'inspect_state_provider', 'inspect_store', 'list_perspectives', 'list_stores',
     'list_transactions', 'modify_state_provider', 'observe_motion', 'open_component_window', 'patch_code',
-    'position_window', 'query_component', 'query_vdom', 'redo', 'reload_page', 'replay_transaction',
+    'position_window', 'query_component', 'query_vdom', 'redo', 'reload_page', 'remove_component', 'replay_transaction',
     'restore_perspective', 'save_transaction', 'set_instance_properties', 'set_neo_config', 'set_route',
     'simulate_event', 'undo', 'verify_component_consistency'
 ];
@@ -65,12 +65,12 @@ test.describe('Neo.ai.client.resolveServiceMethod', () => {
         // The Client's registration order, which is the prefix precedence.
         serviceMap = {};
 
-        registerComponentServiceMethods(serviceMap, services.component);
-        registerDockServiceMethods(serviceMap, services.dock);
-        registerInstanceServiceMethods(serviceMap, services.instance);
-        registerDataServiceMethods(serviceMap, services.data);
-        registerRuntimeServiceMethods(serviceMap, services.runtime);
-        registerInteractionServiceMethods(serviceMap, services.interaction)
+        ComponentService.registerMethods(serviceMap, services.component);
+        DockService.registerMethods(serviceMap, services.dock);
+        InstanceService.registerMethods(serviceMap, services.instance);
+        DataService.registerMethods(serviceMap, services.data);
+        RuntimeService.registerMethods(serviceMap, services.runtime);
+        InteractionService.registerMethods(serviceMap, services.interaction)
     });
 
     test.afterAll(() => {

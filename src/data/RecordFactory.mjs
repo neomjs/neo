@@ -67,6 +67,23 @@ class RecordFactory extends Base {
     #recordWriteEpochs = new WeakMap()
 
     /**
+     * @summary Adds field accessors to an existing record class for fields a Model inferred after records exist.
+     * A model whose class was not created yet needs no work: its next class reads `model.fields`.
+     * @param {Neo.data.Model} model
+     * @param {String[]} fieldNames
+     * @protected
+     */
+    addFields(model, fieldNames) {
+        let cls = this.#recordClasses.get(model);
+
+        if (cls) {
+            fieldNames.forEach(name => {
+                this.createField({field: {name}, model, proto: cls.prototype})
+            })
+        }
+    }
+
+    /**
      * @summary Resolves field mappings (dot and `[index]` segments, preserving falsy leaves and yielding `undefined` when absent so `defaultValue` applies) and assigns model default values.
      * @param {Object}         data
      * @param {Neo.data.Model} model
@@ -287,6 +304,8 @@ class RecordFactory extends Base {
                     }
 
                     /**
+                     * Compares a field value with its baseline. Nested fields use their full dotted path,
+                     * e.g. `'user.address.city'`. Absent nested scopes count as unchanged.
                      * @param {String} fieldName
                      * @returns {Boolean|null} null in case the model does not use trackModifiedFields, true in case a change was found
                      */
@@ -294,12 +313,13 @@ class RecordFactory extends Base {
                         let me = this;
 
                         if (model.trackModifiedFields) {
-                            let dataScope, originalDataScope;
+                            let leafName = fieldName,
+                                dataScope, originalDataScope;
 
                             if (model.hasNestedFields && fieldName?.includes('.')) {
                                 let nsArray = fieldName.split('.');
 
-                                fieldName         = nsArray.pop();
+                                leafName          = nsArray.pop();
                                 dataScope         = Neo.ns(nsArray, false, me[dataSymbol]);
                                 originalDataScope = Neo.ns(nsArray, false, me[originalDataSymbol])
                             } else {
@@ -309,13 +329,13 @@ class RecordFactory extends Base {
 
                             // Check if the field exists
                             if (
-                                !model.getField(fieldName) &&        // Check for leaf fields (could be excluded inside the real data)
-                                !Object.hasOwn(dataScope, fieldName) // Check the data tree
+                                !model.getField(fieldName) &&                                        // Check for declared fields (leaf or full dotted path)
+                                !(dataScope != null && Object.hasOwn(dataScope, leafName))         // Check the data tree
                             ) {
                                 console.error('The record does not contain the field', fieldName, me)
                             }
 
-                            return !Neo.isEqual(dataScope[fieldName], originalDataScope[fieldName])
+                            return !Neo.isEqual(dataScope?.[leafName], originalDataScope?.[leafName])
                         }
 
                         return null
@@ -346,11 +366,16 @@ class RecordFactory extends Base {
                     }
 
                     /**
-                     * @summary Accepts the supplied fields as the new baseline, then applies their values.
+                     * @summary Restores tracked originals, or accepts supplied fields as the new baseline and applies them.
                      * A baseline-only reset can change dirty indicators without publishing a field change.
-                     * @param {Object} fields
+                     * @param {Object} [fields]
+                     * @throws {Error} When called without fields and the model does not track originals.
                      */
                     reset(fields) {
+                        if (fields === undefined) {
+                            return instance.restoreRecord(this, model)
+                        }
+
                         let version = this.version;
 
                         this.setOriginal(fields);
@@ -593,13 +618,18 @@ class RecordFactory extends Base {
      * @param {Object} opts
      * @param {Object[]} opts.fields Each field object contains the keys: name, oldValue, value
      * @param {Neo.data.Model} opts.model The model instance of the changed record
+     * @param {String} [opts.origin] Write origin (`'local'`, `'history'`, `'hydrate'`, or `'sync'`)
      * @param {Boolean} [opts.prepared] True for a change {@link #applyPreparedFields} publishes
      * @param {Object} opts.record
      * @param {Error[]} [errors] Prepared publication collects subscriber errors; ordinary writes propagate them.
      */
     onRecordChange(opts, errors) {
+        let store = Neo.get(opts.model.storeId);
+
+        opts = {...opts, origin: opts.origin ?? store?.writeOrigin ?? 'local'};
+
         try {
-            Neo.get(opts.model.storeId)?.onRecordChange(opts)
+            store?.onRecordChange(opts)
         } catch (error) {
             if (!errors) throw error;
             errors.push(error)
@@ -675,6 +705,44 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Restores already converted values and publishes all changed fields in one write.
+     * @param {Object} record
+     * @param {Neo.data.Model} model
+     * @protected
+     */
+    restoreRecord(record, model) {
+        let me       = this,
+            original = record[originalDataSymbol],
+            fields   = [];
+
+        if (!model.trackModifiedFields) {
+            throw new Error('Record.reset() requires trackModifiedFields: true to restore original values')
+        }
+
+        if (me.#preparedFields?.has(record)) {
+            throw new Error('Record is adopting prepared fields')
+        }
+
+        model.fieldsMap.forEach((field, name) => {
+            if (field.virtual) return;
+
+            let oldValue = record[name],
+                value    = model.hasNestedFields ? Neo.ns(name, false, original) : original[name];
+
+            if (!Neo.isEqual(oldValue, value)) {
+                fields.push({name, oldValue, value})
+            }
+        });
+
+        if (fields.length) {
+            record[dataSymbol] = model.hasNestedFields ? Neo.clone(original, true) : {...original};
+            record[versionSymbol]++;
+            me.#bumpWriteEpoch(record);
+            me.onRecordChange({fields, model, record})
+        }
+    }
+
+    /**
      * @summary Drops the record class cached for a Model, so a retired Model leaves no class in the record namespace.
      * Records created earlier keep their class. An entry that no longer holds this Model's class, because a successor
      * reused its id, stays.
@@ -729,7 +797,7 @@ class RecordFactory extends Base {
     }
 
     /**
-     * @summary Parses, converts, and validates a record field value, resolving initial field mappings.
+     * @summary Parses, converts, and validates a record field value, resolving initial field mappings and the nested `fieldName` path.
      *
      * A `Date` field converts every value except `null` and `undefined`; only `nullable: false` refuses `null`.
      * @param {Object}  data
@@ -738,9 +806,10 @@ class RecordFactory extends Base {
      * @param {*}       [data.value=null]
      * @param {Object}  [data.recordConfig=null]
      * @param {Boolean} [data.useOriginalData=false]
+     * @param {String}  [data.fieldName] the field's key in the model's `fieldsMap`: a nested field's dotted path
      * @returns {*}
      */
-    parseRecordValue({record, field, value=null, recordConfig=null, useOriginalData=false}) {
+    parseRecordValue({record, field, value=null, recordConfig=null, useOriginalData=false, fieldName}) {
         if (field.calculate) {
             return field.calculate(record[useOriginalData ? originalDataSymbol : dataSymbol], field)
         }
@@ -749,9 +818,10 @@ class RecordFactory extends Base {
             value = field.convert(value, record)
         }
 
-        let fieldName                                 = field.name,
-            {mapping, maxLength, minLength, nullable} = field,
-            oldValue                                  = recordConfig?.[fieldName] || (useOriginalData
+        fieldName                                     = fieldName ?? field.name;
+
+        let {mapping, maxLength, minLength, nullable} = field,
+            oldValue                                  = recordConfig?.[fieldName] ?? (useOriginalData
                 ? Neo.ns(fieldName, false, record[originalDataSymbol])
                 : record[fieldName]),
             type      = field.type?.toLowerCase();
@@ -799,7 +869,7 @@ class RecordFactory extends Base {
             value = parseFloat(value)
         }
 
-        else if (type === 'html' && value) {
+        else if (type === 'html' && value != null) {
             value = value + ''
         }
 
@@ -809,7 +879,7 @@ class RecordFactory extends Base {
             }
         }
 
-        else if (type === 'string' && value) {
+        else if (type === 'string' && value != null) {
             if (typeof value !== 'string') {
                 value = value + ''
             }
@@ -852,6 +922,7 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Applies parsed field writes to a record, keeping refused values unchanged.
      * @param {Object}         data
      * @param {Object[]}       data.changedFields=[] Internal flag
      * @param {Object}         data.fields
@@ -891,7 +962,7 @@ class RecordFactory extends Base {
                 })
             } else if (fieldExists) {
                 oldValue = original ? Neo.ns(key, false, original) : record[key];
-                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData});
+                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData, fieldName: key});
 
                 if (!Neo.isEqual(oldValue, value)) {
                     me.setRecordData({fieldName: key, model, record, useOriginalData, value});

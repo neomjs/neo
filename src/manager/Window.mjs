@@ -45,43 +45,6 @@ class Window extends Manager {
     }
 
     /**
-     * Returns the windowId which intersects with the given global screen coordinates.
-     * This is the core intersection test for cross-window drag and drop operations.
-     * @param {Number} x Screen X coordinate
-     * @param {Number} y Screen Y coordinate
-     * @returns {String|null} The windowId of the target window, or null if no intersection.
-     */
-    getWindowAt(x, y) {
-        let item = this.items.find(item => item.outerRect?.containsPoint(x, y));
-
-        return item ? item.id : null
-    }
-
-    /**
-     * @summary Admits a measured viewport offset only when it can physically describe this frame.
-     *
-     * The offset is the viewport's origin relative to the frame's, measured on the main thread as
-     * `event.screenX - event.clientX - window.screenLeft`. It is exact at page zoom 1; under browser
-     * zoom `clientX` is page CSS pixels while `screenX` is screen CSS pixels, so the reading can
-     * drift. Rather than correct for a zoom factor no web API reports reliably, this bounds the
-     * offset inside the frame: a viewport cannot start before its frame, and cannot leave less room
-     * than it occupies. An out-of-bounds reading falls back to the border assumptions, which is
-     * exactly today's behaviour — a bad measurement degrades to the status quo, never past it.
-     * @param {Object|null} offset
-     * @param {Number} widthDiff `outerWidth - innerWidth`
-     * @param {Number} heightDiff `outerHeight - innerHeight`
-     * @returns {Object|null} The admitted offset, or null
-     * @protected
-     */
-    usableViewportOffset(offset, widthDiff, heightDiff) {
-        if (!offset || !Number.isFinite(offset.x) || !Number.isFinite(offset.y)) return null;
-
-        const {x, y} = offset;
-
-        return x >= 0 && y >= 0 && x <= widthDiff && y <= heightDiff ? offset : null
-    }
-
-    /**
      * Interprets one raw window report into the manager's two rectangles and the chrome between them.
      *
      * `screenLeft` / `screenTop` name the window FRAME's origin — the top-left of the OS window
@@ -103,14 +66,12 @@ class Window extends Manager {
      * @returns {Object} {chrome, innerRect, outerRect}
      */
     calculateGeometry(data) {
-        const {
-            innerHeight, innerWidth, mozInnerScreenX, mozInnerScreenY,
-            outerHeight, outerWidth, screenLeft, screenTop, viewportOffset
-        } = data;
-
-        const
-            widthDiff  = outerWidth  - innerWidth,
-            heightDiff = outerHeight - innerHeight,
+        let {
+                innerHeight, innerWidth, mozInnerScreenX, mozInnerScreenY,
+                outerHeight, outerWidth, screenLeft, screenTop, viewportOffset
+            }            = data,
+            widthDiff    = outerWidth  - innerWidth,
+            heightDiff   = outerHeight - innerHeight,
             // Assumption: Side borders are symmetric
             sideBorder   = widthDiff / 2,
             // Assumption: Bottom border matches side border (common in Windows)
@@ -118,9 +79,8 @@ class Window extends Manager {
             // The rest is the top chrome (header)
             topChrome    = heightDiff - bottomBorder,
             firefox      = typeof mozInnerScreenX === 'number',
-            measured     = this.usableViewportOffset(viewportOffset, widthDiff, heightDiff);
-
-        let viewportLeft, viewportTop;
+            measured     = this.usableViewportOffset(viewportOffset, widthDiff, heightDiff),
+            viewportLeft, viewportTop;
 
         if (firefox) {
             // Firefox publishes the viewport origin directly
@@ -143,24 +103,78 @@ class Window extends Manager {
         // frame in the first place. Deriving `chrome` from the two origins rather than from the
         // assumptions keeps it consistent with whichever branch answered — so a 479 px panel on
         // the right reports `right: 479` instead of splitting itself across both sides.
-        const
-            frameLeft = firefox ? viewportLeft - sideBorder : screenLeft,
+        let frameLeft = firefox ? viewportLeft - sideBorder : screenLeft,
             frameTop  = firefox ? viewportTop  - topChrome  : screenTop,
             left      = viewportLeft - frameLeft,
-            top       = viewportTop  - frameTop;
-
-        const chrome = {
-            bottom: heightDiff - top,
-            left,
-            right : widthDiff - left,
-            top
-        };
-
-        const innerRect = new Rectangle(viewportLeft, viewportTop, innerWidth, innerHeight);
-
-        const outerRect = new Rectangle(frameLeft, frameTop, outerWidth, outerHeight);
+            top       = viewportTop  - frameTop,
+            chrome    = {
+                bottom: heightDiff - top,
+                left,
+                right : widthDiff - left,
+                top
+            },
+            innerRect = new Rectangle(viewportLeft, viewportTop, innerWidth, innerHeight),
+            outerRect = new Rectangle(frameLeft, frameTop, outerWidth, outerHeight);
 
         return {chrome, innerRect, outerRect}
+    }
+
+    /**
+     * @summary Works out which part of one circle on the screen each window has to draw, for {@link #startReveal}.
+     *
+     * The circle ends at the farthest corner of all windows. It accelerates evenly: it crosses the window it starts in at
+     * the pace of a reveal of its own, and runs on past that window's edge with the speed it has. Without a second window
+     * of known place, or without coordinates, the reveal is the one window's own.
+     * @param {Object}   data
+     * @param {String}   data.windowId       The window the circle starts in
+     * @param {String[]} [data.windowIds=[]] The windows it crosses
+     * @param {Number}   data.x              Viewport x coordinate of the start
+     * @param {Number}   data.y              Viewport y coordinate of the start
+     * @returns {Map<String, Object>} The `reveal` for {@link Neo.main.DomAccess#startViewTransition} by window id,
+     * beginning with the window the circle starts in
+     */
+    getRevealParts({windowId, windowIds=[], x, y}) {
+        let me    = this,
+            rects = new Map(),
+            origin, radius, reveal, screenX, screenY;
+
+        [windowId, ...windowIds].forEach(id => {
+            let rect = me.get(id)?.innerRect;
+
+            rect && rects.set(id, rect)
+        });
+
+        origin = rects.get(windowId);
+
+        if (!origin || rects.size < 2 || x == null || y == null) {
+            return new Map([[windowId, {x, y}]])
+        }
+
+        screenX = origin.x + x;
+        screenY = origin.y + y;
+        radius  = Math.max(...Array.from(rects.values(), rect => rect.getReach(screenX, screenY)));
+
+        reveal = {
+            // 500 ms for the window it starts in. The root keeps that pace, because the way grows with the square of the time
+            duration: 500 * Math.sqrt(radius / origin.getReach(screenX, screenY)),
+            easing  : 'cubic-bezier(0.333333, 0, 0.666667, 0.333333)', // exactly that square
+            radius
+        };
+
+        return new Map(Array.from(rects, ([id, rect]) => [id, {...reveal, x: screenX - rect.x, y: screenY - rect.y}]))
+    }
+
+    /**
+     * Returns the windowId which intersects with the given global screen coordinates.
+     * This is the core intersection test for cross-window drag and drop operations.
+     * @param {Number} x Screen X coordinate
+     * @param {Number} y Screen Y coordinate
+     * @returns {String|null} The windowId of the target window, or null if no intersection.
+     */
+    getWindowAt(x, y) {
+        let item = this.items.find(item => item.outerRect?.containsPoint(x, y));
+
+        return item ? item.id : null
     }
 
     /**
@@ -179,33 +193,33 @@ class Window extends Manager {
      * @param {String} data.windowId
      */
     onWindowConnect({appName, windowData, windowId}) {
-        let chrome      = null,
+        let me          = this,
+            chrome      = null,
             innerRect   = null,
             nativeRoute = windowData?.nativeRoute || null,
             outerRect   = null;
 
         if (windowData) {
-            ({chrome, innerRect, outerRect} = this.calculateGeometry(windowData))
+            ({chrome, innerRect, outerRect} = me.calculateGeometry(windowData))
         }
 
         console.log('Window.onWindowConnect', {windowId, appName, chrome, innerRect, outerRect});
 
-        const
-            item = {
-            appName,
-            capabilities: nativeRoute?.capabilities || {close: false, focus: false, position: false, resize: false},
-            chrome,
-            id          : windowId,
-            innerRect,
-            nativeRoute,
-            outerRect
+        let item = {
+                appName,
+                capabilities: nativeRoute?.capabilities || {close: false, focus: false, position: false, resize: false},
+                chrome,
+                id          : windowId,
+                innerRect,
+                nativeRoute,
+                outerRect
             },
-            registeredItem = this.get(windowId);
+            registeredItem = me.get(windowId);
 
         if (registeredItem) {
             Object.assign(registeredItem, item)
         } else {
-            this.register(item)
+            me.register(item)
         }
     }
 
@@ -232,12 +246,10 @@ class Window extends Manager {
      * @param {String} data.windowId
      */
     onWindowPositionChange(data) {
-        const
-            me     = this,
-            item   = me.get(data.windowId),
-            before = item?.outerRect ?? null;
-
-        const {chrome, innerRect, outerRect} = me.calculateGeometry(data);
+        let me                             = this,
+            item                           = me.get(data.windowId),
+            before                         = item?.outerRect ?? null,
+            {chrome, innerRect, outerRect} = me.calculateGeometry(data);
 
         if (item) {
             item.chrome    = chrome;
@@ -285,8 +297,7 @@ class Window extends Manager {
      * @returns {Object} `{capable, granted, hasHandle, hasOwner, hasTarget, ownerAsserted, ownerMatches, present, route, targetMatches}`
      */
     resolveNativeRoute(data) {
-        const
-            {capability, route: supplied=null, windowId=null} = data,
+        let {capability, route: supplied=null, windowId=null} = data,
             // OMITTING a key waives that check; PASSING one that is nullish is a caller whose own
             // identity is missing, and that refuses. Collapsing the two would turn "I have no id to
             // compare" into "no comparison needed", which is the opposite decision.
@@ -315,6 +326,42 @@ class Window extends Manager {
     }
 
     /**
+     * @summary Starts one circular reveal across several windows: a wave from a point in one of them.
+     *
+     * Each window draws its part of the same circle on the screen ({@link #getRevealParts}), so the wave crosses their
+     * borders without a seam. All windows follow one start time, so one that is ready late joins the wave where it is.
+     *
+     * Await this method, then change the DOM of all windows, as for {@link Neo.main.DomAccess#startViewTransition}. A
+     * window whose place is unknown takes no part, and a slow one holds up no other: both show the change at once.
+     * @param {Object}   data
+     * @param {Number}   [data.delay=100]    Milliseconds the caller has to apply its DOM changes
+     * @param {String}   data.windowId       The window the wave starts in
+     * @param {String[]} [data.windowIds=[]] The windows it crosses
+     * @param {Number}   data.x              Viewport x coordinate of the start
+     * @param {Number}   data.y              Viewport y coordinate of the start
+     * @returns {Promise<Boolean>} False when the window it starts in shows no reveal
+     */
+    async startReveal({delay=100, ...data}) {
+        if (Neo.config.prefersReducedMotion) {
+            return false
+        }
+
+        let me    = this,
+            parts = me.getRevealParts(data),
+            // Several windows need a common start, after the moment the browser takes to capture the new state
+            start   = parts.size > 1 ? {startAt: Date.now() + delay + 60} : {},
+            answers = Array.from(parts, ([windowId, reveal]) => Neo.main.DomAccess.startViewTransition({
+                delay,
+                reveal: {...reveal, ...start},
+                windowId
+            }).catch(() => false));
+
+        await Promise.race([Promise.all(answers), Promise.all([answers[0], me.timeout(delay / 2)])]);
+
+        return answers[0]
+    }
+
+    /**
      * @returns {Object}
      */
     toJSON() {
@@ -329,6 +376,30 @@ class Window extends Manager {
                 outerRect   : win.outerRect
             }))
         }
+    }
+
+    /**
+     * @summary Admits a measured viewport offset only when it can physically describe this frame.
+     *
+     * The offset is the viewport's origin relative to the frame's, measured on the main thread as
+     * `event.screenX - event.clientX - window.screenLeft`. It is exact at page zoom 1; under browser
+     * zoom `clientX` is page CSS pixels while `screenX` is screen CSS pixels, so the reading can
+     * drift. Rather than correct for a zoom factor no web API reports reliably, this bounds the
+     * offset inside the frame: a viewport cannot start before its frame, and cannot leave less room
+     * than it occupies. An out-of-bounds reading falls back to the border assumptions, which is
+     * exactly today's behaviour — a bad measurement degrades to the status quo, never past it.
+     * @param {Object|null} offset
+     * @param {Number} widthDiff `outerWidth - innerWidth`
+     * @param {Number} heightDiff `outerHeight - innerHeight`
+     * @returns {Object|null} The admitted offset, or null
+     * @protected
+     */
+    usableViewportOffset(offset, widthDiff, heightDiff) {
+        if (!offset || !Number.isFinite(offset.x) || !Number.isFinite(offset.y)) return null;
+
+        let {x, y} = offset;
+
+        return x >= 0 && y >= 0 && x <= widthDiff && y <= heightDiff ? offset : null
     }
 }
 

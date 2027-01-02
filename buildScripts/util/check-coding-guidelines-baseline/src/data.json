@@ -1,6 +1,5 @@
 {
   "src/data/Model.mjs": {
-    "class-summary-first": ["Model"],
     "max-positional-params": ["Model.updateFieldsMap"]
   },
   "src/data/Pipeline.mjs": {
@@ -18,12 +17,11 @@
     "prefer-me-alias": ["RecordFactory.applyPreparedFields","RecordFactory.observeRecord"]
   },
   "src/data/Store.mjs": {
-    "class-summary-first": ["Store"],
     "compact-jsdoc-loss": ["Store.resolvedModel","Store.streamingReads"],
     "max-positional-params": ["Store.#isWritableRowField","Store.#reads","Store.find","Store.findBy","Store.getCanonicalKey","Store.insert"],
     "method-order": ["Store.#isWritableRowField","Store.#reads","Store.assignInternalId","Store.beforeSetData","Store.createAllItems","Store.destroy","Store.getCanonicalKey","Store.getFilterValues","Store.getInternalId","Store.holdsRecords","Store.isPipelinePushProjectionUncertain","Store.onAllItemsRecordChange","Store.onConstructed","Store.onRecordBaselineChange","Store.readResponse","Store.remoteCreate"],
     "no-private-methods": ["Store.#isWritableRowField","Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.#reapply"],
-    "prefer-me-alias": ["Store.#reapply","Store.construct","Store.createAllItems","Store.findBy","Store.getCanonicalKey","Store.getRow","Store.onAllItemsRecordChange","Store.onRecordBaselineChange","Store.onRecordChange","Store.shouldReapplyFilters","Store.updateKey"]
+    "prefer-me-alias": ["Store.#reapply","Store.findBy","Store.getCanonicalKey","Store.getRow","Store.onAllItemsRecordChange","Store.onRecordBaselineChange","Store.shouldReapplyFilters","Store.updateKey"]
   },
   "src/data/TreeStore.mjs": {
     "max-positional-params": ["TreeStore.#addChild","TreeStore.splice"],
@@ -31,24 +29,14 @@
     "no-private-methods": ["TreeStore.#addChild","TreeStore.#rebuildKeysAndCount"],
     "prefer-me-alias": ["TreeStore.get"]
   },
-  "src/data/connection/Base.mjs": {
-    "method-order": ["Base.appendParams"]
-  },
   "src/data/connection/Fetch.mjs": {
     "max-positional-params": ["Fetch.patch","Fetch.post","Fetch.put","Fetch.request"],
-    "method-order": ["Fetch.delete"],
     "prefer-me-alias": ["Fetch.read"]
-  },
-  "src/data/connection/Stream.mjs": {
-    "class-summary-first": ["Stream"]
   },
   "src/data/connection/WebSocket.mjs": {
     "method-jsdoc": ["Socket.destroy","Socket.onError"],
     "method-order": ["Socket.sendMessage"],
     "prefer-me-alias": ["Socket.onClose","Socket.onOpen"]
-  },
-  "src/data/connection/Xhr.mjs": {
-    "method-order": ["Xhr.getResponse"]
   },
   "src/data/interceptor/Base.mjs": {
     "method-order": ["Base.postParse"]
@@ -69,11 +57,7 @@
     "max-positional-params": ["Tree.flattenNodes"],
     "method-order": ["Tree.flattenNodes"]
   },
-  "src/data/parser/Base.mjs": {
-    "class-summary-first": ["Parser"]
-  },
   "src/data/parser/Stream.mjs": {
-    "class-summary-first": ["Stream"],
     "method-order": ["Stream.getProgressiveChunkSize"]
   }
 }

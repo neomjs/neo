@@ -4,6 +4,7 @@ import NeoArray               from '../../../../src/util/Array.mjs';
 import VDomUtil               from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary Article page with the rendered body, author actions, tags and comments.
  * @class RealWorld.view.article.Component
  * @extends Neo.component.Base
  */

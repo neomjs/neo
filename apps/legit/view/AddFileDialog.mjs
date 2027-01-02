@@ -5,6 +5,8 @@ import TextField     from '../../../src/form/field/Text.mjs';
 import Toolbar       from '../../../src/toolbar/Base.mjs';
 
 /**
+ * @summary Modal dialog of the Legit app, which asks for the path of a new file.
+ *
  * @class Legit.view.AddFileDialog
  * @extends Neo.dialog.Base
  */

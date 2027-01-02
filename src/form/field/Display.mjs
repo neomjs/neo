@@ -1,7 +1,7 @@
 import Text from './Text.mjs';
 
 /**
- * An extended form.field.Text, which is read-only.
+ * @summary An extended form.field.Text, which is read-only.
  * @class Neo.form.field.Display
  * @extends Neo.form.field.Text
  */

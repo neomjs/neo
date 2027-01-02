@@ -1,6 +1,8 @@
 import BaseComponent from '../../../../src/component/wrapper/MapboxGL.mjs';
 
 /**
+ * @summary MapboxGL wrapper rendering the SharedCovid map's heatmap and numbered circle/symbol layers with light and dark styles.
+ *
  * @class SharedCovid.view.mapboxGl.Component
  * @extends Neo.component.wrapper.MapboxGL
  */

@@ -375,7 +375,11 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Set field configs by field name or field id
+     * @summary Sets field configs by field path, name, or id.
+     *
+     * A `value` for a checkbox or radio only changes its `checked` state. For a checkbox group, a list
+     * value checks exactly the listed boxes, mirroring what {@link #getSubmitValues} returns. Fields
+     * that `configs` does not name keep their state.
      * @param {Object} configs={}
      * @param {Boolean} suspendEvents=false
      */
@@ -409,9 +413,7 @@ class Container extends BaseContainer {
                             fieldConfigs.checked = field.value === value
                         } else if (isCheckBox) {
                             if (Neo.typeOf(value) === 'Array') {
-                                if (value.includes(field.value)) {
-                                    fieldConfigs.checked = true
-                                }
+                                fieldConfigs.checked = value.includes(field.value)
                             } else {
                                 fieldConfigs.checked = field.value === value
                             }

@@ -2,6 +2,7 @@ import Component from '../../../../src/component/Base.mjs';
 import VDomUtil  from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary Card for one article comment, with its author, date and delete controls.
  * @class RealWorld.view.article.CommentComponent
  * @extends Neo.component.Base
  */

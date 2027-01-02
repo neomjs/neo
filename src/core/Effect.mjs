@@ -40,6 +40,12 @@ class Effect {
      * @protected
      */
     isRunning = null
+    /**
+     * Cleanup functions for `isRunning` subscribers registered at construction.
+     * @member {Function[]} subscriberCleanups=[]
+     * @protected
+     */
+    subscriberCleanups = []
 
     /**
      * @member fn
@@ -86,7 +92,7 @@ class Effect {
         me.isRunning = new Config(false);
 
         if (subscriber) {
-            [].concat(subscriber).forEach(sub => me.isRunning.subscribe(sub))
+            [].concat(subscriber).forEach(sub => me.subscriberCleanups.push(me.isRunning.subscribe(sub)))
         }
 
         if (lazy) {
@@ -100,10 +106,14 @@ class Effect {
      * Cleans up all subscriptions and destroys the effect.
      */
     destroy() {
-        const me = this;
+        let me = this;
 
+        EffectManager.dequeue(me);
         me.dependencies.forEach(cleanup => cleanup());
         me.dependencies.clear();
+        me.subscriberCleanups.forEach(cleanup => cleanup());
+        me.subscriberCleanups.length = 0;
+        me._fn         = null;
         me.isDestroyed = true
     }
 
@@ -113,16 +123,22 @@ class Effect {
      * @protected
      */
     run() {
-        const me = this;
+        let me = this;
 
         if (me.isDestroyed) {
             return
         }
 
+        let isRunning;
+
         // Check if already running without creating a dependency on `isRunning`.
         EffectManager.pauseTracking();
-        const isRunning = me.isRunning.get();
-        EffectManager.resumeTracking();
+
+        try {
+            isRunning = me.isRunning.get()
+        } finally {
+            EffectManager.resumeTracking()
+        }
 
         if (isRunning) {
             return
@@ -134,10 +150,20 @@ class Effect {
             return
         }
 
+        // Remove any pending queued run so an unbatched synchronous run does not replay during a flush.
+        EffectManager.dequeue(me);
+
         // Set `isRunning` to true without creating a dependency.
         EffectManager.pauseTracking();
-        me.isRunning.set(true);
-        EffectManager.resumeTracking();
+
+        try {
+            me.isRunning.set(true)
+        } catch (error) {
+            me.isRunning.setRaw(false);
+            throw error
+        } finally {
+            EffectManager.resumeTracking()
+        }
 
         // Clear old dependencies and set this as the active effect.
         me.dependencies.forEach(cleanup => cleanup());
@@ -153,8 +179,12 @@ class Effect {
 
             // Set `isRunning` to false without creating a dependency.
             EffectManager.pauseTracking();
-            me.isRunning.set(false);
-            EffectManager.resumeTracking()
+
+            try {
+                me.isRunning.set(false)
+            } finally {
+                EffectManager.resumeTracking()
+            }
         }
     }
 
@@ -164,12 +194,13 @@ class Effect {
      * @protected
      */
     addDependency(config) {
-        const me = this;
+        let me = this;
 
         if (!me.dependencies.has(config)) {
-            const cleanup = config.subscribe({
-                id: me.id,
-                fn: me.run.bind(me)
+            let cleanup = config.subscribe({
+                fn   : me.run,
+                id   : me.id,
+                scope: me
             });
 
             me.dependencies.set(config, cleanup)

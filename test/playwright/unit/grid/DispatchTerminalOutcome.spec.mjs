@@ -112,7 +112,7 @@ test.describe('post-load scroll dispatch — terminal outcome is owned, never dr
             // even a null into one), and that model binds a rowClick listener to the body's
             // parent during construction. `parent` is a derived getter that prefers
             // `parentComponent`, so this is the seam a minimal Observable can occupy.
-            parentComponent: {on() {}},
+            parentComponent: {on() {}, un() {}},
             ...(Cls === GridView ? {selectionModel: null} : {}),
             windowId       : 1
         });

@@ -2,6 +2,8 @@ import Container from '../../../../src/container/Base.mjs';
 import Label     from '../../../../src/component/Label.mjs';
 
 /**
+ * @summary Landing page of the Route app, shown by default and for the /home route.
+ *
  * @class Route.view.center.CardHome
  * @extends Neo.container.Base
  */

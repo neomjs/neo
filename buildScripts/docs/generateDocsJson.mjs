@@ -7,7 +7,7 @@ import {buildReferencePreview,
  * @module buildScripts/docs/generateDocsJson
  * @summary Single-pass native Acorn documentation generator emitting canonical
  * `docs/output/{index.json,search.json,classes/<ClassName>.json,class-hierarchy.json}`
- * atomically with a 25 MB output budget and stale legacy-copy upgrade guidance.
+ * and optional `practice.json` atomically within the 25 MB output budget.
  */
 
 console.log('Starting native API documentation generation...');
@@ -95,13 +95,18 @@ buildReferencePreview({
         }
     },
     files,
+    includePractice: true,
     insideNeo,
-    outputDir: path.resolve(cwd, 'docs/output')
+    outputDir      : path.resolve(cwd, 'docs/output')
 })
     .then(result => {
         const sizeMb = (result.totalBytes / 1_000_000).toFixed(2);
         console.log(`Generated docs/output (${result.index.classes.length} classes, ${sizeMb} MB, sourceRevision: ${result.index.sourceRevision.status})`);
         console.log(`Generated docs/output/class-hierarchy.json (${hierarchyCount} classes)`);
+        if (result.index.practice) {
+            const omitted = result.practiceOmissions;
+            console.log(`Generated docs/output/practice.json (${omitted.length} omissions${omitted.length ? ': ' + omitted.join(', ') : ''})`)
+        }
 
         const totalTime = (Math.round((new Date() - totalStartTime) * 100) / 100000).toFixed(2);
         console.log(`\nTotal documentation generation time: ${totalTime}s`)

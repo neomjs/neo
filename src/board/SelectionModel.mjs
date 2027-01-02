@@ -243,9 +243,11 @@ class SelectionModel extends BaseModel {
      * @param {Object} [options={}]
      * @param {Boolean} [options.focusDom=true]
      * @param {Boolean} [options.preserveAnchor=false]
+     * @param {String} [options.restoreFrom] Id of a departing component: the DOM focus moves only when it was lost
+     * from there, so a writer never steals focus from a field the user is typing in
      * @returns {Promise<Neo.board.Card|null>}
      */
-    async focusRecord(recordOrKey, {focusDom=true, preserveAnchor=false}={}) {
+    async focusRecord(recordOrKey, {focusDom=true, preserveAnchor=false, restoreFrom=undefined}={}) {
         let me     = this,
             {view} = me,
             card, column, key, pos, record;
@@ -283,7 +285,9 @@ class SelectionModel extends BaseModel {
         card = view.getCard(key);
 
         if (focusDom && card && !card.isDestroyed) {
-            card.mounted && card.focus(card.id)
+            // restoreFrom hands the DOM focus over only when it was lost from the departing component, so a writer
+            // never steals focus from a field the user is typing in
+            card.mounted && card.focus({id: card.id, restoreFrom})
         }
 
         return card
@@ -404,9 +408,9 @@ class SelectionModel extends BaseModel {
         let me     = this,
             {view} = me,
             record = me.getFocusedRecord(),
-            afterId, beforeId, colIndex, currentColumn, key, next, openColumns, others, pos, prev, targetColumn, targetIndex, visualOffset;
+            afterId, beforeId, colIndex, currentColumn, key, moved, next, openColumns, others, pos, prev, targetColumn, targetIndex, visualOffset;
 
-        if (!view || !record) {
+        if (!view || !view.editable || !record) {
             return null
         }
 
@@ -429,7 +433,7 @@ class SelectionModel extends BaseModel {
         beforeId     = next ? view.getKey(next) : null;
         afterId      = !next && prev ? view.getKey(prev) : null;
 
-        view.moveCard({
+        moved = view.moveCard({
             afterId,
             beforeId,
             index : targetIndex,
@@ -438,6 +442,11 @@ class SelectionModel extends BaseModel {
             record,
             status: targetColumn.status
         });
+
+        // Focus stays on the card, and the refusal is the last announcement
+        if (view.isRefusal(moved, record)) {
+            return null
+        }
 
         await me.focusRecord(key, {preserveAnchor: true});
 
@@ -453,9 +462,9 @@ class SelectionModel extends BaseModel {
         let me     = this,
             {view} = me,
             record = me.getFocusedRecord(),
-            afterId, beforeId, key, next, others, pos, prev, records, targetIndex;
+            afterId, beforeId, key, moved, next, others, pos, prev, records, targetIndex;
 
-        if (!view || !record) {
+        if (!view || !view.editable || !record) {
             return null
         }
 
@@ -474,7 +483,7 @@ class SelectionModel extends BaseModel {
         beforeId = next ? view.getKey(next) : null;
         afterId  = !next && prev ? view.getKey(prev) : null;
 
-        view.moveCard({
+        moved = view.moveCard({
             afterId,
             beforeId,
             index : targetIndex,
@@ -483,6 +492,10 @@ class SelectionModel extends BaseModel {
             record,
             status: pos.status
         });
+
+        if (view.isRefusal(moved, record)) {
+            return null
+        }
 
         await me.focusRecord(key, {preserveAnchor: true});
 
@@ -627,6 +640,34 @@ class SelectionModel extends BaseModel {
             return Promise.resolve(null)
         }
         return this.moveFocusedVertical(-1)
+    }
+
+    /**
+     * @summary Removes the selection, or the focused card when nothing is selected (`Delete`, `Backspace`), after
+     * the board's `confirmRemove` agreed. Does nothing without `cardRemoval`, on a read-only board, or when the
+     * key stroke belongs to an input or another control inside the board.
+     * @param {Object} [data]
+     */
+    onKeyDownDelete(data) {
+        let me     = this,
+            {view} = me,
+            records;
+
+        if (me.isNonCardNavigationTarget(data) || !view || view.cardRemoval !== true || view.editable === false) {
+            return
+        }
+
+        records = me.items.length
+            ? me.items.map(key => view.getSourceRecord(key)).filter(Boolean)
+            : [me.getFocusedRecord()].filter(Boolean);
+
+        if (!records.length) {
+            return
+        }
+
+        view.confirmRemove(records).then(confirmed => {
+            confirmed && view.removeCard(records)
+        })
     }
 
     /**
@@ -865,6 +906,8 @@ class SelectionModel extends BaseModel {
             {fn: 'onKeyDownCtrlLeft',  key: 'Ctrl+Left',  scope: id},
             {fn: 'onKeyDownCtrlRight', key: 'Ctrl+Right', scope: id},
             {fn: 'onKeyDownCtrlUp',    key: 'Ctrl+Up',    scope: id},
+            {fn: 'onKeyDownDelete',    key: 'Delete',     scope: id},
+            {fn: 'onKeyDownDelete',    key: 'Backspace',  scope: id},
             {fn: 'onKeyDownDown',      key: 'Down',       scope: id},
             {fn: 'onKeyDownEnd',       key: 'End',        scope: id},
             {fn: 'onKeyDownEnter',     key: 'Enter',      scope: id},
@@ -1132,6 +1175,8 @@ class SelectionModel extends BaseModel {
             {fn: 'onKeyDownCtrlLeft',  key: 'Ctrl+Left',  scope: id},
             {fn: 'onKeyDownCtrlRight', key: 'Ctrl+Right', scope: id},
             {fn: 'onKeyDownCtrlUp',    key: 'Ctrl+Up',    scope: id},
+            {fn: 'onKeyDownDelete',    key: 'Delete',     scope: id},
+            {fn: 'onKeyDownDelete',    key: 'Backspace',  scope: id},
             {fn: 'onKeyDownDown',      key: 'Down',       scope: id},
             {fn: 'onKeyDownEnd',       key: 'End',        scope: id},
             {fn: 'onKeyDownEnter',     key: 'Enter',      scope: id},

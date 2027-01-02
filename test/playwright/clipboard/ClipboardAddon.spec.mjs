@@ -32,6 +32,17 @@ test.describe('Neo.main.addon.Clipboard (3-engine real clipboard)', () => {
                 globalThis.__unhandledClipboardRejections++
             });
 
+            const heading = document.createElement('h1');
+            heading.id          = 'outside-heading';
+            heading.textContent = 'External heading text';
+            document.body.appendChild(heading);
+
+            const rich = document.createElement('div');
+            rich.id              = 'outside-rich';
+            rich.contentEditable = 'true';
+            rich.textContent     = 'External rich text';
+            document.body.appendChild(rich);
+
             const probe = document.createElement('textarea');
             probe.id    = 'clipboard-probe';
             document.body.appendChild(probe)
@@ -200,5 +211,189 @@ test.describe('Neo.main.addon.Clipboard (3-engine real clipboard)', () => {
         expect(await readViaPasteIntoProbe(page)).toBe(
             csvFulfillResult ? 'csv-plain-payload' : 'native-editor-text'
         )
+    });
+
+    test('empty DOM selection on a focused non-editable element bridges copy, cut, and paste across all three engines', async ({page}) => {
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            copyDelayMs      : 30,
+            copyText         : 'empty-selection-copy',
+            cutMode          : 'fulfill',
+            cutText          : 'empty-selection-cut',
+            id,
+            lastFulfillResult: null
+        }), surfaceId);
+
+        const focusRowWithoutSelection = async () => {
+            await page.evaluate(() => {
+                const row = document.querySelector('.clipboard-row');
+
+                window.getSelection().removeAllRanges();
+                row.style.userSelect = 'none';
+                row.focus()
+            });
+            expect(await page.evaluate(() => window.getSelection().toString())).toBe('')
+        };
+
+        // 1. Copy with empty DOM selection (Firefox dispatches event.target === document.body)
+        await focusRowWithoutSelection();
+        await page.keyboard.press(`${MOD}+c`);
+
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('empty-selection-copy');
+
+        // 2. Cut with empty DOM selection
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, lastFulfillResult: null}), surfaceId);
+        await focusRowWithoutSelection();
+        await page.keyboard.press(`${MOD}+x`);
+
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('empty-selection-cut');
+
+        // 3. Paste with empty DOM selection delivers OS clipboard text to the App Worker
+        await focusRowWithoutSelection();
+        await page.keyboard.press(`${MOD}+v`);
+
+        await expect.poll(async () => {
+            const events = await page.evaluate(
+                id => Neo.worker.App.getConfigs({id, keys: 'receivedEvents'}),
+                surfaceId
+            );
+            return events.find(entry => entry.type === 'paste')?.text ?? null
+        }).toBe('empty-selection-cut');
+
+        // 4. Real click on selectable heading outside registered root (leaving a collapsed caret on <h1> in Firefox),
+        //    then real click on user-select: none row (no removeAllRanges): copy, cut, and paste all still arrive
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            copyText         : 'caret-outside-copy',
+            cutText          : 'caret-outside-cut',
+            id,
+            lastFulfillResult: null
+        }), surfaceId);
+
+        const row = page.locator('.clipboard-row');
+        await page.locator('#outside-heading').click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+c`);
+
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('caret-outside-copy');
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, lastFulfillResult: null}), surfaceId);
+        await page.locator('#outside-heading').click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+x`);
+
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('caret-outside-cut');
+
+        await page.locator('#outside-heading').click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+v`);
+
+        await expect.poll(async () => {
+            const events = await page.evaluate(
+                id => Neo.worker.App.getConfigs({id, keys: 'receivedEvents'}),
+                surfaceId
+            );
+            return events.filter(entry => entry.type === 'paste').at(-1)?.text ?? null
+        }).toBe('caret-outside-cut');
+
+        // 5. External text selected in #outside-heading while row holds focus: native copy yields, paste still reaches row
+        await page.evaluate(() => {
+            const
+                heading   = document.getElementById('outside-heading'),
+                rowEl     = document.querySelector('.clipboard-row'),
+                selection = window.getSelection(),
+                range     = document.createRange();
+
+            range.selectNodeContents(heading);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            rowEl.focus()
+        });
+        await page.keyboard.press(`${MOD}+c`);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('External heading text');
+
+        await page.evaluate(() => {
+            const
+                heading   = document.getElementById('outside-heading'),
+                rowEl     = document.querySelector('.clipboard-row'),
+                selection = window.getSelection(),
+                range     = document.createRange();
+
+            range.selectNodeContents(heading);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            rowEl.focus()
+        });
+        await page.keyboard.press(`${MOD}+v`);
+
+        await expect.poll(async () => {
+            const events = await page.evaluate(
+                id => Neo.worker.App.getConfigs({id, keys: 'receivedEvents'}),
+                surfaceId
+            );
+            const pastes = events.filter(entry => entry.type === 'paste');
+            return pastes.length === 3 ? pastes[2].text : null
+        }).toBe('External heading text');
+
+        // 6. Real Firefox leftover caret inside an external [contenteditable] after clicking a user-select: none row:
+        //    copy, cut, and paste all arrive at the focused row and the rich text keeps its content;
+        //    when the rich text itself holds focus, native copy/paste stay untouched.
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            copyText         : 'rich-caret-copy',
+            cutText          : 'rich-caret-cut',
+            id,
+            lastFulfillResult: null
+        }), surfaceId);
+
+        const rich = page.locator('#outside-rich');
+        await rich.click();
+        await page.keyboard.type('!');
+        const richTextBefore = await rich.textContent();
+        expect(richTextBefore).toContain('!');
+
+        await row.click();
+        await page.keyboard.press(`${MOD}+c`);
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('rich-caret-copy');
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, lastFulfillResult: null}), surfaceId);
+        await rich.click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+x`);
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('rich-caret-cut');
+
+        await rich.click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+v`);
+
+        await expect.poll(async () => {
+            const events = await page.evaluate(
+                id => Neo.worker.App.getConfigs({id, keys: 'receivedEvents'}),
+                surfaceId
+            );
+            const pastes = events.filter(entry => entry.type === 'paste');
+            return pastes.length === 4 ? pastes[3].text : null
+        }).toBe('rich-caret-cut');
+        await expect(rich).toHaveText(richTextBefore);
+
+        // Focused external [contenteditable]: addon stays out and native paste appends inside rich text
+        await rich.click();
+        await page.keyboard.press(`${MOD}+v`);
+        await expect(rich).toContainText('rich-caret-cut')
     });
 });

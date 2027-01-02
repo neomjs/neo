@@ -1,37 +1,40 @@
+import Action              from '../../manager/Action.mjs';
 import Service             from './Service.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
 
 /**
- * @summary Registers the JSON-RPC method prefixes one InstanceService instance answers.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {InstanceService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerInstanceServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        call_method            : service,
-        create_instance        : service,
-        destroy_instance       : service,
-        find_instances         : service,
-        get_instance_properties: service,
-        set_instance_properties: service,
-        undo                   : service,
-        redo                   : service,
-        replay_transaction     : service,
-        save_transaction       : service,
-        abort_transaction      : service,
-        begin_transaction      : service,
-        commit_transaction     : service,
-        list_transactions      : service
-    })
-}
-
-/**
+ * @summary JSON-RPC service creating JSON-addressable Neo instances and replaying undo/redo records across dock and non-dock sessions.
+ *
  * Handles generic instance-related Neural Link requests.
  * @class Neo.ai.client.InstanceService
  * @extends Neo.ai.client.Service
  */
 class InstanceService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'call_method',
+        'create_component',
+        'create_instance',
+        'destroy_instance',
+        'find_instances',
+        'get_instance_properties',
+        'remove_component',
+        'set_instance_properties',
+        'undo',
+        'redo',
+        'replay_transaction',
+        'save_transaction',
+        'abort_transaction',
+        'begin_transaction',
+        'commit_transaction',
+        'list_transactions'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.InstanceService'
@@ -41,147 +44,95 @@ class InstanceService extends Service {
     }
 
     /**
-     * Retrieves properties from a specific instance by its ID.
-     * @param {Object} params
-     * @param {String} params.id
-     * @param {String[]} params.properties
-     * @returns {Object}
+     * @member {WeakMap} #propertyTargets Per-instance identities for local replay, including when a public id is reused.
+     * @private
      */
-    getInstanceProperties({id, properties}) {
-        let
-            instance = Neo.get(id),
-            result   = {};
-
-        if (!instance) {
-            throw new Error(`Instance not found: ${id}`)
-        }
-
-        properties.forEach(property => {
-            result[property] = this.safeSerialize(Neo.ns(property, false, instance))
-        });
-
-        return {properties: result}
-    }
+    #propertyTargets = new WeakMap()
 
     /**
-     * Finds instances matching a selector.
-     * @param {Object} params
-     * @param {Object} params.selector
-     * @param {String[]} [params.returnProperties]
-     * @returns {Object}
-     */
-    findInstances({selector, returnProperties}) {
-        let instances = Neo.manager.Instance.find(selector).map(instance => {
-            if (Array.isArray(returnProperties) && returnProperties.length > 0) {
-                let props = {};
-                returnProperties.forEach(prop => {
-                    props[prop] = this.safeSerialize(Neo.ns(prop, false, instance))
-                });
-
-                return {
-                    className : instance.className,
-                    id        : instance.id,
-                    properties: props
-                }
-            }
-
-            return instance.toJSON()
-        });
-
-        return {instances}
-    }
-
-    /**
-     * @summary Creates any JSON-addressable Neo instance, optionally attaching it to a container.
+     * Aborts the requester's open named transaction — the `abort_transaction` Neural Link tool. Discards the batch
+     * {@link #beginTransaction} opened (`open → aborted`, dropped, never undoable) WITHOUT committing it. The forward
+     * mutations **remain applied** to the UI (they were enforcement-granted when made); only the undo-record is
+     * discarded — this is NOT a rollback. Reverting the UI is composable ({@link #undo} the changes before aborting) or
+     * a future dedicated rollback tool. The third arm of the batch lifecycle alongside {@link #commitTransaction}.
      *
-     * `create_instance` is the general Neural Link creation primitive: standalone data/model/controller
-     * instances use `Neo.create` / `Neo.ntype`; component creation with `parentId` first passes the target
-     * container through the existing subtree write guard, then attaches the created instance via `parent.add`.
-     * The captured undo reverse dispatches through the internal `destroy_instance` replay target.
-     * @param {Object} params
-     * @param {String} [params.className]
-     * @param {Object} [params.config={}]
-     * @param {String} [params.ntype]
-     * @param {String} [params.parentId]
-     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object} `{id, className, parentId?}`
+     * Fail-closed (never throws for an expected outcome): no writer identity, no stack authority, or no open batch
+     * (idempotent — nothing to abort) → `{aborted: false, reason}`.
+     * @param {Object} [params] No parameters — aborts the requester's own open batch.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{aborted: Boolean, txId?: String, reason?: String}`
      */
-    createInstance({className, config={}, ntype, parentId}, context) {
+    async abortTransaction(params, context) {
+        if (params?.groupId !== undefined) return this.groupBatchCommand('abort', params, context);
+        let transactionService = this.client?.transactionService;
+
+        if (!context?.agentId || !context?.sessionId) {
+            return {aborted: false, reason: 'no-writer-identity'}
+        }
+
+        if (!transactionService) {
+            return {aborted: false, reason: 'no-transaction-service'}
+        }
+
         let
-            createConfig = this.buildCreateInstanceConfig({className, config, ntype}),
-            // Deep-snapshot the resolved config BEFORE instantiation: Neo.ntype / Neo.create → construct
-            // consumes the `ntype` / `className` meta keys off createConfig, so the redo forward-op must
-            // capture them from a pre-instantiation copy — else a redo re-dispatch has no class to
-            // instantiate and fails closed ("provide `className` or `ntype`").
-            reverseConfig = this.safeSerialize(createConfig),
-            parent        = parentId ? Neo.getComponent(parentId) : null;
+            stackId  = {agentId: context.agentId, sessionId: context.sessionId},
+            openTxId = transactionService.openTxId({id: stackId});
 
-        let acquisition = null,
-            instance,
-            mutationStarted = false,
-            rollbackComplete = false;
-
-        if (parentId) {
-            if (!parent) {
-                throw new Error(`Parent component not found: ${parentId}`)
-            }
-
-            if (typeof parent.add !== 'function') {
-                throw new Error(`Parent is not a container: ${parentId}`)
-            }
-
-            acquisition = this.assertWritable(context, parentId)
+        if (!openTxId) {
+            return {aborted: false, reason: 'no-open-transaction'}
         }
 
-        try {
-            // Construction can register an instance before throwing, so failures from this point are
-            // conservatively unknown unless the parent-add rollback below completes.
-            mutationStarted = true;
-            instance = createConfig.ntype ? Neo.ntype(createConfig) : Neo.create(createConfig);
+        transactionService.abort({id: stackId, txId: openTxId});
 
-            if (!instance) {
-                throw new Error('create_instance: Neo.create returned no instance.')
-            }
+        return {aborted: true, txId: openTxId}
+    }
 
-            let attachedInstance = instance;
+    /**
+     * Opens a named transaction for the requester — the `begin_transaction` Neural Link tool. While a batch is open,
+     * the writer's subsequent mutations are captured INTO it (via {@link #recordUndo}) instead of auto-wrapped per-op,
+     * so a later {@link #undo} reverts the whole intent (e.g. *"add a summary grid"* = several mutations) as one unit.
+     * Close the batch with {@link #commitTransaction}.
+     *
+     * Fail-closed (never throws for an expected outcome): no writer identity, no stack authority, an empty `name`, or a
+     * batch already open (commit it first — opening over it would silently drop the in-flight ops) → `{opened: false,
+     * reason}`. The batch `txId` is `batch:<name>` — the agent-supplied name is its audit identity, namespaced apart
+     * from an auto-wrap's `tx:<sequenceId>`.
+     * @param {Object} params
+     * @param {String} params.name A non-empty human-facing name for the batch (the user intent it groups).
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{opened: Boolean, txId?: String, reason?: String}`
+     */
+    async beginTransaction({groupId, name}={}, context) {
+        if (groupId !== undefined) return this.groupBatchCommand('begin', {groupId, name}, context);
+        let transactionService = this.client?.transactionService;
 
-            if (parent) {
-                try {
-                    attachedInstance = parent.add(instance)
-                } catch (error) {
-                    instance.destroy();
-                    rollbackComplete = true;
-                    throw error
-                }
-            }
-
-            this.recordUndo(context, this.buildCreateInstanceReverse({
-                config  : reverseConfig,
-                context,
-                instance: attachedInstance,
-                parentId
-            }));
-
-            let result = {
-                id       : attachedInstance.id,
-                className: attachedInstance.className
-            };
-
-            if (parentId) {
-                result.parentId = parentId
-            }
-
-            this.finishWritable(acquisition);
-
-            return result
-        } catch (error) {
-            this.failWritable(
-                acquisition,
-                error,
-                rollbackComplete ? 'rollback-complete' : mutationStarted ? 'unknown' : 'pre-mutation'
-            );
-            throw error
+        if (!context?.agentId || !context?.sessionId) {
+            return {opened: false, reason: 'no-writer-identity'}
         }
+
+        if (!transactionService) {
+            return {opened: false, reason: 'no-transaction-service'}
+        }
+
+        if (typeof name !== 'string' || name.trim() === '') {
+            return {opened: false, reason: 'name-required'}
+        }
+
+        let stackId = {agentId: context.agentId, sessionId: context.sessionId};
+
+        // Reject rather than abort an in-flight batch — opening over an open one would silently drop its captured ops
+        // (TransactionService#begin aborts a prior open tx). The agent must commit the current batch first.
+        let openTxId = transactionService.openTxId({id: stackId});
+
+        if (openTxId) {
+            return {opened: false, reason: 'transaction-already-open', txId: openTxId}
+        }
+
+        let
+            txId         = `batch:${name.trim()}`,
+            {ok, reason} = transactionService.begin({id: stackId, txId});
+
+        return ok ? {opened: true, txId} : {opened: false, reason}
     }
 
     /**
@@ -244,101 +195,6 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Rejects function-bearing config values on the app-side Bridge boundary.
-     * @param {*} value
-     * @param {String} [path='config']
-     * @protected
-     */
-    rejectFunctionBearingCreateConfig(value, path='config') {
-        if (typeof value === 'function') {
-            throw new Error(`create_instance: function-bearing config is not supported at ${path}; pass a registered handler id string instead.`)
-        }
-
-        if (!value || typeof value !== 'object') {
-            return
-        }
-
-        if (Array.isArray(value)) {
-            value.forEach((item, index) => this.rejectFunctionBearingCreateConfig(item, `${path}[${index}]`));
-            return
-        }
-
-        Object.entries(value).forEach(([key, item]) => {
-            this.rejectFunctionBearingCreateConfig(item, `${path}.${key}`)
-        })
-    }
-
-    /**
-     * @summary Recursively rejects `module` class-reference keys at any depth on the app-side Bridge boundary.
-     *
-     * Mirrors {@link rejectFunctionBearingCreateConfig}: a nested `{items: [{module: 'Neo.button.Base'}]}`
-     * must be rejected at the boundary, not reach an internal `Container.createItem` TypeError.
-     * @param {*} value
-     * @param {String} [path='config']
-     * @protected
-     */
-    rejectModuleBearingCreateConfig(value, path='config') {
-        if (!value || typeof value !== 'object') {
-            return
-        }
-
-        if (Array.isArray(value)) {
-            value.forEach((item, index) => this.rejectModuleBearingCreateConfig(item, `${path}[${index}]`));
-            return
-        }
-
-        if (Object.hasOwn(value, 'module')) {
-            throw new Error(`create_instance: \`module\` is a class reference and cannot cross the Neural Link wire; declare \`ntype\` or \`className\` instead (found at ${path}.module).`)
-        }
-
-        Object.entries(value).forEach(([key, item]) => {
-            this.rejectModuleBearingCreateConfig(item, `${path}.${key}`)
-        })
-    }
-
-    /**
-     * @summary Rejects non-data values in archived replay descriptors before they re-enter live dispatch.
-     * @param {*} value
-     * @param {String} [path='archive.ops']
-     * @param {WeakSet} [seen]
-     * @protected
-     */
-    rejectNonDataReplayValue(value, path='archive.ops', seen=new WeakSet()) {
-        if (typeof value === 'function') {
-            throw new Error(`replay_transaction: non-data function value is not supported at ${path}.`)
-        }
-
-        if (!value || typeof value !== 'object') {
-            return
-        }
-
-        if (seen.has(value)) {
-            throw new Error(`replay_transaction: cyclic data is not supported at ${path}.`)
-        }
-
-        seen.add(value);
-
-        let prototype = Object.getPrototypeOf(value);
-
-        if (!Array.isArray(value) && prototype && prototype !== Object.prototype) {
-            throw new Error(`replay_transaction: class-backed data cannot be replayed at ${path}.`)
-        }
-
-        if (Object.hasOwn(value, 'module')) {
-            throw new Error(`replay_transaction: \`module\` class references cannot be replayed at ${path}.module.`)
-        }
-
-        if (Array.isArray(value)) {
-            value.forEach((item, index) => this.rejectNonDataReplayValue(item, `${path}[${index}]`, seen));
-            return
-        }
-
-        Object.entries(value).forEach(([key, item]) => {
-            this.rejectNonDataReplayValue(item, `${path}.${key}`, seen)
-        })
-    }
-
-    /**
      * @summary Builds the reverse-op for a `create_instance` write.
      * @param {Object} params
      * @param {Object} params.config The normalized forward config.
@@ -380,125 +236,6 @@ class InstanceService extends Service {
             forward     : {tool: 'create_instance', args: forwardArgs},
             reverse     : {tool: 'destroy_instance', args: {id}},
             label       : `create ${config.ntype || config.className || 'instance'}${parentId ? ` in ${parentId}` : ''}`
-        }
-    }
-
-    /**
-     * @summary Internal undo/redo replay target that destroys an instance created by `create_instance`.
-     *
-     * This method is deliberately not exposed as an MCP tool. It is reachable through the in-app dispatcher so the
-     * transaction stack can replay a data-only reverse descriptor. Component instances still re-enter subtree
-     * write-guard enforcement; standalone instances are destroyed directly because they have no component path.
-     * @param {Object} params
-     * @param {String} params.id
-     * @param {Object|null} [context] The Bridge-stamped agent writer pair.
-     * @returns {Object}
-     */
-    destroyInstance({id}, context) {
-        if (!context?.undoReplay) {
-            throw new Error('destroy_instance is an internal undo/redo replay target.')
-        }
-
-        let instance = Neo.get(id);
-
-        if (!instance) {
-            throw new Error(`Instance not found: ${id}`)
-        }
-
-        if (Neo.getComponent(id)) {
-            let acquisition = this.assertWritable(context, id);
-
-            try {
-                instance.destroy(true);
-                this.finishWritable(acquisition)
-            } catch (error) {
-                this.failWritable(acquisition, error, 'unknown');
-                throw error
-            }
-        } else {
-            instance.destroy()
-        }
-
-        return {destroyed: true, id}
-    }
-
-    /**
-     * Sets properties on a specific instance by its ID.
-     * @param {Object} params
-     * @param {String} params.id
-     * @param {Object} params.properties
-     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object}
-     */
-    setInstanceProperties({id, properties}, context) {
-        let instance = Neo.get(id);
-
-        if (!instance) {
-            throw new Error(`Instance not found: ${id}`)
-        }
-
-        let acquisition = this.assertWritable(context, id);
-
-        let mutationStarted = false;
-
-        try {
-            // Capture the reverse (the pre-set values) BEFORE mutating, so an agent can undo this write. Best-effort +
-            // fail-closed: only an enforcement-granted *agent* write (a writer identity in `context`) is captured, and a
-            // malformed / unserializable reverse is dropped, never thrown into the write path. A replay
-            // (`context.undoReplay`, set by {@link #undo} / {@link #redo}) is NOT captured — re-applying a captured op
-            // must never enqueue a new transaction.
-            let undoOp = context?.undoReplay ? null : this.buildSetReverse({context, id, instance, properties});
-
-            mutationStarted = true;
-            instance.set(properties);
-
-            this.recordUndo(context, undoOp);
-            this.finishWritable(acquisition);
-
-            return {success: true}
-        } catch (error) {
-            this.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
-            throw error
-        }
-    }
-
-    /**
-     * Builds the reverse-op for a `set_instance_properties` write — `set⁻¹ = set(oldValues)`, capturing the pre-set
-     * values. Returns `null` for a legacy / unattributed write (no writer identity ⇒ no per-writer undo stack) or an
-     * unresolvable target, so {@link #recordUndo} no-ops. The reverse is a re-dispatchable validated tool descriptor —
-     * data-not-code, per the Neural Link capability boundary.
-     * @param {Object} params
-     * @param {Object|null} params.context  The Bridge-stamped `{agentId, sessionId}` writer pair.
-     * @param {String} params.id
-     * @param {Neo.core.Base} params.instance
-     * @param {Object} params.properties
-     * @returns {Object|null} A reverse-record op, or `null` when the write is not capturable.
-     * @protected
-     */
-    buildSetReverse({context, id, instance, properties}) {
-        if (!context?.agentId || !context?.sessionId) {
-            return null
-        }
-
-        let targetSubtreePath = deriveSubtreePath(id, cid => Neo.getComponent(cid)?.parentId);
-
-        if (!targetSubtreePath) {
-            return null
-        }
-
-        let oldValues = {};
-
-        Object.keys(properties).forEach(key => {
-            oldValues[key] = this.safeSerialize(Neo.ns(key, false, instance))
-        });
-
-        return {
-            sequenceId  : `${id}:${++this.undoSequence}`,
-            originWriter: {agentId: context.agentId, sessionId: context.sessionId},
-            targetSubtreePath,
-            forward     : {tool: 'set_instance_properties', args: {id, properties}},
-            reverse     : {tool: 'set_instance_properties', args: {id, properties: oldValues}},
-            label       : `set ${Object.keys(properties).join(', ')} on ${id}`
         }
     }
 
@@ -620,362 +357,111 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Undoes the selected dock Group, or the requester's non-dock stack when no Group is supplied.
-     * @param {Object} [params] Optional explicit groupId.
-     * @param {Object|null} context Current caller identity.
-     * @returns {Promise<Object>} Structured undo outcome.
+     * @summary Builds the reverse-op for a `set_instance_properties` write — `set⁻¹ = set(oldValues)`, capturing the pre-set
+     * values. Returns `null` for a legacy / unattributed write (no writer identity ⇒ no per-writer undo stack) or an
+     * unresolvable target, so {@link #recordUndo} no-ops. The reverse is a re-dispatchable validated tool descriptor —
+     * data-not-code, per the Neural Link capability boundary.
+     * @param {Object} params
+     * @param {Object|null} params.context  The Bridge-stamped `{agentId, sessionId}` writer pair.
+     * @param {String} params.id
+     * @param {Neo.core.Base} params.instance
+     * @param {Object} params.properties
+     * @returns {Object|null} A reverse-record op, or `null` when the write is not capturable.
+     * @protected
      */
-    async undo(params, context) {
-        return params?.groupId !== undefined
-            ? this.moveGroupCursor(params.groupId, 'undo', context)
-            : this.moveLegacyCursor('undo', context)
-    }
+    buildSetReverse({context, id, instance, properties}) {
+        if (!context?.agentId || !context?.sessionId) {
+            return null
+        }
 
-    /**
-     * @summary Redoes the selected dock Group, or the requester's non-dock stack when no Group is supplied.
-     * @param {Object} [params] Optional explicit groupId.
-     * @param {Object|null} context Current caller identity.
-     * @returns {Promise<Object>} Structured redo outcome.
-     */
-    async redo(params, context) {
-        return params?.groupId !== undefined
-            ? this.moveGroupCursor(params.groupId, 'redo', context)
-            : this.moveLegacyCursor('redo', context)
-    }
+        let targetSubtreePath = deriveSubtreePath(id, cid => Neo.getComponent(cid)?.parentId);
 
-    /**
-     * @summary Re-dispatches non-dock records under the current caller and consumes only acknowledged results.
-     * @param {String} action undo or redo.
-     * @param {Object|null} context
-     * @returns {Promise<Object>}
-     */
-    async moveLegacyCursor(action, context) {
-        let flag = action === 'undo' ? 'undone' : 'redone', service = this.client?.transactionService;
-        if (!this.transactionOwner(context)) return {[flag]: false, reason: 'no-writer-identity'};
-        if (!service) return {[flag]: false, reason: 'no-transaction-service'};
-        let id   = {agentId: context.agentId, sessionId: context.sessionId};
-        let rows = service.stackOf({id})[action === 'undo' ? 'committed' : 'redo'], tx = rows.at(-1);
-        if (!tx) return {[flag]: false, reason: `nothing-to-${action}`};
-        let ops = tx.ops.slice(), direction = action === 'undo' ? 'reverse' : 'forward';
-        if (action === 'undo') ops.reverse();
+        if (!targetSubtreePath) {
+            return null
+        }
+
+        let me = this, oldValues;
+
         try {
-            for (const op of ops) {
-                let result = await this.client.handleRequest(op[direction].tool, op[direction].args, {...context, undoReplay: true});
-                if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
-                    throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
-                }
+            let {values} = me.getPropertyEndpoint(instance, properties);
+
+            // Only names reported as unknown are outside the inverse. A declared undefined
+            // property cannot round-trip through JSON, so it must invalidate the capture.
+            for (const key of Object.keys(values)) {
+                if (!(key in instance)) delete values[key]
             }
-        } catch (error) {
-            return {[flag]: false, reason: `${action}-denied: ${error.message}`}
+            oldValues = JSON.parse(JSON.stringify(values));
+            if (!Neo.isEqual(values, oldValues)) oldValues = null
+        } catch {
+            oldValues = null
         }
-        let {txId} = service[action]({id});
-        return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
-    }
 
-    /**
-     * @summary Moves the selected Group cursor through its compensating participant writer.
-     * @param {String} groupId
-     * @param {String} action undo or redo.
-     * @param {Object} context Current caller provenance.
-     * @returns {Promise<Object>} Structured cursor outcome.
-     */
-    async moveGroupCursor(groupId, action, context) {
-        let flag = action === 'undo' ? 'undone' : 'redone', manager = Neo.manager?.Transaction;
-        if (!manager?.get(groupId)) return {[flag]: false, reason: 'unknown-group', groupId};
-        try {
-            let result = await this.withGroupWrite(groupId, context, () => manager[action]({groupId,
-                provenance: {agentId: context.agentId, sessionId: context.sessionId}}));
-            return {[flag]: !!result.row, groupId, transactionId: result.transactionId,
-                cursor: manager.get(groupId).history?.cursor ?? -1}
-        } catch (error) {
-            return {[flag]: false, groupId, reason: error.message}
+        return {
+            sequenceId  : `${id}:${++me.undoSequence}`,
+            originWriter: {agentId: context.agentId, sessionId: context.sessionId},
+            targetSubtreePath,
+            forward     : {tool: 'set_instance_properties', args: {id, properties}},
+            reverse     : {tool: 'set_instance_properties', args: {id, properties: oldValues}},
+            label       : `set ${Object.keys(properties).join(', ')} on ${id}`
         }
     }
 
     /**
-     * @summary Enforces the current caller against the Group's live document owners before mutation.
-     * @param {String} groupId
-     * @param {Object} context Current caller, never archived provenance.
-     * @param {Function} write Compensatable Group command.
-     * @returns {Promise<Object>}
+     * Calls a method on a specific instance.
+     * @param {Object} params
+     * @param {String} params.id
+     * @param {String} params.method
+     * @param {Array}  [params.args]
+     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
+     * @returns {Object}
      */
-    async withGroupWrite(groupId, context, write) {
-        if (!this.transactionOwner(context)) throw new Error('no-writer-identity');
-        let group = Neo.manager.Transaction.get(groupId), acquired = [];
-        if (!group) throw new Error('unknown-group');
-        let ids = [...new Set([...group.participants.values()].filter(entry => entry.getDocument)
-            .map(entry => entry.componentId))];
-        if (!ids.length || ids.some(id => typeof id !== 'string' || !id)) throw new Error('dock-owner-unresolvable');
-        try {
-            for (const id of ids) acquired.push(this.assertWritable(context, id));
-            return await write()
-        } finally {
-            acquired.forEach(acquisition => this.finishWritable(acquisition))
-        }
-    }
+    async callMethod({id, method, args=[], undoKind}, context) {
+        let me       = this,
+            instance = Neo.get(id);
 
-    /**
-     * Lists the requester's transaction history — the `list_transactions` Neural Link tool (read-only audit view).
-     *
-     * A non-consuming projection of the writer's undo state ({@link Neo.ai.TransactionService#stackOf}): the
-     * `committed` stack (undoable, newest last) + the `redo` branch (redoable). Each entry is summarized to
-     * `{txId, status, opCount, labels}` — the user-facing op labels, NOT the raw forward/reverse descriptors (those
-     * are internal). Read-only: no enforcement, no replay, never mutates the stack. Returns empty lists (never
-     * throws) for a legacy / no-writer-identity caller or an absent stack authority.
-     * @param {Object} [params] No parameters — lists the requester's own stack.
-     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
-     * @returns {Promise<Object>} `{committed: Object[], redo: Object[]}` — each entry `{txId, status, opCount, labels}`.
-     */
-    async listTransactions(params, context) {
-        if (params?.groupId !== undefined) {
-            let group = Neo.manager?.Transaction?.get(params.groupId);
-            if (!group) return {groupId: params.groupId, committed: [], redo: [], reason: 'unknown-group'};
-            let cursor = group.history?.cursor ?? -1;
-            let rows   = (group.history?.rows ?? []).map((row, index) => ({txId: row.id,
-                status: index <= cursor ? 'committed' : 'undone', opCount: row.participants.length,
-                labels: [row.name ?? row.cause]}));
-            return {groupId: group.id, cursor, committed: rows.slice(0, cursor + 1), redo: rows.slice(cursor + 1)}
-        }
-        let transactionService = this.client?.transactionService;
-
-        if (!context?.agentId || !context?.sessionId || !transactionService) {
-            return {committed: [], redo: []}
+        if (!instance) {
+            throw new Error(`Instance not found: ${id}`)
         }
 
         let
-            {committed, redo} = transactionService.stackOf({id: {agentId: context.agentId, sessionId: context.sessionId}}),
-            summarize         = tx => ({txId: tx.txId, status: tx.status, opCount: tx.ops.length, labels: tx.ops.map(op => op.label)});
+            pathArray  = method.split('.'),
+            methodName = pathArray.pop(),
+            scope      = pathArray.length < 1 ? instance : Neo.ns(pathArray.join('.'), false, instance);
 
-        return {committed: committed.map(summarize), redo: redo.map(summarize)}
-    }
+        if (!scope || typeof scope[methodName] !== 'function') {
+            throw new Error(`Method not found: ${method} on instance ${id}`)
+        }
 
-    /**
-     * Returns a data-only snapshot of one committed transaction for Brain-side archive persistence.
-     * The archive writer may only save its own current writer stack: provenance is preserved on the snapshot, but
-     * the lookup remains keyed to the Bridge-stamped writer pair.
-     * @param {Object} params
-     * @param {String} params.txId
-     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair.
-     * @returns {Promise<Object>} `{saved:Boolean, transaction?:Object, reason?:String}`
-     */
-    async saveTransaction({groupId, txId}={}, context) {
-        if (groupId !== undefined) {
-            let group = Neo.manager?.Transaction?.get(groupId);
-            let row   = group?.history?.rows.slice(0, group.history.cursor + 1)
-                .find(row => row.id === txId || row.transactionId === txId);
-            if (!row) return {saved: false, groupId, reason: group ? 'transaction-not-found' : 'unknown-group'};
-            let ops = row.participants.map(({workspaceKey, before, after}) => ({
-                workspaceKey, before, after,
-                provenance: row.provenance
+        let acquisition = me.assertWritable(context, id);
+
+        let mutationStarted = false;
+
+        try {
+            // remove_component reverse-capture must snapshot the component's re-creatable state BEFORE destroy runs (the
+            // instance is gone afterwards); create_component's capture is post-call (the new child's id is the `add`
+            // return), so its arguments are copied BEFORE `add` consumes `ntype`/`className` from the live config.
+            // A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay capture
+            // nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
+            Action.assertCanInstall({config: args, host: instance, writer: 'agent'});
+            let
+                removeOp   = me.buildRemoveReverse({context, id, method, args, undoKind, instance}),
+                createArgs = undoKind === 'create_component' ? me.safeSerialize(args) : args;
+
+            mutationStarted = true;
+            let result = await scope[methodName].call(scope, ...args);
+
+            me.recordUndo(context, removeOp || me.buildCreateReverse({
+                context, id, method, args: createArgs, undoKind, result
             }));
-            return {saved: true, groupId, cursor: group.history.cursor, transaction: {
-                domain: 'dock', txId: row.id, status: 'committed', committedAt: row.recordedAt,
-                originWriter: row.provenance.agentId ? row.provenance : null, ops
-            }}
-        }
-        let transactionService = this.client?.transactionService;
+            let serializedResult = me.safeSerialize(result);
 
-        if (!context?.agentId || !context?.sessionId) {
-            return {saved: false, reason: 'no-writer-identity'}
-        }
+            me.finishWritable(acquisition);
 
-        if (!transactionService) {
-            return {saved: false, reason: 'no-transaction-service'}
-        }
-
-        if (typeof txId !== 'string' || txId === '') {
-            return {saved: false, reason: 'tx-id-required'}
-        }
-
-        let   {committed} = transactionService.stackOf({id: {agentId: context.agentId, sessionId: context.sessionId}}),
-              transaction = committed.find(tx => tx.txId === txId);
-
-        if (!transaction) {
-            return {saved: false, reason: 'transaction-not-found'}
-        }
-
-        return {saved: true, transaction}
-    }
-
-    /**
-     * Replays archived forward ops into the live heap as a fresh, undoable named transaction. Replay deliberately
-     * does NOT set `undoReplay`: each forward op re-enters normal write enforcement as the current requester and is
-     * captured into a new transaction, so the replay result can be undone normally. On a partial failure the replay
-     * transaction record is aborted to avoid publishing an incoherent undo unit; any already-applied UI mutation stays
-     * applied, matching the existing abort semantics.
-     * @param {Object} params
-     * @param {String} params.archiveId
-     * @param {String} params.sourceTxId
-     * @param {Number} [params.sourceCommittedAt]
-     * @param {Object} [params.sourceOriginWriter]
-     * @param {Object[]} params.ops
-     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair.
-     * @returns {Promise<Object>} `{replayed:Boolean, txId?:String, ops?:Number, sourceArchiveId?:String, reason?:String}`
-     */
-    async replayTransaction({groupId, archiveId, sourceTxId, sourceCommittedAt, sourceOriginWriter, ops}={}, context) {
-        let transactionService = this.client?.transactionService;
-
-        if (!context?.agentId || !context?.sessionId) {
-            return {replayed: false, reason: 'no-writer-identity'}
-        }
-
-        if (!transactionService) {
-            return {replayed: false, reason: 'no-transaction-service'}
-        }
-
-        if (typeof archiveId !== 'string' || archiveId === '') {
-            return {replayed: false, reason: 'archive-id-required'}
-        }
-
-        if (!Array.isArray(ops) || ops.length === 0) {
-            return {replayed: false, reason: 'invalid-archive-ops'}
-        }
-
-        if (ops.some(op => op?.workspaceKey !== undefined)) {
-            if (ops.some(op => typeof op?.workspaceKey !== 'string' || !op.workspaceKey ||
-                !Object.hasOwn(op, 'before') || !Object.hasOwn(op, 'after') || op.forward !== undefined)) {
-                return {replayed: false, reason: 'mixed-dock-non-dock-batch'}
-            }
-            try {
-                this.rejectNonDataReplayValue(ops);
-                let result = await this.withGroupWrite(groupId, context, () => Neo.manager.Transaction.write({
-                    groupId, cause: 'replay', provenance: {agentId: context.agentId, sessionId: context.sessionId},
-                    descriptor: {archiveId, sourceTxId: sourceTxId ?? null},
-                    changes: ops.map(({workspaceKey, after}) => ({workspaceKey, input: after}))
-                }));
-                return {replayed: true, groupId, txId: result.row?.id ?? result.transactionId,
-                    ops: ops.length, sourceArchiveId: archiveId}
-            } catch (error) {
-                return {replayed: false, groupId, reason: error.message}
-            }
-        }
-
-        let dockOps = ops.filter(op => op?.forward?.tool === 'execute_dock_operation');
-        if (dockOps.length && dockOps.length !== ops.length) {
-            return {replayed: false, reason: 'mixed-dock-non-dock-batch'}
-        }
-
-        for (const op of ops) {
-            if (!op?.forward || typeof op.forward.tool !== 'string' || !op.forward.args || typeof op.forward.args !== 'object') {
-                return {replayed: false, reason: 'invalid-archive-ops'}
-            }
-
-            try {
-                this.rejectNonDataReplayValue(op.forward.args)
-            } catch (error) {
-                return {replayed: false, reason: error.message}
-            }
-        }
-
-        if (groupId !== undefined || dockOps.length) {
-            let manager = Neo.manager?.Transaction, group = manager?.get(groupId);
-            if (!group) return {replayed: false, reason: 'unknown-group'};
-            if (dockOps.length !== ops.length) return {replayed: false, reason: 'mixed-dock-non-dock-batch'};
-            let changes = new Map();
-            for (const {forward: {args}} of ops) {
-                let key = args.workspaceKey ?? [...group.participants]
-                    .find(([, participant]) => participant.componentId === args.componentId)?.[0];
-                if (!key || group.participants.get(key)?.domain !== 'dock') {
-                    return {replayed: false, reason: 'dock-participant-not-found'}
-                }
-                if (!changes.has(key)) changes.set(key, []);
-                changes.get(key).push(args.descriptor)
-            }
-            try {
-                let result = await this.withGroupWrite(groupId, context, () => manager.write({groupId, cause: 'replay',
-                    provenance: {agentId: context.agentId, sessionId: context.sessionId},
-                    descriptor: {archiveId, sourceTxId: sourceTxId ?? null},
-                    changes: [...changes].map(([workspaceKey, operations]) => ({workspaceKey, input: {operations}}))}));
-                return {replayed: true, groupId, txId: result.row?.id ?? result.transactionId,
-                    ops: ops.length, sourceArchiveId: archiveId}
-            } catch (error) {
-                return {replayed: false, groupId, reason: error.message}
-            }
-        }
-
-        let
-            stackId = {agentId: context.agentId, sessionId: context.sessionId},
-            txId    = `replay:${archiveId}`,
-            opened  = transactionService.begin({
-                id      : stackId,
-                txId,
-                metadata: {
-                    replayOf: {
-                        archiveId,
-                        committedAt : sourceCommittedAt ?? null,
-                        originWriter: sourceOriginWriter ?? null,
-                        txId        : sourceTxId ?? null
-                    },
-                    replayWriter: stackId
-                }
-            });
-
-        if (!opened.ok) {
-            return {replayed: false, reason: opened.reason}
-        }
-
-        try {
-            for (const op of ops) {
-                await this.client.handleRequest(op.forward.tool, op.forward.args, context)
-            }
+            return {result: serializedResult}
         } catch (error) {
-            transactionService.abort({id: stackId, txId});
-            return {replayed: false, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
+            me.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
+            throw error
         }
-
-        let {ok, reason} = transactionService.commit({id: stackId, txId});
-
-        return ok
-            ? {replayed: true, txId, ops: ops.length, sourceArchiveId: archiveId}
-            : {replayed: false, reason, sourceArchiveId: archiveId}
-    }
-
-    /**
-     * Opens a named transaction for the requester — the `begin_transaction` Neural Link tool. While a batch is open,
-     * the writer's subsequent mutations are captured INTO it (via {@link #recordUndo}) instead of auto-wrapped per-op,
-     * so a later {@link #undo} reverts the whole intent (e.g. *"add a summary grid"* = several mutations) as one unit.
-     * Close the batch with {@link #commitTransaction}.
-     *
-     * Fail-closed (never throws for an expected outcome): no writer identity, no stack authority, an empty `name`, or a
-     * batch already open (commit it first — opening over it would silently drop the in-flight ops) → `{opened: false,
-     * reason}`. The batch `txId` is `batch:<name>` — the agent-supplied name is its audit identity, namespaced apart
-     * from an auto-wrap's `tx:<sequenceId>`.
-     * @param {Object} params
-     * @param {String} params.name A non-empty human-facing name for the batch (the user intent it groups).
-     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
-     * @returns {Promise<Object>} `{opened: Boolean, txId?: String, reason?: String}`
-     */
-    async beginTransaction({groupId, name}={}, context) {
-        if (groupId !== undefined) return this.groupBatchCommand('begin', {groupId, name}, context);
-        let transactionService = this.client?.transactionService;
-
-        if (!context?.agentId || !context?.sessionId) {
-            return {opened: false, reason: 'no-writer-identity'}
-        }
-
-        if (!transactionService) {
-            return {opened: false, reason: 'no-transaction-service'}
-        }
-
-        if (typeof name !== 'string' || name.trim() === '') {
-            return {opened: false, reason: 'name-required'}
-        }
-
-        let stackId = {agentId: context.agentId, sessionId: context.sessionId};
-
-        // Reject rather than abort an in-flight batch — opening over an open one would silently drop its captured ops
-        // (TransactionService#begin aborts a prior open tx). The agent must commit the current batch first.
-        let openTxId = transactionService.openTxId({id: stackId});
-
-        if (openTxId) {
-            return {opened: false, reason: 'transaction-already-open', txId: openTxId}
-        }
-
-        let
-            txId         = `batch:${name.trim()}`,
-            {ok, reason} = transactionService.begin({id: stackId, txId});
-
-        return ok ? {opened: true, txId} : {opened: false, reason}
     }
 
     /**
@@ -1021,41 +507,378 @@ class InstanceService extends Service {
     }
 
     /**
-     * Aborts the requester's open named transaction — the `abort_transaction` Neural Link tool. Discards the batch
-     * {@link #beginTransaction} opened (`open → aborted`, dropped, never undoable) WITHOUT committing it. The forward
-     * mutations **remain applied** to the UI (they were enforcement-granted when made); only the undo-record is
-     * discarded — this is NOT a rollback. Reverting the UI is composable ({@link #undo} the changes before aborting) or
-     * a future dedicated rollback tool. The third arm of the batch lifecycle alongside {@link #commitTransaction}.
+     * @summary Creates a component through the `create_component` tool's `parent.add(config)` call.
      *
-     * Fail-closed (never throws for an expected outcome): no writer identity, no stack authority, or no open batch
-     * (idempotent — nothing to abort) → `{aborted: false, reason}`.
-     * @param {Object} [params] No parameters — aborts the requester's own open batch.
+     * The recorded forward step dispatches here on redo and replay. It repeats the server's call shape and
+     * server-stamped `undoKind`; a config that does not name a class is refused before the parent changes, so an
+     * older archive whose type `add()` consumed fails with a reason.
+     * @param {Object} params
+     * @param {String} params.parentId The target container id.
+     * @param {Object} params.config The component configuration object.
      * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
-     * @returns {Promise<Object>} `{aborted: Boolean, txId?: String, reason?: String}`
+     * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
      */
-    async abortTransaction(params, context) {
-        if (params?.groupId !== undefined) return this.groupBatchCommand('abort', params, context);
-        let transactionService = this.client?.transactionService;
+    createComponent({parentId, config}={}, context) {
+        let me = this;
 
-        if (!context?.agentId || !context?.sessionId) {
-            return {aborted: false, reason: 'no-writer-identity'}
-        }
+        me.validateComponentToolArgs('create_component', {parentId, config});
 
-        if (!transactionService) {
-            return {aborted: false, reason: 'no-transaction-service'}
-        }
+        // `add` consumes `ntype`/`className` off the config it is given; pass a copy so a replay leaves its archive intact.
+        return me.callMethod({
+            id      : parentId,
+            method  : 'add',
+            args    : [me.safeSerialize(config)],
+            undoKind: 'create_component'
+        }, context)
+    }
 
+    /**
+     * @summary Creates any JSON-addressable Neo instance, optionally attaching it to a container.
+     *
+     * `create_instance` is the general Neural Link creation primitive: standalone data/model/controller
+     * instances use `Neo.create` / `Neo.ntype`; component creation with `parentId` first passes the target
+     * container through the existing subtree write guard, then attaches the created instance via `parent.add`.
+     * The captured undo reverse dispatches through the internal `destroy_instance` replay target.
+     * @param {Object} params
+     * @param {String} [params.className]
+     * @param {Object} [params.config={}]
+     * @param {String} [params.ntype]
+     * @param {String} [params.parentId]
+     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
+     * @returns {Object} `{id, className, parentId?}`
+     */
+    createInstance({className, config={}, ntype, parentId}, context) {
         let
-            stackId  = {agentId: context.agentId, sessionId: context.sessionId},
-            openTxId = transactionService.openTxId({id: stackId});
+            me           = this,
+            createConfig = me.buildCreateInstanceConfig({className, config, ntype}),
+            // Deep-snapshot the resolved config BEFORE instantiation: Neo.ntype / Neo.create → construct
+            // consumes the `ntype` / `className` meta keys off createConfig, so the redo forward-op must
+            // capture them from a pre-instantiation copy — else a redo re-dispatch has no class to
+            // instantiate and fails closed ("provide `className` or `ntype`").
+            reverseConfig = me.safeSerialize(createConfig),
+            parent        = parentId ? Neo.getComponent(parentId) : null;
 
-        if (!openTxId) {
-            return {aborted: false, reason: 'no-open-transaction'}
+        Action.assertCanInstall({config: createConfig, host: parent, writer: 'agent'});
+
+        let acquisition = null,
+            instance,
+            mutationStarted = false,
+            rollbackComplete = false;
+
+        if (parentId) {
+            if (!parent) {
+                throw new Error(`Parent component not found: ${parentId}`)
+            }
+
+            if (typeof parent.add !== 'function') {
+                throw new Error(`Parent is not a container: ${parentId}`)
+            }
+
+            acquisition = me.assertWritable(context, parentId)
         }
 
-        transactionService.abort({id: stackId, txId: openTxId});
+        try {
+            // Construction can register an instance before throwing, so failures from this point are
+            // conservatively unknown unless the parent-add rollback below completes.
+            mutationStarted = true;
+            instance = createConfig.ntype ? Neo.ntype(createConfig) : Neo.create(createConfig);
 
-        return {aborted: true, txId: openTxId}
+            if (!instance) {
+                throw new Error('create_instance: Neo.create returned no instance.')
+            }
+
+            let attachedInstance = instance;
+
+            if (parent) {
+                try {
+                    attachedInstance = parent.add(instance)
+                } catch (error) {
+                    instance.destroy();
+                    rollbackComplete = true;
+                    throw error
+                }
+            }
+
+            me.recordUndo(context, me.buildCreateInstanceReverse({
+                config  : reverseConfig,
+                context,
+                instance: attachedInstance,
+                parentId
+            }));
+
+            let result = {
+                id       : attachedInstance.id,
+                className: attachedInstance.className
+            };
+
+            if (parentId) {
+                result.parentId = parentId
+            }
+
+            me.finishWritable(acquisition);
+
+            return result
+        } catch (error) {
+            me.failWritable(
+                acquisition,
+                error,
+                rollbackComplete ? 'rollback-complete' : mutationStarted ? 'unknown' : 'pre-mutation'
+            );
+            throw error
+        }
+    }
+
+    /**
+     * @summary Internal undo/redo replay target that destroys an instance created by `create_instance`.
+     *
+     * This method is deliberately not exposed as an MCP tool. It is reachable through the in-app dispatcher so the
+     * transaction stack can replay a data-only reverse descriptor. Component instances still re-enter subtree
+     * write-guard enforcement; standalone instances are destroyed directly because they have no component path.
+     * @param {Object} params
+     * @param {String} params.id
+     * @param {Object|null} [context] The Bridge-stamped agent writer pair.
+     * @returns {Object}
+     */
+    destroyInstance({id}, context) {
+        let me = this;
+
+        if (!context?.undoReplay) {
+            throw new Error('destroy_instance is an internal undo/redo replay target.')
+        }
+
+        let instance = Neo.get(id);
+
+        if (!instance) {
+            throw new Error(`Instance not found: ${id}`)
+        }
+
+        if (Neo.getComponent(id)) {
+            let acquisition = me.assertWritable(context, id);
+
+            try {
+                instance.destroy(true);
+                me.finishWritable(acquisition)
+            } catch (error) {
+                me.failWritable(acquisition, error, 'unknown');
+                throw error
+            }
+        } else {
+            instance.destroy()
+        }
+
+        return {destroyed: true, id}
+    }
+
+    /**
+     * Finds instances matching a selector.
+     * @param {Object} params
+     * @param {Object} params.selector
+     * @param {String[]} [params.returnProperties]
+     * @returns {Object}
+     */
+    findInstances({selector, returnProperties}) {
+        let instances = Neo.manager.Instance.find(selector).map(instance => {
+            if (Array.isArray(returnProperties) && returnProperties.length > 0) {
+                let props = {};
+                returnProperties.forEach(prop => {
+                    props[prop] = this.safeSerialize(Neo.ns(prop, false, instance))
+                });
+
+                return {
+                    className : instance.className,
+                    id        : instance.id,
+                    properties: props
+                }
+            }
+
+            return instance.toJSON()
+        });
+
+        return {instances}
+    }
+
+    /**
+     * Retrieves properties from a specific instance by its ID.
+     * @param {Object} params
+     * @param {String} params.id
+     * @param {String[]} params.properties
+     * @returns {Object}
+     */
+    getInstanceProperties({id, properties}) {
+        let
+            instance = Neo.get(id),
+            result   = {};
+
+        if (!instance) {
+            throw new Error(`Instance not found: ${id}`)
+        }
+
+        properties.forEach(property => {
+            result[property] = this.safeSerialize(Neo.ns(property, false, instance))
+        });
+
+        return {properties: result}
+    }
+
+    /**
+     * @summary Captures only the properties touched by a set, after the target normalized the request.
+     * @param {Neo.core.Base} instance   Target of the write
+     * @param {Object}        properties Requested properties
+     * @returns {Object} Local target identity and adopted values
+     * @protected
+     */
+    getPropertyEndpoint(instance, properties) {
+        let targets = this.#propertyTargets,
+            values  = {};
+
+        if (!targets.has(instance)) targets.set(instance, Neo.getId('property-target'));
+
+        for (const key of Object.keys(properties)) {
+            values[key] = this.getReplayValue(instance, key)
+        }
+
+        return {target: targets.get(instance), values}
+    }
+
+    /**
+     * @summary Checks a replay before its first dispatch. Repeated edits must join at each intermediate value,
+     * while only the first encounter of a property in replay order reads the live target.
+     * @param {Object[]} ops Operations in replay order
+     * @param {String}   action Undo or redo
+     * @returns {String|null} The conflicting target and property, without disclosing either value
+     * @protected
+     */
+    getReplayConflict(ops, action) {
+        let me        = this,
+            projected = new Map(),
+            targets   = me.#propertyTargets,
+            undo      = action === 'undo';
+
+        for (const {endpoint, forward, reverse} of ops) {
+            if (!endpoint) continue;
+
+            let {id, properties} = forward.args,
+                instance         = Neo.get(id),
+                after            = endpoint.values,
+                before           = reverse.args.properties,
+                values           = projected.get(id) ?? new Map();
+
+            projected.set(id, values);
+
+            for (const key of Object.keys(properties)) {
+                // Unknown names were reported to the writer. Undo leaves their values alone.
+                let original = Object.hasOwn(before, key) ? before[key] : after[key],
+                    expected = undo ? after[key] : original;
+
+                if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
+                    !Object.hasOwn(after, key) ||
+                    !me.replayValuesEqual({
+                        expected,
+                        instance,
+                        key,
+                        live: values.has(key) ? values.get(key) : me.getReplayValue(instance, key)
+                    })) {
+                    return `stale-property: ${id}.${key}`
+                }
+
+                values.set(key, undo ? original : after[key])
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Reads the live endpoint at capture and replay. Flat Stores return their live unfiltered
+     * population (records and raw Turbo rows without hydrating) rather than the stale assigned `data`
+     * array; collections compare the filter/sorter options they can reconstruct.
+     * @param {Neo.core.Base} instance Target of the write
+     * @param {String}        key      Property being checked
+     * @returns {*} The property value, live flat Store rows, or ordered collection descriptors
+     * @protected
+     */
+    getReplayValue(instance, key) {
+        let me = this;
+
+        if (key === 'data' && me.isFlatStore(instance)) {
+            let dataSymbol    = Symbol.for('data'),
+                RecordFactory = Neo.data?.RecordFactory,
+                items         = (instance.allItems || instance)._items || [],
+                model         = instance.autoInitRecords !== false ? instance.model : null,
+                rows          = [];
+
+            for (const item of items) {
+                if (RecordFactory ? RecordFactory.isRecord(item) : Boolean(item?.isRecord)) {
+                    rows.push(me.normalizeReplayRowValue(item[dataSymbol], {model}))
+                } else if (item && typeof item === 'object') {
+                    let own = RecordFactory ? RecordFactory.restoreOwnValues({...item}) : {...item};
+
+                    rows.push(me.normalizeReplayRowValue(own))
+                } else {
+                    rows.push(item)
+                }
+            }
+
+            return rows
+        }
+
+        let value = instance[key];
+
+        if (!Array.isArray(value) || key !== 'filters' && key !== 'sorters') return value;
+
+        let cls    = key === 'filters' ? Neo.collection?.Filter : Neo.collection?.Sorter,
+            result = [];
+
+        for (const item of value) {
+            if (!cls || item?.constructor !== cls) return value;
+
+            let config = {};
+
+            for (const name of Object.keys(cls.config)) {
+                if (!Object.hasOwn(Neo.core.Base.config, name) &&
+                    !['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'].includes(name)) {
+                    config[name] = item[name]
+                }
+            }
+
+            result.push(config)
+        }
+
+        return result
+    }
+
+    /**
+     * @summary Names what a write left different from what was sent, so an agent learns it from the answer and not from a second call.
+     *
+     * A `beforeSet…` hook may keep the old value or change the new one, and `set()` puts a name that is no config onto the
+     * instance as a plain field. From outside both look like success.
+     * @param {Object} params
+     * @param {Neo.core.Base} params.instance
+     * @param {Object} params.properties What was sent.
+     * @param {String[]} params.unknown The sent names the instance did not have before the write.
+     * @returns {Object} Empty when everything stands as sent. Otherwise `actual`, the scalar that stands under each name in place
+     * of what was sent, and `unknown`. Where an object, an array or an instance stands, nothing is said: it was merged or
+     * created from what was sent, and an echo would cost the agent more than it tells. Nor where JSON has no word for what
+     * stands, as for a function.
+     * @protected
+     */
+    getSetDeviations({instance, properties, unknown}) {
+        let actual = {};
+
+        if (!instance.isDestroyed) {
+            Object.entries(properties).forEach(([key, value]) => {
+                let current = instance[key] ?? null;
+
+                if (current !== (value ?? null) && (current === null || ['boolean', 'string'].includes(typeof current) || Number.isFinite(current))) {
+                    actual[key] = current
+                }
+            })
+        }
+
+        return {
+            ...(Object.keys(actual).length > 0 && {actual}),
+            ...(unknown.length > 0 && {unknown})
+        }
     }
 
     /**
@@ -1066,18 +889,20 @@ class InstanceService extends Service {
      * @returns {Promise<Object>} Structured command outcome.
      */
     async groupBatchCommand(action, {groupId, name}, context) {
-        let flag    = {begin: 'opened', commit: 'committed', abort: 'aborted'}[action];
-        let manager = Neo.manager?.Transaction, owner = this.transactionOwner(context);
+        let me      = this,
+            flag    = {begin: 'opened', commit: 'committed', abort: 'aborted'}[action],
+            manager = Neo.manager?.Transaction,
+            owner   = me.transactionOwner(context);
         if (!owner) return {[flag]: false, reason: 'no-writer-identity'};
         if (!manager?.get(groupId)) return {[flag]: false, reason: 'unknown-group', groupId};
-        if (this.client?.transactionService?.openTxId({id: context})) {
+        if (me.client?.transactionService?.openTxId({id: context})) {
             return {[flag]: false, reason: 'mixed-dock-non-dock-batch'}
         }
         try {
             let run = () => manager[`${action}Batch`]({groupId, owner, name,
-                limit: this.client?.transactionService?.maxOpsPerTransaction,
+                limit     : me.client?.transactionService?.maxOpsPerTransaction,
                 provenance: {agentId: context.agentId, sessionId: context.sessionId}});
-            let result = await (action === 'commit' ? this.withGroupWrite(groupId, context, run) : run());
+            let result = await (action === 'commit' ? me.withGroupWrite(groupId, context, run) : run());
             return {[flag]: action !== 'abort' || result, groupId,
                 txId: result?.transactionId ?? result?.id ?? null}
         } catch (error) {
@@ -1086,53 +911,697 @@ class InstanceService extends Service {
     }
 
     /**
-     * Calls a method on a specific instance.
+     * @summary Returns whether `instance` is a flat `Neo.data.Store` rather than a `TreeStore`.
+     * @param {*} instance Candidate instance
+     * @returns {Boolean}
+     * @protected
+     */
+    isFlatStore(instance) {
+        let Store     = Neo.data?.Store,
+            TreeStore = Neo.data?.TreeStore;
+
+        return Boolean(Store && instance instanceof Store && !(TreeStore && instance instanceof TreeStore))
+    }
+
+    /**
+     * @summary Orders rows stably by `keyProperty` when an active sorter owns the Store's display sequence.
+     * @param {Object[]} rows        Rows to order
+     * @param {String}   keyProperty Field holding each row's key
+     * @returns {Object[]} New array ordered by key
+     * @protected
+     */
+    keyOrderedRows(rows, keyProperty) {
+        let indexed = rows.map((row, index) => [row, index]);
+
+        indexed.sort((pairA, pairB) => {
+            let keyA = pairA[0]?.[keyProperty],
+                keyB = pairB[0]?.[keyProperty];
+
+            if (Neo.isEqual(keyA, keyB)) return pairA[1] - pairB[1];
+            if (keyA === undefined || keyA === null) return 1;
+            if (keyB === undefined || keyB === null) return -1;
+            return keyA < keyB ? -1 : 1
+        });
+
+        return indexed.map(pair => pair[0])
+    }
+
+    /**
+     * Lists the requester's transaction history — the `list_transactions` Neural Link tool (read-only audit view).
+     *
+     * A non-consuming projection of the writer's undo state ({@link Neo.ai.TransactionService#stackOf}): the
+     * `committed` stack (undoable, newest last) + the `redo` branch (redoable). Each entry is summarized to
+     * `{txId, status, opCount, labels}` — the user-facing op labels, NOT the raw forward/reverse descriptors (those
+     * are internal). Read-only: no enforcement, no replay, never mutates the stack. Returns empty lists (never
+     * throws) for a legacy / no-writer-identity caller or an absent stack authority.
+     * @param {Object} [params] No parameters — lists the requester's own stack.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{committed: Object[], redo: Object[]}` — each entry `{txId, status, opCount, labels}`.
+     */
+    async listTransactions(params, context) {
+        if (params?.groupId !== undefined) {
+            let group = Neo.manager?.Transaction?.get(params.groupId);
+            if (!group) return {groupId: params.groupId, committed: [], redo: [], reason: 'unknown-group'};
+            let cursor = group.history?.cursor ?? -1;
+            let rows   = (group.history?.rows ?? []).map((row, index) => ({txId: row.id,
+                status: index <= cursor ? 'committed' : 'undone', opCount: row.participants.length,
+                labels: [row.name ?? row.cause]}));
+            return {groupId: group.id, cursor, committed: rows.slice(0, cursor + 1), redo: rows.slice(cursor + 1)}
+        }
+        let transactionService = this.client?.transactionService;
+
+        if (!context?.agentId || !context?.sessionId || !transactionService) {
+            return {committed: [], redo: []}
+        }
+
+        let
+            {committed, redo} = transactionService.stackOf({id: {agentId: context.agentId, sessionId: context.sessionId}}),
+            summarize         = tx => ({txId: tx.txId, status: tx.status, opCount: tx.ops.length, labels: tx.ops.map(op => op.label)});
+
+        return {committed: committed.map(summarize), redo: redo.map(summarize)}
+    }
+
+    /**
+     * @summary Moves the selected Group cursor through its compensating participant writer.
+     * @param {String} groupId
+     * @param {String} action undo or redo.
+     * @param {Object} context Current caller provenance.
+     * @returns {Promise<Object>} Structured cursor outcome.
+     */
+    async moveGroupCursor(groupId, action, context) {
+        let flag = action === 'undo' ? 'undone' : 'redone', manager = Neo.manager?.Transaction;
+        if (!manager?.get(groupId)) return {[flag]: false, reason: 'unknown-group', groupId};
+        try {
+            let result = await this.withGroupWrite(groupId, context, () => manager[action]({groupId,
+                provenance: {agentId: context.agentId, sessionId: context.sessionId}}));
+            return {[flag]: !!result.row, groupId, transactionId: result.transactionId,
+                cursor: manager.get(groupId).history?.cursor ?? -1}
+        } catch (error) {
+            return {[flag]: false, groupId, reason: error.message}
+        }
+    }
+
+    /**
+     * @summary Refuses stale property endpoints before dispatch and replays under the current caller.
+     * A refusal names the changed property and leaves both cursor branches available.
+     * @param {String} action undo or redo.
+     * @param {Object|null} context Current caller identity
+     * @returns {Promise<Object>} The cursor outcome or a refusal with its reason
+     */
+    async moveLegacyCursor(action, context) {
+        let me      = this,
+            flag    = action === 'undo' ? 'undone' : 'redone',
+            service = me.client?.transactionService;
+        if (!me.transactionOwner(context)) return {[flag]: false, reason: 'no-writer-identity'};
+        if (!service) return {[flag]: false, reason: 'no-transaction-service'};
+        let id = {agentId: context.agentId, sessionId: context.sessionId},
+            tx = service.peekReplay({action, id});
+        if (!tx) return {[flag]: false, reason: `nothing-to-${action}`};
+        let {ops} = tx, direction = action === 'undo' ? 'reverse' : 'forward';
+        try {
+            let reason = me.getReplayConflict(ops, action);
+
+            if (reason) return {[flag]: false, reason};
+
+            for (const op of ops) {
+                // A previous dispatch awaited its acknowledgement. Recheck before writing the next target.
+                if (op !== ops[0] && (reason = me.getReplayConflict([op], action))) {
+                    return {[flag]: false, reason}
+                }
+
+                let result = await me.client.handleRequest(op[direction].tool, op[direction].args, {...context, undoReplay: true});
+                if (!service.isReplayCurrent({action, id, tx})) return {[flag]: false, reason: 'stale-transaction'};
+                if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
+                    throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
+                }
+            }
+
+            // A setter or observer may have changed a replayed value during publication.
+            reason = me.getReplayConflict(ops.reverse(), action === 'undo' ? 'redo' : 'undo');
+            if (reason) return {[flag]: false, reason}
+        } catch (error) {
+            return {[flag]: false, reason: `${action}-denied: ${error.message}`}
+        }
+        let {txId} = service[action]({id});
+        return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
+    }
+
+    /**
+     * @summary Clones plain row values for replay snapshots and converts valid `Date` values to ISO strings
+     * only on declared `Date` fields that eager Record parsing reconstructs losslessly.
+     *
+     * On untyped, non-`Date`, custom-converted, mapped, length-bounded, or raw Turbo rows, `Date` instances
+     * pass through unchanged so capture declines lossy inverses and replay comparison distinguishes a live
+     * `Date` from an equal ISO string. Non-plain values, `BigInt`, `NaN`, invalid dates, and cyclic references
+     * also pass through so stale comparisons detect edits and JSON capture fails closed.
+     * @param {*}       value                Field or nested value to normalize
+     * @param {Object}  [options]
+     * @param {Object}  [options.model=null] Active `Neo.data.Model` when eager Record parsing restores `Date` fields
+     * @param {String}  [options.path='']    Dotted field path within the row (`null` inside arrays)
+     * @param {WeakSet} [options.seen]       Active object ancestors guarding against cyclic plain objects
+     * @returns {*}
+     * @protected
+     */
+    normalizeReplayRowValue(value, {model=null, path='', seen=new WeakSet()}={}) {
+        if (value instanceof Date) {
+            let field = path && model?.getField?.(path);
+
+            if (!Number.isNaN(value.getTime()) && field?.type?.toLowerCase() === 'date' &&
+                !field.calculate && !field.convert && !field.mapping &&
+                !Object.hasOwn(field, 'maxLength') && !Object.hasOwn(field, 'minLength')) {
+                return value.toISOString()
+            }
+
+            return value
+        }
+
+        if (!value || typeof value !== 'object') {
+            return value
+        }
+
+        if (seen.has(value)) {
+            return value
+        }
+
+        let me = this;
+
+        if (Array.isArray(value)) {
+            seen.add(value);
+            let result = value.map(item => me.normalizeReplayRowValue(item, {model, path: null, seen}));
+            seen.delete(value);
+            return result
+        }
+
+        let prototype = Object.getPrototypeOf(value);
+
+        if (prototype && prototype !== Object.prototype) {
+            return value
+        }
+
+        seen.add(value);
+
+        let copy = {};
+
+        for (const [key, item] of Object.entries(value)) {
+            let nextPath = path === null ? null : (path ? `${path}.${key}` : key);
+
+            copy[key] = me.normalizeReplayRowValue(item, {model, path: nextPath, seen})
+        }
+
+        seen.delete(value);
+
+        return copy
+    }
+
+    /**
+     * @summary Redoes the selected dock Group, or the requester's non-dock stack when no Group is supplied.
+     * @param {Object} [params] Optional explicit groupId.
+     * @param {Object|null} context Current caller identity.
+     * @returns {Promise<Object>} Structured redo outcome.
+     */
+    async redo(params, context) {
+        return params?.groupId !== undefined
+            ? this.moveGroupCursor(params.groupId, 'redo', context)
+            : this.moveLegacyCursor('redo', context)
+    }
+
+    /**
+     * @summary Rejects function-bearing config values on the app-side Bridge boundary.
+     * @param {*} value
+     * @param {String} [path='config']
+     * @protected
+     */
+    rejectFunctionBearingCreateConfig(value, path='config') {
+        if (typeof value === 'function') {
+            throw new Error(`create_instance: function-bearing config is not supported at ${path}; pass a registered handler id string instead.`)
+        }
+
+        if (!value || typeof value !== 'object') {
+            return
+        }
+
+        if (Array.isArray(value)) {
+            value.forEach((item, index) => this.rejectFunctionBearingCreateConfig(item, `${path}[${index}]`));
+            return
+        }
+
+        Object.entries(value).forEach(([key, item]) => {
+            this.rejectFunctionBearingCreateConfig(item, `${path}.${key}`)
+        })
+    }
+
+    /**
+     * @summary Recursively rejects `module` class-reference keys at any depth on the app-side Bridge boundary.
+     *
+     * Mirrors {@link rejectFunctionBearingCreateConfig}: a nested `{items: [{module: 'Neo.button.Base'}]}`
+     * must be rejected at the boundary, not reach an internal `Container.createItem` TypeError.
+     * @param {*} value
+     * @param {String} [path='config']
+     * @protected
+     */
+    rejectModuleBearingCreateConfig(value, path='config') {
+        if (!value || typeof value !== 'object') {
+            return
+        }
+
+        if (Array.isArray(value)) {
+            value.forEach((item, index) => this.rejectModuleBearingCreateConfig(item, `${path}[${index}]`));
+            return
+        }
+
+        if (Object.hasOwn(value, 'module')) {
+            throw new Error(`create_instance: \`module\` is a class reference and cannot cross the Neural Link wire; declare \`ntype\` or \`className\` instead (found at ${path}.module).`)
+        }
+
+        Object.entries(value).forEach(([key, item]) => {
+            this.rejectModuleBearingCreateConfig(item, `${path}.${key}`)
+        })
+    }
+
+    /**
+     * @summary Rejects non-data values in archived replay descriptors before they re-enter live dispatch.
+     * @param {*} value
+     * @param {String} [path='archive.ops']
+     * @param {WeakSet} [seen]
+     * @protected
+     */
+    rejectNonDataReplayValue(value, path='archive.ops', seen=new WeakSet()) {
+        if (typeof value === 'function') {
+            throw new Error(`replay_transaction: non-data function value is not supported at ${path}.`)
+        }
+
+        if (!value || typeof value !== 'object') {
+            return
+        }
+
+        if (seen.has(value)) {
+            throw new Error(`replay_transaction: cyclic data is not supported at ${path}.`)
+        }
+
+        seen.add(value);
+
+        let prototype = Object.getPrototypeOf(value);
+
+        if (!Array.isArray(value) && prototype && prototype !== Object.prototype) {
+            throw new Error(`replay_transaction: class-backed data cannot be replayed at ${path}.`)
+        }
+
+        if (Object.hasOwn(value, 'module')) {
+            throw new Error(`replay_transaction: \`module\` class references cannot be replayed at ${path}.module.`)
+        }
+
+        if (Array.isArray(value)) {
+            value.forEach((item, index) => this.rejectNonDataReplayValue(item, `${path}[${index}]`, seen));
+            return
+        }
+
+        Object.entries(value).forEach(([key, item]) => {
+            this.rejectNonDataReplayValue(item, `${path}.${key}`, seen)
+        })
+    }
+
+    /**
+     * @summary Removes a component through the `remove_component` tool's `destroy(true)` call.
+     *
+     * The recorded forward step dispatches here on redo and replay, repeating the server's call shape and
+     * server-stamped `undoKind`.
+     * @param {Object} params
+     * @param {String} params.componentId The component id to destroy.
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair (2nd dispatch arg).
+     * @returns {Promise<Object>} `{result}` from {@link #callMethod}.
+     */
+    removeComponent({componentId}={}, context) {
+        this.validateComponentToolArgs('remove_component', {componentId});
+
+        return this.callMethod({
+            id      : componentId,
+            method  : 'destroy',
+            args    : [true],
+            undoKind: 'remove_component'
+        }, context)
+    }
+
+    /**
+     * Replays archived forward ops into the live heap as a fresh, undoable named transaction. Replay deliberately
+     * does NOT set `undoReplay`: each forward op re-enters normal write enforcement as the current requester and is
+     * captured into a new transaction, so the replay result can be undone normally. On a partial failure the replay
+     * transaction record is aborted to avoid publishing an incoherent undo unit; any already-applied UI mutation stays
+     * applied, matching the existing abort semantics.
+     * @param {Object} params
+     * @param {String} params.archiveId
+     * @param {String} params.sourceTxId
+     * @param {Number} [params.sourceCommittedAt]
+     * @param {Object} [params.sourceOriginWriter]
+     * @param {Object[]} params.ops
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair.
+     * @returns {Promise<Object>} `{replayed:Boolean, txId?:String, ops?:Number, sourceArchiveId?:String, reason?:String}`
+     */
+    async replayTransaction({groupId, archiveId, sourceTxId, sourceCommittedAt, sourceOriginWriter, ops}={}, context) {
+        let me                 = this,
+            transactionService = me.client?.transactionService;
+
+        if (!context?.agentId || !context?.sessionId) {
+            return {replayed: false, reason: 'no-writer-identity'}
+        }
+
+        if (!transactionService) {
+            return {replayed: false, reason: 'no-transaction-service'}
+        }
+
+        if (typeof archiveId !== 'string' || archiveId === '') {
+            return {replayed: false, reason: 'archive-id-required'}
+        }
+
+        if (!Array.isArray(ops) || ops.length === 0) {
+            return {replayed: false, reason: 'invalid-archive-ops'}
+        }
+
+        if (ops.some(op => op?.workspaceKey !== undefined)) {
+            if (ops.some(op => typeof op?.workspaceKey !== 'string' || !op.workspaceKey ||
+                !Object.hasOwn(op, 'before') || !Object.hasOwn(op, 'after') || op.forward !== undefined)) {
+                return {replayed: false, reason: 'mixed-dock-non-dock-batch'}
+            }
+            try {
+                me.rejectNonDataReplayValue(ops);
+                let result = await me.withGroupWrite(groupId, context, () => Neo.manager.Transaction.write({
+                    groupId, cause: 'replay', provenance: {agentId: context.agentId, sessionId: context.sessionId},
+                    descriptor: {archiveId, sourceTxId: sourceTxId ?? null},
+                    changes   : ops.map(({workspaceKey, after}) => ({workspaceKey, input: after}))
+                }));
+                return {replayed: true, groupId, txId: result.row?.id ?? result.transactionId,
+                    ops: ops.length, sourceArchiveId: archiveId}
+            } catch (error) {
+                return {replayed: false, groupId, reason: error.message}
+            }
+        }
+
+        let dockOps = ops.filter(op => op?.forward?.tool === 'execute_dock_operation');
+        if (dockOps.length && dockOps.length !== ops.length) {
+            return {replayed: false, reason: 'mixed-dock-non-dock-batch'}
+        }
+
+        for (const op of ops) {
+            if (!op?.forward || typeof op.forward.tool !== 'string' || !op.forward.args || typeof op.forward.args !== 'object') {
+                return {replayed: false, reason: 'invalid-archive-ops'}
+            }
+
+            try {
+                me.rejectNonDataReplayValue(op.forward.args)
+            } catch (error) {
+                return {replayed: false, reason: error.message}
+            }
+
+            if (op.forward.tool === 'create_component' || op.forward.tool === 'remove_component') {
+                try {
+                    me.validateComponentToolArgs(op.forward.tool, op.forward.args)
+                } catch (error) {
+                    return {replayed: false, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
+                }
+            }
+        }
+
+        if (groupId !== undefined || dockOps.length) {
+            let manager = Neo.manager?.Transaction, group = manager?.get(groupId);
+            if (!group) return {replayed: false, reason: 'unknown-group'};
+            if (dockOps.length !== ops.length) return {replayed: false, reason: 'mixed-dock-non-dock-batch'};
+            let changes = new Map();
+            for (const {forward: {args}} of ops) {
+                let key = args.workspaceKey ?? [...group.participants]
+                    .find(([, participant]) => participant.componentId === args.componentId)?.[0];
+                if (!key || group.participants.get(key)?.domain !== 'dock') {
+                    return {replayed: false, reason: 'dock-participant-not-found'}
+                }
+                if (!changes.has(key)) changes.set(key, []);
+                changes.get(key).push(args.descriptor)
+            }
+            try {
+                let result = await me.withGroupWrite(groupId, context, () => manager.write({groupId, cause: 'replay',
+                    provenance: {agentId: context.agentId, sessionId: context.sessionId},
+                    descriptor: {archiveId, sourceTxId: sourceTxId ?? null},
+                    changes   : [...changes].map(([workspaceKey, operations]) => ({workspaceKey, input: {operations}}))}));
+                return {replayed: true, groupId, txId: result.row?.id ?? result.transactionId,
+                    ops: ops.length, sourceArchiveId: archiveId}
+            } catch (error) {
+                return {replayed: false, groupId, reason: error.message}
+            }
+        }
+
+        let
+            stackId = {agentId: context.agentId, sessionId: context.sessionId},
+            txId    = `replay:${archiveId}`,
+            opened  = transactionService.begin({
+                id      : stackId,
+                txId,
+                metadata: {
+                    replayOf: {
+                        archiveId,
+                        committedAt : sourceCommittedAt ?? null,
+                        originWriter: sourceOriginWriter ?? null,
+                        txId        : sourceTxId ?? null
+                    },
+                    replayWriter: stackId
+                }
+            });
+
+        if (!opened.ok) {
+            return {replayed: false, reason: opened.reason}
+        }
+
+        try {
+            for (const op of ops) {
+                await me.client.handleRequest(op.forward.tool, op.forward.args, context)
+            }
+        } catch (error) {
+            transactionService.abort({id: stackId, txId});
+            return {replayed: false, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
+        }
+
+        let {ok, reason} = transactionService.commit({id: stackId, txId});
+
+        return ok
+            ? {replayed: true, txId, ops: ops.length, sourceArchiveId: archiveId}
+            : {replayed: false, reason, sourceArchiveId: archiveId}
+    }
+
+    /**
+     * @summary Compares a live replay value against its captured endpoint.
+     *
+     * While a flat Store holds an active sorter, the projection owns row sequence so populations compare
+     * in stable key order; without a sorter, row sequence is data and an external reorder counts as stale.
+     * @param {Object}             data
+     * @param {*}                  data.expected Captured endpoint value
+     * @param {Neo.core.Base|null} data.instance Target of the read
+     * @param {String}             data.key      Property being compared
+     * @param {*}                  data.live     Current value on the instance
+     * @returns {Boolean}
+     * @protected
+     */
+    replayValuesEqual({expected, instance, key, live}) {
+        let me = this;
+
+        if (Neo.isEqual(live, expected)) {
+            return true
+        }
+
+        if (key === 'data' && me.isFlatStore(instance) && Array.isArray(live) && Array.isArray(expected)) {
+            let keyProperty = instance.getKeyProperty?.();
+
+            if (keyProperty && instance.sorters?.length) {
+                return Neo.isEqual(me.keyOrderedRows(live, keyProperty), me.keyOrderedRows(expected, keyProperty))
+            }
+        }
+
+        return false
+    }
+
+    /**
+     * Returns a data-only snapshot of one committed transaction for Brain-side archive persistence.
+     * The archive writer may only save its own current writer stack: provenance is preserved on the snapshot, but
+     * the lookup remains keyed to the Bridge-stamped writer pair.
+     * @param {Object} params
+     * @param {String} params.txId
+     * @param {Object|null} [context] The Bridge-stamped `{agentId, sessionId}` writer pair.
+     * @returns {Promise<Object>} `{saved:Boolean, transaction?:Object, reason?:String}`
+     */
+    async saveTransaction({groupId, txId}={}, context) {
+        if (groupId !== undefined) {
+            let group = Neo.manager?.Transaction?.get(groupId);
+            let row   = group?.history?.rows.slice(0, group.history.cursor + 1)
+                .find(row => row.id === txId || row.transactionId === txId);
+            if (!row) return {saved: false, groupId, reason: group ? 'transaction-not-found' : 'unknown-group'};
+            let ops = row.participants.map(({workspaceKey, before, after}) => ({
+                workspaceKey, before, after,
+                provenance: row.provenance
+            }));
+            return {saved: true, groupId, cursor: group.history.cursor, transaction: {
+                domain      : 'dock', txId: row.id, status: 'committed', committedAt: row.recordedAt,
+                originWriter: row.provenance.agentId ? row.provenance : null, ops
+            }}
+        }
+        let transactionService = this.client?.transactionService;
+
+        if (!context?.agentId || !context?.sessionId) {
+            return {saved: false, reason: 'no-writer-identity'}
+        }
+
+        if (!transactionService) {
+            return {saved: false, reason: 'no-transaction-service'}
+        }
+
+        if (typeof txId !== 'string' || txId === '') {
+            return {saved: false, reason: 'tx-id-required'}
+        }
+
+        let   {committed} = transactionService.stackOf({id: {agentId: context.agentId, sessionId: context.sessionId}}),
+              transaction = committed.find(tx => tx.txId === txId);
+
+        if (!transaction) {
+            return {saved: false, reason: 'transaction-not-found'}
+        }
+
+        return {saved: true, transaction}
+    }
+
+    /**
+     * @summary Sets properties and retains the adopted values separately from the request used for Redo.
      * @param {Object} params
      * @param {String} params.id
-     * @param {String} params.method
-     * @param {Array}  [params.args]
+     * @param {Object} params.properties
      * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object}
+     * @returns {Object} `{success: true}`, plus what {@link #getSetDeviations} found.
      */
-    async callMethod({id, method, args=[], undoKind}, context) {
-        let instance = Neo.get(id);
+    setInstanceProperties({id, properties}, context) {
+        let me       = this,
+            instance = Neo.get(id);
 
         if (!instance) {
             throw new Error(`Instance not found: ${id}`)
         }
 
-        let
-            pathArray  = method.split('.'),
-            methodName = pathArray.pop(),
-            scope      = pathArray.length < 1 ? instance : Neo.ns(pathArray.join('.'), false, instance);
-
-        if (!scope || typeof scope[methodName] !== 'function') {
-            throw new Error(`Method not found: ${method} on instance ${id}`)
-        }
-
-        let acquisition = this.assertWritable(context, id);
+        Action.assertCanInstall({config: properties, host: instance, writer: 'agent'});
+        let acquisition = me.assertWritable(context, id);
 
         let mutationStarted = false;
 
         try {
-            // remove_component reverse-capture must snapshot the component's re-creatable state BEFORE destroy runs (the
-            // instance is gone afterwards); create_component's capture is post-call (the new child's id is the `add`
-            // return). A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay
-            // capture nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
-            let removeOp = this.buildRemoveReverse({context, id, method, args, undoKind, instance});
+            // Capture the reverse (the pre-set values) BEFORE mutating, so an agent can undo this write. Best-effort +
+            // fail-closed: only an enforcement-granted *agent* write (a writer identity in `context`) is captured, and a
+            // malformed / unserializable reverse is dropped, never thrown into the write path. A replay
+            // (`context.undoReplay`, set by {@link #undo} / {@link #redo}) is NOT captured — re-applying a captured op
+            // must never enqueue a new transaction.
+            let undoOp  = context?.undoReplay ? null : me.buildSetReverse({context, id, instance, properties}),
+                unknown = Object.keys(properties).filter(key => !(key in instance));
 
             mutationStarted = true;
-            let result = await scope[methodName].call(scope, ...args);
+            // A copy, for set() deletes every key it is given that is no config
+            instance.set({...properties});
 
-            this.recordUndo(context, removeOp || this.buildCreateReverse({context, id, method, args, undoKind, result}));
-            let serializedResult = this.safeSerialize(result);
+            if (undoOp) {
+                try {
+                    undoOp.endpoint = me.getPropertyEndpoint(instance, properties);
 
-            this.finishWritable(acquisition);
+                    if (me.isFlatStore(instance) && Object.hasOwn(properties, 'data')) {
+                        let adopted  = undoOp.endpoint.values.data,
+                            detached = JSON.parse(JSON.stringify(adopted));
 
-            return {result: serializedResult}
+                        if (!Neo.isEqual(adopted, detached)) {
+                            throw new Error('unrepresentable')
+                        }
+
+                        undoOp.forward = {
+                            ...undoOp.forward,
+                            args: {...undoOp.forward.args, properties: {...properties, data: detached}}
+                        }
+                    }
+                } catch {
+                    // A getter or adopted population that cannot round-trip must fail capture closed without breaking the write.
+                    undoOp.endpoint = null
+                }
+            }
+            me.recordUndo(context, undoOp);
+            me.finishWritable(acquisition);
+
+            return {success: true, ...me.getSetDeviations({instance, properties, unknown})}
         } catch (error) {
-            this.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
+            me.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
             throw error
+        }
+    }
+
+    /**
+     * @summary Undoes the selected dock Group, or the requester's non-dock stack when no Group is supplied.
+     * @param {Object} [params] Optional explicit groupId.
+     * @param {Object|null} context Current caller identity.
+     * @returns {Promise<Object>} Structured undo outcome.
+     */
+    async undo(params, context) {
+        return params?.groupId !== undefined
+            ? this.moveGroupCursor(params.groupId, 'undo', context)
+            : this.moveLegacyCursor('undo', context)
+    }
+
+    /**
+     * @summary Validates `create_component` / `remove_component` arguments before dispatch or replay.
+     *
+     * One check serves both the tool dispatch ({@link #createComponent} / {@link #removeComponent}) and
+     * {@link #replayTransaction}'s pre-flight, so an older archive whose creation lost its type is refused before any
+     * operation in the batch touches the heap.
+     * @param {String} tool `create_component` or `remove_component`.
+     * @param {Object} [args={}] The tool's wire arguments.
+     * @returns {Boolean} `true` when the arguments match the tool shape.
+     * @protected
+     */
+    validateComponentToolArgs(tool, args={}) {
+        let {componentId, config, parentId} = args || {};
+
+        if (tool === 'create_component') {
+            if (!parentId) {
+                throw new Error('create_component: `parentId` (the target container id) is required.')
+            }
+
+            if (!config || typeof config !== 'object' || Array.isArray(config)) {
+                throw new Error('create_component: `config` must be a component configuration object.')
+            }
+
+            if (config.module && typeof config.module !== 'function') {
+                throw new Error('create_component: `module` must be a class reference, which cannot cross the Neural Link wire — declare `ntype` (e.g. "button") or `className` (e.g. "Neo.button.Base") instead.')
+            }
+
+            if (!config.module && !config.ntype && !config.className) {
+                throw new Error('create_component: `config` must declare a `module`, `ntype`, or `className` to instantiate.')
+            }
+
+            return true
+        }
+
+        if (!componentId) {
+            throw new Error('remove_component: `componentId` (the component to destroy) is required.')
+        }
+
+        return true
+    }
+
+    /**
+     * @summary Enforces the current caller against the Group's live document owners before mutation.
+     * @param {String} groupId
+     * @param {Object} context Current caller, never archived provenance.
+     * @param {Function} write Compensatable Group command.
+     * @returns {Promise<Object>}
+     */
+    async withGroupWrite(groupId, context, write) {
+        let me = this;
+
+        if (!me.transactionOwner(context)) throw new Error('no-writer-identity');
+        let group = Neo.manager.Transaction.get(groupId), acquired = [];
+        if (!group) throw new Error('unknown-group');
+        let ids = [...new Set([...group.participants.values()].filter(entry => entry.getDocument)
+            .map(entry => entry.componentId))];
+        if (!ids.length || ids.some(id => typeof id !== 'string' || !id)) throw new Error('dock-owner-unresolvable');
+        try {
+            for (const id of ids) acquired.push(me.assertWritable(context, id));
+            return await write()
+        } finally {
+            acquired.forEach(acquisition => me.finishWritable(acquisition))
         }
     }
 }

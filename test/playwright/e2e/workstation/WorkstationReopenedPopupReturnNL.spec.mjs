@@ -105,6 +105,10 @@ test.describe('Workstation — a re-opened popup returns home and closes', () =>
             timeout: 15000
         }).toBe(true);
 
+        // The browser's close and the App worker's release are different observations.
+        await expect.poll(async () => (await app.getComponent(wsId, ['lastCrossWindowTransfer']))
+            .lastCrossWindowTransfer?.topologyExited, {message: 'the Group released the closed popup'}).toBe(true);
+
         const {lastCrossWindowTransfer: transfer} = await app.getComponent(wsId, ['lastCrossWindowTransfer']);
 
         expect(transfer.phases, 'the return passes every phase in order').toEqual(phases);

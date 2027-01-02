@@ -2,6 +2,8 @@ import ColorsStore   from '../store/Colors.mjs';
 import StateProvider from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider of the Colors app's viewport, holding the toolbar settings, the update status, the data source and the grid's store.
+ *
  * @class Colors.view.ViewportStateProvider
  * @extends Neo.state.Provider
  */

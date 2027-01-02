@@ -51,6 +51,7 @@ async function moveWith({opener, ownHandle}) {
 
         Neo.insideWorker = true;
         delete Neo.main.DomAccess;
+        delete Neo.main.DomEvents;
         delete Neo.worker.Manager;
 
         const delegated = [], moved = [];

@@ -1,6 +1,7 @@
 import Container from '../../../../src/container/Base.mjs';
 
 /**
+ * @summary Placeholder view for the details of a single article.
  * @class RealWorld2.view.article.DetailsContainer
  * @extends Neo.form.Container
  */

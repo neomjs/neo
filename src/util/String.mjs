@@ -107,7 +107,7 @@ class StringUtil extends Base {
             return route
         }
 
-        const config = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config;
+        let config = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config;
 
         if (config.routerMode !== 'pathname') {
             return route.startsWith('#') ? route : '#' + route

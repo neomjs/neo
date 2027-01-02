@@ -1,0 +1,11 @@
+{
+    "appPath"         : "test/playwright/e2e/grid/fixtures/action-cell-scroll/app.mjs",
+    "basePath"        : "../../../../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": ["DragDrop", "Navigator", "ResizeObserver", "Stylesheet"],
+    "themes"          : ["neo-theme-neo-light"],
+    "useServiceWorker": false,
+    "useSharedWorkers": false,
+    "useVdomWorker"   : false
+}

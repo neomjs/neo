@@ -175,7 +175,10 @@ class CommandPalette extends BaseDialog {
         handler = me.commands.find(command => command.id === record.id)?.handler;
         if (!handler) return;
 
-        ({fn, scope} = resolveCallback(handler, me.parentComponent ?? me));
+        // 'up.' starts at the parent of the scope, and the host is the parent of the palette.
+        scope = Neo.isString(handler) && handler.startsWith('up.') ? me : me.parentComponent ?? me;
+
+        ({fn, scope} = resolveCallback(handler, scope));
 
         if (Neo.isFunction(fn)) {
             me.close();

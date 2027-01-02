@@ -1,7 +1,7 @@
 import Base from './Base.mjs';
 
 /**
- * Used by form.field.Picker
+ * @summary The arrow down trigger used by form.field.Picker.
  * @class Neo.form.field.trigger.Picker
  * @extends Neo.form.field.trigger.Base
  */

@@ -1,6 +1,8 @@
 import BaseViewport from '../../../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Viewport of the Colors app's widget window, an empty shell which receives a detached grid or chart.
+ *
  * @class ColorsWidget.view.Viewport
  * @extends Neo.container.Viewport
  */

@@ -33,6 +33,11 @@ In the long run, we are planning to convert as many of the rules as possible int
 * (4) Never use more than 1 empty line.
 * (5) For indentation, we are using 4 spaces (no tab chars).
 * (6) A lot of items inside various spots are ordered alphabetically.
+* (6a) **`SCREAMING_SNAKE_CASE` is strictly forbidden across Neo-owned identifiers — zero exceptions.**
+  + Use `lowerCamelCase` for constants, module-scope immutable tables, static and instance class fields, methods, parameters, re-export aliases, and local bindings (for example, `const labelShaders = ...`, `const deskRoles = ...`, `static defaultDoneStatuses = ...`).
+  + External wire-protocol or API keys inside object literals (for example, `'RUN_STARTED'`, `'CHANGES_REQUESTED'`, `'MALWARE_DETECTED'`) **must** be quoted string literals at the boundary rather than unquoted JavaScript identifiers.
+  + Read-only external platform property accesses (`gl.ARRAY_BUFFER`, `Node.ELEMENT_NODE`, `process.env.NODE_ENV`) and boundary destructuring into `lowerCamelCase` locals (`let {FOO_BAR: fooBar} = externalObject`) remain valid.
+  + `npm run check-coding-guidelines` enforces this across `{src,apps,examples,docs/app}/**/*.mjs` as `no-screaming-snake-case`.
 
 ## 2. import statements
 ```javascript
@@ -67,7 +72,7 @@ Neo.tab.header.Button
 
 ## 4. Anatomy of a neo class / JS module
 
-The guard `check-class-module-scope.mjs` enforces one top-level class per `{src,apps,examples}/**/*.mjs` file. Only immutable internal constants belong between imports and the class.
+The guard `check-class-module-scope.mjs` enforces one top-level class per `{src,apps,examples}/**/*.mjs` file. Only immutable internal constants belong between imports and the class; name them in `lowerCamelCase` (never `SCREAMING_SNAKE_CASE` — see [§1 (6a)](#1-general-rules)).
 Behaviour lives on the class, because module scope is not reachable by a subclass, a mixin or
 `Neo.overwrites`: see [§8 Class methods](#8-class-methods).
 
@@ -419,9 +424,7 @@ class does not tidy it; it removes an override seam and fragments the class's re
 So a helper becomes an instance method, a `static` method, or a getter — or, when it genuinely belongs
 to no class, its own module under `src/util/**` consumed by import.
 
-Keep immutable internal constants such as regexes and private grammar tables at module scope.
-Use lower camel case for Neo-owned identifiers, including constants (for example, `labelShaders`),
-and do not use SCREAMING_SNAKE_CASE. Preserve externally defined spellings at their boundaries.
+Keep immutable internal constants such as regexes and private grammar tables at module scope, named in `lowerCamelCase` (for example, `labelShaders`, `deskRoles` — `SCREAMING_SNAKE_CASE` is strictly forbidden with zero exceptions; see [§1 (6a)](#1-general-rules)).
 Use a `static config` descriptor (`{[isDescriptor]: true, merge: 'shallow', value: {...}}`) or a static class field for consumer- or subclass-extensible maps, labels and options.
 
 `buildScripts/util/check-class-module-scope.mjs` enforces this over `{src,apps,examples}/**/*.mjs`, classless

@@ -1,6 +1,8 @@
 import Base from '../../../core/Base.mjs';
 
 /**
+ * @summary The committed dock-zone document contract: schema keys, validation, normalization, tree helpers, and the fail-closed commit.
+ *
  * @class Neo.dashboard.dock.model.WorkspaceDocument
  * @extends Neo.core.Base
  *

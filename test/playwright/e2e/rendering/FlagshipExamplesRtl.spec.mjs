@@ -47,6 +47,10 @@ test.describe('Flagship examples and Portal Examples RTL layout', () => {
     test('Issues Showcase Grid drops inline-end cell borders and keeps state-dot gap in RTL', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
         await enableRtl(page);
+        // The example loads its rows from another host
+        await page.route('**/resources_pub/data/neo_issues.json*', route => route.fulfill({
+            json: [{id: 1, title: 'A cell in a right-to-left page', type: 'Bug', state: 'Open', created: '2026-10-11'}]
+        }));
         await page.goto('/examples/grid/issues/index.html');
         await expect(page.locator('.issues-state').first()).toBeVisible();
 

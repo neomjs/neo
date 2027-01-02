@@ -72,7 +72,15 @@ class Radio extends CheckBox {
 
         me.getGroupItems(true).forEach(item => {
             if (item.id !== me.id && item._checked) {
-                item.checked = false
+                let isResetting = item.isResetting;
+
+                item.isResetting = me.isResetting;
+
+                try {
+                    item.checked = false
+                } finally {
+                    item.isResetting = isResetting
+                }
             }
         })
     }

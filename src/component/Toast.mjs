@@ -15,7 +15,7 @@ import ToastManager from '../manager/Toast.mjs';
             // mandatory
             appName : this.component.appName,
             msg     : 'Alarm was set to 11:30 for journey into Neo development',
-            windowId: this.component.windowId
+            windowId: this.component.windowId,
             // optional                        defaults
             closable      : true,         // false
             iconCls       : 'fa fa-bell', // null

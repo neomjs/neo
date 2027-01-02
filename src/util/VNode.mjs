@@ -85,13 +85,18 @@ class VNode extends Base {
      * @param {Object|String} opts Either an object containing vdom node attributes or a string based id
      * @param {Number} [index] Internal flag, do not use it
      * @param {Object} [parentNode] Internal flag, do not use it
-     * @returns {Object}
+     * @returns {Object|null} Null when no node matches
      *     {Number} index
      *     {String} parentId
      *     {Object} vnode
      */
     static find(vnode, opts, index, parentNode) {
         vnode = VNode.getVnode(vnode);
+
+        // A component has no vnode before its first render, nor on its way into another window
+        if (!vnode) {
+            return null
+        }
 
         index = index || 0;
         opts  = typeof opts !== 'string' ? opts : {id: opts};
@@ -233,13 +238,32 @@ class VNode extends Base {
     }
 
     /**
+     * Get the ids of all components a vnode tree references. Only its own inline nodes are walked, wrapper nodes
+     * included: a reference is collected, never followed into the vnode of that component.
+     * @param {Object} vnode
+     * @param {Set<String>} [componentIds=new Set()]
+     * @returns {Set<String>} componentIds
+     */
+    static getComponentIds(vnode, componentIds=new Set()) {
+        vnode?.childNodes?.forEach(childNode => {
+            if (childNode.componentId) {
+                componentIds.add(childNode.componentId)
+            } else {
+                VNode.getComponentIds(childNode, componentIds)
+            }
+        });
+
+        return componentIds
+    }
+
+    /**
      * Convenience shortcut using manager.Component to replace vnode references if needed
      * @param {Object} vnode
      * @returns {Object}
      */
     static getVnode(vnode) {
         if (vnode?.componentId) {
-            const component = ComponentManager.get(vnode.componentId);
+            let component = ComponentManager.get(vnode.componentId);
 
             if (!component) {
                 throw new Error(`util.VNode.getVnode: Component not found for id: ${vnode.componentId}`)

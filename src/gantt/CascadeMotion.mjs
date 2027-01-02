@@ -1,6 +1,6 @@
 import Base from '../core/Base.mjs';
 
-const STEP_MS = 16;
+const stepMs = 16;
 
 /**
  * @summary Moves the bars and links of the tasks a Gantt cascade changed, from their previous to their final dates,
@@ -199,7 +199,7 @@ class CascadeMotion extends Base {
                 startTime = performance.now();
 
             me.paint();
-            me.#timer = setTimeout(() => me.step({duration, ease, run, startTime}), STEP_MS)
+            me.#timer = setTimeout(() => me.step({duration, ease, run, startTime}), stepMs)
         }
 
         me.readTokens()
@@ -232,7 +232,7 @@ class CascadeMotion extends Base {
         }
 
         me.paint();
-        me.#timer = setTimeout(() => me.step({duration, ease, run, startTime}), STEP_MS)
+        me.#timer = setTimeout(() => me.step({duration, ease, run, startTime}), stepMs)
     }
 
     /**

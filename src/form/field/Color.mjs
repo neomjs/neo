@@ -49,6 +49,7 @@ class Color extends ComboBox {
     }
 
     /**
+     * @summary Prepends the swatch indicator node into the input wrapper when present.
      * @param {Object} config
      */
     construct(config) {
@@ -57,42 +58,41 @@ class Color extends ComboBox {
         let me           = this,
             inputWrapper = VDomUtil.find(me.vdom, me.getInputWrapperId());
 
-        inputWrapper.vdom.cn.unshift({
-            cls  : 'neo-color',
-            id   : me.getColorIndicatorId(),
-            style: {
-                backgroundColor: me.getColor()
-            }
-        });
+        if (inputWrapper) {
+            inputWrapper.vdom.cn.unshift({
+                cls  : 'neo-color',
+                id   : me.getColorIndicatorId(),
+                style: {
+                    backgroundColor: me.getColor()
+                }
+            });
 
-        me.update()
+            me.update()
+        }
     }
 
     /**
-     * Triggered after the value config got changed
-     * @param {Number|String|null} value
-     * @param {Number|String|null} oldValue
-     * @param {Boolean} [preventFilter=false]
+     * @summary Updates the color swatch indicator and keeps the picker list selection aligned with `value`.
+     * @param {Object|Number|String|null} value
+     * @param {Object|Number|String|null} oldValue
      * @protected
      */
-    afterSetValue(value, oldValue, preventFilter=false) {
+    afterSetValue(value, oldValue) {
         let me             = this,
-            colorIndicator = VDomUtil.find(me.vdom, me.getColorIndicatorId())?.vdom,
-            {list, record} = me,
-            selectionModel = me.list?.selectionModel;
+            colorIndicator = VDomUtil.find(me.vdom, me.getColorIndicatorId())?.vdom;
 
         if (colorIndicator) {
             colorIndicator.style.backgroundColor = me.getColor()
         }
 
-        if (record) {
-            selectionModel?.select(list.getItemId(record[me.store.keyProperty]))
-        } else {
-            selectionModel?.deselectAll(true)
-        }
+        // the super call will trigger the vdom update and sync selectionModel while pickerIsMounted
+        super.afterSetValue(value, oldValue);
 
-        // the super call will trigger the vdom update
-        super.afterSetValue(value, oldValue, preventFilter)
+        !me.pickerIsMounted && me.syncPickerSelection(value, true);
+
+        if (!(Neo.isRecord(value) || Neo.isObject(value)) && me.list?.store) {
+            me.list.createItems(!me.pickerIsMounted)
+        }
     }
 
     /**
@@ -110,29 +110,6 @@ class Color extends ComboBox {
      */
     getColorIndicatorId() {
         return `${this.id}__color-indicator`
-    }
-
-    /**
-     * @protected
-     */
-    onSelectPostLastItem() {
-        let {list} = this,
-            index  = list.store.getCount() - 1;
-
-        list.vdom.cn[index] = list.createItem(list.store.getAt(index), index);
-
-        super.onSelectPostLastItem()
-    }
-
-    /**
-     * @protected
-     */
-    onSelectPreFirstItem() {
-        let {list} = this;
-
-        list.vdom.cn[0] = list.createItem(list.store.getAt(0), 0);
-
-        super.onSelectPreFirstItem()
     }
 }
 

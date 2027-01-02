@@ -287,6 +287,8 @@ test.describe('Neo.draggable.list.SortZone', () => {
               secondDrag = drag('a2');
 
         await expect.poll(() => timers.length).toBeGreaterThanOrEqual(1);
+        expect(zone.dragProxy, 'the first item still lands').toBe(firstProxy);
+        expect(list.cls.includes('neo-is-dragging'), 'and the page is open for the next press').toBe(false);
         timers.shift()();
 
         await expect.poll(() => timers.length).toBeGreaterThanOrEqual(1);

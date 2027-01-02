@@ -1,7 +1,7 @@
 import Text from './Text.mjs';
 
 /**
- * An extended form.field.Text which uses an input type 'tel'
+ * @summary An extended form.field.Text which uses an input type 'tel'.
  * @class Neo.form.field.Phone
  * @extends Neo.form.field.Text
  */

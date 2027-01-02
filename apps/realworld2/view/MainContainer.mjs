@@ -7,6 +7,7 @@ import MainContainerController from './MainContainerController.mjs';
 import Viewport                from '../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Viewport of the RealWorld2 app, holding the header toolbar, the routed view and the footer.
  * @class RealWorld2.view.MainContainer
  * @extends Neo.container.Viewport
  */

@@ -19,17 +19,18 @@
             "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3",
             "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=engine-14-3"
         },
-        "hiddenIn": []
+        "hiddenIn": [],
+        "alsoIn": ["new"]
     },
     {
         "id": "marbling-room",
         "family": "lists",
-        "order": 50,
+        "order": 114,
         "since": "14.2.0",
         "environments": ["Desktop", "Mobile"],
         "feature": "240 original marbled endpapers in a 3D Gallery and Helix",
         "lookFor": "Select a paper on the wall. The row beneath shows through its raised lower band. Switch to Helix to find the same paper on the coil.",
-        "featured": true,
+        "featured": false,
         "image": "devmode/marbling-room-14.jpg",
         "hasLightCover": true,
         "name": "Marbling Room",
@@ -316,6 +317,28 @@
         "component": "Buffered",
         "feature": "A list of 5,000 records that renders only the rows in view and recycles them as you scroll",
         "lookFor": "Scroll through the records, then raise bufferRowRange or itemHeight in the panel."
+    },
+    {
+        "id": "value-picker",
+        "kind": "component",
+        "image": "devmode/tiles/list-valuePicker-14.jpg",
+        "hasLightCover": true,
+        "name": "Value picker",
+        "environments": ["Desktop", "Mobile"],
+        "sourceUrl": "examples/list/valuePicker",
+        "urls": {
+            "devmode": "examples/list/valuePicker/index.html",
+            "dist_dev": "dist/development/examples/list/valuePicker/index.html",
+            "dist_esm": "dist/esm/examples/list/valuePicker/index.html",
+            "dist_prod": "dist/production/examples/list/valuePicker/index.html"
+        },
+        "hiddenIn": [],
+        "family": "lists",
+        "order": 1401,
+        "since": "14.3.0",
+        "component": "ValuePicker",
+        "feature": "A checklist to search, with a count beside every value",
+        "lookFor": "Check a few formats, then type pap into searchValue. What is checked stays in view, even without a match."
     },
     {
         "id": "swipe-actions",

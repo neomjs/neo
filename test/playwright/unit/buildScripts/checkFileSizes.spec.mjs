@@ -663,5 +663,47 @@ test.describe('check-file-sizes', () => {
                 rmSync(tempRepo, {force: true, recursive: true})
             }
         });
+
+        test('two branches that shrink neighbouring files merge without a conflict', () => {
+            const baseline = 'ai/baseline.json',
+                  tempRepo = mkdtempSync(path.join(os.tmpdir(), 'check-file-sizes-neighbours-')),
+                  commit   = message => {
+                      git(tempRepo, ['add', '--all']);
+                      git(tempRepo, ['commit', '-m', message])
+                  },
+                  resize   = (name, codeLines) => {
+                      writeFileSync(path.join(tempRepo, `ai/${name}.mjs`), makeCode(codeLines));
+
+                      expect(spawnSync(process.execPath, [scriptPath, '--repo-root', tempRepo, '--roots', 'ai',
+                          '--baseline', baseline, '--target', '5', '--yellow', '8', '--red', '10', '--fix'
+                      ]).status).toBe(0)
+                  };
+
+            try {
+                git(tempRepo, ['init', '--initial-branch=dev']);
+                mkdirSync(path.join(tempRepo, 'ai'));
+
+                ['a', 'b', 'c'].forEach(name => resize(name, 9));
+                commit('three files over the target');
+
+                git(tempRepo, ['checkout', '-b', 'one']);
+                resize('a', 7);
+                commit('shrink a');
+
+                git(tempRepo, ['checkout', '-b', 'two', 'dev']);
+                resize('b', 8);
+                commit('shrink b');
+
+                git(tempRepo, ['merge', 'one']);
+
+                expect(JSON.parse(readFileSync(path.join(tempRepo, baseline), 'utf8'))).toEqual({
+                    'ai/a.mjs': 7,
+                    'ai/b.mjs': 8,
+                    'ai/c.mjs': 9
+                })
+            } finally {
+                rmSync(tempRepo, {force: true, recursive: true})
+            }
+        });
     });
 });

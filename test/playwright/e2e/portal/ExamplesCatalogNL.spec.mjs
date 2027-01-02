@@ -8,6 +8,7 @@ import {
     GROUPS,
     groupSize,
     MOBILE_IX,
+    groupCardSize,
     openGroup,
     openOverview,
     PAGE,
@@ -18,22 +19,23 @@ import {
     selectBuild,
     SHEET,
     SIDEBAR,
-    TILES
+    TILES,
+    whatsNewFamily
 } from '../utils/portalExamplesCatalog.mjs';
 
 /**
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
-    test('a phone opens the release Gallery Book, visits Working Light and restores Preview 01 cards on reload', async ({page}) => {
+    test("a phone opens the release Gallery Book, visits Working Light and restores the What's new cards on reload", async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(`${PORTAL}#/examples`);
         // Wait for the phone viewport's async environment filter to settle and drop Desktop-only Workstation before pressing Enter.
         await expect(page.getByRole('button', {name: 'Show: Phone-ready', exact: true})).toBeVisible();
 
         const releaseBook = page.locator(`${FEATURED} .neo-list-item`).first().getByRole('link', {name: 'Gallery Book', exact: true}),
-              action      = page.locator('.portal-examples-edition-link'),
-              count       = groupSize('new-in-preview-01', 'dist_prod');
+              action      = page.locator('.portal-examples-whats-new-link'),
+              count       = groupCardSize(whatsNewFamily, 'dist_prod', 'phone');
 
         await expect(releaseBook).toBeVisible();
 
@@ -49,7 +51,8 @@ test.describe('Portal examples section', () => {
         const [reader] = await Promise.all([page.waitForEvent('popup'), releaseBook.press('Enter')]);
         await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.3', exact: true})).toBeVisible();
         await expect(reader.locator('.neo-gallery-book-example-subtitle')).toContainText('Live Docs & Worker Physics');
-        await reader.getByRole('navigation', {name: 'Editions'}).getByRole('link', {name: 'Working Light'}).click();
+        await reader.getByRole('button', {name: 'Edition: Neo.mjs 14.3', exact: true}).click();
+        await reader.getByRole('menu').getByRole('menuitemcheckbox', {name: 'Working Light', exact: true}).click();
         await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Working Light', exact: true})).toBeVisible();
         await reader.close();
 
@@ -61,12 +64,12 @@ test.describe('Portal examples section', () => {
         await action.scrollIntoViewIfNeeded();
         await action.focus();
         await page.keyboard.press('Enter');
-        await expect(page).toHaveURL(/\/examples\/new-in-preview-01$/);
-        await expectOpenPage(page, 'New in Preview 01');
+        await expect(page).toHaveURL(/\/examples\/new$/);
+        await expectOpenPage(page, "What's new");
         await page.reload();
-        await expectOpenPage(page, 'New in Preview 01');
+        await expectOpenPage(page, "What's new");
         await expect(page.locator(`${CARDS} .portal-example-title-row`)).toHaveCount(count);
-        await expect(page.locator(CARDS).getByRole('link', {name: 'Live Finance Desk', exact: true})).toHaveAttribute('href', /\/apps\/finance\/index\.html\?theme=/)
+        await expect(page.locator(CARDS).getByRole('link', {name: 'The Mended Year', exact: true})).toBeVisible()
     });
 
     test('a phone visitor can skip the demonstrations and continue from the first field tile', async ({page}) => {
@@ -153,8 +156,8 @@ test.describe('Portal examples section', () => {
             })).toEqual({
                 linesValid: true,
                 text      : isPhone
-                    ? 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.'
-                    : 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or explore GitHub contributor rankings in DevIndex.'
+                    ? 'Turn the pages of Gallery Book or launch planets in Gravity Desk.'
+                    : 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or launch planets in Gravity Desk.'
             });
 
             if (isPhone) {
@@ -658,7 +661,9 @@ test.describe('Portal examples section', () => {
         await expect(page.locator(`${PAGE} .portal-examples-kind-heading`)).toHaveText(['Demonstrations', 'Components']);
         const cards = page.locator(`${CARDS} .neo-list-item .neo-title`);
         await expect(cards).toHaveCount((await readList(app, 'components')).properties.store.count);
-        await expect(cards.first()).toHaveText('Slider workbench');
+        // Release stamps can promote any demonstration; the kind boundary must not depend on which card leads.
+        await expect(cards.filter({hasText: /^Slider workbench$/})).toBeVisible();
+        await expect(cards.filter({hasText: /^Theme Variables Explorer$/})).toBeVisible();
         await expect(page.locator(CARDS).getByRole('link', {name: 'Campanile Studio', exact: true})).toBeVisible();
         // the Store behind the tiles holds the count to show, so a new tile changes only the unit spec's table
         await expect(tiles.first()).toBeVisible();

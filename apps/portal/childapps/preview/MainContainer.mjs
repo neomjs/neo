@@ -1,6 +1,7 @@
 import Viewport from '../../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Viewport container of the standalone live preview child app.
  * @class LivePreview.MainContainer
  * @extends Neo.container.Viewport
  */

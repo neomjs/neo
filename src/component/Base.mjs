@@ -1,22 +1,20 @@
-import Abstract                                                          from './Abstract.mjs';
-import ClassSystemUtil                                                   from '../util/ClassSystem.mjs';
-import ComponentManager                                                  from '../manager/Component.mjs';
-import KeyNavigation                                                     from '../util/KeyNavigation.mjs';
-import Logger                                                            from '../util/Logger.mjs';
-import NeoArray                                                          from '../util/Array.mjs';
-import Rectangle                                                         from '../util/Rectangle.mjs';
-import Style                                                             from '../util/Style.mjs';
-import VDomUpdate                                                        from '../manager/VDomUpdate.mjs';
-import VDomUtil                                                          from '../util/VDom.mjs';
-import {isDescriptor}                                                    from '../core/ConfigSymbols.mjs';
-import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
+import Abstract                                                        from './Abstract.mjs';
+import ClassSystemUtil                                                 from '../util/ClassSystem.mjs';
+import ComponentManager                                                from '../manager/Component.mjs';
+import KeyNavigation                                                   from '../util/KeyNavigation.mjs';
+import Logger                                                          from '../util/Logger.mjs';
+import NeoArray                                                        from '../util/Array.mjs';
+import Rectangle                                                       from '../util/Rectangle.mjs';
+import Style                                                           from '../util/Style.mjs';
+import VDomUpdate                                                      from '../manager/VDomUpdate.mjs';
+import VDomUtil                                                        from '../util/VDom.mjs';
+import {isDescriptor}                                                  from '../core/ConfigSymbols.mjs';
+import {getStartTheme, isThemeClass, needsThemeScope, themeScopeClass} from '../util/Theme.mjs';
 
 const
-    addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
-    closestController = Symbol.for('closestController'),
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
-    lengthRE          = /^\d*\.?\d+[a-z]+$/i,
-    recordTokenRE     = /\{record\.([\w-]+)\}/g;
+    lengthRE      = /^\d*\.?\d+[a-z]+$/i,
+    recordTokenRE = /\{record\.([\w-]+)\}/g;
 
 /**
  * @typedef {Object} ComponentReferenceConfig
@@ -45,6 +43,8 @@ const
  */
 
 /**
+ * @summary The base class for all engine components, owning the VDOM root, styling, themes, focus handling and native drag behaviour.
+ *
  * Base class for all Components which have a DOM representation
  * @class Neo.component.Base
  * @extends Neo.component.Abstract
@@ -57,6 +57,15 @@ class Component extends Abstract {
      * @static
      */
     static hideModes = ['removeDom', 'visibility']
+
+    /**
+     * Normalizes numeric CSS dimension values by appending `'px'`, leaving nullish or unit-bearing values unchanged.
+     * @param {Number|String|null|undefined} value Raw dimension config value
+     * @returns {String|null|undefined}
+     * @protected
+     * @static
+     */
+    static addUnits(value) {return value == null ? value : isNaN(value) ? value : `${value}px`}
 
     static config = {
         /**
@@ -548,8 +557,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
-        me.syncInlineThemeScope(vdomRoot, value?.includes(THEME_SCOPE_CLASS) ||
-            (vdom === vdomRoot && me.wrapperCls.includes(THEME_SCOPE_CLASS)));
+        me.syncInlineThemeScope(vdomRoot, value?.includes(themeScopeClass) ||
+            (vdom === vdomRoot && me.wrapperCls.includes(themeScopeClass)));
         me.update()
     }
 
@@ -569,7 +578,7 @@ class Component extends Abstract {
 
 
     /**
-     * @summary Lazily creates the component's DropZone once `droppable` is enabled, skipping creation if torn down or toggled off.
+     * @summary Lazily creates the component's DropZone when `droppable` is enabled and destroys it when disabled.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -578,17 +587,16 @@ class Component extends Abstract {
         let me = this;
 
         if (value && !me.dropZone) {
-            import('../draggable/DropZone.mjs').then(module => {
-                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) return;
+            import('../draggable/DropZone.mjs').then(({default: module}) => {
+                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) {
+                    return
+                }
 
-                me.dropZone = Neo.create({
-                    module  : module.default,
-                    appName : me.appName,
-                    owner   : me,
-                    windowId: me.windowId,
-                    ...me.dropZoneConfig
-                })
+                me.dropZone = Neo.create({module, appName: me.appName, owner: me, windowId: me.windowId, ...me.dropZoneConfig})
             })
+        } else if (!value && me.dropZone) {
+            me.dropZone.destroy();
+            me.dropZone = null
         }
     }
 
@@ -624,7 +632,7 @@ class Component extends Abstract {
 
                     Neo.main.DomAccess.unalign({
                         id      : me.id,
-                        style   : {left: addUnits(left), top: addUnits(top), transform},
+                        style   : {left: Component.addUnits(left), top: Component.addUnits(top), transform},
                         windowId: me.windowId
                     })
                 }
@@ -639,7 +647,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetHeight(value, oldValue) {
-        this.configuredHeight = addUnits(value);
+        this.configuredHeight = Component.addUnits(value);
         this.changeVdomRootKey('height', value)
     }
 
@@ -726,13 +734,23 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Registers a navigation that replaces `keys` after construction; `onConstructed()` registers the first.
+     * @param {Neo.util.KeyNavigation|null} value
+     * @param {Neo.util.KeyNavigation|null} oldValue
+     * @protected
+     */
+    afterSetKeys(value, oldValue) {
+        this.isConstructed && value?.register(this)
+    }
+
+    /**
      * Triggered after the maxHeight config got changed
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
      * @protected
      */
     afterSetMaxHeight(value, oldValue) {
-        this.configuredMaxHeight = addUnits(value);
+        this.configuredMaxHeight = Component.addUnits(value);
         this.changeVdomRootKey('maxHeight', value)
     }
 
@@ -743,7 +761,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetMaxWidth(value, oldValue) {
-        this.configuredMaxWidth = addUnits(value);
+        this.configuredMaxWidth = Component.addUnits(value);
         this.changeVdomRootKey('maxWidth', value)
     }
 
@@ -754,7 +772,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetMinHeight(value, oldValue) {
-        this.configuredMinHeight = addUnits(value);
+        this.configuredMinHeight = Component.addUnits(value);
         this.changeVdomRootKey('minHeight', value)
     }
 
@@ -765,7 +783,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetMinWidth(value, oldValue) {
-        this.configuredMinWidth = addUnits(value);
+        this.configuredMinWidth = Component.addUnits(value);
         this.changeVdomRootKey('minWidth', value === 0 ? '0px' : value)
     }
 
@@ -1298,7 +1316,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetWidth(value, oldValue) {
-        this.configuredWidth = addUnits(value);
+        this.configuredWidth = Component.addUnits(value);
         this.changeVdomRootKey('width', value)
     }
 
@@ -1376,8 +1394,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
-        me.syncInlineThemeScope(vdom, value.includes(THEME_SCOPE_CLASS) ||
-            (vdom === vdomRoot && me.cls.includes(THEME_SCOPE_CLASS)));
+        me.syncInlineThemeScope(vdom, value.includes(themeScopeClass) ||
+            (vdom === vdomRoot && me.cls.includes(themeScopeClass)));
         me.update()
     }
 
@@ -1690,6 +1708,7 @@ class Component extends Abstract {
         // the main thread holds the registration, so nothing else would retire it with the component
         me.nativeDragZone && me.retireNativeDragZone();
         me.dropZone?.destroy();
+        me.dropZone = null;
 
         me.controller = null; // triggers destroy()
 
@@ -1760,29 +1779,12 @@ class Component extends Abstract {
     }
 
     /**
-     * Returns this.controller or the closest parent controller
-     * @param {String} [ntype]
+     * @summary Returns `this.controller` or the closest matching ancestor controller, traversing dynamically on each call.
+     * @param {String} [ntype] Optional controller ntype to match along the ancestor chain
      * @returns {Neo.controller.Component|null}
      */
     getController(ntype) {
-        let me = this,
-            controller;
-
-        if (!ntype) {
-            controller = me[closestController];
-
-            if (controller) {
-                return controller
-            }
-        }
-
-        controller = me.getConfigInstanceByNtype('controller', ntype);
-
-        if (!ntype) {
-            me[closestController] = controller
-        }
-
-        return controller
+        return this.getConfigInstanceByNtype('controller', ntype)
     }
 
     /**
@@ -1947,6 +1949,17 @@ class Component extends Abstract {
 
         return (!me.ownsBodySurface && Neo.currentWorker.bodyThemes?.get(windowId)) ||
             getStartTheme(Neo.windowConfigs?.[windowId] || Neo.config)
+    }
+
+    /**
+     * @summary Adds the plugins, and the selection model of a component which has one.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        let {plugins, selectionModel} = this;
+
+        return [...super.getThemedParts(), ...plugins || [], ...selectionModel ? [selectionModel] : []]
     }
 
     /**
@@ -2199,26 +2212,16 @@ class Component extends Abstract {
 
 
     /**
-     * Either a string like 'color' or an array containing style attributes to remove
-     * @param {String|Array} value camelCase only
-     * @returns {Object} all styles of this.el
+     * @summary Takes styles off this component and the page, by setting them to `null` (see {@link #style_}).
+     * @param {String|String[]} value One style like 'color', or several, camelCase only
+     * @returns {Object} all styles of this component, with `null` for the removed ones
      */
     removeStyle(value) {
-        if (!Array.isArray(value)) {
-            value = [value]
-        }
+        let {style} = this,
+            keys    = [value].flat().filter(key => style[key] != null);
 
-        let {style}  = this,
-            doUpdate = false;
-
-        Object.keys(style).forEach(key => {
-            if (value.indexOf(key) > -1) {
-                delete style[key];
-                doUpdate = true
-            }
-        });
-
-        if (doUpdate) {
+        if (keys.length > 0) {
+            keys.forEach(key => {style[key] = null});
             this.style = style
         }
 
@@ -2318,12 +2321,12 @@ class Component extends Abstract {
         if (needsScope || managed) {
             let cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
 
-            if (needsScope && !cls.includes(THEME_SCOPE_CLASS)) {
+            if (needsScope && !cls.includes(themeScopeClass)) {
                 (this.#inlineThemeScopes ??= new WeakSet()).add(node);
-                node.cls = [...cls, THEME_SCOPE_CLASS]
+                node.cls = [...cls, themeScopeClass]
             } else if (!needsScope) {
                 this.#inlineThemeScopes.delete(node);
-                node.cls = cls.filter(name => name !== THEME_SCOPE_CLASS)
+                node.cls = cls.filter(name => name !== themeScopeClass)
             }
         }
     }
@@ -2353,15 +2356,6 @@ class Component extends Abstract {
         me.mounted = false;
 
         return Neo.applyDeltas(me.windowId, {action: 'removeNode', id: me.vdom.id})
-    }
-
-    /**
-     * Convenience shortcut for Neo.manager.Component.up
-     * @param {Object|String} config
-     * @returns {Neo.component.Base|null} The matching instance or null
-     */
-    up(config) {
-        return ComponentManager.up(this.id, config)
     }
 
     /**
@@ -2417,7 +2411,7 @@ class Component extends Abstract {
     /**
      * In case you are sure a DOMRect exists, use getDomRect()
      * Otherwise you can wait for it using this method.
-     * @example:
+     * @example
      *     await this.initVnode(true);
      *     await this.waitForDomRect();
      * @param {Object}          opts

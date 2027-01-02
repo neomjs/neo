@@ -2,6 +2,7 @@ import MediumBlogModel from '../model/BlogMedium.mjs';
 import Store           from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Store of Medium blog posts rendered by the portal Medium view.
  * @class Portal.store.BlogMedium
  * @extends Neo.data.Store
  */

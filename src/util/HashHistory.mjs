@@ -138,7 +138,7 @@ class HashHistory extends Base {
      * @returns {Boolean}
      */
     updateFragment({fragment, hashString, windowId} = {}) {
-        const top = windowId != null ? this.first(windowId) : null;
+        let top = windowId != null ? this.first(windowId) : null;
 
         if (!top || top.windowId !== windowId || top.hashString !== hashString) {
             return false

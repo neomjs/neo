@@ -3,6 +3,7 @@ import Helix           from './Helix.mjs'
 import Viewport        from '../../../../examples/component/helix/Viewport.mjs';
 
 /**
+ * @summary View which pairs the article helix with its controls and adds sorting by date or title.
  * @class RealWorld2.view.article.HelixContainer
  * @extends Neo.examples.component.helix.Viewport
  */

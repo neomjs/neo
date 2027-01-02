@@ -42,6 +42,8 @@ A call from the app worker carries one argument, and anything passed after it is
 
 The connection class behind the singleton also has `read({headers, url, ...query})` — the read-param form the data layer uses, where every param except `headers` and `url` is appended to the URL's query string. It is a connection-side detail: a `Store` read or pipeline connection calls it inside the Data Worker, and it is not registered into the app worker.
 
+A pipeline's `create()`, `update()` and `delete()` take the same params plus `data` (or `body`), and send a `POST`, a `PATCH` and a `DELETE`. A plain object or an array is sent as JSON. Set the connection's `updateMethod` to `'PUT'` for a server that replaces whole records.
+
 `url` can be a string or omitted from the first argument, in which case a `url` property on the config object is used. Per-request `config.headers` merge over the connection's `defaultHeaders` config, overriding matching names (HTTP header names are case-insensitive, so `content-type` overrides `Content-Type`).
 
 Every request resolves with a response record:

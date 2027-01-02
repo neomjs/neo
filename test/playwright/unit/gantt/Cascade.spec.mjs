@@ -13,8 +13,6 @@ setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false},
     appConfig: {name: 'GanttCascadeTest', isMounted: () => true}});
 
 test('a phase and its outgoing successor settle in the same store batch across two charts', () => {
-    Neo.ns('Neo.main.addon.DragDrop', true);
-    Neo.main.addon.DragDrop = {setConfigs: async () => ({})};
     const at    = hour => new Date(Date.UTC(2026, 10, 9, hour));
     const tasks = Neo.create(TaskStore, {rollupParents: true, data: [
         {id: 'phase', isLeaf: false},
@@ -110,9 +108,6 @@ class BufferedEdgeCascade extends Cascade {
 BufferedEdgeCascade = Neo.setupClass(BufferedEdgeCascade);
 
 test('a Cascade subclass configured on the chart overrides per-edge placement and honors owned vs borrowed lifecycle', () => {
-    Neo.ns('Neo.main.addon.DragDrop', true);
-    Neo.main.addon.DragDrop = {setConfigs: async () => ({})};
-
     const at    = hour => new Date(Date.UTC(2026, 10, 9, hour)),
           tasks = Neo.create(TaskStore, {data: [
               {id: 'a', parentId: null, isLeaf: true, startDate: at(1), endDate: at(2), duration: 1, durationUnit: 'hour'},
@@ -175,8 +170,6 @@ test('a Cascade subclass configured on the chart overrides per-edge placement an
 });
 
 for (const working of [false, true]) test(`successor dates remain required beyond the visible axis (${working ? 'working' : 'elapsed'} time)`, () => {
-    Neo.ns('Neo.main.addon.DragDrop', true);
-    Neo.main.addon.DragDrop = {setConfigs: async () => ({}), setDragProxyElement: async () => ({})};
     const date = hour => `2026-11-13T${hour}:00:00Z`, tasks = Neo.create(TaskStore, {data: [
         {id: 'a', isLeaf: true, startDate: date('06'), endDate: date('16')},
         {id: 'b', isLeaf: true, startDate: date('08'), endDate: date('18')}
@@ -210,8 +203,6 @@ for (const working of [false, true]) test(`successor dates remain required beyon
 });
 
 test('manuallyScheduled tasks keep their dates during cascade and working-time reschedule while constraining successors', () => {
-    Neo.ns('Neo.main.addon.DragDrop', true);
-    Neo.main.addon.DragDrop = {setConfigs: async () => ({}), setDragProxyElement: async () => ({})};
     const at    = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
     const tasks = Neo.create(TaskStore, {data: [
         {id: 'a', isLeaf: true, startDate: at(9),  endDate: at(10)},
@@ -255,8 +246,6 @@ test('manuallyScheduled tasks keep their dates during cascade and working-time r
 });
 
 test('a cascade with a task with null dates moves nothing', () => {
-    Neo.ns('Neo.main.addon.DragDrop', true);
-    Neo.main.addon.DragDrop = {setConfigs: async () => ({}), setDragProxyElement: async () => ({})};
     const at    = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
     const tasks = Neo.create(TaskStore, {data: [
         {id: 'a', isLeaf: true, startDate: at(9),  endDate: at(10)},

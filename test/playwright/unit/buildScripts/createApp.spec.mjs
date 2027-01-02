@@ -88,7 +88,7 @@ test.describe('buildScripts/create/app.mjs & appMinimal.mjs theme discovery (#53
             expect(config.themes).toEqual(['neo-theme-material-light', 'neo-theme-material-dark']);
         });
 
-        test(`${name} writes useAiClient only with --agent (#24431)`, () => {
+        test(`${name} writes useAiClient and agentLights only with --agent (#24431, #24746)`, () => {
             const help = execFileSync('node', [script, '--help'], {cwd: root, encoding: 'utf8'});
             expect(help).toContain('--agent');
 
@@ -97,7 +97,8 @@ test.describe('buildScripts/create/app.mjs & appMinimal.mjs theme discovery (#53
             execFileSync('node', [script, '-a', 'PlainApp', ...base], {cwd: root, stdio: 'pipe'});
 
             const read = dir => JSON.parse(fs.readFileSync(path.join(root, `apps/${dir}/neo-config.json`), 'utf8'));
-            expect(read('agentapp').useAiClient).toBe('development');
+            expect(read('agentapp')).toMatchObject({agentLights: true, useAiClient: 'development'});
+            expect(read('plainapp')).not.toHaveProperty('agentLights');
             expect(read('plainapp')).not.toHaveProperty('useAiClient');
         });
 

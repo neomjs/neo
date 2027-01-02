@@ -2,72 +2,6 @@ import Base                                       from '../../core/Base.mjs';
 import {evaluateExpectations, validateTourScript} from './tourScript.mjs';
 
 /**
- * @summary True only for plain JSON-object-shaped values.
- * @param {*} value
- * @returns {Boolean}
- */
-function isPlainObject(value) {
-    if (value === null || typeof value !== 'object') return false;
-
-    const proto = Object.getPrototypeOf(value);
-
-    return proto === Object.prototype || proto === null
-}
-
-/**
- * @summary Validates the settlement receipt returned by an injected cross-window host.
- * Rejected steps may omit document/witness data; successful steps must prove both document
- * outcomes plus the surviving component identity and target-document mount lifecycle.
- * @param {*} result
- * @returns {String[]} validation errors
- */
-function validateCrossWindowResult(result) {
-    const errors = [];
-
-    if (!isPlainObject(result)) {
-        return ['cross-window executor returned a non-object receipt']
-    }
-
-    if (typeof result.applied !== 'boolean') {
-        errors.push('cross-window receipt.applied must be a Boolean')
-    }
-
-    if (!Array.isArray(result.errors) || result.errors.some(error => typeof error !== 'string')) {
-        errors.push('cross-window receipt.errors must be an array of strings')
-    }
-
-    if (result.applied === true) {
-        if (result.errors?.length) {
-            errors.push('cross-window receipt cannot be applied with non-empty errors')
-        }
-
-        if (!isPlainObject(result.sourceDocument)) {
-            errors.push('cross-window applied receipt requires a plain sourceDocument')
-        }
-
-        if (!isPlainObject(result.targetDocument)) {
-            errors.push('cross-window applied receipt requires a plain targetDocument')
-        }
-
-        if (!isPlainObject(result.witness)) {
-            errors.push('cross-window applied receipt requires witness {instanceId, mountCount}')
-        } else {
-            if (typeof result.witness.instanceId !== 'string' || result.witness.instanceId.length < 1) {
-                errors.push('cross-window witness.instanceId must be a non-empty string')
-            }
-
-            if (!Number.isInteger(result.witness.mountCount) || result.witness.mountCount < 0) {
-                errors.push('cross-window witness.mountCount must be a non-negative integer')
-            }
-        }
-    } else if (result.applied === false && result.errors?.length < 1) {
-        errors.push('cross-window rejected receipt requires at least one error')
-    }
-
-    return errors
-}
-
-/**
  * @summary Executes `neo.tour.script.v1` scripts against a live dock workspace with
  * deterministic operation ordering — the player behind demo tours, e2e replays and video takes.
  *
@@ -182,6 +116,12 @@ class TourRunner extends Base {
          */
         reducedMotion: null,
         /**
+         * The `neo.tour.script.v1` script to execute. Validated fail-closed at
+         * {@link #start} time against the resolved operation vocabulary.
+         * @member {Object|null} script=null
+         */
+        script: null,
+        /**
          * Optional host-owned settlement boundary. Called after runner-owned work succeeds and
          * before `stepSettled` / the next beat, with the JSON-safe settlement payload. The runner
          * neither interprets nor logs the returned value; it only awaits the promise so external
@@ -190,13 +130,7 @@ class TourRunner extends Base {
          * a progress boundary downstream of this callback, or a later beat creates a dependency cycle.
          * @member {Function|null} stepSettlement=null
          */
-        stepSettlement: null,
-        /**
-         * The `neo.tour.script.v1` script to execute. Validated fail-closed at
-         * {@link #start} time against the resolved operation vocabulary.
-         * @member {Object|null} script=null
-         */
-        script: null
+        stepSettlement: null
     }
 
     /**
@@ -226,14 +160,73 @@ class TourRunner extends Base {
     }
 
     /**
-     * Triggered before the mode config gets changed. Validates against {@link .modes}.
-     * @param {String} value
-     * @param {String} oldValue
-     * @returns {String}
+     * @summary True only for plain JSON-object-shaped values.
+     * @param {*} value Candidate value to inspect
+     * @returns {Boolean}
      * @protected
+     * @static
      */
-    beforeSetMode(value, oldValue) {
-        return this.beforeSetEnumValue(value, oldValue, 'mode')
+    static isPlainObject(value) {
+        if (value === null || typeof value !== 'object') return false;
+
+        let proto = Object.getPrototypeOf(value);
+
+        return proto === Object.prototype || proto === null
+    }
+
+    /**
+     * @summary Validates the settlement receipt returned by an injected cross-window host.
+     * Rejected steps may omit document/witness data; successful steps must prove both document
+     * outcomes plus the surviving component identity and target-document mount lifecycle.
+     * @param {*} result Settlement receipt returned by the cross-window executor
+     * @returns {String[]} validation errors
+     * @protected
+     * @static
+     */
+    static validateCrossWindowResult(result) {
+        let errors = [];
+
+        if (!TourRunner.isPlainObject(result)) {
+            return ['cross-window executor returned a non-object receipt']
+        }
+
+        if (typeof result.applied !== 'boolean') {
+            errors.push('cross-window receipt.applied must be a Boolean')
+        }
+
+        if (!Array.isArray(result.errors) || result.errors.some(error => typeof error !== 'string')) {
+            errors.push('cross-window receipt.errors must be an array of strings')
+        }
+
+        if (result.applied === true) {
+            if (result.errors?.length) {
+                errors.push('cross-window receipt cannot be applied with non-empty errors')
+            }
+
+            if (!TourRunner.isPlainObject(result.sourceDocument)) {
+                errors.push('cross-window applied receipt requires a plain sourceDocument')
+            }
+
+            if (!TourRunner.isPlainObject(result.targetDocument)) {
+                errors.push('cross-window applied receipt requires a plain targetDocument')
+            }
+
+            if (!TourRunner.isPlainObject(result.witness)) {
+                errors.push('cross-window applied receipt requires witness {instanceId, mountCount}')
+            } else {
+                if (typeof result.witness.instanceId !== 'string' || result.witness.instanceId.length < 1) {
+                    errors.push('cross-window witness.instanceId must be a non-empty string')
+                }
+
+                if (!Number.isInteger(result.witness.mountCount) || result.witness.mountCount < 0) {
+                    errors.push('cross-window witness.mountCount must be a non-negative integer')
+                }
+            }
+        } else if (result.applied === false && result.errors?.length < 1) {
+            errors.push('cross-window rejected receipt requires at least one error')
+        }
+
+        return errors
     }
 
     /**
@@ -249,6 +242,17 @@ class TourRunner extends Base {
         me.fire('error', {errors, log: me.log});
 
         return {completed: false, errors, log: me.log}
+    }
+
+    /**
+     * Triggered before the mode config gets changed. Validates against {@link .modes}.
+     * @param {String} value
+     * @param {String} oldValue
+     * @returns {String}
+     * @protected
+     */
+    beforeSetMode(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'mode')
     }
 
     /**
@@ -296,58 +300,6 @@ class TourRunner extends Base {
         }
 
         return {errors, operations}
-    }
-
-    /**
-     * Executes the configured script from the first scene. Resolves with a structured
-     * result in every outcome — assertion failures and rejected operations abort the run
-     * and surface as `errors` (mirroring the executor's structured-errors contract),
-     * never as raw throws. Only misuse throws: calling `start()` while already running.
-     *
-     * @example
-     * const runner = Neo.create(TourRunner, {
-     *     componentId: 'dock-workspace-1',
-     *     dockService: Neo.ai.client.DockService,  // the app-side NL seam
-     *     mode       : 'spec',
-     *     script     : demoATourScript
-     * });
-     *
-     * const {completed, log} = await runner.start();
-     *
-     * @returns {Promise<Object>} `{completed, errors, log}`
-     */
-    async start() {
-        let me = this;
-
-        if (me.#running) {
-            throw new Error('TourRunner.start(): a tour is already running on this instance')
-        }
-
-        let {errors: preflightErrors} = me.#preflight();
-
-        if (preflightErrors.length > 0) {
-            me.log = [];
-            return me.#abort(preflightErrors)
-        }
-
-        me.#running = true;
-        me.log      = [];
-
-        let log = me.log;
-
-        try {
-            return await me.#run()
-        } catch (e) {
-            if (e === Neo.isDestroyed) {
-                // destroy() rejected a pending pause via the registered-async contract —
-                // the tour ends quietly with an honest partial log
-                return {completed: false, errors: ['TourRunner destroyed mid-tour'], log}
-            }
-
-            throw e
-        } finally {
-            me.#running = false
-        }
     }
 
     /**
@@ -453,7 +405,7 @@ class TourRunner extends Base {
                         ])
                     }
 
-                    let receiptErrors = validateCrossWindowResult(result);
+                    let receiptErrors = me.constructor.validateCrossWindowResult(result);
 
                     if (receiptErrors.length > 0) {
                         return me.#abort(receiptErrors.map(error => `${sceneId}[${stepIndex}] ${error}`))
@@ -548,6 +500,58 @@ class TourRunner extends Base {
         me.fire('complete', result);
 
         return result
+    }
+
+    /**
+     * Executes the configured script from the first scene. Resolves with a structured
+     * result in every outcome — assertion failures and rejected operations abort the run
+     * and surface as `errors` (mirroring the executor's structured-errors contract),
+     * never as raw throws. Only misuse throws: calling `start()` while already running.
+     *
+     * @example
+     * const runner = Neo.create(TourRunner, {
+     *     componentId: 'dock-workspace-1',
+     *     dockService: Neo.ai.client.DockService,  // the app-side NL seam
+     *     mode       : 'spec',
+     *     script     : demoATourScript
+     * });
+     *
+     * const {completed, log} = await runner.start();
+     *
+     * @returns {Promise<Object>} `{completed, errors, log}`
+     */
+    async start() {
+        let me = this;
+
+        if (me.#running) {
+            throw new Error('TourRunner.start(): a tour is already running on this instance')
+        }
+
+        let {errors: preflightErrors} = me.#preflight();
+
+        if (preflightErrors.length > 0) {
+            me.log = [];
+            return me.#abort(preflightErrors)
+        }
+
+        me.#running = true;
+        me.log      = [];
+
+        let log = me.log;
+
+        try {
+            return await me.#run()
+        } catch (e) {
+            if (e === Neo.isDestroyed) {
+                // destroy() rejected a pending pause via the registered-async contract —
+                // the tour ends quietly with an honest partial log
+                return {completed: false, errors: ['TourRunner destroyed mid-tour'], log}
+            }
+
+            throw e
+        } finally {
+            me.#running = false
+        }
     }
 }
 

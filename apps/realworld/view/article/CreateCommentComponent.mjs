@@ -1,6 +1,7 @@
 import Component from '../../../../src/component/Base.mjs';
 
 /**
+ * @summary Form for posting a new comment under an article.
  * @class RealWorld.view.article.CreateCommentComponent
  * @extends Neo.component.Base
  */

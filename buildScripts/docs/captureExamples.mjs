@@ -28,7 +28,7 @@ import {resolveStartTheme}                from '../../src/util/Theme.mjs';
 const ROOT           = fileURLToPath(new URL('../../', import.meta.url)),
     PAGES_PREFIX     = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples/',
     WIDTH            = 640, HEIGHT = 360, DPR = 2, MAX_BYTES = 150000,
-    QUALITIES        = [90, 85, 80],
+    QUALITIES        = [90, 85, 80, 75, 70, 65, 60],
     STEP_KINDS       = new Set(['click', 'dblclick', 'fill', 'press', 'scroll', 'wait']),
     TILE_VIEWPORT    = {width: 1440, height: 900}, TILE_MIN = {width: 160, height: 120}, TILE_PADDING = 24,
     FILENAME_ID      = /^[a-zA-Z0-9_-]+$/,
@@ -458,13 +458,34 @@ export async function applyTileTheme(offered, scheme, themeOf, select) {
 }
 
 /**
- * @summary Runs in the page: the theme the app shows, the first of its offered themes (`Neo.config.themes`, expanded
- * with the registered themes in `Neo.main.addon.Stylesheet.themeMap` when `themeCatalog` is enabled) on `<body>` or
- * inside it, or `null` before one is applied. A body viewport carries its theme on `<body>` itself, and a theme
- * switch's own `neo-themeswitcher` class is no theme.
- * @returns {String|null}
+ * @summary Runs in the page. A running app must show a configured theme. A choice before boot can instead
+ * declare its first frame ready. Require a visible heading, a usable action and a single rendered CSS scheme.
+ * The requested theme in the URL proves none of these.
+ * @returns {Object|null} The opened theme or static color scheme, or null until visible.
  */
-function shownTheme() {
+export function landingAppearance() {
+    if (!globalThis.Neo) {
+        const main = document.querySelector('body > main:only-of-type[data-neo-landing-ready]');
+
+        if (!main) return null;
+
+        const scheme  = getComputedStyle(main).colorScheme,
+              visible = node => {
+                  if (!node?.innerText.trim() || node.closest('[inert], [aria-disabled="true"]') ||
+                      !node.checkVisibility({opacityProperty: true, visibilityProperty: true})) return false;
+
+                  const {left, top, width, height, right, bottom} = node.getBoundingClientRect();
+                  return width > 0 && height > 0 && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight &&
+                      node.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+              };
+
+        if (['light', 'dark'].includes(scheme) && visible(main.querySelector('h1')) &&
+            [...main.querySelectorAll('button:enabled, a[href]:not([href=""])')].some(visible)) {
+            return {openedScheme: scheme}
+        }
+        return null
+    }
+
     const config   = globalThis.Neo?.config,
           themeMap = globalThis.Neo?.main?.addon?.Stylesheet?.themeMap,
           themes   = config?.themeCatalog && themeMap
@@ -472,9 +493,24 @@ function shownTheme() {
               : config?.themes ?? [];
     for (const node of [document.body, ...document.body.querySelectorAll('[class*="neo-theme-"]')]) {
         const theme = [...node.classList].find(cls => themes.includes(cls));
-        if (theme) return theme
+        if (theme) return {openedTheme: theme}
     }
     return null
+}
+
+/**
+ * @summary A CSS scheme can satisfy a generic dark or light pass, never a record pinned to one launch theme.
+ * @param {Object} appearance What the page shows after paint.
+ * @param {Object} recipe     The catalog's requested pass.
+ */
+export function assertLandingAppearance({openedScheme, openedTheme}, {accepts, id}) {
+    if (openedTheme) {
+        insist(accepts.includes(openedTheme), id, `opened on ${openedTheme}, not on ${accepts.join(' or ')}`)
+    } else {
+        const pair = PAIR_THEMES.find(entry => entry.scheme === openedScheme);
+        insist(pair && pair.themes.every(theme => accepts.includes(theme)), id,
+            `landing scheme ${openedScheme ?? 'unavailable'} cannot satisfy ${accepts.join(' or ')}`)
+    }
 }
 
 /**
@@ -564,29 +600,32 @@ export async function networkQuiet(network, sharedWorkerUrls, timeout=15000) {
 }
 
 /**
- * @summary Waits until a landing frame holds still: the network is quiet ({@link networkQuiet}), the app shows a
- * configured theme ({@link shownTheme}), its view has mounted ({@link viewMounted}), and the DOM has not changed for
- * LANDING_QUIET_MS. One rule for every example, with no selector of its own; an example that never settles fails,
- * because its landing state is not a frame a cover can show.
+ * @summary Waits until a landing frame holds still: the network is quiet ({@link networkQuiet}), the page shows a
+ * theme or choice ({@link landingAppearance}), its view has mounted ({@link viewMounted}), and the DOM has not changed for
+ * LANDING_QUIET_MS. One rule for every example, with no selector of its own. A simulation never holds still, so after
+ * 15 seconds it is caught in motion, and whoever takes the cover is told so.
  * @param {Object} page
  * @param {{lastActivity: Number, pending: Set<Object>, startups: Map<String, String>}} network The ledger of
  * {@link trackNetwork}, started before the page navigated
  * @param {Function} [sharedWorkerUrls] Resolves the script URLs of the SharedWorkers the browser runs
- * @returns {Promise<String[]>} The SharedWorker start-up scripts it did not wait for
+ * @returns {Promise<{isMoving: Boolean, startups: String[]}>} `startups` are the SharedWorker start-up scripts it did not wait for
  */
 export async function landingReady(page, network, sharedWorkerUrls=async () => []) {
     const startups = await networkQuiet(network, sharedWorkerUrls);
-    await page.waitForFunction(shownTheme, null, {polling: 250, timeout: 15000}).catch(error => {throw new Error(`landing: no configured theme shows on <body> or inside it (${error.message.split('\n')[0]})`)});
+    await page.waitForFunction(landingAppearance, null, {polling: 250, timeout: 15000}).catch(error => {throw new Error(`landing: no configured theme or ready choice is visible (${error.message.split('\n')[0]})`)});
     await page.waitForFunction(viewMounted, undefined, {polling: 250, timeout: 15000}).catch(error => {throw new Error(`landing: no view mounted in <body> (${error.message.split('\n')[0]})`)});
-    await page.waitForFunction(quietMs => new Promise(resolve => {
+    const isMoving = await page.waitForFunction(quietMs => new Promise(resolve => {
         let timer;
         const observer = new MutationObserver(() => {clearTimeout(timer); timer = setTimeout(settled, quietMs)}),
               settled  = () => {observer.disconnect(); resolve(true)};
         observer.observe(document.documentElement, {attributes: true, characterData: true, childList: true, subtree: true});
         timer = setTimeout(settled, quietMs)
-    }), LANDING_QUIET_MS, {polling: 250, timeout: 15000}).catch(error => {throw new Error(`landing: the frame never held still for ${LANDING_QUIET_MS} ms (${error.message.split('\n')[0]})`)});
+    }), LANDING_QUIET_MS, {polling: 250, timeout: 15000}).then(() => false, error => {
+        if (error.name === 'TimeoutError') return true;
+        throw error
+    });
 
-    return startups
+    return {isMoving, startups}
 }
 
 /**
@@ -632,8 +671,14 @@ function jpegSize(bytes) {
     throw new Error('screenshot: JPEG frame dimensions absent')
 }
 
-/** @summary Captures a checked state in a fresh context; failures never publish a cover file. */
-async function capture(browser, recipe, manifest, baseUrl, output) {
+/**
+ * @summary Captures a checked state in a fresh context. Only an accepted frame gets a cover file.
+ * @param {Object} browser Playwright browser.
+ * @param {Object} recipe Validated capture or landing pass.
+ * @param {Object} options Manifest, base URL, output directory and optional WebMCP requirement.
+ * @returns {Promise<Object>} The capture result for the report.
+ */
+async function capture(browser, recipe, {manifest, baseUrl, output, webmcp}) {
     const url = new URL(recipe.url, baseUrl);
     insist(url.origin === baseUrl.origin && ['http:', 'https:'].includes(url.protocol), recipe.id, 'canonical devmode URL must resolve on the base origin');
     const fullViewport      = recipe.region === 'viewport',
@@ -646,21 +691,24 @@ async function capture(browser, recipe, manifest, baseUrl, output) {
         page.setDefaultTimeout(15000);
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000});
-        if (recipe.landing) {
-            cdp = await browser.newBrowserCDPSession();
-            row.sharedWorkerStartups = await landingReady(page, network, async () => (await cdp.send('Target.getTargets')).targetInfos.filter(({type}) => type === 'shared_worker').map(({url}) => url))
-        } else {
-            await assertions(page, recipe.ready)
+        if (webmcp) {
+            row.webMcpAvailable = await page.evaluate(() => typeof document.modelContext?.registerTool === 'function');
+            insist(row.webMcpAvailable, recipe.id, 'this browser does not offer WebMCP')
         }
         if (recipe.landing) {
-            // An example that ignores `?theme=` opens on its first theme: a frame of the other scheme is no cover of this one
-            row.openedTheme = await page.evaluate(shownTheme);
-            insist(recipe.accepts.includes(row.openedTheme), recipe.id, `opened on ${row.openedTheme}, not on ${recipe.accepts.join(' or ')}`)
+            cdp = await browser.newBrowserCDPSession();
+            ({isMoving: row.isMoving, startups: row.sharedWorkerStartups} = await landingReady(page, network, async () => (await cdp.send('Target.getTargets')).targetInfos.filter(({type}) => type === 'shared_worker').map(({url}) => url)))
+        } else {
+            await assertions(page, recipe.ready)
         }
         row.steps = await actions(page, recipe.steps);
         await assertions(page, recipe.after);
         row.region = fullViewport ? {x: 0, y: 0, ...recipe.viewport} : await captureRegion(page, recipe.region, recipe.viewport);
         await paintReady(page, row.region);
+        if (recipe.landing) {
+            Object.assign(row, await page.evaluate(landingAppearance));
+            assertLandingAppearance(row, recipe)
+        }
         row.actualDevicePixelRatio = await page.evaluate(() => window.devicePixelRatio);
         insist(Math.abs(row.actualDevicePixelRatio - deviceScaleFactor) < 1e-6, recipe.id, 'unexpected device pixel ratio');
         // A full screenshot keeps Chromium's backdrop sampling intact around blurred modal masks.
@@ -819,9 +867,19 @@ async function preview(baseUrl, output, rows) {
 
 /** @summary Runs validated one/all captures, writes receipts even for individual failures, and releases the browser. */
 async function runCli() {
-    const {values} = parseArgs({options: {'base-url': {type: 'string', default: 'http://localhost:8080/'}, 'output-dir': {type: 'string'}, record: {type: 'string'}, family: {type: 'string'}, tiles: {type: 'boolean'}, tile: {type: 'string'}, preview: {type: 'boolean'}, help: {type: 'boolean'}}});
+    const {values} = parseArgs({options: {
+        'base-url'  : {type: 'string', default: 'http://localhost:8080/'},
+        'output-dir': {type: 'string'},
+        record      : {type: 'string'},
+        family      : {type: 'string'},
+        tiles       : {type: 'boolean'},
+        tile        : {type: 'string'},
+        preview     : {type: 'boolean'},
+        webmcp      : {type: 'boolean'},
+        help        : {type: 'boolean'}
+    }});
     if (values.help) {
-        console.log('node buildScripts/docs/captureExamples.mjs [--base-url URL] [--output-dir DIR] [--record ID | --family NAME | --tiles | --tile PATH] [--preview]\nWith no selection, captures all recipes; --tiles captures every listed tile. Start the local dev server first. See the module header for output and preview scope.');
+        console.log('node buildScripts/docs/captureExamples.mjs [--base-url URL] [--output-dir DIR] [--record ID [--webmcp] | --family NAME | --tiles | --tile PATH] [--preview]\nWith no selection, captures all recipes; --tiles captures every listed tile. Start the local dev server first. See the module header for output and preview scope.');
         return 0
     }
     const tiles = values.tiles || values.tile !== undefined;
@@ -831,6 +889,7 @@ async function runCli() {
         sources        = {recipes: await fs.readFile(manifestPath), catalog: catalog.bytes, producer: await fs.readFile(fileURLToPath(import.meta.url))},
         manifest       = validateCaptureRecipes(JSON.parse(sources.recipes), catalog.records),
         recipes        = tiles ? selectTiles(manifest, values.tile) : selectCaptureRecipes(manifest, values), baseUrl = new URL(values['base-url']);
+    insist(!values.webmcp || (values.record && recipes.every(recipe => recipe.landing)), 'webmcp', 'requires one landing --record');
     insist(['http:', 'https:'].includes(baseUrl.protocol) && !baseUrl.username && !baseUrl.password, 'base-url', 'expected HTTP(S) origin without credentials');
     if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/';
     const output = path.resolve(values['output-dir'] || path.join(ROOT, 'test-results/example-covers', new Date().toISOString().replaceAll(':', '-')));
@@ -843,11 +902,11 @@ async function runCli() {
         report = {version: 1, capturedAt: new Date().toISOString(), manifest: path.relative(ROOT, manifestPath), baseUrl: baseUrl.href, inputs, git: {head: git(['rev-parse', 'HEAD']), dirty: status === null ? null : status.length > 0}, dependencyScope: 'Declared public data URLs; no offline or byte-identical recapture claim.', results: []};
     let browser;
     try {
-        browser = await chromium.launch({headless: true});
+        browser = await chromium.launch({headless: true, args: values.webmcp ? ['--enable-blink-features=WebMCP'] : []});
         report.browser = browser.version();
         for (const recipe of recipes) {
             let result;
-            try { result = tiles ? await captureTile(browser, recipe, manifest, baseUrl, output) : await capture(browser, recipe, manifest, baseUrl, output) }
+            try { result = tiles ? await captureTile(browser, recipe, manifest, baseUrl, output) : await capture(browser, recipe, {manifest, baseUrl, output, webmcp: values.webmcp}) }
             catch (error) { result = {id: recipe.id, state: recipe.state ?? recipe.path, status: 'failed', error: error.message} }
             // A tile reports its dark and light crops as one row each
             for (const row of [result].flat()) { report.results.push(row); console.log(JSON.stringify(row)) }

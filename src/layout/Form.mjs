@@ -39,13 +39,13 @@ class Form extends Base {
      * @protected
      */
     afterSetGap(value, oldValue) {
-        if (!value && !oldValue) return;
+        let {container} = this;
 
-        let {container}    = this,
-            {wrapperStyle} = container;
+        if ((!value && !oldValue) || !container) return;
 
-        wrapperStyle.gap = value;
+        let {wrapperStyle} = container;
 
+        wrapperStyle.gap       = value;
         container.wrapperStyle = wrapperStyle
     }
 
@@ -67,16 +67,41 @@ class Form extends Base {
     }
 
     /**
-     * @summary Resets child wrapper flex styling when switching away from this layout.
+     * @summary Reapplies the container gap after base render attributes so layout switches preserve the incoming form's gap.
+     * @param {Boolean} [silent=false]
+     * @protected
+     */
+    applyRenderAttributes(silent=false) {
+        super.applyRenderAttributes(silent);
+        this.afterSetGap(this.gap, null)
+    }
+
+    /**
+     * @summary Strips form-layout wrapper classes from a child item when switching away from this layout.
      * @param {Neo.component.Base} item
      * @param {Number} index
      * @protected
      */
     removeChildAttributes(item, index) {
-        let style = item.wrapperStyle || {};
+        let {wrapperCls} = item;
 
-        style.flex = item.flex || null;
-        item.wrapperStyle = style
+        if (!item.ignoreLayout && wrapperCls) {
+            item.wrapperCls = NeoArray.remove(wrapperCls, ['neo-layout-form-subfieldset', 'neo-layout-form-legend', 'neo-layout-form-item'])
+        }
+    }
+
+    /**
+     * @summary Clears the container's form-layout CSS class and grid `gap` style when switching layouts.
+     * @protected
+     */
+    removeRenderAttributes() {
+        super.removeRenderAttributes();
+
+        let {container, gap} = this;
+
+        if (gap && container) {
+            container.wrapperStyle = {...container.wrapperStyle, gap: null}
+        }
     }
 
     /**

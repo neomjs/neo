@@ -971,6 +971,24 @@ test.describe('fileServer auto-refresh (#23576)', () => {
         }
     });
 
+    test('server-start refreshes on save, and no test run starts it that way', () => {
+        const repoRoot  = path.resolve(path.dirname(SCRIPT), '../..'),
+              directory = path.join(repoRoot, 'test/playwright'),
+              {scripts} = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')),
+              commands  = fs.readdirSync(directory)
+                  .filter(name => /^playwright\.config.*\.mjs$/.test(name))
+                  .flatMap(name => fs.readFileSync(path.join(directory, name), 'utf8').match(/npm run server-start[^`]*/g) ?? []);
+
+        expect(parseOptions(scripts['server-start'].split(' '), {})).toMatchObject({autoRefresh: true});
+        expect(commands.length).toBeGreaterThan(0);
+
+        for (const command of commands) {
+            const flags = command.slice(command.indexOf(' -- ') + 4).replace(/\$\{PORT\}/, '1').split(' ');
+
+            expect(parseOptions(['node', SCRIPT, '--auto-refresh', ...flags], {}), command).toMatchObject({autoRefresh: false})
+        }
+    });
+
     test('createFileServer leaves autoRefresh disabled by default', async () => {
         const plain     = createFileServer({root, freshness: quiet}),
               plainBase = `http://localhost:${await listen(plain, {port: 0, strict: true})}`;
@@ -1105,6 +1123,7 @@ test.describe('fileServer auto-refresh (#23576)', () => {
               savedDocument    = globalThis.document,
               savedWindow      = globalThis.window,
               savedBridge      = globalThis.neoDevRefresh,
+              savedNavigator   = Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
               body             = [],
               head             = [];
 
@@ -1122,6 +1141,7 @@ test.describe('fileServer auto-refresh (#23576)', () => {
         const win = new EventTarget();
         win.location = {reload: () => { reloads++ }};
 
+        Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {}});
         globalThis.EventSource = FakeEventSource;
         globalThis.window = win;
         globalThis.document = {
@@ -1157,14 +1177,16 @@ test.describe('fileServer auto-refresh (#23576)', () => {
             savedEventSource === undefined ? delete globalThis.EventSource : globalThis.EventSource = savedEventSource;
             savedDocument    === undefined ? delete globalThis.document    : globalThis.document = savedDocument;
             savedWindow      === undefined ? delete globalThis.window      : globalThis.window = savedWindow;
-            savedBridge      === undefined ? delete globalThis.neoDevRefresh : globalThis.neoDevRefresh = savedBridge
+            savedBridge      === undefined ? delete globalThis.neoDevRefresh : globalThis.neoDevRefresh = savedBridge;
+            Object.defineProperty(globalThis, 'navigator', savedNavigator)
         }
     });
 
     test('devReloadClient keeps one live stylesheet link across overlapping CSS notifications and preserves last loaded sheet on error', () => {
         const savedEventSource = globalThis.EventSource,
               savedDocument    = globalThis.document,
-              savedWindow      = globalThis.window;
+              savedWindow      = globalThis.window,
+              savedNavigator   = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 
         const links = [];
 
@@ -1213,6 +1235,7 @@ test.describe('fileServer auto-refresh (#23576)', () => {
             reload: () => {}
         };
 
+        Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {}});
         globalThis.EventSource = FakeEventSource;
         globalThis.window      = win;
         globalThis.document    = {
@@ -1254,7 +1277,8 @@ test.describe('fileServer auto-refresh (#23576)', () => {
         } finally {
             savedEventSource === undefined ? delete globalThis.EventSource : globalThis.EventSource = savedEventSource;
             savedDocument    === undefined ? delete globalThis.document    : globalThis.document    = savedDocument;
-            savedWindow      === undefined ? delete globalThis.window      : globalThis.window      = savedWindow
+            savedWindow      === undefined ? delete globalThis.window      : globalThis.window      = savedWindow;
+            Object.defineProperty(globalThis, 'navigator', savedNavigator)
         }
     })
 });

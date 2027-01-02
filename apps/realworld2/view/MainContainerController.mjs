@@ -15,6 +15,7 @@ import TagApi                  from '../api/Tag.mjs';
 import UserApi                 from '../api/User.mjs';
 
 /**
+ * @summary Swaps the RealWorld2 views by hash route and performs their API calls.
  * @class RealWorld2.view.MainContainerController
  * @extends Neo.controller.Component
  */

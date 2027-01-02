@@ -46,6 +46,14 @@ class SortZone extends BaseSortZone {
     }
 
     /**
+     * @summary Prevents header column resorting while a sibling header resize gesture is active.
+     * @returns {Boolean}
+     */
+    isResortable() {
+        return super.isResortable() && !this.owner.cls?.includes('neo-is-resizing')
+    }
+
+    /**
      * @param {Number} fromIndex
      * @param {Number} toIndex
      */

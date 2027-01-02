@@ -1,6 +1,8 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Data model of an entry in the Legit app's file tree, with its name, its parent and its display state.
+ *
  * @class Legit.model.File
  * @extends Neo.data.Model
  */

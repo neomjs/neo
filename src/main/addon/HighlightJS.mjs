@@ -5,7 +5,7 @@ import HighlightJs            from '../../util/HighlightJs.mjs';
 import HighlightJsLineNumbers from '../../util/HighlightJsLineNumbers.mjs';
 
 /**
- * Required for the docs app which uses highlight.js for the source views
+ * @summary Adds highlight.js support, required for the docs app's source views.
  * @class Neo.main.addon.HighlightJS
  * @extends Neo.main.addon.Base
  * @summary Main-thread DOM highlighting with the Engine bundle and optional classic-script overrides.

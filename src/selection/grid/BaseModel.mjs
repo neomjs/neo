@@ -3,7 +3,7 @@ import Model          from '../Model.mjs';
 import NeoArray       from '../../util/Array.mjs';
 
 /**
- * Abstract base class for all grid related selection models
+ * @summary Abstract base class for all grid related selection models.
  * @class Neo.selection.grid.BaseModel
  * @extends Neo.selection.Model
  * @abstract
@@ -61,7 +61,15 @@ class BaseModel extends Model {
          * @member {Boolean} selectsRows=false
          * @protected
          */
-        selectsRows: false
+        selectsRows: false,
+        /**
+         * The space-separated keys with a browser default this model replaces, a `Ctrl` combination as `Ctrl+End`. The
+         * View names them to the main thread as `data-neo-worker-keys`. Without them, the browser scrolls the grid with
+         * these keys, and the model ignores them.
+         * @member {String|null} workerKeys=null
+         * @protected
+         */
+        workerKeys: null
     }
 
     /**
@@ -77,6 +85,13 @@ class BaseModel extends Model {
      * @private
      */
     #itemLookup = null
+    /**
+     * True while {@link #select} delegates to `super.select()`, so an internal single-select `deselectAll(true)`
+     * defers cell repainting to `select()`'s single combined batch.
+     * @member {Boolean} #selecting=false
+     * @private
+     */
+    #selecting = false
     /**
      * The view instance: the `view` config resolves it by id on every read, and a row asks once per cell.
      * @member {Neo.grid.View|null} #view=null
@@ -175,7 +190,28 @@ class BaseModel extends Model {
     }
 
     /**
-     * @summary Admits arrow navigation after the grid's edit terminal: inputs keep their own arrows, and an open
+     * @summary Admits one of the {@link #workerKeys} under the rule by which `Neo.main.DomEvents#onKeyDown` keeps it
+     * from the browser, so a key never does both: inputs, other modifiers and a nested region with keys of its own
+     * keep the browser's behavior. {@link #canNavigate} comes last, since it can end an open edit.
+     * @param {Object} data
+     * @returns {Boolean}
+     * @protected
+     */
+    canJump(data) {
+        let me = this,
+            {path = []}   = data,
+            [target]      = path,
+            region        = path.find(node => node.data?.neoWorkerKeys),
+            hasOtherOwner = !!region && region.id !== me.view.id,
+            isEditable    = !!target?.isContentEditable || ['input', 'select', 'textarea'].includes(target?.tagName);
+
+        return !hasOtherOwner && !isEditable && !data.altKey && !data.metaKey && !data.shiftKey &&
+            !!me.workerKeys?.split(' ').includes((data.ctrlKey ? 'Ctrl+' : '') + data.key) &&
+            me.canNavigate(data)
+    }
+
+    /**
+     * @summary Admits keyboard navigation after the grid's edit terminal: inputs keep their own keys, and an open
      * edit on the View must commit or return to its invalid editor before selection can move.
      * A nested widget may explicitly own grid navigation; generic worker-key default suppression is not ownership.
      * @param {Object} data
@@ -249,7 +285,7 @@ class BaseModel extends Model {
 
             if (!processed.has(recordId)) {
                 processed.add(recordId);
-                record = store.get(recordId);
+                record = body.gridContainer?.getRecordById?.(recordId) ?? store.get(recordId);
                 row    = record ? body.getRow(record) : body.items.find(item => item?.record && body.getRecordId(item.record) === recordId);
 
                 if (row && me.applyRowSelection(row, record ?? row.record)) {
@@ -334,31 +370,40 @@ class BaseModel extends Model {
     }
 
     /**
-     * @param {Boolean} [silent] true to prevent a vdom update
-     * @param {Object[]|String[]} itemCollection=this.items
+     * @summary Deselects all items in the target collection and repaints affected cells unless silent.
+     * @param {Boolean}           [silent=false]             True to prevent a vdom update
+     * @param {Object[]|String[]} [itemCollection=this.items] The collection to clear
      */
-    deselectAll(silent, itemCollection) {
+    deselectAll(silent=false, itemCollection) {
         let me    = this,
             items = [...itemCollection || me.items]; // Capture items before they are removed
 
         me.#itemLookup = null;
         me.silently(() => super.deselectAll(silent, itemCollection));
 
-        me.updateCells(items)
+        !me.#selecting && me.updateCells(items, silent)
     }
 
     /**
-     * @param {Object|Object[]|String[]} items
-     * @param {Object[]|String[]} itemCollection=this.items
-     * @param {String} [selectedCls]
+     * @summary Selects one or more cells and repaints all affected rows (including cleared single-select cells) in one batch.
+     * @param {Object|Object[]|String[]} items                       The cell id or ids to select
+     * @param {Object[]|String[]}        [itemCollection=this.items] The target collection
+     * @param {String}                   [selectedCls]               Optional CSS class override
      */
     select(items, itemCollection, selectedCls) {
-        let me = this;
+        let me       = this,
+            previous = me.singleSelect && (!itemCollection || itemCollection === me.items) ? [...me.items] : [];
 
         me.#itemLookup = null;
-        me.silently(() => super.select(items, itemCollection, selectedCls));
+        me.#selecting  = true;
 
-        me.updateCells(items)
+        try {
+            me.silently(() => super.select(items, itemCollection, selectedCls))
+        } finally {
+            me.#selecting = false
+        }
+
+        me.updateCells(previous.length ? [...previous, ...(Array.isArray(items) ? items : [items])] : items)
     }
 
     /**
@@ -400,7 +445,7 @@ class BaseModel extends Model {
         let me = this;
 
         me.fire('selectionChange', {
-            records  : me.selectedRows.map(id => me.view.store.get(id)),
+            records  : me.selectedRows.map(id => me.view.gridContainer?.getRecordById?.(id) ?? me.view.store.get(id)),
             selection: me.selectedRows
         })
     }
@@ -434,6 +479,18 @@ class BaseModel extends Model {
     }
 
     /**
+     * @summary Returns the index of the row a key moves from: the first selected one, or the first row while none is.
+     * @returns {Number} -1 for a selected row the store no longer holds
+     * @protected
+     */
+    getNavigationIndex() {
+        let me   = this,
+            [id] = me.selectedRows;
+
+        return id == null ? 0 : me.view.store.indexOf(me.getRowRecord(id))
+    }
+
+    /**
      * @param {Object} path
      * @returns {Number|String|null}
      */
@@ -462,10 +519,10 @@ class BaseModel extends Model {
     getRowRecord(id) {
         if (id == null) return null;
 
-        let me    = this,
-            {view} = me,
-            {store}= view,
-            record = store.get(id);
+        let me      = this,
+            {view}  = me,
+            {store} = view,
+            record  = view.gridContainer?.getRecordById?.(id) ?? store.get(id);
 
         if (record) return record;
 
@@ -479,18 +536,17 @@ class BaseModel extends Model {
     }
 
     /**
-     * @param {Number|String} recordId
-     * @returns {Neo.grid.Row|null}
+     * @summary Cuts a step off at the first and the last row, for the keys which stop there instead of wrapping.
+     * @param {Number} step Negative for up. `Infinity` reaches the end.
+     * @returns {Number}
+     * @protected
      */
-    getRowComponent(recordId) {
-        let me = this;
+    getRowStep(step) {
+        let me    = this,
+            index = me.getNavigationIndex(),
+            last  = (me.view.store?.getCount() ?? 0) - 1;
 
-        for (let body of me.view.bodies) {
-            let found = body.items.find(r => r.record && me.view.store.getKey(r.record) === recordId);
-            if (found) return found
-        }
-
-        return null
+        return Math.max(0, Math.min(last, index + step)) - index
     }
 
     /**
@@ -560,6 +616,17 @@ class BaseModel extends Model {
     }
 
     /**
+     * Moves the selection one screen of rows along and stops at the ends, for a model with an `onNavKeyRow()`.
+     * @param {Number} direction 1 for down, -1 for up
+     * @protected
+     */
+    onNavKeyPage(direction) {
+        let me = this;
+
+        me.onNavKeyRow(me.getRowStep(me.view.getPageStep(me.getNavigationIndex(), direction)))
+    }
+
+    /**
      * @param {Neo.component.Base} component
      */
     register(component) {
@@ -595,19 +662,27 @@ class BaseModel extends Model {
     }
 
     /**
-     * @param {Number|String} recordId
-     * @param {Boolean}       [silent=false]
+     * @summary Selects a row, clearing prior selection in single-select mode, and repaints all affected rows in one batch.
+     * @param {Number|String} recordId       The record id to select
+     * @param {Boolean}       [silent=false] True to mutate VDOM without flushing row updates
      */
     selectRow(recordId, silent=false) {
-        let me = this;
+        let me        = this,
+            recordIds = [recordId];
 
         if (me.singleSelect) {
-            [...me.selectedRows].forEach(id => me.deselectRow(id))
+            me.selectedRows.forEach(id => {
+                if (id !== recordId) {
+                    recordIds.push(id)
+                }
+            });
+
+            me.selectedRows.length = 0
         }
 
         NeoArray.add(me.selectedRows, recordId);
 
-        me.updateRows(recordId, silent)
+        me.updateRows(recordIds, silent)
     }
 
     /**
@@ -632,6 +707,48 @@ class BaseModel extends Model {
         me.updateColumns(NeoArray.union(previous, dataFields), silent);
 
         return true
+    }
+
+    /**
+     * @summary Brings the row `step` rows along into view, wrapping at either end, and selects it in a model that
+     * {@link #selectsRows}.
+     *
+     * The View scrolls first, so its update carries the selection as well. A selection made before would open an update
+     * without the rows of the new place, and they had to wait for the next one.
+     * @param {Number} step
+     * @returns {Neo.data.Record|null} The record of the row, null in an empty store
+     * @protected
+     */
+    stepRow(step) {
+        let me           = this,
+            {view}       = me,
+            {store}      = view,
+            countRecords = store?.getCount() ?? 0,
+            index, record, recordId;
+
+        if (countRecords < 1) {
+            return null
+        }
+
+        index  = me.getNavigationIndex();
+        record = store.getAt(((index + step) % countRecords + countRecords) % countRecords);
+
+        if (!record) {
+            return null
+        }
+
+        view.scrollByRows(index, step);
+
+        if (me.selectsRows) {
+            if (me.hasAnnotations(record)) {
+                me.updateAnnotations(record, true)
+            } else {
+                recordId = view.getRecordId(record);
+                recordId != null && me.selectRow(recordId)
+            }
+        }
+
+        return record
     }
 
     /**
@@ -736,11 +853,13 @@ class BaseModel extends Model {
     }
 
     /**
-     * Writes the record's `selectedRecordField` flag, and the View selects the row from it. On the base, so the
-     * cell-row models inherit it along with {@link #hasAnnotations}. Without `selected` it toggles, as a row click
-     * does; a cell-row model passes the state its cell click intends, so moving within a selected row keeps it.
-     * @param {Record} record
-     * @param {Boolean} [selected] the state to write, instead of toggling
+     * @summary Writes the record's `selectedRecordField` flag so the View adopts the row selection.
+     *
+     * On the base, so the cell-row models inherit it along with {@link #hasAnnotations}. Without `selected` it toggles,
+     * as a row click does; a cell-row model passes the state its cell click intends, so moving within a selected row keeps it.
+     * {@link #stepRow} passes `true`, since a key which stays on its row keeps it as well.
+     * @param {Record}  record     The target record
+     * @param {Boolean} [selected] The state to write, instead of toggling
      */
     updateAnnotations(record, selected) {
         let me               = this,
@@ -755,7 +874,7 @@ class BaseModel extends Model {
             } else {
                 me.selectedRows.forEach(id => {
                     // We can use setSilent(), since the last change will trigger a view update
-                    id !== recordId && store.get(id).setSilent({[annotationsField]: false})
+                    id !== recordId && (store.getByInternalId(id) ?? (store.allItems || store).get(id))?.setSilent({[annotationsField]: false})
                 });
 
                 record[annotationsField] = true

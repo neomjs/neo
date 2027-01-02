@@ -182,6 +182,7 @@ function createParityScenario(client, prefix) {
             }
         };
         Neo.main.addon           ??= {};
+        Neo.main.addon.AgentLight  = {async show() {return true}};
         Neo.main.addon.EventSimulator = {
             async dispatch(payload) {
                 dispatchedEvents.push(payload);
@@ -221,6 +222,8 @@ function createParityScenario(client, prefix) {
             Neo.main.DomAccess = previousDomAccess
         }
         if (Neo.main?.addon) {
+            delete Neo.main.addon.AgentLight;
+
             if (previousEventSimulator === undefined) {
                 delete Neo.main.addon.EventSimulator
             } else {

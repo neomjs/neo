@@ -4,226 +4,39 @@ import VdomUtil                from '../../util/VDom.mjs';
 import {loadThemeHookManifest} from '../../util/Theme.mjs';
 
 /**
- * @summary Registers the JSON-RPC method prefixes one ComponentService instance answers.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {ComponentService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerComponentServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        get_component      : service,
-        get_computed_styles: service,
-        get_dom_rect       : service,
-        get_vdom           : service,
-        get_vdom_vnode     : service,
-        get_vnode          : service,
-        highlight_component: service,
-        observe_motion     : service,
-        query_component    : service,
-        query_vdom         : service,
-        verify_component   : service
-    })
-}
-
-/**
+ * @summary JSON-RPC service exposing component inspection: computed styles, DOM rects, component, VDOM and VNode trees, and motion or consistency checks.
+ *
  * Handles component-related Neural Link requests.
  * @class Neo.ai.client.ComponentService
  * @extends Neo.ai.client.Service
  */
 class ComponentService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'get_component',
+        'get_computed_styles',
+        'get_dom_rect',
+        'get_vdom',
+        'get_vdom_vnode',
+        'get_vnode',
+        'highlight_component',
+        'observe_motion',
+        'query_component',
+        'query_vdom',
+        'verify_component'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.ComponentService'
          * @protected
          */
         className: 'Neo.ai.client.ComponentService'
-    }
-
-    /**
-     * @summary Reads named computed styles, or discovers and reads Engine hooks for an empty list.
-     * @param {Object}   params
-     * @param {String}   params.componentId
-     * @param {String[]} params.variables
-     * @returns {Object}
-     */
-    async getComputedStyles({componentId, variables}) {
-        let component = Neo.getComponent(componentId);
-
-        if (!component) {
-            throw new Error(`Component not found: ${componentId}`)
-        }
-
-        if (Array.isArray(variables) && !variables.length) {
-            variables = await this.discoverThemeHookNames(component);
-
-            if (!variables.length) return {styles: {}}
-        }
-
-        let styles = await Neo.main.DomAccess.getComputedStyle({
-            id      : component.id,
-            style   : variables,
-            windowId: component.windowId
-        });
-
-        return {styles}
-    }
-
-    /**
-     * @summary Finds hook names for the component's own, inherited and additional Engine CSS sheets.
-     * @param {Neo.component.Base} component Target instance.
-     * @returns {Promise<String[]>} Unique names to resolve on the live DOM node.
-     * @protected
-     */
-    async discoverThemeHookNames(component) {
-        let   config   = Neo.windowConfigs?.[component.windowId] || Neo.config,
-              manifest = await loadThemeHookManifest(config);
-
-        if (!manifest) return [];
-
-        let   classes = new Set(),
-              names   = new Set();
-
-        for (let proto = component; proto?.className; proto = Object.getPrototypeOf(proto)) {
-            classes.add(proto.className);
-            proto.additionalThemeFiles?.forEach(name => classes.add(name))
-        }
-
-        for (const className of classes) {
-            if (!className.startsWith('Neo.')) continue;
-
-            let file = className.slice(4).replaceAll('.', '/') + '.css';
-
-            manifest.components?.[file]?.forEach(hook => names.add(hook.name))
-        }
-
-        return [...names].sort()
-    }
-
-    /**
-     * @param {Object}   params
-     * @param {String[]} params.componentIds
-     * @returns {Object}
-     */
-    async getDomRect({componentIds}) {
-        if (!Array.isArray(componentIds) || componentIds.length === 0) {
-            throw new Error('componentIds must be a non-empty array')
-        }
-
-        // Use the first component to resolve the windowId context
-        let component = Neo.getComponent(componentIds[0]);
-
-        if (!component) {
-            throw new Error(`Component not found: ${componentIds[0]}`)
-        }
-
-        let rects = await component.getDomRect(componentIds);
-
-        return {
-            rects: Array.isArray(rects) ? rects : [rects]
-        }
-    }
-
-    /**
-     * Samples component and raw DOM-node client rects over a time window, returning a rendered
-     * geometry motion trace. The perception side of drag verification: an agent drives the
-     * interaction through any dispatch path while this recorder observes where elements actually
-     * render per tick. Duration is clamped below the bridge rpc timeout; chain calls for longer
-     * windows.
-     * @param {Object}         params
-     * @param {String[]}       [params.componentIds]
-     * @param {{rowId:String}} [params.cellsOf] Expands a row's current child node ids
-     * @param {Number}         [params.durationMs=2000] clamped to [100, 8000]
-     * @param {Number}         [params.intervalMs=100]  clamped to [16, 1000]
-     * @param {String[]}       [params.nodeIds] Raw DOM element ids to sample
-     * @param {String}         [params.windowId] Required for deterministic node-only multi-window sampling
-     * @returns {Object} {componentIds, nodeIds, targetIds, samples: [{t, rects}]}
-     */
-    async observeMotion({cellsOf, componentIds, durationMs = 2000, intervalMs = 100, nodeIds, windowId}) {
-        componentIds = ComponentService.normalizeIdArray(componentIds, 'componentIds');
-        nodeIds      = ComponentService.normalizeIdArray(nodeIds,      'nodeIds');
-
-        let components = componentIds.map(id => {
-            let component = Neo.getComponent(id);
-
-            if (!component) {
-                throw new Error(`Component not found: ${id}`)
-            }
-
-            return component
-        });
-
-        windowId ??= components[0]?.windowId;
-
-        if (cellsOf?.rowId) {
-            let rowNodeIds = await Neo.main.DomAccess.getChildNodeIds({id: cellsOf.rowId, windowId});
-
-            if (rowNodeIds === null) {
-                throw new Error(`Row node not found: ${cellsOf.rowId}`)
-            }
-
-            nodeIds.push(...rowNodeIds)
-        }
-
-        if (componentIds.length === 0 && nodeIds.length === 0) {
-            throw new Error('componentIds, nodeIds, or cellsOf must provide at least one target')
-        }
-
-        durationMs = Math.max(100, Math.min(durationMs, 8000));
-        intervalMs = Math.max(16,  Math.min(intervalMs, 1000));
-
-        let
-            samples   = [],
-            start     = Date.now(),
-            targetIds = componentIds.concat(nodeIds);
-
-        while (Date.now() - start < durationMs) {
-            let
-                t     = Date.now() - start,
-                rects = componentIds.length > 0 && nodeIds.length === 0 && !cellsOf ?
-                    await components[0].getDomRect(componentIds) :
-                    await Neo.main.DomAccess.getBoundingClientRect({id: targetIds, windowId});
-
-            samples.push({
-                t,
-                rects: (Array.isArray(rects) ? rects : [rects]).map(ComponentService.serializeMotionRect)
-            });
-
-            await this.timeout(intervalMs)
-        }
-
-        return {componentIds, nodeIds, targetIds, samples}
-    }
-
-    /**
-     * Compares a container's three child-order surfaces — logical items, vdom child nodes,
-     * and the rendered DOM — and reports mismatches (count, order, membership, duplicates).
-     * The duplication detector: a column/item existing twice is a surface disagreement.
-     * A vdom node stamped `removeDom` is withheld from the DOM by contract (a withdrawn
-     * focus-gated action, a `removeDom`-hidden child), so the DOM is expected to lack it.
-     * @param {Object} params
-     * @param {String} params.componentId
-     * @returns {Object}
-     */
-    async verifyComponentConsistency({componentId}) {
-        let component = Neo.getComponent(componentId);
-
-        if (!component) {
-            throw new Error(`Component not found: ${componentId}`)
-        }
-
-        let
-            itemIds    = (component.items || []).map(item => item?.id).filter(Boolean),
-            childNodes = component.getVdomItemsRoot?.()?.cn || component.vdom?.cn || [],
-            vdomIds    = childNodes.map(node => node?.componentId || node?.id).filter(Boolean),
-            // A child component sits in `cn` as a `{componentId}` placeholder; the marker is stamped on its own vdom root
-            withheldIds = childNodes
-                .filter(node => node?.removeDom === true || (node?.componentId && Neo.getComponent(node.componentId)?.vdom?.removeDom === true))
-                .map(node => node.componentId || node.id).filter(Boolean),
-            rootId      = component.getVdomItemsRoot?.()?.id || componentId;
-
-        let domIds = await Neo.main.DomAccess.getChildNodeIds({id: rootId, windowId: component.windowId});
-
-        return ComponentService.diffChildSurfaces({componentId, domIds, itemIds, vdomIds, withheldIds})
     }
 
     /**
@@ -317,56 +130,124 @@ class ComponentService extends Service {
     }
 
     /**
-     * Paints the highlight for `duration`, then restores exactly the keys it wrote — by value,
-     * `null` where the component had none. A style key leaves the vdom root only through `null`
-     * (`Neo.component.Base#style_`); assigning the pre-highlight object keeps it painted.
-     * @param {Object} params
-     * @param {String} params.componentId
-     * @param {Object} [params.options]
+     * @summary Finds hook names for the component's own, inherited and additional Engine CSS sheets.
+     * @param {Neo.component.Base} component Target instance.
+     * @returns {Promise<String[]>} Unique names to resolve on the live DOM node.
+     * @protected
+     */
+    async discoverThemeHookNames(component) {
+        let   config   = Neo.windowConfigs?.[component.windowId] || Neo.config,
+              manifest = await loadThemeHookManifest(config);
+
+        if (!manifest) return [];
+
+        let   classes = new Set(),
+              names   = new Set();
+
+        for (let proto = component; proto?.className; proto = Object.getPrototypeOf(proto)) {
+            classes.add(proto.className);
+            proto.additionalThemeFiles?.forEach(name => classes.add(name))
+        }
+
+        for (const className of classes) {
+            if (!className.startsWith('Neo.')) continue;
+
+            let file = className.slice(4).replaceAll('.', '/') + '.css';
+
+            manifest.components?.[file]?.forEach(hook => names.add(hook.name))
+        }
+
+        return [...names].sort()
+    }
+
+    /**
+     * @param {String} [rootId]
+     * @returns {Neo.component.Base|null}
+     */
+    getComponentRoot(rootId) {
+        if (rootId) {
+            return Neo.getComponent(rootId)
+        }
+
+        let apps = Object.values(Neo.apps || {});
+
+        if (apps.length > 0) {
+            return apps[0].mainView
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Serialize the requested component tree within the caller's admitted branches.
+     * @param {Object}  params
+     * @param {Number}  [params.depth]
+     * @param {Boolean} [params.lean=true]
+     * @param {String}  [params.rootId]
+     * @param {Object}  [context] Admitted component identities for a browser request
      * @returns {Object}
      */
-    highlightComponent({componentId, options}) {
+    getComponentTree({depth, lean=true, rootId}, context) {
+        return {
+            tree: this.serializeComponent({
+                admitted : context?.webMcpComponents,
+                component: this.getComponentRoot(rootId),
+                lean,
+                maxDepth : depth || -1
+            })
+        }
+    }
+
+    /**
+     * @summary Reads named computed styles, or discovers and reads Engine hooks for an empty list.
+     * @param {Object}   params
+     * @param {String}   params.componentId
+     * @param {String[]} params.variables
+     * @returns {Object}
+     */
+    async getComputedStyles({componentId, variables}) {
         let component = Neo.getComponent(componentId);
 
         if (!component) {
             throw new Error(`Component not found: ${componentId}`)
         }
 
-        options = options || {};
+        if (Array.isArray(variables) && !variables.length) {
+            variables = await this.discoverThemeHookNames(component);
 
-        let
-            color     = options.color    || 'red',
-            duration  = options.duration || 2000,
-            mode      = options.style    || 'outline', // 'outline' or 'box-shadow'
-            original  = component.style || {},
-            highlight = mode === 'outline' ?
-                {outline: `2px solid ${color}`, outlineOffset: '-2px'} :
-                {boxShadow: `0 0 10px ${color}, inset 0 0 10px ${color}`},
-            restore   = Object.fromEntries(Object.keys(highlight).map(key => [key, original[key] ?? null]));
+            if (!variables.length) return {styles: {}}
+        }
 
-        component.style = {...original, ...highlight};
-
-        this.timeout(duration).then(() => {
-            !component.isDestroyed && (component.style = {...original, ...restore})
+        let styles = await Neo.main.DomAccess.getComputedStyle({
+            id      : component.id,
+            style   : variables,
+            windowId: component.windowId
         });
 
-        return {success: true}
+        return {styles}
     }
 
     /**
-     * @param {Object}  params
-     * @param {Number}  [params.depth]
-     * @param {Boolean} [params.lean=true]
-     * @param {String}  [params.rootId]
+     * @param {Object}   params
+     * @param {String[]} params.componentIds
      * @returns {Object}
      */
-    getComponentTree({depth, lean=true, rootId}) {
+    async getDomRect({componentIds}) {
+        if (!Array.isArray(componentIds) || componentIds.length === 0) {
+            throw new Error('componentIds must be a non-empty array')
+        }
+
+        // Use the first component to resolve the windowId context
+        let component = Neo.getComponent(componentIds[0]);
+
+        if (!component) {
+            throw new Error(`Component not found: ${componentIds[0]}`)
+        }
+
+        let rects = await component.getDomRect(componentIds);
+
         return {
-            tree: this.serializeComponent({
-                component: this.getComponentRoot(rootId),
-                lean,
-                maxDepth : depth || -1
-            })
+            rects: Array.isArray(rects) ? rects : [rects]
         }
     }
 
@@ -388,18 +269,6 @@ class ComponentService extends Service {
      * @param {String} [params.rootId]
      * @returns {Object}
      */
-    getVnodeTree({depth, rootId}) {
-        let component = this.getComponentRoot(rootId);
-        if (!component) throw new Error('Root component not found');
-        return {vnode: TreeBuilder.getVnodeTree(component.vnode, depth)}
-    }
-
-    /**
-     * @param {Object} params
-     * @param {Number} [params.depth]
-     * @param {String} [params.rootId]
-     * @returns {Object}
-     */
     getVdomVnode({depth, rootId}) {
         let component = this.getComponentRoot(rootId);
         if (!component) throw new Error('Root component not found');
@@ -410,15 +279,132 @@ class ComponentService extends Service {
     }
 
     /**
+     * @param {Object} params
+     * @param {Number} [params.depth]
+     * @param {String} [params.rootId]
+     * @returns {Object}
+     */
+    getVnodeTree({depth, rootId}) {
+        let component = this.getComponentRoot(rootId);
+        if (!component) throw new Error('Root component not found');
+        return {vnode: TreeBuilder.getVnodeTree(component.vnode, depth)}
+    }
+
+    /**
+     * @summary Points a person at a component with a light that is drawn beside the app, so the component's own `style`
+     * stays the app's. While the app shows who acts ({@link Neo.ai.AgentLight}), the light has the agent's color and name.
+     * @param {Object} params
+     * @param {String} params.componentId
+     * @param {Object} [params.options]
+     * @param {String} [params.options.color]           The agent's own, or `red` for an agent without one
+     * @param {Number} [params.options.duration=2000]   In ms
+     * @param {String} [params.options.style='outline'] `outline` draws a frame, `box-shadow` a frame that glows
+     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
+     * @returns {Promise<Object>} `{success}`: false when there is nothing to see, for the component is not in the DOM or out of sight
+     */
+    async highlightComponent({componentId, options}, context) {
+        let component    = Neo.getComponent(componentId),
+            {agentLight} = this.client,
+            agent        = agentLight.getAgent(context?.agentId),
+            {color=agent?.color || 'red', duration=2000, style='outline'} = options || {};
+
+        if (!component) {
+            throw new Error(`Component not found: ${componentId}`)
+        }
+
+        return {success: await agentLight.light({
+            ...agent,
+            color,
+            duration,
+            glow    : style === 'box-shadow',
+            id      : componentId,
+            windowId: component.windowId
+        })}
+    }
+
+    /**
+     * Samples component and raw DOM-node client rects over a time window, returning a rendered
+     * geometry motion trace. The perception side of drag verification: an agent drives the
+     * interaction through any dispatch path while this recorder observes where elements actually
+     * render per tick. Duration is clamped below the bridge rpc timeout; chain calls for longer
+     * windows.
+     * @param {Object}         params
+     * @param {String[]}       [params.componentIds]
+     * @param {{rowId:String}} [params.cellsOf] Expands a row's current child node ids
+     * @param {Number}         [params.durationMs=2000] clamped to [100, 8000]
+     * @param {Number}         [params.intervalMs=100]  clamped to [16, 1000]
+     * @param {String[]}       [params.nodeIds] Raw DOM element ids to sample
+     * @param {String}         [params.windowId] Required for deterministic node-only multi-window sampling
+     * @returns {Object} {componentIds, nodeIds, targetIds, samples: [{t, rects}]}
+     */
+    async observeMotion({cellsOf, componentIds, durationMs = 2000, intervalMs = 100, nodeIds, windowId}) {
+        componentIds = ComponentService.normalizeIdArray(componentIds, 'componentIds');
+        nodeIds      = ComponentService.normalizeIdArray(nodeIds,      'nodeIds');
+
+        let components = componentIds.map(id => {
+            let component = Neo.getComponent(id);
+
+            if (!component) {
+                throw new Error(`Component not found: ${id}`)
+            }
+
+            return component
+        });
+
+        windowId ??= components[0]?.windowId;
+
+        if (cellsOf?.rowId) {
+            let rowNodeIds = await Neo.main.DomAccess.getChildNodeIds({id: cellsOf.rowId, windowId});
+
+            if (rowNodeIds === null) {
+                throw new Error(`Row node not found: ${cellsOf.rowId}`)
+            }
+
+            nodeIds.push(...rowNodeIds)
+        }
+
+        if (componentIds.length === 0 && nodeIds.length === 0) {
+            throw new Error('componentIds, nodeIds, or cellsOf must provide at least one target')
+        }
+
+        durationMs = Math.max(100, Math.min(durationMs, 8000));
+        intervalMs = Math.max(16,  Math.min(intervalMs, 1000));
+
+        let
+            samples   = [],
+            start     = Date.now(),
+            targetIds = componentIds.concat(nodeIds);
+
+        while (Date.now() - start < durationMs) {
+            let
+                t     = Date.now() - start,
+                rects = componentIds.length > 0 && nodeIds.length === 0 && !cellsOf ?
+                    await components[0].getDomRect(componentIds) :
+                    await Neo.main.DomAccess.getBoundingClientRect({id: targetIds, windowId});
+
+            samples.push({
+                t,
+                rects: (Array.isArray(rects) ? rects : [rects]).map(ComponentService.serializeMotionRect)
+            });
+
+            await this.timeout(intervalMs)
+        }
+
+        return {componentIds, nodeIds, targetIds, samples}
+    }
+
+    /**
+     * @summary Filter matches to the caller's scope before reading any requested properties.
      * @param {Object}   params
      * @param {String}   [params.rootId]
      * @param {Object}   params.selector
      * @param {String[]} [params.returnProperties] Property paths, read like `get_instance_properties` reads them: a
      * dotted path reaches a nested value (`store.count`), and one that resolves to nothing returns `null`, so the key
      * stays visible
+     * @param {Object}   [context] Admitted component identities for a browser request
      * @returns {Object}
      */
-    queryComponent({rootId, selector, returnProperties}) {
+    queryComponent({rootId, selector, returnProperties}, context) {
         let matches;
 
         if (rootId) {
@@ -428,6 +414,8 @@ class ComponentService extends Service {
         } else {
             matches = Neo.manager.Component.find(selector)
         }
+
+        if (context?.webMcpComponents) matches = matches.filter(item => context.webMcpComponents.has(item));
 
         let components = matches.map(c => {
             if (Array.isArray(returnProperties) && returnProperties.length > 0) {
@@ -469,34 +457,17 @@ class ComponentService extends Service {
     }
 
     /**
-     * @param {String} [rootId]
-     * @returns {Neo.component.Base|null}
-     */
-    getComponentRoot(rootId) {
-        if (rootId) {
-            return Neo.getComponent(rootId)
-        }
-
-        let apps = Object.values(Neo.apps || {});
-
-        if (apps.length > 0) {
-            return apps[0].mainView
-        }
-
-        return null
-    }
-
-    /**
      * @summary Serializes a component hierarchy while preserving direct parent-child structure.
      * @param {Object} data
+     * @param {Set}                [data.admitted] Only follow branches visible to the requesting document
      * @param {Neo.component.Base} data.component
      * @param {Number}             [data.currentDepth=1]
      * @param {Boolean}            [data.lean=true]
      * @param {Number}             [data.maxDepth=-1]
      * @returns {Object}
      */
-    serializeComponent({component, currentDepth=1, lean=true, maxDepth=-1}) {
-        if (!component) return null;
+    serializeComponent({admitted, component, currentDepth=1, lean=true, maxDepth=-1}) {
+        if (!component || admitted && !admitted.has(component)) return null;
 
         let result;
 
@@ -512,8 +483,11 @@ class ComponentService extends Service {
         if (maxDepth === -1 || currentDepth < maxDepth) {
             let children = Neo.manager.Component.getDirectChildren(component.id);
 
+            if (admitted) children = children.filter(child => admitted.has(child));
+
             if (children && children.length > 0) {
                 result.items = children.map(child => this.serializeComponent({
+                    admitted,
                     component   : child,
                     currentDepth: currentDepth + 1,
                     lean,
@@ -523,6 +497,38 @@ class ComponentService extends Service {
         }
 
         return result
+    }
+
+    /**
+     * Compares a container's three child-order surfaces — logical items, vdom child nodes,
+     * and the rendered DOM — and reports mismatches (count, order, membership, duplicates).
+     * The duplication detector: a column/item existing twice is a surface disagreement.
+     * A vdom node stamped `removeDom` is withheld from the DOM by contract (a withdrawn
+     * focus-gated action, a `removeDom`-hidden child), so the DOM is expected to lack it.
+     * @param {Object} params
+     * @param {String} params.componentId
+     * @returns {Object}
+     */
+    async verifyComponentConsistency({componentId}) {
+        let component = Neo.getComponent(componentId);
+
+        if (!component) {
+            throw new Error(`Component not found: ${componentId}`)
+        }
+
+        let
+            itemIds    = (component.items || []).map(item => item?.id).filter(Boolean),
+            childNodes = component.getVdomItemsRoot?.()?.cn || component.vdom?.cn || [],
+            vdomIds    = childNodes.map(node => node?.componentId || node?.id).filter(Boolean),
+            // A child component sits in `cn` as a `{componentId}` placeholder; the marker is stamped on its own vdom root
+            withheldIds = childNodes
+                .filter(node => node?.removeDom === true || (node?.componentId && Neo.getComponent(node.componentId)?.vdom?.removeDom === true))
+                .map(node => node.componentId || node.id).filter(Boolean),
+            rootId      = component.getVdomItemsRoot?.()?.id || componentId;
+
+        let domIds = await Neo.main.DomAccess.getChildNodeIds({id: rootId, windowId: component.windowId});
+
+        return ComponentService.diffChildSurfaces({componentId, domIds, itemIds, vdomIds, withheldIds})
     }
 }
 

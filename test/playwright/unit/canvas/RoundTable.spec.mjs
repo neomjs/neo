@@ -442,7 +442,17 @@ test.describe('Neo.canvas.RoundTable — the scene and its inputs', () => {
         calm.items[1][6] = [[3, 'A', 60]];
         renderer.setRecord({record: calm});
 
-        expect(renderer.words.legend.map(([name]) => name), 'no change request, no key').toEqual(['Claude', 'Gemini', 'GPT', 'Contributors'])
+        expect(renderer.words.legend.map(([name]) => name), 'no change request, no key').toEqual(['Claude', 'Gemini', 'GPT', 'Contributors']);
+
+        const custom = record();
+
+        custom.seats[4] = {id: 'door', kind: 'door', name: 'Team'};
+        custom.seats[5] = {id: 'merge', kind: 'merge', label: 'Merge gate', name: 'Merge'};
+        renderer.setRecord({record: custom});
+
+        expect(renderer.words.legend.map(([name]) => name), 'legend uses the door seat\'s own name').toEqual(['Claude', 'Gemini', 'GPT', 'Team', '1 change request']);
+        expect(renderer.labels.at(-1), 'merge seat honors an explicit label override').toBe('Merge gate');
+        expect(renderer.getStats().seats.at(-1).name, 'seat name stays intact when label overrides drawn text').toBe('Merge')
     });
 
     test('the replay\'s clock ends before the next day\'s name: with its zone, without it, or not at all', () => {

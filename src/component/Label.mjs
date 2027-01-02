@@ -1,7 +1,7 @@
 import Component from './Base.mjs';
 
 /**
- * Convenience class to render a label with a text
+ * @summary Convenience class to render a label with a text.
  * @class Neo.component.Label
  * @extends Neo.component.Base
  */

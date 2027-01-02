@@ -141,8 +141,10 @@
         padding-top      : 12px;
         width            : 264px;
 
-        > .portal-examples-find-field {
-            margin: 0 12px;
+        > .portal-examples-find-field.neo-searchfield.neo-textfield {
+            --neo-textfield-input-padding: 4px;
+
+            margin-inline: 12px 8px;
         }
 
         > .portal-examples-group-index-list {

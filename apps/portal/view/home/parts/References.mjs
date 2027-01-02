@@ -2,6 +2,7 @@ import BaseContainer from './BaseContainer.mjs';
 import Carousel      from "../../../../../src/component/Carousel.mjs";
 
 /**
+ * @summary Section with a carousel of quotes about Neo.mjs, currently not part of the home page.
  * @class Portal.view.home.parts.References
  * @extends Portal.view.home.parts.BaseContainer
  */

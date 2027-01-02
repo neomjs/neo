@@ -36,6 +36,10 @@ class DragZone extends BaseDragZone {
      * @protected
      */
     dragStartPending = false
+    /** @member {Object[]|null} #ownerDomListeners=null */
+    #ownerDomListeners = null
+    /** @member {Neo.data.Store|Neo.collection.Base|null} #store=null */
+    #store = null
 
     /**
      * @param {Object} config
@@ -48,20 +52,17 @@ class DragZone extends BaseDragZone {
             opts    = {delegate: '.neo-draggable', scope: me},
             {store} = owner;
 
-        owner.addDomListeners([
+        me.#ownerDomListeners = [
             {'drag:end'  : me.onDragEnd,   ...opts},
             {'drag:start': me.onDragStart, ...opts}
-        ]);
+        ];
+        me.#store = store;
 
-        store.on({
-            load : me.onStoreLoad,
-            scope: me
-        });
+        owner.addDomListeners(me.#ownerDomListeners);
+        store?.on({load: me.onStoreLoad, scope: me});
 
         // check if the store is already loaded
-        if (store.getCount() > 0) {
-            me.onStoreLoad()
-        }
+        store?.getCount() > 0 && me.onStoreLoad()
     }
 
     /**
@@ -98,6 +99,21 @@ class DragZone extends BaseDragZone {
     }
 
     /**
+     * @summary Detaches DOM listeners from a live owner and always unsubscribes from the bound store's load event.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me      = this,
+            {owner} = me,
+            store   = me.#store || owner?.store;
+
+        owner && !owner.isDestroying && !owner.isDestroyed && me.#ownerDomListeners && owner.removeDomListeners(me.#ownerDomListeners);
+        store && !store.isDestroyed && store.un({load: me.onStoreLoad, scope: me});
+        me.#ownerDomListeners = me.#store = null;
+        super.destroy(...args)
+    }
+
+    /**
      * @param {Object} record
      * @param {Number} index
      * @returns {Object|null} vdom
@@ -127,11 +143,19 @@ class DragZone extends BaseDragZone {
     }
 
     /**
+     * Opens the page again before the drop is worked out: a running drag locks it (`DragProxyComponent.css`), and the
+     * next press need not wait until the proxy has landed.
      * @param {Object} data
      * @returns {Promise<void>}
      */
     onDragEnd(data) {
-        return this.queueDragStep(() => this.processDragEnd(data))
+        let me = this;
+
+        return me.queueDragStep(() => {
+            me.isDestroyed || me.owner.removeCls('neo-is-dragging');
+
+            return me.processDragEnd(data)
+        })
     }
 
     /**
@@ -155,10 +179,10 @@ class DragZone extends BaseDragZone {
     }
 
     /**
-     *
+     * @summary Syncs `.neo-draggable` on list items after store load based on the owner's active drag state.
      */
     onStoreLoad() {
-        this.adjustListItemCls(true)
+        this.adjustListItemCls(Boolean(this.isDragEnabled()))
     }
 
     /**

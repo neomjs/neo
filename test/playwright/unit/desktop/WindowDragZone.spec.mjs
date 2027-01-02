@@ -5,7 +5,10 @@ setup();
 import {expect, test} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Dialog         from '../../../../src/dialog/Base.mjs';
+import VdomHelper     from '../../../../src/vdom/Helper.mjs';
 import WindowDragZone from '../../../../src/desktop/WindowDragZone.mjs';
+import '../../../../src/manager/Instance.mjs';
 
 /** @summary Drives the desktop boundary with actual App-side move and terminal handlers and an asynchronous native host. */
 test.describe('desktop window tear-out gesture', () => {
@@ -34,7 +37,7 @@ test.describe('desktop window tear-out gesture', () => {
             fire                 : () => {},
             gesture              : {abort: new AbortController(), id: 1, offsetX: 100, offsetY: 20,
                 rect: {width: 960, height: 560}, x: 20, y: 20},
-            owner   : {focus() {}, removeCls() {}, setTearOutSourceVisible: visible => visibility.push(visible), style: {}, tearOut: host},
+            owner   : {focus() {}, getFittedSize: Dialog.prototype.getFittedSize, removeCls() {}, set(values) {Object.assign(this, values)}, setTearOutSourceVisible: visible => visibility.push(visible), style: {}, tearOut: host},
             windowId: 1
         })
     });
@@ -152,5 +155,89 @@ test.describe('desktop window tear-out gesture', () => {
 
         expect(owner.style).toMatchObject({left: '100px', top: '30px', width: '790px', height: '460px'});
         expect(events).toEqual(['end'])
+    });
+
+    test('drop-time clamping syncs owner width and height configs and vnode, while unclamped drops leave them unchanged', async () => {
+        const origApplyDeltas = Neo.applyDeltas,
+              domAccess       = Neo.main.DomAccess,
+              origSyncMask    = domAccess.syncModalMask,
+              origTrapFocus   = domAccess.trapFocus;
+
+        Neo.applyDeltas         = async () => {};
+        domAccess.syncModalMask = () => {};
+        domAccess.trapFocus     = () => {};
+
+        const dialog = Neo.create(Dialog, {
+            appName            : 'WindowDragZoneConfigSyncTest',
+            autoInitVnode      : false,
+            autoMount          : false,
+            boundaryContainerId: 'workspace',
+            draggable          : false,
+            height             : 480,
+            resizable          : false,
+            style              : {zIndex: 101},
+            width              : 720,
+            windowId           : 1
+        });
+
+        try {
+            const setCalls = [],
+                  origSet  = dialog.set.bind(dialog);
+
+            dialog.set = values => {
+                setCalls.push({...values});
+                return origSet(values)
+            };
+
+            // 1. Clamped drop on both axes syncs width, height, and vnode in one batched set()
+            dialog.isDragging = true;
+            dialog.getDomRect = async () => ({left: 0, top: 0, right: 650, bottom: 360, width: 650, height: 360});
+            zone.owner        = dialog;
+            zone.gesture      = {
+                abort  : new AbortController(),
+                id     : 10,
+                offsetX: 50,
+                offsetY: 20,
+                rect   : {width: 720, height: 480},
+                x      : 100,
+                y      : 100
+            };
+
+            await zone.finishGesture({clientX: 200, clientY: 150});
+
+            expect(setCalls).toHaveLength(1);
+            expect(setCalls[0]).toMatchObject({height: 360, isDragging: false, width: 650});
+            expect(dialog.isDragging).toBe(false);
+            expect(dialog.width).toBe(650);
+            expect(dialog.height).toBe(360);
+            expect(VdomHelper.createVnode(dialog.vdom).style).toMatchObject({height: '360px', width: '650px'});
+
+            // 2. Unclamped drop leaves width and height unchanged (no width/height keys written)
+            setCalls.length   = 0;
+            dialog.getDomRect = async () => ({left: 0, top: 0, right: 1200, bottom: 800, width: 1200, height: 800});
+            zone.gesture      = {
+                abort  : new AbortController(),
+                id     : 11,
+                offsetX: 50,
+                offsetY: 20,
+                rect   : {width: 650, height: 360},
+                x      : 10,
+                y      : 10
+            };
+
+            await zone.finishGesture({clientX: 100, clientY: 80});
+
+            expect(setCalls).toHaveLength(1);
+            expect(Object.hasOwn(setCalls[0], 'width')).toBe(false);
+            expect(Object.hasOwn(setCalls[0], 'height')).toBe(false);
+            expect(dialog.width).toBe(650);
+            expect(dialog.height).toBe(360)
+        } finally {
+            zone.owner              = {focus() {}, getFittedSize: Dialog.prototype.getFittedSize, removeCls() {}, set(values) {Object.assign(this, values)}, setTearOutSourceVisible() {}, style: {}, tearOut: host};
+            dialog.destroy();
+            Neo.applyDeltas         = origApplyDeltas;
+            domAccess.syncModalMask = origSyncMask;
+            domAccess.trapFocus     = origTrapFocus
+        }
     })
 });

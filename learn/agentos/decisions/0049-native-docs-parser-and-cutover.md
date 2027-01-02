@@ -50,11 +50,26 @@ export const onStart = () => Neo.app({mainView: Viewport, name: 'Docs'});
 - **Actionable load errors:** When `docs/output` is missing (`404`) or schema-incompatible/outdated (including after `npm update`), the reader displays an explicit error naming `npm run generate-docs-json`.
 - **Verified Engine provenance & local workspace links:** `buildScripts/release/publish.mjs` writes `.neo-source-revision.json` (matching `computeEnginePackageDigest` + release commit SHA, packaged into the npm tarball and staged Pages build) so Engine classes render verified GitHub blob links instead of `"Source unverified"`. Workspace-owned classes (`isEngineSource === false`) link directly to their local workspace source files.
 
+**Optional lessons after 14.3.** [The pilot decision](https://github.com/neomjs/neo/discussions/24413#discussioncomment-20611898)
+keeps connections to Learn and Examples separate from class shards. The generator writes `practice.json` only
+when the installed Engine declares lessons. It stages the lookup and its `index.json` entry together. The
+entry carries `practiceSchemaVersion`, the Engine's `packageVersion`, the declared keys and the SHA-256 digest
+of the exact file bytes. The lookup stays under 100 KB and counts toward the 25 MB total. A missing, stale
+or incompatible lookup leaves the reference usable. The digest detects a mismatched file and grants no
+permission to execute code. The source revision and class schema are unchanged.
+
 ### 2.3 Option D: Zero-dependency `typeParser.mjs` & shared Acorn parser (`buildScripts/docs/parser/`)
 
 - **Zero external parser dependencies (`-55` packages, `+0` added):** `buildScripts/docs/parser/typeParser.mjs` (`~180–220` LOC recursive descent) replaces `catharsis` in `buildScripts/util/check-jsdoc-types.mjs` and backs docs extraction. It parses `100%` of the live corpus (`33,275` `{type}` tags / `1,413` distinct across `2,025` files, covering `11` constructs), adds standard TypeScript constructs (`{a: Object|null}`, `{name?: String}`, `(v: String) => Boolean`, `keyof T`, `[A, B]`), exposes `Neo.*` symbol AST spans, and fails loudly on malformed expressions in unit tests. It preserves a 1-file swap seam if grammar complexity ever outgrows `~250` LOC.
 - **Shared Acorn AST helpers:** `buildScripts/docs/parser/index.mjs` unifies `scanClasses`, `memberComment`, and `keyName` across `buildScripts/docs/referencePreview/extractor.mjs`, `buildScripts/util/check-coding-guidelines.mjs`, `buildScripts/util/codingGuidelinesJsdoc.mjs`, and `buildScripts/util/moveSourceTransforms.mjs`. `jsdoc-api`-only `losesInlineDefault` rules retire and `.github/CODING_GUIDELINES.md` §§11–12 simplify to the native JSDoc+TS grammar.
 - **Extractor completeness & file-size discipline:** Close all `3` measured extractor gaps (`defineComponent(...)` components, core `src/` non-class `@class` singletons + `module:Neo.config`, and duplicate childapp `className` disambiguation), and decompose `extractor.mjs` (`1,215` LOC) and the promoted Docs `MainContainer.mjs` (`1,237` LOC) below `1,000` code lines each.
+
+**Lesson authorship.** Put `<!-- neo-api: Neo.data.Store/config/pageSize -->` immediately below the heading
+that explains the request. An example card can declare `"teaches": ["Neo.data.Store/config/pageSize"]`.
+A class lesson uses just the class ID. Derive the guide route from the published tree and the heading
+from the same text rules as Learn. Fail a broken declaration or ambiguous heading at generation. Omit
+hidden destinations and report exclusions. Resolve the nearest lesson during the existing class and mixin
+fold, so a change of default can inherit a lesson and an unrelated API with the same spelling cannot.
 
 ### 2.4 Native `docs/output/class-hierarchy.json` & canonical `/docs` cutover
 
@@ -62,6 +77,14 @@ export const onStart = () => Neo.app({mainView: Viewport, name: 'Docs'});
 - **Single-pass canonical output & legacy retirement:** `generateDocsJson.mjs` emits `docs/output/{index.json,search.json,classes/<ClassName>.json}` directly (no `all.json`, `structure.json`, or `reference-preview/` prefix). Route aliases preserve `#/viewClass/{className}` (verified with `buildScripts/util/geometry-probe.mjs` and its spec), `#/reference/{classId}...` and `#/viewSource/{className}...`. `addReactiveTags.mjs` and `checkReactiveTags.mjs` move off `all.json`; `jsdoc-api`, `buildScripts/docs/docletPipeline/` (`7` files), `namespaceTree.mjs`, the `19` legacy/switch `docs/app/` files, `docs/resources/reference-preview/reference.css`, the `16` legacy CSS files, `HighlightJS`, and `enableDocsPreviewCta` are deleted.
 
 - **Public addresses (amended 2026-12-22, #24471):** The Portal shows a class at `/docs/<ClassId>` and a member at `/docs/<ClassId>/<kind>/<name>`, where the kind of a static member is `static`. Saved `/docs-preview/...` addresses are replaced by the same path under `/docs`. `/docs/` and `/docs/index.html` stay the standalone reader with its hash routes. One entry in `routerIgnorePaths` of `apps/portal/neo-config.json` names the class addresses (a leading `!`, `src/util/Route.mjs`), and the router of the page and `buildScripts/util/fileServer.mjs` both read it. Class addresses join the sitemap together with the pages #24463 generates for crawlers.
+
+**Host behavior.** The landing page makes no lesson request. An eligible selection loads the lookup once
+per index. Portal can navigate to a guide in place and restore the original member on Back. Standalone
+Docs opens a guide separately. Running examples always leave the reader available. Consumer workspaces
+build from their installed Engine without contacting a server and label public destinations **Live site**
+because those pages can change independently of the installed version. Keep the two-line entry and the
+existing inspector. Executing guide code inside Docs would require a separate decision and a demonstrated
+need beyond the available examples.
 
 ### 2.5 Sequencing, consumer migrations, and `14.2` / semver boundary
 

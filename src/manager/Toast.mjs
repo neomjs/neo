@@ -2,7 +2,7 @@ import Manager  from './Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
- * See Neo.dialog.Toast for examples
+ * @summary Manager creating and stacking toast notifications; see Neo.dialog.Toast for examples.
  * @class Neo.manager.Toast
  * @extends Neo.manager.Base
  * @singleton
@@ -60,6 +60,14 @@ class Toast extends Manager {
     }
 
     /**
+     * @summary Creates a fresh map of toast position arrays keyed by {@link #positions}.
+     * @returns {Object}
+     */
+    createPositionMap() {
+        return Object.fromEntries(Toast.positions.map(position => [position, []]))
+    }
+
+    /**
      * Create the Toast definition and pass it to the Collection
      * @param {Object} toast
      * @returns {String|null}
@@ -89,14 +97,6 @@ class Toast extends Manager {
         })
 
         return toast.id
-    }
-
-    /**
-     * @summary Creates a fresh map of toast position arrays keyed by {@link #positions}.
-     * @returns {Object}
-     */
-    createPositionMap() {
-        return Object.fromEntries(Toast.positions.map(position => [position, []]))
     }
 
     /**

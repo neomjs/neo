@@ -49,14 +49,17 @@
     "max-positional-params": ["MainContainer.applySponsorshipTick"],
     "method-jsdoc": ["MainContainer.destroy","MainContainer.onConstructed","MainContainer.onFeedButtonClick","MainContainer.onResetButtonClick","MainContainer.stopFeedTimers","MainContainer.syncThemeButton","MainContainer.tickFeed"],
     "method-order": ["MainContainer.applySponsorshipTick","MainContainer.destroy"],
+    "no-screaming-snake-case": ["TICK_DELTAS"],
     "prefer-me-alias": ["MainContainer.onFeedButtonClick","MainContainer.onResetButtonClick","MainContainer.onThemeButtonClick","MainContainer.scheduleFeed","MainContainer.stopFeedTimers","MainContainer.tickFeed"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/cellTypes/MainStore.mjs": {
+    "no-screaming-snake-case": ["TIER_ICONS"],
     "prefer-me-alias": ["MainStore.resetDirectory"]
   },
   "examples/grid/container/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.description","MainContainer.exampleComponentFlex","MainContainer.exampleContainerConfig","MainContainer.layout"],
+    "no-screaming-snake-case": ["MODEL_GUIDANCE"],
     "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.onRadioViewChange","MainContainer.onReset"]
   },
   "examples/grid/container/MainModel.mjs": {
@@ -64,6 +67,7 @@
   },
   "examples/grid/container/MainStore.mjs": {
     "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "no-screaming-snake-case": ["ROSTER_DATA"],
     "static-config-order": ["MainStore.data"]
   },
   "examples/grid/contentSizedRows/MainContainer.mjs": {
@@ -77,8 +81,12 @@
   "examples/grid/export/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onShowCsvClick","MainContainer.syncThemeButton","MainContainer.updateCsvPane"],
     "method-order": ["MainContainer.afterSetDelimiter","MainContainer.destroy"],
+    "no-screaming-snake-case": ["PREVIEW_LINES"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick","MainContainer.storeListeners"],
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/export/MainStore.mjs": {
+    "no-screaming-snake-case": ["FORMULA_CUSTOMER","FORMULA_INVOICE"]
   },
   "examples/grid/filtering/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onResetClick","MainContainer.syncThemeButton"],
@@ -89,6 +97,12 @@
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/localFirstDesk/DeskView.mjs": {
+    "no-screaming-snake-case": ["STATUS_LABELS"]
+  },
+  "examples/grid/localFirstDesk/OrderData.mjs": {
+    "no-screaming-snake-case": ["CATALOG_ITEMS","DB_NAME","DB_VERSION","DEFAULT_ORDER_COUNT","JOURNAL_STORE","MAX_ORDER_COUNT","MAX_ORDER_QTY","META_STORE","OrderData.DB_NAME","OrderData.DB_VERSION","OrderData.DEFAULT_ORDER_COUNT","OrderData.JOURNAL_STORE","OrderData.MAX_ORDER_COUNT","OrderData.MAX_ORDER_QTY","OrderData.META_STORE","OrderData.RECORDS_STORE","RECORDS_STORE"]
   },
   "examples/grid/lockedColumns/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
@@ -115,6 +129,7 @@
   },
   "examples/grid/nestedRecordFields/MainStore.mjs": {
     "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "no-screaming-snake-case": ["INITIAL_RECORDS"],
     "static-config-order": ["MainStore.data"]
   },
   "examples/grid/nestedRecordFields/Viewport.mjs": {
@@ -127,6 +142,9 @@
   "examples/grid/orderReviewDesk/MainContainer.mjs": {
     "static-config-order": ["MainContainer.items"]
   },
+  "examples/grid/orderReviewDesk/OrderData.mjs": {
+    "no-screaming-snake-case": ["CATALOG_ITEMS","DEFAULT_ORDER_COUNT","EXCEPTION_BY_INDEX","MAX_ORDER_QTY","OrderData.DEFAULT_ORDER_COUNT","OrderData.MAX_ORDER_QTY","OrderData.SEEDED_EXCEPTIONS","SEEDED_EXCEPTIONS"]
+  },
   "examples/grid/orderReviewDesk/OrderModel.mjs": {
     "static-config-order": ["OrderModel.fields"]
   },
@@ -134,23 +152,6 @@
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
-  },
-  "examples/grid/serverSide/MainContainer.mjs": {
-    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.syncThemeButton"],
-    "method-order": ["MainContainer.describeRequest","MainContainer.destroy","MainContainer.onThemeButtonClick"],
-    "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.items","MainContainer.layout","MainContainer.stateProvider"],
-    "prefer-me-alias": ["MainContainer.destroy","MainContainer.onRequest","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.setBusy"],
-    "static-config-order": ["MainContainer.items"]
-  },
-  "examples/grid/serverSide/MainModel.mjs": {
-    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
-  },
-  "examples/grid/serverSide/MainStore.mjs": {
-    "missing-config-jsdoc": ["MainStore.className","MainStore.model","MainStore.pageSize","MainStore.pipeline","MainStore.remoteFilter","MainStore.remoteSort","MainStore.sorters"],
-    "static-config-order": ["MainStore.pipeline"]
-  },
-  "examples/grid/serverSide/SimulatedConnection.mjs": {
-    "missing-config-jsdoc": ["SimulatedConnection.className"]
   },
   "examples/grid/streaming/FooterToolbar.mjs": {
     "prefer-me-alias": ["FooterToolbar.onStoreMutate"]
@@ -162,10 +163,15 @@
   "examples/grid/streaming/MainStore.mjs": {
     "prefer-me-alias": ["MainStore.load"]
   },
+  "examples/grid/streaming/StreamConnection.mjs": {
+    "no-screaming-snake-case": ["APPROX_BYTES_PER_ROW","BATCH_SIZE","FIRST_BATCH_SIZE","TOTAL_ROWS"]
+  },
   "examples/grid/tree/GridContainer.mjs": {
+    "no-screaming-snake-case": ["STATUS_CLS"],
     "static-config-order": ["GridContainer.columns"]
   },
   "examples/grid/tree/MainStore.mjs": {
+    "no-screaming-snake-case": ["RAW_BUDGET_NODES","ROLLUP_FIELDS"],
     "prefer-me-alias": ["MainStore.onRecordChange"],
     "static-config-order": ["MainStore.data"]
   },

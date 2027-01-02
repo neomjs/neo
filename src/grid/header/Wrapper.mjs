@@ -570,7 +570,7 @@ class Wrapper extends BaseContainer {
             me.headerToolbar = me.createToolbar(centerButtons || [])
         } else if (centerButtons) {
             destroyReplacedButtons(me.headerToolbar, centerButtons);
-            me.headerToolbar.items = centerButtons;
+            me.headerToolbar._items = centerButtons;
             me.headerToolbar.createItems()
         }
 
@@ -580,7 +580,7 @@ class Wrapper extends BaseContainer {
                 me.headerStart = me.createToolbar(lockedStartButtons || [], 'start')
             } else if (lockedStartButtons) {
                 destroyReplacedButtons(me.headerStart, lockedStartButtons);
-                me.headerStart.items = lockedStartButtons;
+                me.headerStart._items = lockedStartButtons;
                 me.headerStart.createItems()
             }
         }
@@ -591,7 +591,7 @@ class Wrapper extends BaseContainer {
                 me.headerEnd = me.createToolbar(lockedEndButtons || [], 'end')
             } else if (lockedEndButtons) {
                 destroyReplacedButtons(me.headerEnd, lockedEndButtons);
-                me.headerEnd.items = lockedEndButtons;
+                me.headerEnd._items = lockedEndButtons;
                 me.headerEnd.createItems()
             }
         }
@@ -624,7 +624,7 @@ class Wrapper extends BaseContainer {
 
         me.syncGroupRow();
 
-        me.items = [me.groupRow, ...me.getToolbars()].filter(Boolean);
+        me._items = [me.groupRow, ...me.getToolbars()].filter(Boolean);
         me.createItems();
         me.syncColumnMenuState();
         me.syncAriaRows();

@@ -1,6 +1,8 @@
 import AmChartComponent from '../../../src/component/wrapper/AmChart.mjs';
 
 /**
+ * @summary Bar chart of the Colors app, showing how many grid cells have each color.
+ *
  * @class Colors.view.BarChartComponent
  * @extends Neo.component.wrapper.AmChart
  */

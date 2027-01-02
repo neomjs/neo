@@ -1,6 +1,7 @@
 import Component from '../../../../src/component/Base.mjs';
 
 /**
+ * @summary Popular tags sidebar of the RealWorld2 home view.
  * @class RealWorld2.view.article.TagListComponent
  * @extends Neo.component.Base
  */
@@ -80,7 +81,7 @@ class TagListComponent extends Component {
     afterSetActiveTag(value, oldValue) {
         if (oldValue !== undefined) {
             this.fire('tagChange', {
-                oldValue: oldValue,
+                oldValue,
                 value   : value
             });
         }

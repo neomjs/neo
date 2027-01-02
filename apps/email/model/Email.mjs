@@ -1,6 +1,8 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Data model of an email in the email demo app: sender, recipients, title, content and send date.
+ *
  * @class Email.model.Email
  * @extends Neo.data.Model
  */

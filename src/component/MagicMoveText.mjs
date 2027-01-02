@@ -238,13 +238,20 @@ class MagicMoveText extends Component {
      * @protected
      */
     async addResizeObserver(mounted) {
-        let {id, windowId} = this,
-            ResizeObserver = await Neo.currentWorker.getAddon('ResizeObserver', windowId);
+        let me             = this,
+            {id, windowId} = me,
+            ResizeObserver = await Neo.currentWorker?.getAddon('ResizeObserver', windowId);
+
+        // A destroyed component never registers: the addon may resolve after destroy() ran.
+        // An unmount racing the addon resolution must not register either.
+        if (!ResizeObserver || (mounted && (me.isDestroyed || me.isDestroying || !me.mounted))) {
+            return
+        }
 
         ResizeObserver[mounted ? 'register' : 'unregister']({id, windowId});
 
         if (mounted) {
-            this.initialResizeEvent = true
+            me.initialResizeEvent = true
         }
     }
 
@@ -300,8 +307,16 @@ class MagicMoveText extends Component {
 
         if (value) {
             me.getDomRect().then(rect => {
+                if (me.isDestroyed || !rect) return;
+
                 me.contentHeight = rect.height;
                 me.contentWidth  = rect.width;
+
+                return me.layoutUnmeasuredText()
+            }).catch(error => {
+                if (error !== Neo.isDestroyed) {
+                    throw error
+                }
             })
         } else {
             me.previousChars = []
@@ -316,54 +331,36 @@ class MagicMoveText extends Component {
 
     /**
      * This is the main entry point for the animation when the `text` config is changed.
-     * It orchestrates the measurement and animation phases. It also contains a `try/catch`
-     * block to handle potential errors during the complex animation logic, with a single-retry
-     * mechanism to recover from transient states by clearing the cache and re-running the process.
+     * A non-empty text runs through `renderText()`, an emptied text removes the rendered characters.
      * @param {String} value    The new text value.
      * @param {String} oldValue The old text value.
      * @returns {Promise<void>}
      * @protected
      */
     async afterSetText(value, oldValue) {
-        let me               = this,
-            {measureElement} = me;
+        let me = this;
 
-        if (oldValue) {
+        // Only measured characters got painted, so only they can move or fade out
+        if (oldValue && me.chars[0]?.left !== undefined) {
             me.previousChars = me.chars
         }
 
         if (value) {
-            try {
-                me.chars = [];
-                measureElement.cn = [];
+            await me.renderText(value)
+        } else if (oldValue !== undefined) {
+            // Clearing the text ('' or null) must remove the rendered characters as well,
+            // or the previous string's spans stay in the DOM forever. The initial
+            // construction pass (oldValue === undefined) has no rendered state to clear.
+            me.isTransitioning = false;
+            me.setSilent({
+                chars        : [],
+                charsVdom    : [],
+                previousChars: []
+            });
+            me.removeMeasureElements();
+            me.visualWrapper.cn = [];
 
-                value?.split('').forEach(char => {
-                    me.chars.push({name: char});
-                    measureElement.cn.push({tag: 'span', text: char})
-                });
-
-                if (me.mounted) {
-                    await me.measureChars()
-                }
-
-                if (me.isDestroyed) return;
-
-                await me.updateChars()
-            } catch (e) {
-                if (e === Neo.isDestroyed) return;
-
-                if (!me.isRetrying) {
-                    me.isRetrying    = true;
-                    me.previousChars = [];
-
-                    // Reset a transitioning state
-                    me.visualWrapper.cn.length = 0;
-
-                    await me.afterSetText(value, oldValue)
-                }
-            }
-
-            me.isRetrying = false
+            me.update()
         }
     }
 
@@ -434,25 +431,46 @@ class MagicMoveText extends Component {
 
     /**
      * Advances the text to the next string in the `cycleTexts` array.
+     * A no-op while `cycleTexts` is empty, so the default `autoCycle: true` cannot crash.
      * @protected
      */
     cycleText() {
         let me = this;
+
+        if (!me.cycleTexts?.length) return;
 
         me.text         = me.cycleTexts[me.currentIndex];
         me.currentIndex = (me.currentIndex + 1) % me.cycleTexts.length
     }
 
     /**
-     * @summary Stops any active auto-cycle timer and removes the app visibility listener before destruction.
+     * @summary Stops any active auto-cycle timer, unregisters from the ResizeObserver addon and removes
+     * the app visibility listener before destruction.
      * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
         me.startAutoCycle(false);
+        me.mounted && me.addResizeObserver(false);
         me.app?.un('visibilitychange', me.onVisibilityChange, me);
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Lays out a `text` which arrived before the component could measure its characters.
+     *
+     * `renderText()` paints measured positions only. A text set before mounting therefore waits
+     * for the first DOM rect, since assigning the same value again would not fire `afterSetText()`.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async layoutUnmeasuredText() {
+        let me = this;
+
+        if (me.mounted && me.text && me.chars[0]?.left === undefined) {
+            await me.renderText(me.text)
+        }
     }
 
     /**
@@ -464,9 +482,23 @@ class MagicMoveText extends Component {
      * @protected
      */
     async measureChars() {
-        let me = this,
-            {measureElement, measureWrapper} = me,
+        let me                                      = this,
+            {chars, measureElement, measureWrapper} = me,
             parentRect, rects, rootRect;
+
+        // An empty component has nothing to measure; dropping the measurement elements
+        // here also skips two empty VDOM round-trips when onResize() fires on it.
+        if (!me.chars.length) {
+            me.removeMeasureElements();
+            return
+        }
+
+        // A prior measurement cycle dropped the measurement spans (removeMeasureElements());
+        // rebuild them from me.chars so a later onResize() re-measures the live positions
+        // instead of bailing out on the rects.length !== chars.length race guard below.
+        if (!measureElement.cn.length && me.chars.length) {
+            me.chars.forEach(char => measureElement.cn.push({tag: 'span', text: char.name}))
+        }
 
         measureWrapper.style = {
             height: me.contentHeight + 'px',
@@ -480,7 +512,8 @@ class MagicMoveText extends Component {
         await me.timeout(20);
 
         rects      = await me.getDomRect([me.id, measureWrapper.id, ...measureElement.cn.map(node => node.id)]);
-        if (me.isDestroyed) return;
+        // A newer text owns the measurement elements now and measures them itself
+        if (me.isDestroyed || me.chars !== chars) return;
         rootRect   = rects.shift();
         parentRect = rects.shift();
 
@@ -496,6 +529,9 @@ class MagicMoveText extends Component {
 
         // Race condition guard: If text changed while we were measuring, me.chars might be out of sync.
         if (rects.length !== me.chars.length) {
+            me.removeMeasureElements();
+
+            await me.promiseUpdate();
             return
         }
 
@@ -503,6 +539,8 @@ class MagicMoveText extends Component {
             me.chars[index].left = `${rect.left - parentRect.left}px`;
             me.chars[index].top  = `${rect.top  - parentRect.top }px`;
         });
+
+        me.removeMeasureElements();
 
         await me.promiseUpdate()
     }
@@ -524,6 +562,8 @@ class MagicMoveText extends Component {
         if (!me.initialResizeEvent) {
             if (!me.isTransitioning) {
                 await me.measureChars();
+
+                if (me.isDestroyed) return;
 
                 me.charsVdom = me.createCharsVdom(me.chars.map(char => char.name))
             }
@@ -554,6 +594,67 @@ class MagicMoveText extends Component {
                 me.startAutoCycle()
             }
         }
+    }
+
+    /**
+     * Hides the measurement wrapper again and drops the measured character spans, as the
+     * `measureChars()` JSDoc promises: the measurement elements leave the DOM on every exit
+     * that can still update, instead of staying hidden inside it.
+     * @protected
+     */
+    removeMeasureElements() {
+        let me = this;
+
+        me.measureWrapper.removeDom = true;
+        me.measureElement.cn        = []
+    }
+
+    /**
+     * @summary Builds the characters of a non-empty text, measures them and animates the transition.
+     *
+     * An unmounted component only builds the characters, `layoutUnmeasuredText()` paints them once
+     * mounted. A newer text replaces `chars` and paints itself, so an outdated run stops after
+     * measuring. A failed transition gets a single retry from a cleared state.
+     * @param {String} value The text to render
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async renderText(value) {
+        let me               = this,
+            {measureElement} = me,
+            chars            = [];
+
+        try {
+            me.chars          = chars;
+            measureElement.cn = [];
+
+            value.split('').forEach(char => {
+                chars.push({name: char});
+                measureElement.cn.push({tag: 'span', text: char})
+            });
+
+            if (!me.mounted) return;
+
+            await me.measureChars();
+
+            if (me.isDestroyed || me.chars !== chars) return;
+
+            await me.updateChars()
+        } catch (e) {
+            if (e === Neo.isDestroyed) return;
+
+            if (!me.isRetrying) {
+                me.isRetrying    = true;
+                me.previousChars = [];
+
+                // Reset a transitioning state
+                me.visualWrapper.cn.length = 0;
+
+                await me.renderText(value)
+            }
+        }
+
+        me.isRetrying = false
     }
 
     /**
@@ -588,6 +689,10 @@ class MagicMoveText extends Component {
         }
 
         if (start) {
+            // Without a non-empty cycleTexts array there is nothing to cycle through; the default
+            // autoCycle: true must not arm a timer whose first tick would crash.
+            if (!me.cycleTexts?.length) return;
+
             me.intervalId = setInterval(me.cycleText.bind(me), me.autoCycleInterval);
 
             me.timeout(20).then(() => {

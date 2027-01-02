@@ -7,6 +7,7 @@ import TagApi              from '../api/Tag.mjs';
 import UserApi             from '../api/User.mjs';
 
 /**
+ * @summary Routes the hash to the RealWorld pages and runs their API calls.
  * @class RealWorld.view.MainContainerController
  * @extends Neo.controller.Component
  */

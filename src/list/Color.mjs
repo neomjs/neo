@@ -43,6 +43,7 @@ class Color extends List {
     silentSelectUpdate = false
 
     /**
+     * @summary Renders a color swatch icon (checked when selected) and label text for a list item.
      * Override this method for custom renderers
      * @param {Object} record
      * @param {Number} index
@@ -50,8 +51,8 @@ class Color extends List {
      */
     createItemContent(record, index) {
         let me         = this,
-            id         = record[me.store.keyProperty],
-            isSelected = me.selectionModel.isSelected(me.getItemId(id));
+            id         = me.getRecordId(record),
+            isSelected = me.selectionModel?.isSelected(me.getItemId(id));
 
         return [{
             tag  : 'i',
@@ -84,6 +85,7 @@ class Color extends List {
     }
 
     /**
+     * @summary Rebuilds swatch items to reflect selection state and focuses the first selected item when non-empty.
      * @param {String[]} items
      */
     onSelect(items) {
@@ -91,7 +93,7 @@ class Color extends List {
 
         me.createItems(me.silentSelectUpdate);
 
-        !me.silentSelect && me.focus(items[0])
+        !me.silentSelect && items?.length > 0 && me.focus(items[0])
     }
 }
 

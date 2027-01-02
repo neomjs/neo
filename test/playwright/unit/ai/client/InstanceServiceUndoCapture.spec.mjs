@@ -31,6 +31,38 @@ import WriteGuard         from '../../../../../src/ai/WriteGuard.mjs';
 
 const ID = {agentId: 'agent-a', sessionId: 'sess-a'};
 
+/**
+ * @summary A component with the three kinds of value whose read-back is no plain copy of what was sent.
+ * @class Neo.test.ai.client.Dial
+ * @extends Neo.component.Base
+ */
+class Dial extends Component {
+    static config = {
+        className: 'Neo.test.ai.client.Dial',
+        /**
+         * Keeps the last function it was given.
+         * @member {Function|null} listener_=null
+         * @reactive
+         */
+        listener_: null,
+        /**
+         * Stays undefined, whatever it is given.
+         * @member {undefined} note_=undefined
+         * @reactive
+         */
+        note_: undefined
+    }
+
+    // A field behind an accessor, which set() handles apart from the configs
+    get angle()      {return this.position ?? 0}
+    set angle(value) {this.position = Math.max(-1, Math.min(1, value))}
+
+    beforeSetListener(value, oldValue) {return typeof value === 'function' ? value : oldValue}
+    beforeSetNote()                    {} // no answer, so nothing is set
+}
+
+Dial = Neo.setupClass(Dial);
+
 test.describe('Neo.ai.client.InstanceService — set_instance_properties undo capture', () => {
     let component, service, transactionService;
 
@@ -44,6 +76,33 @@ test.describe('Neo.ai.client.InstanceService — set_instance_properties undo ca
 
     test.afterEach(() => {
         component.destroy()
+    });
+
+    test('the answer names a value that did not stay and a name nobody has, and nothing else', () => {
+        const write = properties => service.setInstanceProperties({id: 'undo-capture-cmp', properties}, ID);
+
+        // hideMode takes 'removeDom' or 'visibility'; beforeSetHideMode() keeps the old one for anything else
+        expect(write({hideMode: 'nowhere', width: 300})).toEqual({success: true, actual: {hideMode: 'removeDom'}});
+        expect(write({hideMode: ['visibility']})).toEqual({success: true, actual: {hideMode: 'removeDom'}});
+        expect(write({iconCLs: 'fa fa-home'})).toEqual({success: true, unknown: ['iconCLs']});
+        // What was sent as an object merges, and what is no scalar any more is not echoed
+        expect(write({cls: 'a b', style: {color: 'red'}, width: 320})).toEqual({success: true});
+        expect(component.width).toBe(320)
+    });
+
+    test('the answer holds what JSON can carry, and sees a field behind an accessor', () => {
+        component.destroy();
+        component = Neo.create(Dial, {appName, id: 'undo-capture-cmp', listener: () => {}});
+
+        const write = properties => service.setInstanceProperties({id: 'undo-capture-cmp', properties}, ID);
+
+        expect(write({listener: 'nobody'})).toEqual({success: true});  // a function stands, and JSON has no word for it
+        expect(write({note: null})).toEqual({success: true});          // undefined stands, and null is JSON's word for it
+        expect(write({note: 'new'})).toEqual({success: true, actual: {note: null}});
+        expect(write({angle: 5})).toEqual({success: true, actual: {angle: 1}});
+
+        // The record keeps the field as well: a redo reads what to set from there
+        expect(transactionService.stackOf({id: ID}).committed.at(-1).ops[0].forward.args.properties).toEqual({angle: 5})
     });
 
     test('captures set⁻¹ (the old values) onto the writer stack for an enforcement-granted agent write', () => {

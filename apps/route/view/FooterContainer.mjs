@@ -2,6 +2,8 @@ import Button    from '../../../src/button/Base.mjs';
 import Container from '../../../src/container/Base.mjs';
 
 /**
+ * @summary Footer of the Route app, with a button which opens the contact page.
+ *
  * @class Route.view.FooterContainer
  * @extends Neo.container.Base
  */

@@ -3,6 +3,8 @@ import Gallery      from '../../../../src/component/Gallery.mjs';
 import Util         from '../../Util.mjs';
 
 /**
+ * @summary Country-bound gallery of the SharedCovid app: one flag card per country record.
+ *
  * @class SharedCovid.view.country.Gallery
  * @extends Neo.component.Gallery
  */

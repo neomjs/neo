@@ -111,6 +111,15 @@ test.describe('Rectangle', () => {
         });
     });
 
+    test('getReach is the distance to the farthest corner, from inside and from outside', () => {
+        const rect = new Rectangle(10, 20, 100, 50);
+
+        expect(rect.getReach(10, 20)).toBeCloseTo(Math.hypot(100, 50), 9);
+        expect(rect.getReach(60, 45)).toBeCloseTo(Math.hypot(50, 25), 9);
+        expect(rect.getReach(-290, 45)).toBeCloseTo(Math.hypot(400, 25), 9);
+        expect(rect.getReach(110, 470)).toBeCloseTo(Math.hypot(100, 450), 9)
+    });
+
     test.describe('constrain', () => {
         test('Should constrain fitting subject rectangle', () => {
             const constrainTo = new Rectangle(0, 0, 200, 200);
@@ -560,6 +569,86 @@ test.describe('Rectangle', () => {
                 });
                 expect(result.equals(new Rectangle(150, 300, 50, 200))).toBe(true);
             });
+        });
+    });
+    test.describe('moveBy / moveTo', () => {
+        const finiteRect = (rect) => ({
+            x   : rect.x, y: rect.y, width: rect.width, height: rect.height,
+            left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom
+        });
+
+        test('moveBy shifts a Rectangle and a DOMRect without NaN and without mutating the source', () => {
+            for (const source of [new Rectangle(10, 20, 100, 50), new DOMRect(10, 20, 100, 50)]) {
+                const moved = Rectangle.moveBy(source, 5, 10);
+
+                expect(finiteRect(moved)).toEqual({x: 15, y: 30, width: 100, height: 50, left: 15, top: 30, right: 115, bottom: 80});
+                expect(finiteRect(source)).toEqual({x: 10, y: 20, width: 100, height: 50, left: 10, top: 20, right: 110, bottom: 70});
+            }
+        });
+
+        test('moveTo repositions a Rectangle and a DOMRect without NaN and without mutating the source', () => {
+            for (const source of [new Rectangle(10, 20, 100, 50), new DOMRect(10, 20, 100, 50)]) {
+                const moved = Rectangle.moveTo(source, 50, 60);
+
+                expect(finiteRect(moved)).toEqual({x: 50, y: 60, width: 100, height: 50, left: 50, top: 60, right: 150, bottom: 110});
+                expect(finiteRect(source)).toEqual({x: 10, y: 20, width: 100, height: 50, left: 10, top: 20, right: 110, bottom: 70});
+            }
+        });
+
+        test('a null axis leaves that axis unchanged', () => {
+            const source = new Rectangle(10, 20, 100, 50);
+
+            expect(finiteRect(Rectangle.moveBy(source, 5, null))).toEqual({x: 15, y: 20, width: 100, height: 50, left: 15, top: 20, right: 115, bottom: 70});
+            expect(finiteRect(Rectangle.moveBy(source, null, 7))).toEqual({x: 10, y: 27, width: 100, height: 50, left: 10, top: 27, right: 110, bottom: 77});
+            expect(finiteRect(Rectangle.moveTo(source, null, 60))).toEqual({x: 10, y: 60, width: 100, height: 50, left: 10, top: 60, right: 110, bottom: 110});
+            expect(finiteRect(Rectangle.moveTo(source, 30, null))).toEqual({x: 30, y: 20, width: 100, height: 50, left: 30, top: 20, right: 130, bottom: 70})
+        });
+
+        test('zero deltas and zero coordinates are applied, not skipped', () => {
+            const source = new Rectangle(10, 20, 100, 50);
+
+            expect(finiteRect(Rectangle.moveBy(source, 0, 0))).toEqual({x: 10, y: 20, width: 100, height: 50, left: 10, top: 20, right: 110, bottom: 70});
+            expect(finiteRect(Rectangle.moveTo(source, 0, 0))).toEqual({x: 0, y: 0, width: 100, height: 50, left: 0, top: 0, right: 100, bottom: 50})
+        });
+
+        test('plain rect objects keep working and keep their own axes intact', () => {
+            const source = {x: 10, y: 20, width: 100, height: 50, left: 10, top: 20, right: 110, bottom: 70};
+            const moved  = Rectangle.moveBy(source, -3, 4);
+
+            expect(finiteRect(moved)).toEqual({x: 7, y: 24, width: 100, height: 50, left: 7, top: 24, right: 107, bottom: 74});
+            expect(source.x).toBe(10);
+            expect(source.right).toBe(110)
+        });
+
+        test('a moved proxy rect feeds leavesSide and excludes with finite values, like the dialog drag path', () => {
+            const dragStartWindowRect = new Rectangle(0, 0, 800, 600),
+                  dialogRect          = new DOMRect(200, 100, 300, 200),
+                  proxyRect           = Rectangle.moveTo(dialogRect, 850, 50);
+
+            expect(proxyRect.left, 'all four sides stay finite for the boundary checks').toBe(850);
+            expect(proxyRect.top).toBe(50);
+            expect(proxyRect.right, 'the right edge stays finite => the side check sees it leave').toBe(1150);
+            expect(proxyRect.bottom).toBe(250);
+            expect(Rectangle.leavesSide(dragStartWindowRect, proxyRect, 'right')).toBe(true);
+            expect(Rectangle.excludes(dragStartWindowRect, proxyRect)).toBe(true);
+
+            const leavingLeft   = Rectangle.moveTo(dialogRect, -350, 100),
+                  leavingTop    = Rectangle.moveTo(dialogRect, 100, -150),
+                  leavingBottom = Rectangle.moveTo(dialogRect, 100, 650);
+
+            expect(leavingLeft.left).toBe(-350);
+            expect(leavingTop.top).toBe(-150);
+            expect(leavingBottom.bottom).toBe(850);
+            expect(Rectangle.leavesSide(dragStartWindowRect, leavingLeft, 'left')).toBe(true);
+            expect(Rectangle.leavesSide(dragStartWindowRect, leavingTop, 'top')).toBe(true);
+            expect(Rectangle.leavesSide(dragStartWindowRect, leavingBottom, 'bottom')).toBe(true);
+
+            const inside = Rectangle.moveTo(dialogRect, 100, 100);
+            expect(Rectangle.leavesSide(dragStartWindowRect, inside, 'right')).toBe(false);
+            expect(Rectangle.leavesSide(dragStartWindowRect, inside, 'left')).toBe(false);
+            expect(Rectangle.leavesSide(dragStartWindowRect, inside, 'top')).toBe(false);
+            expect(Rectangle.leavesSide(dragStartWindowRect, inside, 'bottom')).toBe(false);
+            expect(Rectangle.excludes(dragStartWindowRect, inside)).toBe(false)
         });
     });
 });

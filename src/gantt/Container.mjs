@@ -1,7 +1,9 @@
 import ClassSystemUtil    from '../util/ClassSystem.mjs';
 import Component          from '../component/Base.mjs';
 import Events             from '../timeline/store/Events.mjs';
+import RecordFactory      from '../data/RecordFactory.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
+import Store              from '../data/Store.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
 import AddColumn          from './AddColumn.mjs';
@@ -21,7 +23,9 @@ import TaskStore          from './TaskStore.mjs';
 import * as ganttColumn   from './column/_export.mjs';
 
 const GanttColumn = Column, GanttBody = Body,
-    MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000;
+    msPerMinute   = 60_000, msPerHour = 3_600_000, msPerDay = 86_400_000,
+    // What a tree store recalculates for its tasks when it sorts, hides or reveals rows
+    treeViewFields = new Set(['childCount', 'collapsed', 'siblingCount', 'siblingIndex']);
 
 /**
  * @summary Task tree and dependency timeline with a single task-edit writer.
@@ -358,6 +362,18 @@ class Container extends SchedulerContainer {
      */
     #pendingCleanup = null
     /**
+     * True when a task or dependency event during a schedule service's `isPublishing` window can change compiled routes.
+     * @member {Boolean} #publishedRoutesDirty=false
+     * @private
+     */
+    #publishedRoutesDirty = false
+    /**
+     * True when at least one non-tree-view `recordChange` or `rowsChange` fired during the active publication window.
+     * @member {Boolean} #publishedSawTaskEvent=false
+     * @private
+     */
+    #publishedSawTaskEvent = false
+    /**
      * Functions that remove this chart's listeners from the current resource store.
      * @member {Function[]} #resourceCleanups=[]
      * @private
@@ -505,12 +521,14 @@ class Container extends SchedulerContainer {
         me.#dependencyCleanups = [];
         if (value) {
             let changed = () => {
+                    if (me.schedule?.isPublishing && me.#serviceCleanup) me.#publishedRoutesDirty = true;
                     if (me._movingTask || value.isUpdatingRows) return;
                     me.pruneDependencySelection();
+                    me.dependencyLayer?.invalidateCompiledRoutes();
                     me.#analysis?.invalidateSchedule();
                     if (!(me.schedule?.isPublishing && me.#serviceCleanup)) me.syncDependencyLayer()
                 },
-                listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed};
+                listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed, sort: changed};
             value.on(listeners);
             me.#dependencyCleanups.push(() => value.un(listeners))
         }
@@ -593,12 +611,23 @@ class Container extends SchedulerContainer {
         let me = this;
 
         me.#pendingCleanup?.();
-        me.#pendingCleanup = null;
+        me.#pendingCleanup        = null;
         me.#serviceCleanup?.();
-        me.#serviceCleanup = value?.onCommit?.(() => {
+        me.#publishedRoutesDirty  = false;
+        me.#publishedSawTaskEvent = false;
+        me.#serviceCleanup = value?.onCommit?.(commit => {
             if (me.usesService(value)) {
+                let viewportOnly = me.canReuseRoutesForCommit(commit);
+
+                me.#publishedRoutesDirty  = false;
+                me.#publishedSawTaskEvent = false;
+
+                if (!viewportOnly) {
+                    me.dependencyLayer?.invalidateCompiledRoutes()
+                }
+
                 me.#analysis?.invalidateSchedule();
-                me.syncDependencyLayer()
+                me.syncDependencyLayer({viewportOnly})
             }
         }) || null
     }
@@ -629,9 +658,11 @@ class Container extends SchedulerContainer {
 
     /**
      * @summary Binds record changes and keeps the overlay aligned.
-     * @description A store batch (`updateRows()`) re-projects the overlay once, on its `rowsChange`. Its records'
-     * `recordChange` events and the filter or sort it reapplies arrive first, while `store.isUpdatingRows` is true,
-     * and leave the overlay to that final event.
+     * @description An edited record re-projects the overlay: any field can feed a calculated date, a link's name or the
+     * `dependencyCreation` predicate. What a sort, a filter or an expansion writes to the tasks (`treeViewFields`) does
+     * not, since the store's own event follows and re-projects once for all of them. A store batch (`updateRows()`)
+     * re-projects once too, on its `rowsChange`. Its records' `recordChange` events and the filter or sort it reapplies
+     * arrive first, while `store.isUpdatingRows` is true, and leave the overlay to that final event.
      * @param {Neo.gantt.TaskStore|null} value
      * @param {Neo.gantt.TaskStore|null} oldValue
      * @protected
@@ -647,23 +678,56 @@ class Container extends SchedulerContainer {
         me.#storeCleanups = [];
         if (value) {
             // A batch's events only note that the schedule went stale; its final rowsChange invalidates and projects once
-            let stale  = false,
-                settle = (invalidate, data) => {
+            let stale      = false,
+                publishing = () => Boolean(me.schedule?.isPublishing && me.#serviceCleanup),
+                expected   = () => value.model && Neo.ns(`${RecordFactory.recordNamespace}.${value.model.className}.${value.model.id}`),
+                markDirty  = () => { if (publishing()) me.#publishedRoutesDirty = true },
+                settle     = (invalidate, data) => {
                     if (me._movingTask) return;
                     stale ||= invalidate;
                     if (value.isUpdatingRows) return;
-                    if (stale) { stale = false; me.#analysis?.invalidateSchedule(data) }
-                    if (!(me.schedule?.isPublishing && me.#serviceCleanup)) me.syncDependencyLayer()
+                    if (stale) {
+                        stale = false;
+                        me.dependencyLayer?.invalidateCompiledRoutes();
+                        me.#analysis?.invalidateSchedule(data)
+                    }
+                    if (!publishing()) me.syncDependencyLayer()
                 },
                 // A load, filter, sort or mutation lands a running cascade move, unless that move made it
-                land         = () => me._movingTask || me.#cascadeMotion?.end(),
+                land         = () => { markDirty(); me._movingTask || me.#cascadeMotion?.end() },
                 changed      = data => { land(); settle(true, data) },
+                // Whether a changed field places a bar: a recordChange lists `{name}` objects, a rowsChange plain names
+                placesBar    = data => {
+                    if (!Array.isArray(data?.fields) || !data.fields.length) return true;
+                    let names = me.getBarPlacingFields(value);
+                    return data.fields.some(field => {
+                        let name = field?.name ?? field;
+                        return typeof name !== 'string' || !name || names.includes(name)
+                    })
+                },
                 recordChange = data => {
-                    let fields = data?.fields;
-                    settle(!Array.isArray(fields) || !fields.length || fields.some(field => {
-                        let name = typeof field === 'string' ? field : field?.name;
-                        return !name || [me.startDateField, me.endDateField, 'milestone', 'parentId', 'isLeaf', 'id', value.keyProperty].includes(name)
-                    }))
+                    if (Array.isArray(data?.fields) && data.fields.length && data.fields.every(field => treeViewFields.has(field?.name))) return;
+                    let dirty = placesBar(data);
+                    if (publishing()) {
+                        let cls = expected();
+                        me.#publishedSawTaskEvent = true;
+                        if (dirty || !data?.record || !cls || data.record.constructor !== cls) me.#publishedRoutesDirty = true
+                    }
+                    settle(dirty)
+                },
+                rowsChange   = data => {
+                    let dirty = placesBar(data);
+                    if (publishing()) {
+                        let cls = expected();
+                        me.#publishedSawTaskEvent = true;
+                        if (dirty || typeof value.getRow !== 'function' || !Array.isArray(data?.keys) || !data.keys.length || data.keys.some(key => {
+                            let row = value.getRow(key);
+                            return !row || (RecordFactory.isRecord(row) && (!cls || row.constructor !== cls))
+                        })) {
+                            me.#publishedRoutesDirty = true
+                        }
+                    }
+                    settle(dirty)
                 },
                 // A sort moves rows, never dates: it lands a running move, and the links follow without a schedule pass
                 mutate       = data => {
@@ -673,7 +737,7 @@ class Container extends SchedulerContainer {
                     if (removedIds?.length) this.assignmentStore?.removeTaskAssignments(removedIds);
                     changed(data)
                 },
-                listeners    = {load: land, mutate, recordChange, rowsChange: recordChange, filter: changed, sort: data => { land(); settle(false, data) }};
+                listeners    = {load: land, mutate, recordChange, rowsChange, filter: changed, sort: data => { land(); settle(false, data) }};
             value.on(listeners);
             me.#storeCleanups.push(() => value.un(listeners))
         }
@@ -971,7 +1035,7 @@ class Container extends SchedulerContainer {
 
         if ((updates[startField] || updates[endField]) && record.duration !== undefined) {
             let unit         = String(record.durationUnit || 'hour').toLowerCase(),
-                unitMs       = unit.startsWith('day') ? MS_PER_DAY : unit.startsWith('min') ? MS_PER_MINUTE : MS_PER_HOUR,
+                unitMs       = unit.startsWith('day') ? msPerDay : unit.startsWith('min') ? msPerMinute : msPerHour,
                 spanMs       = useWorking ? Math.max(0, axis.diffWorkingMs(startMs, endMs)) : (endMs - startMs),
                 nextDuration = Math.round((spanMs / unitMs) * 100) / 100;
 
@@ -1000,6 +1064,43 @@ class Container extends SchedulerContainer {
         let allowed = this.dependencyCreation;
         return Boolean(allowed && from && from !== to && !this.store?.isDerivedParent(to) &&
             (allowed === true || typeof allowed === 'function' && allowed(from, to)))
+    }
+
+    /**
+     * @summary Reports whether a schedule-service commit can refresh the dependency layer without recompiling routes.
+     * Fails closed unless the commit declares no dependency or structural changes, lists only non-bar task fields
+     * backed by a matching store event (or an empty field list), observed no dirtying store or dependency event during
+     * publication, has no active cascade spans, uses stock model resolution with plain bar fields, and has a live
+     * caching layer using default route geometry.
+     * @param {Neo.gantt.Container.GanttScheduleCommit} [commit] Commit descriptor emitted by `schedule.onCommit`
+     * @returns {Boolean}
+     * @protected
+     */
+    canReuseRoutesForCommit(commit) {
+        let me    = this,
+            layer = me.dependencyLayer,
+            store = me.store;
+
+        if (!commit || typeof commit !== 'object' ||
+            commit.dependenciesChanged !== false || commit.structureChanged !== false ||
+            !Array.isArray(commit.changedTaskFields) ||
+            me.#publishedRoutesDirty ||
+            (commit.changedTaskFields.length > 0 && !me.#publishedSawTaskEvent) ||
+            me.drawnSpans.size > 0 ||
+            !store?.model || store.modelOf !== Store.prototype.modelOf || !me.hasPlainBarFields(store.model) ||
+            !layer || layer.isDestroyed || !layer.hasCompiledRoutes || !layer.canReuseCompiledRoutes() || !layer.usesDefaultRouteGeometry()) {
+            return false
+        }
+
+        let barFields = me.getBarPlacingFields(store),
+            fields    = commit.changedTaskFields;
+
+        for (let i = 0; i < fields.length; i++) {
+            let field = fields[i];
+            if (typeof field !== 'string' || !field || barFields.includes(field)) return false
+        }
+
+        return true
     }
 
     /**
@@ -1328,6 +1429,19 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Lists the task fields that determine a bar's geometry, row identity, or hierarchy placement.
+     * @param {Neo.data.Store|null} [store=this.store] Task store supplying `keyProperty`
+     * @param {Neo.data.Model|null} [model=store?.model] Task model fallback for `keyProperty`
+     * @returns {String[]}
+     * @protected
+     */
+    getBarPlacingFields(store=this.store, model=store?.model) {
+        let me = this;
+
+        return [me.startDateField, me.endDateField, 'milestone', 'parentId', 'isLeaf', 'id', store?.keyProperty || model?.keyProperty].filter(Boolean)
+    }
+
+    /**
      * @summary Configures the shared editor for task records.
      * @returns {Object}
      * @protected
@@ -1385,7 +1499,7 @@ class Container extends SchedulerContainer {
      * @protected
      */
     getMinimumTaskDuration({axis, isMilestone, record}) {
-        return (isMilestone ?? record.milestone) ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * MS_PER_MINUTE
+        return (isMilestone ?? record.milestone) ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * msPerMinute
     }
 
     /**
@@ -1439,6 +1553,26 @@ class Container extends SchedulerContainer {
      * @protected
      */
     getTimelineRecordStore() { return this.store }
+
+    /**
+     * @summary Reports whether all bar-placing fields on `model` are plain, non-calculated, non-converted,
+     * non-mapped fields without function defaults, so non-bar writes cannot alter a task's rendered span or identity.
+     * @param {Neo.data.Model|null} [model=this.store?.model] Task model to inspect
+     * @returns {Boolean}
+     * @protected
+     */
+    hasPlainBarFields(model=this.store?.model) {
+        let me = this;
+
+        if (!model || typeof model.getField !== 'function') {
+            return false
+        }
+
+        return me.getBarPlacingFields(me.store, model).every(name => {
+            let field = model.getField(name);
+            return !name.includes('.') && (!field || (!field.calculate && !field.convert && !field.mapping && typeof field.defaultValue !== 'function'))
+        })
+    }
 
     /**
      * @summary Loads `Neo.gantt.plugin.CellEditing`, whose date cell edits go through {@link #commitTimelineEdit}.
@@ -2026,7 +2160,7 @@ class Container extends SchedulerContainer {
                 endMs = startMs;
                 span  = [startMs, startMs]
             } else if (!isMilestone && !hasEndInput && endMs === startMs) {
-                let defaultMs = Math.max(request.minMs, useWorking ? 8 * MS_PER_HOUR : MS_PER_DAY);
+                let defaultMs = Math.max(request.minMs, useWorking ? 8 * msPerHour : msPerDay);
                 endMs = useWorking ? axis.addWorkingMs(startMs, defaultMs).getTime() : (startMs + defaultMs);
                 span  = [startMs, endMs];
                 request.hasEndInput = true;
@@ -2095,16 +2229,29 @@ class Container extends SchedulerContainer {
     /**
      * @summary Draws the dependency layer after the data in the chart's stores or on its axis changed: sends the
      * current geometry and highlights, then projects once.
+     * @param {Object}  [options={}]
+     * @param {Boolean} [options.viewportOnly=false] True to reuse compiled routes when the layer allows it
      * @returns {Object[]} The projected arrow descriptors
      */
-    syncDependencyLayer() {
+    syncDependencyLayer({viewportOnly=false}={}) {
         let me    = this,
             layer = me.ensureDependencyLayer();
 
+        if (!viewportOnly) {
+            me.#publishedRoutesDirty  = false;
+            me.#publishedSawTaskEvent = false;
+            layer.invalidateCompiledRoutes()
+        }
+
         me.syncDependencyLayerGeometry();
 
-        // A changed highlight set re-projects by itself
-        return me.syncScheduleHighlights() ? layer.arrows : layer.project()
+        if (me.syncScheduleHighlights()) {
+            return layer.arrows
+        }
+
+        return !viewportOnly && layer.hasCompiledRoutes
+            ? layer.arrows
+            : layer.project({viewportOnly})
     }
 
     /**
@@ -2286,6 +2433,16 @@ class Container extends SchedulerContainer {
 }
 
 /**
+ * Optional commit summary passed to a {@link Neo.gantt.Container.GanttScheduleService} `onCommit` listener so
+ * attached charts can reuse compiled dependency routes when only non-bar task fields changed.
+ * @typedef {Object} GanttScheduleCommit
+ * @memberof Neo.gantt.Container
+ * @property {String[]} changedTaskFields   Task field names written during the committed batch.
+ * @property {Boolean}  dependenciesChanged True when any dependency link was added, removed, reordered, or modified.
+ * @property {Boolean}  structureChanged    True when task membership, order, hierarchy, or visibility changed.
+ */
+
+/**
  * @typedef {Object} GanttScheduleService
  * @memberof Neo.gantt.Container
  * @property {Neo.gantt.TaskStore} [store] When supplied, must be the identical instance bound to the chart.
@@ -2298,7 +2455,8 @@ class Container extends SchedulerContainer {
  * @property {Function} [unlinkTasks] `unlinkTasks(edge) => Object`. Removes the link record, or refuses to.
  * The chart returns the service's result to the caller.
  * @property {Function} [onCommit] `onCommit(listener) => unsubscribe`. Notify after a batch of writes
- * is committed so every attached chart refreshes its analysis and dependency overlay.
+ * is committed, optionally passing a {@link Neo.gantt.Container.GanttScheduleCommit} descriptor, so every
+ * attached chart refreshes its analysis and dependency overlay.
  * @property {Boolean} [isPublishing] Set while publishing such a batch to defer intermediate redraws
  * in charts subscribed through `onCommit`.
  * @property {Function} [onDecisionSettled] `onDecisionSettled(id, listener) => unsubscribe | null`.

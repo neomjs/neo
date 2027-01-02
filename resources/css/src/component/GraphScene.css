@@ -1,0 +1,17 @@
+.neo-graph-scene {
+    display: block;
+    height : 100%;
+    width  : 100%;
+}
+
+.neo-graph-scene-unsupported {
+    align-items    : center;
+    color          : var(--neo-color-text-muted);
+    display        : flex;
+    font-size      : 0.875rem;
+    height         : 100%;
+    justify-content: center;
+    padding        : var(--neo-space-4);
+    text-align     : center;
+    width          : 100%;
+}

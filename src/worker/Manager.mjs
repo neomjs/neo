@@ -1,7 +1,7 @@
 import Base               from '../core/Base.mjs';
 import CanvasGroups, {
-    CANVAS_GROUP_STORAGE_KEY,
-    CANVAS_WORKER_NAME_PREFIX
+    canvasGroupStorageKey,
+    canvasWorkerNamePrefix
 }                         from './CanvasGroups.mjs';
 import DomAccess                  from '../main/DomAccess.mjs';
 import DomEvents                  from '../main/DomEvents.mjs';
@@ -158,6 +158,25 @@ class Manager extends Base {
      * @member {String|null} canvasGroup=null
      */
     canvasGroup = null
+    /**
+     * @member {Promise<String|null>|null} documentLock=null One acquisition shared by early and late worker ports.
+     * @protected
+     */
+    documentLock = null
+
+    /**
+     * @summary Hold a unique lock until the document goes away. A denied or unavailable API leaves pagehide in charge.
+     * @returns {Promise<String|null>} The name only after the browser has granted the lock
+     * @protected
+     */
+    acquireDocumentLock() {
+        return new Promise((resolve, reject) => {
+            navigator.locks.request('neo-window-' + generateUUID(), lock => {
+                resolve(lock.name);
+                return new Promise(Neo.emptyFn)
+            }).catch(reject)
+        }).catch(() => null)
+    }
 
     /**
      * @param {Object} config
@@ -256,7 +275,7 @@ class Manager extends Base {
             {fileName}    = opts,
             filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName + getWorkerGenerationQuery(Neo.config),
             isCanvas      = opts === me.workers.canvas,
-            name          = isCanvas ? CANVAS_WORKER_NAME_PREFIX + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
+            name          = isCanvas ? canvasWorkerNamePrefix + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
             isShared      = me.sharedWorkersEnabled && NeoConfig.useSharedWorkers && !(isCanvas && me.usesDedicatedCanvasWorker),
             cls           = isShared ? SharedWorker : Worker,
             worker;
@@ -330,7 +349,7 @@ class Manager extends Base {
 
             if (ssrData && key === 'app') {
                 Object.assign(workerConfig, {
-                    cssMap : ssrData.cssMap,
+                    cssMap: ssrData.cssMap,
                     useSSR: true,
                     vnode : ssrData.vnode
                 });
@@ -373,7 +392,7 @@ class Manager extends Base {
         }
 
         // A worker's own motion clock cannot read CSS synchronously, so the preference reaches it live
-        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+        let reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
         NeoConfig.prefersReducedMotion = reducedMotion.matches;
         reducedMotion.addEventListener('change', ({matches}) => me.setNeoConfig({broadcast: true, config: {prefersReducedMotion: matches}}));
@@ -405,7 +424,7 @@ class Manager extends Base {
             return navigator.serviceWorker?.controller || this.serviceWorker
         }
 
-        const item = this.workers[name];
+        let item = this.workers[name];
 
         if (item) {
             return name instanceof Worker ? name : item.worker
@@ -441,12 +460,12 @@ class Manager extends Base {
      *                                  If false, constructs a new success reply (App worker path).
      */
     handleDomUpdate(data, deltas, replyDest, forward=false) {
-        const me = this, payload = forward ? data.data : data;
+        let me = this, payload = forward ? data.data : data;
 
         if (deltas?.length > 0 || Object.keys(payload.meta || {}).length > 0) {
             me.promiseForwardMessage(data).then(msgData => {
-                const payloadData = forward ? msgData?.data : msgData,
-                      reply       = forward ? msgData : {action: 'reply', replyId: msgData.id, success: true};
+                let payloadData = forward ? msgData?.data : msgData,
+                      reply     = forward ? msgData : {action: 'reply', replyId: msgData.id, success: true};
 
                 if (!forward && payloadData?.skippedInserts > 0) {
                     reply.data = {inserted: false, skippedInserts: payloadData.skippedInserts}
@@ -499,12 +518,17 @@ class Manager extends Base {
     }
 
     /**
-     * @param {Object} data
+     * @summary Starts the app when the workers are ready. Optional document observation never delays boot.
+     * @param {Object} data The worker's startup announcement
      */
     onWorkerConstructed(data) {
         let me = this;
 
         me.constructedThreads++;
+
+        if (data?.watchDocument && me.sharedWorkersEnabled && NeoConfig.useSharedWorkers) {
+            me.watchDocument(data.origin)
+        }
 
         // To include the main thread as ready, we must wait for activeWorkers + 1
         if (!me.applicationLoaded && me.constructedThreads === me.activeWorkers + 1) {
@@ -560,7 +584,7 @@ class Manager extends Base {
             transfer = null,
             promise;
 
-        const {action, destination: dest, replyId} = data;
+        let {action, destination: dest, replyId} = data;
 
         me.fire('message:'+action, data);
 
@@ -599,7 +623,7 @@ class Manager extends Base {
                         if (payload.autoMount) {
                             // Parent-less automounts previously appended via an undefined childNodes
                             // index. Keep append semantics while making the wire field explicit.
-                            const index = payload.parentIndex ?? Number.MAX_SAFE_INTEGER;
+                            let index = payload.parentIndex ?? Number.MAX_SAFE_INTEGER;
 
                             deltas = [{
                                 action   : 'insertNode',
@@ -633,7 +657,7 @@ class Manager extends Base {
             me.promiseMessage(dest, data, transfer).then(response => {
                 me.sendMessage(response.destination, response)
             }).catch(err => {
-                const
+                let
                     reason  = err?.data ?? err,
                     message = reason?.error?.message || reason?.error || reason?.message ||
                         'Worker message forwarding failed',
@@ -708,7 +732,7 @@ class Manager extends Base {
      */
     readTopologyIdentity() {
         try {
-            const {generationToken, groupId, workspaceKey} = JSON.parse(window.sessionStorage?.getItem(this.topologyIdentityStorageKey) || 'null') || {};
+            let {generationToken, groupId, workspaceKey} = JSON.parse(window.sessionStorage?.getItem(this.topologyIdentityStorageKey) || 'null') || {};
 
             return groupId && workspaceKey && generationToken ? {generationToken, groupId, workspaceKey} : {}
         } catch {
@@ -729,7 +753,7 @@ class Manager extends Base {
      * @protected
      */
     refuseForeignDomUpdate(data, dest, windowId) {
-        const error = {
+        let error = {
             code   : 'NEO_DEAD_PORT',
             message: `A DOM update for window ${windowId} reached window ${this.windowId}`,
             name   : 'PortDisconnectedError',
@@ -770,7 +794,7 @@ class Manager extends Base {
      * @param {String} message Logged when the reload starts
      */
     reloadOnce(message) {
-        const
+        let
             key        = 'neoVersionReload',
             lastReload = parseInt(sessionStorage.getItem(key) || '0'),
             now        = Date.now();
@@ -799,7 +823,7 @@ class Manager extends Base {
 
         let stored, group;
 
-        try {stored = sessionStorage.getItem(CANVAS_GROUP_STORAGE_KEY)} catch {}
+        try {stored = sessionStorage.getItem(canvasGroupStorageKey)} catch {}
 
         group = CanvasGroups.resolveCarrier({
             hasLiveOpener : Boolean(window.opener && !window.opener.closed),
@@ -808,7 +832,7 @@ class Manager extends Base {
             stored
         });
 
-        try {sessionStorage.setItem(CANVAS_GROUP_STORAGE_KEY, group)} catch {}
+        try {sessionStorage.setItem(canvasGroupStorageKey, group)} catch {}
 
         return group
     }
@@ -871,6 +895,12 @@ class Manager extends Base {
             }
 
             if (worker) {
+                // Closing a popup aborts outstanding loads before pagehide. Retire the closed window's port
+                // first so its worker settles those calls as departures. A canceled close leaves it open.
+                if (opts.action === 'reply' && opts.reject && worker.port && window.closed) {
+                    DomEvents.onBeforeUnload()
+                }
+
                 opts.destination = dest;
                 opts.windowId ??= me.windowId;
 
@@ -971,6 +1001,29 @@ class Manager extends Base {
         });
 
         return true
+    }
+
+    /**
+     * @summary Let a supporting SharedWorker observe this document's lifetime on its own connection.
+     * Requesting a lock held by a cached page can evict it, so defer both acquisition and the hint until return.
+     * @param {String} origin The worker that announced itself
+     * @protected
+     */
+    async watchDocument(origin) {
+        let me   = this,
+            port = me.getWorker(origin)?.port;
+
+        if (!port) {
+            return
+        }
+
+        if (DomEvents.pageResume) await DomEvents.pageResume;
+        let name = await (me.documentLock ??= me.acquireDocumentLock());
+
+        if (DomEvents.pageResume) await DomEvents.pageResume;
+        if (name && me.getWorker(origin)?.port === port) {
+            me.sendMessage(origin, {action: 'watchDocument', name})
+        }
     }
 }
 

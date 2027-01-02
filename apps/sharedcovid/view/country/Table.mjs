@@ -3,6 +3,8 @@ import CountryStore from '../../store/Countries.mjs';
 import Util         from '../../Util.mjs';
 
 /**
+ * @summary Country-bound table of the SharedCovid app listing the per-country case figures.
+ *
  * @class SharedCovid.view.country.Table
  * @extends Neo.table.Container
  */

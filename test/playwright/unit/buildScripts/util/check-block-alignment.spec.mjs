@@ -1129,3 +1129,49 @@ test.describe('--base diff-scope', () => {
         expect(fs.readFileSync(dirtyFile, 'utf8')).toBe(dirtyContent);
     });
 });
+test.describe('missing files and --base (#24810)', () => {
+    let baseDir;
+
+    const git = (...args) => execFileSync('git', args, {cwd: baseDir, encoding: 'utf8'});
+    const run = (args, cwd = baseDir) => {
+        const res = spawnSync('node', [scriptPath, ...args], {cwd, encoding: 'utf8'});
+
+        return {status: res.status, output: (res.stdout ?? '') + (res.stderr ?? '')};
+    };
+
+    test.beforeEach(() => {
+        baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-blockalign-empty-'));
+        git('init');
+        git('config', 'user.email', 'test@example.com');
+        git('config', 'user.name', 'Test User');
+    });
+
+    test.afterEach(() => {
+        fs.rmSync(baseDir, {recursive: true, force: true});
+    });
+
+    test('exits 1 and names npm run pr-baseline when no file and no --base are given (AC-1)', () => {
+        for (const args of [[], ['--fix'], ['--staged'], ['--fix', '--staged']]) {
+            const res = run(args);
+            expect(res.status).toBe(1);
+            expect(res.output).toContain('npm run pr-baseline');
+        }
+    });
+
+    test('still exits 0 for --base <ref> with no changed files (AC-2)', () => {
+        const appFile = path.join(baseDir, 'app.mjs');
+        fs.writeFileSync(appFile, "import a from 'a';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'base');
+        const baseSha = git('rev-parse', 'HEAD').trim();
+
+        expect(run(['--base', baseSha]).status).toBe(0);
+    });
+
+    test('still exits 0 for one aligned file passed by name (AC-2)', () => {
+        const appFile = path.join(baseDir, 'aligned.mjs');
+        fs.writeFileSync(appFile, "import a  from 'a';\nimport bb from 'b';\n", 'utf8');
+
+        expect(run([appFile]).status).toBe(0);
+    });
+});

@@ -2,6 +2,8 @@ import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 
 /**
+ * @summary Addon exposing the popover plugin's show, hide and toggle to the App Worker.
+ *
  * Addon for Popover
  * @class Neo.main.addon.Popover
  * @extends Neo.main.addon.Base
@@ -31,37 +33,58 @@ class Popover extends Base {
     /**
      * @param {Object} data
      * @param {String} data.id
-     * @returns {Boolean}
+     * @returns {Boolean} false when the target or popover element is missing (no throw)
      */
     hide(data) {
-        this.getPopover(data.id).hidePopover();
+        let popover = this.getPopover(data?.id);
+
+        if (!popover) return false;
+
+        popover.hidePopover();
+
         return true
     }
 
     /**
      * @param {Object} data
      * @param {String} data.id
-     * @returns {Boolean}
+     * @returns {Boolean} false when the target or popover element is missing (no throw)
      */
     show(data) {
-        this.getPopover(data.id).showPopover();
+        let popover = this.getPopover(data?.id);
+
+        if (!popover) return false;
+
+        popover.showPopover();
+
         return true
     }
 
     /**
      * @param {Object} data
      * @param {String} data.id
-     * @returns {Boolean}
+     * @returns {Boolean} false when the target or popover element is missing (no throw)
      */
     toggle(data) {
-        this.getPopover(data.id).togglePopover();
+        let popover = this.getPopover(data?.id);
+
+        if (!popover) return false;
+
+        popover.togglePopover();
+
         return true
     }
 
+    /**
+     * Resolves the popover DOM element for the component id carrying the `popovertarget` attribute.
+     * @param {String} parentId
+     * @returns {HTMLElement|null} null when the parent, its `popovertarget` attribute or the popover element is missing
+     */
     getPopover(parentId) {
-        const parent = DomAccess.getElement(parentId);
+        let parent    = DomAccess.getElement(parentId),
+            popoverId = parent?.getAttribute('popovertarget');
 
-        return DomAccess.getElement(parent.getAttribute('popovertarget'))
+        return popoverId ? DomAccess.getElement(popoverId) : null
     }
 }
 

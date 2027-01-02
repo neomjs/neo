@@ -39,13 +39,73 @@ This proxy provides a unified, deeply reactive view of data across the entire St
 
 ### How Bindings and Formulas Utilize Effects
 
-*   **Bindings (`bind` config):** When you define a `bind` configuration for a classic component (e.g., `bind: {text: data => data.hello}`), Neo.mjs creates an `Effect` behind the scenes. The effect function is your formatter (`data => data.hello`). Whenever the proxy detects a change to `data.hello`, the `Effect` re-runs the formatter and updates the component's `text` config.
+*   **Bindings (`bind` config):** When you define a `bind` configuration for a classic component (e.g., `bind: {text: data => data.hello}`), Neo.mjs creates an `Effect` behind the scenes. The effect function is your formatter (`data => data.hello`). Whenever the proxy detects a change to `data.hello`, the `Effect` re-runs the formatter and updates the component's `text` config. While a bound value is `undefined`, the component keeps its own, for example `text: 'Loading…'`. Once the binding has written a value and that value leaves the state, the config becomes `null`.
 
 *   **Functional Components (`createVdom`):** Functional components take this a step further. Their entire `createVdom(config)` method is wrapped in a single `Effect`. Any state provider data accessed during the rendering of the VDOM automatically becomes a dependency. When the state changes, the entire VDOM is re-calculated and diffed seamlessly.
 
-*   **Formulas (`formulas` config):** These are effect-based computed properties within the State Provider itself. Each formula function is wrapped in a "lazy" `Effect`. When the formula accesses data (e.g., `data.a + data.b`), the `Effect` tracks `data.a` and `data.b` as dependencies. If either changes, the `Effect` re-runs the formula, and its computed result is automatically updated in the State Provider's data, which can then trigger component bindings.
+*   **Formulas (`formulas` config):** These are effect-based computed properties within a State Provider hierarchy. Each formula function is wrapped in a "lazy" `Effect`. When the formula accesses data (e.g., `data.a + data.b`), the `Effect` tracks `data.a` and `data.b` as dependencies across the provider chain. If any dependency changes, the `Effect` re-runs the formula and writes its computed result to the closest provider that owns the formula key (or the declaring provider when no ancestor declares it), which then triggers any dependent component bindings.
 
 This effects-based system significantly reduces boilerplate, eliminating the need for manual event firing and listening. It handles dependency tracking and cross-instance updates automatically.
+
+### When a Component Moves
+
+A component with a state provider of its own can move below other providers. Its bindings, store bindings and formulas follow: they read from the providers that are above it now, and write to them. While such a component has no parent at all, like a dock workspace whose page reloads, the last state of the former providers stands in for them, and what you set meanwhile goes to the next ones.
+
+A component without a state provider of its own stays with the one it found first.
+
+### One price, two locales
+
+Two views share an invoice. One reader expects **€1,234.50**, the other **1.234,50 €**.
+Keep `price` numeric in the shared provider. If a formula puts the formatted text
+there instead, both readers get the same punctuation and a sort compares strings.
+
+```mermaid
+flowchart TD
+    amount["price = 1234.5"] --> first["€1,234.50"]
+    amount --> second["1.234,50 €"]
+    english["View A · en-US"] --> first
+    german["View B · de-DE"] --> second
+```
+
+Import `Format` from `neo.mjs/src/util/Format.mjs` using the same relative path
+as your other Engine imports. In each view, bind the text once the label with
+`reference: 'total'` is available.
+
+```javascript readonly
+let total = this.getReference('total');
+
+this.getStateProvider().createBinding(total.id, 'text', data => Format.format({
+    args     : ['EUR'],
+    component: total,
+    name     : 'currency',
+    value    : data.price
+}))
+```
+
+Changing the price updates both views. Switching the first label’s
+[locale provider](../userinteraction/Localization.md) updates only the readers
+of that locale. The binding tracks the locale because the formatter reads it
+inside the effect. For a fixed-language document, pass an explicit `locale`.
+
+An application can register a name before creating its bindings. This example
+displays a distance recorded in metres as kilometres.
+
+```javascript readonly
+Format.register({
+    app      : this.app,
+    name     : 'distance',
+    formatter: ({locale, value}) => Format.format({
+        args : ['kilometer'],
+        locale,
+        name : 'unit',
+        value: value / 1000
+    })
+})
+```
+
+Pass the receiving component when you use `distance`. Its application owns the
+name, so two applications sharing a worker can choose different units. Register
+once per application. A second registration or a built-in name is rejected.
 
 ## Inline State Providers
 
@@ -100,6 +160,15 @@ Inside the Container are 2 Labels which bind their `text` config to a data prop 
 
 We can easily bind 1:1 to specific data props using the following syntax:</br>
 `bind: {text: data => data.hello}`
+
+For a single data prop its name is enough, and a nested one has a path:</br>
+`bind: {text: 'hello'}`, `bind: {text: 'user.firstName'}`
+
+A name computes nothing. `bind: {hidden: '!ready'}` looks for a data prop called `!ready`, finds none, and the
+log tells you to bind a function instead: `bind: {hidden: data => !data.ready}`
+
+A two-way binding also writes what the user changes back into the data prop, so it needs the name:</br>
+`bind: {value: {key: 'user.firstName', twoWay: true}}`
 
 ### Bindings with multiple data props
 ```javascript live-preview
@@ -375,6 +444,43 @@ This example demonstrates how formulas automatically react to changes in their d
 * When you click the "Increase Price" or "Increase Quantity" buttons, you'll observe that
   `Total` and `Discounted Total` labels update automatically, showcasing the
   effect-based reactivity of formulas.
+
+#### Hierarchical Formulas: Local Shadow vs. Ancestor Projection
+
+In large nested component trees, Rule of Thumb 3 says to keep state as low in the tree as possible so subviews stay decoupled and root providers stay lean. Yet top-level shell chrome (such as a status indicator, dirty-state badge, or aggregate summary) frequently depends on a value derived from both ancestor state and deeply nested subview state.
+
+Because `Neo.state.Provider` treats `data` declarations as the single ownership rule across the hierarchy, a formula intentionally writes to the closest provider that declares its key, an object result as a whole:
+
+*   **Project upward to an ancestor owner:** Declare the output key in the ancestor provider's `data` (for example, `statusSummary: 'idle'` on a Viewport provider) and **omit** that key from the child provider's `data`. The child keeps all of its internal state private at its own level while its formula reads both ancestor and child properties and updates the ancestor's key reactively — no imperative `onDataPropertyChange` glue and no hoisting private child inputs up to the root.
+*   **Shadow locally on the child:** Declare the output key in the child provider's `data` (or use a key no ancestor declares). The child's own declaration comes first, so the formula writes locally without mutating any ancestor.
+
+The ancestor has to declare the key before the child's formula runs for the first time. Otherwise the child creates the key for itself and stays its owner. An ancestor keeps the last projected value when the child is destroyed, and two children projecting the same key overwrite each other. Give each projected key one child, and reset the key where that child gets removed.
+
+```javascript readonly
+// Ancestor (e.g. Viewport) owns the public shell summary slot:
+stateProvider: {
+    module: StateProvider,
+    data  : {
+        baseRate     : 10,
+        statusSummary: 'idle'
+    }
+}
+
+// Nested subview keeps its private inputs local:
+// - `statusSummary` is omitted from child `data` → formula projects upward to the Viewport owner.
+// - `localTotal` is declared in child `data` → formula stays local (even if an ancestor also has `localTotal`).
+stateProvider: {
+    module  : StateProvider,
+    data    : {
+        localTotal: 0,
+        multiplier: 2
+    },
+    formulas: {
+        localTotal   : data => data.baseRate * data.multiplier,
+        statusSummary: data => `active (${data.baseRate * data.multiplier})`
+    }
+}
+```
 
 ### Dialog connecting to a Container
 

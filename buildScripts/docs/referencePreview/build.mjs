@@ -208,9 +208,13 @@ async function resolveSourceFiles(globs, cwd, excludePattern) {
  * @param {String[]}      [params.appNames=[]]
  * @param {Boolean}       params.isEngine
  * @param {Set<String>}   [params.skipFiles=null]
+ * @param {Map}           [params.importCounts] Default import frequencies for the reader.
+ * @param {Boolean}       [params.importsOnly] Count bindings without adding classes.
  * @returns {Promise<{rawClasses: Object[], resolvedList: String[]}>}
  */
-export async function extractWorkspaceClasses({cwd, files, excludePattern, appNames = [], isEngine, skipFiles = null}) {
+export async function extractWorkspaceClasses({
+    cwd, files, excludePattern, appNames = [], isEngine, skipFiles = null, importCounts, importsOnly
+}) {
     const resolvedList = await resolveSourceFiles(files, cwd, excludePattern),
           rawClasses   = [];
 
@@ -227,7 +231,9 @@ export async function extractWorkspaceClasses({cwd, files, excludePattern, appNa
 
         const isEngineSource = isEngine || relFile.startsWith('node_modules/neo.mjs/'),
               repoPath       = isEngineSource ? relFile.replace(/^node_modules\/neo\.mjs\//, '') : null,
-              extracted      = extractFileClasses({absPath, appNames, isEngineSource, repoPath, source, srcPath: relFile});
+              extracted      = extractFileClasses({
+                  absPath, appNames, importCounts, importsOnly, isEngineSource, repoPath, source, srcPath: relFile
+              });
 
         for (const cls of extracted) {
             rawClasses.push(cls)
@@ -235,6 +241,21 @@ export async function extractWorkspaceClasses({cwd, files, excludePattern, appNa
     }
 
     return {rawClasses, resolvedList}
+}
+
+/**
+ * @summary Uses the most common default binding, breaking ties by name. Qualifies unused generic names.
+ * @param {Object} cls
+ * @param {Map} importCounts
+ * @returns {String}
+ */
+function preferredImportName({name, namespace, repoPath, source}, importCounts) {
+    const counts = importCounts.get(repoPath || source),
+          parent = namespace?.split('.').at(-1);
+
+    if (counts) return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0][0];
+
+    return parent && (name === 'Base' || name === 'Container') ? parent[0].toUpperCase() + parent.slice(1) + name : name
 }
 
 /**
@@ -282,12 +303,13 @@ export async function generateClassHierarchy({
  * @param {String}   [options.engineRoot]          Optional explicit Engine root override.
  * @param {Object}   [options.env=process.env]     Environment map for staged source-revision provenance.
  * @param {Function|Object|null} [options.extraFiles=null] Optional extra files (`{[relPath]: string}` or async factory `({rawClasses, resolvedFiles}) => ({...})`) staged atomically alongside the manifest.
+ * @param {Boolean} [options.includePractice=false] Validate lessons only for a complete reference build.
  * @param {Boolean}  [options.insideNeo]           Whether `cwd` is the Engine repository itself.
  * @param {Number}   [options.maxOutputBytes]      Maximum permitted total output size in bytes (defaults to `MAX_OUTPUT_BYTES`).
  * @param {String}   [options.outputDir]           Target directory (defaults to `<cwd>/docs/output`).
  * @param {Object}   [options.sourceRevision]      Optional pre-resolved revision binding (tests/overrides).
  * @param {Object}   [options.themeHooksManifest]  Optional pre-loaded theme hooks manifest.
- * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, sourceRevision: Object, totalBytes: Number}>}
+ * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, practiceOmissions: String[], sourceRevision: Object, totalBytes: Number}>}
  */
 export async function buildReferencePreview({
     cwd                = process.cwd(),
@@ -297,6 +319,7 @@ export async function buildReferencePreview({
     engineRoot         = null,
     env                = process.env,
     extraFiles         = null,
+    includePractice    = false,
     insideNeo          = null,
     maxOutputBytes     = MAX_OUTPUT_BYTES,
     outputDir          = null,
@@ -311,11 +334,24 @@ export async function buildReferencePreview({
           targetDir    = path.resolve(outputDir || path.join(cwd, 'docs/output')),
           globs        = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`];
 
-    const {rawClasses, resolvedList} = await extractWorkspaceClasses({
-        appNames, cwd, excludePattern, files: globs, isEngine
+    const importCounts               = new Map(),
+          {rawClasses, resolvedList} = await extractWorkspaceClasses({
+              appNames, cwd, excludePattern, files: globs, importCounts, isEngine
+          });
+
+    // Count callers outside the catalog too, including examples and _export modules.
+    await extractWorkspaceClasses({
+        appNames, cwd: resolvedRoot, importCounts, importsOnly: true, isEngine: true,
+        files    : fsSync.globSync('{src,apps,docs,examples}/**/*.mjs', {
+            cwd    : resolvedRoot,
+            exclude: ['**/dist/**', 'docs/output/**', '**/node_modules/**']
+        }),
+        skipFiles: new Set(resolvedList.filter(file => file.startsWith(neoPrefix)).map(file => file.slice(neoPrefix.length)))
     });
 
+    // The lightweight tag checker also imports this module, before a workspace adds its build tools.
     const catalog        = resolveClassCatalog(rawClasses),
+          practice       = includePractice ? await (await import('./practice.mjs')).buildPractice(resolvedRoot, catalog) : null,
           revision       = sourceRevision || resolveSourceRevision({cwd, engineRoot: resolvedRoot, env, insideNeo: isEngine}),
           coveredFiles   = revision.source === 'git-checkout' ? null : new Set(collectEngineSourceFiles(resolvedRoot)),
           themeHooks     = themeHooksManifest ?? loadLocalThemeHooks(cwd, resolvedRoot),
@@ -401,7 +437,7 @@ export async function buildReferencePreview({
             // mixins and keeping standalone inheritance out of mixin shards, with no inherited copies,
             // no duplicate categorized arrays, no unread descriptionHtml, and no per-class themeHooks copy)
             // so docs/output stays well under the 25 MB GitHub Pages budget; the reader runs foldClassMembers() on demand.
-            const compactOwnMembers                                                                                     = shardMembers.map(({descriptionHtml, ...member}) => member),
+            const compactOwnMembers                                                                                     = shardMembers.map(({deprecated, descriptionHtml, ...member}) => deprecated ? {...member, deprecated} : member),
                   {accessors, configs, descriptionHtml, events, fields, members, methods, ownMembers: _own, ...clsMeta} = cls,
                   classFileRel                                                                                          = `classes/${id}.json`,
                   classPayload                                                                                          = {
@@ -410,7 +446,8 @@ export async function buildReferencePreview({
                       revision      : clsRevision.status === 'verified' ? clsRevision.commit : null,
                       examples,
                       ...clsMeta,
-                      members       : compactOwnMembers
+                      importName: preferredImportName(cls, importCounts),
+                      members   : compactOwnMembers
                   };
 
             const classIdx = classEntries.length;
@@ -472,6 +509,12 @@ export async function buildReferencePreview({
             schemaVersion: SCHEMA_VERSION
         };
 
+        if (practice) {
+            indexPayload.practice = practice.binding;
+            totalBytes += practice.bytes;
+            stagedFiles.push({json: practice.data, relPath: 'practice.json'})
+        }
+
         stageJsonWrite('index.json', indexPayload);
         stageJsonWrite('search.json', searchPayload);
 
@@ -511,14 +554,15 @@ export async function buildReferencePreview({
 
         return {
             catalog,
-            classCount    : sortedIds.length,
-            classesDir    : path.join(targetDir, 'classes'),
-            fileCount     : sortedIds.length + 2,
-            index         : indexPayload,
-            outputDir     : targetDir,
+            classCount       : sortedIds.length,
+            classesDir       : path.join(targetDir, 'classes'),
+            fileCount        : stagedFiles.length,
+            index            : indexPayload,
+            outputDir        : targetDir,
+            practiceOmissions: practice?.omitted || [],
             rawClasses,
             resolvedFiles,
-            sourceRevision: revision,
+            sourceRevision   : revision,
             totalBytes
         }
     } catch (error) {

@@ -9,85 +9,95 @@ setup({
 import {test, expect}   from '@playwright/test';
 import Neo              from '../../../../../src/Neo.mjs';
 import * as core        from '../../../../../src/core/_export.mjs';
+import AgentLight       from '../../../../../src/ai/AgentLight.mjs';
 import Component        from '../../../../../src/component/Base.mjs';
 import ComponentService from '../../../../../src/ai/client/ComponentService.mjs';
 
 const appName = 'HighlightComponentTest';
 
 /**
- * `highlight_component` paints for `duration` and then restores exactly the keys it wrote — by
- * value, `null` where the component had none. `Neo.component.Base#style_` merges shallow: an
- * object that lacks a key never removes it, so a restore that assigns the pre-highlight object
- * leaves the outline or box-shadow on the component and its vdom root for the life of the
- * instance — the stuck frame an operator sees minutes after a demo highlight.
+ * `highlight_component` belongs to the agent who points, `style` belongs to the app. The light is drawn by a main
+ * thread addon in the component's window, so nothing of it reaches the component. The addon itself is covered in a
+ * browser: `test/playwright/e2e/neural-link/HighlightComponent.spec.mjs`.
  */
-test.describe('Neo.ai.client.ComponentService#highlightComponent — the restore removes what the highlight wrote', () => {
-    let component = null,
-        service   = null;
+test.describe('Neo.ai.client.ComponentService#highlightComponent', () => {
+    let calls     = [],
+        component = null,
+        isVisible = true,
+        service   = null,
+        original;
 
     test.beforeEach(() => {
-        service = Neo.create(ComponentService)
+        original  = {getAddon: Neo.currentWorker.getAddon, insertThemeFiles: Neo.currentWorker.insertThemeFiles};
+        calls     = [];
+        isVisible = true;
+        service   = Neo.create(ComponentService, {client: {agentLight: Neo.create(AgentLight)}});
+
+        Object.assign(Neo.currentWorker, {
+            getAddon: async (name, windowId) => {
+                calls.push(['addon', name, windowId]);
+                return {show: async data => {calls.push(['show', data]); return isVisible}}
+            },
+            insertThemeFiles: (windowId, proto, className) => calls.push(['sheet', className, windowId])
+        })
     });
 
     test.afterEach(() => {
         component?.destroy();
         component = null;
+        service.client.agentLight.destroy();
         service.destroy();
-        service = null
+        Object.assign(Neo.currentWorker, original)
     });
 
-    test('outline mode: after the duration, neither the component style nor the vdom root carries the outline', async () => {
-        component = Neo.create(Component, {appName, style: {color: 'rgb(1, 2, 3)'}});
+    test('the light goes to the window of the component, with its sheet, and the component keeps its own style', async () => {
+        component = Neo.create(Component, {appName, style: {color: 'rgb(1, 2, 3)'}, windowId: 'window-2'});
+        calls     = [];
 
-        expect(service.highlightComponent({componentId: component.id, options: {color: 'blue', duration: 5}})).toEqual({success: true});
-        expect(component.style.outline, 'the highlight is painted').toBe('2px solid blue');
-        expect(component.vdom.style.outlineOffset, 'the vdom root carries the highlight').toBe('-2px');
+        expect(await service.highlightComponent({componentId: component.id, options: {color: 'blue', duration: 5}})).toEqual({success: true});
 
-        await service.timeout(30);
-
-        expect(component.style.outline ?? null, 'the component style carries no outline').toBeNull();
-        expect(component.style.outlineOffset ?? null).toBeNull();
-        expect(component.vdom.style.outline ?? null, 'the vdom root carries no outline').toBeNull();
-        expect(component.vdom.style.outlineOffset ?? null).toBeNull();
-        expect(component.style.color, 'an unrelated key survives the highlight and the restore').toBe('rgb(1, 2, 3)')
+        expect(calls).toEqual([
+            ['sheet', 'Neo.main.addon.AgentLight', 'window-2'],
+            ['addon', 'AgentLight', 'window-2'],
+            ['show', {color: 'blue', duration: 5, glow: false, id: component.id, windowId: 'window-2'}]
+        ]);
+        expect(component.style, 'the app\'s style holds only what the app put there').toEqual({color: 'rgb(1, 2, 3)'});
+        expect(component.vdom.style).toEqual({color: 'rgb(1, 2, 3)'})
     });
 
-    test('box-shadow mode: after the duration, neither the component style nor the vdom root carries the box-shadow', async () => {
+    test('without options the frame is red and shines for two seconds, and box-shadow lets it glow', async () => {
         component = Neo.create(Component, {appName});
 
-        service.highlightComponent({componentId: component.id, options: {duration: 5, style: 'box-shadow'}});
-        expect(component.style.boxShadow, 'the highlight is painted').toBe('0 0 10px red, inset 0 0 10px red');
+        await service.highlightComponent({componentId: component.id});
+        await service.highlightComponent({componentId: component.id, options: {style: 'box-shadow'}});
 
-        await service.timeout(30);
-
-        expect(component.style.boxShadow ?? null, 'the component style carries no box-shadow').toBeNull();
-        expect(component.vdom.style.boxShadow ?? null, 'the vdom root carries no box-shadow').toBeNull()
+        expect(calls.filter(([type]) => type === 'show').map(([, {color, duration, glow}]) => ({color, duration, glow}))).toEqual([
+            {color: 'red', duration: 2000, glow: false},
+            {color: 'red', duration: 2000, glow: true}
+        ])
     });
 
-    test('a pre-existing value of a highlighted key is restored, not nulled', async () => {
-        component = Neo.create(Component, {appName, style: {outline: '1px dotted green'}});
+    test('a style the app writes while a light shines stays, also when two lights overlap', async () => {
+        component = Neo.create(Component, {appName, style: {color: 'black'}});
 
-        service.highlightComponent({componentId: component.id, options: {duration: 5}});
-        expect(component.style.outline, 'the highlight replaces the value for the duration').toBe('2px solid red');
+        await service.highlightComponent({componentId: component.id, options: {duration: 10}});
+        component.style = {color: 'blue'};
+        await service.highlightComponent({componentId: component.id, options: {duration: 10}});
+        await service.timeout(60);
 
-        await service.timeout(30);
-
-        expect(component.style.outline, 'the original value is back').toBe('1px dotted green');
-        expect(component.vdom.style.outline).toBe('1px dotted green');
-        expect(component.style.outlineOffset ?? null, 'the key the component never had is gone').toBeNull()
+        expect(component.style).toEqual({color: 'blue'});
+        expect(component.vdom.style).toEqual({color: 'blue'})
     });
 
-    test('a component destroyed during the highlight does not throw on restore', async () => {
+    test('the answer says when there is nothing to see', async () => {
         component = Neo.create(Component, {appName});
+        isVisible = false;
 
-        const {id} = component;
+        expect(await service.highlightComponent({componentId: component.id})).toEqual({success: false})
+    });
 
-        service.highlightComponent({componentId: id, options: {duration: 5}});
-        component.destroy();
-        component = null;
-
-        await service.timeout(30);
-
-        expect(Neo.getComponent(id) ?? null, 'the component stays gone and the restore raised nothing').toBeNull()
+    test('an unknown component is refused before anything is loaded', async () => {
+        await expect(service.highlightComponent({componentId: 'nobody'})).rejects.toThrow('Component not found: nobody');
+        expect(calls).toEqual([])
     })
 });

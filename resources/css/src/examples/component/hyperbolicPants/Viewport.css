@@ -1,0 +1,223 @@
+.neo-hyperbolic-pants-example {
+    --hp-altitude-stroke: color-mix(in srgb, var(--neo-color-text-muted) 52%, transparent);
+    --hp-background     : var(--neo-color-background-canvas);
+    --hp-cuff-1         : var(--neo-color-text-accent);
+    --hp-cuff-1-fill    : color-mix(in srgb, var(--neo-color-text-accent) 16%, transparent);
+    --hp-cuff-2         : var(--neo-color-text-success);
+    --hp-cuff-2-fill    : color-mix(in srgb, var(--neo-color-text-success) 16%, transparent);
+    --hp-cuff-3         : var(--neo-color-text-warning);
+    --hp-cuff-3-fill    : color-mix(in srgb, var(--neo-color-text-warning) 16%, transparent);
+    --hp-disk-fill      : color-mix(in srgb, var(--neo-color-background-canvas) 65%, var(--neo-color-background-surface-raised));
+    --hp-disk-stroke    : var(--neo-color-border-strong);
+    --hp-plate-fill     : var(--neo-color-background-surface-raised);
+    --hp-plate-stroke   : var(--neo-color-border-default);
+    --hp-seam-stroke    : color-mix(in srgb, var(--neo-color-border-strong) 45%, transparent);
+    --hp-self-color     : var(--neo-color-border-danger);
+    --hp-self-fill      : color-mix(in srgb, var(--neo-color-border-danger) 22%, transparent);
+    --hp-subtitle-ink   : var(--neo-color-text-muted);
+    --hp-tile-back-fill : color-mix(in srgb, var(--neo-color-text-muted) 6%, transparent);
+    --hp-tile-front-fill: color-mix(in srgb, var(--neo-color-text-accent) 9%, transparent);
+    --hp-title-ink      : var(--neo-color-text-default);
+
+    background        : var(--neo-color-background-canvas);
+    block-size        : 100dvh;
+    box-sizing        : border-box;
+    color             : var(--neo-color-text-default);
+    display           : grid;
+    grid-template-rows: max-content max-content 1fr;
+    inline-size       : 100%;
+    overflow          : hidden;
+
+    .neo-hyperbolic-pants-header {
+        align-items     : center;
+        background      : var(--neo-color-background-surface);
+        border-block-end: 1px solid var(--neo-color-border-subtle);
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : 10px 18px;
+        justify-content : space-between;
+        padding-block   : 10px;
+        padding-inline  : clamp(12px, 2vw, 24px);
+    }
+
+    .neo-hyperbolic-pants-heading {
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 250px;
+        flex-direction  : column;
+        gap             : 2px;
+        min-inline-size : 0;
+    }
+
+    .neo-hyperbolic-pants-title {
+        color         : var(--neo-color-text-default);
+        font-size     : clamp(0.98rem, 1.45vw, 1.22rem);
+        font-weight   : 600;
+        letter-spacing: -0.02em;
+        line-height   : 1.2;
+        margin        : 0;
+    }
+
+    .neo-hyperbolic-pants-subtitle {
+        color      : var(--neo-color-text-muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size  : 0.76rem;
+        line-height: 1.3;
+        margin     : 0;
+    }
+
+    .neo-hyperbolic-pants-controls {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 auto;
+        flex-wrap       : wrap;
+        gap             : 8px 16px;
+        justify-content : space-between;
+    }
+
+    .neo-hyperbolic-pants-sliders {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 auto;
+        flex-wrap       : wrap;
+        gap             : 8px 12px;
+    }
+
+    .neo-hyperbolic-pants-slider-group {
+        --neo-slider-fill-background-color       : var(--hp-cuff);
+        --neo-slider-fill-background-color-active: var(--hp-cuff);
+        --neo-slider-fill-background-color-hover : var(--hp-cuff);
+        --neo-slider-thumb-border-color          : var(--hp-cuff);
+        --neo-slider-thumb-border-color-hover    : var(--hp-cuff);
+
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 148px;
+        gap             : 6px;
+        min-inline-size : 140px;
+
+        &.neo-hp-cuff-1 { --hp-cuff: var(--hp-cuff-1); }
+        &.neo-hp-cuff-2 { --hp-cuff: var(--hp-cuff-2); }
+        &.neo-hp-cuff-3 { --hp-cuff: var(--hp-cuff-3); }
+    }
+
+    .neo-hyperbolic-pants-slider-label {
+        color          : var(--hp-cuff);
+        font-family    : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size      : 0.76rem;
+        font-weight    : 600;
+        min-inline-size: 54px;
+        white-space    : nowrap;
+    }
+
+    .neo-hyperbolic-pants-slider {
+        flex           : 1 1 88px;
+        max-inline-size: 240px;
+    }
+
+    .neo-hyperbolic-pants-actions {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : 8px;
+        justify-content : flex-end;
+    }
+
+    .neo-hyperbolic-pants-segmented {
+        flex-wrap: wrap;
+
+        > .neo-button {
+            min-inline-size: 0;
+            padding-inline : 9px;
+        }
+    }
+
+    .neo-hyperbolic-pants-telemetry {
+        background      : var(--neo-color-background-canvas);
+        border-block-end: 1px solid var(--neo-color-border-subtle);
+        color           : var(--neo-color-text-muted);
+        font-family     : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size       : 0.77rem;
+        line-height     : 1.4;
+        overflow        : hidden;
+        padding-block   : 6px;
+        padding-inline  : clamp(12px, 2vw, 24px);
+        text-overflow   : ellipsis;
+        white-space     : nowrap;
+    }
+
+    .neo-hyperbolic-pants-sr-only {
+        border     : 0;
+        clip-path  : inset(50%);
+        height     : 1px;
+        margin     : -1px;
+        overflow   : hidden;
+        padding    : 0;
+        position   : absolute;
+        white-space: nowrap;
+        width      : 1px;
+    }
+
+    .neo-hyperbolic-pants-canvas {
+        block-size    : 100%;
+        cursor        : crosshair;
+        display       : block;
+        inline-size   : 100%;
+        min-block-size: 0;
+    }
+
+    .neo-hyperbolic-pants-canvas:active {
+        cursor: grabbing;
+    }
+
+    @media (max-width: 759px) {
+        block-size: 100dvh;
+        overflow-y: auto;
+
+        .neo-hyperbolic-pants-header {
+            gap          : 6px 10px;
+            padding-block: 6px;
+        }
+
+        .neo-hyperbolic-pants-telemetry {
+            font-size  : 0.72rem;
+            white-space: normal;
+        }
+
+        .neo-hyperbolic-pants-controls,
+        .neo-hyperbolic-pants-actions {
+            gap            : 6px;
+            justify-content: flex-start;
+        }
+
+        .neo-hyperbolic-pants-sliders {
+            flex-direction: column;
+            gap           : 4px;
+            inline-size   : 100%;
+        }
+
+        .neo-hyperbolic-pants-slider-group {
+            flex       : none;
+            gap        : 8px;
+            inline-size: 100%;
+        }
+
+        .neo-hyperbolic-pants-slider-label {
+            font-size      : 0.74rem;
+            min-inline-size: 56px;
+        }
+
+        .neo-hyperbolic-pants-slider {
+            max-inline-size: none;
+        }
+
+        .neo-hyperbolic-pants-canvas {
+            block-size    : 580px;
+            min-block-size: 580px;
+        }
+    }
+}

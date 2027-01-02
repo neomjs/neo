@@ -503,6 +503,7 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Runs mount setup for the active week view and cancels a pending edit-form mount when the view unmounts.
      * Triggered after the mounted config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -528,6 +529,10 @@ class Component extends BaseComponent {
 
             await me.timeout(100);
             me.mounted && request === me.#centerRequest && await me.centerColumns()
+        } else {
+            // Cancel a pending edit-form mount when this view is no longer the active card.
+            // Read the stored instance to avoid creating the container via the getter.
+            me.owner?._editEventContainer?.cancelInitVnode()
         }
     }
 
@@ -1062,10 +1067,11 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Anchors the date to the first column of its week. The week-start offset is wrapped into 0..6, so a day before weekStartDay (e.g. Sunday with weekStartDay 1) anchors to the previous week instead of jumping 7 days ahead.
      * @param {Date} date
      */
     setFirstColumnDate(date) {
-        date.setDate(date.getDate() - date.getDay() + this.weekStartDay - this.columnsBuffer)
+        date.setDate(date.getDate() - ((date.getDay() - this.weekStartDay + 7) % 7) - this.columnsBuffer)
     }
 
     /**

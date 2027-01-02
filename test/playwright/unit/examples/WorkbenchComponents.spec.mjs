@@ -6,19 +6,19 @@ setup({
     neoConfig: {basePath: '../../', url: {base: 'http://localhost/examples/'}}
 });
 
-import {expect, test}      from '@playwright/test';
-import fs                  from 'fs';
-import path                from 'path';
-import {fileURLToPath}     from 'url';
-import Neo                 from '../../../../src/Neo.mjs';
-import * as core           from '../../../../src/core/_export.mjs';
-import CardExample         from '../../../../examples/layout/card/MainContainer.mjs';
-import Container           from '../../../../src/container/Base.mjs';
-import CubeExample         from '../../../../examples/layout/cube/MainContainer.mjs';
-import FunctionalExample   from '../../../../examples/functional/button/base/MainContainer.mjs';
-import MwcTextFieldExample from '../../../../examples/component/mwc/textField/MainContainer.mjs';
-import TabExample          from '../../../../examples/tab/container/MainContainer.mjs';
-import TextFieldExample    from '../../../../examples/form/field/text/MainContainer.mjs';
+import {expect, test}                 from '@playwright/test';
+import fs                             from 'fs';
+import path                           from 'path';
+import {fileURLToPath, pathToFileURL} from 'url';
+import Neo                            from '../../../../src/Neo.mjs';
+import * as core                      from '../../../../src/core/_export.mjs';
+import CardExample                    from '../../../../examples/layout/card/MainContainer.mjs';
+import Container                      from '../../../../src/container/Base.mjs';
+import CubeExample                    from '../../../../examples/layout/cube/MainContainer.mjs';
+import FunctionalExample              from '../../../../examples/functional/button/base/MainContainer.mjs';
+import MwcTextFieldExample            from '../../../../examples/component/mwc/textField/MainContainer.mjs';
+import TabExample                     from '../../../../examples/tab/container/MainContainer.mjs';
+import TextFieldExample               from '../../../../examples/form/field/text/MainContainer.mjs';
 
 /**
  * A class page of the API reference shows the component of a workbench example without the workbench, so
@@ -27,12 +27,9 @@ import TextFieldExample    from '../../../../examples/form/field/text/MainContai
 const
     examples  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../examples'),
     workbench = /^import (ConfigurationViewport|StatesViewport) /m,
-    // Not the first example of any class, except the tree, which works alone as long as nothing is dropped
+    // Not the first example of any class
     needsWorkbench = {
-        'component/process/realWorldExample': 'a small app: its parts report to the view',
-        'grid/cellEditing'                  : 'its countries come from the state provider of the view',
-        'table/cellEditing'                 : 'its countries come from the state provider of the view',
-        tree                                : 'a dropped track lands in the playlist under the tree'
+        'component/process/realWorldExample': 'a small app: its parts report to the view'
     },
     // The main thread addons a viewport calls, installed per test: another spec file of the worker may delete them
     stubs = {
@@ -137,6 +134,14 @@ function click(container, text) {
     component.onClick({component})
 }
 
+function exampleKey(file) {
+    return path.posix.dirname(file.replaceAll('\\', '/'))
+}
+
+test('Windows example paths use forward slashes in workbench keys', () => {
+    expect(exampleKey('grid\\cellEditing\\MainContainer.mjs')).toBe('grid/cellEditing')
+});
+
 test('every workbench describes its component as a config that needs no workbench', async () => {
     const
         files = fs.globSync('**/MainContainer.mjs', {cwd: examples})
@@ -146,7 +151,7 @@ test('every workbench describes its component as a config that needs no workbenc
     expect(files.length).toBeGreaterThan(75);
 
     for (const file of files) {
-        const {default: {prototype: view}} = await import(path.join(examples, file));
+        const {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, file)).href);
         let uses;
 
         try {
@@ -157,7 +162,7 @@ test('every workbench describes its component as a config that needs no workbenc
             uses = [error.message]
         }
 
-        uses.length && (found[path.dirname(file)] = uses)
+        uses.length && (found[exampleKey(file)] = uses)
     }
 
     expect(Object.keys(found).sort(), JSON.stringify(found, null, 4)).toEqual(Object.keys(needsWorkbench))

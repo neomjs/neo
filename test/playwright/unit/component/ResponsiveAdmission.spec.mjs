@@ -95,14 +95,16 @@ test.describe('Neo.component.Base#responsive', () => {
 
     test('binds to the matching Viewport custom resize event on mount, rebinds across window moves, and avoids Neo.Responsive global', async () => {
         const
-            viewport1 = Neo.create(Viewport, {
+            bodyDeltas          = [],
+            originalApplyDeltas = Neo.applyDeltas,
+            viewport1           = Neo.create(Viewport, {
                 appName,
                 applyBodyCls: false,
                 autoMount   : false,
                 id          : 'custom-viewport-win-1',
                 windowId    : 11
             }),
-            viewport2 = Neo.create(Viewport, {
+            viewport2           = Neo.create(Viewport, {
                 appName,
                 applyBodyCls: false,
                 autoMount   : false,
@@ -110,8 +112,15 @@ test.describe('Neo.component.Base#responsive', () => {
                 windowId    : 12
             });
 
-        Neo.apps[11] = {name: appName, mainView: viewport1, isMounted: () => true, on: () => {}, un: () => {}, fire: () => {}};
-        Neo.apps[12] = {name: appName, mainView: viewport2, isMounted: () => true, on: () => {}, un: () => {}, fire: () => {}};
+        Neo.apps[11]    = {name: appName, mainView: viewport1, isMounted: () => true, on: () => {}, un: () => {}, fire: () => {}};
+        Neo.apps[12]    = {name: appName, mainView: viewport2, isMounted: () => true, on: () => {}, un: () => {}, fire: () => {}};
+        Neo.applyDeltas = async (windowId, delta) => {
+            if (delta?.id === 'document.body') {
+                bodyDeltas.push({delta, windowId})
+            }
+
+            return originalApplyDeltas.call(Neo, windowId, delta)
+        };
 
         try {
             component = Neo.create(Component, {
@@ -138,31 +147,44 @@ test.describe('Neo.component.Base#responsive', () => {
 
             expect(plugin.viewport).toBe(viewport1);
             expect(viewport1.monitorSize).toBe(true);
-            expect(plugin.constructor.apps[11]).toEqual({
-                appId           : 'custom-viewport-win-1',
-                activeBodyUpdate: true
-            });
+            expect(plugin.constructor.bodyClsViewports.has(viewport1)).toBe(true);
 
             viewport1.fire('resize', {rect: {width: 400, height: 600}, contentRect: {width: 400, height: 600}});
             expect(component.cls).toContain('is-narrow');
+            expect(bodyDeltas).toEqual([{
+                delta   : {cls: {add: ['neo-portrait'], remove: ['neo-landscape']}, id: 'document.body'},
+                windowId: 11
+            }]);
 
+            bodyDeltas.length  = 0;
             component.mounted  = false;
             component.windowId = 12;
             component.mounted  = true;
 
             expect(plugin.viewport).toBe(viewport2);
             expect(viewport2.monitorSize).toBe(true);
+            expect(plugin.constructor.bodyClsViewports.has(viewport2)).toBe(true);
 
             viewport1.fire('resize', {rect: {width: 800, height: 600}, contentRect: {width: 800, height: 600}});
             expect(component.cls).toContain('is-narrow');
+            expect(bodyDeltas).toEqual([{
+                delta   : {cls: {add: ['neo-landscape'], remove: ['neo-portrait']}, id: 'document.body'},
+                windowId: 11
+            }]);
 
+            bodyDeltas.length = 0;
             viewport2.fire('resize', {rect: {width: 800, height: 600}, contentRect: {width: 800, height: 600}});
             expect(component.cls).toContain('is-wide');
+            expect(bodyDeltas).toEqual([{
+                delta   : {cls: {add: ['neo-landscape'], remove: ['neo-portrait']}, id: 'document.body'},
+                windowId: 12
+            }])
         } finally {
+            Neo.applyDeltas = originalApplyDeltas;
             viewport1.destroy();
             viewport2.destroy();
             delete Neo.apps[11];
-            delete Neo.apps[12];
+            delete Neo.apps[12]
         }
     });
 

@@ -1,6 +1,10 @@
 {
+  "examples/form/booking/MainContainer.mjs": {
+    "no-screaming-snake-case": ["DAY_FORMAT"]
+  },
   "examples/form/checkout/MainContainer.mjs": {
     "method-order": ["MainContainer.onCountryChange"],
+    "no-screaming-snake-case": ["FIELD_DEFAULTS","HINT_TEXT"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/form/field/checkbox/MainContainer.mjs": {

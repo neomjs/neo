@@ -173,7 +173,8 @@ test.describe('dock maximize as a declinable plugin', () => {
         const escape = workspace.keys.keys.find(entry => entry.key === 'Escape');
 
         expect(escape, 'Escape is bound on the owner\'s key navigation').toMatchObject({fn: 'onEscape', scope: plugin.id});
-        expect(workspace.keys.component, 'the navigation created by the plugin registered itself').toBe(workspace)
+        expect(workspace.keys.component, 'the navigation created by the plugin registered itself').toBe(workspace);
+        expect(workspace.domListeners.filter(listener => listener.keydown), 'and only once').toHaveLength(1)
     });
 
     test('a workspace that declines maximize has no plugin, no toggle and no key binding', () => {
@@ -506,6 +507,7 @@ test.describe('dock maximize as a declinable plugin', () => {
               zone   = bar.sortZone = {
                   allowOverdrag      : true,
                   boundaryContainerId: workspace.id,
+                  destroy() {},
                   enableCrossZoneDrag: true,
                   enableProxyToPopup : true,
                   id                 : 'test-dock-tab-sortzone',

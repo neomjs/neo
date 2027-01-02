@@ -4,6 +4,8 @@ import Toolbar                 from '../../../../../src/toolbar/Base.mjs';
 import Viewport                from '../../../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Docked second window of the shared-dialogs demo, hosting the dialogs created by the main window.
+ *
  * @class SharedDialog2.view.MainContainer
  * @extends Neo.container.Viewport
  */

@@ -1,4 +1,5 @@
 import {defineConfig}             from '@playwright/test';
+import fs                         from 'node:fs';
 import path                       from 'path';
 import {fileURLToPath}            from 'url';
 import {assertInstallMatchesLock} from '../../buildScripts/util/check-installed-dependencies.mjs';
@@ -7,6 +8,34 @@ assertInstallMatchesLock();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
+
+/**
+ * @summary Explains the missing static browser imports before Playwright starts collecting Engine unit specs.
+ * @description Some focused specs do not import these generated modules, so this is an advisory, not a gate.
+ * The config is also shipped to consumer workspaces; npm does not ship the Engine's `package-lock.json`, so
+ * those workspaces must not be told to run the Engine's build step. Lazy browser-only addons are not required
+ * for Node unit-spec collection and are intentionally not checked here.
+ * @param {String} [root] The Engine checkout root
+ * @returns {String|null} The repair hint, or `null` when not applicable
+ */
+export function unitBrowserDepsNotice(root = path.resolve(__dirname, '../..')) {
+    if (!fs.existsSync(path.join(root, 'package-lock.json'))) {
+        return null
+    }
+
+    const missing = ['dist/marked.mjs', 'dist/parse5.mjs', 'dist/highlight/highlight.custom.min.js'].filter(file =>
+        !fs.statSync(path.join(root, file), {throwIfNoEntry: false})?.isFile());
+
+    return missing.length
+        ? `Engine unit-test collection may fail: missing ${missing.join(', ')}. Run \`npm run bundle-browser-deps\` from the Engine checkout, then retry. Focused specs that do not import these files can still run.`
+        : null
+}
+
+// Playwright loads the config again in every worker; only the initial runner needs the repair hint.
+if (process.env.TEST_WORKER_INDEX === undefined) {
+    const notice = unitBrowserDepsNotice();
+    notice && console.warn(notice)
+}
 
 process.env.UNIT_TEST_MODE = 'true';
 

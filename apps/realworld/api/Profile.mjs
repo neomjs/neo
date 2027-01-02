@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Service for reading user profiles and following or unfollowing their authors.
  * @class RealWorld.api.Profile
  * @extends RealWorld.api.Base
  * @singleton

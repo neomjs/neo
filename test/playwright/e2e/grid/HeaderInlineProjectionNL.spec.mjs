@@ -212,12 +212,10 @@ for (const [kind, definition] of Object.entries(examples)) {
         const replacementStoreId = (await app.getComponent(containerId, ['store.id']))['store.id'];
         expect(replacementStoreId).not.toBe(storeId);
         await expectText(page, app, header.fieldId, 'Re');
-        if (kind === 'Grid') {
-            // a grid destroys the store it built once another replaces it, so the old source cannot be written; the
-            // client logs that miss as a worker error, which this write caused, so it names that one line
-            workerErrors.expect(new RegExp(`Failed to handle message (Error: )?Instance not found: ${storeId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`));
-            await expect(app.setProperties(storeId, {filters: [inline('firstname', 'obsolete')]})).rejects.toThrow(/Instance not found/)
-        } else await app.setProperties(storeId, {filters: [inline('firstname', 'obsolete')]});
+        // Grid and Table destroy the store they built once another replaces it, so the old source cannot be written;
+        // the client logs that miss as a worker error, which this write caused, so it names that one line
+        workerErrors.expect(new RegExp(`Failed to handle message (Error: )?Instance not found: ${storeId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`));
+        await expect(app.setProperties(storeId, {filters: [inline('firstname', 'obsolete')]})).rejects.toThrow(/Instance not found/);
         await expectText(page, app, header.fieldId, 'Re');
         if (kind === 'Grid') {
             const props  = await app.getComponent(containerId, ['columns.id']);

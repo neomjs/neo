@@ -24,6 +24,7 @@ import {
     finalizeAccessors,
     formatMethodSignature,
     leadingJsdoc,
+    optionalJsdocMeta,
     recordAccessor,
     resolveImportBinding,
     scanFireSites
@@ -47,9 +48,13 @@ export {buildClassHierarchy, buildTypeReferences, deriveClassNameFromPath, parse
  * @param {Boolean}     [params.isEngineSource=true]
  * @param {String}      params.source         File contents.
  * @param {String[]}    [params.appNames=[]]
+ * @param {Map}         [params.importCounts] Local name frequencies by resolved module path.
+ * @param {Boolean}     [params.importsOnly] Skip class extraction for examples and other callers.
  * @returns {Object[]} Extracted class/module record(s) from this file.
  */
-export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineSource = true, source, appNames = []}) {
+export function extractFileClasses({
+    absPath, srcPath, repoPath = null, isEngineSource = true, source, appNames = [], importCounts, importsOnly
+}) {
     let ast, comments;
 
     try {
@@ -66,10 +71,22 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
 
         for (const spec of stmt.specifiers) {
             if (spec.type === 'ImportDefaultSpecifier') {
-                importMap.set(spec.local.name, resolved)
+                const name = spec.local.name;
+
+                importMap.set(name, resolved);
+
+                if (importCounts) {
+                    if (!importCounts.has(resolved.repoPath)) importCounts.set(resolved.repoPath, new Map());
+
+                    const counts = importCounts.get(resolved.repoPath);
+
+                    counts.set(name, (counts.get(name) || 0) + 1)
+                }
             }
         }
     }
+
+    if (importsOnly) return [];
 
     const derived          = deriveClassNameFromPath(srcPath, appNames),
           canonicalSrcPath = repoPath ?? (isEngineSource ? srcPath.replace(/^node_modules\/neo\.mjs\//, '') : srcPath),
@@ -98,13 +115,14 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
         const classJsdoc = leadingJsdoc(source, comments, outerNode);
         if (classJsdoc.ignoreDocs) continue;
 
-        const diagnostics = [],
-              configs     = [],
-              fields      = [],
-              accessorMap = new Map(),
-              methods     = [],
-              methodSpans = [],
-              fireSites   = scanFireSites(classNode.body);
+        const diagnostics         = [],
+              configs             = [],
+              constructorExamples = [],
+              fields              = [],
+              accessorMap         = new Map(),
+              methods             = [],
+              methodSpans         = [],
+              fireSites           = scanFireSites(classNode.body);
 
         let declaredClassName = null,
             declaredNtype     = null,
@@ -177,6 +195,7 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
 
                 fields.push({
                     access         : elemJsdoc.access || 'public',
+                    ...optionalJsdocMeta(elemJsdoc),
                     default        : resolvedDefault,
                     deprecated     : elemJsdoc.deprecated || false,
                     description    : prose,
@@ -196,7 +215,14 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
 
             if (element.type === 'MethodDefinition') {
                 const {isPrivate, name: methodName} = readMemberKey(element);
-                if (isPrivate || !methodName || methodName === 'constructor') continue;
+                if (isPrivate || !methodName) continue;
+
+                if (methodName === 'constructor') {
+                    if (elemJsdoc.examples.length > 0) {
+                        constructorExamples.push(...elemJsdoc.examples)
+                    }
+                    continue
+                }
 
                 methodSpans.push({end: element.end, name: methodName, start: element.start});
 
@@ -226,8 +252,9 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
                 const prose = combineProse(elemJsdoc.summary, elemJsdoc.description);
 
                 methods.push({
-                    access         : elemJsdoc.access || 'public',
-                    async          : Boolean(element.value?.async),
+                    access: elemJsdoc.access || 'public',
+                    async : Boolean(element.value?.async),
+                    ...optionalJsdocMeta(elemJsdoc, true),
                     default        : {state: 'not-applicable'},
                     deprecated     : elemJsdoc.deprecated || false,
                     description    : prose,
@@ -303,6 +330,7 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
             canonicalSrcPath,
             classJsdoc,
             configs,
+            constructorExamples,
             declaredNtype,
             declaredSingleton,
             derived,
@@ -418,6 +446,7 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
                     const prose = combineProse(parsed.summary, parsed.description);
                     fields.push({
                         access : parsed.access || 'public',
+                        ...optionalJsdocMeta(parsed),
                         default: parsed.defaultOverride
                             ? {fromTag: true, raw: parsed.defaultOverride, state: 'literal', value: parsed.defaultOverride}
                             : {raw: 'undefined', state: 'literal', value: null},

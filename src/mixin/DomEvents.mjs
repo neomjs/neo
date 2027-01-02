@@ -3,6 +3,8 @@ import DomEventManager from '../manager/DomEvent.mjs';
 import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
 /**
+ * @summary A mixin providing DOM event handling to components, consumed by Neo.component.Base and Neo.functional.component.Base.
+ *
  * A mixin providing DOM event handling capabilities to components.
  * This mixin is consumed by both Neo.component.Base and Neo.functional.component.Base
  * to enable consistent management of DOM event listeners across different component types.

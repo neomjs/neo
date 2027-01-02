@@ -2,6 +2,7 @@ import BaseGallery      from '../../../../src/component/Gallery.mjs';
 import PreviewComponent from './PreviewComponent.mjs';
 
 /**
+ * @summary 3D gallery whose items are article teasers instead of images only.
  * @class RealWorld2.view.article.Gallery
  * @extends Neo.component.Gallery
  */

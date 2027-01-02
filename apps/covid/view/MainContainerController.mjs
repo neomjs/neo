@@ -3,6 +3,8 @@ import NeoArray            from '../../../src/util/Array.mjs';
 import Util                from '../Util.mjs';
 
 /**
+ * @summary Top-level controller of the covid demo app: loads the API data, drives the tabs and syncs the URL hash with the selected country.
+ *
  * @class Covid.view.MainContainerController
  * @extends Neo.controller.Component
  */

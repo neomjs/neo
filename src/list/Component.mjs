@@ -1,4 +1,6 @@
-import List from './Base.mjs';
+import List        from './Base.mjs';
+import TreeBuilder from '../util/vdom/TreeBuilder.mjs';
+import VNodeUtil   from '../util/VNode.mjs';
 
 /**
  * @summary Base class for lists that render component-backed list items.
@@ -18,9 +20,26 @@ class Component extends List {
          */
         ntype: 'component-list',
         /**
+         * Component config or factory for one pooled row. A factory receives
+         * `{component, list, logicalIndex, poolIndex, record}` (plus any subclass `extraConfig` keys) and must
+         * return a config whose module stays compatible with the component already occupying that slot.
+         * @member {Object|Function|null} itemConfig=null
+         */
+        itemConfig: null,
+        /**
+         * Defaults merged below every first-created pooled component.
+         * @member {Object|null} itemDefaults=null
+         */
+        itemDefaults: null,
+        /**
          * @member {Neo.component.Base[]|null} items=null
          */
-        items: null
+        items: null,
+        /**
+         * Property through which a pooled component receives its current Store record.
+         * @member {String} recordProperty='record'
+         */
+        recordProperty: 'record'
     }
 
     /**
@@ -96,6 +115,90 @@ class Component extends List {
     }
 
     /**
+     * @summary Creates or reconfigures the pooled component instance assigned to `poolIndex`.
+     *
+     * When `silent` is true (default, during a parent list `createItems()` pass), updates apply silently and
+     * raise `updateDepth` / `denseUpdate` so the parent update delivers nested changes in one pass. When `silent`
+     * is false (single-record updates), the row component updates itself without redrawing sibling rows.
+     * @param {Object}      data
+     * @param {Object|null} [data.extraConfig=null] Additional configs merged into the factory context and row config
+     * @param {Number}      data.logicalIndex       Store index of `record`
+     * @param {Number}      data.poolIndex          Physical pool slot index
+     * @param {Object}      data.record             Store record to bind
+     * @param {Boolean}     [data.silent=true]      True silences row `set()` for inclusion in a parent VDOM pass
+     * @returns {Neo.component.Base|null}
+     * @protected
+     */
+    getPooledComponent({extraConfig=null, logicalIndex, poolIndex, record, silent=true}) {
+        let me        = this,
+            component = me.items?.[poolIndex],
+            config    = typeof me.itemConfig === 'function' ? me.itemConfig({
+                ...(extraConfig || {}),
+                component,
+                list: me,
+                logicalIndex,
+                poolIndex,
+                record
+            }) : me.itemConfig;
+
+        if (!config || Neo.typeOf(config) !== 'Object') {
+            component && me.retirePooledComponents([component]);
+            me.items && delete me.items[poolIndex];
+            return null
+        }
+
+        config = {
+            ...config,
+            ...(extraConfig || {}),
+            [me.recordProperty]: record
+        };
+
+        if (component && typeof config.module === 'function' && !(component instanceof config.module)) {
+            me.retirePooledComponents([component]);
+            delete me.items[poolIndex];
+            component = null
+        }
+
+        if (component) {
+            let update = {...config};
+
+            delete update.appName;
+            delete update.className;
+            delete update.id;
+            delete update.module;
+            delete update.ntype;
+            delete update.parentId;
+            delete update.windowId;
+
+            component.lastRecordVersion = record.version;
+            component.set(update, silent)
+        } else {
+            me.items ??= [];
+            component = me.items[poolIndex] = Neo.create({
+                ...(me.itemDefaults || {}),
+                ...config,
+                appName : me.appName,
+                id      : me.getComponentId(poolIndex),
+                parentId: me.id,
+                theme   : me.theme,
+                windowId: me.windowId
+            });
+            component.lastRecordVersion = record.version
+        }
+
+        if (silent) {
+            // The list is one component boundary above the pooled item. Include that distance before
+            // adding the item's own nested depth, otherwise mounted child components stop at
+            // `neoIgnore` and keep the record that first occupied their physical slot.
+            me.updateDepth = Math.max(me.updateDepth, 1 + TreeBuilder.getComponentDepth(component));
+            // The re-bind is silent, so a row update merging into this cycle must not make it sparse
+            me.denseUpdate = true
+        }
+
+        return component
+    }
+
+    /**
      * @param {Object} data
      * @param {Object[]} data.items
      * @param {Object[]} data.previousItems
@@ -104,6 +207,28 @@ class Component extends List {
     onStoreSort(data) {
         this.sortItems(data);
         super.onStoreSort(data)
+    }
+
+    /**
+     * @summary Destroys pooled row components and unlinks them from this list's stored vnode in one walk.
+     * An ancestor's sync follows its reference to this list into that vnode, where a destroyed row would throw.
+     * Each row stays as the vnode it last rendered, so the next update removes its node, as in `Neo.grid.Body`.
+     * @param {Neo.component.Base[]} components
+     * @protected
+     */
+    retirePooledComponents(components) {
+        if (!components.length) {
+            return
+        }
+
+        let retired = {};
+
+        for (const component of components) {
+            retired[component.id] = component.vnode;
+            component.destroy()
+        }
+
+        this.vnode && VNodeUtil.unlinkRetiredReferences(this.vnode, retired)
     }
 
     /**
@@ -134,6 +259,18 @@ class Component extends List {
             me.updateDepth = -1;
             me.items       = newItems.concat(me.items.filter(item => !active.has(item)))
         }
+    }
+
+    /**
+     * @summary Destroys component slots beyond `poolSize`, leaving holes intact so teardown skips empty indices.
+     * @param {Number} poolSize
+     * @protected
+     */
+    trimComponentPool(poolSize) {
+        let items = this.items || [];
+
+        this.retirePooledComponents(items.slice(poolSize).filter(Boolean));
+        items.length = Math.min(items.length, poolSize)
     }
 }
 

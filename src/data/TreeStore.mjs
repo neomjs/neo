@@ -71,7 +71,7 @@ class TreeStore extends Store {
          */
         pathNormalizer_: null,
         /**
-         * If true, expanding a node will automatically collapse its siblings.
+         * If true, expanding a node will automatically collapse its siblings. This includes root nodes.
          * @member {Boolean} singleExpand=false
          */
         singleExpand: false
@@ -212,13 +212,11 @@ class TreeStore extends Store {
     clear() {
         let me = this;
 
+        super.onItemsRemoved(me.#allRecordsMap.values());
         me.#allRecordsMap.clear();
         me.#childrenMap.clear();
-
-        if (me._keptNodes) {
-            me._keptNodes.clear();
-            me._keptNodes = null
-        }
+        me._keptNodes?.clear();
+        me._keptNodes = null;
 
         super.clear()
     }
@@ -239,11 +237,8 @@ class TreeStore extends Store {
         let me = this;
 
         me.filters = [];
-
-        if (me._keptNodes) {
-            me._keptNodes.clear();
-            me._keptNodes = null
-        }
+        me._keptNodes?.clear();
+        me._keptNodes = null;
 
         me[isFiltered] = false;
 
@@ -393,12 +388,17 @@ class TreeStore extends Store {
     }
 
     /**
-     * Releases the lazily created path normalizer alongside the store.
+     * @summary Releases the lazily created path normalizer and clears the structural layer maps alongside the store.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
      */
-    destroy() {
-        this.pathNormalizer?.destroy();
+    destroy(...args) {
+        let me = this;
 
-        super.destroy()
+        me.pathNormalizer?.destroy();
+        me.#allRecordsMap.clear();
+        me.#childrenMap.clear();
+        me._keptNodes?.clear();
+        super.destroy(...args)
     }
 
     /**
@@ -485,8 +485,9 @@ class TreeStore extends Store {
     }
 
     /**
-     * Expands a node by projecting its visible children from the Structural Layer
+     * @summary Expands a node by projecting its visible children from the Structural Layer
      * into the flat Projection Layer (`_items`).
+     *
      * Supports asynchronous loading if children are missing and an API/URL is configured.
      * @param {String|Number|Object|Neo.data.Record} nodeId
      */
@@ -500,8 +501,8 @@ class TreeStore extends Store {
 
         let key = me.getKey(node);
 
-        if (me.singleExpand && node.parentId != null && node.parentId !== '') {
-            let siblings = me.#childrenMap.get(node.parentId) || [];
+        if (me.singleExpand) {
+            let siblings = me.getRawChildren(me.normalizeParentKey(node.parentId));
             for (let i = 0, len = siblings.length; i < len; i++) {
                 let sibling = siblings[i];
                 if (sibling !== node && sibling.collapsed === false) {
@@ -632,7 +633,7 @@ class TreeStore extends Store {
      * 4. **Descendant Preservation:** If an ancestor explicitly matches the filter, its `ancestorMatched` flag
      *    cascades down, keeping all of its descendants visible and structurally intact.
      * 5. **Mask Application:** A `_keptNodes` Set is generated. The flat `_items` projection (`collectVisibleDescendants`)
-     *    is then re-calculated using this Set as a visibility mask.
+     *    is then re-calculated using this Set as a visibility mask, followed by the value bands.
      *
      * @protected
      * @fires filter
@@ -696,14 +697,7 @@ class TreeStore extends Store {
                     isKept = true;
                     // Auto-expand ancestors to reveal the matched descendant
                     if (!matchesSelf && node.collapsed !== false) {
-                        node.collapsed = false;
-                        if (node.isRecord) {
-                            me.onRecordChange({
-                                fields: [{name: 'collapsed', oldValue: true, value: false}],
-                                model : me.model,
-                                record: node
-                            })
-                        }
+                        node.collapsed = false
                     }
                 }
 
@@ -733,6 +727,8 @@ class TreeStore extends Store {
         for (let parentId of me.#childrenMap.keys()) {
             me.updateSiblingStats(parentId)
         }
+
+        me.calcValueBands();
 
         if (me[updatingIndex] === 0) {
             me.fire('filter', {
@@ -946,6 +942,13 @@ class TreeStore extends Store {
 
         return me.count
     }
+
+    /**
+     * @summary Projection splices include collapse. Only structural removals in clear and splice retire rows.
+     * @param {Object[]} items Rows leaving the visible projection
+     * @protected
+     */
+    onItemsRemoved(items) {}
 
     /**
      * @summary The tree ingests RAW rows: its structural layer annotates `depth`, `isLeaf`,
@@ -1173,6 +1176,8 @@ class TreeStore extends Store {
                     }
                 }
 
+                super.onItemsRemoved(nodesToRemove);
+
                 // 1b. Deep map cleanup. We iterate the flattened descendants to ensure no ghost nodes
                 // remain in memory, calculating the visible delta simultaneously.
                 for (i = 0, len = nodesToRemove.length; i < len; i++) {
@@ -1201,13 +1206,19 @@ class TreeStore extends Store {
         if (toAddArray) {
             let items         = Array.isArray(toAddArray) ? toAddArray : [toAddArray],
                 attachedRoots = [],
-                newRoots      = [];
+                newRoots      = [],
+                batch;
 
             if (items.length > 0) {
                 // 2a. Ingest nodes into the Structural Layer maps
                 for (i = 0, len = items.length; i < len; i++) {
-                    let data             = items[i];
-                    key                  = me.getKey(data);
+                    let data = items[i];
+                    key      = me.getKey(data);
+
+                    if (key == null) {
+                        data[me.keyProperty] = key = me.getNextKey(batch ??= {items})
+                    }
+
                     let existing         = me.#allRecordsMap.get(key),
                         oldParent        = existing ? me.normalizeParentKey(existing.parentId) : null,
                         oldCollapsed     = existing ? existing.collapsed : null,
@@ -1281,6 +1292,8 @@ class TreeStore extends Store {
                         }
                         affectedParents.add(oldParent)
                     }
+
+                    if (existing && existing !== data) super.onItemsRemoved([existing]);
 
                     me.#allRecordsMap.set(key, data);
 
@@ -1450,26 +1463,12 @@ class TreeStore extends Store {
                 items        = me._items,
                 {map}        = me,
                 registerItem = item => {
-                    me.itemFactory?.(item);
-                    let itemKey = me.getKey(item);
-
-                    if (itemKey == null) {
-                        item[me.keyProperty] = itemKey = me.keyPropertyIndex;
-                        me.keyPropertyIndex--
-                    }
-
+                    me.assignInternalId(item);
                     if (Object.hasOwn(item, initialIndexSymbol)) {
                         item[initialIndexSymbol] = me.initialIndexCounter++
                     }
 
-                    map.set(itemKey, item);
-
-                    if (me.trackInternalId) {
-                        let internalKey = me.getInternalKey(item);
-                        if (internalKey) {
-                            me.internalIdMap.set(internalKey, item)
-                        }
-                    }
+                    me.registerItem({item, map})
                 };
 
             // 4a. Apply in-place replacements first so preceding siblings resolve accurately in _items
@@ -1663,13 +1662,14 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Extends Store's key transaction to synchronize the tree's structural maps before edit notifications.
+     * @summary Extends Store's key transaction to synchronize the tree's structural maps and filter mask before edit notifications.
      *
      * In a standard Collection, updating a key just changes the primary lookup maps.
-     * However, in a TreeStore, a node's key is critical for both the O(1) `#allRecordsMap` lookup
-     * AND structural integrity in `#childrenMap` (where a node's key acts as the `parentId` for its children).
+     * However, in a TreeStore, a node's key is critical for the O(1) `#allRecordsMap` lookup,
+     * structural integrity in `#childrenMap` (where a node's key acts as the `parentId` for its children),
+     * and the `_keptNodes` filter visibility mask.
      *
-     * This override safely transitions both layers without creating ghost nodes or orphaned branches.
+     * This override safely transitions all layers without creating ghost nodes or orphaned branches.
      *
      * @param {Object|Neo.data.Record} item
      * @param {Number|String} newKey
@@ -1677,12 +1677,10 @@ class TreeStore extends Store {
      * @protected
      */
     updateKeyMaps(item, newKey) {
-        let me = this,
+        let me     = this,
             oldKey = me.getKey(item);
 
-        if (oldKey === newKey) {
-            return false;
-        }
+        if (oldKey === newKey) return false;
 
         // 1. Update the base Collection layer (Projection maps & allItems)
         super.updateKeyMaps(item, newKey);
@@ -1711,13 +1709,20 @@ class TreeStore extends Store {
             }
         }
 
+        // 4. Heal _keptNodes (Filter Mask)
+        me._keptNodes?.delete(oldKey) && me._keptNodes.add(newKey);
+
         return true;
     }
 
     /**
-     * Recalculates the `siblingCount`, `siblingIndex`, and `childCount` for all children of a given parent
-     * within the Structural Layer. This explicitly trades O(N) mutation cost during data ingestion
-     * to guarantee O(1) property reads during high-frequency VDOM rendering cycles.
+     * @summary Recalculates the `siblingCount`, `siblingIndex`, and `childCount` for all children of a given parent
+     * within the Structural Layer.
+     *
+     * This explicitly trades O(N) mutation cost during data ingestion to guarantee O(1) property reads
+     * during high-frequency VDOM rendering cycles.
+     *
+     * Records publish these writes on their own, so each changed record fires one `recordChange`. Raw rows stay silent.
      * @param {String|Number} parentId The ID of the parent node (or 'root').
      * @protected
      */
@@ -1743,16 +1748,7 @@ class TreeStore extends Store {
             if (parentId !== 'root') {
                 let parentNode = me.#allRecordsMap.get(parentId);
                 if (parentNode && parentNode.childCount !== count) {
-                    parentNode.childCount = count;
-
-                    // Trigger reactivity if it's an instantiated record
-                    if (parentNode.isRecord) {
-                        me.onRecordChange({
-                            fields: [{name: 'childCount', oldValue: undefined, value: count}], // Note: oldValue tracking might be complex here, keeping it simple for now
-                            model : me.model,
-                            record: parentNode
-                        })
-                    }
+                    parentNode.childCount = count
                 }
             }
 
@@ -1766,18 +1762,12 @@ class TreeStore extends Store {
                 }
 
                 if (sibling.siblingCount !== count || sibling.siblingIndex !== index) {
-                    sibling.siblingCount = count;
-                    sibling.siblingIndex = index; // 1-based for ARIA
-
                     if (sibling.isRecord) {
-                        me.onRecordChange({
-                            fields: [
-                                {name: 'siblingCount', oldValue: undefined, value: count},
-                                {name: 'siblingIndex', oldValue: undefined, value: index}
-                            ],
-                            model : me.model,
-                            record: sibling
-                        })
+                        // One set() call, since two assignments would publish two changes
+                        sibling.set({siblingCount: count, siblingIndex: index})
+                    } else {
+                        sibling.siblingCount = count;
+                        sibling.siblingIndex = index // 1-based for ARIA
                     }
                 }
                 index++;
@@ -1786,14 +1776,7 @@ class TreeStore extends Store {
             // The parent has no children left.
             let parentNode = me.#allRecordsMap.get(parentId);
             if (parentNode && parentNode.childCount !== 0) {
-                parentNode.childCount = 0;
-                if (parentNode.isRecord) {
-                    me.onRecordChange({
-                        fields: [{name: 'childCount', oldValue: undefined, value: 0}],
-                        model : me.model,
-                        record: parentNode
-                    })
-                }
+                parentNode.childCount = 0
             }
         }
     }

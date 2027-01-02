@@ -330,12 +330,17 @@ class Button extends BaseButton {
     /**
      * Triggered after the resizable config got changed.
      * Guards the lazy `Resizable` plugin import against post-destroy or mid-flight `resizable` changes.
+     * @summary Loads the resize plugin on demand and suspends it while the button is not resizable.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetResizable(value, oldValue) {
-        if (value && !this.getPlugin('plugin-grid-header-resizable')) {
+        let plugin = this.getPlugin('plugin-grid-header-resizable');
+
+        if (plugin) {
+            plugin.suspended = !value
+        } else if (value) {
             import('./plugin/Resizable.mjs').then(module => {
                 let me = this;
 
@@ -459,25 +464,14 @@ class Button extends BaseButton {
     changeFilterOperator(data) {
         let me            = this,
             gridContainer = me.getGridContainer(),
-            store         = gridContainer?.store,
-            operator      = data.value,
-            filter;
+            store         = gridContainer?.store;
 
-        if (store) {
-            filter = store.getFilter(me.dataField, 'header-inline');
-
-            if (!filter) {
-                store.filters = [...store.filters, {
-                    ...me.filterConfig,
-                    property : me.dataField,
-                    operator,
-                    value    : null,
-                    ownerRole: 'header-inline'
-                }]
-            } else {
-                filter.operator = operator
-            }
-        }
+        store?.setFilter({
+            ...(!store.getFilter(me.dataField, 'header-inline') && {...me.filterConfig, value: null}),
+            operator : data.value,
+            ownerRole: 'header-inline',
+            property : me.dataField
+        })
     }
 
     /**
@@ -489,12 +483,11 @@ class Button extends BaseButton {
             gridContainer = me.getGridContainer(),
             store         = gridContainer?.store,
             {value}       = data,
-            field, filter, model;
+            field, model;
 
         if (store) {
-            filter = store.getFilter(me.dataField, 'header-inline');
-            model  = store.model;
-            field  = model.getField(me.dataField);
+            model = store.model;
+            field = model.getField(me.dataField);
 
             if (value && field?.type?.toLowerCase() === 'date') {
                 value = new Date(value)
@@ -505,17 +498,12 @@ class Button extends BaseButton {
                 value = value[me.filterField.displayField]
             }
 
-            if (!filter) {
-                store.filters = [...store.filters, {
-                    operator: 'like',
-                    ...me.filterConfig,
-                    property : me.dataField,
-                    value,
-                    ownerRole: 'header-inline'
-                }]
-            } else {
-                filter.value = value
-            }
+            store.setFilter({
+                ...(!store.getFilter(me.dataField, 'header-inline') && {operator: 'like', ...me.filterConfig}),
+                ownerRole: 'header-inline',
+                property : me.dataField,
+                value
+            })
         }
     }
 
@@ -726,6 +714,37 @@ class Button extends BaseButton {
 
         me.toggleCls('neo-grid-command-entry', enabled);
         me.setCompactCommandEntry(enabled && typeof width === 'number' && width < 80)
+    }
+
+    /**
+     * @summary Reflects a sort direction that the Store applied onto this header without a user gesture.
+     *
+     * Like {@link #removeSortingCss}, this writes `_isSorted` directly, so the container can project the
+     * live Store sorter onto mounted headers without `afterSetIsSorted()` firing the sort back at the
+     * Store. Only a header whose direction actually changes writes anything: an idle header stays idle.
+     * @param {String|null} direction 'ASC', 'DESC' or null to clear the marker
+     * @protected
+     */
+    syncSorting(direction) {
+        let me = this;
+
+        if (me._isSorted === direction) {
+            return
+        }
+
+        if (direction !== 'ASC' && direction !== 'DESC') {
+            me.removeSortingCss();
+            return
+        }
+
+        me._isSorted         = direction;
+        me.vdom['aria-sort'] = direction === 'ASC' ? 'ascending' : 'descending';
+
+        if (direction === 'ASC') {
+            me.removeAddCls(['neo-sort-desc', 'neo-sort-hidden'], 'neo-sort-asc')
+        } else {
+            me.removeAddCls(['neo-sort-asc', 'neo-sort-hidden'], 'neo-sort-desc')
+        }
     }
 
     /**

@@ -6,7 +6,7 @@ import Message               from './Message.mjs';
 import RemoteMethodAccess    from './mixin/RemoteMethodAccess.mjs';
 
 /**
- * The abstract base class for e.g. the App, Data & VDom worker
+ * @summary The abstract base class for e.g. the App, Data & VDom worker.
  * @class Neo.worker.Base
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -203,8 +203,8 @@ class Worker extends Base {
             // Idempotent, because some workers already name themselves inside their own message
             // text (`Data.mjs:237`, `Canvas.mjs:92`). Prefixing unconditionally would render those
             // as "Data Worker: Data Worker: …"; rewriting those four call sites is not this change.
-            const prefix = me.className.split('.').pop() + ' Worker: ',
-                  value  = message.startsWith(prefix) ? message : prefix + message;
+            let prefix  = me.className.split('.').pop() + ' Worker: ',
+                  value = message.startsWith(prefix) ? message : prefix + message;
 
             // Addressed per window, so the deprecated unrouted `main` destination is never used.
             // A window that closed between the error and this call rejects with NEO_DEAD_PORT,
@@ -232,16 +232,16 @@ class Worker extends Base {
     interceptConsole() {
         let me = this;
 
-        const types = ['log', 'warn', 'error', 'info'];
+        let types = ['log', 'warn', 'error', 'info'];
 
         types.forEach(type => {
-            const original = console[type];
+            let original = console[type];
 
             console[type] = (...args) => {
                 original.apply(console, args);
 
                 // Use the Client singleton if available (lazy check)
-                const client  = Neo.ai?.Client,
+                let client    = Neo.ai?.Client,
                       isError = type === 'error',
                       // Not merely "is an error" — "will actually be mirrored", so a configuration
                       // that can never use the string does not build it.
@@ -265,7 +265,7 @@ class Worker extends Base {
 
                 if (client) {
                     try {
-                        const logEntry = {
+                        let logEntry = {
                             type,
                             message,
                             timestamp: Date.now(),
@@ -288,15 +288,15 @@ class Worker extends Base {
         });
 
         // Intercept unhandled errors
-        const originalOnError = globalThis.onerror;
+        let originalOnError = globalThis.onerror;
 
         globalThis.onerror = (msg, url, lineNo, columnNo, error) => {
-            const client = Neo.ai?.Client;
+            let client = Neo.ai?.Client;
 
             me.forwardErrorToMainThread(error?.stack || msg);
 
             if (client) {
-                const logEntry = {
+                let logEntry = {
                     type     : 'error',
                     message  : msg,
                     timestamp: Date.now(),
@@ -328,6 +328,21 @@ class Worker extends Base {
      * Entry point for dedicated and shared workers
      */
     afterConnect() {}
+
+    /**
+     * @summary Access to Web Locks can be denied even when the browser exposes the API.
+     * @returns {LockManager|null} Available document lifetime observer
+     * @protected
+     */
+    getDocumentLocks() {
+        try {
+            let locks = globalThis.navigator?.locks;
+
+            return typeof locks?.request === 'function' ? locks : null
+        } catch {
+            return null
+        }
+    }
 
     /**
      * @param {String} name
@@ -484,7 +499,7 @@ class Worker extends Base {
         // core.Base: initRemote() subscribes to this event for the SharedWorkers context
         me.fire('connected');
 
-        me.sendMessage(id, {action: 'workerConstructed', port: id})
+        me.sendMessage(id, {action: 'workerConstructed', port: id, watchDocument: Boolean(me.getDocumentLocks())})
 
         me.remotesToRegister.forEach(remote => {
             me.sendMessage('main', {action: 'registerRemote', port: id, ...remote})
@@ -501,7 +516,7 @@ class Worker extends Base {
      * @returns {Boolean} True when the entry was live and removed
      */
     removePort(portEntry) {
-        const
+        let
             me    = this,
             index = me.ports.indexOf(portEntry);
 
@@ -510,11 +525,14 @@ class Worker extends Base {
         }
 
         me.ports.splice(index, 1);
+        portEntry.documentWatch?.abort();
         portEntry.port.onmessage = null;
         portEntry.port.close?.();
 
-        if (portEntry.windowId) {
-            const {departedWindowIds} = me;
+        let windowGone = portEntry.windowId && !me.ports.some(entry => entry.windowId === portEntry.windowId);
+
+        if (windowGone) {
+            let {departedWindowIds} = me;
 
             departedWindowIds.delete(portEntry.windowId);
             departedWindowIds.add(portEntry.windowId);
@@ -523,8 +541,6 @@ class Worker extends Base {
 
         // A channel request has no port of its own, yet its reply still routes through the window it renders for,
         // so that window's last port settles it too
-        const windowGone = portEntry.windowId && !me.ports.some(entry => entry.windowId === portEntry.windowId);
-
         Object.entries(me.promises).forEach(([id, promise]) => {
             if (promise.portEntry === portEntry || (windowGone && !promise.portEntry && promise.windowId === portEntry.windowId)) {
                 delete me.promises[id];
@@ -583,7 +599,10 @@ class Worker extends Base {
             me.removePort(sourcePort)
         }
 
-        this.fire('disconnect', {appName, windowId})
+        // A second connection for this window keeps its binding. Multiple apps on one port still notify separately.
+        if (!sourcePort || !windowId || !me.ports.some(entry => entry !== sourcePort && entry.windowId === windowId)) {
+            me.fire('disconnect', {appName, windowId})
+        }
     }
 
     /**
@@ -611,15 +630,20 @@ class Worker extends Base {
     }
 
     /**
-     * @summary Settles a live request once. A late reply after window departure has no owner.
+     * @summary Settles a live request once and restores any custom `code` dropped when an `Error` crosses workers.
      * @param {Object} msg
      * @protected
      */
-    onReply({replyId, reject, data}) {
-        const promise = this.promises[replyId];
+    onReply({code, data, reject, replyId}) {
+        let promise = this.promises[replyId];
 
         if (promise) {
             delete this.promises[replyId];
+
+            if (reject && code !== undefined && data instanceof Error && data.code === undefined) {
+                data.code = code
+            }
+
             reject ? promise.reject(data) : promise.resolve(data)
         }
     }
@@ -668,7 +692,8 @@ class Worker extends Base {
         let port = sourcePort || this.ports.find(item => !item.windowId);
 
         if (port) {
-            port.windowId = data.windowId
+            port.windowId = data.windowId;
+            this.departedWindowIds.delete(data.windowId)
         }
 
         if (!Neo.config.windowId) {
@@ -710,7 +735,7 @@ class Worker extends Base {
      * @protected
      */
     onUnhandledRejection(event) {
-        const {reason} = event;
+        let {reason} = event;
 
         if (this.isDeparture(reason)) {
             this.settledDepartureCount++;
@@ -719,6 +744,29 @@ class Worker extends Base {
         }
 
         event.defaultPrevented || this.forwardErrorToMainThread(reason?.stack || String(reason))
+    }
+
+    /**
+     * @summary Observe the end of one document, including eviction after a persisted pagehide.
+     * Each worker queues behind the same document. Normal departure cancels its pending request.
+     * @param {Object} data       The held lock's name and the window that acquired it
+     * @param {Object} sourcePort Connection that delivered the announcement
+     * @protected
+     */
+    onWatchDocument({name, windowId}, sourcePort) {
+        let me    = this,
+            locks = me.getDocumentLocks();
+
+        if (!locks || !me.isSharedWorker || !sourcePort || sourcePort.documentWatch || !windowId ||
+            !me.isCurrentPort(sourcePort, {windowId})) {
+            return
+        }
+
+        let watch = sourcePort.documentWatch = new AbortController();
+
+        // A denied or canceled request is not a departure.
+        locks.request(name, {mode: 'shared', signal: watch.signal}, Neo.emptyFn)
+            .then(() => me.releaseDocument(sourcePort, windowId), Neo.emptyFn)
     }
 
     /**
@@ -756,6 +804,26 @@ class Worker extends Base {
                 }
             }
         })
+    }
+
+    /**
+     * @summary Deliver the same departures as Main, but only to the generation that acquired the lock.
+     * @param {Object} sourcePort Original connection
+     * @param {String} windowId   Window at registration
+     * @protected
+     */
+    releaseDocument(sourcePort, windowId) {
+        let me = this;
+
+        if (me.isCurrentPort(sourcePort, {windowId})) {
+            let names = [...sourcePort.appNames];
+
+            if (names.length) {
+                names.forEach(appName => me.onDisconnect({appName, windowId}, sourcePort))
+            } else {
+                me.onDisconnect({windowId}, sourcePort)
+            }
+        }
     }
 
     /**
@@ -841,7 +909,7 @@ class Worker extends Base {
      * @param {Object} config The partial or full Neo.config object with changes to apply.
      */
     setGlobalConfig(config) {
-        const
+        let
             me        = this,
             {Manager} = Neo.worker; // Remote access proxy object
 

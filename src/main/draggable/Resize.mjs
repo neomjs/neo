@@ -1,25 +1,6 @@
 import DomAccess from '../DomAccess.mjs';
 
 /**
- * @summary Resolves one computed CSS bound into pixels against its owning layout axis.
- *
- * Computed styles resolve absolute units such as `rem` to pixels, but percentage min/max values
- * remain percentages. Treating `50%` as the number 50 silently turns a half-workspace ceiling into
- * a 50px ceiling, so percentages are resolved explicitly against the measured parent layout box.
- * @param {String} value Computed CSS property value.
- * @param {Number} parentSize Parent layout extent on the resize axis.
- * @returns {Number} Pixel bound, or `NaN` when no finite bound exists.
- */
-function resolveCssBound(value, parentSize) {
-    const source = String(value ?? '').trim(),
-          number = Number.parseFloat(source);
-
-    if (!Number.isFinite(number)) return Number.NaN;
-
-    return source.endsWith('%') ? parentSize * number / 100 : number
-}
-
-/**
  * @summary Gesture-local DOM resizing owned by the main-thread DragDrop addon.
  *
  * Pointer frames mutate only the registered target's outer layout node. The App Worker receives
@@ -88,6 +69,27 @@ class Resize {
      */
     get active() {
         return Boolean(this.state)
+    }
+
+    /**
+     * @summary Resolves one computed CSS bound into pixels against its owning layout axis.
+     *
+     * Computed styles resolve absolute units such as `rem` to pixels, but percentage min/max values
+     * remain percentages. Treating `50%` as the number 50 silently turns a half-workspace ceiling into
+     * a 50px ceiling, so percentages are resolved explicitly against the measured parent layout box.
+     * @param {String} value      Computed CSS property value.
+     * @param {Number} parentSize Parent layout extent on the resize axis.
+     * @returns {Number} Pixel bound, or `NaN` when no finite bound exists.
+     * @protected
+     * @static
+     */
+    static resolveCssBound(value, parentSize) {
+        let source = String(value ?? '').trim(),
+            number = Number.parseFloat(source);
+
+        if (!Number.isFinite(number)) return Number.NaN;
+
+        return source.endsWith('%') ? parentSize * number / 100 : number
     }
 
     /**
@@ -214,8 +216,8 @@ class Resize {
             startSize  = Number(targetRect[config.axis]),
             layoutMax  = Math.max(0, Number(parentRect[config.axis]) - Number(config.splitterSize || 0)),
             computed   = globalThis.getComputedStyle?.(target),
-            minValue   = resolveCssBound(computed?.getPropertyValue(`min-${config.axis}`), Number(parentRect[config.axis])),
-            maxValue   = resolveCssBound(computed?.getPropertyValue(`max-${config.axis}`), Number(parentRect[config.axis]));
+            minValue   = Resize.resolveCssBound(computed?.getPropertyValue(`min-${config.axis}`), Number(parentRect[config.axis])),
+            maxValue   = Resize.resolveCssBound(computed?.getPropertyValue(`max-${config.axis}`), Number(parentRect[config.axis]));
 
         // A descriptor-supplied floor folds in beneath the CSS bounds: the registering owner
         // knows its commit domain (e.g. an edge extent must stay above zero), and the preview
@@ -235,7 +237,7 @@ class Resize {
                 oppositeRect = opposite ? DomAccess.getLayoutRect(opposite) : null,
                 oppositeSpan = Number(oppositeRect?.[config.axis]),
                 oppositeComp = opposite ? globalThis.getComputedStyle?.(opposite) : null,
-                oppositeMinV = resolveCssBound(oppositeComp?.getPropertyValue(`min-${config.axis}`), Number(parentRect[config.axis])),
+                oppositeMinV = Resize.resolveCssBound(oppositeComp?.getPropertyValue(`min-${config.axis}`), Number(parentRect[config.axis])),
                 oppositeMin  = Math.max(
                     Number.isFinite(oppositeMinV) ? Math.max(0, oppositeMinV) : 0,
                     Number.isFinite(config.oppositeMinSize) ? Math.max(0, config.oppositeMinSize) : 0
@@ -265,8 +267,8 @@ class Resize {
                 counterRect  = DomAccess.getLayoutRect(counter),
                 counterStart = Number(counterRect[config.axis]),
                 counterComp  = globalThis.getComputedStyle?.(counter),
-                counterMinV  = resolveCssBound(counterComp?.getPropertyValue(`min-${config.axis}`), Number(parentRect[config.axis])),
-                counterMaxV  = resolveCssBound(counterComp?.getPropertyValue(`max-${config.axis}`), Number(parentRect[config.axis])),
+                counterMinV  = Resize.resolveCssBound(counterComp?.getPropertyValue(`min-${config.axis}`), Number(parentRect[config.axis])),
+                counterMaxV  = Resize.resolveCssBound(counterComp?.getPropertyValue(`max-${config.axis}`), Number(parentRect[config.axis])),
                 counterMin   = Math.max(
                     1,
                     Number.isFinite(counterMinV) ? Math.max(0, counterMinV) : 0,

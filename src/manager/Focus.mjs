@@ -62,11 +62,12 @@ class Focus extends CoreBase {
      * @protected
      */
     addToHistory(opts) {
-        let history = this.history[opts.windowId] ||= [];
+        let me      = this,
+            history = me.history[opts.windowId] ||= [];
 
-        this.leftHistoryEntries.delete(opts);
+        me.leftHistoryEntries.delete(opts);
         history.unshift(opts);
-        history.length > this.maxHistoryLength && history.pop()
+        history.length > me.maxHistoryLength && history.pop()
     }
 
     /**
@@ -157,7 +158,7 @@ class Focus extends CoreBase {
      * @protected
      */
     getClosestCommonComponentId(oldComponentPath, newComponentPath) {
-        const oldIds = new Set(oldComponentPath);
+        let oldIds = new Set(oldComponentPath);
 
         return newComponentPath.find(id => oldIds.has(id)) || null
     }

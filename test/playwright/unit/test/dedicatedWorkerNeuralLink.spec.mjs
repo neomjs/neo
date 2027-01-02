@@ -14,6 +14,10 @@ import {
     assertUnnavigatedBeforeNeuralLinkRoute,
     hasBrainRuntimeRoot
 } from '../../fixtures.mjs';
+import {
+    createComponentArgCases,
+    removeComponentArgCases
+} from '../ai/componentToolArgFixtures.mjs';
 
 const gestureReceipt = {
     observed : [{active: ['contact'], changed: ['contact'], frame: 0, t: 0}],
@@ -543,5 +547,42 @@ test.describe('test/playwright/dedicatedWorkerNeuralLink — off-socket dedicate
             args       : undefined,
             serviceName: 'NeuralLink_RuntimeService'
         })
+    });
+
+    test('component argument checks match the shared fixture table and only valid shapes reach the App Worker', async () => {
+        const worker = createFakeDedicatedWorker(),
+              nlApp  = createDedicatedWorkerAppConnection({getWorker: () => worker, sessionId: worker.workerId, writerPair: mintTestWriterPair()});
+
+        for (const {args, error, name, valid} of createComponentArgCases) {
+            const before = worker.requests.length;
+
+            if (valid) {
+                await nlApp.createComponent(args.parentId, args.config);
+                expect(worker.requests.slice(before), name).toEqual([{
+                    context: expect.any(Object),
+                    method : 'call_method',
+                    params : {args: [args.config], id: args.parentId, method: 'add', undoKind: 'create_component'}
+                }])
+            } else {
+                await expect(nlApp.createComponent(args.parentId, args.config), name).rejects.toThrow(error);
+                expect(worker.requests.slice(before), name).toEqual([])
+            }
+        }
+
+        for (const {args, error, name, valid} of removeComponentArgCases) {
+            const before = worker.requests.length;
+
+            if (valid) {
+                await nlApp.removeComponent(args.componentId);
+                expect(worker.requests.slice(before), name).toEqual([{
+                    context: expect.any(Object),
+                    method : 'call_method',
+                    params : {args: [true], id: args.componentId, method: 'destroy', undoKind: 'remove_component'}
+                }])
+            } else {
+                await expect(nlApp.removeComponent(args.componentId), name).rejects.toThrow(error);
+                expect(worker.requests.slice(before), name).toEqual([])
+            }
+        }
     })
 });

@@ -1,6 +1,7 @@
 import Model  from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Record fields of one article teaser in the RealWorld2 article store.
  * @class RealWorld2.model.ArticlePreview
  * @extends Neo.data.Model
  */

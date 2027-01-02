@@ -130,6 +130,24 @@ test.describe('Neo.collection.Filter#createEvaluator', () => {
         filter.destroy()
     });
 
+    test('unary operators stay effective with a null value under the default includeEmptyValues (#24757)', () => {
+        const definedFilter   = Neo.create(Filter, {operator: 'isDefined', property: 'v'}),
+              undefinedFilter = Neo.create(Filter, {operator: 'isUndefined', property: 'v'});
+
+        expect(definedFilter.effective).toBe(true);
+        expect(definedFilter.isFiltered({v: 'x'})).toBe(false);
+        expect(definedFilter.isFiltered({v: null})).toBe(false);
+        expect(definedFilter.isFiltered({v: undefined})).toBe(true);
+        expect(definedFilter.createEvaluator()({v: undefined})).toBe(true);
+
+        expect(undefinedFilter.effective).toBe(true);
+        expect(undefinedFilter.isFiltered({v: undefined})).toBe(false);
+        expect(undefinedFilter.isFiltered({v: 'x'})).toBe(true);
+
+        definedFilter.destroy();
+        undefinedFilter.destroy()
+    });
+
     test('resolves dotted property paths on plain items in Filter and Collection (#20284)', () => {
         const rows = [
             {id: 1, tp: 20, stats: {score: 20}, user: {score: 20}},
@@ -164,5 +182,44 @@ test.describe('Neo.collection.Filter#createEvaluator', () => {
         filteredCollection.destroy();
         dottedFilter.destroy();
         typedFilter.destroy()
+    });
+
+    test('a Collection re-filters when a filter\'s filterBy changes after construction (#24757)', () => {
+        const collection = Neo.create(Collection, {items: [{id: 1, v: 1}, {id: 2, v: 2}]});
+
+        collection.filters = [{filterBy: ({item}) => item.v > 1}];
+        const filter = collection.filters[0];
+
+        expect(collection.items.map(item => item.id)).toEqual([1]);
+
+        filter.filterBy = ({item}) => item.v > 3;
+        expect(collection.items.map(item => item.id)).toEqual([1, 2]);
+
+        // the reactive path still honors the batching and construction guards of fireChangeEvent
+        filter.isUpdating = true;
+        filter.filterBy   = ({item}) => item.v > 1;
+        expect(collection.items.map(item => item.id)).toEqual([1, 2]);
+        filter.isUpdating = false;
+        expect(collection.items.map(item => item.id)).toEqual([1]);
+
+        // clearing filterBy removes the filter and keeps every item
+        filter.filterBy = null;
+        expect(collection.items.map(item => item.id)).toEqual([1, 2]);
+
+        collection.destroy()
+    });
+
+    test('a Collection re-filters on default-config unary operators (#24757)', () => {
+        const collection = Neo.create(Collection, {items: [{id: 1, email: 'a@x.y'}, {id: 2, email: null}, {id: 3}]});
+
+        collection.filters = [{operator: 'isDefined', property: 'email'}];
+
+        expect(collection.items.map(item => item.id)).toEqual([1, 2]);
+
+        const filter = collection.filters[0];
+        filter.operator = 'isUndefined';
+        expect(collection.items.map(item => item.id)).toEqual([3]);
+
+        collection.destroy()
     });
 });

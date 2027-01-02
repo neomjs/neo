@@ -2,6 +2,7 @@ import HeaderToolbarController from './HeaderToolbarController.mjs';
 import Toolbar                 from '../../../src/toolbar/Base.mjs';
 
 /**
+ * @summary Navigation toolbar with one button per RealWorld2 view.
  * @class RealWorld2.view.HeaderToolbar
  * @extends Neo.toolbar.Base
  */

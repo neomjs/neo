@@ -7,6 +7,8 @@ const
     reservedI18nMetaKeys   = new Set(['context', 'count', 'defaults', 'overrides', 'owner', 'params']);
 
 /**
+ * @summary A singleton utility that recursively builds VDOM and VNode trees, expanding component references selectively.
+ *
  * A singleton utility class responsible for recursively building VDOM and VNode trees.
  * It can expand component references within a tree structure into their full VDOM/VNode representations,
  * supporting selective (asymmetric) tree expansion for optimized updates and pre-handoff App-Worker
@@ -210,7 +212,7 @@ class TreeBuilder extends Base {
 
 
     /**
-     * The length of the longest chain of nested components rooted at the given component, counting the
+     * @summary The length of the longest chain of nested components rooted at the given component, counting the
      * component itself as 1. A component with no child components is 1; one whose vdom references a
      * child which itself references another is 3.
      *
@@ -239,12 +241,49 @@ class TreeBuilder extends Base {
                 }
             }
 
-            node.cn?.forEach(scan)
+            node.cn?.forEach?.(scan)
         };
 
         component?.vdom && scan(component.vdom);
 
         return depth
+    }
+
+    /**
+     * @summary The components a payload shows: the given one, and each descendant `#buildTree` expands into it. What has
+     * no vnode yet is always expanded, what `removeDom` keeps away from the DOM is left out.
+     * @param {Object}             data
+     * @param {Set<String>|null}   [data.boundaryIds=null]    Components the payload leaves as references
+     * @param {Neo.component.Base} data.component
+     * @param {Number}             data.depth
+     * @param {Set<String>|null}   [data.mergedChildIds=null]
+     * @returns {Neo.component.Base[]}
+     */
+    getShownComponents({boundaryIds=null, component, depth, mergedChildIds=null}) {
+        let me     = this,
+            {vdom} = component,
+            shown  = [component],
+            scan   = node => {
+                if (!node || node.removeDom) {
+                    return
+                }
+
+                let child = node.componentId && ComponentManager.get(node.componentId);
+
+                if (!child) {
+                    node.cn?.forEach?.(scan)
+                } else if (!child.vdom.removeDom && !boundaryIds?.has(child.id) && (
+                    depth === -1 || !child.vnode || (mergedChildIds ? mergedChildIds.has(child.id) : depth > 1)
+                )) {
+                    shown.push(...me.getShownComponents({
+                        boundaryIds, component: child, depth: depth === -1 ? -1 : Math.max(0, depth - 1), mergedChildIds
+                    }))
+                }
+            };
+
+        vdom.removeDom || vdom.cn?.forEach?.(scan);
+
+        return shown
     }
 
     /**

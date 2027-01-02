@@ -2,6 +2,8 @@ import Base            from '../../../core/Base.mjs';
 import DragCoordinator from '../../../manager/DragCoordinator.mjs';
 
 /**
+ * @summary The receiving-window contract implementation for cross-window dock drags.
+ *
  * @class Neo.dashboard.dock.window.DragTarget
  * @extends Neo.core.Base
  *

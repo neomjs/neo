@@ -4,6 +4,8 @@ import NumberField from '../../../src/form/field/Number.mjs';
 import Toolbar     from '../../../src/toolbar/Base.mjs';
 
 /**
+ * @summary Header toolbar of the Colors app, with controls for live updates, the data size and opening widgets in separate windows.
+ *
  * @class Colors.view.HeaderToolbar
  * @extends Neo.toolbar.Base
  */

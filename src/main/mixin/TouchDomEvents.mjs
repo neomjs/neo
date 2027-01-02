@@ -1,6 +1,8 @@
 import Base from '../../core/Base.mjs';
 
 /**
+ * @summary Imported in case Neo.config.hasTouchEvents is true, wiring touch-based DOM events.
+ *
  * Will get imported in case Neo.config.hasTouchEvents === true
  * @class Neo.main.mixin.TouchDomEvents
  * @extends Neo.core.Base
@@ -124,7 +126,7 @@ class TouchDomEvents extends Base {
             return
         }
 
-        const tracked = me.lastTouch && me.findTouch(touches, me.lastTouch.identifier);
+        let tracked = me.lastTouch && me.findTouch(touches, me.lastTouch.identifier);
 
         if (tracked) {
             me.lastTouch = tracked

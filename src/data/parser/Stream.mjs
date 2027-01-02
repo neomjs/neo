@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A parser that processes newline-delimited JSON incrementally from a readable stream.
+ *
  * @class Neo.data.parser.Stream
  * @extends Neo.data.parser.Base
  *
@@ -48,6 +50,12 @@ class Stream extends Base {
          * @member {Number|null} initialChunkSize=100
          */
         initialChunkSize: 100,
+        /**
+         * Marks this parser as a streaming parser so `Neo.data.Pipeline` bypasses read caching
+         * and runs `postParse` interceptors per emitted batch.
+         * @member {Boolean} isStreamParser=true
+         */
+        isStreamParser: true,
         /**
          * True to automatically increase the chunkSize based on the total number of loaded items.
          *

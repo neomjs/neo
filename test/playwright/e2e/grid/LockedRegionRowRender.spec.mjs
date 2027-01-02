@@ -101,3 +101,53 @@ test.describe('Desktop (1920x1080): lockedColumns Fixture — every region body 
         }
     });
 });
+
+test.describe('Desktop (1920x1080): lockedColumns Fixture — programmatic sort projects the header marker', () => {
+    test.setTimeout(120000);
+    test.use({ viewport: { width: 1920, height: 1080 } });
+
+    test('the AC-1 stale-header sequence: click, programmatic sorts, assign and clear', async ({ page, neuralLink }) => {
+        await page.goto('/examples/grid/lockedColumns/');
+        await page.waitForSelector('[role="grid"]', { state: 'visible', timeout: 30000 });
+
+        const app = await neuralLink.connectToApp('Neo.examples.grid.lockedColumns');
+
+        const grids = await app.findInstances({ ntype: 'grid-container' }, ['id', 'store.id']);
+        const grid  = (Array.isArray(grids) ? grids[0] : grids) || {};
+        expect(grid.id, 'a grid-container must exist in the bound App Worker').toBeTruthy();
+        const storeId = grid.properties['store.id'];
+
+        const ariaSortCount = async () => page.locator('[role="columnheader"][aria-sort]').count();
+
+        // AC-1 (1): a user gesture on User holds the initial arrow and aria-sort
+        await page.getByRole('columnheader', {name: 'User', exact: true}).click();
+        await expect.poll(ariaSortCount).toBeGreaterThan(0);
+        await expect(page.getByRole('columnheader', {name: 'User', exact: true})).toHaveAttribute('aria-sort', /ascending|descending/);
+
+        // AC-1 (2): a programmatic sort on Total moves the marker: User releases it, Total carries it
+        await app.callMethod(storeId, 'sort', [{property: 'totalContributions', direction: 'ASC'}]);
+        const userHeader = page.getByRole('columnheader', {name: 'User', exact: true});
+        await expect(userHeader).not.toHaveAttribute('aria-sort', /.+/);
+        const totalHeader = page.getByRole('columnheader', {name: 'Total', exact: true});
+        await expect(totalHeader).toHaveAttribute('aria-sort', 'ascending');
+        await expect(totalHeader).toHaveClass(/neo-sort-asc/);
+        await expect.poll(ariaSortCount).toBe(1);
+
+        // AC-1 (3): assigning Updated DESC via sorters moves the marker again
+        await app.setProperties(storeId, {sorters: [{property: 'lastUpdated', direction: 'DESC'}]});
+        await expect(totalHeader).not.toHaveAttribute('aria-sort', /.+/);
+        const updatedHeader = page.getByRole('columnheader', {name: 'Updated', exact: true});
+        await expect(updatedHeader).toHaveAttribute('aria-sort', 'descending');
+        await expect(updatedHeader).toHaveClass(/neo-sort-desc/);
+        await expect.poll(ariaSortCount).toBe(1);
+
+        // AC-1 (4): clearing leaves no marker behind, and the rows stay unique after the re-render
+        await app.setProperties(storeId, {sorters: []});
+        await expect.poll(ariaSortCount).toBe(0);
+
+        const rowIds = await page.evaluate(() =>
+            [...document.querySelectorAll('[data-field="id"][data-record-id]')].map(cell => cell.textContent.trim())
+        );
+        expect(new Set(rowIds).size, 'every rendered row is unique after clearing').toBe(rowIds.length)
+    })
+});

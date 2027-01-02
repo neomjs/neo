@@ -137,6 +137,7 @@ class ComboBox extends Picker {
          * The records to pick from. A config or an array makes the field create the store, which it
          * then owns. A store instance, passed or bound, stays its owner's: the field filters and destroys
          * only its own view of it (see `listStore`), so every other reader keeps every record.
+         * A config without a model, or an array, gets fields for `displayField`, `valueField` and the key of the store.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */
@@ -287,7 +288,8 @@ class ComboBox extends Picker {
     /**
      * @summary Gives a borrowed Store a private picker view without transferring its Model's edit routing.
      * The view retains the live schema and Model class, while sourceId keeps the original records; the field forwards
-     * the Store's record edits to the view (onSourceRecordChange()).
+     * the Store's record edits to the view (onSourceRecordChange()). The picker filter starts empty: a store the
+     * field attaches is offered whole, until the person narrows it by typing.
      * Triggered after the store config got changed
      * @param {Neo.data.Store} value
      * @param {Neo.data.Store} oldValue
@@ -330,7 +332,7 @@ class ComboBox extends Picker {
                     includeEmptyValues: true,
                     operator          : me.filterOperator,
                     property          : me.displayField,
-                    value             : value?.[me.displayField] || null
+                    value             : null
                 });
 
                 listStore.filters = filters
@@ -383,9 +385,9 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Triggered after the value config got changed
-     * @param {Object} value
-     * @param {Object} oldValue
+     * @summary Updates input spelling, dirty state, and open picker list selection after `value` changes.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
      * @protected
      */
     afterSetValue(value, oldValue) {
@@ -402,15 +404,7 @@ class ComboBox extends Picker {
         super.afterSetValue(value, oldValue);
         me.programmaticValueChange = false;
 
-        if (me._picker?.isVisible) {
-            let selectionModel = me.list?.selectionModel;
-
-            if (value) {
-                selectionModel?.select(value)
-            } else {
-                selectionModel?.deselectAll()
-            }
-        }
+        me.pickerIsMounted && me.syncPickerSelection(value)
     }
 
     /**
@@ -476,11 +470,18 @@ class ComboBox extends Picker {
         // to reduce boilerplate code, a store config object without a defined model should default
         // to displayField & valueField defaults
         if (Neo.typeOf(value) === 'Object' && !value.model && !value.module && !value.ntype) {
+            let keyProperty = value.keyProperty || 'id';
+
             value.model = {
                 fields: [
                     {name: displayField, type: 'String'},
                     {name: valueField,   type: 'String'}
                 ]
+            };
+
+            // Without a field for its key, every row has the key undefined. No type, so that a key keeps its own.
+            if (keyProperty !== displayField && keyProperty !== valueField) {
+                value.model.fields.push({name: keyProperty})
             }
         }
 
@@ -613,18 +614,25 @@ class ComboBox extends Picker {
     }
 
     /**
+     * @summary Filters the picker list store and opens the picker while the field is interactive.
+     *
      * All routes which expect to open the picker route through here. This updates the
      * filter and ensures that the picker is visible and reflecting the state of the filter.
      *
      * Input event processing passes the current input field value in as the filter value.
      *
      * Invocation of the expand trigger passes `null` so as to clear filtering.
-     * @private
      * @param {String|null} value The value to filter the picker by
+     * @private
      */
     doFilter(value) {
-        let me       = this,
-            {picker} = me,
+        let me = this;
+
+        if (me.disabled || me.readOnly) {
+            return
+        }
+
+        let {picker} = me,
             store    = me.listStore,
             record   = me.value,
             filter   = store.getFilter(me.displayField, null);
@@ -638,17 +646,11 @@ class ComboBox extends Picker {
             me.showPicker();
 
             // List might not exist until the picker is created
-            let {list}           = me,
-                {selectionModel} = list,
-                index            = store.indexOf(record);
+            let {list} = me,
+                index  = store.indexOf(record);
 
             // On show, set the active item to be the current selected record or the first
-            if (record) {
-                // We do not want to hear back about our own selection
-                selectionModel.suspendEvents = true;
-                selectionModel.select(record);
-                selectionModel.suspendEvents = false
-            }
+            record && me.syncPickerSelection(record);
 
             list._focusIndex = -1; // silent update to ensure afterSetFocusIndex() always gets called
             list.focusIndex  = index > -1 ? index : 0
@@ -1031,6 +1033,31 @@ class ComboBox extends Picker {
     }
 
     /**
+     * @summary Aligns the picker list selection with `value` without re-emitting selection events.
+     * @param {Object|null} [value=this.value]
+     * @param {Boolean}     [silent=false]
+     * @protected
+     */
+    syncPickerSelection(value=this.value, silent=false) {
+        let selectionModel = this.list?.selectionModel;
+
+        if (selectionModel) {
+            let wasSuspended = selectionModel.suspendEvents;
+
+            selectionModel.suspendEvents = true;
+
+            try {
+                Neo.isRecord(value) || Neo.isObject(value)
+                    ? selectionModel.select(value)
+                    : selectionModel.deselectAll(silent)
+            } finally {
+                selectionModel.suspendEvents = wasSuspended
+            }
+        }
+    }
+
+    /**
+     * @summary Toggles floating picker visibility, delegating opening to {@link #doFilter}.
      * @override
      */
     togglePicker() {
@@ -1039,7 +1066,7 @@ class ComboBox extends Picker {
 
         if (picker?.hidden === false) {
             picker.hidden = true
-        } else if (!me.disabled && !me.readOnly) {
+        } else {
             me.doFilter(null)
         }
     }

@@ -20,9 +20,9 @@ class ServiceWorker extends ServiceBase {
          */
         singleton: true,
         /**
-         * @member {String} version='14.2.0'
+         * @member {String} version='14.3.0'
          */
-        version: '14.2.0'
+        version: '14.3.0'
     }
 
     /**

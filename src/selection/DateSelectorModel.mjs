@@ -2,6 +2,8 @@ import DateUtil from '../util/Date.mjs';
 import Model    from './Model.mjs';
 
 /**
+ * @summary Navigates calendar days with immediate selection or an uncommitted destination selected on Enter.
+ *
  * @class Neo.selection.DateSelectorModel
  * @extends Neo.selection.Model
  * @summary Navigates calendar days with immediate selection or an uncommitted destination selected on Enter.

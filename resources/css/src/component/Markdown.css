@@ -11,7 +11,9 @@
     width           : 100%;
 
     @media (max-width: 600px) {
-        overflow-x: hidden;
+        /* `clip`, not `hidden`: `hidden` computes overflow-y to `auto`, so the article becomes its
+        own scroll container at phone widths; `clip` clips without creating one (see #25055). */
+                overflow-x: clip;
         padding   : 1rem 1rem 0;
     }
 

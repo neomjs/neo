@@ -1,6 +1,8 @@
 import ComponentController from '../../../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller of the shared-dialogs demo's docked window, forwarding dialog requests to the opener window's controller.
+ *
  * @class SharedDialog2.view.MainContainerController
  * @extends Neo.controller.Component
  */

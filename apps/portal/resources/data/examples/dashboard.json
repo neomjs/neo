@@ -26,6 +26,7 @@
     },
     {
         "id": "dock-layouts",
+        "teaches": ["Neo.dashboard.dock.Workspace"],
         "name": "Operations Desk",
         "family": "dashboard",
         "order": 1270,

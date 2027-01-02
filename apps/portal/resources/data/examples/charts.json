@@ -68,6 +68,7 @@
         "id": "graph-scene",
         "family": "charts",
         "order": 470,
+        "alsoIn": ["canvas"],
         "since": "14.0.0",
         "component": "GraphScene",
         "environments": ["Desktop", "Mobile"],

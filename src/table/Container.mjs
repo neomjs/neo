@@ -4,6 +4,7 @@ import CssUtil         from '../util/Css.mjs';
 import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import TableBody       from './Body.mjs';
+import VNodeUtil       from '../util/VNode.mjs';
 import * as header     from './header/_export.mjs';
 
 /**
@@ -59,6 +60,20 @@ class Container extends BaseContainer {
          */
         columns_: [],
         /**
+         * Width in px of the left docked columns, set by {@link Neo.table.Body#createRow} with the first row
+         * @member {Number|null} dockLeftMargin_=null
+         * @protected
+         * @reactive
+         */
+        dockLeftMargin_: null,
+        /**
+         * Width in px of the right docked columns, set by {@link Neo.table.Body#createRow} with the first row
+         * @member {Number|null} dockRightMargin_=null
+         * @protected
+         * @reactive
+         */
+        dockRightMargin_: null,
+        /**
          * Configs for Neo.table.header.Toolbar
          * @member {Object|null} [headerToolbarConfig=null]
          */
@@ -79,11 +94,6 @@ class Container extends BaseContainer {
          * @reactive
          */
         layout: 'base',
-        /**
-         * @member {Boolean} scrollbarsCssApplied=false
-         * @protected
-         */
-        scrollbarsCssApplied: false,
         /**
          * True shows an input in each column header, which filters the rows by that column
          * @member {Boolean} showHeaderFilters_=false
@@ -120,6 +130,31 @@ class Container extends BaseContainer {
             {tag: 'table', cn: []}
         ]}
     }
+
+    /**
+     * True from beforeSetStore() to afterSetStore() when the incoming store is one this table builds.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
+     * The full rule text last inserted by {@link #applyCustomScrollbarsCss}, so unchanged margins skip the stylesheet.
+     * @member {String|null} #customScrollbarCss=null
+     * @private
+     */
+    #customScrollbarCss = null
+    /**
+     * Selector texts inserted into the dynamic stylesheet by {@link #applyCustomScrollbarsCss}, tracked for teardown.
+     * @member {String[]|null} #customScrollbarRules=null
+     * @private
+     */
+    #customScrollbarRules = null
+    /**
+     * The store this table built from a config or class: destroyed with the table or when another store replaces it.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
 
     /**
      * Convenience method to access the Neo.table.Body
@@ -169,46 +204,87 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Triggered after the cellEditing config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @summary Lazily attaches `table.plugin.CellEditing` when enabled, guarding post-destroy or stale toggles, and destroys it when disabled.
+     * @param {Boolean} value    The new cellEditing state
+     * @param {Boolean} oldValue The previous cellEditing state
      * @protected
      */
     afterSetCellEditing(value, oldValue) {
+        let me     = this,
+            plugin = me.getPlugin('plugin-table-cell-editing');
+
         if (value) {
-            import('./plugin/CellEditing.mjs').then(module => {
-                let me        = this,
-                    {appName} = me,
-                    plugins   = me.plugins || [];
+            if (!plugin) {
+                import('./plugin/CellEditing.mjs').then(module => {
+                    if (me.isDestroying || me.isDestroyed || !me.cellEditing || me.getPlugin('plugin-table-cell-editing')) {
+                        return
+                    }
 
-                plugins.push({
-                    module: module.default,
-                    appName
-                });
+                    let plugins = me.plugins || [];
 
-                me.plugins = plugins
-            })
+                    plugins.push({
+                        module  : module.default,
+                        appName : me.appName,
+                        windowId: me.windowId
+                    });
+
+                    me.plugins = plugins
+                })
+            }
+        } else if (oldValue && plugin) {
+            plugin.destroy()
         }
     }
 
     /**
-     * Triggered after the columns config got changed
-     * @param {Object[]|null} value
-     * @param {Object[]|null} oldValue
+     * @summary Rebuilds the header toolbar and body rows on runtime column updates, destroying replaced header items first.
+     * @param {Object[]|null} value    The new column definitions
+     * @param {Object[]|null} oldValue The previous column definitions
      * @protected
      */
     afterSetColumns(value, oldValue) {
-        if (Array.isArray(oldValue) && oldValue.length > 0) {
+        if (oldValue !== undefined) {
             let me              = this,
-                {headerToolbar} = me;
+                {headerToolbar} = me,
+                nextColumns     = value || [];
 
             if (headerToolbar) {
-                headerToolbar.items = value;
+                let retired = {};
+
+                for (let item of headerToolbar.items || []) {
+                    if (item instanceof Neo.core.Base && !nextColumns.includes(item)) {
+                        retired[item.id] = item.vnode;
+                        item.destroy(false, true)
+                    }
+                }
+
+                headerToolbar.vnode && VNodeUtil.unlinkRetiredReferences(headerToolbar.vnode, retired);
+                headerToolbar._items = nextColumns;
                 headerToolbar.createItems()
             }
 
-            me.body?.createViewData()
+            me.body?.store && me.body.createViewData()
         }
+    }
+
+    /**
+     * @summary Re-syncs the custom scrollbar track rule once the body reports a new left dock width.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetDockLeftMargin(value, oldValue) {
+        oldValue !== undefined && this.applyCustomScrollbarsCss()
+    }
+
+    /**
+     * @summary Re-syncs the custom scrollbar track rule once the body reports a new right dock width.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetDockRightMargin(value, oldValue) {
+        oldValue !== undefined && this.applyCustomScrollbarsCss()
     }
 
     /**
@@ -236,9 +312,9 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Triggered after the store config got changed
-     * @param {Number} value
-     * @param {Number} oldValue
+     * @summary Rebinds container and body store listeners and destroys any previously table-owned store that was replaced.
+     * @param {Neo.data.Store|null} value    The new store instance
+     * @param {Neo.data.Store|null} oldValue The previous store instance
      * @protected
      */
     afterSetStore(value, oldValue) {
@@ -256,17 +332,29 @@ class Container extends BaseContainer {
         if (me.body) {
             me.body.store = value
         }
+
+        if (oldValue && oldValue === me.#ownedStore && oldValue !== value && !oldValue.isDestroyed) {
+            oldValue.destroy()
+        }
+
+        me.#ownedStore  = me.#buildsStore ? value : null;
+        me.#buildsStore = false
     }
 
     /**
-     * Triggered after the useCustomScrollbars config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @summary Toggles the custom scrollbar wrapper class symmetrically, removing or restoring inserted CSS rules.
+     * @param {Boolean} value    The new useCustomScrollbars flag
+     * @param {Boolean} oldValue The previous useCustomScrollbars flag
      * @protected
      */
     afterSetUseCustomScrollbars(value, oldValue) {
-        if (value === true) {
-            this.vdom.cls = NeoArray.union(this.vdom.cls, ['neo-use-custom-scrollbar'])
+        let me = this;
+
+        me.vdom.cls = NeoArray.toggle(me.vdom.cls || [], 'neo-use-custom-scrollbar', value === true);
+
+        if (oldValue !== undefined) {
+            me.applyCustomScrollbarsCss();
+            me.update()
         }
     }
 
@@ -283,26 +371,41 @@ class Container extends BaseContainer {
     }
 
     /**
+     * @summary Syncs the wrapper-scoped horizontal scrollbar track margin rule with the docked column widths and
+     * `useCustomScrollbars`, replacing a changed rule and tracking its selector for teardown.
      * @protected
      */
     applyCustomScrollbarsCss() {
-        let me       = this,
-            id       = me.getWrapperId(),
-            cssRules = [];
+        let me                                = this,
+            {dockLeftMargin, dockRightMargin} = me,
+            selector                          = `#${me.getWrapperId()}::-webkit-scrollbar-track:horizontal`,
+            declarations                      = [],
+            css                               = null;
 
-        if (me.dockLeftMargin) {
-            cssRules.push('#' + id + '::-webkit-scrollbar-track:horizontal {margin-left: ' + me.dockLeftMargin + 'px;}')
+        if (me.useCustomScrollbars) {
+            dockLeftMargin  && declarations.push(`margin-left: ${dockLeftMargin}px;`);
+            dockRightMargin && declarations.push(`margin-right: ${dockRightMargin}px;`)
         }
 
-        if (me.dockRightMargin) {
-            cssRules.push('#' + id + '::-webkit-scrollbar-track:horizontal {margin-right: ' + me.dockRightMargin + 'px;}')
+        if (declarations.length > 0) {
+            css = `${selector} {${declarations.join(' ')}}`
         }
 
-        if (cssRules.length > 0) {
-            CssUtil.insertRules(me.windowId, cssRules)
+        if (css === me.#customScrollbarCss) {
+            return
         }
 
-        me.scrollbarsCssApplied = true
+        if (me.#customScrollbarRules) {
+            CssUtil.deleteRules(me.windowId, me.#customScrollbarRules);
+            me.#customScrollbarRules = null
+        }
+
+        if (css) {
+            CssUtil.insertRules(me.windowId, [css]);
+            me.#customScrollbarRules = [selector]
+        }
+
+        me.#customScrollbarCss = css
     }
 
     /**
@@ -340,12 +443,15 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Triggered before the store config gets changed.
-     * @param {Object|Neo.data.Store|null} value
-     * @param {Neo.data.Store}             oldValue
+     * @summary Normalizes store configs/classes into `Neo.data.Store` instances and records ownership when built by this table.
+     * @param {Object|Neo.data.Store|null} value    Incoming store config, class, instance, or null
+     * @param {Neo.data.Store|null}        oldValue Previously bound store
+     * @returns {Neo.data.Store|null}
      * @protected
      */
     beforeSetStore(value, oldValue) {
+        this.#buildsStore = Boolean(value) && Neo.typeOf(value) !== 'NeoInstance';
+
         if (value) {
             value = ClassSystemUtil.beforeSetInstance(value, Store)
         }
@@ -376,7 +482,7 @@ class Container extends BaseContainer {
             Neo.logError('Attempting to create a table.Container without defined columns', me.id);
         }
 
-        columns.forEach(column => {
+        columns?.forEach(column => {
             renderer = column.renderer;
 
             columnDefaults && Neo.assignDefaults(column, columnDefaults);
@@ -401,9 +507,39 @@ class Container extends BaseContainer {
             }
         });
 
-        me.items[0].items = columns;
+        if (me.items?.[0] && !(me.items[0] instanceof Neo.core.Base)) {
+            me.items[0].items = columns
+        }
 
         return columns
+    }
+
+    /**
+     * @summary Detaches store listeners, removes inserted custom scrollbar CSS rules, destroys child items, and tears down any table-owned store.
+     * @param {...*} args Arguments forwarded to `super.destroy`
+     */
+    destroy(...args) {
+        let me         = this,
+            ownedStore = me.#ownedStore;
+
+        me.#ownedStore = null;
+
+        me.store?.un({
+            filter: me.onStoreFilter,
+            load  : me.onStoreLoad,
+            scope : me
+        });
+
+        if (me.#customScrollbarRules?.length > 0) {
+            CssUtil.deleteRules(me.windowId, me.#customScrollbarRules);
+            me.#customScrollbarRules = null
+        }
+
+        super.destroy(...args);
+
+        if (ownedStore && !ownedStore.isDestroyed) {
+            ownedStore.destroy()
+        }
     }
 
     /**
@@ -468,14 +604,8 @@ class Container extends BaseContainer {
      * @protected
      */
     onStoreLoad() {
-        let me = this;
-
-        if (me.useCustomScrollbars && me.scrollbarsCssApplied === false) {
-            me.applyCustomScrollbarsCss()
-        }
-
-        if (me.store.sorters?.length < 1) {
-            me.removeSortingCss()
+        if (this.store.sorters?.length < 1) {
+            this.removeSortingCss()
         }
     }
 

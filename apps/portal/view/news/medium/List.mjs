@@ -3,6 +3,7 @@ import BlogMedium from '../../../store/BlogMedium.mjs';
 import VDomUtil   from '../../../../../src/util/VDom.mjs';
 
 /**
+ * @summary List view of the portal Medium articles with lazy image rendering on scroll.
  * @class Portal.view.news.medium.List
  * @extends Neo.list.Base
  */

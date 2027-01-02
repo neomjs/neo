@@ -63,6 +63,26 @@ test.describe('Sales pipeline example', () => {
         await expect(advance).toBeEnabled()
     });
 
+    for (const key of ['Enter', 'Space']) {
+        test(`a second ${key} resets the visible advance without refocusing the toolbar`, async ({page, neuralLink}) => {
+            const view    = await open(page, neuralLink),
+                  advance = page.getByRole('button', {name: 'Advance Harbor Museum'});
+
+            await advance.focus();
+            await page.keyboard.press(key);
+            // Wait for the changed controls and amount, never for the focus we are testing.
+            await page.waitForFunction(() =>
+                document.querySelector('.sales-pipeline-advance').disabled &&
+                !document.querySelector('.sales-pipeline-reset').disabled &&
+                document.querySelector('[id$="__col__negotiation"] .neo-board-column-summary').textContent === '$52,000'
+            );
+            await page.keyboard.press(key);
+            await expect(advance).toBeFocused();
+            await expect(page.locator('[id$="__live"]')).toContainText('Sales pipeline reset to opening deals');
+            expect(await expectTotals(view)).toEqual({discovery: 25000, proposal: 30000, negotiation: 34000, won: 36000})
+        })
+    }
+
     test('pointer drag moves a deal and both stage totals', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 1440, height: 900});
         const view   = await open(page, neuralLink), initial = await expectTotals(view),
@@ -78,6 +98,24 @@ test.describe('Sales pipeline example', () => {
         expect(await expectTotals(view)).toEqual({...initial, proposal: initial.proposal - 18000, negotiation: initial.negotiation + 18000});
         await expect(page.getByRole('button', {name: 'Reset', exact: true})).not.toBeFocused();
         await expect(page.getByRole('button', {name: 'Advance Harbor Museum'})).not.toBeFocused()
+    });
+
+    test('a real amount and owner edit reaches the card lines and the stage total', async ({page, neuralLink}) => {
+        await page.setViewportSize({width: 360, height: 740});
+        const view            = await open(page, neuralLink), card = view.card('cedar-library'),
+              app             = await neuralLink.connectToApp('BoardSalesPipeline'),
+              [{id: storeId}] = asArray(await app.findInstances({className: 'Neo.examples.board.salesPipeline.DealStore'}, ['id'])),
+              lines           = card.locator('.neo-board-card-text');
+
+        await app.callMethod(storeId, 'updateRows', [[{key: 'cedar-library', values: {amount: 12500, owner: 'Jordan'}}]]);
+        await expect(lines).toHaveText(['$12,500', 'Owner: Jordan']);
+        await expect(view.column('discovery').locator('.neo-board-column-summary')).toHaveText('$27,500');
+
+        const [amount, owner] = await Promise.all([lines.nth(0).boundingBox(), lines.nth(1).boundingBox()]);
+        expect(owner.x, 'the owner stands beside the amount on a phone').toBeGreaterThan(amount.x + amount.width);
+
+        await page.getByRole('button', {name: 'Reset', exact: true}).click();
+        await expect(lines).toHaveText(['$10,000', 'Owner: Avery'])
     });
 
     for (const theme of themes) {

@@ -66,11 +66,66 @@ class ProbeContainer extends Container {
 }
 ProbeContainer = Neo.setupClass(ProbeContainer);
 
+class WrappedContainer extends Container {
+    static config = {
+        className: 'Test.Unit.Container.MountVnodeGuard.WrappedContainer',
+        ntype    : 'test-unit-container-mount-vnode-wrapped-container',
+        _vdom    : {cn: [{cls: ['wrapper'], cn: []}]}
+    }
+
+    getVdomItemsRoot() {
+        return this.vdom.cn[0]
+    }
+}
+WrappedContainer = Neo.setupClass(WrappedContainer);
+
 /**
- * @summary Verifies that `Container#afterSetMounted` never sets `mounted: true` on child items ahead of their `vnode`.
+ * @summary Verifies that `Container#afterSetMounted` never sets `mounted: true` on child items ahead of their `vnode`,
+ * nor on items which bring a `vnode` the container's own landed tree does not contain.
  */
 test.describe('Neo.container.Base#afterSetMounted vnode guard', () => {
     let root, run = 0;
+
+    /**
+     * @summary Creates a floating component with a vnode Main never wrote. The removal sweep exempts floating items.
+     * @param {String} prefix
+     * @returns {Promise<Neo.component.Base>}
+     */
+    async function createPrepared(prefix) {
+        const child = Neo.create(ProbeComponent, {appName, floating: true, id: `${prefix}-prepared`, text: 'Prepared'});
+
+        await child.initVnode(false);
+
+        expect(child.vnode).not.toBeNull();
+        expect(child.mounted).toBe(false);
+
+        return child
+    }
+
+    /**
+     * @summary Expects an item its mounted container has not drawn to stay unmounted until the next render draws it.
+     * @param {Neo.component.Base} child
+     * @returns {Promise<void>}
+     */
+    async function expectMountOnlyWhenDrawn(child) {
+        let settled = false;
+
+        child.mountedPromise.then(() => settled = true);
+        await Promise.resolve();
+
+        expect(root.mounted).toBe(true);
+        expect(child.vnode).not.toBeNull();
+        expect(child.mounted).toBe(false);
+        expect(child.mountSnapshots).toEqual([]);
+        expect(settled).toBe(false);
+
+        root.updateDepth = -1;
+        await root.promiseUpdate();
+        await child.mountedPromise;
+
+        expect(child.mounted).toBe(true);
+        expect(child.mountSnapshots).toEqual([{hasVnode: true, vnodeInitialized: true}])
+    }
 
     test.afterEach(() => {
         Neo.applyDeltas = realApplyDeltas;
@@ -242,6 +297,77 @@ test.describe('Neo.container.Base#afterSetMounted vnode guard', () => {
         ]);
         expect(silentChild.mountSnapshots).toEqual([{hasVnode: true, vnodeInitialized: true}]);
         expect(liveChild.mountSnapshots).toEqual([{hasVnode: true, vnodeInitialized: true}])
+    });
+
+    test('leaves a prepared floating item unmounted when it joins during the first render flight', async () => {
+        const prefix = `mount-guard-prepared-flight-${++run}`,
+              child  = await createPrepared(prefix);
+
+        let release;
+
+        Neo.applyDeltas = () => new Promise(resolve => release = () => resolve({}));
+
+        root = Neo.create(ProbeContainer, {appName, id: `${prefix}-viewport`});
+
+        const initPromise = root.initVnode(true);
+
+        await expect.poll(() => Boolean(release)).toBe(true);
+
+        root.add(child, true);
+        Neo.applyDeltas = async () => ({});
+        release();
+        await initPromise;
+
+        await expectMountOnlyWhenDrawn(child)
+    });
+
+    test('leaves a prepared floating item unmounted when a vnodeInitialized listener adds it', async () => {
+        const prefix = `mount-guard-prepared-listener-${++run}`,
+              child  = await createPrepared(prefix);
+
+        Neo.applyDeltas = async () => ({});
+
+        root = Neo.create(ProbeContainer, {appName, id: `${prefix}-viewport`});
+        root.on('vnodeInitialized', () => root.add(child, true));
+
+        await root.initVnode(true);
+
+        await expectMountOnlyWhenDrawn(child)
+    });
+
+    test('mounts a prepared floating item the first render contains', async () => {
+        const prefix = `mount-guard-prepared-captured-${++run}`,
+              child  = await createPrepared(prefix);
+
+        Neo.applyDeltas = async () => ({});
+
+        root = Neo.create(ProbeContainer, {appName, id: `${prefix}-viewport`});
+        root.add(child, true);
+
+        await root.initVnode(true);
+
+        expect(child.mounted).toBe(true);
+        expect(child.mountSnapshots).toEqual([{hasVnode: true, vnodeInitialized: true}])
+    });
+
+    test('cascades a remount to items rendered inside a wrapper node', async () => {
+        const prefix = `mount-guard-wrapped-${++run}`;
+
+        Neo.applyDeltas = async () => ({});
+
+        root = Neo.create(WrappedContainer, {
+            appName,
+            id   : `${prefix}-viewport`,
+            items: [{module: ProbeComponent, id: `${prefix}-item`, text: 'Wrapped'}]
+        });
+
+        await root.initVnode(true);
+
+        root.mounted = false;
+        expect(root.items[0].mounted).toBe(false);
+
+        root.mounted = true;
+        expect(root.items[0].mounted).toBe(true)
     });
 
     test('preserves manual mounted cascade when unitTestMode runs without allowVdomUpdatesInTests', () => {

@@ -5,6 +5,7 @@ import SeoService        from '../../service/Seo.mjs';
 import {getSearchParams} from '../../Util.mjs';
 
 /**
+ * @summary Controller of the learn view handling route, scroll and sidenav interactions.
  * @class Portal.view.learn.MainContainerController
  * @extends Neo.controller.Component
  */

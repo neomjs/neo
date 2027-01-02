@@ -5,6 +5,8 @@ import WorldMapComponent           from './WorldMapComponent.mjs';
 import WorldMapContainerController from './WorldMapContainerController.mjs';
 
 /**
+ * @summary Container hosting the AmChart world map of the SharedCovid app together with its controller.
+ *
  * @class SharedCovid.view.WorldMapContainer
  * @extends Neo.container.Base
  */

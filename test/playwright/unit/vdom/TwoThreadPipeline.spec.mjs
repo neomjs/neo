@@ -96,6 +96,7 @@ test.describe('Two-thread VDOM pipeline parity (#20780)', () => {
 
             delete Neo.worker.App;
             delete Neo.main.DomAccess;
+            delete Neo.main.DomEvents;
             delete Neo.main.DeltaUpdates;
             Neo.worker.Manager.on ??= () => {};
             Neo.main.render ??= {DomApiRenderer: {}, StringBasedRenderer: {}};
@@ -832,6 +833,7 @@ test.describe('Two-thread VDOM pipeline parity (#20780)', () => {
             delete Neo.worker.App;
             delete Neo.worker.Manager;
             delete Neo.main.DomAccess;
+            delete Neo.main.DomEvents;
             delete Neo.main.DeltaUpdates;
             Neo.overwrites = {Neo: {worker: {App: {singleton: false}}}};
 

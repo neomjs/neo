@@ -5,6 +5,8 @@ import ContainerController from './ContainerController.mjs';
 import Panel               from '../../../../src/container/Panel.mjs';
 
 /**
+ * @summary Container hosting the MapboxGL SharedCovid map together with its controller.
+ *
  * @class SharedCovid.view.mapboxGl.Container
  * @extends Neo.container.Base
  */

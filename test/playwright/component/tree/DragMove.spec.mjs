@@ -174,6 +174,26 @@ test.describe('Neo.draggable.tree.SortZone — items move by drag', () => {
         await expect.poll(() => shown(page, 'docs')).toEqual(['e', 'b', 'a', 'sub'])
     });
 
+    test('a drag and a click that follow a drop at once reach the page, while the dropped item still lands', async ({page}) => {
+        await createTree(page, {dragResortable: true});
+
+        await dragOver(page, 'e', 'b', .25);
+        await expect(page.locator(item('b'))).toHaveClass(/neo-drop-before/);
+        await page.mouse.up();
+        await expect.poll(() => shown(page, 'docs')).toEqual(['a', 'e', 'b', 'sub']);
+
+        await dragOver(page, 'a', 'b', .75);
+        await expect(page.locator(item('b')), 'the drag shows its slot').toHaveClass(/neo-drop-after/);
+
+        const folder = await page.locator(item('music')).boundingBox();
+
+        await page.mouse.up();
+        await expect.poll(() => shown(page, 'docs')).toEqual(['e', 'b', 'a', 'sub']);
+        await page.mouse.click(folder.x + folder.width / 2, folder.y + folder.height / 2);
+
+        await expect.poll(() => shown(page, 'music'), 'the click opens a folder').toEqual(['d'])
+    });
+
     test('AC-3: a folder dragged onto its own descendant is refused, and the tree is unchanged', async ({page}) => {
         await createTree(page, {dragResortable: true});
 

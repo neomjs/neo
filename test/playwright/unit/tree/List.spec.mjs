@@ -349,4 +349,70 @@ test.describe('Neo.tree.List VDOM Structure', () => {
 
         tree.destroy()
     });
+
+    const createKeyedTree = id => Neo.create(TreeList, {
+        appName                   : 'TreeListTest',
+        id,
+        showCollapseExpandAllIcons: false,
+        store                     : {
+            keyProperty: 'nodeId',
+            model      : {
+                fields: [
+                    {name: 'nodeId',    type: 'String'},
+                    {name: 'name',      type: 'String'},
+                    {name: 'parentId',  type: 'String'},
+                    {name: 'isLeaf',    type: 'Boolean'},
+                    {name: 'collapsed', type: 'Boolean'}
+                ]
+            },
+            data: [
+                {nodeId: 'root',  name: 'Root',  parentId: null,    isLeaf: false, collapsed: false},
+                {nodeId: 'inner', name: 'Inner', parentId: 'root',  isLeaf: false, collapsed: false},
+                {nodeId: 'leaf',  name: 'Leaf',  parentId: 'inner', isLeaf: true}
+            ]
+        }
+    });
+
+    test('a store with a custom keyProperty supports nesting, record changes, collapse, expand and filter', async () => {
+        const tree = createKeyedTree('test-tree-key-property');
+
+        await tree.initVnode();
+
+        const getNode = key => tree.getVdomChild(tree.getItemId(key));
+
+        expect(getNode('leaf')).toBeTruthy();
+
+        tree.store.get('leaf').name = 'Renamed';
+        expect(getNode('leaf').cn[0].html).toBe('Renamed');
+
+        tree.collapseAll();
+        expect(getNode('inner').cls).not.toContain('neo-folder-open');
+
+        tree.expandAll();
+        expect(getNode('inner').cls).toContain('neo-folder-open');
+
+        tree.filter('name', 'Renamed', null);
+        expect(getNode('leaf').cn[0].html).toBe('<span class="neo-highlight-search">Renamed</span>');
+        expect(getNode('inner').style.display).toBe('flex');
+
+        tree.destroy();
+    });
+
+    test('records without a rendered item are skipped', async () => {
+        const tree = createKeyedTree('test-tree-unrendered');
+
+        await tree.initVnode();
+
+        tree.getListItemsRoot().cn = [];
+
+        const record = tree.store.get('leaf');
+
+        expect(() => tree.onStoreRecordChange({record})).not.toThrow();
+        expect(() => tree.collapseAll()).not.toThrow();
+        expect(() => tree.expandAll()).not.toThrow();
+        expect(() => tree.filter('name', 'Leaf', null)).not.toThrow();
+        expect(tree.filter('name', 'Leaf', null)).toBe(false);
+
+        tree.destroy();
+    });
 });

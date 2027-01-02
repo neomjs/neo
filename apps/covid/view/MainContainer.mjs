@@ -6,6 +6,8 @@ import TabContainer               from '../../../src/tab/Container.mjs';
 import Viewport                   from '../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Viewport of the covid demo app: header, footer and the tabbed main views (table, maps, gallery, helix).
+ *
  * @class Covid.view.MainContainer
  * @extends Neo.container.Viewport
  */

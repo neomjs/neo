@@ -1,6 +1,7 @@
 import Controller from '../../../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller of the tickets view handling route, scroll and sidenav interactions.
  * @class Portal.view.news.tickets.MainContainerController
  * @extends Neo.controller.Component
  */

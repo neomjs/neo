@@ -1,0 +1,325 @@
+.mended-year {
+    /* The inks of the picture. The canvas component reads them and sends them to its worker. By night the bowl is glazed black, by day
+       white. Gold is the metal's own color: what one sees of it depends on the light */
+    --mended-year-break : light-dark(#cf1f1f, #ff4b4b);
+    --mended-year-glaze : light-dark(#e3ebe6, #1d2027);
+    --mended-year-gold  : #ffc24f;
+    --mended-year-ground: var(--neo-color-background-canvas);
+    --mended-year-ink   : light-dark(#3a2f25, #d8cdb8);
+    --mended-year-wood  : light-dark(#c9b79c, #2a211b);
+
+    background    : var(--mended-year-ground);
+    color         : var(--neo-color-text-default);
+    container-type: size;
+    height        : 100%;
+    overflow      : hidden;
+    position      : relative;
+    width         : 100%;
+
+    /* What stands on the picture lets it through */
+    .neo-container {
+        background: transparent;
+    }
+
+    /* All of it stands in line with the words. What is between is a gap */
+    .neo-button, .neo-textfield {
+        margin: 0;
+    }
+
+    h1, p {
+        margin: 0;
+    }
+}
+
+.mended-year-bowl {
+    cursor      : grab;
+    height      : 100%;
+    inset       : 0;
+    position    : absolute;
+    touch-action: none;
+    width       : 100%;
+
+    &:active {
+        cursor: grabbing;
+    }
+
+    &:focus-visible {
+        outline       : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
+        outline-offset: -2px;
+    }
+}
+
+/* Who comes close to the bowl still has calm ground under the words */
+.mended-year .mended-year-story {
+    background    : linear-gradient(90deg, var(--mended-year-ground) 84%, transparent);
+    font          : 400 15px/1.5 var(--neo-font-family-sans);
+    inset         : 0 auto 0 0;
+    padding       : var(--neo-space-5) 0 0 var(--neo-space-6);
+    pointer-events: none;
+    position      : absolute;
+    width         : 410px;
+
+    h1 {
+        font: 600 28px/1.2 var(--neo-font-family-display);
+    }
+
+    p {
+        font      : 400 15px/1.5 var(--neo-font-family-sans);
+        margin-top: var(--neo-space-2);
+        max-width : 324px;
+        text-wrap : pretty;
+    }
+
+    .neo-button {
+        pointer-events: auto;
+    }
+}
+
+.mended-year .mended-year-count {
+    align-items: baseline;
+    column-gap : var(--neo-space-2);
+    display    : flex;
+    flex-wrap  : wrap;
+    margin-top : var(--neo-space-5);
+}
+
+.mended-year-date {
+    flex-basis: 100%;
+    font      : 500 15px/1.4 var(--neo-font-family-sans);
+}
+
+.mended-year-number {
+    font                : 600 34px/1.15 var(--neo-font-family-display);
+    font-variant-numeric: tabular-nums;
+
+    span + & {
+        margin-left: var(--neo-space-3);
+    }
+}
+
+.mended-year .mended-year-bug {
+    border-top   : 1px solid var(--neo-color-border-default);
+    margin       : var(--neo-space-5) var(--neo-space-6) 0 0;
+    min-height   : 190px;
+    padding-block: var(--neo-space-2);
+    position     : relative;
+
+    .mended-year-title {
+        font-weight  : 600;
+        padding-right: var(--neo-space-6);
+    }
+}
+
+.mended-year .mended-year-hint {
+    display  : flex;
+    flex-wrap: wrap;
+    gap      : var(--neo-space-3) var(--neo-space-2);
+
+    p {
+        flex-basis: 100%;
+        margin    : 0;
+    }
+}
+
+.mended-year .mended-year-link {
+    margin        : var(--neo-space-1) 0 0;
+    padding-inline: 0;
+    width         : max-content;
+
+    .neo-button-text {
+        text-decoration      : underline;
+        text-underline-offset: 3px;
+    }
+}
+
+.mended-year .mended-year-close {
+    inset   : var(--neo-space-2) 0 auto auto;
+    position: absolute;
+}
+
+/* The words that name a crack carry it */
+.mended-year-gold {
+    --mended-year-swatch: linear-gradient(#ffe08a, #d9a02b 45%, #8a5a0c);
+}
+
+.mended-year-red {
+    --mended-year-swatch: linear-gradient(var(--mended-year-break) 0 0);
+}
+
+.mended-year-gold, .mended-year-red {
+    /* Beside a number it would be read as a dash, so there it underlines the word */
+    .mended-year-count & {
+        background    : var(--mended-year-swatch) bottom / 100% 4px no-repeat;
+        padding-bottom: 5px;
+
+        &::before {
+            content: none;
+        }
+    }
+
+    &::before {
+        background    : var(--mended-year-swatch);
+        border-radius : 2px;
+        content       : '';
+        display       : inline-block;
+        height        : 4px;
+        margin-inline : 0 6px;
+        vertical-align: middle;
+        width         : 18px;
+    }
+}
+
+.mended-year .mended-year-themes {
+    inset   : var(--neo-space-5) var(--neo-space-6) auto auto;
+    position: absolute;
+}
+
+/* The months hang below the line of the controls */
+.mended-year .mended-year-controls {
+    align-items: flex-start;
+    background : linear-gradient(transparent, var(--mended-year-ground) 40%);
+    display    : flex;
+    gap        : var(--neo-space-4);
+    inset      : auto 0 0;
+    padding    : var(--neo-space-4) var(--neo-space-6);
+    position   : absolute;
+
+    .neo-slider {
+        flex: 1;
+    }
+}
+
+/* On a small page the words are smaller, and the numbers stand in one line */
+@container (orientation: portrait) or (max-height: 600px) {
+    .mended-year .mended-year-story {
+        font-size: 14px;
+        padding  : var(--neo-space-4);
+
+        h1 {
+            font-size: 22px;
+        }
+
+        p {
+            font-size : 14px;
+            margin-top: var(--neo-space-1);
+        }
+    }
+
+    .mended-year .mended-year-count {
+        column-gap: var(--neo-space-1);
+        margin-top: var(--neo-space-2);
+    }
+
+    .mended-year-date {
+        flex-basis  : auto;
+        margin-right: var(--neo-space-3);
+    }
+
+    .mended-year-number {
+        font-size: 20px;
+    }
+
+    .mended-year .mended-year-title {
+        display           : -webkit-box;
+        overflow          : hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+
+    .mended-year .mended-year-controls {
+        padding: var(--neo-space-3) var(--neo-space-4);
+    }
+}
+
+/* A low page has room for what the bowl is about, and for one bug */
+@container (orientation: landscape) and (max-height: 600px) {
+    .mended-year {
+        .mended-year-gold-note, .mended-year-half-note, .mended-year-width-note {
+            display: none;
+        }
+
+        .mended-year-bug {
+            margin-top: var(--neo-space-2);
+            min-height: 0;
+        }
+
+        .mended-year-title {
+            -webkit-line-clamp: 1;
+        }
+    }
+}
+
+/* On a tall page the words stand above the bowl, and the bug below it */
+@container (orientation: portrait) {
+    .mended-year .mended-year-story {
+        background    : linear-gradient(var(--mended-year-ground) 75%, transparent);
+        inset         : 0 0 auto;
+        padding-bottom: var(--neo-space-6);
+        width         : 100%;
+
+        p {
+            max-width: none;
+        }
+    }
+
+    /* A sheet at the lower edge, with the two rows of controls on it. A tap beside its words isn't meant for the bowl behind it */
+    .mended-year .mended-year-bug {
+        background    : var(--mended-year-ground);
+        height        : 250px;
+        inset         : auto 0 0;
+        margin        : 0;
+        padding       : var(--neo-space-2) var(--neo-space-4);
+        pointer-events: auto;
+        position      : fixed;
+
+    }
+
+    .mended-year .mended-year-themes {
+        inset: var(--neo-space-3) var(--neo-space-3) auto auto;
+    }
+
+    .mended-year .mended-year-controls {
+        flex-wrap: wrap;
+    }
+
+    /* The wheel names the months, and there's no room to do it twice */
+    .mended-year .neo-slider {
+        padding-block-end: 0;
+
+        .neo-slider-marks {
+            display: none;
+        }
+    }
+
+    .mended-year .mended-year-search {
+        flex-basis: 100%;
+
+        .neo-textfield {
+            flex: 1;
+        }
+    }
+}
+
+/* A small phone has no room for it */
+@container (orientation: portrait) and (max-height: 760px) {
+    .mended-year .mended-year-gold-note {
+        display: none;
+    }
+}
+
+.mended-year .mended-year-search {
+    align-items: center;
+    display    : flex;
+    gap        : var(--neo-space-3);
+
+    span {
+        color      : var(--neo-color-text-muted);
+        font       : 400 14px/1.4 var(--neo-font-family-sans);
+        white-space: nowrap;
+
+        /* Without a word there's nothing to say, and no gap before it */
+        &:empty {
+            display: none;
+        }
+    }
+}

@@ -1,6 +1,8 @@
 import Container from '../../../src/container/Base.mjs';
 
 /**
+ * @summary Footer of the covid demo app viewport: framework, data-source and flag-icon credits plus a remove-footer button.
+ *
  * @class Covid.view.FooterContainer
  * @extends Neo.container.Base
  */

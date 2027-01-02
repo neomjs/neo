@@ -6,10 +6,10 @@ import {
     PALETTE_EXTRAS,
     PALETTE_GRADES,
     PALETTE_SLOTS,
-    ROLE_CATEGORIES,
     ROLE_SECOND_SEGMENTS,
     SCHEME_PROPERTY,
-    kindOf
+    kindOf,
+    roleCategories
 } from '../../../../../buildScripts/util/themeNameShapes.mjs';
 
 const neoProp = suffix => '--' + 'neo-' + suffix;
@@ -23,7 +23,7 @@ test.describe('themeNameShapes — canonical kindOf() classification and closed 
         expect(PALETTE_SLOTS).toHaveLength(7);
         expect(PALETTE_GRADES).toHaveLength(11);
         expect(PALETTE_EXTRAS.size).toBe(9);
-        expect(ROLE_CATEGORIES).toHaveLength(13);
+        expect(roleCategories).toHaveLength(13);
         expect(ROLE_SECOND_SEGMENTS.size).toBe(13);
         expect(OLD_SKELETON_PREFIXES).toHaveLength(16);
         expect(Object.keys(FOREIGN_PROPERTIES)).toEqual([

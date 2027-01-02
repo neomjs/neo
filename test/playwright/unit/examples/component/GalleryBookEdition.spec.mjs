@@ -13,8 +13,8 @@ test('the Engine 14.3 release edition opens complete spreads and launches the pi
 
     expect(id).toBe('engine-14-3');
     expect(releaseVersion).toBe('14.3.0');
-    expect(pages).toHaveLength(20);
-    expect(chapters).toHaveLength(7);
+    expect(pages).toHaveLength(32);
+    expect(chapters).toHaveLength(9);
     expect(new Set(pages.map(page => page.id)).size).toBe(pages.length);
     expect(new Set(chapters.map(chapter => chapter.id)).size).toBe(chapters.length);
 
@@ -45,11 +45,9 @@ test('the Engine 14.3 release edition opens complete spreads and launches the pi
         expect(page.caption.trim(), page.id).toBeTruthy();
         coveredPaths.add(target.pathname.slice(1));
 
-        if (page.exampleId) {
-            const record = records.find(item => item.id === page.exampleId);
-            expect(record, page.id).toBeDefined();
-            expect(new URL(record.urls.devmode, target.origin).pathname, page.id).toBe(target.pathname)
-        }
+        // A pictured page that has a record in the catalogue names it, so the Portal can lend it to the edition
+        const record = records.find(item => new URL(item.urls.devmode, target.origin).pathname === target.pathname);
+        expect(page.exampleId, page.id).toBe(record?.id)
     }
 
     expect(coveredPaths).toEqual(new Set([
@@ -59,6 +57,14 @@ test('the Engine 14.3 release edition opens complete spreads and launches the pi
         'examples/worker/gravityDesk/index.html',
         'examples/worker/aetherTunnel/index.html',
         'examples/worker/resonanceTable/index.html',
+        'examples/component/juliaAtlas/index.html',
+        'examples/component/poincareDisk/index.html',
+        'examples/component/hyperbolicPants/index.html',
+        'examples/component/modularTorus/index.html',
+        'examples/component/billiardSurface/index.html',
+        'examples/component/kleinianPearls/index.html',
+        'examples/worker/northStar/index.html',
+        'examples/worker/mendedYear/index.html',
         'examples/gantt/taskEditor/index.html',
         'examples/gantt/taskColumns/index.html',
         'examples/theme/variables/index.html',

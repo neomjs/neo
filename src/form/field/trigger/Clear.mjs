@@ -85,12 +85,17 @@ class Clear extends Base {
     }
 
     /**
+     * @summary Returns true when the clear trigger should be hidden (read-only or empty / at original value).
      * @returns {Boolean} true in case the trigger should be hidden
      */
     getHiddenState() {
         let me      = this,
             {field} = me,
             {value} = field;
+
+        if (field.readOnly) {
+            return true
+        }
 
         if (field.clearToOriginalValue) {
             return value === field.getOriginalValue();
@@ -128,20 +133,32 @@ class Clear extends Base {
     }
 
     /**
+     * @summary Updates hover state and visibility unless the owning field is disabled or read-only.
      * @override
      */
     onMouseEnter() {
         let me = this;
+
+        if (me.field?.disabled || me.field?.readOnly) {
+            return
+        }
 
         me.isHovered = true;
         me.hidden    = me.getHiddenState()
     }
 
     /**
-     * @param {Object} data
+     * @summary Clears the owning field on trigger click unless it is disabled or read-only.
+     * @param {Object} data Click event payload
      */
     onTriggerClick(data) {
-        this.field.clear()
+        let {field} = this;
+
+        if (field.disabled || field.readOnly) {
+            return
+        }
+
+        field.clear()
     }
 }
 

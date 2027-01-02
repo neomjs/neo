@@ -8,6 +8,8 @@ import Table                    from './country/Table.mjs';
 import TableContainerController from './TableContainerController.mjs';
 
 /**
+ * @summary Container of the SharedCovid table view: country table plus the historical data panel of the selected country.
+ *
  * @class SharedCovid.view.TableContainer
  * @extends Neo.container.Base
  */

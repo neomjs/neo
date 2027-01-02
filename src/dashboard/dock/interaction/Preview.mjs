@@ -2,6 +2,8 @@ import Component       from '../../../component/Base.mjs';
 import PreviewContract from '../model/PreviewContract.mjs';
 
 /**
+ * @summary Drag-time dock preview renderer: the app-neutral overlay every docking workspace composes.
+ *
  * @class Neo.dashboard.dock.interaction.Preview
  * @extends Neo.component.Base
  *

@@ -2,6 +2,8 @@ import Container from '../../../../src/container/Base.mjs';
 import Label from '../../../../src/component/Label.mjs';
 
 /**
+ * @summary Contact page of the Route app, with a link to the Neo.mjs repository on GitHub.
+ *
  * @class Route.view.center.CardContact
  * @extends Neo.container.Base
  */

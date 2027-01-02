@@ -116,7 +116,7 @@ class Mermaid extends Base {
         //
         // `webpackIgnore`, so the bundler leaves the specifier alone and it resolves at runtime —
         // the same treatment `util.HighlightJs#load` gives its library.
-        const path = new URL(me.mermaidPath, document.baseURI).href;
+        let path = new URL(me.mermaidPath, document.baseURI).href;
         let module;
 
         try {
@@ -144,24 +144,24 @@ class Mermaid extends Base {
      * @returns {Promise<void>}
      */
     async render(data) {
-        const me = this;
+        let me = this;
 
         if (me.isDestroyed) return;
 
-        const {id} = data, element = document.getElementById(id);
+        let {id} = data, element = document.getElementById(id);
 
         if (!element) return;
 
-        const requests  = me.pendingRenders,
-              library   = me.mermaid,
-              loadError = me.loadError,
-              request   = {element, code: data.code ?? element.textContent},
-              current   = () => !me.isDestroyed && requests.get(id) === request &&
-                  element.isConnected && document.getElementById(id) === element;
+        let requests  = me.pendingRenders,
+            library   = me.mermaid,
+            loadError = me.loadError,
+            request   = {element, code: data.code ?? element.textContent},
+            current   = () => !me.isDestroyed && requests.get(id) === request &&
+                element.isConnected && document.getElementById(id) === element;
 
         requests.set(id, request);
 
-        const run = async () => {
+        let run = async () => {
             try {
                 if (!current()) return;
 
@@ -174,7 +174,7 @@ class Mermaid extends Base {
             } catch (e) {
                 if (current()) {
                     console.error('Mermaid rendering failed:', e);
-                    const error = document.createElement('div');
+                    let error = document.createElement('div');
 
                     error.style.cssText = 'color: red; padding: 10px;';
                     error.textContent = `Mermaid Error: ${e?.message ?? String(e)}`;

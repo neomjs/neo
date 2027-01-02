@@ -5,6 +5,8 @@ import ContainerController from './ContainerController.mjs';
 import Panel               from '../../../../src/container/Panel.mjs';
 
 /**
+ * @summary Container hosting the MapboxGL covid map together with its controller.
+ *
  * @class Covid.view.mapboxGl.Container
  * @extends Neo.container.Base
  */

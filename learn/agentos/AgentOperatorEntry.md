@@ -32,6 +32,7 @@ Accept the default prompts (for example, workspace name `workspace` and app name
 * **Project Skills (`.agents/skills/` and `.claude/skills/`):** Built-in workflows including `neo-app-authoring`, `neural-link`, `context-recovery`, and `upstream-skill-feedback`.
 * **Project MCP Configurations (`.mcp.json` and `.codex/config.toml`):** Pre-configured to launch the standalone `neo-neural-link` package over `stdio` (`npx -y neo-neural-link`).
 * **Development Bridge Enabled (`useAiClient: "development"`):** Configured in `neo-config.json` so your running development app automatically connects to the Neural Link bridge.
+* **Agent Lights (`agentLights: true`, from Engine 14.3 on):** Your app shows you who acts on it: each change an agent makes leaves a light on the component, with the agent's name and what it touched.
 
 > **Important:** Only `neo-neural-link` is configured by default in `.mcp.json` and `.codex/config.toml`. Separate Agent OS MCP servers such as `neo-mjs-knowledge-base` and `neo-mjs-memory-core` live in the Agent OS tooling repositories and are not enabled by default in `npx neo-app`.
 ---
@@ -77,7 +78,7 @@ Once your coding agent or MCP client is connected to the running browser tab, ex
 2. **Read its current text (`get_instance_properties`):**
    Call `get_instance_properties` with `{"id": "neo-component-1", "properties": ["text"]}` and confirm it returns `"Welcome to your new Neo.mjs App."`.
 3. **Mutate the property live in memory (`set_instance_properties`):**
-   Call `set_instance_properties` with `{"id": "neo-component-1", "properties": {"text": "Neural Link Cold Walk Verified"}}`. Look at your open browser tab—the text updates immediately without a page reload.
+   Call `set_instance_properties` with `{"id": "neo-component-1", "properties": {"text": "Neural Link Cold Walk Verified"}}`. Look at your open browser tab—the text updates immediately without a page reload, and a light around it names your agent and the property it set.
 4. **Restore and reload:**
    Call `set_instance_properties` again to restore `"Welcome to your new Neo.mjs App."`, then reload the browser tab (`Ctrl+R` / `F5`). Because Neural Link mutates live worker instances in memory, the original text renders cleanly and your source file on disk (`apps/myapp/view/Viewport.mjs`) remains completely untouched.
 

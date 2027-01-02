@@ -6,24 +6,51 @@
     "prefer-me-alias": ["ProjectViewport.onDay","ProjectViewport.onWeek","ProjectViewport.saveProject"],
     "static-config-order": ["ProjectViewport.items"]
   },
+  "examples/gantt/bigData/Viewport.mjs": {
+    "no-screaming-snake-case": ["DAYS_ZOOM","MS_PER_DAY","PROJECT_START","PROJECT_START_MS","STATUS_DATE_MS","WEEKS_ZOOM","ZONES_PER_PHASE"]
+  },
+  "examples/gantt/cascade/DependencyStore.mjs": {
+    "no-screaming-snake-case": ["SEED_DEPENDENCIES"]
+  },
   "examples/gantt/cascade/TaskStore.mjs": {
+    "no-screaming-snake-case": ["SEED_BY_ID","SEED_TASKS"],
     "prefer-me-alias": ["TaskStore.construct"]
   },
   "examples/gantt/cascade/Viewport.mjs": {
+    "no-screaming-snake-case": ["AXIS_END","AXIS_START","AXIS_START_MS","BAR_ROLE_CLS","BASELINE_HINT","BASE_DAYS","COMPACT_COL_WIDTH","DATE_FMT","DESKTOP_COL_WIDTH","MS_PER_DAY","WEEKDAY_SHORT","WEEK_FMT","WEEK_MS"],
     "prefer-me-alias": ["OfficeMoveCascadeViewport.onConstructed","OfficeMoveCascadeViewport.onDelayCabling","OfficeMoveCascadeViewport.onResetPlan","OfficeMoveCascadeViewport.syncReadout","OfficeMoveCascadeViewport.syncViewportDensity","OfficeMoveCascadeViewport.trackMotionSettlement"],
     "static-config-order": ["OfficeMoveCascadeViewport.items"]
   },
+  "examples/gantt/dependencies/DependencyStore.mjs": {
+    "no-screaming-snake-case": ["SEED_DEPENDENCIES"]
+  },
+  "examples/gantt/dependencies/TaskStore.mjs": {
+    "no-screaming-snake-case": ["SEED_TASKS"]
+  },
+  "examples/gantt/dependencies/Viewport.mjs": {
+    "no-screaming-snake-case": ["AXIS_END","AXIS_START","COMPACT_DAY_PX","DAY_FMT","DESKTOP_DAY_PX","LINK_TYPES","TOTAL_DAYS","TYPE_NAMES","WEEK_FMT"]
+  },
+  "examples/gantt/milestones/DependencyStore.mjs": {
+    "no-screaming-snake-case": ["SEED_DEPENDENCIES"]
+  },
   "examples/gantt/milestones/TaskStore.mjs": {
+    "no-screaming-snake-case": ["SEED_BY_ID","SEED_TASKS"],
     "prefer-me-alias": ["TaskStore.construct"]
   },
   "examples/gantt/milestones/Viewport.mjs": {
+    "no-screaming-snake-case": ["AXIS_END","AXIS_NOW","AXIS_START","BAR_ROLE_CLS","COMPACT_COL_WIDTH","COMPACT_MIN_SIZE","DAY_FMT","DESKTOP_COL_WIDTH","DESKTOP_MIN_SIZE","GATE_DATE_FMT","MEDIUM_COL_WIDTH","MS_PER_DAY","REST_PROMPT","SLIP_DAYS","WEEK_FMT"],
     "prefer-me-alias": ["LaunchGatesViewport.onTaskChange","LaunchGatesViewport.syncViewportDensity"],
     "static-config-order": ["LaunchGatesViewport.items"]
   },
+  "examples/gantt/taskColumns/TaskModel.mjs": {
+    "no-screaming-snake-case": ["DAY_MS"]
+  },
   "examples/gantt/taskColumns/Viewport.mjs": {
+    "no-screaming-snake-case": ["DAY_MS"],
     "static-config-order": ["TaskColumnsViewport.items"]
   },
   "examples/gantt/taskEditor/Viewport.mjs": {
+    "no-screaming-snake-case": ["DAY_MS","PHONE_MAX_WIDTH","TASK_WIDTH"],
     "static-config-order": ["TaskEditorViewport.items"]
   },
   "examples/gantt/taskTree/TaskStore.mjs": {
@@ -39,5 +66,17 @@
     "missing-config-jsdoc": ["TaskTreeViewport.className","TaskTreeViewport.cls","TaskTreeViewport.items","TaskTreeViewport.layout","TaskTreeViewport.listeners","TaskTreeViewport.monitorSize","TaskTreeViewport.stateProvider"],
     "prefer-me-alias": ["TaskTreeViewport.onConstructed","TaskTreeViewport.onResize","TaskTreeViewport.syncDensity"],
     "static-config-order": ["TaskTreeViewport.items"]
+  },
+  "examples/gantt/workingTime/DependencyStore.mjs": {
+    "no-screaming-snake-case": ["SEED_DEPENDENCIES"]
+  },
+  "examples/gantt/workingTime/TaskStore.mjs": {
+    "no-screaming-snake-case": ["SEED_TASKS"]
+  },
+  "examples/gantt/workingTime/Viewport.mjs": {
+    "no-screaming-snake-case": ["AXIS_END","AXIS_START","BAR_CLS_MAP","COMPACT_DAY_PX","DESKTOP_DAY_PX","HOLIDAY_KEY","MONTH_FMT","SHORT_DATE_FMT","TASK_COLUMNS","TOTAL_DAYS","WEEKDAY_SHORT"]
+  },
+  "examples/gantt/zoom/Viewport.mjs": {
+    "no-screaming-snake-case": ["DAY_MS"]
   }
 }

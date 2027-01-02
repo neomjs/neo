@@ -2,6 +2,7 @@ import SharedCanvas     from '../../../../src/app/SharedCanvas.mjs';
 import ComponentManager from '../../../../src/manager/Component.mjs';
 
 /**
+ * @summary Animated particle canvas rendered inside the portal home footer.
  * @class Portal.view.home.FooterCanvas
  * @extends Neo.app.SharedCanvas
  */

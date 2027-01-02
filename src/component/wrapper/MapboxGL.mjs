@@ -1,8 +1,7 @@
 import Component from '../Base.mjs';
 
 /**
- * Convenience class to render Mapbox GL maps
- * Requires setting Neo.config.useMapboxGL to true (or manually include the lib)
+ * @summary Convenience class to render Mapbox GL maps, requires setting Neo.config.useMapboxGL to true.
  * @class Neo.component.wrapper.MapboxGL
  * @extends Neo.component.Base
  */

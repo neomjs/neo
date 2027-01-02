@@ -1,6 +1,7 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Model for one Medium blog post loaded from the local medium_blog.json resource.
  * @class Portal.model.BlogMedium
  * @extends Neo.data.Model
  */

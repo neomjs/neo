@@ -835,3 +835,265 @@ test.describe('Grid Locked Columns', () => {
         }
     });
 });
+
+test.describe('Grid programmatic sort projection (store sort from code)', () => {
+    let grid, store;
+
+    test.beforeEach(async () => {
+        const data = [];
+        for (let i = 0; i < 5; i++) {
+            data.push({
+                id  : i,
+                col1: `C1-${i}`,
+                col2: `C2-${i}`,
+                col3: `C3-${i}`,
+                col4: `C4-${i}`,
+                col5: `C5-${i}`
+            });
+        }
+
+        store = Neo.create(Store, {
+            keyProperty: 'id',
+            data,
+            model      : {
+                fields: [
+                    {name: 'id',   type: 'Integer'},
+                    {name: 'col1', type: 'String'},
+                    {name: 'col2', type: 'String'},
+                    {name: 'col3', type: 'String'},
+                    {name: 'col4', type: 'String'},
+                    {name: 'col5', type: 'String'}
+                ]
+            }
+        });
+
+        grid = Neo.create(GridContainer, {
+            appName  : 'GridLockedColumnsTest',
+            height   : 400,
+            width    : 600,
+            store,
+            rowHeight: 40,
+            columns  : [{
+                dataField: 'col1',
+                text     : 'Col 1',
+                width    : 100
+            }, {
+                dataField: 'col2',
+                text     : 'Col 2 (Start)',
+                width    : 100,
+                locked   : 'start'
+            }, {
+                dataField: 'col3',
+                text     : 'Col 3 (End)',
+                width    : 100,
+                locked   : 'end'
+            }, {
+                dataField: 'col4',
+                text     : 'Col 4 (Not Sortable)',
+                width    : 100,
+                sortable : false
+            }]
+        });
+
+        await grid.initVnode();
+        grid.mounted = true;
+
+        await grid.timeout(50);
+    });
+
+    test.afterEach(async () => {
+        await grid.timeout(20);
+        grid?.destroy();
+        store?.destroy()
+    });
+
+
+    test('reflecting a store sort updates the header without requesting a sort back', async () => {
+        let   sortRequests = 0;
+        const orig         = grid.onSortColumn.bind(grid);
+        grid.onSortColumn = opts => {
+            sortRequests++;
+            return orig(opts)
+        };
+
+        store.sort({property: 'col1', direction: 'ASC'});
+        await grid.timeout(50);
+
+        const buttons = [...grid.headerWrapper.headerStart.items, ...grid.headerToolbar.items];
+        const byField = Object.fromEntries(buttons.map(b => [b.dataField, b]));
+
+        expect(byField.col1._isSorted, 'the sorted field carries the direction').toBe('ASC');
+        expect(byField.col2._isSorted, 'no other header keeps a marker').toBeNull();
+        expect(sortRequests, 'reflecting a store sort must not request a sort').toBe(0)
+    });
+
+    test('a different field moves the indicator and the old one clears', async () => {
+        store.sort({property: 'col1', direction: 'ASC'});
+        await grid.timeout(50);
+
+        store.sort({property: 'col2', direction: 'DESC'});
+        await grid.timeout(50);
+
+        const buttons = [...grid.headerWrapper.headerStart.items, ...grid.headerToolbar.items];
+        const byField = Object.fromEntries(buttons.map(b => [b.dataField, b]));
+
+        expect(byField.col1._isSorted, 'the old field cleared').toBeNull();
+        expect(byField.col2._isSorted, 'the new field carries the direction').toBe('DESC')
+    });
+
+    test('clearing the sorters removes the marker', async () => {
+        store.sort({property: 'col1', direction: 'ASC'});
+        await grid.timeout(50);
+
+        store.sorters = [];
+        await grid.timeout(50);
+
+        const buttons = [...grid.headerWrapper.headerStart.items, ...grid.headerToolbar.items];
+        const byField = Object.fromEntries(buttons.map(b => [b.dataField, b]));
+
+        expect(byField.col1._isSorted, 'the cleared header has no marker').toBeNull()
+    });
+
+    test('reversing the same sorter moves the marker without requesting a sort (AC-2)', async () => {
+        let   sortRequests = 0;
+        const orig         = grid.onSortColumn.bind(grid);
+        grid.onSortColumn = opts => {
+            sortRequests++;
+            return orig(opts)
+        };
+
+        store.sort({property: 'col1', direction: 'ASC'});
+        await grid.timeout(50);
+
+        store.sorters[0].direction = 'DESC';
+        await grid.timeout(50);
+
+        const buttons = [...grid.headerWrapper.headerStart.items, ...grid.headerToolbar.items];
+        const byField = Object.fromEntries(buttons.map(b => [b.dataField, b]));
+
+        expect(byField.col1._isSorted, 'the same live sorter flipped direction').toBe('DESC');
+        expect(byField.col1.isSorted, 'the public header state follows').toBe('DESC');
+        expect(byField.col1.vdom['aria-sort'], 'the vdom carries the attribute').toBe('descending');
+        expect(byField.col1.cls.includes('neo-sort-desc'), 'the desc arrow renders').toBe(true);
+        expect(sortRequests, 'a direction flip is not a new sort request').toBe(0)
+    });
+
+    test('a real header click after a programmatic sort fires exactly one sort (AC-2)', async () => {
+        let sortEvents = 0;
+        store.on('sort', () => sortEvents++);
+
+        store.sort({property: 'col2', direction: 'ASC'});
+        await grid.timeout(50);
+        const afterSync = sortEvents;
+        expect(afterSync, 'the programmatic sort itself fires once').toBe(1);
+
+        const button = grid.getButton('col1');
+        button.onClick({path: [{cls: [], id: 'header-click-target'}]});
+        await grid.timeout(50);
+
+        expect(sortEvents, 'a user click after the sync fires one further sort').toBe(afterSync + 1);
+        expect(button._isSorted, 'the click takes over the header state').toBe('ASC');
+        expect(store.sorters.map(({property}) => property), 'the click requests the real sort').toEqual(['col1'])
+    });
+
+    test('sorting a replaced-out Store leaves the live headers alone (AC-3)', async () => {
+        const oldStore = store;
+        grid.store     = Neo.create(Store, {data: oldStore.data});
+        await grid.timeout(50);
+
+        oldStore.sort({property: 'col1', direction: 'ASC'});
+        await grid.timeout(50);
+
+        const buttons = [...grid.headerWrapper.headerStart.items, ...grid.headerToolbar.items];
+        const byField = Object.fromEntries(buttons.map(b => [b.dataField, b]));
+
+        expect(byField.col1._isSorted, 'only the active store updates the headers').toBeNull();
+        expect(grid.getButton('col1').vdom['aria-sort'], 'the vdom stays idle for the old store').toBeUndefined()
+    });
+
+    test('a sortable:false header and an idle header stay untouched by another column\'s sort (AC-4)', async () => {
+        const idleSpy = [];
+        const col2    = grid.getButton('col2');
+        col2.update   = () => idleSpy.push('update');
+
+        store.sort({property: 'col1', direction: 'ASC'});
+        await grid.timeout(50);
+
+        expect(col2._isSorted, 'the idle header carries no marker').toBeNull();
+        expect(idleSpy, 'an already-idle header never re-renders').toEqual([])
+    });
+
+    test('a locked:end header takes and clears the projected marker (AC-4)', async () => {
+        const col3 = grid.getButton('col3');
+
+        expect(grid.headerWrapper.headerEnd.getColumn('col3'), 'the column lives in the locked-end toolbar').toBeTruthy();
+
+        store.sort({property: 'col3', direction: 'ASC'});
+        await grid.timeout(50);
+
+        expect(col3._isSorted, 'the locked-end header carries the direction').toBe('ASC');
+        expect(col3.isSorted, 'the public header state follows').toBe('ASC');
+        expect(col3.vdom['aria-sort'], 'the vdom carries the attribute').toBe('ascending');
+        expect(col3.cls.includes('neo-sort-asc'), 'the asc arrow renders').toBe(true);
+
+        store.sort({property: 'col1', direction: 'DESC'});
+        await grid.timeout(50);
+
+        expect(col3._isSorted, 'the locked-end header clears with the rest').toBeNull();
+        expect(col3.vdom['aria-sort'], 'the stale attribute is gone').toBeUndefined();
+        expect(grid.getButton('col1')._isSorted, 'the center header takes over').toBe('DESC')
+    });
+
+    test('a columnMenu header keeps role and aria-sort on the wrapper root (AC-4)', async () => {
+        await grid.timeout(20);
+        grid.destroy();
+
+        grid = Neo.create(GridContainer, {
+            appName   : 'GridLockedColumnsTest',
+            height    : 400,
+            width     : 600,
+            store,
+            rowHeight : 40,
+            columnMenu: true,
+            columns   : [{
+                dataField: 'col1',
+                text     : 'Col 1',
+                width    : 100
+            }]
+        });
+
+        await grid.initVnode();
+        grid.mounted = true;
+        await grid.timeout(50);
+
+        const button = grid.getButton('col1'),
+              inner  = button.getVdomRoot();
+
+        expect(button.vdom.cls.includes('neo-grid-menu-wrapper'), 'the wrapper replaces the plain root').toBe(true);
+        expect(button.vdom.role, 'the wrapper is the columnheader').toBe('columnheader');
+        expect(inner.role, 'the inner button carries no role').toBeUndefined();
+
+        store.sort({property: 'col1', direction: 'ASC'});
+        await grid.timeout(50);
+
+        expect(button._isSorted, 'the header reflects the store sort').toBe('ASC');
+        expect(button.vdom['aria-sort'], 'the wrapper announces the direction').toBe('ascending');
+        expect(inner['aria-sort'], 'the inner button stays silent').toBeUndefined()
+    });
+
+    test('a sortable:false header stays untouched when the store sorts its own field (AC-4)', async () => {
+        const idleSpy = [];
+        const col4    = grid.getButton('col4');
+        col4.update   = () => idleSpy.push('update');
+
+        store.sort({property: 'col4', direction: 'ASC'});
+        await grid.timeout(50);
+
+        expect(store.sorters[0].property, 'the store did apply the sort').toBe('col4');
+        expect(col4._isSorted, 'the non-sortable header carries no marker').toBeNull();
+        expect(col4.isSorted, 'the public state stays idle').toBeNull();
+        expect(col4.vdom['aria-sort'], 'the vdom carries no attribute').toBeUndefined();
+        expect(col4.cls.includes('neo-sort-asc') || col4.cls.includes('neo-sort-desc'), 'no arrow renders').toBe(false);
+        expect(idleSpy, 'a skipped header never re-renders').toEqual([])
+    });
+});

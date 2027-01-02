@@ -51,6 +51,7 @@
     "max-positional-params": ["DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onWorkspaceDocumentChange","DemoBWorkspace.projectDockModel","DemoBWorkspace.projectWorkspaceDocument","DemoBWorkspace.refreshWorkspace","DemoBWorkspace.waitForTearOutCommit"],
     "method-jsdoc": ["DemoBWorkspace.getPlacementHints"],
     "method-order": ["DemoBWorkspace.adoptCommittedTransferPair","DemoBWorkspace.adoptTopologyGroup","DemoBWorkspace.applyDockZoneOperation","DemoBWorkspace.applyTearOutOperation","DemoBWorkspace.applyWorkspaceOperation","DemoBWorkspace.awaitProjectionIdle","DemoBWorkspace.commitCrossWindowTransfer","DemoBWorkspace.commitWholeStackReturn","DemoBWorkspace.destroy","DemoBWorkspace.ensurePopupWorkspaceRegistered","DemoBWorkspace.enumerateKeyboardTargets","DemoBWorkspace.executeCrossWindowStep","DemoBWorkspace.measureWorkspaceGeometry","DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onDockTearOutExit","DemoBWorkspace.onDockZoneDocumentChange","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onTourComplete","DemoBWorkspace.projectDockModel","DemoBWorkspace.refreshDockWorkspace"],
+    "no-screaming-snake-case": ["DemoBWorkspace.CROSS_WINDOW_SORT_GROUP","DemoBWorkspace.KEYBOARD_CYCLE_INSTRUCTIONS","DemoBWorkspace.MAIN_WORKSPACE_ID","DemoBWorkspace.POPUP2_WINDOW_NAME","DemoBWorkspace.POPUP2_WORKSPACE_ID","DemoBWorkspace.POPUP_WORKSPACE_ID"],
     "static-config-order": ["DemoBWorkspace.additionalThemeFiles"]
   },
   "examples/dashboard/crossWindow/Viewport.mjs": {
@@ -75,6 +76,18 @@
   },
   "examples/dashboard/dock/ReloadablePane.mjs": {
     "prefer-me-alias": ["ReloadablePane.dockReload"]
+  },
+  "examples/dashboard/glassHouse/WorkspaceController.mjs": {
+    "no-screaming-snake-case": ["DEFAULT_PATCH_JSONL","MALFORMED_JSONL","V08_COMPAT_JSONL"]
+  },
+  "examples/dashboard/glassHouse/engine/A2uiProtocol.mjs": {
+    "no-screaming-snake-case": ["A2uiProtocol.CATALOG_BASIC","A2uiProtocol.CATALOG_NEO","ARRAY_INDEX_RE","CATALOG_BASIC","CATALOG_NEO","ENVELOPE_KEYS","MAX_V08_DEPTH","PROTO_CHAIN_KEYS"]
+  },
+  "examples/dashboard/glassHouse/engine/ArtifactCodec.mjs": {
+    "no-screaming-snake-case": ["BLUEPRINT_CLASS_ALLOWLIST","DOTTED_IDENT_RE","FORBIDDEN_KEYS","MODULE_IMPORTS","SAFE_COLUMN_KEYS","STATUS_STATES"]
+  },
+  "examples/dashboard/glassHouse/engine/SurfaceProjector.mjs": {
+    "no-screaming-snake-case": ["CONTAINER_TYPES","SAFE_COLUMN_KEYS","STATUS_STATES"]
   },
   "examples/dashboard/planning/Board.mjs": {
     "missing-config-jsdoc": ["PlanningBoard.ariaLabel","PlanningBoard.cardEditorConfig","PlanningBoard.cardItems","PlanningBoard.className","PlanningBoard.cls","PlanningBoard.columns","PlanningBoard.columnsResortable"]

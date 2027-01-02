@@ -24,6 +24,80 @@
         color: var(--neo-markdown-vdom-link-color, revert);
     }
 
+    .neo-md-code-block {
+        background-color: var(--neo-markdown-vdom-code-background-color, revert);
+        border          : var(--neo-markdown-vdom-code-border, revert);
+        border-radius   : var(--neo-markdown-vdom-code-border-radius, revert);
+        margin          : var(--neo-markdown-vdom-code-margin, 0.75em 0);
+        max-width       : 100%;
+        overflow        : hidden;
+
+        > .neo-md-code {
+            background-color: transparent;
+            border          : 0;
+            border-radius   : 0;
+            margin          : 0;
+        }
+    }
+
+    .neo-md-code-header {
+        align-items     : center;
+        background-color: var(--neo-markdown-vdom-code-header-background-color, revert);
+        border-bottom   : var(--neo-markdown-vdom-code-header-border-bottom, revert);
+        color           : var(--neo-markdown-vdom-code-header-color, revert);
+        display         : flex;
+        gap             : var(--neo-markdown-vdom-code-header-gap, revert);
+        justify-content : space-between;
+        min-height      : var(--neo-markdown-vdom-code-header-min-height, revert);
+        padding         : var(--neo-markdown-vdom-code-header-padding, revert);
+    }
+
+    .neo-md-code-lang {
+        color         : var(--neo-markdown-vdom-code-lang-color, revert);
+        font-family   : var(--neo-global-code-font-family, monospace);
+        font-size     : var(--neo-markdown-vdom-code-lang-font-size, revert);
+        font-weight   : var(--neo-markdown-vdom-code-lang-font-weight, revert);
+        letter-spacing: 0.02em;
+        overflow      : hidden;
+        text-overflow : ellipsis;
+        white-space   : nowrap;
+    }
+
+    .neo-md-code-copy {
+        appearance         : none;
+        background-color   : var(--neo-markdown-vdom-code-copy-background-color, transparent);
+        border             : var(--neo-markdown-vdom-code-copy-border, revert);
+        border-radius      : var(--neo-markdown-vdom-code-copy-border-radius, revert);
+        color              : var(--neo-markdown-vdom-code-copy-color, revert);
+        cursor             : pointer;
+        flex-shrink        : 0;
+        font-family        : var(--neo-global-font-family, inherit);
+        font-size          : var(--neo-markdown-vdom-code-copy-font-size, revert);
+        font-weight        : var(--neo-markdown-vdom-code-copy-font-weight, revert);
+        line-height        : 1.2;
+        margin-inline-start: auto;
+        padding            : var(--neo-markdown-vdom-code-copy-padding, revert);
+
+        &:hover {
+            background-color: var(--neo-markdown-vdom-code-copy-hover-background-color, revert);
+            color           : var(--neo-markdown-vdom-code-copy-hover-color, revert);
+        }
+
+        &:active {
+            background-color: var(--neo-markdown-vdom-code-copy-active-background-color, revert);
+        }
+
+        &:focus-visible {
+            outline       : var(--neo-markdown-vdom-code-copy-focus-outline, revert);
+            outline-offset: 2px;
+        }
+
+        &.neo-copied {
+            border-color: var(--neo-markdown-vdom-code-copy-copied-border-color, revert);
+            color       : var(--neo-markdown-vdom-code-copy-copied-color, revert);
+        }
+    }
+
     /* A fenced block is one surface: its `code` child must not repeat the global inline-code chip per line. */
     .neo-md-code {
         background-color: var(--neo-global-code-background-color, revert);
@@ -35,7 +109,13 @@
         > code {
             background-color: transparent;
             border          : 0;
+            display         : block;
+            font-size       : var(--neo-global-code-font-size, revert);
+            line-height     : var(--neo-global-code-line-height, revert);
+            min-width       : 100%;
+            overflow-x      : visible;
             padding         : 0;
+            width           : max-content;
         }
     }
 
@@ -52,5 +132,86 @@
         border-inline-start: 3px solid var(--neo-markdown-blockquote-border-color, #888);
         margin             : .5em 0;
         padding-inline     : .8em;
+
+        > :first-child {
+            margin-block-start: 0;
+        }
+
+        > :last-child {
+            margin-block-end: 0;
+        }
+    }
+
+    .neo-md-task-item {
+        list-style: none;
+
+        .neo-md-task-checkbox {
+            margin-inline-end: .4em;
+            vertical-align   : middle;
+        }
+    }
+
+    .neo-md-image-frame {
+        align-items     : center;
+        background-color: var(--neo-markdown-vdom-image-background-color, transparent);
+        border-radius   : var(--neo-markdown-vdom-image-border-radius, 6px);
+        display         : inline-flex;
+        height          : var(--neo-markdown-vdom-image-height, 240px);
+        justify-content : center;
+        max-width       : 100%;
+        overflow        : hidden;
+        vertical-align  : middle;
+        width           : 100%;
+    }
+
+    .neo-md-image {
+        display   : block;
+        height    : 100%;
+        max-width : 100%;
+        object-fit: contain;
+        width     : 100%;
+    }
+
+    .neo-md-image-placeholder {
+        align-items     : center;
+        background-color: var(--neo-markdown-vdom-image-placeholder-bg, revert);
+        border          : var(--neo-markdown-vdom-image-placeholder-border, 1px solid currentColor);
+        border-radius   : var(--neo-markdown-vdom-image-border-radius, 6px);
+        box-sizing      : border-box;
+        color           : var(--neo-markdown-vdom-image-placeholder-color, inherit);
+        display         : inline-flex;
+        flex-wrap       : wrap;
+        gap             : var(--neo-markdown-vdom-image-placeholder-gap, 8px);
+        max-width       : 100%;
+        padding         : var(--neo-markdown-vdom-image-placeholder-padding, 8px 12px);
+        vertical-align  : middle;
+    }
+
+    .neo-md-image-alt {
+        font-weight: 500;
+        word-break : break-word;
+    }
+
+    .neo-md-image-host {
+        color      : var(--neo-markdown-vdom-image-placeholder-host, inherit);
+        font-family: monospace;
+        font-size  : .875em;
+        word-break : break-all;
+    }
+
+    .neo-md-image-load {
+        background-color: var(--neo-markdown-vdom-image-load-bg, transparent);
+        border          : var(--neo-markdown-vdom-image-load-border, 1px solid currentColor);
+        border-radius   : var(--neo-markdown-vdom-image-border-radius, 6px);
+        color           : var(--neo-markdown-vdom-image-load-color, inherit);
+        cursor          : pointer;
+        font            : inherit;
+        padding         : .25em .65em;
+
+        &:hover,
+        &:focus-visible {
+            background-color: var(--neo-markdown-vdom-image-load-hover-bg, revert);
+            border-color    : var(--neo-markdown-vdom-image-load-hover-border, currentColor);
+        }
     }
 }

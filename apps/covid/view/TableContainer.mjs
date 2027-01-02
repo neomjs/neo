@@ -9,6 +9,8 @@ import Table                    from './country/Table.mjs';
 import TableContainerController from './TableContainerController.mjs';
 
 /**
+ * @summary Container of the covid demo app's table view: country table plus the historical data panel of the selected country.
+ *
  * @class Covid.view.TableContainer
  * @extends Neo.container.Base
  */

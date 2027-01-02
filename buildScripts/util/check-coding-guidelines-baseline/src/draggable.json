@@ -3,7 +3,6 @@
     "max-positional-params": ["DragZone.createDragProxy","DragZone.dragStart"],
     "method-jsdoc": ["DragZone.dragEnd"],
     "method-order": ["DragZone.afterSetWindowId","DragZone.clearDragVisuals","DragZone.createDragProxy"],
-    "no-method-const": ["DragZone.createDragProxy","DragZone.resetData"],
     "prefer-me-alias": ["DragZone.dragEnd","DragZone.resetData"],
     "static-config-order": ["DragZone.dragElementRect","DragZone.dragProxyCls","DragZone.resizeConfig"]
   },
@@ -12,13 +11,11 @@
   },
   "src/draggable/container/SortZone.mjs": {
     "method-order": ["SortZone.afterDragStart","SortZone.checkWindowBoundary","SortZone.getDragElement","SortZone.getSortBoundaryRect","SortZone.getSortableItems","SortZone.getSwitchExtent","SortZone.isDraggableItem","SortZone.onDragMove","SortZone.processDragEnd"],
-    "no-method-const": ["SortZone.applyLiveTerminal","SortZone.checkWindowBoundary","SortZone.isItemRootDragTarget","SortZone.onDragStart","SortZone.processDragEnd","SortZone.recoverLiveTerminal","SortZone.switchItems","SortZone.traceEvent"],
     "prefer-me-alias": ["SortZone.isDraggableItem"],
     "static-config-order": ["SortZone.dragFocusOwner","SortZone.itemStyles","SortZone.ownerStyle"]
   },
   "src/draggable/dashboard/SortZone.mjs": {
-    "method-order": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onDragMove","DashboardSortZone.onTerminalWindowDrop"],
-    "no-method-const": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onRemoteDrop","DashboardSortZone.resolveFlexWeight"]
+    "method-order": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onDragMove","DashboardSortZone.onTerminalWindowDrop"]
   },
   "src/draggable/grid/header/toolbar/SortZone.mjs": {
     "max-positional-params": ["SortZone.cloneProxyCell"],
@@ -26,12 +23,10 @@
   },
   "src/draggable/list/SortZone.mjs": {
     "max-positional-params": ["SortZone.#place","SortZone.moveRecord"],
-    "no-method-const": ["SortZone.onDragMove","SortZone.preview"],
     "no-private-methods": ["SortZone.#place"]
   },
   "src/draggable/tab/header/toolbar/SortZone.mjs": {
     "method-order": ["SortZone.getDragProxyConfig","SortZone.onDragEnd","SortZone.onDragStart"],
-    "no-method-const": ["SortZone.getDragProxyConfig","SortZone.processDragEnd"],
     "static-config-order": ["SortZone.dragHandleSelector"]
   },
   "src/draggable/tree/SortZone.mjs": {

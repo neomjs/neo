@@ -2,6 +2,8 @@ import Base                                from '../../component/Base.mjs';
 import {declaredScheme, reapplyOnThemeMap} from '../../util/Theme.mjs';
 
 /**
+ * @summary Wrapper component for the Monaco Code Editor, requires importing the Neo.main.addon.MonacoEditor addon.
+ *
  * Using this wrapper component requires to import the related main thread addon: Neo.main.addon.MonacoEditor
  * @class Neo.component.wrapper.MonacoEditor
  * @extends Neo.component.Base

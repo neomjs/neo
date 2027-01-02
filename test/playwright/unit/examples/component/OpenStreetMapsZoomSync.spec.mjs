@@ -28,27 +28,7 @@ import MainContainerController from '../../../../../examples/component/wrapper/o
  * No map tiles or main-thread addon are needed: the map component is a stub that records zoom writes.
  */
 test.describe('OpenStreetMaps example zoom field sync', () => {
-    let addedDomEventsStub = false,
-        controller, field, mapZoomWrites;
-
-    test.beforeAll(() => {
-        const main = Neo.ns('Neo.main', true);
-
-        if (!main.DomEvents) {
-            main.DomEvents = {
-                registerDisabledInputChars() {},
-                unregisterDisabledInputChars() {}
-            };
-
-            addedDomEventsStub = true
-        }
-    });
-
-    test.afterAll(() => {
-        if (addedDomEventsStub) {
-            delete Neo.ns('Neo.main', true).DomEvents
-        }
-    });
+    let controller, field, mapZoomWrites;
 
     /**
      * Wires a real NumberField (configured like the example toolbar field) to the example controller

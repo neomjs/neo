@@ -90,7 +90,7 @@ class DateUtil extends Base {
      * @returns {String} the yyyy-mm-dd formatted date
      */
     static convertToyyyymmdd(date) {
-        const day = new Date(0);
+        let day = new Date(0);
 
         day.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
 
@@ -106,8 +106,8 @@ class DateUtil extends Base {
      * @returns {String}
      */
     static formatWall(locale, options, wall, wallEnd) {
-        const key    = `${locale}|${JSON.stringify(options)}`;
-        let   format = formats.get(key);
+        let key    = `${locale}|${JSON.stringify(options)}`;
+        let format = formats.get(key);
 
         if (!format) {
             format = new Intl.DateTimeFormat(locale, {...options, timeZone: 'UTC'});

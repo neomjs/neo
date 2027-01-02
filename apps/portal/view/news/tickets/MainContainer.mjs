@@ -1,11 +1,12 @@
-import CanvasWrapper    from '../../content/CanvasWrapper.mjs';
-import Component        from './Component.mjs';
-import Controller       from './MainContainerController.mjs';
-import PageContainer    from './PageContainer.mjs';
-import SharedContainer  from '../../../../../src/app/content/Container.mjs';
-import StateProvider    from './MainContainerStateProvider.mjs';
+import CanvasWrapper   from '../../content/CanvasWrapper.mjs';
+import Component       from './Component.mjs';
+import Controller      from './MainContainerController.mjs';
+import PageContainer   from './PageContainer.mjs';
+import SharedContainer from '../../../../../src/app/content/Container.mjs';
+import StateProvider   from './MainContainerStateProvider.mjs';
 
 /**
+ * @summary Content container rendering the GitHub tickets of the portal news view.
  * @class Portal.view.news.tickets.MainContainer
  * @extends Neo.app.content.Container
  */
@@ -46,9 +47,9 @@ class MainContainer extends SharedContainer {
          * @member {Object} treeConfig
          */
         treeConfig: {
-            displayField       : 'treeNodeName',
-            lazyChildLoad      : true,
-            lazyChildUrlPrefix : '../../apps/portal/resources/data/'
+            displayField      : 'treeNodeName',
+            lazyChildLoad     : true,
+            lazyChildUrlPrefix: '../../apps/portal/resources/data/'
         }
     }
 }

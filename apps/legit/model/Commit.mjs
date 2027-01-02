@@ -1,6 +1,8 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Data model of a commit in the Legit app, with its object ID, message, author and commit time.
+ *
  * @class Legit.model.Commit
  * @extends Neo.data.Model
  */

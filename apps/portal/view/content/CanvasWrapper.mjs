@@ -2,6 +2,7 @@ import Container      from '../../../../src/container/Base.mjs';
 import TimelineCanvas from './TimelineCanvas.mjs';
 
 /**
+ * @summary Container layering the timeline canvas over the content, redrawing it when a summary is toggled.
  * @class Portal.view.content.CanvasWrapper
  * @extends Neo.container.Base
  */
@@ -36,7 +37,7 @@ class CanvasWrapper extends Container {
         config.items = [{
             module   : TimelineCanvas,
             reference: 'timeline-canvas',
-            style : {
+            style    : {
                 position     : 'absolute',
                 top          : 0,
                 left         : 0,

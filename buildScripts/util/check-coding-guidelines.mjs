@@ -17,8 +17,9 @@ import {
     scopeBinding,
     visit
 } from '../docs/parser/index.mjs';
-import {checkMemberDoc, hasReactiveTag}                              from './codingGuidelinesJsdoc.mjs';
-import isEntryModule                                                 from './isEntryModule.mjs';
+import {checkMemberDoc, hasReactiveTag}            from './codingGuidelinesJsdoc.mjs';
+import {inspectScreamingSnakeCase, isSelfReceiver} from './codingGuidelinesNaming.mjs';
+import isEntryModule                               from './isEntryModule.mjs';
 
 const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
       BASELINE_DIR = 'buildScripts/util/check-coding-guidelines-baseline',
@@ -35,7 +36,7 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
       ]),
       PLAIN_CLASSES = new Map([
           ['src/component/markdown/Parser.mjs', 'MarkdownParser'],
-          ['src/functional/util/html.mjs', 'HtmlTemplate']
+          ['src/functional/util/HtmlTemplate.mjs', 'HtmlTemplate']
       ]),
       RULES = {
           'class-summary-first'     : '§4 (18): Start the class JSDoc with @summary.',
@@ -53,6 +54,7 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           'no-method-const'         : '§8 (35): Use let instead of const inside methods.',
           'no-positional-rest-dodge': '§8 (30a): Do not unpack a rest parameter positionally to bypass the options-object rule.',
           'no-private-methods'      : '§8 (29a): Use an overridable method for class behavior.',
+          'no-screaming-snake-case' : '§1 (6a): Use lowerCamelCase instead of SCREAMING_SNAKE_CASE for Neo-owned identifiers; quote external wire-protocol object keys as string literals.',
           'prefer-batch-set'        : '§8 (35a): Batch 3 or more consecutive instance property assignments with set({...}) or setSilent({...}).',
           'prefer-me-alias'         : '§8 (34): Declare let me = this when using this more than 2 times in a method.',
           'redundant-vdom-div'      : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
@@ -269,11 +271,6 @@ function usesFunctionKeyword(fnNode) {
         }
     });
     return found
-}
-
-/** @summary Reports whether a receiver expression denotes the current instance (`this` or an unshadowed `me = this` alias). */
-function isSelfReceiver(node, meIsInstance) {
-    return node?.type === 'ThisExpression' || meIsInstance && node?.type === 'Identifier' && node.name === 'me'
 }
 
 /** @summary Extracts `{key, right}` for a simple non-private, non-backing `this.k = expr` / `me.k = expr` assignment statement. */
@@ -716,6 +713,7 @@ function inspectSource(source, file) {
             }
         }
     });
+    inspectScreamingSnakeCase(ast, file, classes, registrations, findings);
     return findings
 }
 
@@ -926,7 +924,7 @@ function main(args) {
     if (staged) {
         const changed = execFileSync('git', ['diff', '--cached', '--name-only', '--no-renames', '-z'], {cwd: root, encoding: 'utf8'}).split('\0');
         if (!changed.some(file => file.startsWith(BASELINE_DIR + '/') ||
-            ['buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs', 'buildScripts/docs/parser/index.mjs'].includes(file))) {
+            ['buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs', 'buildScripts/util/codingGuidelinesNaming.mjs', 'buildScripts/docs/parser/index.mjs'].includes(file))) {
             selected = new Set(changed)
         }
     } else if (paths.length) {

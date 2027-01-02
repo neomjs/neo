@@ -1,8 +1,7 @@
 import BaseListModel from '../ListModel.mjs';
 
 /**
- * Keyboard navigation of a menu cascade. Arrow Up and Down move focus through `Neo.main.addon.Navigator`, and
- * focus is the cursor: Right and Left walk between levels, while Enter and Space activate the focused item.
+ * @summary Keyboard navigation of a menu cascade: arrows move focus, Right and Left walk between levels, Enter and Space activate.
  * @class Neo.selection.menu.ListModel
  * @extends Neo.selection.ListModel
  */

@@ -1,12 +1,21 @@
-import HeadingTextRenderer from './HeadingTextRenderer.mjs';
-import Markdown            from '../../component/Markdown.mjs';
-import StringUtil          from '../../util/String.mjs';
-import {marked}            from '../../../dist/marked.mjs';
+import HeadingTextRenderer          from './HeadingTextRenderer.mjs';
+import Markdown                     from '../../component/Markdown.mjs';
+import StringUtil                   from '../../util/String.mjs';
+import {headingSlug, reserveAnchor} from '../../util/Markdown.mjs';
+import {marked}                     from '../../../dist/marked.mjs';
 
 const headingTextRenderer = new HeadingTextRenderer();
 
 /**
- * @summary Displays interactive content (Markdown) within the Portal application.
+ * @summary Reusable Markdown article component with content-record loading, section tracking and optional route rewriting.
+ *
+ * Extends {@link Neo.component.Markdown} with content-record fetching (`getContentPath`),
+ * heading/section observation, optional routed section selection (`routeSections`), and
+ * relative `.md` link rewriting onto `contentRoute`. No application route is baked in.
+ * Use {@link Neo.component.Markdown} directly when you only need Markdown rendering without
+ * content-navigation or routing behavior.
+ *
+ * Used by Portal's Learn, Blog, Release, and timeline News views as an application example.
  * @class Neo.app.content.Component
  * @extends Neo.component.Markdown
  */
@@ -373,19 +382,7 @@ class Component extends Markdown {
             section      = {id: index, name: sideNavTitle, sourceId: me.id, tag};
 
         if (me.routeSections) {
-            let parser      = new marked.Parser(marked.getDefaults()),
-                headingText = parser.parseInline(marked.Lexer.lexInline(text), headingTextRenderer),
-                slugParts   = headingText.match(/&(?:#\w+|[a-z][\da-z]*);|[\p{L}\p{M}\p{N}_ -]+/giu) ?? [],
-                slug        = slugParts.filter(part => !part.startsWith('&')).join('').trim().toLowerCase().replaceAll(' ', '-'),
-                anchor      = slug,
-                suffix      = 1;
-
-            while (me.#sectionSlugs.has(anchor)) {
-                anchor = `${slug}-${suffix++}`
-            }
-
-            me.#sectionSlugs.add(anchor);
-            section.anchor = anchor
+            section.anchor = reserveAnchor(headingSlug(text, marked, headingTextRenderer), me.#sectionSlugs)
         }
 
         me.headlineData.push(section);

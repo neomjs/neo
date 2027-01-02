@@ -11,6 +11,8 @@ import ViewportController    from './ViewportController.mjs';
 import ViewportStateProvider from './ViewportStateProvider.mjs';
 
 /**
+ * @summary Main view of the Legit app, with a file tree, a code editor with live preview and the commit history.
+ *
  * @class Legit.view.Viewport
  * @extends Neo.container.Viewport
  */

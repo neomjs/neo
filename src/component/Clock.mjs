@@ -2,7 +2,7 @@ import Component from './Base.mjs';
 import NeoArray  from '../util/Array.mjs';
 
 /**
- * Simple CSS based clock to get used inside form.field.trigger.Time
+ * @summary A simple CSS based clock, used inside form.field.trigger.Time.
  * @class Neo.component.Clock
  * @extends Neo.component.Base
  */

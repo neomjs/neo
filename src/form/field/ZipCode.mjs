@@ -1,8 +1,7 @@
 import Text from './Text.mjs';
 
 /**
- * An extended form.field.Text which uses an input pattern to limit the amount of character which users can enter.
- * The first version will only support numbers. Feel free to open feature requests.
+ * @summary An extended form.field.Text which uses an input pattern to limit the amount of characters users can enter.
  * @class Neo.form.field.ZipCode
  * @extends Neo.form.field.Text
  */
@@ -30,6 +29,8 @@ class ZipCode extends Text {
          */
         ntype: 'zipcodefield',
         /**
+         * The country whose pattern from `countryCodes` wins over a user-supplied `inputPattern`.
+         * Without a pattern for the country (including `null`), your own `inputPattern` applies.
          * @member {String} countryCode_=null
          * @reactive
          */
@@ -69,7 +70,7 @@ class ZipCode extends Text {
     #hasDerivedCountryCode = false
 
     /**
-     * @summary Assigns `inputPattern` from `ZipCode.countryCodes` and re-validates while preserving `clean` state.
+     * @summary Assigns `inputPattern` from `ZipCode.countryCodes`, falling back to a user-supplied pattern, and re-validates while preserving `clean` state.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -81,7 +82,7 @@ class ZipCode extends Text {
             me.#hasDerivedCountryCode = false
         }
 
-        me.inputPattern = ZipCode.countryCodes[value] || null;
+        me.inputPattern = ZipCode.countryCodes[value] || me.originalConfig?.inputPattern || null;
 
         oldValue !== undefined && me.validate(me.clean)
     }

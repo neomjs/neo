@@ -147,8 +147,8 @@ class MainContainerStateProvider extends StateProvider {
             return {full: '', short: ''}
         }
 
-        const toWallUtc = date => new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())),
-              wall      = toWallUtc(currentDate);
+        let toWallUtc = date => new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())),
+            wall      = toWallUtc(currentDate);
 
         if (activeView === 'day') {
             return {
@@ -168,7 +168,7 @@ class MainContainerStateProvider extends StateProvider {
             let cursor = new Date(
                     currentDate.getFullYear(),
                     currentDate.getMonth(),
-                    currentDate.getDate() - currentDate.getDay() + weekStartDay
+                    currentDate.getDate() - ((currentDate.getDay() - weekStartDay + 7) % 7)
                 ),
                 visibleDays = [],
                 i           = 0;

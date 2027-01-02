@@ -103,4 +103,40 @@ test.describe('Neo.form.field.Range', () => {
 
         await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'value'}), componentId)).toBe(25)
     });
+
+    test('readOnly keeps the value and the thumb when keys or a click try to change it', async ({page}) => {
+        componentId = await createRangeField(page, {readOnly: true});
+
+        const input               = page.locator(`#${componentId} .neo-rangefield-input`),
+              {input: box, label} = await readBoxes(page, componentId);
+
+        await input.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'value'}), componentId)).toBe(60);
+        await expect(input).toHaveValue('60');
+
+        await page.keyboard.press('End');
+        await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'value'}), componentId)).toBe(60);
+        await expect(input).toHaveValue('60');
+
+        await page.mouse.click(box.left + 7.5 + .30 * (box.width - 15), label.middle);
+        await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'value'}), componentId)).toBe(60);
+        await expect(input).toHaveValue('60')
+    });
+
+    test('a readOnly range still accepts a programmatic value, and keys work again after readOnly is cleared', async ({page}) => {
+        componentId = await createRangeField(page, {readOnly: true});
+
+        const input = page.locator(`#${componentId} .neo-rangefield-input`);
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, value: 30}), componentId);
+        await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'value'}), componentId)).toBe(30);
+        await expect(input).toHaveValue('30');
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, readOnly: false}), componentId);
+        await input.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'value'}), componentId)).toBe(31);
+        await expect(input).toHaveValue('31')
+    });
 });

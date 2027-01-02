@@ -10,6 +10,10 @@ walks this tree and builds every directory containing an `app.mjs` as a Neo app 
 it fails the merge-gate when an `app.mjs` build target under `examples/` lacks `neo-config.json` or
 `index.html` (webpack's `createStartingPoint` reads both), or when any example here imports from `ai/`.
 
+Every example page also needs a record in the Portal's catalogue (`apps/portal/resources/data/examples/<group>.json`,
+with `sourceUrl` naming the page) or an entry in `buildScripts/util/check-example-catalog-baseline.json` saying why
+it is not listed; the `check-example-catalog` CI guard enforces this.
+
 # Client Requirements
 
 Running the examples locally works fine in all environments inside all major browsers at this point:

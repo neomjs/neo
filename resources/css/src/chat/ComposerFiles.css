@@ -1,0 +1,162 @@
+.neo-chat-composer-files {
+    align-items: center;
+    box-sizing : border-box;
+    display    : flex;
+    flex-wrap  : wrap;
+    gap        : var(--neo-chat-composer-files-gap);
+    max-width  : 100%;
+    min-width  : 0;
+
+    .neo-chat-composer-file-list {
+        display   : flex;
+        flex-wrap : wrap;
+        gap       : var(--neo-chat-composer-files-gap);
+        list-style: none;
+        margin    : 0;
+        max-width : 100%;
+        min-width : 0;
+        padding   : 0;
+    }
+
+    .neo-chat-composer-file-item {
+        align-items     : center;
+        background-color: var(--neo-chat-composer-chip-background-color);
+        border          : var(--neo-chat-composer-chip-border);
+        border-radius   : var(--neo-chat-composer-chip-border-radius);
+        box-sizing      : border-box;
+        color  : var(--neo-chat-composer-chip-color);
+        display: inline-flex;
+        gap    : var(--neo-chat-composer-chip-gap);
+        max-width       : 100%;
+        min-width       : 0;
+        padding         : var(--neo-chat-composer-chip-padding);
+    }
+
+    .neo-chat-composer-file-thumb {
+        border-radius: var(--neo-chat-composer-thumb-border-radius);
+        flex-shrink  : 0;
+        height       : var(--neo-chat-composer-thumb-size);
+        object-fit   : cover;
+        width        : var(--neo-chat-composer-thumb-size);
+    }
+
+    .neo-chat-composer-file-icon {
+        color      : var(--neo-chat-composer-chip-meta-color);
+        flex-shrink: 0;
+        font-size  : var(--neo-chat-composer-chip-icon-size);
+    }
+
+    .neo-chat-composer-file-meta {
+        display       : flex;
+        flex-direction: column;
+        min-width     : 0;
+    }
+
+    .neo-chat-composer-file-name {
+        color        : var(--neo-chat-composer-chip-color);
+        font-size    : var(--neo-chat-composer-chip-font-size);
+        font-weight  : var(--neo-chat-composer-chip-font-weight);
+        line-height  : 1.25;
+        max-width    : var(--neo-chat-composer-chip-name-max-width);
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .neo-chat-composer-file-size {
+        color      : var(--neo-chat-composer-chip-meta-color);
+        font-size  : var(--neo-chat-composer-chip-meta-font-size);
+        line-height: 1.2;
+    }
+
+    .neo-chat-composer-file-remove {
+        align-items     : center;
+        background-color: transparent;
+        border          : none;
+        border-radius   : var(--neo-chat-composer-remove-border-radius);
+        color  : var(--neo-chat-composer-chip-meta-color);
+        cursor : pointer;
+        display: inline-flex;
+        flex-shrink     : 0;
+        height          : var(--neo-chat-composer-remove-size);
+        justify-content : center;
+        padding   : 0;
+        transition: background-color var(--neo-chat-composer-files-transition-duration) var(--neo-chat-composer-files-transition-easing),
+                          color var(--neo-chat-composer-files-transition-duration) var(--neo-chat-composer-files-transition-easing);
+        width           : var(--neo-chat-composer-remove-size);
+
+        &:hover:not(:disabled) {
+            background-color: var(--neo-chat-composer-attach-background-color-hover);
+            color           : var(--neo-chat-composer-chip-color);
+        }
+
+        &:focus-visible {
+            outline       : var(--neo-chat-composer-files-outline-focus);
+            outline-offset: 1px;
+        }
+
+        &:disabled {
+            cursor : default;
+            opacity: var(--neo-chat-composer-files-disabled-opacity);
+        }
+    }
+
+    .neo-chat-composer-attach {
+        align-items: center;
+        display : inline-flex;
+        position: relative;
+    }
+
+    .neo-chat-composer-file-input {
+        clip-path: inset(50%);
+        height  : 1px;
+        margin  : 0;
+        opacity : 0;
+        overflow: hidden;
+        position: absolute;
+        width   : 1px;
+    }
+
+    .neo-chat-composer-attach-label {
+        align-items     : center;
+        background-color: var(--neo-chat-composer-attach-background-color);
+        border          : var(--neo-chat-composer-attach-border);
+        border-radius   : var(--neo-chat-composer-attach-border-radius);
+        box-sizing      : border-box;
+        color  : var(--neo-chat-composer-attach-color);
+        cursor : pointer;
+        display: inline-flex;
+        font-size       : var(--neo-chat-composer-attach-font-size);
+        font-weight     : var(--neo-chat-composer-attach-font-weight);
+        gap             : var(--neo-chat-composer-chip-gap);
+        line-height     : 1.25;
+        min-height      : var(--neo-chat-composer-attach-min-height);
+        padding   : var(--neo-chat-composer-attach-padding);
+        transition: background-color var(--neo-chat-composer-files-transition-duration) var(--neo-chat-composer-files-transition-easing),
+                          border-color var(--neo-chat-composer-files-transition-duration) var(--neo-chat-composer-files-transition-easing);
+        user-select     : none;
+
+        &:hover {
+            background-color: var(--neo-chat-composer-attach-background-color-hover);
+        }
+    }
+
+    .neo-chat-composer-file-input:focus-visible + .neo-chat-composer-attach-label {
+        outline       : var(--neo-chat-composer-files-outline-focus);
+        outline-offset: 2px;
+    }
+
+    .neo-chat-composer-file-input:disabled + .neo-chat-composer-attach-label {
+        cursor : default;
+        opacity: var(--neo-chat-composer-files-disabled-opacity);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .neo-chat-composer-files {
+        .neo-chat-composer-attach-label,
+        .neo-chat-composer-file-remove {
+            transition: none;
+        }
+    }
+}

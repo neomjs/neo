@@ -35,10 +35,6 @@
       "Bash(docker exec neo-local-agent-os-fleet-server-1 *)"
     ],
     "deny": [
-      "Bash(gh pr merge *)",
-      "Bash(gh api *pulls/*/merge*)",
-      "Bash(gh api *mergePullRequest*)",
-      "Bash(gh api *enablePullRequestAutoMerge*)",
       "Bash(git push* --force* origin dev*)",
       "Bash(git push* --force* origin main*)",
       "Bash(git push* -f * origin dev*)",

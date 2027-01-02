@@ -179,6 +179,8 @@ an extent.
 
 ## Adopting docking in your application
 
+<!-- neo-api: Neo.dashboard.dock.Workspace -->
+
 The engine owns the host loop every consumer used to copy. Two live consumers prove the shape: measure your adoption
 against `examples/dashboard/dock/` (minimal) or `apps/workstation/` (high-density). The checklist below is the compressed form;
 [Dock Layouts: Adopting in Your App](DockLayoutsAdoption.md) walks the same surface at full depth — the first part

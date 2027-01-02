@@ -6,8 +6,7 @@ import Pipeline from '../data/Pipeline.mjs';
 import Xhr      from '../Xhr.mjs';
 
 /**
- * The Data worker is responsible to handle all the communication to the backend (e.g. Ajax-calls).
- * See the tutorials for further infos.
+ * @summary The Data worker handles all the communication to the backend (e.g. Ajax-calls).
  * @class Neo.worker.Data
  * @extends Neo.worker.Base
  * @singleton
@@ -92,7 +91,7 @@ class Data extends Base {
      * @protected
      */
     async importAppSpaceModule(path) {
-        const appSpace = path.startsWith('apps/') || path.startsWith('examples/') || path.startsWith('docs/app/');
+        let appSpace = path.startsWith('apps/') || path.startsWith('examples/') || path.startsWith('docs/app/');
         // Match App's installed-source theme-map hop; webpack still owns compiled app-space contexts.
         if (appSpace && ['development', 'dist/esm'].includes(Neo.config.environment)
             && Neo.config.workerBasePath?.includes('node_modules')) {
@@ -178,13 +177,13 @@ class Data extends Base {
      * @returns {Promise<Object>} {success: true, className} or {success: false, error}
      */
     async loadDataModule({className}) {
-        const parts = className.split('.');
+        let parts = className.split('.');
 
         if (parts[0] !== 'Neo' || parts[1] !== 'data') {
             return {success: false, error: 'Not a Neo.data class'};
         }
 
-        const
+        let
             type = parts[2],
             name = parts.slice(3).join('/');
 
@@ -240,7 +239,7 @@ class Data extends Base {
         }
 
         try {
-            const module = await this.importAppSpaceModule(path);
+            let module = await this.importAppSpaceModule(path);
             if (className && (!module.default?.isClass || module.default.prototype.className !== className)) {
                 throw new Error(`Module ${path} does not export Neo class ${className}`)
             }
@@ -294,10 +293,12 @@ class Data extends Base {
     }
 
     /**
-     * @param {Object} msg
+     * @summary Registers `Neo.config` on the originating SharedWorker port and loads the RPC message manager when configured.
+     * @param {Object} msg          The incoming message object.
+     * @param {Object} [sourcePort] Exact SharedWorker port entry which delivered the message.
      */
-    onRegisterNeoConfig(msg) {
-        super.onRegisterNeoConfig(msg);
+    onRegisterNeoConfig(msg, sourcePort) {
+        super.onRegisterNeoConfig(msg, sourcePort);
 
         Neo.config.remotesApiUrl && import('../manager/rpc/Message.mjs').then(module => {
             this.rpcMessageManagerLoaded = true

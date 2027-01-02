@@ -24,6 +24,7 @@ export function createEmptyJsdoc() {
         docName        : null,
         endPos         : 0,
         eventName      : null,
+        examples       : [],
         extends        : [],
         ignoreDocs     : false,
         line           : null,
@@ -41,7 +42,103 @@ export function createEmptyJsdoc() {
         singleton      : false,
         startPos       : 0,
         static         : false,
-        summary        : ''
+        summary        : '',
+        throws         : []
+    }
+}
+
+/**
+ * @summary Trims leading/trailing empty lines and strips common leading indentation across code lines.
+ * @param {String[]} rawLines
+ * @returns {String[]}
+ */
+function dedentCodeLines(rawLines) {
+    let start = 0,
+        end   = rawLines.length;
+
+    while (start < end && !rawLines[start].trim()) start++;
+    while (end > start && !rawLines[end - 1].trim()) end--;
+
+    const slice = rawLines.slice(start, end);
+    if (!slice.length) return [];
+
+    let minIndent = Infinity;
+    for (const line of slice) {
+        if (!line.trim()) continue;
+        const match = line.match(/^[ \t]*/);
+        minIndent = Math.min(minIndent, match ? match[0].length : 0)
+    }
+
+    if (!Number.isFinite(minIndent) || minIndent === 0) {
+        return slice.map(line => line.trim() ? line : '')
+    }
+
+    return slice.map(line => line.trim() ? line.slice(minIndent) : '')
+}
+
+/**
+ * @summary Parses an `@example` tag body into `{caption?, code, lang}`, extracting an optional leading
+ * `<caption>...</caption>`, stripping common indentation, and unwrapping an outer Markdown code fence.
+ * @param {String[]} rawLines
+ * @returns {{caption?: String, code: String, lang: String}|null}
+ */
+function parseExampleTag(rawLines) {
+    const lines = [...rawLines];
+    while (lines.length && !lines[0].trim()) lines.shift();
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    if (!lines.length) return null;
+
+    let   caption       = '';
+    const singleCaption = /^\s*<caption>([\s\S]*?)<\/caption>(.*)$/i.exec(lines[0]);
+
+    if (singleCaption) {
+        caption = singleCaption[1].trim();
+        const trailing = singleCaption[2].trim();
+        if (trailing) {
+            lines[0] = trailing
+        } else {
+            lines.shift()
+        }
+    } else if (/^\s*<caption>/i.test(lines[0])) {
+        const closeIdx = lines.findIndex(line => /<\/caption>/i.test(line));
+        if (closeIdx > 0) {
+            const joined = lines.slice(0, closeIdx + 1).join('\n'),
+                  match  = /^\s*<caption>([\s\S]*?)<\/caption>(.*)$/i.exec(joined);
+            if (match) {
+                caption = match[1].replace(/\s+/g, ' ').trim();
+                const trailing = match[2].trim();
+                lines.splice(0, closeIdx + 1, ...(trailing ? [trailing] : []))
+            }
+        }
+    }
+
+    let codeLines = dedentCodeLines(lines);
+    if (!codeLines.length) return null;
+
+    let   lang      = 'javascript';
+    const openMatch = /^(`{3,}|~{3,})\s*([a-zA-Z0-9_+-]*)\s*$/.exec(codeLines[0]);
+
+    if (openMatch && codeLines.length >= 2) {
+        const fence    = openMatch[1],
+              isCloser = line => {
+                  const t = line.trim();
+                  return t.startsWith(fence) && t.replaceAll(fence[0], '') === ''
+              },
+              lastIdx  = codeLines.length - 1;
+
+        if (isCloser(codeLines[lastIdx]) && !codeLines.slice(1, lastIdx).some(isCloser)) {
+            lang      = openMatch[2] || 'javascript';
+            codeLines = dedentCodeLines(codeLines.slice(1, lastIdx))
+        }
+    }
+
+    const code = codeLines.join('\n');
+    if (!code.trim()) return null;
+
+    return {
+        ...(caption ? {caption} : {}),
+        code,
+        lang
     }
 }
 
@@ -464,6 +561,19 @@ export function parseJsdocComment(comment) {
             case 'return': {
                 const {type, rest} = splitBalancedType(body);
                 parsed.returns = {description: rest.replace(/^-\s+/, ''), type};
+                break
+            }
+            case 'throws':
+            case 'exception': {
+                const {type, rest} = splitBalancedType(body);
+                if (type || rest) {
+                    parsed.throws.push({description: rest.replace(/^-\s+/, ''), type})
+                }
+                break
+            }
+            case 'example': {
+                const example = parseExampleTag(tag.lines);
+                if (example) parsed.examples.push(example);
                 break
             }
             case 'event':

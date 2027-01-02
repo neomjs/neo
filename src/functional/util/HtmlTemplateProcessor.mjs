@@ -21,6 +21,8 @@ const
     selfClosingComponentRegex = /<((?:[A-Z][\w\.]*)|(?:neotag\d+))([^>]*?)\/>/g;
 
 /**
+ * @summary A singleton that converts HtmlTemplate tagged template literals into a valid Neo.mjs VDOM structure.
+ *
  * A singleton class responsible for processing HtmlTemplate objects.
  * The core challenge is to convert a tagged template literal (which is just strings and values)
  * into a valid Neo.mjs VDOM structure. This requires several steps:

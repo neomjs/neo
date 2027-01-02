@@ -47,7 +47,7 @@ class MockTableOwner extends Component {
         className: 'Test.Unit.Plugin.WindowIdPropagation.MockTableOwner'
     }
 
-    body           = {keys: {add: Neo.emptyFn}}
+    body           = {keys: {add: Neo.emptyFn}, on: Neo.emptyFn}
     selectionModel = null
 }
 MockTableOwner = Neo.setupClass(MockTableOwner);
@@ -95,7 +95,7 @@ test.describe('Neo.plugin.Base windowId propagation', () => {
         }
     });
 
-    test('AC-1: Popover deletes onOwnerMounted, loads theme files on late windowId, and forwards windowId to addon show/hide', () => {
+    test('AC-1: Popover defines onOwnerMounted, loads theme files on late windowId, and forwards windowId to addon show/hide', () => {
         const themeCalls   = [],
               popoverCalls = [];
 
@@ -109,7 +109,7 @@ test.describe('Neo.plugin.Base windowId propagation', () => {
             show: payload => popoverCalls.push({op: 'show', ...payload})
         };
 
-        expect(Object.hasOwn(Popover.prototype, 'onOwnerMounted')).toBe(false);
+        expect(Object.hasOwn(Popover.prototype, 'onOwnerMounted')).toBe(true);
 
         const host = Neo.create(Container, {
             appName,

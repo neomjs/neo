@@ -181,4 +181,28 @@ test.describe('Neo.worker.ServiceBase', () => {
             service.destroy()
         }
     }))
+
+    test('a getVersion message is answered to its sender, matched to the request id', () => {
+        const
+            replies = [],
+            client  = {id: 'client-1', postMessage: message => replies.push(message)},
+            service = Neo.create(ServiceBase, {version: '13.4.0', workerId: 'service-get-version-reply'});
+
+        try {
+            service.onMessage({
+                data  : {action: 'getVersion', destination: 'service', id: 'request-1', origin: 'main'},
+                source: client
+            });
+
+            expect(replies).toHaveLength(1);
+            expect(replies[0]).toMatchObject({
+                action     : 'reply',
+                data       : {version: '13.4.0'},
+                destination: 'main',
+                replyId    : 'request-1'
+            })
+        } finally {
+            service.destroy()
+        }
+    })
 });

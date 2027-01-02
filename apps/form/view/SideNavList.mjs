@@ -1,6 +1,8 @@
 import List from '../../../src/list/Base.mjs';
 
 /**
+ * @summary The form demo's side navigation list: renders each step with its number, name and a validation state icon.
+ *
  * @class Form.view.SideNavList
  * @extends Neo.list.Base
  */

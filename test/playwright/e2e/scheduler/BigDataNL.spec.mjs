@@ -120,3 +120,27 @@ test('fits 390x844 mobile without horizontal overflow and renders cleanly across
 
     expect(errors).toEqual([])
 });
+
+test('Enter on the grid moves keyboard focus to a timeline bar when an unlocked column precedes the timeline', async ({page}) => {
+    const errors = trackErrors(page);
+
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(EXAMPLE_URL);
+    await expect(page.locator('.neo-scheduler .neo-timeline-bar').first()).toBeVisible();
+
+    const gridView = page.locator('.neo-scheduler .neo-grid-view');
+    await gridView.focus();
+    await expect(gridView).toBeFocused();
+
+    await page.keyboard.press('Enter');
+
+    const focusedBar = page.locator('.neo-scheduler .neo-timeline-bar:focus');
+    await expect(focusedBar).toBeVisible();
+
+    const firstEventId = await focusedBar.getAttribute('data-event-id');
+    expect(firstEventId).toBeTruthy();
+
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => page.locator('.neo-scheduler .neo-timeline-bar:focus').getAttribute('data-event-id')).not.toBe(firstEventId);
+    expect(errors).toEqual([])
+});

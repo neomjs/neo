@@ -4,6 +4,7 @@ import TabContainer     from '../../../src/tab/Container.mjs';
 import TagListComponent from './article/TagListComponent.mjs';
 
 /**
+ * @summary Home view with a banner, the feed tabs and the tag sidebar.
  * @class RealWorld2.view.HomeContainer
  * @extends Neo.container.Base
  */

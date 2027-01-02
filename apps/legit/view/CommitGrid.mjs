@@ -1,6 +1,8 @@
 import Grid from '../../../src/grid/Container.mjs';
 
 /**
+ * @summary Grid of the Legit app, listing the time, author, message and object ID of each commit.
+ *
  * @class Legit.view.CommitGrid
  * @extends Neo.grid.Container
  */

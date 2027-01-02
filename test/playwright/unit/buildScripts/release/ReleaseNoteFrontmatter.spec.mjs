@@ -5,6 +5,8 @@ import fs             from 'node:fs';
 import os             from 'node:os';
 import path           from 'node:path';
 import {
+    getReleaseBody,
+    getReleaseLengthProblems,
     getReleaseMentionProblems,
     getReleaseNoteParts,
     stampReleaseNote
@@ -154,6 +156,23 @@ test.describe('release book admission (#23638)', () => {
     })
 });
 
+test('GitHub release length includes the commit line but excludes frontmatter and title (#25020)', () => {
+    const repo    = 'neomjs/neo',
+          commit  = 'abcd1234'.repeat(5),
+          suffix  = `\n\nAll changes delivered in 1 atomic commit: [abcd123](https://github.com/neomjs/neo/commit/${commit})\n`,
+          content = '🚀'.padEnd(125_000 - suffix.length, 'x'),
+          stamped = stampReleaseNote(`# Release\n\n${content}\n`, {publishedAt, version: '14.3.0'}),
+          {body}  = getReleaseNoteParts(stamped),
+          preview = getReleaseBody(body, {repo}),
+          over    = getReleaseBody(body + 'x', {repo});
+
+    expect(getReleaseBody(body, {commit, repo})).toBe(content + suffix);
+    expect(preview).toHaveLength(125_000);
+    expect(getReleaseLengthProblems(preview)).toEqual([]);
+    expect(over).toHaveLength(125_001);
+    expect(getReleaseLengthProblems(over)).toEqual(['GitHub release body is 125001 characters (limit 125000, over by 1).'])
+});
+
 test.describe('release contributor mentions (#23828)', () => {
     test('flags linked GitHub profiles lacking a bare @handle mention and passes when covered', () => {
         const linkedOnly = [
@@ -215,5 +234,38 @@ test.describe('release contributor mentions (#23828)', () => {
         expect(getReleaseMentionProblems(codeFakeBare)).toEqual([
             'Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): @Eve'
         ])
+    });
+
+    test('flags team members linked by name who also have a bare @handle mention (#25040)', () => {
+        const teamBare = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '- [Ada](https://github.com/neo-opus-ada) landed a fix.',
+            '',
+            '## Full changelog',
+            '- [Fix](https://github.com/neomjs/neo/pull/1) @Neo-Opus-Ada'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(teamBare)).toEqual([
+            'Linked by name, so one of the team, but their bare @handle puts them among the contributors on GitHub: @neo-opus-ada'
+        ]);
+
+        const teamClean = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '- [Ada](https://github.com/neo-opus-ada) landed a fix.'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(teamClean)).toEqual([]);
+
+        const contributorBoth = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '- [Alice](https://github.com/Alice-Dev) and [@Alice-Dev](https://github.com/Alice-Dev) shipped a fix.',
+            '',
+            '- [Fix](https://github.com/neomjs/neo/pull/2) @alice-dev'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(contributorBoth)).toEqual([])
     })
 });

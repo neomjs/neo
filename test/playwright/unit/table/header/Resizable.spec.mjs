@@ -240,7 +240,7 @@ test.describe('Neo.table.header.plugin.Resizable', () => {
         });
 
         expect(toolbar.cls).toContain('neo-is-resizing');
-        expect(toolbar.dragResortable).toBe(false);
+        expect(toolbar.dragResortable).toBe(true);
 
         // Drag narrower to 120px (below default 200px, above minWidth 100px)
         plugin.onDragMove({
@@ -275,9 +275,10 @@ test.describe('Neo.table.header.plugin.Resizable', () => {
         expect(firstButton.wrapperStyle.height).toBeNull();
         expect(firstButton.wrapperStyle.left).toBe('0px');
         expect(secondButton.wrapperStyle.left).toBe('241px');
-        expect(toolbar.cls).not.toContain('neo-is-resizing');
+        expect(toolbar.dragResortable).toBe(true);
 
         await toolbar.timeout(20);
+        expect(toolbar.cls).not.toContain('neo-is-resizing');
         expect(toolbar.dragResortable).toBe(true)
     })
 });

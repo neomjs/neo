@@ -85,6 +85,7 @@ test.describe('Date range booking example', () => {
         await page.getByRole('button', {name: 'Two months'}).click();
         await next.press('Enter');
         await expect(grids.nth(0)).toHaveAccessibleName('January 2027');
+        await expect(grids.nth(1)).toHaveAccessibleName('February 2027'); // until then January stands in both
         await day(page, '2027-01-29').press('Enter');
         await day(page, '2027-01-28').press('Enter');
         await day(page, '2027-01-28').press('Enter');

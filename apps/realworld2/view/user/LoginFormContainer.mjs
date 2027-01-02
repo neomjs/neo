@@ -4,6 +4,7 @@ import TextField     from '../../../../src/form/field/Text.mjs';
 import Toolbar       from '../../../../src/toolbar/Base.mjs';
 
 /**
+ * @summary Login form with required email and password fields.
  * @class RealWorld2.view.user.LoginFormContainer
  * @extends Neo.form.Container
  */

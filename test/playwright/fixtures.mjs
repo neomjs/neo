@@ -181,11 +181,12 @@ export function assertUnnavigatedBeforeNeuralLinkRoute(page) {
 const MIRRORED_WORKER_ERROR = /^[A-Za-z]+ Worker: /;
 
 /**
- * Config keys a measurement run sets for every Neural Link page (`NEO_E2E_NEO_CONFIG`, JSON, from the e2e dispatch's
- * `neoConfig` input). They apply before a spec's own edits, so a spec that pins a key keeps it.
+ * Config keys every Neural Link page gets: no agent lights, so a spec that writes into an app reads that app's own DOM
+ * afterwards, and what a measurement run sets (`NEO_E2E_NEO_CONFIG`, JSON, from the e2e dispatch's `neoConfig` input).
+ * They apply before a spec's own edits, so a spec that pins a key keeps it.
  * @type {Object}
  */
-const RUN_CONFIG = JSON.parse(process.env.NEO_E2E_NEO_CONFIG || '{}');
+const RUN_CONFIG = {agentLights: false, ...JSON.parse(process.env.NEO_E2E_NEO_CONFIG || '{}')};
 
 /**
  * An App Worker id, which `connectToApp` binds exactly, as opposed to an app's name.

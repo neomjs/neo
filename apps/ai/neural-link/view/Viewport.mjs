@@ -3,6 +3,8 @@ import TextArea from '../../../../src/form/field/TextArea.mjs';
 import Viewport from '../../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Testbed page of the Neural Link demo app: a log area and a button that pings the agent.
+ *
  * @class NeuralLink.view.Viewport
  * @extends Neo.container.Viewport
  */

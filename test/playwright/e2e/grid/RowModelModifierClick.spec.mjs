@@ -232,25 +232,16 @@ test.describe('RowModel modifierClickEvents in Grid and Table (#5102)', () => {
         }]);
         await expect(row).not.toHaveClass(/neo-selected/);
 
-        // 3. Plain click with modifierClickEvents: true still selects the row and fires 'select'
+        // 3. Plain click with modifierClickEvents: true still selects the row and fires 'select' once
         await clearLog();
         await cell.click();
         await expect(row).toHaveClass(/neo-selected/);
-        await expect.poll(readLog).toEqual([
-            {
-                eventName: 'select',
-                ctrlKey  : false,
-                shiftKey : false,
-                hasData  : false,
-                recordId : null
-            },
-            {
-                eventName: 'select',
-                ctrlKey  : false,
-                shiftKey : false,
-                hasData  : false,
-                recordId : firstRecordId
-            }
-        ]);
+        await expect.poll(readLog).toEqual([{
+            eventName: 'select',
+            ctrlKey  : false,
+            shiftKey : false,
+            hasData  : false,
+            recordId : firstRecordId
+        }]);
     });
 });

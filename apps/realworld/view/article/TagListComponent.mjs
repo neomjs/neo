@@ -1,6 +1,7 @@
 import Component from '../../../../src/component/Base.mjs';
 
 /**
+ * @summary Sidebar list of popular tags used to filter the feed.
  * @class RealWorld.view.article.TagListComponent
  * @extends Neo.component.Base
  */

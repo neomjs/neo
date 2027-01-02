@@ -2,6 +2,8 @@ import Component    from '../../../src/controller/Component.mjs';
 import LegitService from '../service/Legit.mjs';
 
 /**
+ * @summary Controller of the Legit app's viewport, which opens, creates and saves files and polls for new commits.
+ *
  * @class Legit.view.ViewportController
  * @extends Neo.controller.Component
  */

@@ -1,7 +1,7 @@
 import Base from '../core/Base.mjs';
 
 /**
- * Utility class for Matrix based calculations
+ * @summary Utility class for Matrix based calculations.
  * @class Neo.util.Matrix
  * @extends Neo.core.Base
  */

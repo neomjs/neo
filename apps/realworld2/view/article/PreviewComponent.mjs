@@ -3,6 +3,7 @@ import NeoArray  from '../../../../src/util/Array.mjs';
 import VDomUtil  from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary Teaser for one article inside the RealWorld2 preview list.
  * @class RealWorld2.view.article.PreviewComponent
  * @extends Neo.component.Base
  */
@@ -274,7 +275,7 @@ class PreviewComponent extends Component {
             favorited = !me.favorited;
 
         me.set({
-            favorited     : favorited,
+            favorited,
             favoritesCount: favorited ? (me.favoritesCount + 1) : (me.favoritesCount - 1)
         });
     }

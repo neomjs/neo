@@ -1,6 +1,7 @@
 import FeatureSection from '../FeatureSection.mjs';
 
 /**
+ * @summary Home page section explaining how Neo.mjs runs an app in several web workers.
  * @class Portal.view.home.parts.How
  * @extends Portal.view.home.FeatureSection
  */

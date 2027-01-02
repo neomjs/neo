@@ -54,15 +54,12 @@ const
     // Its example is the button, and a button does not have the configs of this class
     trigger  = {id: 'Neo.form.field.trigger.Clear', examples: button.examples, members: button.members};
 
-let article, DomEvents, importApp, reader, windowConfigs;
+let article, importApp, reader, windowConfigs;
 
 test.beforeEach(() => {
-    ({DomEvents}     = Neo.main);
     ({importApp}     = Neo.currentWorker);
     ({windowConfigs} = Neo);
 
-    // A number field registers the keys it does not accept
-    Neo.main.DomEvents          = {registerDisabledInputChars() {}, unregisterDisabledInputChars() {}};
     Neo.currentWorker.importApp = path => import(`../../../../../../${path}`);
     Neo.windowConfigs           = {[windowId]: {mainThreadAddons: ['DragDrop', 'Stylesheet']}};
 
@@ -94,7 +91,6 @@ test.afterEach(() => {
     article.isDestroyed || article.destroy();
 
     Object.assign(Neo.currentWorker, {importApp});
-    Object.assign(Neo.main, {DomEvents});
     Object.assign(Neo, {windowConfigs})
 });
 
@@ -315,4 +311,20 @@ test('a page whose fields have left does not name them any more', async () => {
 
     // An update of a component around the page walks through this tree before the page itself renders again
     expect(() => VNodeUtil.createMap(article.vnode)).not.toThrow()
+});
+
+
+test('an experiment validates the complete input and reads the final native config state', async () => {
+    const {controls} = await open(button),
+          component  = controls.component;
+
+    // A bad sibling must not apply a valid value first.
+    expect(controls.restoreExperiment([['disabled', true], ['height', 999]])).toBe(false);
+    expect(component.disabled).toBe(false);
+
+    // A later setting can change a previously accepted value. The recipe is not fully restored.
+    controls.observeConfig(component, 'height', () => {component.disabled = false});
+    expect(controls.restoreExperiment([['disabled', true], ['height', 200]])).toBe(false);
+    expect(component.disabled).toBe(false);
+    expect(component.height).toBe(200)
 });

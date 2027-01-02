@@ -1,8 +1,7 @@
 import Component from './Base.mjs';
 
 /**
- * Convenience class to render a legend with a text.
- * Used inside form.Fieldset
+ * @summary Convenience class to render a legend with a text, used inside form.Fieldset.
  * @class Neo.component.Legend
  * @extends Neo.component.Base
  */

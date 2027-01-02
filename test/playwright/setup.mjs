@@ -95,6 +95,7 @@ Neo.currentWorker ??= {
     getAddon: async () => ({
         register  : () => {},
         setConfigs: async () => {},
+        show      : async () => true,
         unregister: () => {}
     }),
     // Every window is visible until a spec says otherwise
@@ -111,9 +112,9 @@ Neo.currentWorker ??= {
     loadThemeFiles  : async () => {},
     on              : () => {},
     // An Application announces itself to its worker; a spec may create a real one
-    registerApp     : () => {},
-    un              : () => {},
-    promiseMessage  : async (dest, msg) => {
+    registerApp   : () => {},
+    un            : () => {},
+    promiseMessage: async (dest, msg) => {
         if (msg?.action === 'readDom') {
             if (msg.attributes?.includes('offsetHeight')) {
                  return { attributes: { offsetHeight: 600, offsetWidth: 800 } };
@@ -226,31 +227,44 @@ export function setup(options = {}) {
         unregister: () => {}
     };
 
-    Neo.main.DomAccess ??= {
-        focus                : () => {},
-        getBoundingClientRect: async ({id}) => {
-            const rect = {width: 1000, height: 1000, x: 0, y: 0};
-            if (Array.isArray(id)) {
-                return id.map(() => rect);
-            }
-            return rect;
-        },
-        // The single-thread simulation has no transforms, so the layout box equals the
-        // visual box: the transform-immune variant mirrors getBoundingClientRect here.
-        getLayoutRect: async ({id}) => {
-            const rect = {width: 1000, height: 1000, x: 0, y: 0};
-            if (Array.isArray(id)) {
-                return id.map(() => rect);
-            }
-            return rect;
-        },
-        // Blink's measured cap. A spec that pages a grid's rows sets a lower one on the grid's view.
-        getMaxScrollHeight: async () => 33554428,
-        scrollIntoView    : async () => {},
-        scrollTo          : async () => {},
-        setStyle          : async ({id}) => ({id}),
-        waitForNextFrame  : async () => true
+    const domAccess = Neo.main.DomAccess ??= {};
+
+    domAccess.focus                 ??= async () => {};
+    domAccess.getBoundingClientRect ??= async ({id}) => {
+        const rect = {width: 1000, height: 1000, x: 0, y: 0};
+        if (Array.isArray(id)) {
+            return id.map(() => rect);
+        }
+        return rect;
     };
+    // The single-thread simulation has no transforms, so the layout box equals the
+    // visual box: the transform-immune variant mirrors getBoundingClientRect here.
+    domAccess.getLayoutRect ??= async ({id}) => {
+        const rect = {width: 1000, height: 1000, x: 0, y: 0};
+        if (Array.isArray(id)) {
+            return id.map(() => rect);
+        }
+        return rect;
+    };
+    // Blink's measured cap. A spec that pages a grid's rows sets a lower one on the grid's view.
+    domAccess.getMaxScrollHeight ??= async () => 33554428;
+    domAccess.scrollBy           ??= async () => {};
+    domAccess.scrollIntoView     ??= async () => {};
+    domAccess.scrollTo           ??= async () => {};
+    domAccess.setStyle           ??= async ({id}) => ({id});
+    domAccess.waitForNextFrame   ??= async () => true;
+
+    // Production's App Worker always exposes the remote methods of `Neo.main.DomEvents`
+    // (`src/main/DomEvents.mjs#remote.app`). Filled per method so a pre-installed spy keeps
+    // its recorders while every sibling remote still exists across worker reuse.
+    const domEvents = Neo.main.DomEvents ??= {};
+
+    domEvents.addDomListener                ??= async () => {};
+    domEvents.registerDisabledInputChars    ??= async () => {};
+    domEvents.registerPreventDefaultKeys    ??= async () => {};
+    domEvents.registerPreventDefaultTargets ??= async () => {};
+    domEvents.unregisterDisabledInputChars  ??= async () => {};
+    domEvents.unregisterPreventDefaultKeys  ??= async () => {};
 
     // Production's App Worker always exposes the Stylesheet addon. Component-composition unit
     // specs need only its side-effect boundary (animated lists insert/delete owner-scoped rules),

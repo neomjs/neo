@@ -3,6 +3,7 @@ import ContentStore        from '../../store/Content.mjs';
 import StateProvider       from '../../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider holding the stores of the learn view and its current, previous and next page.
  * @class Portal.view.learn.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

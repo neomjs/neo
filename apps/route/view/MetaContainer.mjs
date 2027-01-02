@@ -2,6 +2,8 @@ import Button    from '../../../src/button/Base.mjs';
 import Container from '../../../src/container/Base.mjs';
 
 /**
+ * @summary User bar of the Route app, with buttons to activate one of two demo users or to reset the active user.
+ *
  * @class Route.view.MetaContainer
  * @extends Neo.container.Base
  */

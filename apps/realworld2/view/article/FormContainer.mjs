@@ -5,6 +5,7 @@ import Toolbar   from '../../../../src/toolbar/Base.mjs';
 import TextField from '../../../../src/form/field/Text.mjs';
 
 /**
+ * @summary Article editor form with title, description, body and tag fields.
  * @class RealWorld2.view.article.FormContainer
  * @extends Neo.form.Container
  */

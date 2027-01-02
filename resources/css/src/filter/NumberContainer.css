@@ -1,8 +1,14 @@
 .neo-filter-numbercontainer {
+    margin-block: var(--neo-space-1, 4px);
+
     .neo-button {
         /* The row stretches the toggle to its field: the neo themes' 48px standalone height would outgrow a header */
         height       : auto;
-        margin-block : 5px;
+        margin-block : 0;
         margin-inline: 0 5px;
+    }
+
+    .neo-textfield {
+        margin-block: 0;
     }
 }

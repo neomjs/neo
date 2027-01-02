@@ -175,6 +175,23 @@ class Column extends TimelineColumn {
 
         return spans?.size && spans.get(String(chart.store.getKey(item))) || super.getDrawnSpan(item, startMs, endMs)
     }
+
+    /**
+     * @summary Marks an unscheduled task's empty track as draggable so a drag creates its dates.
+     * @param {Object} record Task record
+     * @returns {String[]}
+     * @protected
+     */
+    getTrackCls(record) {
+        let
+            me       = this,
+            startVal = record[me.startDateField] ?? record.get?.(me.startDateField),
+            endVal   = record[me.endDateField]   ?? record.get?.(me.endDateField);
+
+        return startVal == null || endVal == null
+            ? ['neo-timeline-track', 'neo-draggable']
+            : super.getTrackCls(record)
+    }
 }
 
 export default Neo.setupClass(Column);

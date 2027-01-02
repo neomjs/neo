@@ -11,6 +11,17 @@ Neo.config = Neo.config || {};
  */
 const DefaultConfig = {
     /**
+     * Shows the person at the screen who acts on the app through the Neural Link: a light in the agent's own color on what
+     * it changes, with its name ({@link Neo.ai.AgentLight}). `true` takes both from the agent's id. An object does the same
+     * and sets a name or a color for the ids it lists:
+     * `{'neo-opus-ada': {color: '#efb146', name: 'Ada'}}`.
+     * @default false
+     * @memberOf! module:Neo
+     * @name config.agentLights
+     * @type Boolean|Object
+     */
+    agentLights: false,
+    /**
      * true will apply 'neo-body' to the document.body classList
      * @default true
      * @memberOf! module:Neo
@@ -474,12 +485,23 @@ const DefaultConfig = {
     useVdomWorker: false,
     /**
      * buildScripts/injectPackageVersion.mjs will update this value
-     * @default '14.2.0'
+     * @default '14.3.0'
      * @memberOf! module:Neo
      * @name config.version
      * @type String
      */
-    version: '14.2.0'
+    version: '14.3.0',
+    /**
+     * Opt this document into scoped browser tools on `document.modelContext` with `'read'` or `'write'`.
+     * Writes also require the application's webMcp declaration and actionGrants.
+     * Other values and unsupported browsers load no addon.
+     * The browser entry does not require the independent Neural Link socket (`useAiClient`).
+     * @default false
+     * @memberOf! module:Neo
+     * @name config.webMcp
+     * @type {Boolean|String}
+     */
+    webMcp: false
 };
 
 Object.assign(DefaultConfig, {

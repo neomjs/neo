@@ -1,28 +1,38 @@
 {
+  "examples/scheduler/barRenderer/PrintJobModel.mjs": {
+    "no-screaming-snake-case": ["SHOP_CHECK_MS"]
+  },
   "examples/scheduler/barRenderer/Viewport.mjs": {
     "method-order": ["PrintShopViewport.afterSetPlainBars","PrintShopViewport.applyResponsiveLayout"],
+    "no-screaming-snake-case": ["AXIS_END","AXIS_START","COMPACT_BODY_PX","DESKTOP_HOUR_PPM","JOB_ROWS","MOBILE_HOUR_PPM","OUTSIDE_NOW"],
     "prefer-me-alias": ["PrintShopViewport.applyResponsiveLayout","PrintShopViewport.onConstructed","PrintShopViewport.updateSummaryLabel"],
     "static-config-order": ["PrintShopViewport.items"]
   },
   "examples/scheduler/bigData/Viewport.mjs": {
     "method-jsdoc": ["BigDataViewport.onDay","BigDataViewport.onThreeWeeks","BigDataViewport.onWeek"],
     "method-order": ["BigDataViewport.applyZoom","BigDataViewport.onThreeWeeks"],
+    "no-screaming-snake-case": ["AXIS_END","AXIS_START","AXIS_START_MS","BAR_CLS_BY_KIND","FIRST_NAMES","LAST_NAMES","MS_PER_DAY","RESOURCE_COUNT","TASK_TITLES","THREE_WEEK_ZOOM","WEEKS_IN_YEAR"],
     "static-config-order": ["BigDataViewport.items"]
   },
   "examples/scheduler/dragAndResize/Viewport.mjs": {
     "max-positional-params": ["DepotViewport.formatGestureSummary"],
     "method-order": ["DepotViewport.formatGestureSummary"],
+    "no-screaming-snake-case": ["AXIS_END","AXIS_START","BAR_CLS_BY_KIND","DEFAULT_SNAP","DEPOT_DAY","INITIAL_PROMPT","MIN_DURATION","SNAP_STEPS"],
     "prefer-me-alias": ["DepotViewport.onConstructed","DepotViewport.onGestureEnd","DepotViewport.onGestureMove","DepotViewport.onSelectSnap","DepotViewport.onStopChange","DepotViewport.updateStatusDisplay"],
     "static-config-order": ["DepotViewport.items"]
   },
   "examples/scheduler/eventEditor/RoomModel.mjs": {
     "missing-config-jsdoc": ["RoomModel.className","RoomModel.fields"]
   },
+  "examples/scheduler/eventEditor/Viewport.mjs": {
+    "no-screaming-snake-case": ["BAR_CLS"]
+  },
   "examples/scheduler/liveUpdates/FlightModel.mjs": {
     "missing-config-jsdoc": ["FlightModel.className","FlightModel.fields"]
   },
   "examples/scheduler/liveUpdates/FlightStore.mjs": {
-    "missing-config-jsdoc": ["FlightStore.className","FlightStore.data","FlightStore.keyProperty","FlightStore.model"]
+    "missing-config-jsdoc": ["FlightStore.className","FlightStore.data","FlightStore.keyProperty","FlightStore.model"],
+    "no-screaming-snake-case": ["OPEN_SLOTS","ROUTE_CATALOG"]
   },
   "examples/scheduler/liveUpdates/GateModel.mjs": {
     "missing-config-jsdoc": ["GateModel.className","GateModel.fields"]
@@ -35,6 +45,7 @@
     "method-jsdoc": ["GateOperationsViewport.destroy","GateOperationsViewport.onConstructed","GateOperationsViewport.onTogglePause","GateOperationsViewport.onVisitorMoveFlight","GateOperationsViewport.startFeed","GateOperationsViewport.stopFeed"],
     "method-order": ["GateOperationsViewport.applyResponsiveScale","GateOperationsViewport.canSlipFlight","GateOperationsViewport.destroy","GateOperationsViewport.onTogglePause"],
     "missing-config-jsdoc": ["GateOperationsViewport.className","GateOperationsViewport.cls","GateOperationsViewport.items","GateOperationsViewport.layout","GateOperationsViewport.stateProvider"],
+    "no-screaming-snake-case": ["AXIS_END","AXIS_END_MS","AXIS_START","COMPACT_BODY_PX","DEFAULT_SEED","DEFAULT_TICK_MS","DESKTOP_PPM","GATE_BY_ID","MOBILE_PPM","MS_PER_HOUR","MS_PER_MINUTE","OUTSIDE_NOW","PIER_COLOR_CLS"],
     "prefer-me-alias": ["GateOperationsViewport.applyResponsiveScale","GateOperationsViewport.onConstructed","GateOperationsViewport.onTogglePause","GateOperationsViewport.startFeed","GateOperationsViewport.stepFeed","GateOperationsViewport.stopFeed"],
     "static-config-order": ["GateOperationsViewport.items"]
   },
@@ -86,23 +97,25 @@
   },
   "examples/scheduler/nonWorkingTime/Viewport.mjs": {
     "missing-config-jsdoc": ["SitePlanViewport.className","SitePlanViewport.cls","SitePlanViewport.items","SitePlanViewport.layout"],
+    "no-screaming-snake-case": ["AXIS_END","AXIS_START","BAR_CLS_BY_TRADE","COMPACT_DAY_PX","DESKTOP_DAY_PX","HOLIDAY_KEY","HOLIDAY_LABEL","MONTH_FORMATTER","SHADING_RULE","TOTAL_DAYS","WEEKDAY_SHORT","WORKING_WEEKS","WORK_PACKAGES"],
     "prefer-me-alias": ["SitePlanViewport.onConstructed","SitePlanViewport.onSelectWorkingWeek","SitePlanViewport.syncCalendarPill","SitePlanViewport.syncViewportDensity"],
     "static-config-order": ["SitePlanViewport.items"]
   },
   "examples/scheduler/resourceColumns/Viewport.mjs": {
     "missing-config-jsdoc": ["FieldServiceViewport.className","FieldServiceViewport.cls","FieldServiceViewport.items","FieldServiceViewport.layout"],
-    "prefer-me-alias": ["FieldServiceViewport.onConstructed"],
+    "no-screaming-snake-case": ["OPEN_AT","WEEK_DAYS"],
     "static-config-order": ["FieldServiceViewport.items"]
   },
   "examples/scheduler/timeZones/Viewport.mjs": {
-    "method-order": ["RotaViewport.chooseShift","RotaViewport.isNarrow","RotaViewport.onShiftClick"],
-    "missing-config-jsdoc": ["RotaViewport.className","RotaViewport.cls","RotaViewport.domListeners","RotaViewport.items","RotaViewport.layout"],
-    "prefer-me-alias": ["RotaViewport.chooseShift","RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.openPlan","RotaViewport.renderReadout"],
+    "method-order": ["RotaViewport.isNarrow"],
+    "missing-config-jsdoc": ["RotaViewport.className","RotaViewport.cls","RotaViewport.items","RotaViewport.layout"],
+    "no-screaming-snake-case": ["OPEN_AT"],
+    "prefer-me-alias": ["RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.renderReadout"],
     "static-config-order": ["RotaViewport.items"]
   },
   "examples/scheduler/zoom/Viewport.mjs": {
     "missing-config-jsdoc": ["VenueViewport.className","VenueViewport.cls","VenueViewport.items","VenueViewport.layout"],
-    "prefer-me-alias": ["VenueViewport.onConstructed"],
+    "no-screaming-snake-case": ["CONFERENCE_DAY","KIND_CLS","LATE_ROOMS","OPEN_AT"],
     "static-config-order": ["VenueViewport.items"]
   }
 }

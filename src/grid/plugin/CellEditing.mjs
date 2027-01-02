@@ -301,25 +301,18 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * The body rendering a column: locked columns live in their own bodies.
-     * @param {Neo.grid.column.Base} column
-     * @returns {Neo.grid.Body|null}
-     * @protected
-     */
-    getBody(column) {
-        let {owner} = this;
-
-        return (column.locked === 'start' ? owner.bodyStart : column.locked === 'end' ? owner.bodyEnd : owner.body) || null
-    }
-
-    /**
      * @summary Resolves the session's record while the Grid has a store.
+     *
+     * The session's `recordId` is the id {@link Neo.grid.View#getRecordId} wrote, so it resolves strictly in the
+     * identity mode that produced it: the Store's general lookup checks the business key first, so a record whose
+     * key happens to equal a live internal id would receive this edit. A miss stays a miss — an absent original
+     * never authorizes writing a namesake.
      * @param {Object} session
      * @returns {Neo.data.Model|null}
      * @protected
      */
     getRecord({recordId}) {
-        return this.owner.store?.get(recordId) ?? null
+        return this.owner.getRecordById?.(recordId) ?? null
     }
 
     /**
@@ -330,7 +323,7 @@ class CellEditing extends Plugin {
      * @protected
      */
     getRow(record, column) {
-        let row = this.getBody(column)?.getRow(record);
+        let row = column.getBody()?.getRow(record);
 
         return row?.record === record ? row : null
     }
@@ -409,7 +402,7 @@ class CellEditing extends Plugin {
             return true
         }
 
-        body  = me.getBody(column);
+        body  = column.getBody();
         index = body.columnPositions.indexOf(session.dataField);
 
         return index >= body.mountedColumns[0] && index <= body.mountedColumns[1]
@@ -598,10 +591,10 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * @summary An arrow on the View is leave-edit intent, including while the editor is suspended. The selection
+     * @summary A navigation key on the View is leave-edit intent, including while the editor is suspended. The selection
      * model calls this before moving: a valid draft commits and anchors navigation at its cell; an invalid draft
      * reappears and vetoes navigation.
-     * Arrows arriving from a field or picker retain their own meaning.
+     * Keys arriving from a field or picker retain their own meaning.
      * @param {Object} data
      * @returns {Boolean} true permits the selection model's existing navigation
      * @protected
@@ -880,7 +873,7 @@ class CellEditing extends Plugin {
             cls      : NeoArray.union(column.editor?.cls || [], ['neo-grid-editor']),
             hideLabel: true,
             // The Row embedding the editor takes it over as its parent; until one does, its body stands in
-            parentId: (row || me.getBody(column)).id,
+            parentId: (row || column.getBody()).id,
             theme   : (row || owner).theme,
             value   : record.get(dataField),
             windowId: owner.windowId

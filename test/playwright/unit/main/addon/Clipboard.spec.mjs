@@ -15,6 +15,8 @@ import Container      from '../../../../../src/container/Base.mjs';
 import DomEvent       from '../../../../../src/manager/DomEvent.mjs';
 
 const
+    originalDocumentDescriptor  = Object.getOwnPropertyDescriptor(globalThis, 'document'),
+    originalGetSelection        = globalThis.getSelection,
     originalNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
     originalClipboardItem       = globalThis.ClipboardItem,
     originalDomAccess           = Neo.main?.DomAccess,
@@ -121,6 +123,10 @@ function createMockNode(id, {
                 chain.push(current)
             }
 
+            if (globalThis.document && !chain.includes(globalThis.document)) {
+                chain.push(globalThis.document)
+            }
+
             // Capture phase (outermost -> target)
             for (const current of [...chain].reverse()) {
                 for (const entry of [...(current.listeners?.get(eventName) || [])]) {
@@ -164,6 +170,8 @@ test.describe('Neo.main.addon.Clipboard', () => {
     let addon,
         clipboardWriteCalls,
         clipboardReadCalls,
+        currentSelection,
+        mockDoc,
         nodeMap,
         sentMessages,
         unhandledRejections,
@@ -175,6 +183,19 @@ test.describe('Neo.main.addon.Clipboard', () => {
         clipboardWriteCalls = [];
         clipboardReadCalls  = 0;
         unhandledRejections = [];
+        currentSelection    = {anchorNode: null, isCollapsed: true, toString: () => ''};
+
+        mockDoc = createMockNode('doc', {nodeType: 9, tagName: '#document'});
+        mockDoc.documentElement = createMockNode('html', {parentNode: mockDoc, tagName: 'HTML'});
+        mockDoc.body            = createMockNode('body', {parentNode: mockDoc.documentElement, tagName: 'BODY'});
+        mockDoc.activeElement   = mockDoc.body;
+
+        Object.defineProperty(globalThis, 'document', {
+            configurable: true,
+            writable    : true,
+            value       : mockDoc
+        });
+        globalThis.getSelection = () => currentSelection;
 
         onUnhandledRejection = reason => {
             unhandledRejections.push(reason)
@@ -246,6 +267,16 @@ test.describe('Neo.main.addon.Clipboard', () => {
     });
 
     test.afterAll(() => {
+        if (originalDocumentDescriptor) {
+            Object.defineProperty(globalThis, 'document', originalDocumentDescriptor)
+        } else {
+            delete globalThis.document
+        }
+
+        originalGetSelection === undefined
+            ? delete globalThis.getSelection
+            : (globalThis.getSelection = originalGetSelection);
+
         if (originalNavigatorDescriptor) {
             Object.defineProperty(globalThis, 'navigator', originalNavigatorDescriptor)
         } else {
@@ -271,45 +302,50 @@ test.describe('Neo.main.addon.Clipboard', () => {
         }
     });
 
-    test('register & unregister attach capture listeners once per target id, support node remounts & shared owners, and clean up', async () => {
+    test('register & unregister attach document capture listeners once while targets exist, support node remounts & shared owners, and clean up', async () => {
         expect(await addon.register()).toBe(false);
         expect(addon.unregister()).toBe(false);
+        expect(mockDoc.listenerCount('copy')).toBe(0);
 
         const root = createMockNode('grid-1');
         nodeMap.set('grid-1', root);
 
         expect(await addon.register({componentId: 'cmp-a', id: 'grid-1'})).toBe(true);
-        expect(root.listenerCount('copy')).toBe(1);
-        expect(root.listenerCount('cut')).toBe(1);
-        expect(root.listenerCount('paste')).toBe(1);
+        expect(mockDoc.listenerCount('copy')).toBe(1);
+        expect(mockDoc.listenerCount('cut')).toBe(1);
+        expect(mockDoc.listenerCount('paste')).toBe(1);
+        expect(root.listenerCount('copy')).toBe(0);
 
-        // Re-registering same owner updates config without duplicating DOM listeners
+        // Re-registering same owner updates config without duplicating document listeners
         expect(await addon.register({
             componentId: 'cmp-a',
             id         : 'grid-1',
             mimeTypes  : ['text/plain', 'text/html']
         })).toBe(true);
-        expect(root.listenerCount('copy')).toBe(1);
+        expect(mockDoc.listenerCount('copy')).toBe(1);
 
-        // Remounting a fresh DOM node under the same id detaches the stale node and attaches the new one
+        // Remounting a fresh DOM node under the same id drops the stale node and matches the replacement
         const replacedRoot = createMockNode('grid-1');
         nodeMap.set('grid-1', replacedRoot);
 
         expect(await addon.register({componentId: 'cmp-a', id: 'grid-1'})).toBe(true);
-        expect(root.listenerCount('copy')).toBe(0);
-        expect(replacedRoot.listenerCount('copy')).toBe(1);
+        expect(addon.claimsEvent({target: root, type: 'copy'})).toBe(false);
+        expect(addon.claimsEvent({target: replacedRoot, type: 'copy'})).toBe(true);
+        expect(mockDoc.listenerCount('copy')).toBe(1);
 
-        // Second component sharing the same target node keeps listener count at 1
+        // Second component sharing the same target node keeps document listener count at 1
         expect(await addon.register({componentId: 'cmp-b', id: 'grid-1'})).toBe(true);
-        expect(replacedRoot.listenerCount('copy')).toBe(1);
+        expect(mockDoc.listenerCount('copy')).toBe(1);
 
         expect(addon.unregister({componentId: 'cmp-a', id: 'grid-1'})).toBe(true);
-        expect(replacedRoot.listenerCount('copy')).toBe(1);
+        expect(mockDoc.listenerCount('copy')).toBe(1);
+        expect(addon.claimsEvent({target: replacedRoot, type: 'copy'})).toBe(true);
 
         expect(addon.unregister({componentId: 'cmp-b'})).toBe(true);
-        expect(replacedRoot.listenerCount('copy')).toBe(0);
-        expect(replacedRoot.listenerCount('cut')).toBe(0);
-        expect(replacedRoot.listenerCount('paste')).toBe(0)
+        expect(mockDoc.listenerCount('copy')).toBe(0);
+        expect(mockDoc.listenerCount('cut')).toBe(0);
+        expect(mockDoc.listenerCount('paste')).toBe(0);
+        expect(addon.claimsEvent({target: replacedRoot, type: 'copy'})).toBe(false)
     });
 
     test('register retries until target mounts, returns false when attempts exhaust, and aborts cleanly if unregistered mid-retry', async () => {
@@ -317,13 +353,14 @@ test.describe('Neo.main.addon.Clipboard', () => {
         setTimeout(() => nodeMap.set('late-node', delayedNode), 40);
 
         expect(await addon.register({componentId: 'late-node'})).toBe(true);
-        expect(delayedNode.listenerCount('copy')).toBe(1);
+        expect(mockDoc.listenerCount('copy')).toBe(1);
+        expect(addon.claimsEvent({target: delayedNode, type: 'copy'})).toBe(true);
 
         // Exhausted retries when target never mounts
         addon.registerAttempts = 1;
         expect(await addon.register({componentId: 'missing-node'})).toBe(false);
 
-        // Race guard: unregistering while register() is awaiting retry prevents listener attachment
+        // Race guard: unregistering while register() is awaiting retry prevents target registration
         const racedNode  = createMockNode('raced-node');
         const pendingReg = addon.register({componentId: 'raced-node'});
 
@@ -333,7 +370,7 @@ test.describe('Neo.main.addon.Clipboard', () => {
         }, 25);
 
         expect(await pendingReg).toBe(false);
-        expect(racedNode.listenerCount('copy')).toBe(0)
+        expect(addon.claimsEvent({target: racedNode, type: 'copy'})).toBe(false)
     });
 
     test('useDomIds:false red control resolves targets via DomAccess.getElement', async () => {
@@ -846,5 +883,136 @@ test.describe('Neo.main.addon.Clipboard', () => {
             Neo.worker.App.promiseMessage = originalAppPm;
             component.destroy()
         }
+    });
+
+    test('unregistered targets fall back to activeElement for empty selections and paste while yielding to external text copy and focused editable targets', async () => {
+        const
+            body        = mockDoc.body,
+            root        = createMockNode('grid-root',       {parentNode: body}),
+            view        = createMockNode('grid-view',       {cls: ['clipboard-row'], parentNode: root}),
+            editor      = createMockNode('grid-editor',     {parentNode: root, tagName: 'INPUT', type: 'text'}),
+            outside     = createMockNode('outside-heading', {parentNode: body, tagName: 'H1'}),
+            outsideText = createMockNode('outside-text',    {nodeType: 3, parentNode: outside, tagName: '#text'}),
+            outsideEdit = createMockNode('outside-input',   {parentNode: body, tagName: 'INPUT', type: 'text'}),
+            outsideRich = createMockNode('outside-rich',    {attributes: {contenteditable: 'true'}, parentNode: body});
+
+        mockDoc.activeElement = view;
+        nodeMap.set('grid-root', root);
+
+        expect(mockDoc.listenerCount('copy')).toBe(0);
+        await addon.register({componentId: 'grid-root'});
+        expect(mockDoc.listenerCount('copy')).toBe(1);
+        expect(mockDoc.listenerCount('cut')).toBe(1);
+        expect(mockDoc.listenerCount('paste')).toBe(1);
+
+        // 1. Firefox body-targeted copy, cut, and paste with no selection resolve through document.activeElement
+        expect(addon.claimsEvent({target: body, type: 'copy'})).toBe(true);
+        expect(addon.claimsEvent({target: body, type: 'cut'})).toBe(true);
+        expect(addon.claimsEvent({target: body, type: 'paste'})).toBe(true);
+
+        const copyEvent = body.dispatch('copy');
+        expect(copyEvent.defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(1);
+        expect(sentMessages[0].message.eventName).toBe('copy');
+        expect(sentMessages[0].message.data.path.map(n => n.id)).toEqual(['grid-view', 'grid-root', 'body', 'html', 'doc']);
+
+        // 2. Firefox leftover collapsed caret in outside heading (<h1>): copy, cut, and paste still resolve through activeElement
+        currentSelection = {anchorNode: outsideText, isCollapsed: true, toString: () => ''};
+        expect(addon.claimsEvent({target: outside, type: 'copy'})).toBe(true);
+        expect(addon.claimsEvent({target: outside, type: 'cut'})).toBe(true);
+        expect(addon.claimsEvent({target: outside, type: 'paste'})).toBe(true);
+
+        expect(outside.dispatch('copy').defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(2);
+        expect(sentMessages[1].message.data.path[0].id).toBe('grid-view');
+
+        expect(outside.dispatch('cut').defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(3);
+        expect(sentMessages[2].message.eventName).toBe('cut');
+
+        const caretPaste = outside.dispatch('paste', {
+            clipboardData: {getData: type => type === 'text/plain' ? 'caret-tsv' : ''}
+        });
+        expect(caretPaste.defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(4);
+        expect(sentMessages[3].message.data.text).toBe('caret-tsv');
+        expect(sentMessages[3].message.data.path[0].id).toBe('grid-view');
+
+        // 3. Direct descendant dispatch fires once (document capture only)
+        expect(view.dispatch('copy').defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(5);
+
+        // 4. Non-collapsed text selection outside registered roots: copy/cut yield to native selection, while paste still reaches focused root
+        currentSelection = {anchorNode: outsideText, isCollapsed: false, toString: () => 'External text'};
+        expect(addon.claimsEvent({target: outside, type: 'copy'})).toBe(false);
+        expect(addon.claimsEvent({target: outside, type: 'cut'})).toBe(false);
+        expect(outside.dispatch('copy').defaultPrevented).toBe(false);
+        expect(outside.dispatch('cut').defaultPrevented).toBe(false);
+        expect(sentMessages).toHaveLength(5);
+
+        expect(addon.claimsEvent({target: outside, type: 'paste'})).toBe(true);
+        const pasteWithSelection = outside.dispatch('paste', {
+            clipboardData: {getData: type => type === 'text/plain' ? 'paste-over-selection' : ''}
+        });
+        expect(pasteWithSelection.defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(6);
+        expect(sentMessages[5].message.data.text).toBe('paste-over-selection');
+        expect(sentMessages[5].message.data.path[0].id).toBe('grid-view');
+
+        // 5. Leftover Firefox caret in an unfocused external editable (rich text or input) still resolves to the focused registered root;
+        //    once the external editable actually holds focus, the addon stays out.
+        currentSelection = {anchorNode: outsideRich, isCollapsed: true, toString: () => ''};
+        expect(addon.claimsEvent({target: outsideEdit, type: 'paste'})).toBe(true);
+        expect(addon.claimsEvent({target: outsideRich, type: 'copy'})).toBe(true);
+        expect(addon.claimsEvent({target: outsideRich, type: 'cut'})).toBe(true);
+        expect(addon.claimsEvent({target: outsideRich, type: 'paste'})).toBe(true);
+
+        const richCopy = outsideRich.dispatch('copy');
+        expect(richCopy.defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(7);
+        expect(sentMessages[6].message.data.path[0].id).toBe('grid-view');
+
+        const editPaste = outsideEdit.dispatch('paste', {
+            clipboardData: {getData: type => type === 'text/plain' ? 'paste-from-leftover-caret' : ''}
+        });
+        expect(editPaste.defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(8);
+        expect(sentMessages[7].message.data.text).toBe('paste-from-leftover-caret');
+        expect(sentMessages[7].message.data.path[0].id).toBe('grid-view');
+
+        mockDoc.activeElement = outsideEdit;
+        expect(addon.claimsEvent({target: outsideEdit, type: 'copy'})).toBe(false);
+        expect(addon.claimsEvent({target: outsideEdit, type: 'paste'})).toBe(false);
+        expect(outsideEdit.dispatch('copy').defaultPrevented).toBe(false);
+        expect(outsideEdit.dispatch('paste').defaultPrevented).toBe(false);
+
+        mockDoc.activeElement = outsideRich;
+        expect(addon.claimsEvent({target: outsideRich, type: 'copy'})).toBe(false);
+        expect(addon.claimsEvent({target: outsideRich, type: 'paste'})).toBe(false);
+        expect(outsideRich.dispatch('copy').defaultPrevented).toBe(false);
+        expect(outsideRich.dispatch('paste').defaultPrevented).toBe(false);
+        expect(sentMessages).toHaveLength(8);
+
+        // 6. Editable activeElement inside registered root still bypasses under ignoreEditableTargets: true
+        currentSelection      = {anchorNode: null, isCollapsed: true, toString: () => ''};
+        mockDoc.activeElement = editor;
+        expect(addon.claimsEvent({target: body, type: 'copy'})).toBe(false);
+        expect(addon.claimsEvent({target: body, type: 'paste'})).toBe(false);
+        expect(body.dispatch('copy').defaultPrevented).toBe(false);
+        expect(body.dispatch('paste').defaultPrevented).toBe(false);
+        expect(sentMessages).toHaveLength(8);
+
+        // 7. Focus outside registered roots never triggers the fallback
+        mockDoc.activeElement = outside;
+        expect(addon.claimsEvent({target: body, type: 'copy'})).toBe(false);
+        expect(addon.claimsEvent({target: body, type: 'paste'})).toBe(false);
+        expect(body.dispatch('copy').defaultPrevented).toBe(false);
+        expect(sentMessages).toHaveLength(8);
+
+        // 8. Unregistering the last target detaches document capture listeners cleanly
+        addon.unregister({componentId: 'grid-root'});
+        expect(mockDoc.listenerCount('copy')).toBe(0);
+        expect(mockDoc.listenerCount('cut')).toBe(0);
+        expect(mockDoc.listenerCount('paste')).toBe(0)
     });
 });

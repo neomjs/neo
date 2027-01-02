@@ -435,15 +435,19 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
     });
 
     test('unified WebGL2 GpuFluidSolver stays bounded across airfoil and cylinder regimes and preserves wake desktop Y across remapWorldRect', async ({page}) => {
-        await page.goto(`${URL}?theme=neo-theme-neo-dark`);
-        await expect(page.locator('.aether-tunnel-canvas')).toBeVisible({timeout: 25000});
-        await page.waitForFunction(() => typeof globalThis.Neo?.create === 'function', null, {timeout: 15000});
-
-        // Pause the live Bench loop so its background WebGL2 frames and PolarCanvas VDOM updates never compete on software GL.
-        await page.getByRole('button', {name: 'Pause'}).click();
-        await expect(page.getByRole('button', {name: 'Play'})).toBeVisible({timeout: 10000});
+        // Isolate standalone OffscreenCanvas WebGL2 solver verification from the live Bench viewport so
+        // ViewportController's 10 Hz page-clock VDOM updates (neo-label-1) and the Bench CanvasWorker
+        // WebGL2 context cannot wedge or contend with software-GL bursts on the Main thread.
+        await page.route('**/aether-gpu-harness.html', route => route.fulfill({
+            body       : '<!DOCTYPE html><html><body></body></html>',
+            contentType: 'text/html',
+            status     : 200
+        }));
+        await page.goto('/examples/worker/aetherTunnel/aether-gpu-harness.html');
 
         const report = await page.evaluate(async () => {
+            await import('/src/Neo.mjs');
+
             const
                 [{default: GpuFluidSolver}, {default: FluidSolver}] = await Promise.all([
                     import('/examples/worker/aetherTunnel/canvas/GpuFluidSolver.mjs'),
@@ -463,7 +467,7 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
                 renderer       = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
                 isSoftwareGl   = /swiftshader|llvmpipe|software/i.test(String(renderer || '')),
                 stepsPerRegime = isSoftwareGl ? 180 : 7500,
-                yieldInterval  = isSoftwareGl ? 30  : 100,
+                yieldInterval  = isSoftwareGl ? 10  : 100,
                 solver         = Neo.create(GpuFluidSolver, {canvas, gl, withFallbackTex: false});
 
             if (!solver.setup({probeH: 8, probeW: 16, simH: isSoftwareGl ? 64 : 224, simW: isSoftwareGl ? 128 : 448})) {

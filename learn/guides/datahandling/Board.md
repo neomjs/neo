@@ -100,7 +100,7 @@ Each entry of `columns` takes `status` and, optionally:
 | Config | Default | Effect |
 |---|---|---|
 | `title` | the status | The header text. |
-| `wipLimit` | `null` | A work-in-progress limit. The header badge shows `count/limit`, and a count above the limit marks the column with `neo-board-column-wip-exceeded`. Drops are not blocked. |
+| `wipLimit` | `null` | A work-in-progress limit. The header badge shows `total/limit`, and a total above the limit marks the column with `neo-board-column-wip-exceeded`. See [WIP limits](#wip-limits). |
 | `collapsed` | `false` | Hides the body and narrows the column to its header and count. A collapsed column stays a drop target. Users toggle it from the header. |
 | `color` | `null` | A CSS color for the column's accent. |
 | `locked` | `false` | Keeps the column at its index: its header shows a lock glyph and cannot be dragged. |
@@ -118,6 +118,25 @@ columns: [
     {status: 'review',      title: 'Review',      wipLimit: 3},
     {status: 'done',        title: 'Done',        collapsed: true}
 ]
+```
+
+### WIP limits
+
+A limit is about the work in progress, not about what the screen shows. So it is judged on every record with that
+status: in all lanes, and with the records a filter hides. While that total differs from the cards a column holds
+itself, the header shows both: the column's own count, then `total/limit`.
+
+`wipPolicy` says what the limit does:
+
+- **`'mark'`** (the default) marks the column and refuses nothing.
+- **`'block'`** also refuses a move that would raise the total above the limit. Reordering a column, changing the lane
+  and moving a card out still work, even when the column is over its limit already.
+
+A column can also name the statuses it takes cards from with `acceptsFrom`; `null` takes them from any. Set it on the
+running column:
+
+```javascript
+board.getColumn('done').acceptsFrom = ['review'];
 ```
 
 ### Column summaries
@@ -287,6 +306,68 @@ listeners: {
 `cardMove` fires after each `moveCard()` with the `changes`, the `previous` values and both ends (`from` and `to`,
 each `{status, lane, index}`). When several selected cards are dropped together, each one fires `cardMove`, and `cardsMove` then fires once with
 `{records, status, laneValue}`.
+
+### Refusing a move
+
+For a rule of your own, give the board a `cardValidator`: a function, or the name of a method on the board's controller
+or the board. It answers like a form field's `validator`: `true` (or nothing) allows the move, `false` refuses it, and
+a String refuses it and is the message.
+
+```javascript
+{
+    module       : Board,
+    wipPolicy    : 'block',
+    cardValidator: ({record, from, to}) =>
+        to?.status !== 'done' || record.progress === 100 || 'Finish the card first'
+}
+```
+
+`from` and `to` are `{status, lane, index}` — an add has `from: null` and a removal has `to: null`, so read the
+ends with `?.` — and `records` holds every card of the same drop. The board asks before the
+write, on every path: drag, keyboard, card editor and `moveCard()`. While a card is dragged, it also asks to mark the
+column that would refuse it, so the validator must only answer and never write.
+
+A refused move writes nothing. The board announces the message and fires `cardRefused` with
+`{action, record, from, to, message}`, the card editor stays open and shows it, and `moveCard()` returns
+`{status: 'refused', message}`. A drop of several cards moves all of them or none. To add rules in a subclass, override
+`refuseCardEdit()`.
+
+### A read-only board
+
+`editable: false` takes the user's writes away: no drag, no move keys, no rename and no Save in the card editor. It can
+change at runtime. `moveCard()` called from code still runs, so a board can show live data that only the app moves.
+
+## 5a. Adding and Removing Cards
+
+`addCard({status, lane, index, fields})` creates one card: it builds the row through the overridable
+`createCardData()` (which makes the key), ranks the `order` against all cards of the column — hidden ones
+included — at `index`, or appended, and puts that order inside the row, so one `store.add` carries the whole card.
+It asks `refuseCardEdit()` before anything is written, announces the add, fires `cardAdd` once and returns the
+record. An unknown column returns `null`, a key that exists already is refused, and when the store's filter hides
+the new card, the announcement says so. The writer never moves the focus: after Save in the editor the focus lands
+on the new card (a sliced column scrolls it into view first).
+
+`removeCard(records)` removes one record or several in one `store.remove`. It resolves records, cards and keys —
+card ids are not resolved — and ignores unknown keys. A neighbour takes the focus only when the focused card goes,
+and the removal is announced and `cardRemove` fires after the store change.
+Both writers ask `refuseCardEdit()` first — with `action: 'add'` and `from: null`, and `action: 'remove'` and
+`to: null` — so a `cardValidator` can refuse them; a refusal writes nothing, announces the message, fires
+`cardRefused` and returns `{status: 'refused', message}`. Like `moveCard()`, both still run from code when
+`editable` is `false`.
+
+A board whose key field is numeric overrides `createCardData()`: the default generated key (`card-1`, `card-2`, …)
+does not fit an `Int` field.
+
+Two opt-in configs add the user controls, both `false` by default so existing boards look as before:
+
+- `cardCreation: true` puts an add button below every column body (restyle it with `addButtonConfig`). The button
+  opens the shared card editor on a draft for that column's status and lane. The draft never enters the store:
+  Save calls `addCard()`, Cancel and Escape add nothing.
+- `cardRemoval: true` adds a Delete button to the editor footer and binds the `Delete` and `Backspace` keys for the
+  focused card or the selection. Both ask the overridable `confirmRemove(records)` first; the default builds the
+  board's own confirmation dialog.
+
+A board with `editable: false` hides both controls and ignores the keys.
 
 ## 6. What a Card Shows
 

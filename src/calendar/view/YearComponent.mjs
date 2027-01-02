@@ -292,6 +292,18 @@ class YearComponent extends Component {
             if (year !== oldYear) {
                 me.changeYear(year - oldYear)
             } else if (me.#monthsRendered) {
+                let oldId = me.getCellId(oldYear, oldValue.getMonth() + 1, oldValue.getDate()),
+                    id    = me.getCellId(year, value.getMonth() + 1, value.getDate()),
+                    node;
+
+                if (oldId !== id) {
+                    node = me.getVdomChild(oldId);
+                    node && NeoArray.toggle(node.cls, 'neo-selected', false);
+
+                    node = me.getVdomChild(id);
+                    node && NeoArray.toggle(node.cls, 'neo-selected', true)
+                }
+
                 // A click, Enter or another view moved the date: the tab stop follows it
                 me.setTabStop(value)
             }
@@ -600,6 +612,8 @@ class YearComponent extends Component {
     }
 
     /**
+     * @summary Switches the displayed year, sliding to the new month grids or rebuilding them in place when
+     * animations are off.
      * @param {Number} increment
      */
     changeYear(increment) {
@@ -607,7 +621,8 @@ class YearComponent extends Component {
             scrollFromTop, vdom, y;
 
         if (!me.useAnimations) {
-            // me.recreateContent(increment); // todo
+            me.updateHeaderYear();
+            me.createMonths()
         } else {
             if (!me.isUpdating) {
                 me.isUpdating = true;
@@ -689,25 +704,26 @@ class YearComponent extends Component {
     }
 
     /**
+     * @summary Adds the day rows of one month to its vdom, marking the currentDate day as selected.
      * @param {Object} containerEl
      * @param {Date} currentDate
      * @returns {Object} vdom
      */
     createMonthContent(containerEl, currentDate) {
-        let me             = this,
+        let me                          = this,
             {calendarStore, eventStore} = me,
-            currentDay     = currentDate.getDate(),
-            currentMonth   = currentDate.getMonth(),
-            currentYear    = currentDate.getFullYear(),
-            date           = DateUtil.clone(currentDate),
-            valueDate      = me.currentDate, // cloned
-            valueMonth     = valueDate.getMonth(),
-            valueYear      = valueDate.getFullYear(),
-            daysInMonth    = DateUtil.getDaysInMonth(currentDate),
-            firstDayOffset = DateUtil.getFirstDayOffset(currentDate, me.weekStartDay),
-            columns        = 7,
-            i              = 0,
-            weekDate       = DateUtil.clone(currentDate),
+            currentMonth                = currentDate.getMonth(),
+            currentYear                 = currentDate.getFullYear(),
+            date                        = DateUtil.clone(currentDate),
+            valueDate                   = me.currentDate, // cloned
+            valueDay                    = valueDate.getDate(),
+            valueMonth                  = valueDate.getMonth(),
+            valueYear                   = valueDate.getFullYear(),
+            daysInMonth                 = DateUtil.getDaysInMonth(currentDate),
+            firstDayOffset              = DateUtil.getFirstDayOffset(currentDate, me.weekStartDay),
+            columns                     = 7,
+            i                           = 0,
+            weekDate                    = DateUtil.clone(currentDate),
             cellId, config, configCls, dateDay, day, dayRecords, hasContent, j, row, rows;
 
         rows = (daysInMonth + firstDayOffset) / 7 > 5 ? 6 : 5;
@@ -762,7 +778,7 @@ class YearComponent extends Component {
                     config.cn[0].cls.push('neo-today')
                 }
 
-                if (valueYear === currentYear && valueMonth === currentMonth && day === currentDay) {
+                if (valueYear === currentYear && valueMonth === currentMonth && day === valueDay) {
                     configCls.push('neo-selected')
                 }
 
@@ -800,7 +816,7 @@ class YearComponent extends Component {
         if (!me.mounted) {
             me.needsEventUpdate = true
         } else {
-            let currentDate    = me.currentDate, // cloned
+            let currentDate = me.currentDate, // cloned
                 {vdom}         = me,
                 monthContainer = containerEl || vdom.cn[0].cn[1],
                 i              = 0,
@@ -1152,7 +1168,7 @@ class YearComponent extends Component {
         me.intlFormat_day = new Intl.DateTimeFormat(me.locale, {weekday: value});
 
         if (oldValue !== undefined && this.#monthsRendered) {
-            let date   = me.currentDate, // cloned
+            let date = me.currentDate, // cloned
                 {vdom} = me,
                 i      = 1,
                 day, j, node;

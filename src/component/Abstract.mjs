@@ -12,8 +12,8 @@ import VNodeUtil        from '../util/VNode.mjs';
 import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
 const
-    closestController   = Symbol.for('closestController'),
     closestProvider     = Symbol.for('closestProvider'),
+    configSymbol        = Symbol.for('configSymbol'),
     twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
 /**
@@ -40,7 +40,8 @@ class Abstract extends Base {
          */
         ntype: 'abstract-component',
         /**
-         * Additional namespaces to load theme files for.
+         * Additional namespaces to load theme files for, on a class or on a single instance. The component appears once
+         * they are there.
          * @member {String[]|null} additionalThemeFiles=null
          * @example ['Workstation.view.Viewport']
          */
@@ -288,10 +289,11 @@ class Abstract extends Base {
             if (me._skipTwoWayPush === key) {
                 return;
             }
-            let binding = me.bind?.[key];
 
-            if (binding?.twoWay) {
-                this.getStateProvider()?.setData(binding.key, value)
+            let dataKey = me[twoWayBindingSymbol].get(key);
+
+            if (dataKey) {
+                this.getStateProvider()?.setData(dataKey, value)
             }
         }
     }
@@ -373,13 +375,20 @@ class Abstract extends Base {
     }
 
     /**
-     * Triggered after the localeProvider config got changed
+     * @summary Mirrors the window onto a newly owned provider before registering its readers.
+     * Reading a pending windowId in beforeSet would run the window hooks with the raw provider config.
      * @param {Neo.localization.Provider|null} value
      * @param {Neo.localization.Provider|null} oldValue
      * @protected
      */
     afterSetLocaleProvider(value, oldValue) {
-        this.syncLocaleRegistration(true)
+        let me = this;
+
+        if (value && me.#ownsLocaleProvider) {
+            value.windowId ??= me.windowId
+        }
+
+        me.syncLocaleRegistration(true)
     }
 
     /**
@@ -442,6 +451,7 @@ class Abstract extends Base {
 
         ComponentManager.onParentComponentChange(me, oldValue);
         if (oldValue !== undefined) {
+            me.stateProvider?.onParentChange(oldValue);
             me.syncLocaleRegistration(true);
             me.syncModalPortalOwner(true)
         }
@@ -458,20 +468,30 @@ class Abstract extends Base {
 
         ComponentManager.onParentIdChange(me, oldValue);
         if (oldValue !== undefined) {
+            me.stateProvider?.onParentChange(Neo.getComponent(oldValue));
             me.syncLocaleRegistration(true);
             me.syncModalPortalOwner(true)
         }
     }
 
     /**
-     * Triggered after the stateProvider config got changed
-     * @param {Neo.state.Provider} value
-     * @param {Object|Neo.state.Provider|null} oldValue
+     * @summary Syncs the cached provider reference, window mirror, bindings, and locale registration after the state provider installs.
+     * @param {Neo.state.Provider|null} value    Active state provider instance
+     * @param {Neo.state.Provider|null} oldValue Previous state provider instance
      * @protected
      */
     afterSetStateProvider(value, oldValue) {
-        value?.createBindings(this);
-        this.syncLocaleRegistration(true)
+        let me = this;
+
+        if (value) {
+            me[closestProvider] = value;
+            value.windowId ??= Object.hasOwn(me[configSymbol], 'windowId') ? me[configSymbol].windowId : me.windowId;
+            value.createBindings(me)
+        } else if (oldValue !== undefined) {
+            delete me[closestProvider]
+        }
+
+        me.syncLocaleRegistration(true)
     }
 
     /**
@@ -488,7 +508,10 @@ class Abstract extends Base {
             me.localeProvider && me.#ownsLocaleProvider && (me.localeProvider.windowId = value);
             me.stateProvider && (me.stateProvider.windowId = value);
 
-            Neo.currentWorker.insertThemeFiles(value, me.__proto__)
+            Neo.currentWorker.insertThemeFiles(value, me.__proto__);
+
+            // An instance can name more than its class
+            me.additionalThemeFiles?.forEach(name => Neo.currentWorker.insertThemeFiles(value, null, name))
         }
 
         // If a component gets moved into a different window, an update cycle might still be running.
@@ -509,9 +532,7 @@ class Abstract extends Base {
     }
 
     /**
-     * Triggered before the localeProvider config gets changed.
-     * Creates a `Neo.localization.Provider` when passed a class or config object; preserves shared
-     * provider instances without taking teardown ownership.
+     * @summary Creates a locale provider for a class or config. A borrowed instance keeps its window and lifetime.
      * @param {Neo.localization.Provider|Object|null} value
      * @param {Neo.localization.Provider|null}        oldValue
      * @returns {Neo.localization.Provider|null}
@@ -533,10 +554,7 @@ class Abstract extends Base {
 
             me.#ownsLocaleProvider = true;
 
-            return ClassSystemUtil.beforeSetInstance(value, LocaleProvider, {
-                component: me,
-                windowId : me.windowId
-            })
+            return ClassSystemUtil.beforeSetInstance(value, LocaleProvider, {component: me})
         }
 
         return null
@@ -559,11 +577,10 @@ class Abstract extends Base {
     }
 
     /**
-     * Triggered before the stateProvider config gets changed.
-     * Creates a state.Provider instance if needed.
-     * @param {Object} value
-     * @param {Object} oldValue
-     * @returns {Neo.state.Provider}
+     * @summary Creates a `Neo.state.Provider` instance, passing the owning `windowId` default without triggering a pending `windowId` getter.
+     * @param {Neo.state.Provider|Object|null} value    Incoming provider instance, class, config object, or `null`
+     * @param {Neo.state.Provider|null}        oldValue Previous provider instance
+     * @returns {Neo.state.Provider|null}
      * @protected
      */
     beforeSetStateProvider(value, oldValue) {
@@ -571,7 +588,12 @@ class Abstract extends Base {
 
         if (value) {
             let me            = this,
-                defaultValues = {component: me, windowId: me.windowId};
+                windowId      = Object.hasOwn(me[configSymbol], 'windowId') ? me[configSymbol].windowId : me.windowId,
+                defaultValues = {component: me};
+
+            if (windowId != null) {
+                defaultValues.windowId = windowId
+            }
 
             if (me.modelData) {
                 defaultValues.data = me.modelData
@@ -732,7 +754,8 @@ class Abstract extends Base {
     }
 
     /**
-     * Returns this.stateProvider or the closest parent stateProvider
+     * Returns this.stateProvider or the closest parent stateProvider.
+     * Without a stateProvider of its own, a component stays with the one it found first, also after a move.
      * @param {String} [ntype]
      * @returns {Neo.state.Provider|null}
      */
@@ -759,6 +782,16 @@ class Abstract extends Base {
         }
 
         return provider
+    }
+
+    /**
+     * @summary What of this component brings theme sheets: the component, and the parts it holds which are none
+     * themselves. It appears once all these sheets are there.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        return [this]
     }
 
     /**
@@ -1104,6 +1137,15 @@ class Abstract extends Base {
             me.#attributeLocaleProvider = null;
             attrProvider.detachAttributeTarget(me)
         }
+    }
+
+    /**
+     * @summary Convenience shortcut for Neo.manager.Component.up, for classic and functional components alike.
+     * @param {Object|String} config
+     * @returns {Neo.component.Abstract|null} The matching instance or null
+     */
+    up(config) {
+        return ComponentManager.up(this.id, config)
     }
 }
 

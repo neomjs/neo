@@ -3,6 +3,8 @@ import Base         from './Base.mjs';
 import CanvasGroups from './CanvasGroups.mjs';
 
 /**
+ * @summary The Canvas worker is responsible for dynamically manipulating offscreen canvas.
+ *
  * The Canvas worker is responsible for dynamically manipulating offscreen canvas.
  * See: https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas
  * @class Neo.worker.Canvas
@@ -152,7 +154,7 @@ class Canvas extends Base {
             return
         }
 
-        const {departedWindowIds} = this;
+        let {departedWindowIds} = this;
 
         departedWindowIds.delete(windowId);
         departedWindowIds.add(windowId);
@@ -162,10 +164,12 @@ class Canvas extends Base {
     }
 
     /**
-     * @param {Object} msg
+     * @summary Registers `Neo.config` on the originating SharedWorker port and optionally boots the Canvas starting point.
+     * @param {Object} msg          The incoming message object.
+     * @param {Object} [sourcePort] Exact SharedWorker port entry which delivered the message.
      */
-    onRegisterNeoConfig(msg) {
-        super.onRegisterNeoConfig(msg);
+    onRegisterNeoConfig(msg, sourcePort) {
+        super.onRegisterNeoConfig(msg, sourcePort);
 
         if (Neo.config.useCanvasWorkerStartingPoint) {
             let path = Neo.config.appPath;
@@ -244,12 +248,13 @@ class Canvas extends Base {
 
         let me = this;
 
-        for (const [nodeId, byWindow] of Object.entries(me.canvasWindowMap)) {
+        for (let [nodeId, byWindow] of Object.entries(me.canvasWindowMap)) {
             if (byWindow && Object.hasOwn(byWindow, windowId)) {
                 me.unregisterCanvas({nodeId, windowId})
             }
         }
 
+        Neo.canvas?.GraphSceneRegistry?.unregisterWindow?.(windowId);
         Neo.canvas?.Sparkline?.unregisterWindow?.(windowId);
         Neo.canvas?.Base?.releaseWindow?.(windowId)
     }
@@ -360,6 +365,7 @@ class Canvas extends Base {
         }
 
         if (removed || !windowId) {
+            Neo.canvas?.GraphSceneRegistry?.unregister?.({canvas: removed, canvasId: nodeId, windowId});
             Neo.canvas?.Sparkline?.unregister?.({canvas: removed, canvasId: nodeId, windowId});
             Neo.canvas?.Base?.releaseCanvas?.(nodeId, removed, windowId)
         }

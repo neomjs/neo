@@ -106,6 +106,91 @@ test.describe('Neo.main.DomAccess: focus handed back from a departure', () => {
         })
     }
 
+    for (const order of ['disable first', 'enable first', 'both before the request']) {
+        test(`retained buttons hand off by the next frame: ${order}`, async ({page}) => {
+            const result = await page.evaluate(async order => {
+                const source = document.getElementById('fd-other'),
+                      target = document.getElementById('fd-target'),
+                      frame  = () => new Promise(resolve => requestAnimationFrame(() => resolve(document.activeElement.id)));
+
+                source.focus();
+                target.disabled = true;
+                if (order === 'both before the request') {
+                    source.disabled = true;
+                    target.disabled = false
+                }
+
+                const pending = Neo.main.DomAccess.focus({id: target.id, restoreFrom: source.id});
+
+                if (order === 'disable first') source.disabled = true;
+                if (order === 'enable first') target.disabled = false;
+                const first = await frame();
+
+                if (order === 'disable first') target.disabled = false;
+                if (order === 'enable first') source.disabled = true;
+                const second = await frame();
+                await pending;
+                return {first, second}
+            }, order);
+
+            if (order === 'disable first') expect(result.first).not.toBe('fd-target');
+            if (order === 'enable first') expect(result.first).toBe('fd-other');
+            expect(order === 'both before the request' ? result.first : result.second).toBe('fd-target')
+        })
+    }
+
+    for (const change of ['new focus', 'replacement', 'refocused source']) {
+        test(`retained buttons yield at settlement to ${change}`, async ({page}) => {
+            const result = await page.evaluate(async change => {
+                const source = document.getElementById('fd-other'),
+                      target = document.getElementById('fd-target');
+
+                source.focus();
+                target.disabled = true;
+                const pending = Neo.main.DomAccess.focus({id: target.id, restoreFrom: source.id});
+
+                source.disabled = true;
+                target.disabled = false;
+                queueMicrotask(() => {
+                    if (change === 'replacement') {
+                        target.replaceWith(target.cloneNode(true))
+                    } else if (change === 'refocused source') {
+                        source.disabled = false;
+                        source.focus()
+                    } else {
+                        document.getElementById('fd-inner').focus()
+                    }
+                });
+                await pending;
+                return document.activeElement.id
+            }, change);
+
+            if (change === 'replacement') expect(result).not.toBe('fd-target');
+            else expect(result).toBe(change === 'refocused source' ? 'fd-other' : 'fd-inner')
+        })
+    }
+
+    for (const removed of [true, false]) {
+        test(`a redrawn target takes focus only after a real departure (removed: ${removed})`, async ({page}) => {
+            const focused = await page.evaluate(async removed => {
+                const source = document.getElementById('fd-other'),
+                      target = document.getElementById('fd-target'),
+                      redraw = target.cloneNode(true);
+
+                source.focus();
+                const pending = Neo.main.DomAccess.focus({id: target.id, restoreFrom: source.id});
+
+                target.replaceWith(redraw);
+                if (removed) source.remove();
+                else source.disabled = true;
+                await pending;
+                return document.activeElement === redraw
+            }, removed);
+
+            expect(focused).toBe(removed)
+        })
+    }
+
     test.describe('focus deferred across visibility staging', () => {
         test('focuses inside a visibility-hidden wrapper once revealed', async ({page}) => {
             expect(await page.evaluate(async () => {

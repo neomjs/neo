@@ -2,27 +2,27 @@ import Service      from './Service.mjs';
 import StoreManager from '../../manager/Store.mjs';
 
 /**
- * @summary Registers the JSON-RPC method prefixes one DataService instance answers.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {DataService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerDataServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        get_record            : service,
-        inspect_state_provider: service,
-        inspect_store         : service,
-        list_stores           : service,
-        modify_state_provider : service
-    })
-}
-
-/**
+ * @summary JSON-RPC service exposing data stores, records and state providers for inspection and modification.
+ *
  * Handles data-related Neural Link requests.
  * @class Neo.ai.client.DataService
  * @extends Neo.ai.client.Service
  */
 class DataService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'get_record',
+        'inspect_state_provider',
+        'inspect_store',
+        'list_stores',
+        'modify_state_provider'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.DataService'
@@ -76,29 +76,33 @@ class DataService extends Service {
     }
 
     /**
+     * @summary Read a Store slice without instantiating raw Turbo Mode rows. Browser reads need only the items.
      * @param {Object} params
      * @param {Number} [params.limit=50]
      * @param {Number} [params.offset=0]
      * @param {String} params.storeId
+     * @param {Object} [context] Admitted Store identities for a browser request
      * @returns {Object}
      */
-    inspectStore({limit=50, offset=0, storeId}) {
-        let store = Neo.get(storeId);
-        if (!store) throw new Error(`Store not found: ${storeId}`);
+    inspectStore({limit=50, offset=0, storeId}, context) {
+        let store = Neo.get(storeId), admitted = context?.webMcpStores;
+        if (!store || admitted && !admitted.includes(store)) throw new Error(`Store not found: ${storeId}`);
 
         return {
-            ...store.toJSON(),
-            items: store.getRange(offset, offset + limit).map(record => record.toJSON())
+            ...admitted ? {} : store.toJSON(),
+            items: store.getRange(offset, offset + limit).map(item => item?.isRecord ? item.toJSON() : structuredClone(item))
         }
     }
 
     /**
+     * @summary List the admitted Stores, or the full registry for ordinary Neural Link requests.
      * @param {Object} params
+     * @param {Object} [context] Admitted Store identities for a browser request
      * @returns {Object}
      */
-    listStores(params) {
+    listStores(params, context) {
         return {
-            stores: StoreManager.items.map(s => ({
+            stores: (context?.webMcpStores ?? StoreManager.items).map(s => ({
                 id      : s.id,
                 model   : s.model?.className || 'N/A',
                 count   : s.count,

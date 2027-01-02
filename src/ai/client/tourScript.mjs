@@ -56,14 +56,14 @@
  * fail-closed — schema evolution happens by version bump, never by silent tolerance.
  * @type {String}
  */
-export const TOUR_SCRIPT_SCHEMA = 'neo.tour.script.v1';
+export const tourScriptSchema = 'neo.tour.script.v1';
 
 /**
  * The executable step-type vocabulary of v1. Unknown step types are rejected with this
  * vocabulary enumerated (fail-closed contract, mirroring the dock-operation executor).
  * @type {ReadonlyArray<String>}
  */
-export const STEP_TYPES = Object.freeze(['op', 'pause', 'topology-assert', 'cross-window']);
+export const stepTypes = Object.freeze(['op', 'pause', 'topology-assert', 'cross-window']);
 
 /**
  * Step types the schema RESERVES for future tool tiers that have not shipped as
@@ -72,7 +72,7 @@ export const STEP_TYPES = Object.freeze(['op', 'pause', 'topology-assert', 'cros
  * fail closed: a v1 runner must never silently skip a step it cannot execute.
  * @type {ReadonlyArray<String>}
  */
-export const RESERVED_STEP_TYPES = Object.freeze(['perspective']);
+export const reservedStepTypes = Object.freeze(['perspective']);
 
 /**
  * The exact data vocabulary of a cross-window step. Keeping this allowlist beside the
@@ -80,7 +80,7 @@ export const RESERVED_STEP_TYPES = Object.freeze(['perspective']);
  * functions or live references from leaking into the reviewed screenplay.
  * @type {ReadonlyArray<String>}
  */
-export const CROSS_WINDOW_STEP_KEYS = Object.freeze([
+export const crossWindowStepKeys = Object.freeze([
     'type', 'caption', 'itemId', 'sourceWorkspaceId', 'targetWorkspaceId', 'targetNodeId'
 ]);
 
@@ -93,19 +93,19 @@ export const CROSS_WINDOW_STEP_KEYS = Object.freeze([
  * coarser tolerance declare their own `epsilon` explicitly.
  * @type {Number}
  */
-export const NUMBER_EPSILON = 1e-9;
+export const numberEpsilon = 1e-9;
 
 /**
  * Structural (JSON-value) equality: plain objects, arrays and primitives, with NaN treated
  * as equal to itself and numbers compared within `epsilon` (IEEE-noise absorption — see
- * {@link NUMBER_EPSILON}). Anything a tour script may legally contain compares correctly;
+ * {@link numberEpsilon}). Anything a tour script may legally contain compares correctly;
  * anything else was already rejected by the JSON-purity scan.
  * @param {*} a
  * @param {*} b
- * @param {Number} [epsilon=NUMBER_EPSILON] Number-comparison tolerance, threaded through recursion
+ * @param {Number} [epsilon=numberEpsilon] Number-comparison tolerance, threaded through recursion
  * @returns {Boolean}
  */
-export function deepEqual(a, b, epsilon = NUMBER_EPSILON) {
+export function deepEqual(a, b, epsilon = numberEpsilon) {
     if (a === b) {
         return true
     }
@@ -143,7 +143,7 @@ export function evaluateExpectations(expect, document) {
     predicates.forEach(({path, equals, epsilon}) => {
         const actual = resolvePath(document, path);
 
-        if (!deepEqual(actual, equals, epsilon ?? NUMBER_EPSILON)) {
+        if (!deepEqual(actual, equals, epsilon ?? numberEpsilon)) {
             failures.push({actual, expected: equals, path})
         }
     });
@@ -347,13 +347,13 @@ function validateExpect(expect, path, errors, required = false) {
  * @param {String[]} errors
  */
 function validateCrossWindowStep(step, path, errors) {
-    const allowedKeys = new Set(CROSS_WINDOW_STEP_KEYS);
+    const allowedKeys = new Set(crossWindowStepKeys);
 
     Object.keys(step).forEach(key => {
         if (!allowedKeys.has(key)) {
             errors.push(
                 `${path}.${key}: cross-window steps accept semantic ids only; ` +
-                `the allowed keys are: ${CROSS_WINDOW_STEP_KEYS.join(', ')}`
+                `the allowed keys are: ${crossWindowStepKeys.join(', ')}`
             )
         }
     });
@@ -395,8 +395,8 @@ export function validateTourScript(script, {crossWindowAvailable = false, operat
         return {errors, valid: false}
     }
 
-    if (script.schema !== TOUR_SCRIPT_SCHEMA) {
-        errors.push(`script.schema: expected '${TOUR_SCRIPT_SCHEMA}', got '${script.schema}'`)
+    if (script.schema !== tourScriptSchema) {
+        errors.push(`script.schema: expected '${tourScriptSchema}', got '${script.schema}'`)
     }
 
     if (typeof script.title !== 'string' || script.title.length < 1) {
@@ -433,7 +433,7 @@ export function validateTourScript(script, {crossWindowAvailable = false, operat
                 return
             }
 
-            if (RESERVED_STEP_TYPES.includes(step.type)) {
+            if (reservedStepTypes.includes(step.type)) {
                 errors.push(
                     `${stepPath}.type: '${step.type}' is reserved for a future tool tier and not yet available — ` +
                     'v1 fails closed instead of skipping it'
@@ -441,8 +441,8 @@ export function validateTourScript(script, {crossWindowAvailable = false, operat
                 return
             }
 
-            if (!STEP_TYPES.includes(step.type)) {
-                errors.push(`${stepPath}.type: unknown '${step.type}'. The v1 vocabulary is: ${STEP_TYPES.join(', ')}`);
+            if (!stepTypes.includes(step.type)) {
+                errors.push(`${stepPath}.type: unknown '${step.type}'. The v1 vocabulary is: ${stepTypes.join(', ')}`);
                 return
             }
 

@@ -2,6 +2,7 @@ import Example from '../model/Example.mjs';
 import Store   from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Store of the portal example catalog, grouped by category for the examples view.
  * @class Portal.store.Examples
  * @extends Neo.data.Store
  */

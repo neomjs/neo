@@ -29,8 +29,9 @@ import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 
 /**
  * @summary Verifies that `VdomLifecycle#updateVdom` sets `needsVdomUpdate = true` when yielding to an
- * in-flight descendant (`isChildUpdating`), an in-flight ancestor (`isParentUpdating`), or `themeFilesLoaded`,
- * allowing subsequent descendant updates to merge into the queued cycle instead of launching disjoint flights.
+ * in-flight descendant (`isChildUpdating`) or an in-flight ancestor (`isParentUpdating`), allowing subsequent
+ * descendant updates to merge into the queued cycle instead of launching disjoint flights. An update that waits for
+ * theme sheets sets it too, and takes no other along.
  */
 test.describe('Neo.mixin.VdomLifecycle yielded update merging', () => {
     const originalUpdateBatch = VdomHelper.updateBatch;
@@ -267,7 +268,7 @@ test.describe('Neo.mixin.VdomLifecycle yielded update merging', () => {
         expect(VDomUpdate.promiseCallbackMap.has(leaf.id)).toBe(false)
     });
 
-    test('sets needsVdomUpdate during themeFilesLoaded deferral and merges child updates', async () => {
+    test('sets needsVdomUpdate while it waits for theme sheets, and a child update does not wait with it', async () => {
         const root = trackComponent(Neo.create(Container, {
             appName,
             id   : id('theme-root'),
@@ -284,38 +285,38 @@ test.describe('Neo.mixin.VdomLifecycle yielded update merging', () => {
 
         const child            = root.items[0],
               origUnitTestMode = Neo.config.unitTestMode,
-              origWorkerOn     = Neo.currentWorker.on,
-              origCount        = Neo.currentWorker.countLoadingThemeFiles,
+              origWorker       = {...Neo.currentWorker},
               listeners        = [];
 
         try {
-            Neo.config.unitTestMode                  = false;
-            Neo.currentWorker.countLoadingThemeFiles = 1;
-            Neo.currentWorker.on                     = (event, fn, scope) => {
-                listeners.push({event, fn, scope})
-            };
+            Neo.config.unitTestMode = false;
+            Object.assign(Neo.currentWorker, {
+                awaitsThemeFiles      : (windowId, components) => components.includes(root),
+                countLoadingThemeFiles: 1,
+                on                    : (event, fn, scope) => {listeners.push({event, fn, scope})},
+                un                    : () => {}
+            });
 
-            root.updateDepth = 2;
             root.vdom.cls    = ['neo-container', 'theme-ready'];
             const rootFlight = root.promiseUpdate();
 
-            expect(listeners).toHaveLength(1);
-            expect(listeners[0].event).toBe('themeFilesLoaded');
+            await expect.poll(() => listeners.length).toBe(1);
+            expect(listeners[0].event).toBe('themeFilesArrived');
             expect(root.needsVdomUpdate).toBe(true);
             expect(root.isVdomUpdating).toBe(false);
 
             child.vdom.text = 'theme-merged-child';
-            const childFlight = child.promiseUpdate();
+            await child.promiseUpdate();
 
-            expect(VDomUpdate.mergedCallbackMap.get(root.id)?.children.has(child.id)).toBe(true);
-            expect(child.needsVdomUpdate).toBe(true);
-            expect(child.isVdomUpdating).toBe(false);
+            expect(child.vnode.textContent).toBe('theme-merged-child');
+            expect(root.vnode.className).not.toContain('theme-ready');
+            expect(root.needsVdomUpdate).toBe(true);
             expect(listeners).toHaveLength(1);
 
             Neo.currentWorker.countLoadingThemeFiles = 0;
             listeners[0].fn.call(listeners[0].scope);
 
-            await Promise.all([rootFlight, childFlight]);
+            await rootFlight;
 
             expect(root.needsVdomUpdate).toBe(false);
             expect(child.needsVdomUpdate).toBe(false);
@@ -325,13 +326,8 @@ test.describe('Neo.mixin.VdomLifecycle yielded update merging', () => {
             expect(VDomUpdate.promiseCallbackMap.has(child.id)).toBe(false)
         } finally {
             Neo.config.unitTestMode = origUnitTestMode;
-            Neo.currentWorker.on    = origWorkerOn;
-
-            if (origCount === undefined) {
-                delete Neo.currentWorker.countLoadingThemeFiles
-            } else {
-                Neo.currentWorker.countLoadingThemeFiles = origCount
-            }
+            Object.keys(Neo.currentWorker).forEach(key => key in origWorker || delete Neo.currentWorker[key]);
+            Object.assign(Neo.currentWorker, origWorker)
         }
     });
 

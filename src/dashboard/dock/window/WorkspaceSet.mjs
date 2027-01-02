@@ -333,7 +333,7 @@ class WorkspaceSet extends Base {
                                   home      : {parentId: targetDocument.root, slot: 'center'}
                               },
                               result    = Operations.transferItem(sourceDocument, targetDocument,
-                                  {itemId, sourceWorkspaceId, targetWorkspaceId, target});
+                                  {itemId, sourceWorkspaceId, targetWorkspaceId, target, isReturn: true});
                         if (result.errors.length) throw new TypeError(result.errors.join('; '));
                         sourceDocument = result.sourceDocument;
                         targetDocument = result.targetDocument

@@ -1,6 +1,8 @@
 import Viewport from '../../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Viewport of the SharedCovid map popup window, filled by the SharedWorker-driven main app.
+ *
  * @class CovidMap.MainContainer
  * @extends Neo.container.Viewport
  */

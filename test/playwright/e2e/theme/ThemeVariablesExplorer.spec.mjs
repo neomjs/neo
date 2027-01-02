@@ -72,6 +72,8 @@ test('Semantic Role swatches have visible interiors and usable geometry at deskt
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(EXPLORER);
     await expect(page.locator('.theme-variable-card').first()).toBeVisible();
+    // The explorer rebuilds the cards when theme values resolve.
+    await expect(page.getByText('Resolving value…')).toHaveCount(0);
 
     const swatches = await page.locator('.theme-variable-swatch').evaluateAll(nodes => nodes.map(node => {
         const
@@ -270,6 +272,7 @@ test('Control height value follows the applied default, compact and comfortable 
     await page.goto(EXPLORER);
 
     const card      = getRoleCard(page, '--neo-control-height-medium'),
+          displayed = card.locator('.theme-variable-value'),
           readState = () => card.evaluate(node => {
               const
                   root = document.querySelector('.theme-variables-viewport'),
@@ -283,10 +286,12 @@ test('Control height value follows the applied default, compact and comfortable 
               }
           });
 
+    await expect(displayed).toHaveText('32px');
     await expect.poll(readState).toEqual({displayed: '32px', height: 32, token: '32px'});
 
     for (let [density, value] of [['Compact', '26px'], ['Comfortable', '44px'], ['Default', '32px']]) {
         await page.getByRole('button', {name: density, exact: true}).click();
+        await expect(displayed).toHaveText(value);
         await expect.poll(readState).toEqual({displayed: value, height: parseFloat(value), token: value});
     }
 });

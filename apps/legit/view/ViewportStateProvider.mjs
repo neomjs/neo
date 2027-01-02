@@ -3,6 +3,8 @@ import FileStore   from '../store/Files.mjs';
 import Provider    from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider of the Legit app's viewport, holding the current file and the stores for commits and files.
+ *
  * @class Legit.view.ViewportStateProvider
  * @extends Neo.state.Provider
  */

@@ -2,6 +2,8 @@ import Neo  from '../Neo.mjs';
 import Base from './Base.mjs';
 
 /**
+ * @summary The Task worker can get filled with custom remote methods as needed.
+ *
  * The Task worker can get filled with custom remote methods as needed.
  * To activate it, set useTaskWorker to true inside your neo-config.json and add a task.mjs file as the entry point.
  * @class Neo.worker.Task
@@ -44,10 +46,12 @@ class Task extends Base {
     }
 
     /**
-     * @param {Object} msg
+     * @summary Registers `Neo.config` on the originating SharedWorker port and boots the app's `task.mjs` entry point.
+     * @param {Object} msg          The incoming message object.
+     * @param {Object} [sourcePort] Exact SharedWorker port entry which delivered the message.
      */
-    onRegisterNeoConfig(msg) {
-        super.onRegisterNeoConfig(msg);
+    onRegisterNeoConfig(msg, sourcePort) {
+        super.onRegisterNeoConfig(msg, sourcePort);
 
         let path = Neo.config.appPath;
 

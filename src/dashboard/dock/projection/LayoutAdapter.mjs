@@ -400,9 +400,8 @@ class LayoutAdapter extends Base {
      * theme file, scoped to `.neo-dashboard` — but a projected dock tree is plain containers,
      * so no element ever carried the scope and the motion contract was invisible on every
      * dock-zone surface. The projection root stamps the scope class itself, so it rides every
-     * re-projection by construction. The CSS-LOADING half cannot ride the projection — the
-     * worker reads `additionalThemeFiles` from the class prototype, never from instance
-     * configs — so each consuming workspace declares
+     * re-projection by construction. The CSS-LOADING half does not ride the projection: each
+     * consuming workspace declares
      * `additionalThemeFiles: ['Neo.dashboard.Container']` in its own static config (one line;
      * the `DemoAWorkspace` token-bridge precedent). A workspace whose refresh loop awaits the
      * FLIP addon (`Neo.main.addon.DockFlip.captureFirst`) must ALSO declare `"DockFlip"` in its

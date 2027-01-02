@@ -4,6 +4,8 @@ import PickerTrigger from './trigger/Picker.mjs';
 import Text          from './Text.mjs';
 
 /**
+ * @summary The abstract picker field provides an arrow down trigger which opens a floating container to provide more data selection options.
+ *
  * The abstract picker field provides an arrow down trigger which opens a floating container to provide
  * more data selection options. The field and picker form one focus/pointer interaction island: while
  * visible, one listener on the owning app main view dismisses the picker on outside pointer input even
@@ -133,6 +135,20 @@ class Picker extends Text {
     }
 
     /**
+     * @summary Hides an open floating picker when the field becomes disabled.
+     * @param {Boolean} value    The new disabled state
+     * @param {Boolean} oldValue The previous disabled state
+     * @protected
+     */
+    afterSetDisabled(value, oldValue) {
+        super.afterSetDisabled(value, oldValue);
+
+        if (value && this.pickerIsMounted) {
+            this.hidePicker()
+        }
+    }
+
+    /**
      * Triggered after the mounted config got changed. Unmounting closes an open picker via `hidePicker()`
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -148,6 +164,20 @@ class Picker extends Text {
         }
 
         super.afterSetMounted(value, oldValue)
+    }
+
+    /**
+     * @summary Hides an open floating picker when the field becomes read-only.
+     * @param {Boolean} value    The new read-only state
+     * @param {Boolean} oldValue The previous read-only state
+     * @protected
+     */
+    afterSetReadOnly(value, oldValue) {
+        super.afterSetReadOnly(value, oldValue);
+
+        if (value && this.pickerIsMounted) {
+            this.hidePicker()
+        }
     }
 
     /**
@@ -410,12 +440,18 @@ class Picker extends Text {
     }
 
     /**
-     * @summary Synchronizes the floating picker's theme and mounts it visibly.
+     * @summary Synchronizes the floating picker's theme and mounts it visibly when the field is interactive.
      */
     showPicker() {
-        let picker = this.getPicker();
+        let me = this;
 
-        this.syncPickerTheme();
+        if (me.disabled || me.readOnly) {
+            return
+        }
+
+        let picker = me.getPicker();
+
+        me.syncPickerTheme();
         picker.hidden = false
     }
 
@@ -459,16 +495,17 @@ class Picker extends Text {
     }
 
     /**
-     * @summary Toggles floating picker visibility, syncing its effective theme before opening.
+     * @summary Toggles floating picker visibility, delegating opening to {@link #showPicker} so closing works without allocating a picker.
      */
     togglePicker() {
-        let picker = this.getPicker();
+        let me       = this,
+            {picker} = me;
 
-        if (picker.hidden) {
-            this.syncPickerTheme()
+        if (picker?.hidden === false) {
+            picker.hidden = true
+        } else {
+            me.showPicker()
         }
-
-        picker.hidden = !picker.hidden
     }
 
     /**

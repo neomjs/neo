@@ -107,6 +107,30 @@ class ExampleControls extends Base {
     }
 
     /**
+     * @summary Returns the current portable config changes. One unsupported edit prevents an incomplete recipe.
+     * @returns {Object} `{entries, unsupported}`
+     */
+    getExperimentChanges() {
+        let me          = this,
+            entries     = [],
+            unsupported = false;
+
+        for (const [name, field] of me.fields) {
+            if (!me.isChanged(name)) continue;
+
+            let value = me.getValue(name);
+
+            if (field.isValid() && Object.is(me.component[name], value) && me.isPortableExperimentValue(name, value)) {
+                entries.push([name, value])
+            } else {
+                unsupported = true
+            }
+        }
+
+        return {entries, unsupported}
+    }
+
+    /**
      * @summary Describes the field for a control.
      * @param {Object} control An entry of `configs`.
      * @returns {Object|null} Null for a class of control without a field.
@@ -148,6 +172,34 @@ class ExampleControls extends Base {
      */
     isChanged(name) {
         return this.getValue(name) !== this.startValues[name]
+    }
+
+    /**
+     * @summary Admits only an actual, writable manifest control and a value native to that control. Free text,
+     * arbitrary objects and internal runtime configs never become shareable input.
+     * @param {String} name
+     * @param {*} value
+     * @returns {Boolean}
+     */
+    isPortableExperimentValue(name, value) {
+        let me      = this,
+            field   = me.fields.get(name),
+            control = me.configs.find(entry => entry.name === name);
+
+        if (!field || !control || !me.component.isConfig(name) || me.workbench.constructor.internalExampleConfigs?.has(name) ||
+            (me.component[name] !== null && typeof me.component[name] === 'object')) return false;
+
+        if (field instanceof Switch) return typeof value === 'boolean';
+        if (field instanceof NumberField) {
+            return Number.isFinite(value) &&
+                (!Number.isFinite(field.minValue) || value >= field.minValue) &&
+                (!Number.isFinite(field.maxValue) || value <= field.maxValue) && field.fitsStepSize(value)
+        }
+
+        let options = control.options ?? me.component.getStaticConfig(name + 's');
+
+        return field instanceof Select && Array.isArray(options) && options.includes(value) &&
+            (typeof value === 'boolean' || Number.isFinite(value) || typeof value === 'string')
     }
 
     /**
@@ -201,6 +253,36 @@ class ExampleControls extends Base {
             me.component[name]     = value;
             me.syncField(name)
         }
+    }
+
+    /**
+     * @summary Applies a recipe only after every requested setting passes the current manifest and field checks.
+     * A component may normalize or refuse a value; report that outcome instead of claiming a complete restoration.
+     * @param {Object[]} entries
+     * @returns {Boolean}
+     */
+    restoreExperiment(entries) {
+        let me = this;
+
+        if (!entries?.every(([name, value]) => me.isPortableExperimentValue(name, value))) return false;
+
+        let restored = true;
+
+        for (const [name, value] of entries) {
+            try {
+                me.writtenValues[name] = value;
+                me.component[name]     = value;
+                me.syncField(name);
+
+                if (!Object.is(me.component[name], value) || !me.fields.get(name).isValid()) restored = false
+            } catch {
+                restored = false
+            }
+        }
+
+        // A later config can normalize an earlier one. Claim success only from the final component and field values.
+        return restored && entries.every(([name, value]) => Object.is(me.component[name], value) &&
+            me.fields.get(name).isValid())
     }
 
     /**

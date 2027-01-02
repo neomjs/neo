@@ -66,6 +66,13 @@ test.describe('Neo.ai.client.InstanceService — the `undo` tool', () => {
         expect(transactionService.stackOf({id: ID}).committed).toHaveLength(0)   // transaction consumed (committed -> undone)
     });
 
+    test('a write that carried a name nobody has goes back like any other', async () => {
+        expect(service.setInstanceProperties({id: 'undo-cmp', properties: {iconCLs: 'fa fa-home', width: 200}}, ID)).toEqual({success: true, unknown: ['iconCLs']});
+
+        expect(await service.undo({}, ID)).toMatchObject({undone: true, reverted: 1});
+        expect(component.width).toBe(100)
+    });
+
     test('the undo-replay is NOT itself captured — a second undo finds nothing (single-level, no redo enqueued)', async () => {
         service.setInstanceProperties({id: 'undo-cmp', properties: {width: 200}}, ID);
 

@@ -1,6 +1,8 @@
 import AmChartComponent from '../../../src/component/wrapper/AmChart.mjs';
 
 /**
+ * @summary Pie chart of the Colors app, showing the share of grid cells which have each color.
+ *
  * @class Colors.view.PieChartComponent
  * @extends Neo.component.wrapper.AmChart
  */

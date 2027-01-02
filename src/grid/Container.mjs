@@ -12,13 +12,13 @@ import * as header         from './header/_export.mjs';
 import {isDescriptor}      from '../core/ConfigSymbols.mjs';
 
 const
-    BODY_OWNED_KEYS   = new Set([
+    bodyOwnedKeys   = new Set([
         'animatedRowSorting', 'appName', 'availableHeight', 'availableRows', 'bufferRowRange', 'flex',
         'gridContainer', 'id', 'module', 'mountedRows', 'parentId', 'pluginAnimateRowsConfig', 'reference',
         'region', 'rowHeight', 'scrollTop', 'startIndex', 'store', 'stripedRows', 'theme', 'useInternalId',
         'visibleRows', 'windowId'
     ]),
-    HEADER_OWNED_KEYS = new Set(['appName', 'flex', 'gridContainer', 'id', 'items', 'layoutLock', 'module', 'parentId', 'reference', 'theme', 'windowId']);
+    headerOwnedKeys = new Set(['appName', 'flex', 'gridContainer', 'id', 'items', 'layoutLock', 'module', 'parentId', 'reference', 'theme', 'windowId']);
 
 /**
  * @summary The main entry point for creating Data Grids in Neo.mjs.
@@ -54,7 +54,8 @@ class GridContainer extends BaseContainer {
      * @static
      */
     static delayable = {
-        onResize: {type: 'buffer', timer: 300}
+        onColumnDataFieldChange: {type: 'buffer', timer: 1},
+        onResize               : {type: 'buffer', timer: 300}
     }
 
     static config = {
@@ -242,7 +243,7 @@ class GridContainer extends BaseContainer {
          */
         useInternalId_: true,
         /**
-         * Enable/disable the high-performance GridRowScrollPinning addon.
+         * True pins the rows to the view while the user drags the scrollbar thumb, see `Neo.main.addon.GridRowScrollPinning`.
          * @member {Boolean} useRowScrollPinning_=true
          * @reactive
          */
@@ -363,6 +364,15 @@ class GridContainer extends BaseContainer {
      */
     get dataFields() {
         return this._columns?.dataFields || []
+    }
+
+    /**
+     * @summary The active cell-editing session owned by {@link Neo.grid.plugin.CellEditing}, or `null` when idle or absent.
+     * @member {Object|null} editSession
+     * @readonly
+     */
+    get editSession() {
+        return this.getPlugin('grid-cell-editing')?.session ?? null
     }
 
     /**
@@ -580,7 +590,6 @@ class GridContainer extends BaseContainer {
         } else if (value) {
             me.cellEditingReady = me.importCellEditing().then(module => {
                 let {appName} = me,
-                    plugins   = me.plugins || [],
                     // Enabling twice before the first import settles queues a continuation each. A lookup made
                     // before the import cannot reserve the slot, so admission is decided here: the first
                     // continuation to arrive creates the plugin and every later one only carries the config onto it.
@@ -591,14 +600,12 @@ class GridContainer extends BaseContainer {
                     return settled
                 }
 
-                plugins.push({
+                me.plugins = [...(me.plugins || []), {
                     module  : module.default,
                     appName,
                     // The config can have changed again while the import was in flight
                     disabled: !me.cellEditing
-                });
-
-                me.plugins = plugins;
+                }];
 
                 // The plugin arrives after an import, so rows may have rendered without it
                 me.repaintCells();
@@ -681,14 +688,11 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     afterSetContentSizedRows(value, oldValue) {
-        let {scrollManager, view} = this;
+        let {view} = this;
 
         if (view) {
             view.contentSizedRows = value
         }
-
-        // The scroll corrections of content-sized rows need the row scroll addon, also with pinning off
-        scrollManager?.mounted && scrollManager.updateRowScrollPinningAddon(scrollManager.usesRowScrollAddon)
     }
 
     /**
@@ -1045,7 +1049,7 @@ class GridContainer extends BaseContainer {
     beforeSetBody(value, oldValue) {
         let me = this;
 
-        return me.mergeSubGridConfig({configName: 'body', oldValue, owned: BODY_OWNED_KEYS, targets: me.view ? cfg => me.view.applyBodyConfig(cfg) : null, value})
+        return me.mergeSubGridConfig({configName: 'body', oldValue, owned: bodyOwnedKeys, targets: me.view ? cfg => me.view.applyBodyConfig(cfg) : null, value})
     }
 
     /**
@@ -1099,7 +1103,7 @@ class GridContainer extends BaseContainer {
     beforeSetHeaderToolbar(value, oldValue) {
         let me = this;
 
-        return me.mergeSubGridConfig({configName: 'headerToolbar', oldValue, owned: HEADER_OWNED_KEYS, targets: me.headerWrapper?.getToolbars(), value})
+        return me.mergeSubGridConfig({configName: 'headerToolbar', oldValue, owned: headerOwnedKeys, targets: me.headerWrapper?.getToolbars(), value})
     }
 
     /**
@@ -1465,6 +1469,48 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Resolves a record id in the identity mode that produced it.
+     *
+     * A logical cell id and an edit session both carry the record id {@link Neo.grid.Body#getRecordId} wrote:
+     * the store's internal id while {@link #useInternalId} is on, the business key otherwise. The Store's general
+     * lookup checks the business key first, so a record whose key happens to equal a live internal id would be
+     * answered instead of the record the id names. Each mode resolves STRICTLY in its own map: internal mode
+     * consults only the internal id maps, hydrating a Turbo Mode row it finds; key mode consults only the business
+     * key map via {@link Neo.data.Store#getRow}, never the internal id map an absent key would otherwise bleed
+     * into, and keeps the integer-key retry a DOM dataset's string id needs.
+     * @param {String|Number} id
+     * @returns {Neo.data.Model|null}
+     * @protected
+     */
+    getRecordById(id) {
+        let {store} = this;
+
+        if (!store) {
+            return null
+        }
+
+        let row;
+
+        if (this.useInternalId) {
+            row = store.getByInternalId(id) ?? store.allItems?.getByInternalId(id) ?? null
+        } else {
+            row = store.getRow(id) ??
+                (store.getKeyType()?.startsWith('int') && /^-?\d+$/.test(id) ? store.getRow(Number(id)) : null)
+        }
+
+        return row ? store.hydrateRecord(row) : null
+    }
+
+    /**
+     * @summary Adds the columns, whose sheets style the cells.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        return [...super.getThemedParts(), ...this.columns?.items || []]
+    }
+
+    /**
      * @summary Loads the plugin `cellEditing` creates. A grid whose edits write elsewhere loads a subclass of
      * {@link Neo.grid.plugin.CellEditing} here, which keeps its ntype.
      * @returns {Promise<Object>} the plugin's module
@@ -1545,6 +1591,14 @@ class GridContainer extends BaseContainer {
         }
 
         return oldValue
+    }
+
+    /**
+     * @summary Buffered handler for `grid.column.Base#afterSetDataField`: re-syncs value-banding fields and repaints all bodies once after synchronous property updates settle.
+     */
+    onColumnDataFieldChange() {
+        this.syncValueBandingFields();
+        this.repaintCells()
     }
 
     /**
@@ -1785,11 +1839,7 @@ class GridContainer extends BaseContainer {
             totalCount = data.total ? data.total : me.store.count;
 
         me.updateRowCount(totalCount);
-        me.syncFilteredHeaders();
-
-        if (me.store.sorters?.length < 1) {
-            me.removeSortingCss()
-        }
+        me.syncFilteredHeaders()
     }
 
     /**
@@ -1971,11 +2021,14 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     syncFilteredHeaders() {
-        let me = this;
+        let me      = this,
+            sorters = me.store?.sorters,
+            first   = sorters?.[0];
 
         me.headerWrapper?.getToolbars().forEach(toolbar => {
             toolbar.items.forEach(button => {
-                button.isFiltered = me.isColumnFiltered(button.dataField)
+                button.isFiltered = me.isColumnFiltered(button.dataField);
+                button.sortable && button.syncSorting?.(first && button.dataField === first.property ? first.direction : null)
             })
         });
 

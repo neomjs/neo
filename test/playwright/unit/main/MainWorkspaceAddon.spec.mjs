@@ -66,6 +66,7 @@ async function resolveAddon(environment, name, engine=REPO_ROOT, addonClass=null
 
         Neo.insideWorker = true;
         delete Neo.main.DomAccess;
+        delete Neo.main.DomEvents;
         delete Neo.worker.Manager;
 
         const {default: Main} = await import('${fileUrl(engine, 'src/Main.mjs')}');
@@ -135,6 +136,7 @@ async function importLazyAddon(delay) {
 
         Neo.insideWorker = true;
         delete Neo.main.DomAccess;
+        delete Neo.main.DomEvents;
         delete Neo.worker.Manager;
 
         const {default: Main}    = await import('${fileUrl(REPO_ROOT, 'src/Main.mjs')}');

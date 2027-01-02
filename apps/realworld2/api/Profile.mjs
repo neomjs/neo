@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary RealWorld2 service for loading profiles and following or unfollowing users.
  * @class RealWorld2.api.Profile
  * @extends RealWorld2.api.Base
  * @singleton

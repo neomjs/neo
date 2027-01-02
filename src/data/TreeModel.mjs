@@ -3,8 +3,8 @@ import Model from './Model.mjs';
 /**
  * @summary Defines the schema for hierarchical data structures.
  *
- * This class extends `Neo.data.Model` to provide standard fields required for 
- * Tree Grids and hierarchical lists. It tracks relationships (`parentId`), 
+ * This class extends `Neo.data.Model` to provide standard fields required for
+ * Tree Grids and hierarchical lists. It tracks relationships (`parentId`),
  * node state (`collapsed`, `isLeaf`), and visual hierarchy (`depth`).
  *
  * @class Neo.data.TreeModel
@@ -51,7 +51,6 @@ class TreeModel extends Model {
             defaultValue: false
         }, {
             name    : 'parentId',
-            type    : 'String',
             nullable: true
         }, {
             /**

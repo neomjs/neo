@@ -120,7 +120,7 @@ class VNode {
 
 /**
  * vdom cls definitions might contain spaces, especially when it comes to iconCls.
- * @example: myVdom = {cls: ['my-button', 'fa fa-user']}
+ * @example myVdom = {cls: ['my-button', 'fa fa-user']}
  *
  * On DOM level, classList.add() will throw, in case it gets an input containing a space.
  *

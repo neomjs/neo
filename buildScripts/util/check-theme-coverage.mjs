@@ -43,6 +43,7 @@ const __dirname  = path.dirname(fileURLToPath(import.meta.url)),
       BASELINE_ZERO_COVERAGE = {
           filter : 'data-filtering behavior package — renders no user-visible chrome of its own',
           layout : 'flex/grid positioning only — structure, no paint',
+          main   : 'an agent light brings its own color with each call — no theme value to set',
           sitemap: 'single-file utility — no chrome of its own'
       };
 

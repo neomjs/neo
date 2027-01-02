@@ -160,7 +160,7 @@ class Harness extends Viewport {
             dockItemIds     : ['terminal'],
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
-            owner           : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, style: {}, up: () => ({fire: (name, data) => fires.push([name, data])})},
+            owner           : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, removeDomListeners: () => {}, style: {}, un: () => {}, up: () => ({fire: (name, data) => fires.push([name, data])})},
             sortGroup       : 'cw-witness',
             windowId        : 'cw-win-a'
         });

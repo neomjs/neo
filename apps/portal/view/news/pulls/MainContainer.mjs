@@ -1,11 +1,12 @@
-import CanvasWrapper    from '../../content/CanvasWrapper.mjs';
-import Component        from './Component.mjs';
-import Controller       from './MainContainerController.mjs';
-import PageContainer    from './PageContainer.mjs';
-import SharedContainer  from '../../../../../src/app/content/Container.mjs';
-import StateProvider    from './MainContainerStateProvider.mjs';
+import CanvasWrapper   from '../../content/CanvasWrapper.mjs';
+import Component       from './Component.mjs';
+import Controller      from './MainContainerController.mjs';
+import PageContainer   from './PageContainer.mjs';
+import SharedContainer from '../../../../../src/app/content/Container.mjs';
+import StateProvider   from './MainContainerStateProvider.mjs';
 
 /**
+ * @summary Content container rendering the pull requests of the portal news view, grouped by release.
  * @class Portal.view.news.pulls.MainContainer
  * @extends Neo.app.content.Container
  */

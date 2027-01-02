@@ -2,6 +2,7 @@ import {API_URL, LOCAL_STORAGE_KEY} from './config.mjs';
 import CoreBase                     from '../../../src/core/Base.mjs';
 
 /**
+ * @summary Base class for the RealWorld API services, sending the authorized get, post, put and delete requests.
  * @class RealWorld.api.Base
  * @extends Neo.core.Base
  */

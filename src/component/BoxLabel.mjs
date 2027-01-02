@@ -1,7 +1,7 @@
 import Label from './Label.mjs';
 
 /**
- * Convenience class to render a bordered label with a text
+ * @summary Convenience class to render a bordered label with a text.
  * @class Neo.component.BoxLabel
  * @extends Neo.component.Label
  */

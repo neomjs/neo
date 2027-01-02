@@ -1,6 +1,7 @@
 import Component from '../../../src/component/Base.mjs';
 
 /**
+ * @summary Footer of the RealWorld2 app with the conduit logo link and attribution.
  * @class RealWorld2.view.FooterComponent
  * @extends Neo.component.Base
  */

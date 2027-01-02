@@ -67,6 +67,10 @@ const buildFixture = (page, neoTheme) => page.evaluate(theme => {
             <div class="neo-theme-dark">
                 <div class="neo-toolbar">${button('classic-toolbar')}</div>
             </div>
+            <div class="${theme}">
+                <div class="neo-toolbar neo-dock-left" style="align-items: center; display: flex; flex-direction: column-reverse;">${button('docked-left')}</div>
+                <div class="neo-toolbar neo-dock-right" style="align-items: center; display: flex; flex-direction: column;">${button('docked-right')}</div>
+            </div>
         </div>`)
 }, neoTheme);
 
@@ -114,6 +118,32 @@ test.describe('Neo.toolbar.Base — button size', () => {
 
             expect(nestedToolbar, 'a classic toolbar under a neo root matches a classic button in its scope').toEqual(nestedStandalone);
             expect(nestedToolbar, 'and a classic toolbar under a classic root').toEqual(classicToolbar)
+        })
+    }
+
+    for (const theme of NEO_THEMES) {
+        test(`${theme}: a side toolbar's button box holds its turned text`, async ({page}) => {
+            await buildFixture(page, theme);
+
+            const readSideButton = id => page.evaluate(buttonId => {
+                const button = document.getElementById(buttonId),
+                      box    = button.getBoundingClientRect(),
+                      text   = button.querySelector('.neo-button-text').getBoundingClientRect();
+
+                return {
+                    buttonHeight: Math.round(box.height),
+                    buttonWidth : Math.round(box.width),
+                    textHeight  : Math.round(text.height)
+                }
+            }, id);
+
+            for (const id of ['docked-left', 'docked-right']) {
+                const side = await readSideButton(id);
+
+                expect(side.buttonHeight, `the ${id} button's box holds its turned text`).toBeGreaterThanOrEqual(side.textHeight);
+                expect(side.buttonHeight, `the ${id} button grows past the lying height with a longer label`).toBeGreaterThan(32);
+                expect(side.buttonWidth, `the ${id} button keeps the toolbar cross size`).toBe(32)
+            }
         })
     }
 });

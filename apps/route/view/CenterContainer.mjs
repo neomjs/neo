@@ -1,6 +1,8 @@
 import Base from '../../../src/container/Base.mjs';
 
 /**
+ * @summary Content area of the Route app, a card layout with lazy-loaded pages which the route handlers switch.
+ *
  * @class Route.view.CenterContainer
  * @extends Neo.container.Base
  */

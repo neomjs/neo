@@ -98,6 +98,34 @@ test.describe('API reference examples', () => {
             expect(errors).toEqual([])
         });
 
+        test(`${host} copies the import shown on the first screen`, async ({context, page}) => {
+            const line = page.locator('.class-import');
+
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.setViewportSize(VIEWPORTS[0]);
+
+            for (const [id, name] of [['data.Store', 'Store'], ['state.Provider', 'StateProvider'], ['grid.Container', 'GridContainer']]) {
+                const code = `import ${name} from '../../../src/${id.replace('.', '/')}.mjs';`;
+
+                await page.goto(root + 'Neo.' + id);
+                await expect(line.locator('code')).toHaveText(code);
+                await expect(line).toContainText('apps/<name>/view/');
+                await expect(line).toBeInViewport({ratio: 1});
+                await line.getByRole('button').click();
+                await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(code)
+            }
+        });
+
+        test(`${host} changes the toolbar direction and marks its dock in the code`, async ({page}) => {
+            const toolbar = page.locator('.stage-body .neo-toolbar').first();
+
+            await page.goto(root + 'Neo.toolbar.Base');
+            await expect(toolbar).toHaveCSS('flex-direction', 'row');
+            await page.getByRole('combobox', {name: 'dock', exact: true}).selectOption({label: 'right'});
+            await expect(toolbar).toHaveCSS('flex-direction', 'column');
+            await expect(page.locator('.stage-code mark')).toHaveText(/dock\s*: 'right'/)
+        });
+
         test(`${host} shows a part inside the class it belongs to, and says so`, async ({page}) => {
             const stage = page.locator('.class-stage');
 
@@ -140,7 +168,43 @@ test.describe('API reference examples', () => {
         expect(await stage.evaluate(node => node.contains(document.activeElement))).toBe(false);
 
         await page.goto(PORTAL + 'Neo.toolbar.Base');
-        await expect(stage.getByText('Toolbar ready')).toBeVisible()
+        await page.locator('.class-examples a[href="/examples/toolbar/application/index.html"]').waitFor();
+        await page.goto('/examples/toolbar/application/index.html');
+        await expect(page.getByText('Toolbar ready')).toBeVisible()
+    });
+
+    test('sheets on their way hold neither the text of a page nor the way back', async ({page}) => {
+        const article = page.locator('.reference-content'),
+              clock   = article.locator('.class-stage .neo-clock'),
+              held    = [],
+              sheets  = Promise.withResolvers();
+
+        await page.goto(PORTAL + 'Neo.component.Base');
+        await expect(article.locator('h1')).toHaveText('Neo.component.Base');
+
+        await page.route('**/css/**', async route => {
+            held.push(route.request().url());
+            await sheets.promise;
+            await route.continue()
+        });
+
+        try {
+            await article.locator('.subclass-list').getByRole('link', {name: 'Neo.component.Clock', exact: true}).click();
+            await expect(article.locator('h1')).toHaveText('Neo.component.Clock');
+            await expect.poll(() => held.some(url => url.includes('/component/Clock.css'))).toBe(true);
+            await expect(clock).toHaveCount(0);
+
+            await page.goBack();
+            await expect(article.locator('h1')).toHaveText('Neo.component.Base');
+
+            await page.goForward();
+            await expect(article.locator('h1')).toHaveText('Neo.component.Clock');
+
+            sheets.resolve();
+            await expect(clock).toBeVisible()
+        } finally {
+            sheets.resolve()
+        }
     });
 
     test('an example finds its data and pictures in the reader of a workspace', async ({page}) => {
@@ -150,6 +214,16 @@ test.describe('API reference examples', () => {
 
         try {
             const port = await listen(server, {port: 0, strict: true});
+
+            await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.goto(`http://localhost:${port}/docs/index.html#/reference/Neo.data.Store`);
+            await page.locator('.class-import button').click();
+            await expect(page.locator('.class-import button')).toHaveText('Copied');
+
+            const code = await page.evaluate(() => navigator.clipboard.readText());
+
+            expect(code).toBe("import Store from '../../../node_modules/neo.mjs/src/data/Store.mjs';");
+            expect(fs.existsSync(path.resolve(workspace, 'apps/demo/view', code.split("'")[1]))).toBe(true);
 
             // The first takes the path of its pictures from the app worker's config, the second from the window's
             for (const id of ['Neo.component.Carousel', 'Neo.component.Gallery']) {
@@ -164,21 +238,42 @@ test.describe('API reference examples', () => {
         }
     });
 
-    for (const size of VIEWPORTS) {
-        for (const [id, component] of [
-            ['Neo.button.Base',    '.neo-button'],
-            ['Neo.grid.Container', '.neo-grid-container'],
-            ['Neo.tab.Container',  '.neo-tab-container']
-        ]) {
-            test(`${id} and its first config share the first screen at ${size.width}×${size.height}`, async ({page}) => {
+    for (const [host, root] of HOSTS) {
+        for (const size of VIEWPORTS) {
+            test(`${host} keeps the example, chips and first own config in view at ${size.width}×${size.height}`, async ({page}) => {
                 const article = page.locator('.reference-content');
 
                 await page.setViewportSize(size);
-                await page.goto(PORTAL + id);
 
-                await expect(article.locator(`.class-stage ${component}`).first()).toBeInViewport({ratio: .9});
-                await expect(article.locator('.member-card').first()).toBeInViewport({ratio: 1});
-                expect(await article.evaluate(node => node.scrollTop)).toBe(0)
+                for (const [id, component] of [
+                    ['Neo.button.Base',        '.neo-button'],
+                    ['Neo.grid.Container',     '.neo-grid-container'],
+                    ['Neo.tab.Container',      '.neo-tab-container'],
+                    ['Neo.toolbar.Base',       '.neo-toolbar'],
+                    ['Neo.dialog.Base',        'h1'],
+                    ['Neo.container.Viewport', '.neo-tab-header-button'],
+                    ['Neo.data.Store',         null]
+                ]) {
+                    await page.goto(root + id);
+                    await expect(article.locator('.class-intro h1')).toHaveText(id);
+                    await expect(article.locator('.class-import code')).toContainText('import ');
+
+                    if (component) {
+                        await expect(article.locator('.stage-body ' + component).first(), id).toBeInViewport({ratio: .9})
+                    } else {
+                        await expect(article.locator('.class-stage')).toHaveCount(0);
+                        await expect(article.locator('.class-more')).not.toHaveAttribute('open')
+                    }
+
+                    if (id === 'Neo.dialog.Base' || id === 'Neo.container.Viewport') {
+                        await expect(article.locator('.member-card-control, .stage-code')).toHaveCount(0)
+                    }
+
+                    await expect(article.locator('.member-kinds'), id).toBeInViewport({ratio: 1});
+                    await expect(article.locator('.member-card[id*="/config/"]:not(:has(.member-card-origin))').first(), id)
+                        .toBeInViewport({ratio: 1});
+                    expect(await article.evaluate(node => node.scrollTop), id).toBe(0)
+                }
             })
         }
     }

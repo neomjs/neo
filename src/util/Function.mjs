@@ -108,7 +108,8 @@ export function debounce(callback, scope, delay=300) {
 
     const wrapper = function(...args) {
         // leading edge => trigger the first call right away
-        if (!Neo.isNumber(debounceTimer)) {
+        // A timer handle is a number in browsers and a Timeout object in Node.js
+        if (!debounceTimer) {
             // we need to check if the scope (instance) did not get destroyed yet
             scope?.id && callback.apply(scope, args);
 
@@ -153,9 +154,10 @@ export function intercept(target, targetMethodName, interceptFunction, scope, pr
 }
 
 /**
- * Locate a callable function by name in the passed scope.
+ * @summary Locate a callable function by name in the passed scope.
  *
- * If the name starts with 'up.', the parent Component chain is searched.
+ * If the name starts with 'up.', the parent Component chain is searched, from the nearest parent on.
+ * The passed scope itself is not asked, even if it has a method with that name.
  *
  * This is used by manager.DomEvents & core.Observable.fire and by 'handler' function calls to resolve
  * string function names in the Component's own hierarchy.
@@ -165,14 +167,18 @@ export function intercept(target, targetMethodName, interceptFunction, scope, pr
  */
 export function resolveCallback(fn, scope=this) {
     if (Neo.isString(fn)) {
-        if (!scope[fn] && fn.startsWith('up.')) {
+        if (!scope) {
+            return {fn: undefined, scope}
+        }
+
+        if (fn.startsWith('up.')) {
             fn = fn.slice(3);
-            while (!scope[fn] && (scope = scope.parent));
+            while ((scope = scope.parent) && !scope[fn]);
         } else {
             scope = scope.getController?.()?.getHandlerScope(fn, null) || scope
         }
 
-        fn = scope[fn]
+        fn = scope?.[fn]
     }
 
     return {fn, scope}

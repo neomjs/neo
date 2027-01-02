@@ -3,6 +3,7 @@ import Gallery              from './Gallery.mjs'
 import GalleryMainContainer from '../../../../examples/component/gallery/MainContainer.mjs';
 
 /**
+ * @summary View which pairs the article gallery with its controls and loads its articles.
  * @class RealWorld2.view.article.GalleryContainer
  * @extends Neo.examples.component.gallery.MainContainer
  */

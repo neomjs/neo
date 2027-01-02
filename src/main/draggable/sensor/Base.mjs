@@ -1,7 +1,7 @@
 import CoreBase from '../../../core/Base.mjs';
 
 /**
- * Abstract base class for other sensors
+ * @summary Abstract base class for other sensors.
  * @class Neo.main.draggable.sensor.Base
  * @extends Neo.core.Base
  */
@@ -70,7 +70,7 @@ class Base extends CoreBase {
      * @returns {Event}
      */
     trigger(element, sensorEvent) {
-        const event = document.createEvent('Event');
+        let event = document.createEvent('Event');
         event.detail = sensorEvent;
         event.initEvent(sensorEvent.type, true, true);
         (element?.isConnected ? element : document).dispatchEvent(event);

@@ -197,4 +197,175 @@ test.describe('Neo.core.Effect', () => {
         EffectManager.resumeTracking();
         expect(EffectManager.isTrackingPaused).toBe(false);
     });
+
+    test('A throwing isRunning subscriber restores trackingPauseCounter and leaves the effect reusable', () => {
+        const config = new Config(1);
+        let   runs   = 0,
+              throwOn    = 'start',
+              probeRuns  = 0;
+
+        const effect = new Effect({
+            fn: () => {
+                runs++;
+                config.get()
+            },
+            lazy      : true,
+            subscriber: {
+                id: 'throwing-is-running-sub',
+                fn: value => {
+                    if (throwOn === 'start' && value === true) {
+                        throw new Error('isRunning start boom')
+                    }
+                    if (throwOn === 'end' && value === false) {
+                        throw new Error('isRunning end boom')
+                    }
+                }
+            }
+        });
+
+        try {
+            expect(() => effect.run()).toThrow('isRunning start boom');
+            expect(EffectManager.isTrackingPaused).toBe(false);
+            expect(EffectManager.getActiveEffect()).toBeUndefined();
+            expect(effect.isRunning.get()).toBe(false);
+            expect(runs).toBe(0);
+
+            throwOn = 'end';
+            expect(() => effect.run()).toThrow('isRunning end boom');
+            expect(EffectManager.isTrackingPaused).toBe(false);
+            expect(EffectManager.getActiveEffect()).toBeUndefined();
+            expect(effect.isRunning.get()).toBe(false);
+            expect(runs).toBe(1);
+
+            throwOn = null;
+            config.set(2);
+            expect(runs).toBe(2);
+
+            const probe = new Effect(() => {
+                probeRuns++;
+                config.get()
+            });
+
+            expect(probe.dependencies.size).toBe(1);
+            config.set(3);
+            expect(probeRuns).toBe(2);
+            expect(runs).toBe(3);
+
+            probe.destroy()
+        } finally {
+            effect.destroy()
+        }
+    });
+
+    test('addDependency subscribes using effect.run and scope without allocating a per-read bound closure', () => {
+        const config            = new Config('initial'),
+              subscribeCalls    = [],
+              originalSubscribe = config.subscribe.bind(config);
+
+        config.subscribe = options => {
+            subscribeCalls.push(options);
+            return originalSubscribe(options)
+        };
+
+        let runs = 0;
+
+        const effect = new Effect(() => {
+            runs++;
+            config.get()
+        });
+
+        try {
+            expect(runs).toBe(1);
+            expect(subscribeCalls).toHaveLength(1);
+            expect(subscribeCalls[0].fn).toBe(effect.run);
+            expect(subscribeCalls[0].scope).toBe(effect);
+            expect(subscribeCalls[0].id).toBe(effect.id);
+
+            config.set('updated');
+            expect(runs).toBe(2);
+            expect(subscribeCalls).toHaveLength(2);
+            expect(subscribeCalls[1].fn).toBe(effect.run);
+            expect(subscribeCalls[1].scope).toBe(effect)
+        } finally {
+            effect.destroy()
+        }
+
+        config.set('after-destroy');
+        expect(runs).toBe(2);
+    });
+
+    test('destroy() dequeues a pending effect, clears _fn, and detaches isRunning subscribers', () => {
+        const config = new Config(1);
+        let   runs   = 0,
+              subscriberCalls = 0;
+
+        const effect = new Effect({
+            fn: () => {
+                runs++;
+                config.get()
+            },
+            subscriber: {
+                id: 'destroy-cleanup-sub',
+                fn: () => {
+                    subscriberCalls++
+                }
+            }
+        });
+
+        expect(runs).toBe(1);
+        expect(subscriberCalls).toBe(2); // true -> false
+
+        EffectManager.pause();
+
+        try {
+            config.set(2);
+            expect(EffectManager.queuedEffects.has(effect)).toBe(true);
+
+            effect.destroy();
+
+            expect(EffectManager.queuedEffects.has(effect)).toBe(false);
+            expect(effect._fn).toBeNull();
+            expect(effect.fn).toBeNull();
+            expect(effect.isDestroyed).toBe(true)
+        } finally {
+            EffectManager.resume()
+        }
+
+        expect(runs).toBe(1);
+
+        // Detaching isRunning subscribers ensures external writes to isRunning invoke nothing
+        effect.isRunning.set(true);
+        expect(subscriberCalls).toBe(2);
+    });
+
+    test('run() dequeues itself so an unbatched synchronous run during flush does not replay', () => {
+        const cfg1 = new Config(1),
+              cfg2 = new Config(10),
+              seen = [];
+
+        const effectA = new Effect(() => {
+            const value = cfg1.get();
+            cfg2.set(value * 10)
+        });
+
+        const effectB = new Effect(() => {
+            seen.push([cfg1.get(), cfg2.get()])
+        });
+
+        try {
+            seen.length = 0;
+
+            EffectManager.pause();
+            try {
+                cfg1.set(2)
+            } finally {
+                EffectManager.resume()
+            }
+
+            expect(seen).toEqual([[2, 20]])
+        } finally {
+            effectA.destroy();
+            effectB.destroy()
+        }
+    });
 });

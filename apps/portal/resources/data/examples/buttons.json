@@ -126,6 +126,7 @@
     },
     {
         "id": "button-base",
+        "teaches": ["Neo.button.Base"],
         "kind": "component",
         "image": "devmode/tiles/button-base-14.jpg",
         "hasLightCover": true,
@@ -173,6 +174,28 @@
         "component": "SplitButton",
         "feature": "A button with a menu of its own: the main part runs its handler, the arrow opens the alternatives",
         "lookFor": "Press Save for the main action or the arrow for Save as…, Export and Print, and move the icon in the panel."
+    },
+    {
+        "id": "button-segmented",
+        "kind": "component",
+        "image": "devmode/tiles/button-segmented-14.jpg",
+        "hasLightCover": true,
+        "name": "Segmented",
+        "environments": ["Desktop", "Mobile"],
+        "sourceUrl": "examples/button/segmented",
+        "urls": {
+            "devmode": "examples/button/segmented/index.html",
+            "dist_dev": "dist/development/examples/button/segmented/index.html",
+            "dist_esm": "dist/esm/examples/button/segmented/index.html",
+            "dist_prod": "dist/production/examples/button/segmented/index.html"
+        },
+        "hiddenIn": [],
+        "family": "buttons",
+        "order": 1357,
+        "since": "14.3.0",
+        "component": "Segmented",
+        "feature": "One choice out of a few, side by side",
+        "lookFor": "Move with the arrow keys and choose with Space. They pass over the disabled month."
     },
     {
         "id": "menu-list",

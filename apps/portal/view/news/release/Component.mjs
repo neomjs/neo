@@ -2,6 +2,7 @@ import ContentComponent   from '../../../../../src/app/content/Component.mjs';
 import {rewriteRepoLinks} from '../../../Util.mjs';
 
 /**
+ * @summary Content component resolving and rewriting links for the release view pages.
  * @class Portal.view.news.release.Component
  * @extends Neo.app.content.Component
  */

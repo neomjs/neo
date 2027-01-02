@@ -1,7 +1,7 @@
 import Base from './Base.mjs';
 
 /**
- * Basic CRUD support for window.localStorage
+ * @summary Basic CRUD support for window.localStorage.
  * @class Neo.main.addon.LocalStorage
  * @extends Neo.main.addon.Base
  */
