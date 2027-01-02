@@ -28,10 +28,11 @@ test.beforeEach(() => {
     calls    = [];
     Neo.Main = {
         ...main,
-        getWindowData: async () => ({innerHeight: 700, outerHeight: 780, screenLeft: 10, screenTop: 20}),
-        windowClose  : async data => {calls.push(['close', data]); return true},
-        windowFocus  : async data => {calls.push(['focus', data]); return true},
-        windowOpen   : async data => {calls.push(['open', data]); return true}
+        getWindowData  : async () => ({innerHeight: 700, outerHeight: 780, screenLeft: 10, screenTop: 20}),
+        windowClose    : async data => {calls.push(['close', data]); return true},
+        windowCloseSelf: async data => {calls.push(['closeSelf', data]); return true},
+        windowFocus    : async data => {calls.push(['focus', data]); return true},
+        windowOpen     : async data => {calls.push(['open', data]); return true}
     };
 
     owner  = Neo.create(Container, {appName, items: [{module: Component}, {module: Component}], plugins: [{module: Popout, url: './child/index.html'}], theme: 'neo-theme-neo-dark', windowId: 'home'});
@@ -196,4 +197,182 @@ test('an owner which goes takes its items and the window along', async () => {
 
     // Its listeners are gone, so a window which is late finds nobody
     expect(() => worker.fire('connect', {windowId: popup})).not.toThrow()
+});
+
+test('when the opener disconnects, the popped-out window closes itself and subsequent destroy does not hit the dead opener', async () => {
+    await plugin.open();
+    worker.fire('connect', {windowId: popup});
+
+    worker.fire('disconnect', {windowId: owner.windowId});
+
+    expect(plugin.target).toBe(null);
+    expect(first.isDestroyed).toBe(true);
+    expect(second.isDestroyed).toBe(true);
+    expect(view.items).toEqual([]);
+    expect(calls).toEqual([
+        ['open', expect.any(Object)],
+        ['closeSelf', {windowId: popup}]
+    ]);
+
+    // Simulated reapWindow destroying the opener's views must not call windowClose on the dead opener
+    owner.destroy();
+    await Promise.resolve();
+
+    expect(calls).toHaveLength(2);
+    expect(view.items).toEqual([])
+});
+
+test('when the browser refuses windowCloseSelf after opener disconnect, the popped-out window shows a plain-text notice instead of staying blank', async () => {
+    let resolveCloseSelf;
+
+    Neo.Main.windowCloseSelf = data => {
+        calls.push(['closeSelf', data]);
+        return new Promise(resolve => {resolveCloseSelf = resolve})
+    };
+
+    await plugin.open();
+    worker.fire('connect', {windowId: popup});
+
+    // Opener disconnects, then reapWindow destroys owner & plugin BEFORE windowCloseSelf settles
+    worker.fire('disconnect', {windowId: owner.windowId});
+    owner.destroy();
+
+    expect(plugin.isDestroyed).toBe(true);
+    expect(view.isDestroyed).toBeFalsy();
+    expect(view.items).toEqual([]);
+
+    // Browser refuses window.close()
+    resolveCloseSelf(false);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(view.items).toHaveLength(1);
+    expect(view.items[0].text).toBe('Main window closed or reloaded.');
+    expect(view.items[0].role).toBe('status')
+});
+
+test('a PortDisconnectedError from windowCloseSelf means the popup already closed and adds no notice', async () => {
+    Neo.Main.windowCloseSelf = async data => {
+        calls.push(['closeSelf', data]);
+        throw Object.assign(new Error('Worker port disconnected before reply'), {
+            code    : 'NEO_DEAD_PORT',
+            name    : 'PortDisconnectedError',
+            windowId: popup
+        })
+    };
+
+    await plugin.open();
+    worker.fire('connect', {windowId: popup});
+    worker.fire('disconnect', {windowId: owner.windowId});
+    owner.destroy();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(view.items).toEqual([])
+});
+
+test('closeOnOpenerDisconnect: false leaves the popped-out window open for its owner to show its own end screen', async () => {
+    const customOwner = Neo.create(Container, {
+              appName,
+              items   : [{module: Component}],
+              plugins : [{module: Popout, closeOnOpenerDisconnect: false, url: './child/index.html'}],
+              windowId: 'home'
+          }),
+          customPlugin = customOwner.getPlugin('popout'),
+          customView   = Neo.create(Container, {appName, windowId: 'customPopup'});
+
+    Neo.apps.customPopup           = {mainView: customView};
+    Neo.windowConfigs.customPopup  = {url: {search: `?id=${customPlugin.id}`}};
+    customOwner.getDomRect         = async () => ({height: 300, left: 40, top: 100, width: 500});
+
+    try {
+        await customPlugin.open();
+        worker.fire('connect', {windowId: 'customPopup'});
+        expect(customPlugin.target).toBe(customView);
+
+        worker.fire('disconnect', {windowId: 'home'});
+
+        // Target stays attached until owner.destroy() so owner can read isDetached() and render its own end screen
+        expect(customPlugin.target).toBe(customView);
+        expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([]);
+
+        customOwner.destroy();
+        expect(customView.items).toEqual([]);
+        expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([]);
+        expect(calls.filter(([name]) => name === 'close')).toEqual([])
+    } finally {
+        customOwner.isDestroyed || customOwner.destroy();
+        customView.isDestroyed  || customView.destroy();
+        delete Neo.apps.customPopup;
+        delete Neo.windowConfigs.customPopup
+    }
+});
+
+test('when the opener disconnects before a newly opened popup connects, the late-connecting popup closes itself', async () => {
+    await plugin.open();
+    worker.fire('disconnect', {windowId: owner.windowId});
+    owner.destroy();
+
+    expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([]);
+
+    // Popup finishes booting after opener is already gone
+    worker.fire('connect', {windowId: popup});
+    await Promise.resolve();
+
+    expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([['closeSelf', {windowId: popup}]]);
+    expect(view.items).toEqual([])
+});
+
+test('when the opener leaves after the owner moved to another window, the popup stays open and close() falls back to windowCloseSelf', async () => {
+    await plugin.open();
+    worker.fire('connect', {windowId: popup});
+
+    owner.windowId = 'another';
+    worker.fire('disconnect', {windowId: 'home'});
+
+    expect(plugin.target).toBe(view);
+    expect(view.items).toEqual([first, second]);
+    expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([]);
+
+    expect(await plugin.close()).toBe(true);
+    expect(calls.at(-1)).toEqual(['closeSelf', {windowId: popup}])
+});
+
+test('two plugins in one app with two windows open: closing one leaves the other alone', async () => {
+    const otherOwner = Neo.create(Container, {
+              appName,
+              items   : [{module: Component}],
+              plugins : [{module: Popout, url: './child/index.html'}],
+              windowId: 'home'
+          }),
+          otherPlugin = otherOwner.getPlugin('popout'),
+          otherView   = Neo.create(Container, {appName, windowId: 'otherPopup'}),
+          otherItem   = otherOwner.items[0];
+
+    Neo.apps.otherPopup          = {mainView: otherView};
+    Neo.windowConfigs.otherPopup = {url: {search: `?id=${otherPlugin.id}`}};
+    otherOwner.getDomRect        = async () => ({height: 300, left: 40, top: 100, width: 500});
+
+    try {
+        await plugin.open();
+        worker.fire('connect', {windowId: popup});
+
+        await otherPlugin.open();
+        worker.fire('connect', {windowId: 'otherPopup'});
+
+        expect(plugin.target).toBe(view);
+        expect(otherPlugin.target).toBe(otherView);
+
+        worker.fire('disconnect', {windowId: popup});
+
+        expect(plugin.target).toBe(null);
+        expect(owner.items).toEqual([first, second]);
+        expect(otherPlugin.target).toBe(otherView);
+        expect(otherView.items).toEqual([otherItem])
+    } finally {
+        otherOwner.isDestroyed || otherOwner.destroy();
+        otherView.isDestroyed  || otherView.destroy();
+        delete Neo.apps.otherPopup;
+        delete Neo.windowConfigs.otherPopup
+    }
 });
