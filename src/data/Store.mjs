@@ -2109,6 +2109,71 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Reads one field of a held row by key and subscribes the active `Neo.core.Effect` when tracking.
+     *
+     * Resolves the current held row via {@link #getRow} on every call so filtering and lazy hydration preserve
+     * held-membership identity while row replacement under the same key binds to the new instance instead of a
+     * retired record. Internal Store lookups run with dependency tracking paused so only the fine-grained
+     * `(recordInstance, fieldName)` point registers. Inside a tracking Effect, a raw Turbo Mode row hydrates via
+     * {@link #hydrateRecord} (preserving its membership token); outside an Effect or while tracking is paused,
+     * raw rows remain unhydrated and resolve through {@link #resolveRow}. Returns `undefined` when the key is not
+     * held by this store or the store is destroyed.
+     * @param {Number|String} key       Canonical or raw row key resolved through {@link #getRow}
+     * @param {String}        fieldName Declared or dotted field name to read
+     * @returns {*} Current field value, or `undefined` when absent
+     */
+    readField(key, fieldName) {
+        let me = this;
+
+        if (me.isDestroyed || typeof fieldName !== 'string' || !fieldName) return undefined;
+
+        let tracking = !EffectManager.isTrackingPaused && Boolean(EffectManager.getActiveEffect()),
+            item;
+
+        EffectManager.pauseTracking();
+        try {
+            item = me.getRow(key);
+            if (item === undefined) return undefined;
+
+            if (!RecordFactory.isRecord(item)) {
+                if (!tracking) return RecordFactory.readRowField(me.resolveRow(item, [fieldName]), fieldName);
+                item = me.hydrateRecord(item)
+            }
+        } finally { EffectManager.resumeTracking() }
+
+        return RecordFactory.readField(item, fieldName)
+    }
+
+    /**
+     * @summary Reads selected fields of a held row by key into a fresh detached plain object without hydrating raw rows.
+     *
+     * Resolves the current held row via {@link #getRow} (covering filtered-out rows and canonical keys under held
+     * membership) with dependency tracking paused, evaluates requested model fields via {@link #resolveRow}, and
+     * clones each selected value so mutating the returned object never mutates the Store row or live `Record`.
+     * Immediately observes `setSilent()` writes while leaving raw Turbo Mode rows unhydrated and untouched.
+     * Returns `null` when the key is not held by this store or the store is destroyed.
+     * @param {Number|String}   key        Canonical or raw row key resolved through {@link #getRow}
+     * @param {String|String[]} fieldNames Field names (or dotted nested paths) to snapshot
+     * @returns {Object|null} Detached plain object of selected fields, or `null` when the key is not held
+     */
+    readFields(key, fieldNames) {
+        let me = this;
+
+        if (me.isDestroyed) return null;
+
+        EffectManager.pauseTracking();
+        try {
+            let item = me.getRow(key);
+
+            if (item === undefined) return null;
+
+            let names = typeof fieldNames === 'string' ? [fieldNames] : (fieldNames ? [...fieldNames] : []);
+
+            return RecordFactory.copyRowFields(names.length ? me.resolveRow(item, names) : item, names)
+        } finally { EffectManager.resumeTracking() }
+    }
+
+    /**
      * @summary Checks current opt-in and exact population identity, excluding stale retained records.
      * Given the changed fields, only a filter that reads one reapplies: its `fields`, else its `property`, while a
      * `filterBy` without `fields` may read any. A batch passes no record: its rows are ones the store holds.
@@ -2267,16 +2332,9 @@ class Store extends Collection {
         me.assertNotSealing();
 
         if (seal) {
-            me.assertCanEnterSeal({
-                hasHistorySeal: Boolean(me.#historySeal),
-                hasPendingSeal: Boolean(me.#rowSeal),
-                reviewed
-            });
-            me.assertAllRowKeys(changes);
+            let empty = me.prepareRowBatchSeal({changes, hasHistorySeal: Boolean(me.#historySeal), hasPendingSeal: Boolean(me.#rowSeal), reviewed, seal});
 
-            if (!changes.length) {
-                return me.runEmptyRowSeal(seal)
-            }
+            if (empty) return empty
         }
 
         let {missing, rows} = me.collectRowBatchChanges(changes),
@@ -2290,7 +2348,8 @@ class Store extends Collection {
                 historyScope = null,
                 paused       = false,
                 written      = false,
-                carrier, fields;
+                carrier      = null,
+                fields;
 
             rows = [...rows.values()];
             me.beginDeltaScope(reviewed, missing);
@@ -2300,19 +2359,11 @@ class Store extends Collection {
                 EffectManager.pause();
                 paused = true;
                 me.#rowBatchDepth++;
-                carrier = seal ? {consumed: false, depth: me.#rowBatchDepth, fn: seal} : null;
-
-                if (carrier) {
-                    me.#rowSeal = carrier
-                }
+                if (seal) me.#rowSeal = carrier = {consumed: false, depth: me.#rowBatchDepth, fn: seal};
 
                 try {
                     errors = me.writeRows(rows);
-
-                    if (carrier && !carrier.consumed) {
-                        throw new Error(`${me.className}: writeRows() returned without consuming updateRows seal`)
-                    }
-
+                    me.assertRowSealConsumed(carrier);
                     written = true;
 
                     // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
@@ -2322,10 +2373,7 @@ class Store extends Collection {
 
                     me.#reapply(me.shouldReapplyFilters(null, changed), rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item})))
                 } finally {
-                    if (carrier && me.#rowSeal === carrier) {
-                        me.#rowSeal = null
-                    }
-
+                    if (carrier && me.#rowSeal === carrier) me.#rowSeal = null;
                     written && me.flushBatchRecords?.(errors);
                     me.#rowBatchDepth--
                 }
@@ -2466,22 +2514,7 @@ class Store extends Collection {
         me.#batchRecords = new Set(records.map(({item}) => item));
 
         try {
-            return me.finishReviewedWrite(RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
-                let hydrations = [],
-                    snapshots  = [];
-
-                try {
-                    raw.forEach(row => me.prepareRawRow(row, snapshots));
-                    let delta = me.admitRowBatch({before, history, owner, rows});
-                    rowSeal && me.invokeRowSeal({hydrations, raw, rows, seal: rowSeal});
-                    hydrations.length && me.syncHydratedBatchRows(rows);
-                    me.finalizeRowBatch(delta)
-                } catch (error) {
-                    me.rollbackRowBatch(snapshots);
-                    hydrations.length && me.restoreHydratedRawRows(hydrations);
-                    throw error
-                }
-            }))
+            return me.finishReviewedWrite(RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => me.commitRowBatchSeal({before, history, owner, raw, rows, rowSeal})))
         } finally {
             me.#batchRecords = previous
         }
