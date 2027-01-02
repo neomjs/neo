@@ -192,6 +192,12 @@ class BranchSwitcher extends Container {
      * @private
      */
     #branchListeners = null
+    /**
+     * True once keyboard navigation listeners have been attached to this switcher.
+     * @member {Boolean} #keydownWired=false
+     * @private
+     */
+    #keydownWired = false
 
     /**
      * @summary Rebinds branch change listeners and refreshes stepper state when {@link #branches} changes.
@@ -211,10 +217,11 @@ class BranchSwitcher extends Container {
                 siblingsChange: me.onBranchesChange,
                 updateKey     : me.onBranchesUpdateKey
             };
-            value.on(me.#branchListeners)
+            value.on(me.#branchListeners);
+            me.isConstructed && me.wireKeyDown()
         }
 
-        me.isConstructed && me.syncState()
+        me.isConstructed && (value || !me.hidden) && me.syncState()
     }
 
     /**
@@ -224,7 +231,11 @@ class BranchSwitcher extends Container {
      * @protected
      */
     afterSetMessageId(value, oldValue) {
-        this.isConstructed && this.syncState()
+        let me = this;
+
+        if (me.isConstructed && (me.branches?.isBranched || !me.hidden)) {
+            me.syncState()
+        }
     }
 
     /**
@@ -287,12 +298,10 @@ class BranchSwitcher extends Container {
 
         let me = this;
 
-        me.addDomListeners({
-            keydown: me.onKeyDown,
-            scope  : me
-        });
-
-        me.syncState()
+        if (me.branches) {
+            me.wireKeyDown();
+            me.syncState()
+        }
     }
 
     /**
@@ -458,6 +467,21 @@ class BranchSwitcher extends Container {
         }
 
         me.#branchListeners = null
+    }
+    /**
+     * @summary Lazily attaches keyboard arrow navigation listeners once a {@link #branches} instance is bound.
+     * @protected
+     */
+    wireKeyDown() {
+        let me = this;
+
+        if (!me.#keydownWired) {
+            me.#keydownWired = true;
+            me.addDomListeners({
+                keydown: me.onKeyDown,
+                scope  : me
+            })
+        }
     }
 }
 

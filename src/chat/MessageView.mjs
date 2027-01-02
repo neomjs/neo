@@ -653,7 +653,7 @@ class MessageView extends Container {
             })
         }
 
-        me.syncBranchSwitcher();
+        me.branches && me.syncBranchSwitcher();
         me.syncActionButtons();
         me.syncChrome();
         me.reconcileParts()
@@ -979,10 +979,19 @@ class MessageView extends Container {
             switcher = me.getReference('branch-switcher');
 
         if (switcher && !switcher.isDestroyed) {
-            switcher.set({
-                branches : me.branches,
-                messageId: me.record?.id ?? null
-            })
+            let {branches} = me;
+
+            if (!branches && !switcher.branches) {
+                return
+            }
+
+            let messageId = branches ? (me.record?.id ?? null) : null;
+
+            if (switcher.branches === branches && switcher.messageId === messageId) {
+                return
+            }
+
+            switcher.set({branches, messageId})
         }
     }
 

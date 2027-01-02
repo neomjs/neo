@@ -87,11 +87,42 @@ class Branches extends Base {
      */
     #forkParents = new Set()
     /**
+     * True once full parent/child tree indices have been materialized; stays false on strictly linear conversations
+     * so unbranched appends avoid per-record Map/Set allocations until a fork, orphan, removal, or edit occurs.
+     * @member {Boolean} #indexBuilt=false
+     * @private
+     */
+    #indexBuilt = false
+    /**
      * True once {@link #pathStore} has installed its active-path filter after a fork.
      * @member {Boolean} #isBranched=false
      * @private
      */
     #isBranched = false
+    /**
+     * True while on the lazy linear fast path with mixed-role unlinked root messages (`parentId === null`).
+     * @member {Boolean} #linearFlat=false
+     * @private
+     */
+    #linearFlat = false
+    /**
+     * True while on the lazy linear fast path after at least one non-null `parentId` has been observed.
+     * @member {Boolean} #linearLinked=false
+     * @private
+     */
+    #linearLinked = false
+    /**
+     * Role of the first root message observed on the lazy linear fast path.
+     * @member {String|null} #linearRootRole=null
+     * @private
+     */
+    #linearRootRole = null
+    /**
+     * Key of the most recently appended linear record while `#indexBuilt` is false.
+     * @member {String|Number|null} #linearTailId=null
+     * @private
+     */
+    #linearTailId = null
     /**
      * Remembers the last active child key chosen below each parent key so returning to a version reopens its last leaf.
      * @member {Map<String|Number|Symbol, String|Number>} #lastChildByParent=new Map()
@@ -204,6 +235,14 @@ class Branches extends Base {
     }
 
     /**
+     * True once a genuine sibling fork has activated the active-path filter on {@link #pathStore}.
+     * @returns {Boolean}
+     */
+    get isBranched() {
+        return this.#isBranched
+    }
+
+    /**
      * Missing-parent references currently hanging on the root, as `{messageId, parentId}` entries.
      * @returns {Array<{messageId: String|Number, parentId: String|Number}>}
      */
@@ -271,6 +310,55 @@ class Branches extends Base {
     }
 
     /**
+     * @summary Advances the allocation-free linear fast path over `items`; returns `false` on any fork, orphan, or out-of-order parent.
+     * @param {Object[]}      items Candidate records to scan in order
+     * @param {Neo.data.Store} store Source store supplying keys
+     * @returns {Boolean} True when the conversation remains strictly linear
+     * @protected
+     */
+    advanceLinearItems(items, store) {
+        let me       = this,
+            keyProp  = store.keyProperty,
+            tailId   = me.#linearTailId,
+            rootRole = me.#linearRootRole,
+            flat     = me.#linearFlat,
+            linked   = me.#linearLinked;
+
+        for (let i = 0, len = items.length; i < len; i++) {
+            let item = items[i];
+            if (!item) continue;
+
+            let key         = item[keyProp] ?? store.getKey(item),
+                rawParentId = item.parentId ?? null;
+
+            if (rawParentId !== null) {
+                if (flat || tailId === null || rawParentId !== tailId) return false;
+                tailId = key;
+                linked = true
+            } else {
+                let role = item.role || 'assistant';
+
+                if (tailId === null) {
+                    tailId   = key;
+                    rootRole = role
+                } else if (!linked && (flat || role !== rootRole)) {
+                    flat   = true;
+                    tailId = key
+                } else {
+                    return false
+                }
+            }
+        }
+
+        me.#linearTailId   = tailId;
+        me.#linearRootRole = rootRole;
+        me.#linearFlat     = flat;
+        me.#linearLinked   = linked;
+        me.#activeLeafId   = tailId;
+        return true
+    }
+
+    /**
      * @summary Rebinds tree indices, source listeners, and {@link #pathStore} whenever {@link #store} changes.
      * @param {Neo.data.Store|null} value    Incoming source store
      * @param {Neo.data.Store|null} oldValue Previous source store
@@ -307,7 +395,10 @@ class Branches extends Base {
             return
         }
 
-        me.rebuildIndexFromStore(value);
+        if (!me.advanceLinearItems(value._items || [], value)) {
+            me.#indexBuilt = true;
+            me.rebuildIndexFromStore(value)
+        }
 
         // Register Branches pre-listeners BEFORE pathStore sets sourceId so tree indices and #pathIds
         // settle before pathStore.onMutate mirrors or filters each source mutation.
@@ -406,6 +497,18 @@ class Branches extends Base {
     }
 
     /**
+     * @summary Resets per-mutation post-listener flags for O(1) pass-through updates.
+     * @protected
+     */
+    clearPendingMutateFlags() {
+        let me = this;
+
+        me.#silencedPathMutate     = false;
+        me.#needsPathRefilter      = false;
+        me.#pendingAffectedParents = null
+    }
+
+    /**
      * @summary Unsubscribes all source listeners and destroys the owned {@link #pathStore} without touching {@link #store}.
      * @param {...*} args Arguments forwarded to `super.destroy()`
      */
@@ -476,6 +579,19 @@ class Branches extends Base {
     }
 
     /**
+     * @summary Materializes the full parent/child tree indices lazily on the first fork, edit, selection, or structural mutation.
+     * @protected
+     */
+    ensureIndex() {
+        let me = this;
+
+        if (me.#indexBuilt) return;
+
+        me.#indexBuilt = true;
+        me.store && !me.store.isDestroyed && me.rebuildIndexFromStore(me.store)
+    }
+
+    /**
      * @summary Lazily creates and returns the owned borrowed {@link Neo.data.Store}.
      * @returns {Neo.data.Store}
      * @protected
@@ -538,6 +654,7 @@ class Branches extends Base {
      * @param {String|Number|null} parentId Parent message key (or `null` for root) whose next child should be followed
      */
     followNextChild(parentId) {
+        this.ensureIndex();
         this.#pendingFollowParentId = parentId == null ? rootKey : parentId
     }
 
@@ -555,6 +672,8 @@ class Branches extends Base {
             current = messageId,
             seen    = new Set(),
             children, nextId;
+
+        me.ensureIndex();
 
         while (current != null && !seen.has(current)) {
             seen.add(current);
@@ -806,7 +925,58 @@ class Branches extends Base {
             addedItems   = opts?.addedItems   || [],
             removedItems = opts?.removedItems || [];
 
-        if (!store || !pathStore || me.isDestroyed) {
+        if (!store || !pathStore || me.isDestroyed) return;
+
+        // Fast linear path: zero Map/Set/array allocations while conversation remains strictly linear.
+        if (!me.#indexBuilt) {
+            if (addedItems.length === 0 && store.count === 0) {
+                me.#linearTailId = me.#linearRootRole = me.#activeLeafId = null;
+                me.#linearFlat   = me.#linearLinked   = false;
+                return me.clearPendingMutateFlags()
+            }
+
+            if (addedItems.length === 0 && removedItems.length === 1 && me.getRecordKey(removedItems[0]) === me.#linearTailId) {
+                let last = store.getAt(store.count - 1);
+
+                me.#linearTailId = me.#activeLeafId = last ? me.getRecordKey(last) : null;
+                if (store.count <= 1) {
+                    me.#linearFlat     = me.#linearLinked = false;
+                    me.#linearRootRole = last ? (last.role || 'assistant') : null
+                }
+
+                return me.clearPendingMutateFlags()
+            }
+
+            if (removedItems.length === 0 && me.advanceLinearItems(addedItems, store)) {
+                return me.clearPendingMutateFlags()
+            }
+
+            let prevTailId = me.#linearTailId;
+
+            me.#indexBuilt = true;
+            me.rebuildIndexFromStore(store);
+            if (!me.hasActiveForks()) return me.clearPendingMutateFlags();
+
+            if (prevTailId != null && store.has(prevTailId)) {
+                let leaf = prevTailId;
+                for (let i = 0, len = addedItems.length; i < len; i++) {
+                    let addedKey = me.getRecordKey(addedItems[i]);
+                    if (me.#parentById.get(addedKey) === leaf) leaf = addedKey
+                }
+                me.#activeLeafId = leaf;
+                me.rememberPathEdges(leaf)
+            }
+
+            let affected = new Set();
+            for (let i = 0, len = addedItems.length; i < len; i++) {
+                let p = me.#parentById.get(me.getRecordKey(addedItems[i]));
+                p !== undefined && affected.add(p)
+            }
+
+            pathStore.startUpdate(true);
+            me.#silencedPathMutate     = true;
+            me.#needsPathRefilter      = true;
+            me.#pendingAffectedParents = affected;
             return
         }
 
@@ -823,40 +993,28 @@ class Branches extends Base {
 
             for (const item of removedItems) {
                 let key = me.getRecordKey(item);
-
-                if (me.isOnPath(key)) {
-                    removedOnPath = true
-                }
-
+                if (me.isOnPath(key)) removedOnPath = true;
                 me.unindexRecord({affectedParents, record: item, removedKeys})
             }
         }
 
-        if (addedItems.length > 0) {
-            for (const item of addedItems) {
-                let key             = me.getRecordKey(item),
-                    hadWaitingChild = me.#orphansByMissingParent.has(key),
-                    parentKey       = me.indexRecord(item, affectedParents);
+        for (const item of addedItems) {
+            let key       = me.getRecordKey(item),
+                parentKey = me.indexRecord(item, affectedParents);
 
-                if (hadWaitingChild) {
-                    reattachedOrphan = true
-                }
+            if (me.#orphansByMissingParent.has(key)) reattachedOrphan = true;
 
-                if (me.#pendingFollowParentId !== null && parentKey === me.#pendingFollowParentId) {
-                    followCandidate          = key;
-                    me.#pendingFollowParentId = null
-                } else if (!wasBranched && !me.hasActiveForks()) {
-                    me.#activeLeafId = key;
-                    me.#lastChildByParent.set(parentKey, key)
-                } else if (
-                    (me.#activeLeafId === null && parentKey === rootKey) ||
-                    (me.#activeLeafId !== null && parentKey === me.#activeLeafId)
-                ) {
-                    me.#activeLeafId = key;
-                    me.#pathIds.add(key);
-                    me.#lastChildByParent.set(parentKey, key);
-                    activePathTouched = true
-                }
+            if (me.#pendingFollowParentId !== null && parentKey === me.#pendingFollowParentId) {
+                followCandidate          = key;
+                me.#pendingFollowParentId = null
+            } else if (!wasBranched && !me.hasActiveForks()) {
+                me.#activeLeafId = key;
+                me.#lastChildByParent.set(parentKey, key)
+            } else if ((me.#activeLeafId === null && parentKey === rootKey) || (me.#activeLeafId !== null && parentKey === me.#activeLeafId)) {
+                me.#activeLeafId = key;
+                me.#pathIds.add(key);
+                me.#lastChildByParent.set(parentKey, key);
+                activePathTouched = true
             }
         }
 
@@ -867,7 +1025,6 @@ class Branches extends Base {
 
         if (followCandidate !== null) {
             let nextLeaf = me.resolveLeafKey(followCandidate);
-
             me.#activeLeafId = nextLeaf;
             me.rememberPathEdges(nextLeaf);
             me.rebuildActivePathIds();
@@ -876,23 +1033,16 @@ class Branches extends Base {
 
         let nowBranched = me.hasActiveForks();
 
-        // Fast path: still unbranched (zero forks) -> let pathStore.onMutate mirror directly in O(1).
         if (!wasBranched && !nowBranched) {
             if (store.count === 0) {
                 me.#activeLeafId = null
             } else if (me.#activeLeafId === null || !store.has(me.#activeLeafId)) {
                 let last = store.getAt(store.count - 1);
-
                 me.#activeLeafId = last ? me.getRecordKey(last) : null
             }
-
-            me.#silencedPathMutate     = false;
-            me.#needsPathRefilter      = false;
-            me.#pendingAffectedParents = null;
-            return
+            return me.clearPendingMutateFlags()
         }
 
-        // First fork transition: silence pathStore.onMutate so the new item lands in _items, then activate filter after.
         if (!wasBranched && nowBranched) {
             pathStore.startUpdate(true);
             me.#silencedPathMutate     = true;
@@ -901,7 +1051,6 @@ class Branches extends Base {
             return
         }
 
-        // Already branched: allow O(1) pass-through ONLY when every added record is on-path and no path rebuild is needed.
         let allAddedOnPath = addedItems.length > 0 && addedItems.every(item => me.#pathIds.has(me.getRecordKey(item)));
 
         if (allAddedOnPath && !removedOnPath && !reattachedOrphan && followCandidate === null && removedItems.length === 0) {
@@ -911,17 +1060,9 @@ class Branches extends Base {
             return
         }
 
-        // Off-path mutation or structural change: silence pathStore.onMutate so allItems absorbs changes with zero events,
-        // and refilter in onSourceMutateAfter only when the visible path actually changed.
         pathStore.startUpdate(true);
-        me.#silencedPathMutate = true;
-        me.#needsPathRefilter  = Boolean(
-            activePathTouched ||
-            removedOnPath ||
-            reattachedOrphan ||
-            followCandidate !== null ||
-            prevLeafId !== me.#activeLeafId
-        );
+        me.#silencedPathMutate     = true;
+        me.#needsPathRefilter      = Boolean(activePathTouched || removedOnPath || reattachedOrphan || followCandidate !== null || prevLeafId !== me.#activeLeafId);
         me.#pendingAffectedParents = affectedParents
     }
 
@@ -934,20 +1075,17 @@ class Branches extends Base {
             pathStore       = me.#pathStore,
             pendingAffected = me.#pendingAffectedParents;
 
-        if (!me.#silencedPathMutate && !me.#needsPathRefilter && !pendingAffected) {
-            return
-        }
+        if (!me.#silencedPathMutate && !me.#needsPathRefilter && !pendingAffected) return;
 
         let needsRefilter = me.#needsPathRefilter;
 
         me.#pendingAffectedParents = null;
+        me.#needsPathRefilter      = false;
 
         if (me.#silencedPathMutate && pathStore && !pathStore.isDestroyed) {
             me.#silencedPathMutate = false;
             pathStore.endUpdate(true)
         }
-
-        me.#needsPathRefilter = false;
 
         if (needsRefilter && pathStore && !pathStore.isDestroyed && !me.isDestroyed) {
             if (!me.#isBranched && me.hasActiveForks()) {
@@ -972,21 +1110,38 @@ class Branches extends Base {
             pathStore = me.#pathStore,
             record    = data?.record;
 
-        if (!record || !pathStore || me.isDestroyed) {
-            return
-        }
+        if (!record || !pathStore || me.isDestroyed) return;
 
         let key         = me.getRecordKey(record),
             parentField = data.fields?.find(field => field.name === 'parentId'),
             justEntered = false;
 
-        if (parentField) {
-            justEntered = me.reparentRecord(record, key)
+        if (!me.#indexBuilt) {
+            if (!parentField) {
+                pathStore.has(key) && pathStore.onRecordChange(data);
+                return
+            }
+
+            let prevTailId = me.#linearTailId;
+            me.#indexBuilt = true;
+            me.rebuildIndexFromStore(me.store);
+
+            if (me.hasActiveForks()) {
+                if (prevTailId != null && me.store?.has(prevTailId)) {
+                    me.#activeLeafId = prevTailId;
+                    me.rememberPathEdges(prevTailId)
+                }
+                me.activateBranchFilter();
+                let parentKey = me.#parentById.get(key);
+                parentKey !== undefined && me.notifyAffectedParents(new Set([parentKey]))
+            } else if (me.isOnPath(key) && pathStore.has(key)) {
+                pathStore.onRecordChange(data)
+            }
+            return
         }
 
-        if (!justEntered && me.isOnPath(key) && pathStore.has(key)) {
-            pathStore.onRecordChange(data)
-        }
+        if (parentField) justEntered = me.reparentRecord(record, key);
+        if (!justEntered && me.isOnPath(key) && pathStore.has(key)) pathStore.onRecordChange(data)
     }
 
     /**
@@ -999,103 +1154,60 @@ class Branches extends Base {
      */
     onSourceUpdateKey({item, newKey, oldKey}) {
         let me        = this,
-            pathStore = me.#pathStore;
+            pathStore = me.#pathStore,
+            rekey     = (map, from, to) => {
+                if (!map?.has(from)) return false;
+                let val = map.get(from);
+                map.delete(from);
+                map.set(to, val);
+                return true
+            };
 
-        if (!pathStore || oldKey === newKey || me.isDestroyed) {
-            return
+        if (!pathStore || oldKey === newKey || me.isDestroyed) return;
+
+        if (!me.#indexBuilt) {
+            if (oldKey === me.#linearTailId) {
+                me.#linearTailId = me.#activeLeafId = newKey
+            } else {
+                me.ensureIndex()
+            }
         }
 
-        let parentKey = me.#parentById.get(oldKey);
+        let parentKey = me.#indexBuilt ? me.#parentById.get(oldKey) : undefined;
 
         if (parentKey !== undefined) {
-            me.#parentById.delete(oldKey);
-            me.#parentById.set(newKey, parentKey);
-
-            let siblings = me.#childrenByParent.get(parentKey);
-
-            if (siblings) {
-                let idx = siblings.indexOf(oldKey);
-
-                if (idx !== -1) {
-                    siblings[idx] = newKey
-                }
-            }
-
-            if (me.#lastChildByParent.get(parentKey) === oldKey) {
-                me.#lastChildByParent.set(parentKey, newKey)
-            }
+            rekey(me.#parentById, oldKey, newKey);
+            let siblings = me.#childrenByParent.get(parentKey),
+                idx      = siblings ? siblings.indexOf(oldKey) : -1;
+            if (idx !== -1) siblings[idx] = newKey;
+            if (me.#lastChildByParent.get(parentKey) === oldKey) me.#lastChildByParent.set(parentKey, newKey)
         }
 
         if (me.#rawParentById.has(oldKey)) {
-            let rawParent = me.#rawParentById.get(oldKey);
-
-            me.#rawParentById.delete(oldKey);
-            me.#rawParentById.set(newKey, rawParent);
-
-            let orphanSet = rawParent != null ? me.#orphansByMissingParent.get(rawParent) : null;
-
-            if (orphanSet?.delete(oldKey)) {
-                orphanSet.add(newKey)
-            }
+            let rawParent = me.#rawParentById.get(oldKey),
+                orphanSet = rawParent != null ? me.#orphansByMissingParent.get(rawParent) : null;
+            rekey(me.#rawParentById, oldKey, newKey);
+            if (orphanSet?.delete(oldKey)) orphanSet.add(newKey)
         }
 
-        if (me.#reportedMissingParents.has(oldKey)) {
-            let missingParent = me.#reportedMissingParents.get(oldKey);
-
-            me.#reportedMissingParents.delete(oldKey);
-            me.#reportedMissingParents.set(newKey, missingParent)
-        }
+        rekey(me.#reportedMissingParents, oldKey, newKey);
 
         let childBucket = me.#childrenByParent.get(oldKey);
-
         if (childBucket) {
-            me.#childrenByParent.delete(oldKey);
-            me.#childrenByParent.set(newKey, childBucket);
-
-            for (const childKey of childBucket) {
-                me.#parentById.set(childKey, newKey)
-            }
-
-            if (me.#forkParents.delete(oldKey)) {
-                me.#forkParents.add(newKey)
-            }
+            rekey(me.#childrenByParent, oldKey, newKey);
+            for (const childKey of childBucket) me.#parentById.set(childKey, newKey);
+            if (me.#forkParents.delete(oldKey)) me.#forkParents.add(newKey)
         }
 
-        if (me.#lastChildByParent.has(oldKey)) {
-            let remembered = me.#lastChildByParent.get(oldKey);
-
-            me.#lastChildByParent.delete(oldKey);
-            me.#lastChildByParent.set(newKey, remembered)
-        }
-
-        if (me.#pathIds.delete(oldKey)) {
-            me.#pathIds.add(newKey)
-        }
-
-        if (me.#activeLeafId === oldKey) {
-            me.#activeLeafId = newKey
-        }
-
-        if (me.#pendingFollowParentId === oldKey) {
-            me.#pendingFollowParentId = newKey
-        }
+        rekey(me.#lastChildByParent, oldKey, newKey);
+        if (me.#pathIds.delete(oldKey)) me.#pathIds.add(newKey);
+        if (me.#activeLeafId === oldKey) me.#activeLeafId = newKey;
+        if (me.#pendingFollowParentId === oldKey) me.#pendingFollowParentId = newKey;
 
         let wasVisible = pathStore.map.delete(oldKey);
-
-        if (wasVisible) {
-            pathStore.map.set(newKey, item)
-        }
-
-        if (pathStore.allItems?.map.delete(oldKey)) {
-            pathStore.allItems.map.set(newKey, item)
-        }
-
-        if (pathStore.valueBandsMap?.has(oldKey)) {
-            let bands = pathStore.valueBandsMap.get(oldKey);
-
-            pathStore.valueBandsMap.delete(oldKey);
-            pathStore.valueBandsMap.set(newKey, bands)
-        }
+        if (wasVisible) pathStore.map.set(newKey, item);
+        if (pathStore.allItems?.map.delete(oldKey)) pathStore.allItems.map.set(newKey, item);
+        rekey(pathStore.valueBandsMap, oldKey, newKey);
 
         if (wasVisible) {
             pathStore.fire('updateKey', {item, newKey, oldKey, scope: pathStore});
@@ -1147,6 +1259,8 @@ class Branches extends Base {
 
             me.#activeLeafId = leafId;
             me.rememberPathEdges(leafId)
+        } else {
+            me.#activeLeafId = null
         }
     }
 
@@ -1160,14 +1274,10 @@ class Branches extends Base {
 
         if (!store || store.count === 0) {
             me.#activeLeafId = null;
-            me.#pathIds.clear();
-            return
+            return me.#pathIds.clear()
         }
 
-        if (me.#activeLeafId != null && store.has(me.#activeLeafId)) {
-            me.rebuildActivePathIds();
-            return
-        }
+        if (me.#activeLeafId != null && store.has(me.#activeLeafId)) return me.rebuildActivePathIds();
 
         let last   = store.getAt(store.count - 1),
             nextId = last ? me.getRecordKey(last) : null;
@@ -1232,11 +1342,7 @@ class Branches extends Base {
         while (current != null && current !== rootKey && !seen.has(current)) {
             seen.add(current);
             parentKey = me.#parentById.get(current);
-
-            if (parentKey === undefined) {
-                break
-            }
-
+            if (parentKey === undefined) break;
             me.#lastChildByParent.set(parentKey, current);
             current = parentKey === rootKey ? null : parentKey
         }
@@ -1258,24 +1364,15 @@ class Branches extends Base {
             affectedParents = new Set(),
             newParentKey    = rootKey;
 
-        if (oldParentKey === undefined) {
-            return false
-        }
+        if (oldParentKey === undefined || oldRawParent === newRawParent) return false;
 
-        if (oldRawParent === newRawParent) {
-            return false
-        }
-
-        // Remove old raw-parent bookkeeping.
         if (oldRawParent != null) {
             me.#nonNullParentCount = Math.max(0, me.#nonNullParentCount - 1);
             let oldOrphans = me.#orphansByMissingParent.get(oldRawParent);
-
             if (oldOrphans) {
                 oldOrphans.delete(key);
                 oldOrphans.size === 0 && me.#orphansByMissingParent.delete(oldRawParent)
             }
-
             me.#reportedMissingParents.delete(key)
         } else {
             me.updateRootRoleCount(record.role || 'assistant', -1)
@@ -1284,10 +1381,8 @@ class Branches extends Base {
         me.unlinkChild(oldParentKey, key);
         affectedParents.add(oldParentKey);
 
-        // Apply new raw-parent bookkeeping.
         if (newRawParent != null) {
             me.#nonNullParentCount++;
-
             if (newRawParent !== key && store?.has(newRawParent)) {
                 newParentKey = newRawParent
             } else {
@@ -1302,7 +1397,6 @@ class Branches extends Base {
         me.linkChild(newParentKey, key);
         affectedParents.add(newParentKey);
 
-        // Follow caller-initiated retry target when its new child attaches.
         if (me.#pendingFollowParentId !== null && newParentKey === me.#pendingFollowParentId) {
             me.#pendingFollowParentId = null;
             me.select(key);
@@ -1310,10 +1404,9 @@ class Branches extends Base {
             return true
         }
 
-        let wasBranched = me.#isBranched,
-            nowBranched = me.hasActiveForks();
+        let wasBranched = me.#isBranched;
 
-        if (!wasBranched && nowBranched) {
+        if (!wasBranched && me.hasActiveForks()) {
             me.activateBranchFilter();
             me.notifyAffectedParents(affectedParents);
             return false
@@ -1325,25 +1418,16 @@ class Branches extends Base {
             return false
         }
 
-        // Fast O(1) path extension when a late-linked record attaches directly onto the current active leaf.
         if (me.#activeLeafId !== null && newParentKey === me.#activeLeafId && !me.#pathIds.has(key)) {
             let newLeaf = me.resolveLeafKey(key);
-
             me.#activeLeafId = newLeaf;
             me.rememberPathEdges(newLeaf);
             me.rebuildActivePathIds();
-
-            if (newLeaf === key) {
-                me.appendToPathStore([record])
-            } else {
-                me.syncPathStore()
-            }
-
+            newLeaf === key ? me.appendToPathStore([record]) : me.syncPathStore();
             me.notifyAffectedParents(affectedParents);
             return true
         }
 
-        // If an already-visible record moved parents, rebuild active path cleanly.
         if (me.#pathIds.has(key)) {
             me.rebuildActivePathIds();
             me.syncPathStore()
@@ -1360,23 +1444,16 @@ class Branches extends Base {
     resetState() {
         let me = this;
 
-        me.#activeLeafId           = null;
-        me.#isBranched             = false;
-        me.#needsPathRefilter      = false;
-        me.#nonNullParentCount     = 0;
-        me.#pendingAffectedParents = null;
-        me.#pendingFollowParentId  = null;
-        me.#silencedPathMutate     = false;
+        me.#activeLeafId       = me.#linearRootRole        = me.#linearTailId = me.#pendingAffectedParents = me.#pendingFollowParentId = null;
+        me.#indexBuilt         = me.#isBranched            = me.#linearFlat   = me.#linearLinked           = me.#needsPathRefilter     = me.#silencedPathMutate = false;
+        me.#nonNullParentCount = 0;
 
-        me.#childrenByParent.clear();
-        me.#forkParents.clear();
-        me.#lastChildByParent.clear();
-        me.#orphansByMissingParent.clear();
-        me.#parentById.clear();
-        me.#pathIds.clear();
-        me.#rawParentById.clear();
-        me.#reportedMissingParents.clear();
-        me.#rootRoleCounts.clear()
+        for (const col of [
+            me.#childrenByParent, me.#forkParents, me.#lastChildByParent, me.#orphansByMissingParent,
+            me.#parentById, me.#pathIds, me.#rawParentById, me.#reportedMissingParents, me.#rootRoleCounts
+        ]) {
+            col.clear()
+        }
     }
 
     /**
@@ -1405,9 +1482,9 @@ class Branches extends Base {
             {store} = me,
             record  = store && messageId != null ? store.get(messageId) : null;
 
-        if (!record) {
-            return null
-        }
+        if (!record) return null;
+
+        me.ensureIndex();
 
         let key        = me.getRecordKey(record),
             prevLeafId = me.activeLeafId;
@@ -1415,22 +1492,15 @@ class Branches extends Base {
         me.#pendingFollowParentId = null;
         me.rememberPathEdges(key);
 
-        let leafId = me.resolveLeafKey(key);
+        let leafId  = me.resolveLeafKey(key),
+            changed = leafId !== prevLeafId || (me.#isBranched && !me.#pathIds.has(leafId));
 
         me.rememberPathEdges(leafId);
-
-        let changed = leafId !== prevLeafId || (me.#isBranched && !me.#pathIds.has(leafId));
-
         me.#activeLeafId = leafId;
 
-        if (me.hasActiveForks()) {
-            if (!me.#isBranched) {
-                me.activateBranchFilter()
-            } else if (changed) {
-                me.rebuildActivePathIds();
-                me.syncPathStore()
-            }
-        } else if (me.#isBranched) {
+        if (me.hasActiveForks() && !me.#isBranched) {
+            me.activateBranchFilter()
+        } else if (me.#isBranched && (changed || !me.hasActiveForks())) {
             me.rebuildActivePathIds();
             me.syncPathStore()
         }
@@ -1439,16 +1509,12 @@ class Branches extends Base {
             /**
              * Fires after {@link #select} displays a different root-to-leaf path.
              * @event pathChange
-             * @param {Object}            data
-             * @param {Neo.chat.Branches} data.branches
-             * @param {String|Number}     data.leafId    Active leaf id of the newly shown path
+             * @param {Object}             data
+             * @param {Neo.chat.Branches}  data.branches
+             * @param {String|Number}      data.leafId    Active leaf id of the newly shown path
              * @param {String|Number|null} data.oldLeafId Previous active leaf id
              */
-            me.fire('pathChange', {
-                branches : me,
-                leafId,
-                oldLeafId: prevLeafId
-            })
+            me.fire('pathChange', {branches: me, leafId, oldLeafId: prevLeafId})
         }
 
         return leafId
@@ -1466,48 +1532,29 @@ class Branches extends Base {
             {store} = me,
             record  = store && messageId != null ? store.get(messageId) : null;
 
-        if (!record) {
-            return {activeIndex: -1, count: 0, currentId: null, items: []}
-        }
+        if (!record) return {activeIndex: -1, count: 0, currentId: null, items: []};
 
         let key = me.getRecordKey(record);
+        if (!me.#isBranched || me.isFlatUnlinked()) return {activeIndex: 0, count: 1, currentId: key, items: [record]};
 
-        if (!me.#isBranched || me.isFlatUnlinked()) {
-            return {activeIndex: 0, count: 1, currentId: key, items: [record]}
-        }
-
-        let parentKey  = me.#parentById.get(key) ?? rootKey,
-            sortedKeys = me.getSortedChildKeys(parentKey),
+        let sortedKeys = me.getSortedChildKeys(me.#parentById.get(key) ?? rootKey),
             items      = [],
             activeIdx  = -1,
-            currentId  = null,
-            childRecord;
+            currentId  = null;
 
         for (let i = 0; i < sortedKeys.length; i++) {
-            childRecord = store.get(sortedKeys[i]);
-
-            if (!childRecord) {
-                continue
-            }
-
+            let childRecord = store.get(sortedKeys[i]);
+            if (!childRecord) continue;
             if (me.#pathIds.has(sortedKeys[i])) {
                 activeIdx = items.length;
                 currentId = sortedKeys[i]
             }
-
             items.push(childRecord)
         }
 
-        if (items.length === 0) {
-            return {activeIndex: 0, count: 1, currentId: key, items: [record]}
-        }
-
-        return {
-            activeIndex: activeIdx,
-            count      : items.length,
-            currentId,
-            items
-        }
+        return items.length === 0
+            ? {activeIndex: 0, count: 1, currentId: key, items: [record]}
+            : {activeIndex: activeIdx, count: items.length, currentId, items}
     }
 
     /**
@@ -1518,20 +1565,13 @@ class Branches extends Base {
         let me        = this,
             pathStore = me.#pathStore;
 
-        if (!pathStore || pathStore.isDestroyed || !me.#isBranched) {
-            return
-        }
+        if (!pathStore || pathStore.isDestroyed || !me.#isBranched) return;
 
         let oldItems = pathStore._items.slice();
 
         pathStore.filter(true);
         me.ensurePathStoreOrder();
-        pathStore.fire('filter', {
-            isFiltered: pathStore.isFiltered(),
-            items     : pathStore.items,
-            oldItems,
-            scope     : pathStore
-        })
+        pathStore.fire('filter', {isFiltered: pathStore.isFiltered(), items: pathStore.items, oldItems, scope: pathStore})
     }
 
     /**
@@ -1569,16 +1609,12 @@ class Branches extends Base {
         if (parentKey !== undefined) {
             me.unlinkChild(parentKey, key);
             affectedParents.add(parentKey);
-
-            if (me.#lastChildByParent.get(parentKey) === key) {
-                me.#lastChildByParent.delete(parentKey)
-            }
+            if (me.#lastChildByParent.get(parentKey) === key) me.#lastChildByParent.delete(parentKey)
         }
 
         if (rawParentId != null) {
             me.#nonNullParentCount = Math.max(0, me.#nonNullParentCount - 1);
             let orphanSet = me.#orphansByMissingParent.get(rawParentId);
-
             if (orphanSet) {
                 orphanSet.delete(key);
                 orphanSet.size === 0 && me.#orphansByMissingParent.delete(rawParentId)
@@ -1593,29 +1629,19 @@ class Branches extends Base {
         me.#lastChildByParent.delete(key);
         me.#pathIds.delete(key);
 
-        // Surviving children of a removed parent become orphans hanging on root.
         let children = me.#childrenByParent.get(key);
+        me.#childrenByParent.delete(key);
+        me.#forkParents.delete(key);
 
-        if (children && children.length > 0) {
-            let surviving = children.filter(childKey => !removedKeys.has(childKey));
-
-            me.#childrenByParent.delete(key);
-            me.#forkParents.delete(key);
-
-            for (const childKey of surviving) {
+        if (children?.length > 0) {
+            for (const childKey of children) {
+                if (removedKeys.has(childKey)) continue;
                 let childRecord = store?.get(childKey);
-
                 me.#parentById.set(childKey, rootKey);
                 me.linkChild(rootKey, childKey);
                 affectedParents.add(rootKey);
-
-                if (childRecord) {
-                    me.registerOrphan({key: childKey, parentId: key, record: childRecord})
-                }
+                childRecord && me.registerOrphan({key: childKey, parentId: key, record: childRecord})
             }
-        } else {
-            me.#childrenByParent.delete(key);
-            me.#forkParents.delete(key)
         }
     }
 
@@ -1629,23 +1655,12 @@ class Branches extends Base {
         let me       = this,
             children = me.#childrenByParent.get(parentKey);
 
-        if (!children) {
-            return
-        }
+        if (!children) return;
 
         let idx = children.indexOf(childKey);
-
-        if (idx !== -1) {
-            children.splice(idx, 1)
-        }
-
-        if (children.length <= 1) {
-            me.#forkParents.delete(parentKey)
-        }
-
-        if (children.length === 0) {
-            me.#childrenByParent.delete(parentKey)
-        }
+        if (idx !== -1) children.splice(idx, 1);
+        if (children.length <= 1) me.#forkParents.delete(parentKey);
+        if (children.length === 0) me.#childrenByParent.delete(parentKey)
     }
 
     /**
@@ -1658,11 +1673,7 @@ class Branches extends Base {
         let map  = this.#rootRoleCounts,
             next = (map.get(role) || 0) + delta;
 
-        if (next <= 0) {
-            map.delete(role)
-        } else {
-            map.set(role, next)
-        }
+        next <= 0 ? map.delete(role) : map.set(role, next)
     }
 }
 

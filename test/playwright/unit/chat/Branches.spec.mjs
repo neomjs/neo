@@ -550,6 +550,7 @@ test.describe('Neo.chat.Branches & Neo.chat.BranchSwitcher', () => {
             expect(target.get('m-9999')).toBe(store.get('m-9999'));
 
             if (branches) {
+                expect(branches.isBranched).toBe(false);
                 expect(branches.pathStore.allItems).toBeNull();
                 expect(branches.pathStore.filters).toHaveLength(0)
             }
