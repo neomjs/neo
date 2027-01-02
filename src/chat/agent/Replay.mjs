@@ -1,7 +1,8 @@
 import Base            from './Base.mjs';
 import FetchConnection from '../../data/connection/Fetch.mjs';
 
-const interruptIdKeys   = ['id', 'toolCallId'],
+const endTypes          = new Set(['REASONING_END', 'REASONING_MESSAGE_END', 'RUN_ERROR', 'RUN_FINISHED']),
+      interruptIdKeys   = ['id', 'toolCallId'],
       messageIdKeys     = ['id', 'parentId', 'parentMessageId', 'toolCallId'],
       runLifecycleTypes = new Set(['RUN_ERROR', 'RUN_FINISHED', 'RUN_STARTED']),
       speedChangeReason = Symbol('speedChange'),
@@ -18,6 +19,10 @@ const interruptIdKeys   = ['id', 'toolCallId'],
  * conversation without colliding with prior turns. When `input.resume` is present, the resumed run receives its own
  * `runId` while keeping the identifier prefix of the interrupted run so follow-up `TOOL_CALL_RESULT` events resolve
  * the paused tool call.
+ *
+ * Timestamps of the emitted copies move to the time of playback, so a running clock counts from the present and not
+ * from the day of the recording. One offset per run keeps every recorded interval. A tool call which waits for an
+ * approval keeps the offset of the run that started it, see {@link #shiftTimestamps}.
  *
  * @example
  * // A server can record any AG-UI run to a .jsonl file in five lines:
@@ -105,6 +110,12 @@ class Replay extends Base {
      * @private
      */
     #threadPrefixes = new Map()
+    /**
+     * Maps each scoped tool call ID to the time offset of the run that started it, so a resumed run can keep it.
+     * @member {Map<String, Number>} #toolCallOffsets=new Map()
+     * @private
+     */
+    #toolCallOffsets = new Map()
     /**
      * Active wait controllers woken when {@link #speed} changes mid-run.
      * @member {Set<AbortController>} #waitControllers=new Set()
@@ -196,7 +207,7 @@ class Replay extends Base {
     }
 
     /**
-     * @summary Releases internal wait and prefix tracking and destroys the lazy Fetch connection before base teardown.
+     * @summary Releases internal wait, prefix, and time offset tracking and destroys the lazy Fetch connection before base teardown.
      */
     destroy() {
         let me = this;
@@ -204,11 +215,33 @@ class Replay extends Base {
         me.#waitControllers.clear();
         me.#interruptPrefixes.clear();
         me.#threadPrefixes.clear();
+        me.#toolCallOffsets.clear();
         me.#lastPrefix = null;
         me.#connection?.destroy();
         me.#connection = null;
 
         super.destroy()
+    }
+
+    /**
+     * @summary Returns the milliseconds that move a recording to the time of its playback.
+     *
+     * The first timestamp becomes `now`. With `speed: 0` the last one does, because the whole run is already over when it
+     * arrives: a part without an end timestamp gets the current time as its end, which must not lie before its start.
+     * Override this method to return `0` when the events already carry present timestamps.
+     * @param {Object}   data         Timing payload
+     * @param {Object[]} data.events  Ordered AG-UI events with their recorded timestamps
+     * @param {Number}   data.now     Time at which the playback starts, from {@link #now}
+     * @param {Number[]} data.offsets Virtual offsets of the events, from {@link #computeOffsets}
+     * @returns {Number|null} Offset in milliseconds, or `null` when no event has a finite timestamp
+     * @protected
+     */
+    getTimeOffset({events, now, offsets}) {
+        let first = events.find(event => Number.isFinite(event.timestamp));
+
+        if (!first) return null;
+
+        return now - first.timestamp - (this.speed === 0 ? offsets.at(-1) : 0)
     }
 
     /**
@@ -319,10 +352,13 @@ class Replay extends Base {
 
     /**
      * @summary Resolves the recording source for the next {@link #run} call, cycling through {@link #runs} when configured.
+     *
+     * The order of {@link #runs} does not depend on `input`. Override this method to choose a recording by what was asked.
+     * @param {Object} [input] AG-UI `RunAgentInput` payload of the run
      * @returns {String|Object[]} Recording URL string or array of AG-UI event objects
      * @protected
      */
-    resolveSource() {
+    resolveSource(input) {
         let me = this,
             source;
 
@@ -397,7 +433,7 @@ class Replay extends Base {
 
         if (signal?.aborted || me.isDestroyed) return;
 
-        source = me.resolveSource();
+        source = me.resolveSource(input);
 
         if (typeof source === 'string') {
             rawEvents = await me.awaitLoadEvents(source, signal)
@@ -413,6 +449,14 @@ class Replay extends Base {
         threadId     = input?.threadId;
         idPrefix     = me.resolveIdPrefix(input, runId);
         scopedEvents = rawEvents.map(event => me.rewriteEvent(event, {idPrefix, runId, threadId}));
+        offsets      = me.computeOffsets(scopedEvents);
+        anchorReal   = me.now();
+
+        me.shiftTimestamps({
+            events    : scopedEvents,
+            isResumed : Boolean(input?.resume),
+            timeOffset: me.getTimeOffset({events: scopedEvents, now: anchorReal, offsets})
+        });
 
         if (me.speed === 0) {
             me.trackRunPrefix({events: scopedEvents, idPrefix, threadId});
@@ -420,10 +464,8 @@ class Replay extends Base {
             return
         }
 
-        offsets       = me.computeOffsets(scopedEvents);
         cursor        = 0;
         activeSpeed   = me.speed;
-        anchorReal    = me.now();
         anchorVirtual = 0;
 
         while (cursor < scopedEvents.length && !signal?.aborted && !me.isDestroyed) {
@@ -459,6 +501,45 @@ class Replay extends Base {
 
             if (!await me.waitForNextTick(waitMs, signal)) {
                 return
+            }
+        }
+    }
+
+    /**
+     * @summary Moves the finite timestamps of scoped event copies by the offset of their run.
+     *
+     * A tool call which started in an interrupted run keeps that run's offset when a resumed run delivers its result.
+     * Its recorded duration then stays the same, however long the approval took. All else in a resumed run is new and
+     * uses the offset of the resumed run.
+     *
+     * An end without a timestamp gets the latest recorded time before it. {@link Neo.chat.EventReducer} would use the
+     * current time, which a fast playback reaches before the start it belongs to.
+     * @param {Object}      data            Timing payload
+     * @param {Object[]}    data.events     Scoped copies of the recorded events, updated in place
+     * @param {Boolean}     data.isResumed  True when the run continues an interrupted one
+     * @param {Number|null} data.timeOffset Offset from {@link #getTimeOffset}
+     * @protected
+     */
+    shiftTimestamps({events, isResumed, timeOffset}) {
+        let offsets = this.#toolCallOffsets,
+            latest  = null,
+            eventOffset;
+
+        if (timeOffset === null) return;
+
+        for (const event of events) {
+            eventOffset = timeOffset;
+
+            if (event.toolCallId) {
+                if (isResumed) eventOffset = offsets.get(event.toolCallId) ?? timeOffset;
+                offsets.set(event.toolCallId, eventOffset)
+            }
+
+            if (Number.isFinite(event.timestamp)) {
+                latest           = Math.max(latest ?? event.timestamp, event.timestamp);
+                event.timestamp += eventOffset
+            } else if (latest !== null && event.timestamp == null && endTypes.has(event.type)) {
+                event.timestamp = latest + timeOffset
             }
         }
     }

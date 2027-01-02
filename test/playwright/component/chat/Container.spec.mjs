@@ -289,6 +289,145 @@ test.describe('Neo.chat.Container browser contract', () => {
         await expect(page.locator('.neo-chat-part-tool-call').first()).toBeVisible()
     });
 
+    for (const width of [320, 1200]) {
+        for (const first of [0, 1]) {
+            test(`each suggestion plays its own recording, button ${first + 1} first, ${width} px wide`, async ({page}) => {
+                // High enough to keep the rows of every turn mounted.
+                await page.setViewportSize({height: 6000, width});
+                await page.goto('examples/chat/container/index.html');
+
+                const suggestions = [
+                          {text: 'How do Neo.mjs workers keep the main thread free?', answer: 'Queue and Flush Pattern', tools: []},
+                          {
+                              text  : 'Run a repository check with tool calls.',
+                              answer: 'Two of the three checks passed',
+                              tools : ['check_build_status', 'query_staging_metrics', 'list_open_migrations']
+                          }
+                      ],
+                      appWorker   = await getAppWorker(page),
+                      containerEl = page.locator('.neo-chat-container'),
+                      textarea    = page.locator('.neo-chat-composer textarea.neo-textfield-input'),
+                      setSpeed    = speed => appWorker.evaluate(value => {
+                          Neo.manager.Component.findFirst({ntype: 'chat-container'}).session.agent.speed = value
+                      }, speed),
+                      readTurns   = () => page.evaluate(() => {
+                          const rows  = [...document.querySelectorAll('.neo-chat-message-view')],
+                                turns = [];
+
+                          rows.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+
+                          for (const row of rows) {
+                              if (row.classList.contains('neo-chat-role-user')) {
+                                  turns.push({question: row.textContent, answer: '', tools: []})
+                              } else {
+                                  turns.at(-1).answer += row.textContent;
+                                  turns.at(-1).tools.push(...[...row.querySelectorAll('.neo-chat-part-tool-call-name')].map(node => node.textContent))
+                              }
+                          }
+
+                          return turns
+                      }),
+                      checkTurn   = async (index, {answer, text, tools}) => {
+                          await expect.poll(async () => (await readTurns()).length).toBe(index + 1);
+                          await expect(containerEl).toHaveAttribute('data-state', 'idle', {timeout: 10000});
+                          await expect.poll(async () => (await readTurns())[index]).toEqual({
+                              answer  : expect.stringContaining(answer),
+                              question: expect.stringContaining(text),
+                              tools
+                          })
+                      };
+
+                await expect(containerEl).toBeVisible();
+
+                // Slow enough to read the clock while the thought is still open.
+                await setSpeed(.2);
+                await page.locator('.neo-chat-container-suggestion').nth(first).click();
+                await expect(page.locator('.neo-chat-part-reasoning-label')).toHaveText(/^Thinking for \d s$/);
+
+                await setSpeed(8);
+                await checkTurn(0, suggestions[first]);
+
+                for (const [turn, index] of [[1, 1 - first], [2, first], [3, first]]) {
+                    await textarea.click();
+                    await page.keyboard.type(suggestions[index].text);
+                    await page.keyboard.press('Enter');
+                    await checkTurn(turn, suggestions[index])
+                }
+
+                // Free-form input plays the recordings in their own order, which the suggestions did not move on.
+                for (const [turn, index] of [[4, 0], [5, 1]]) {
+                    await textarea.click();
+                    await page.keyboard.type('Something else');
+                    await page.keyboard.press('Enter');
+                    await checkTurn(turn, {...suggestions[index], text: 'Something else'})
+                }
+            })
+        }
+    }
+
+    test('the clocks of an old recording count from its playback and end with the recorded time', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        const appWorker = await getAppWorker(page);
+
+        const id = await appWorker.evaluate(async () => {
+            const [{default: ChatContainer}, {default: ReplayAgent}] = await Promise.all([
+                import('../chat/Container.mjs'),
+                import('../chat/agent/Replay.mjs')
+            ]);
+
+            const start = Date.UTC(2020, 0, 1);
+
+            return Neo.getComponent('component-test-viewport').add({
+                flex   : 1,
+                module : ChatContainer,
+                session: {
+                    agent: {
+                        module: ReplayAgent,
+                        events: [
+                            {type: 'RUN_STARTED',               timestamp: start},
+                            {type: 'REASONING_START',           messageId: 'thought', timestamp: start},
+                            {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought', delta: 'Let me look.', timestamp: start},
+                            {type: 'REASONING_END',             messageId: 'thought', timestamp: start + 40000},
+                            {type: 'TEXT_MESSAGE_START',        messageId: 'answer', role: 'assistant', timestamp: start + 40000},
+                            {type: 'TEXT_MESSAGE_CONTENT',      messageId: 'answer', delta: 'I use a tool.', timestamp: start + 40000},
+                            {type: 'TEXT_MESSAGE_END',          messageId: 'answer', timestamp: start + 40000},
+                            {type: 'TOOL_CALL_START',           parentMessageId: 'answer', toolCallId: 'tool', toolCallName: 'look', timestamp: start + 40000},
+                            {type: 'TOOL_CALL_ARGS',            delta: '{}', toolCallId: 'tool', timestamp: start + 40000},
+                            {type: 'TOOL_CALL_END',             toolCallId: 'tool', timestamp: start + 40000},
+                            {type: 'TOOL_CALL_RESULT',          content: 'ok', messageId: 'result', toolCallId: 'tool', timestamp: start + 65000},
+                            {type: 'RUN_FINISHED',              timestamp: start + 65000}
+                        ]
+                    }
+                }
+            }).id
+        });
+
+        createdIds.push(id);
+
+        const duration = page.locator(`#${id} .neo-chat-part-tool-call-duration`),
+              label    = page.locator(`#${id} .neo-chat-part-reasoning-label`),
+              setSpeed = speed => appWorker.evaluate(([targetId, value]) => {
+                  Neo.getComponent(targetId).session.agent.speed = value
+              }, [id, speed]);
+
+        await page.locator(`#${id} textarea.neo-textfield-input`).click();
+        await page.keyboard.type('Look');
+        await page.keyboard.press('Enter');
+
+        await expect(label).toHaveText(/^Thinking for [1-9] s$/);
+
+        // 40 recorded seconds pass in a fraction of one, then the tool runs at a pace that leaves time to read.
+        await setSpeed(200);
+        await expect(label).toHaveText('Thought for 40 s');
+        await setSpeed(5);
+        await expect(duration).toHaveText(/^\ds$/);
+
+        await setSpeed(200);
+        await expect(duration).toHaveText('25s')
+    });
+
     for (const width of [390, 1600]) {
         test(`typing leaves a conversation at its end, ${width} px wide`, async ({page}) => {
             await page.setViewportSize({height: 900, width});
