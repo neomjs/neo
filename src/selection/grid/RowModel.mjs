@@ -116,26 +116,6 @@ class RowModel extends BaseModel {
     }
 
     /**
-     * Hands the single selected row of a tree grid to {@link Neo.grid.Container#toggleTreeNode}.
-     * Nothing happens outside a tree grid, with no or more than one selected row, on a leaf, or when the row
-     * already is in the requested state. The selection stays as it is in every case.
-     * @param {Boolean} expand `true` to expand, `false` to collapse
-     * @returns {Boolean} `true` if the row changed its expansion state
-     * @protected
-     */
-    toggleSelectedTreeNode(expand) {
-        let me            = this,
-            gridContainer = me.view?.gridContainer,
-            {selectedRows} = me;
-
-        if (!gridContainer?.isTreeGrid || selectedRows.length !== 1) {
-            return false
-        }
-
-        return gridContainer.toggleTreeNode(me.getRowRecord(selectedRows[0]), expand)
-    }
-
-    /**
      * Moves the row selection `step` rows along. A key which stays on its row, such as `End` on the last one, scrolls
      * the row into view and fires nothing.
      * @param {Number} step
@@ -205,6 +185,26 @@ class RowModel extends BaseModel {
             {fn: 'onKeyDownRight',    key: 'Right',    scope: id},
             {fn: 'onKeyDownUp',       key: 'Up',       scope: id}
         )
+    }
+
+    /**
+     * Hands the single selected row of a tree grid to {@link Neo.grid.Container#toggleTreeNode}.
+     * Nothing happens outside a tree grid, with no or more than one selected row, on a leaf, or when the row
+     * already is in the requested state. The selection stays as it is in every case.
+     * @param {Boolean} expand `true` to expand, `false` to collapse
+     * @returns {Boolean} `true` if the row changed its expansion state
+     * @protected
+     */
+    toggleSelectedTreeNode(expand) {
+        let me             = this,
+            gridContainer  = me.view?.gridContainer,
+            {selectedRows} = me;
+
+        if (!gridContainer?.isTreeGrid || selectedRows.length !== 1) {
+            return false
+        }
+
+        return gridContainer.toggleTreeNode(me.getRowRecord(selectedRows[0]), expand)
     }
 
     /**
