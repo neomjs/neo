@@ -302,7 +302,7 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
 
         const root = page.locator(`#${DIFF_ID}`);
 
-        // The diff before this one is short, too. Only more rows than it had say that the new one is here
+        // Until the first resize tells its height, the list mounts one row and its buffer: 7 rows and 2 spacers
         await expect.poll(() => root.locator('> li').count()).toBeGreaterThan(10);
 
         await expect.poll(async () => {
