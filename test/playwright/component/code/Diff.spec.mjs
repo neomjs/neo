@@ -302,6 +302,9 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
 
         const root = page.locator(`#${DIFF_ID}`);
 
+        // Until the first resize tells its height, the list mounts one row and its buffer: 7 rows and 2 spacers
+        await expect.poll(() => root.locator('> li').count()).toBeGreaterThan(10);
+
         await expect.poll(async () => {
             const [range] = await neo.getConfig(DIFF_ID, ['mountedRange']);
             return range[1] - range[0]

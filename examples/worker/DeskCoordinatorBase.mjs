@@ -647,7 +647,7 @@ class DeskCoordinatorBase extends Base {
             } catch { /* test / non-addon environment */ }
         }
 
-        if (me.telemetryTimer === null && me.getCarrierWindow()) {
+        if (me.telemetryIntervalMs > 0 && me.telemetryTimer === null && me.getCarrierWindow()) {
             me.telemetryTimer = setInterval(() => me.pollTelemetry(), me.telemetryIntervalMs)
         }
 

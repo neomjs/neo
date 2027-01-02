@@ -1,0 +1,229 @@
+.living-tree {
+    /* The inks of the picture. The canvas component reads them and sends them to its worker. By night they shine, and by day they are
+       what one sees of an ink on paper */
+    --living-tree-file  : light-dark(#9a6a42, #ff7a36);
+    --living-tree-ground: light-dark(#f2ebdd, #05060c);
+    --living-tree-haze  : light-dark(#3c3a33, #1f150f);
+    --living-tree-name  : light-dark(#3b2a1a, #f6dfc0);
+    --living-tree-open  : light-dark(#00808a, #2fe6ff);
+    --living-tree-pull  : light-dark(#d9861a, #ffcf8c);
+    --living-tree-ticket: light-dark(#b2410c, #ffa23c);
+    --living-tree-wood  : light-dark(#5a3c22, #ffa050);
+
+    background    : var(--living-tree-ground);
+    color         : var(--neo-color-text-default);
+    container-type: size;
+    height        : 100%;
+    overflow      : hidden;
+    position      : relative;
+    width         : 100%;
+
+    /* What stands on the picture lets it through */
+    .neo-container {
+        background: transparent;
+    }
+
+    /* All of it stands in line with the words. What is between is a gap */
+    .neo-button {
+        margin: 0;
+    }
+
+    h1, h2, p {
+        margin: 0;
+    }
+}
+
+.living-tree-canvas {
+    cursor      : grab;
+    height      : 100%;
+    inset       : 0;
+    position    : absolute;
+    touch-action: none;
+    width       : 100%;
+
+    &:active {
+        cursor: grabbing;
+    }
+
+    &:focus-visible {
+        outline       : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
+        outline-offset: -2px;
+    }
+}
+
+/* Nothing is drawn here: it's the room that the words leave, and the tree stands in it */
+.living-tree-stage {
+    inset         : 12px 12px 72px 300px;
+    pointer-events: none;
+    position      : absolute;
+}
+
+.living-tree .living-tree-story {
+    inset         : 0 auto auto 0;
+    padding       : var(--neo-space-5) 0 0 var(--neo-space-6);
+    pointer-events: none;
+    position      : absolute;
+    width         : 340px;
+
+    h1 {
+        font: 600 28px/1.2 var(--neo-font-family-display);
+    }
+
+    p {
+        font      : 400 15px/1.5 var(--neo-font-family-sans);
+        margin-top: var(--neo-space-2);
+        text-wrap : pretty;
+    }
+}
+
+.living-tree-date {
+    font                : 600 26px/1.2 var(--neo-font-family-display);
+    font-variant-numeric: tabular-nums;
+    margin-top          : var(--neo-space-5);
+}
+
+.living-tree .living-tree-count {
+    column-gap          : var(--neo-space-4);
+    display             : flex;
+    flex-wrap           : wrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.living-tree .living-tree-card .living-tree-line {
+    color    : var(--neo-color-text-muted);
+    font-size: 13px;
+}
+
+.living-tree .living-tree-hint {
+    color     : var(--neo-color-text-muted);
+    margin-top: var(--neo-space-4);
+}
+
+.living-tree .living-tree-caption {
+    color         : var(--neo-color-text-muted);
+    font          : 400 14px/1.5 var(--neo-font-family-sans);
+    inset         : auto var(--neo-space-4) var(--neo-space-4);
+    pointer-events: none;
+    position      : absolute;
+    text-wrap     : pretty;
+}
+
+.living-tree-sum {
+    flex-basis: 100%;
+}
+
+/* The words that name a colour carry it */
+.living-tree-done::before, .living-tree-open::before, .living-tree-pull::before, .living-tree-ticket::before {
+    background    : var(--living-tree-ticket);
+    border-radius : 50%;
+    content       : '';
+    display       : inline-block;
+    height        : 9px;
+    margin-right  : 7px;
+    width         : 9px;
+}
+
+.living-tree-open::before {
+    background: var(--living-tree-open);
+}
+
+.living-tree-pull::before {
+    background: var(--living-tree-pull);
+}
+
+.living-tree .living-tree-card {
+    background   : color-mix(in srgb, var(--living-tree-ground) 82%, transparent);
+    border       : 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+    inset        : auto auto 84px var(--neo-space-6);
+    padding      : var(--neo-space-4);
+    position     : absolute;
+    width        : 300px;
+
+    h2 {
+        font         : 600 16px/1.4 var(--neo-font-family-sans);
+        padding-right: var(--neo-space-6);
+    }
+
+    p {
+        font      : 400 14px/1.5 var(--neo-font-family-sans);
+        margin-top: var(--neo-space-1);
+    }
+
+    .living-tree-link {
+        margin-top    : var(--neo-space-2);
+        padding-inline: 0;
+        width         : max-content;
+
+        .neo-button-text {
+            text-decoration      : underline;
+            text-underline-offset: 3px;
+        }
+    }
+
+    .living-tree-close {
+        inset   : var(--neo-space-2) var(--neo-space-2) auto auto;
+        margin  : 0;
+        position: absolute;
+    }
+}
+
+.living-tree .living-tree-themes {
+    inset   : var(--neo-space-5) var(--neo-space-6) auto auto;
+    position: absolute;
+}
+
+/* The months hang below the line of the controls */
+.living-tree .living-tree-controls {
+    align-items: flex-start;
+    display    : flex;
+    gap        : var(--neo-space-4);
+    inset      : auto 0 0;
+    padding    : var(--neo-space-3) var(--neo-space-6);
+    position   : absolute;
+
+    .neo-slider {
+        flex: 1;
+    }
+}
+
+/* Fingers can't push windows around */
+@media (pointer: coarse) {
+    .living-tree .living-tree-window-button {
+        display: none;
+    }
+}
+
+/* On a tall page the words stand above the tree */
+@container (orientation: portrait) {
+    .living-tree-stage {
+        inset: 190px 4px 90px;
+    }
+
+    .living-tree .living-tree-story {
+        padding: var(--neo-space-4) var(--neo-space-4) 0;
+        width  : 100%;
+    }
+
+    .living-tree-date {
+        margin-top: var(--neo-space-3);
+    }
+
+    .living-tree .living-tree-hint, .living-tree .living-tree-more {
+        display: none;
+    }
+
+    .living-tree .living-tree-card {
+        inset: auto var(--neo-space-4) 84px;
+        width: auto;
+    }
+
+    .living-tree .living-tree-controls {
+        padding: var(--neo-space-3) var(--neo-space-4);
+    }
+
+    /* There's room for every other mark */
+    .living-tree .neo-slider-mark:nth-child(even) {
+        visibility: hidden;
+    }
+}
