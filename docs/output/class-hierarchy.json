@@ -333,6 +333,7 @@
  "Neo.data.StoreHistory": "Neo.data.History",
  "Neo.data.StoreOffline": "Neo.core.Base",
  "Neo.data.StoreProposal": "Neo.core.Base",
+ "Neo.data.StoreSeal": "Neo.core.Base",
  "Neo.data.TreeModel": "Neo.data.Model",
  "Neo.data.TreeMutations": "Neo.core.Base",
  "Neo.data.TreeStore": "Neo.data.Store",
