@@ -23,7 +23,7 @@ class DependencyPaths extends Base {
     static findPaths({edges, target, limit=10}) {
         let incoming = new Map(),
               paths  = [],
-              stack  = [[target]];
+              queue  = [[target]];
 
         for (let {source, target} of edges) {
             if (!incoming.has(target)) {
@@ -35,8 +35,8 @@ class DependencyPaths extends Base {
 
         let visited = 0;
 
-        while (stack.length && paths.length < limit && visited++ < 20000) {
-            let path   = stack.pop(),
+        while (visited < queue.length && paths.length < limit && visited < 20000) {
+            let path   = queue[visited++],
                   node = path[path.length - 1];
 
             if (node === '') {
@@ -46,56 +46,14 @@ class DependencyPaths extends Base {
 
             for (let parent of incoming.get(node) || []) {
                 if (!path.includes(parent)) {
-                    stack.push([...path, parent])
+                    queue.push([...path, parent])
                 }
             }
         }
 
-        return paths.sort((a, b) => a.length - b.length)
+        return paths
     }
 
-    /**
-     * @summary Finds a shortest dependency path to an installed package.
-     * @param {Array} edges
-     * @param {String} target
-     * @returns {Array|null}
-     */
-    static findPath(edges, target) {
-        let outgoing   = new Map(),
-              previous = new Map([['', null]]),
-              queue    = [''];
-
-        for (let edge of edges) {
-            if (!outgoing.has(edge.source)) {
-                outgoing.set(edge.source, [])
-            }
-
-            outgoing.get(edge.source).push(edge.target)
-        }
-
-        for (let index = 0; index < queue.length; index++) {
-            let source = queue[index];
-
-            if (source === target) {
-                let path = [];
-
-                for (let node = target; node !== null; node = previous.get(node)) {
-                    path.push(node)
-                }
-
-                return path.reverse()
-            }
-
-            for (let next of outgoing.get(source) || []) {
-                if (!previous.has(next)) {
-                    previous.set(next, source);
-                    queue.push(next)
-                }
-            }
-        }
-
-        return null
-    }
 }
 
 export default Neo.setupClass(DependencyPaths);

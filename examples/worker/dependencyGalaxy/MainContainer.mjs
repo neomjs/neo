@@ -44,11 +44,13 @@ class MainContainer extends DockWorkspace {
          */
         panes: {
             controls: {
+                cls: ['dependency-galaxy-controls'],
             module  : Container,
             flex    : 'none',
             layout  : {ntype: 'hbox', align: 'center', wrap: 'wrap'},
             items   : [{
                 module: Component,
+                    cls   : ['dependency-galaxy-heading'],
                 vdom  : {cn: [
                     {tag: 'strong', text: 'Dependency Galaxy'},
                     {text: 'Private, local dependency exploration'}
@@ -65,6 +67,7 @@ class MainContainer extends DockWorkspace {
             }, {
                 module      : Component,
                 reference   : 'dropZone',
+                    cls         : ['dependency-galaxy-drop-zone'],
                 html        : 'Drop your package-lock.json here',
                 domListeners: [
                     {dragover: 'up.onFileDragOver'},
@@ -84,10 +87,18 @@ class MainContainer extends DockWorkspace {
                 text   : 'Fit galaxy',
                 handler: 'up.onFitGalaxy'
             }, {
+                    module: Component,
+                    cls   : ['dependency-galaxy-legend'],
+                    vdom  : {cn: [
+                        {tag: 'span', text: '● Root'},
+                        {tag: 'span', cls: ['dependency-galaxy-production'], text: '● Production'},
+                        {tag: 'span', cls: ['dependency-galaxy-development'], text: '● Development'},
+                        {tag: 'span', cls: ['dependency-galaxy-duplicate'], text: '● Duplicate'}
+                    ]}
+                }, {
                 module: Component,
-                bind  : {html: 'status'}
-            }]
-,
+                bind  : {text: 'status'}
+            }],
             header  : {text: 'Explore'},
             closable: false
             },
@@ -102,8 +113,7 @@ class MainContainer extends DockWorkspace {
             listeners: {
                 nodeClick  : 'up.onNodeClick',
                 groundClick: 'up.onGroundClick'
-            }
-,
+            },
             header  : {text: 'Galaxy'},
             closable: false
             },
@@ -115,16 +125,17 @@ class MainContainer extends DockWorkspace {
                 {dataField: 'name', text: 'Package', flex: 1},
                 {dataField: 'version', text: 'Version', width: 100},
                 {dataField: 'depth', text: 'Depth', width: 80},
-                {dataField: 'dependents', text: 'Dependents', width: 120}
+                {dataField: 'dependents', text: 'Dependents', width: 120},
+                {dataField: 'duplicateCount', text: 'Versions', width: 90}
             ],
-            listeners: {rowClick: 'up.onPackageClick'}
-,
-            header  : {text: 'Packages'},
-            closable: false
+            listeners: {rowClick: 'up.onPackageClick'},
+            header   : {text: 'Packages'},
+            closable : false
             },
             details: {
+                cls     : ['dependency-galaxy-details'],
                 module  : Component,
-                bind    : {html: 'pathText'},
+                bind    : {text: 'pathText'},
                 header  : {text: 'Dependency paths'},
                 closable: false
             }
@@ -281,12 +292,18 @@ class MainContainer extends DockWorkspace {
             me.stateProvider.getStore('packages').setData(
                 data.filter(record => record.location)
             );
+            me.filterPackages();
 
-            me.setState('graphFocus', null);
-            me.setState('selected', null);
-            me.setState('pathText', 'Select a package to explore its dependencies.');
-            me.getGalaxyPane('galaxy').scene = GalaxyLayout.createScene(data, edges);
-            me.setState('status', `${data.length - 1} packages · ${edges.length} dependencies`)
+            me.setState({
+                graphFocus     : null,
+                pathLines      : [],
+                selected       : null,
+                packageCount   : data.length - 1,
+                dependencyCount: edges.length,
+                errorMessage   : ''
+            });
+
+            me.getGalaxyPane('galaxy').scene = GalaxyLayout.createScene(data, edges)
         } finally {
             normalizer.destroy()
         }
@@ -302,7 +319,7 @@ class MainContainer extends DockWorkspace {
 
         me.initializeGalaxy().catch(error => {
             console.error('Dependency Galaxy initialization:', error.stack || error.message);
-            me.setState('status', 'Unable to load the default lockfile.')
+            me.setState('errorMessage', 'Unable to load the default lockfile.')
         })
     }
 
@@ -333,7 +350,7 @@ class MainContainer extends DockWorkspace {
         try {
             me.loadLock(JSON.parse(await file.text()))
         } catch {
-            me.setState('status', 'Unable to read this file; choose a valid npm package-lock.json.')
+            me.setState('errorMessage', 'Unable to read this file; choose a valid npm package-lock.json.')
         }
     }
 
@@ -355,9 +372,11 @@ class MainContainer extends DockWorkspace {
     onGroundClick() {
         let me = this;
 
-        me.setState('graphFocus', null);
-        me.setState('selected', null);
-        me.setState('pathText', 'Select a package to explore its dependencies.')
+        me.setState({
+            graphFocus: null,
+            pathLines : [],
+            selected  : null
+        });
     }
 
     /**
@@ -377,23 +396,20 @@ class MainContainer extends DockWorkspace {
               indices = new Map(me.records.map((item, i) => [item.location, i])),
               nodes   = [...new Set(paths.flat().map(location => indices.get(location)))];
 
-        me.setState('selected', record.location);
-
-        me.setState('graphFocus', {
-            depth: 0,
-            nodes: nodes.length ? nodes : [index]
-        });
-
         let text = paths.length ? paths.map(path => path.map(location => {
             let item = me.records[indices.get(location)];
 
             return `${item.name} ${item.version || ''}`.trim()
         }).join(' → ')) : ['No dependency path from the root project.'];
 
-        let escaped = text.map(line => line.replace(/[&<>]/g, character =>
-            ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[character])).join('<br>');
-
-        me.setState('pathText', escaped)
+        me.setState({
+            selected  : record.location,
+            graphFocus: {
+                depth: 0,
+                nodes: nodes.length ? nodes : [index]
+            },
+            pathLines: text
+        })
     }
 
     /**

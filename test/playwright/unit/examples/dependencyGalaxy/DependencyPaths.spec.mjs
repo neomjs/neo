@@ -30,3 +30,18 @@ test('respects the path limit', () => {
 test('finds the root path', () => {
     expect(DependencyPaths.findPaths({edges, target: ''})).toEqual([['']]);
 });
+
+test('returns the shortest path when a longer path appears first', () => {
+    const edges = [
+        {source: '', target: 'a'},
+        {source: 'a', target: 'b'},
+        {source: '', target: 'leaf'},
+        {source: 'b', target: 'leaf'}
+    ];
+
+    expect(DependencyPaths.findPaths({
+        edges,
+        target: 'leaf',
+        limit : 1
+    })).toEqual([['', 'leaf']]);
+});

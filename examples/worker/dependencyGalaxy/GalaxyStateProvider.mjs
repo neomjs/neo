@@ -18,13 +18,28 @@ class GalaxyStateProvider extends StateProvider {
          * @member {Object} data
          */
         data: {
-            scene         : null,
-            graphFocus    : null,
-            search        : '',
-            duplicatesOnly: false,
-            selected      : null,
-            status        : 'Loading dependencies...',
-            pathText      : 'Select a package to explore its dependencies.'
+            graphFocus     : null,
+            search         : '',
+            duplicatesOnly : false,
+            selected       : null,
+            packageCount   : null,
+            dependencyCount: 0,
+            errorMessage   : '',
+            pathLines      : []
+        },
+
+        /**
+         * @member {Object} stores
+         */
+        formulas: {
+            status: data => data.errorMessage || (
+                data.packageCount === null
+                    ? 'Loading dependencies...'
+                    : `${data.packageCount} packages · ${data.dependencyCount} dependencies`
+            ),
+            pathText: data => data.pathLines.length
+                ? data.pathLines.join('\\n')
+                : 'Select a package to explore its dependencies.'
         },
 
         /**

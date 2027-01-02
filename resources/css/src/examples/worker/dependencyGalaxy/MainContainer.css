@@ -29,6 +29,7 @@
 .dependency-galaxy-duplicate { color: #e88b26; }
 
 .dependency-galaxy-details {
+    white-space: pre-wrap;
     padding: 16px;
     overflow: auto;
     overflow-wrap: anywhere;
