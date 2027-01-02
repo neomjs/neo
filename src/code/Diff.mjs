@@ -745,9 +745,9 @@ class Diff extends Buffered {
     }
 
     /**
-     * Extends buffered pool rendering to append the sticky split-mode horizontal scrollbar strip
-     * whenever either split side overflows the viewport.
-     * @param {Boolean} [silent=false]
+     * Appends the sticky split-mode horizontal scrollbar strip when either side overflows,
+     * preserving buffered focus restoration outside active hunk jumps.
+     * @param {Boolean} [silent=false] True to update VDOM without flushing or restoring focus
      * @returns {Promise<*>}
      */
     createItems(silent=false) {
@@ -757,7 +757,8 @@ class Diff extends Buffered {
             return Promise.resolve()
         }
 
-        let focusState = me.captureItemFocusState();
+        let focusState    = me.#jumping ? null : me.captureItemFocusState(),
+            jumpRequestId = me.#jumpRequestId;
 
         super.createItems(true);
         me.appendSplitScrollbars();
@@ -765,7 +766,7 @@ class Diff extends Buffered {
         if (silent) return Promise.resolve();
 
         return me.promiseUpdate().then(data => {
-            me.restoreItemFocus(focusState);
+            !me.#jumping && jumpRequestId === me.#jumpRequestId && me.restoreItemFocus(focusState);
             me.fire('createItems');
             return data
         })
@@ -1063,7 +1064,8 @@ class Diff extends Buffered {
 
         let requestId = ++me.#jumpRequestId;
 
-        me._focusIndex = targetIndex;
+        me._focusIndex     = targetIndex;
+        me.focusedRecordId = me.getRecordId(record);
         me.applyHunkJump({record, requestId, targetIndex});
         return targetIndex
     }
