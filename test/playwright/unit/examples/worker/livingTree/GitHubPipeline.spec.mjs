@@ -2082,35 +2082,16 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
         }
     });
 
-    test('enforces at least a 60-second cooldown after a rate-limit refusal even when local clock is ahead of x-ratelimit-reset', async () => {
+    test('enforces at least a 60-second cooldown after a rate-limit refusal when local clock is ahead or refusals repeat', async () => {
         const connection   = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
               pastResetSec = Math.floor((Date.now() - 600_000) / 1000),
               beforeMs     = Date.now(),
-              resolvedAt   = connection.resolveResetAt({reset: pastResetSec});
+              resolvedAt   = connection.resolveResetAt({reset: pastResetSec}, beforeMs);
 
-        // 1. resolveResetAt never returns a past timestamp when local clock is ahead
-        expect(resolvedAt).toBeGreaterThanOrEqual(beforeMs + 60_000 - 50);
+        // 1. Past x-ratelimit-reset (fast local clock) clamps to at least +60s immediately
+        expect(resolvedAt).toBeGreaterThanOrEqual(beforeMs + 60_000);
 
-        // 2. Real waitUntil schedules >= 60s timer even when given a past timestamp, and streamRequest pauses after 1 refusal
-        const realController = new AbortController(),
-              origSetTimeout = globalThis.setTimeout;
-        let scheduledMs = 0;
-
-        globalThis.setTimeout = (fn, ms, ...args) => {
-            scheduledMs = ms;
-            return origSetTimeout(fn, ms, ...args)
-        };
-
-        try {
-            const waitPromise = connection.waitUntil(pastResetSec * 1000, realController.signal);
-
-            expect(scheduledMs).toBeGreaterThanOrEqual(60_000);
-            realController.abort();
-            await expect(waitPromise).rejects.toThrow()
-        } finally {
-            globalThis.setTimeout = origSetTimeout
-        }
-
+        // 2. streamRequest passes that >= 60s target to waitUntil and pauses instead of tight-looping
         let fetchCalls     = 0,
             observedWaitMs = 0;
 
@@ -2124,8 +2105,8 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             })
         });
 
-        connection.waitUntil = (timestampMs, signal) => {
-            observedWaitMs = Math.max(connection.minRateLimitWaitMs, timestampMs - Date.now());
+        connection.waitUntil = timestampMs => {
+            observedWaitMs = timestampMs - Date.now();
             return Promise.reject(new DOMException('Aborted', 'AbortError'))
         };
 
@@ -2146,7 +2127,47 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
 
             expect(fetchCalls).toBe(1);
             expect(observedWaitMs).toBeGreaterThanOrEqual(59_000);
-            expect(chunks.some(c => c.type === 'progress' && c.progress?.phase === 'rateLimited')).toBe(true)
+            expect(chunks.some(c => c.type === 'progress' && c.progress?.phase === 'rateLimited')).toBe(true);
+
+            // 3. Two consecutive refusals with a near-future reset (2s away) enforce >= 60s between the two refused requests
+            const conn2      = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
+                  waitDelays = [];
+            let hits2 = 0;
+
+            globalThis.fetch = withGitHubRules(async () => {
+                hits2++;
+                return jsonResponse({
+                    body   : {message: 'API rate limit exceeded'},
+                    headers: {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.ceil((Date.now() + 2000) / 1000))},
+                    status : 403
+                })
+            });
+
+            conn2.waitUntil = timestampMs => {
+                waitDelays.push(timestampMs - Date.now());
+                if (waitDelays.length >= 2) {
+                    return Promise.reject(new DOMException('Aborted', 'AbortError'))
+                }
+                return Promise.resolve()
+            };
+
+            try {
+                for await (const _ of conn2.streamRequest({
+                    loadId       : 2,
+                    name         : 'repeat',
+                    owner        : 'acme',
+                    progressState: conn2.createProgress({loadId: 2, repo: 'acme/repeat'}),
+                    signal       : new AbortController().signal
+                })) {
+                    // consume chunks
+                }
+
+                expect(hits2).toBe(2);
+                expect(waitDelays).toHaveLength(2);
+                expect(waitDelays[1]).toBeGreaterThanOrEqual(59_000)
+            } finally {
+                conn2.destroy()
+            }
         } finally {
             connection.destroy()
         }

@@ -83,6 +83,12 @@ class GitHubConnection extends Fetch {
      */
     #activeSnapshot = null
     /**
+     * Epoch millisecond timestamp of the most recent rate-limit refusal on this connection, or `0` when clear.
+     * @member {Number} #lastRateLimitAt=0
+     * @private
+     */
+    #lastRateLimitAt = 0
+    /**
      * In-flight Cache Storage write promises keyed by cache URL so reads never race recent pause writes.
      * @member {Map<String, Promise<void>>} #pendingWrites
      * @private
@@ -765,21 +771,27 @@ class GitHubConnection extends Fetch {
 
     /**
      * @summary Computes the epoch millisecond timestamp when a rate-limited request may resume.
-     * @param {Object} headers Parsed response headers from {@link #fetchPage}.
+     *
+     * Enforces at least {@link #minRateLimitWaitMs} (default 60 seconds) whenever the server reset timestamp is
+     * already in the past (fast local clock) or a second consecutive rate-limit refusal arrives within the cooldown window.
+     * @param {Object} headers           Parsed response headers from {@link #fetchPage}.
+     * @param {Number} [now=Date.now()]  Current epoch millisecond timestamp.
      * @returns {Number}
      * @protected
      */
-    resolveResetAt(headers) {
-        let minWaitMs = Math.max(0, Number(this.minRateLimitWaitMs) || 0),
-            minAt     = Date.now() + minWaitMs;
+    resolveResetAt(headers, now=Date.now()) {
+        let me            = this,
+            minWaitMs     = Math.max(0, Number(me.minRateLimitWaitMs) || 0),
+            cooldownAt    = me.#lastRateLimitAt > 0 ? me.#lastRateLimitAt + minWaitMs : 0,
+            headerResetAt = Number.isFinite(headers?.reset) && headers.reset > 0
+                ? headers.reset * 1000
+                : now + (Number.isFinite(headers?.retryAfter) && headers.retryAfter > 0 ? headers.retryAfter : 60) * 1000;
 
-        if (Number.isFinite(headers?.reset) && headers.reset > 0) {
-            return Math.max(headers.reset * 1000, minAt)
+        if (headerResetAt <= now) {
+            return now + minWaitMs
         }
 
-        let waitSec = Number.isFinite(headers?.retryAfter) && headers.retryAfter > 0 ? headers.retryAfter : 60;
-
-        return Math.max(Date.now() + waitSec * 1000, minAt)
+        return Math.max(headerResetAt, cooldownAt)
     }
 
     /**
@@ -1409,11 +1421,15 @@ class GitHubConnection extends Fetch {
             }
 
             if (response.ok) {
+                me.#lastRateLimitAt = 0;
                 return response
             }
 
             if (me.isRateLimitResponse(response)) {
-                let resetAt = me.resolveResetAt(response.headers);
+                let now     = Date.now(),
+                    resetAt = me.resolveResetAt(response.headers, now);
+
+                me.#lastRateLimitAt = now;
 
                 await onPause?.('rateLimited');
 
@@ -1483,15 +1499,14 @@ class GitHubConnection extends Fetch {
     }
 
     /**
-     * @summary Waits until `timestampMs` (and at least `minRateLimitWaitMs`), rejecting immediately when `signal` aborts.
+     * @summary Waits until `timestampMs`, rejecting immediately when `signal` aborts.
      * @param {Number}      timestampMs Target epoch timestamp in milliseconds.
      * @param {AbortSignal} signal      Cancellation signal.
      * @returns {Promise<void>}
      * @protected
      */
     waitUntil(timestampMs, signal) {
-        let floor = Math.max(0, Number(this.minRateLimitWaitMs) || 0),
-            delay = Math.max(floor, timestampMs - Date.now());
+        let delay = Math.max(0, timestampMs - Date.now());
 
         if (signal?.aborted) {
             return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'))
