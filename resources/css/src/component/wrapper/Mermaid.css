@@ -1,4 +1,7 @@
+/* Mermaid sizes every label before it stands in the page. Spacing inherited from the page would widen it beyond its box */
 .neo-mermaid {
+    letter-spacing: 0;
+
     > svg {
         overflow: visible;
     }

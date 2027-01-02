@@ -134,6 +134,7 @@
             {"name": "TreeStore & Hierarchical Data",                  "parentId": "guides/datahandling",                                 "id": "guides/datahandling/TreeStore"},
             {"name": "Shared Bindable Data (State Providers)",         "parentId": "guides/datahandling",                                 "id": "guides/datahandling/StateProviders"},
         {"name": "User Interaction & Advanced Features",               "parentId": "guides",                             "isLeaf": false, "id": "guides/userinteraction", "collapsed": true},
+            {"name": "The Front End of an AI Agent",                   "parentId": "guides/userinteraction",                              "id": "guides/userinteraction/AgentConversations"},
             {"name": "User Input (Forms)",                             "parentId": "guides/userinteraction",                              "id": "guides/userinteraction/Forms"},
             {"name": "Form Fields",                                    "parentId": "guides/userinteraction",             "isLeaf": false, "id": "guides/userinteraction/form_fields"},
                 {"name": "ComboBox",                                   "parentId": "guides/userinteraction/form_fields",                  "id": "guides/userinteraction/form_fields/ComboBox"},

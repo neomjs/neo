@@ -181,6 +181,7 @@ const PRIORITIES = new Map([
     ['guides/datahandling/UsingStores'                , 0.8],
     ['guides/datahandling/Timeline'                   , 0.8],
     ['guides/datahandling/Calendar'                   , 0.8],
+    ['guides/userinteraction/AgentConversations'      , 0.9],
     ['guides/userinteraction/Forms'                   , 0.8],
     ['guides/userinteraction/Localization'            , 0.8],
 
