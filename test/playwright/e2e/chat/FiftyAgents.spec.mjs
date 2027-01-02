@@ -319,6 +319,44 @@ test.describe('examples/chat/fiftyAgents', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
     });
 
+    test('with the keyboard a phone opens a conversation and comes back to the same row', async ({page}) => {
+        await page.setViewportSize({height: 844, width: 390});
+        await page.goto(pageUrl);
+
+        const conversation = page.locator('.fifty-agents-conversation'),
+              back         = page.getByRole('button', {name: 'All agents'});
+
+        // The page loads in a worker, and the list of threads comes a few seconds after the shell
+        await expect(page.locator('.neo-chat-thread-row').first()).toContainText('Returns 1', {timeout: 30000});
+
+        // Tab until the first row of the list has the focus
+        for (let i = 0; i < 10 && !await page.evaluate(() => !!document.activeElement.closest('.neo-chat-thread-list')); i++) {
+            await page.keyboard.press('Tab')
+        }
+        await expect(page.locator(':focus')).toContainText('Returns 1');
+
+        await page.keyboard.press('Enter');
+        await expect(conversation).toBeVisible({timeout: 15000});
+        await expect(back).toBeFocused({timeout: 15000});
+
+        // Neither Tab nor Shift+Tab reaches the list, the header or the meter behind the conversation
+        const behind = () => page.evaluate(() => !!document.activeElement.closest('.fifty-agents-header, .fifty-agents-meter, .neo-chat-thread-list'));
+
+        for (let i = 0; i < 8; i++) {
+            await page.keyboard.press('Tab');
+            expect(await behind()).toBe(false)
+        }
+        for (let i = 0; i < 12 && !await back.evaluate(el => el === document.activeElement); i++) {
+            await page.keyboard.press('Shift+Tab');
+            expect(await behind()).toBe(false)
+        }
+        await expect(back).toBeFocused();
+
+        await page.keyboard.press('Enter');
+        await expect(conversation).toBeHidden();
+        await expect(page.locator(':focus')).toContainText('Returns 1')
+    });
+
     test('with reduced motion the wall moves about once a second', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.goto(pageUrl);
