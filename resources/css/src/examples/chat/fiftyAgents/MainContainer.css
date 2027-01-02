@@ -1,0 +1,217 @@
+.fifty-agents {
+    background-color: var(--neo-color-background-canvas);
+    color           : var(--neo-color-text-default);
+    display         : flex;
+    flex-direction  : column;
+    font-family     : var(--neo-font-family-sans);
+
+    .fifty-agents-header {
+        align-items: center;
+        display    : flex;
+        flex       : none;
+        gap        : var(--neo-space-4);
+        padding    : var(--neo-space-4) var(--neo-space-5) var(--neo-space-3);
+    }
+
+    .fifty-agents-intro {
+        flex     : 1;
+        min-width: 0;
+
+        h1 {
+            color      : var(--neo-color-text-strong);
+            font-family: var(--neo-font-family-display);
+            font-size  : var(--neo-font-size-heading-3);
+            line-height: var(--neo-line-height-tight);
+            margin     : 0 0 var(--neo-space-1);
+        }
+
+        p {
+            color      : var(--neo-color-text-muted);
+            font-size  : var(--neo-font-size-small);
+            line-height: var(--neo-line-height-normal);
+            margin     : 0;
+            max-width  : 46em;
+        }
+    }
+
+    .fifty-agents-count {
+        flex : none;
+        width: 280px;
+    }
+
+    .fifty-agents-pause {
+        flex     : none;
+        min-width: 92px;
+    }
+
+    .fifty-agents-meter {
+        align-items  : center;
+        border-bottom: 1px solid var(--neo-color-border-subtle);
+        display      : flex;
+        flex         : none;
+        gap          : var(--neo-space-8);
+        padding      : 0 var(--neo-space-5) var(--neo-space-3);
+    }
+
+    .fifty-agents-stats {
+        display: flex;
+        gap    : var(--neo-space-2) var(--neo-space-8);
+        margin : 0;
+    }
+
+    .fifty-agents-stat {
+        display       : flex;
+        flex-direction: column-reverse;
+
+        dd {
+            color               : var(--neo-color-text-strong);
+            font-size           : var(--neo-font-size-heading-3);
+            font-variant-numeric: tabular-nums;
+            font-weight         : var(--neo-font-weight-semibold);
+            line-height         : var(--neo-line-height-tight);
+            margin              : 0;
+            white-space         : nowrap;
+        }
+
+        dt {
+            color      : var(--neo-color-text-muted);
+            font-size  : var(--neo-font-size-caption);
+            white-space: nowrap;
+        }
+    }
+
+    .fifty-agents-body {
+        display              : grid;
+        flex                 : 1;
+        grid-template-columns: 260px minmax(0, 1fr) 420px;
+        grid-template-rows   : minmax(0, 1fr);
+        min-height           : 0;
+    }
+
+    .neo-chat-thread-list {
+        border-inline-end: 1px solid var(--neo-color-border-subtle);
+        height           : 100%;
+        min-height       : 0;
+    }
+
+    .fifty-agents-conversations {
+        border-inline-start: 1px solid var(--neo-color-border-subtle);
+        display            : flex;
+        min-height         : 0;
+        min-width          : 0;
+    }
+
+    .fifty-agents-conversation {
+        flex: 1;
+
+        .neo-chat-container-header {
+            min-height: 41px; /* the same with and without its button */
+        }
+
+        .neo-chat-container-placeholder {
+            padding: var(--neo-space-4);
+        }
+    }
+
+    .fifty-agents-conversation-name {
+        color        : var(--neo-color-text-strong);
+        flex         : 1;
+        font-size    : var(--neo-font-size-body);
+        margin       : 0;
+        min-width    : 0;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .fifty-agents-back {
+        display: none;
+    }
+}
+
+/* Two columns: the wall shows the same agents as the list */
+@media (max-width: 1099.98px) {
+    .fifty-agents {
+        .fifty-agents-body {
+            grid-template-columns: minmax(0, 1fr) 360px;
+        }
+
+        .neo-chat-thread-list {
+            display: none;
+        }
+    }
+}
+
+/* A phone shows the list, and a conversation in front of it */
+@media (max-width: 767.98px) {
+    .fifty-agents {
+        .fifty-agents-header {
+            flex-wrap: wrap;
+            gap      : var(--neo-space-3);
+            padding  : var(--neo-space-3) var(--neo-space-4);
+        }
+
+        .fifty-agents-intro {
+            flex-basis: 100%;
+        }
+
+        .fifty-agents-count {
+            flex: 1;
+
+            /* The label above leaves the whole width to the track */
+            .neo-sliderfield-body {
+                align-items   : stretch;
+                flex-direction: column;
+                gap           : 0;
+            }
+        }
+
+        .fifty-agents-meter {
+            padding: 0 var(--neo-space-4) var(--neo-space-3);
+
+            .neo-button {
+                display: none;
+            }
+        }
+
+        .fifty-agents-stats {
+            display              : grid;
+            flex                 : 1;
+            grid-template-columns: repeat(3, auto);
+
+            .fifty-agents-stat:last-child {
+                display: none;
+            }
+        }
+
+        .fifty-agents-body {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .fifty-agents-wall {
+            display: none;
+        }
+
+        .neo-chat-thread-list {
+            border : 0;
+            display: block;
+        }
+
+        .fifty-agents-conversations {
+            background-color: var(--neo-color-background-canvas);
+            border          : 0;
+            display         : none;
+            inset           : 0;
+            position        : fixed;
+            z-index         : 10; /* above the parts of a button */
+        }
+
+        .fifty-agents-back {
+            display: flex;
+        }
+
+        &.is-conversation-open .fifty-agents-conversations {
+            display: flex;
+        }
+    }
+}
