@@ -156,14 +156,68 @@ test.describe('Neo.canvas.MultiWindowGraphScene', () => {
         expect([copiesOf(A.canvasId), copiesOf(B.canvasId)]).toEqual(copies.map(count => count + 1))
     });
 
-    test('a desktop the GPU can not hold is drawn smaller, and the copy enlarges it', async () => {
-        const {b} = await open({world: {...WORLD, width: 20000}}), copy = b.context.copies.at(-1);
+    test('a desktop the GPU can not hold is drawn smaller, and no canvas gets more pixels than that', async () => {
+        const {b} = await open({world: {...WORLD, width: 20000}}), ratio = gpuLimit / 20000;
 
         expect(scene.canvas.width).toBeLessThanOrEqual(gpuLimit);
         expect(scene.canvas.width).toBeGreaterThan(gpuLimit - 2);
-        expect(copy.smooth).toBe(true);
-        expect(copy.numbers[2]).toBeCloseTo(400 * gpuLimit / 20000, 5);
-        expect(copy.numbers.slice(4)).toEqual([0, 0, 800, 600])
+        expect([b.width, b.height]).toEqual([Math.round(400 * ratio), Math.round(300 * ratio)]);
+        expect(b.context.copies.at(-1)).toMatchObject({smooth: false});
+        expect(b.context.copies.at(-1).numbers.slice(2)).toEqual([b.width, b.height, 0, 0, b.width, b.height])
+    });
+
+    for (const [pixelRatio, width, height] of [[1, 400, 300], [1.5, 600, 450]]) {
+        test(`the picture is drawn for the sharpest monitor, and a window on one of ${pixelRatio} copies it smaller`, async () => {
+            const {a, b} = await open({pixelRatio: undefined, windows: [{...A, pixelRatio: 2}, {...B, pixelRatio}]});
+
+            expect(a.context.copies.at(-1)).toMatchObject({numbers: [0,     0, 800, 600, 0, 0, 800,   600],    smooth: false});
+            expect(b.context.copies.at(-1)).toMatchObject({numbers: [600, 200, 800, 600, 0, 0, width, height], smooth: true});
+            expect(scene.getStats()).toMatchObject({canvas: [1400, 800], uploads: 1, windows: [{pixelRatio: 2}, {pixelRatio}]})
+        })
+    }
+
+    test('a window that goes to another monitor says so itself, and only the sharpest one changes the picture', async () => {
+        const windows  = [{...A, pixelRatio: 2}, B],
+              {a, b}   = await open({pixelRatio: undefined, windows}),
+              {frames} = scene,
+              report   = ({canvasId, height, width}, devicePixelRatio) => {
+                  scene.updateSize({canvasId, devicePixelRatio, height, width});
+                  return scene.whenDrawn()
+              };
+
+        expect(b.width, 'nobody named a ratio yet').toBe(400);
+
+        await report(B, 1.5);
+        expect([b.width, scene.canvas.width, scene.frames]).toEqual([600, 1400, frames]);
+
+        // an app that only says where the windows lie
+        scene.setWindows({windows: [windows[0], {...B, x: 350}], world: WORLD});
+        expect([b.width, scene.canvas.width, scene.frames]).toEqual([600, 1400, frames]);
+
+        await report(A, 1);
+        expect([a.width, b.width, scene.canvas.width]).toEqual([400, 600, 1050]);
+        expect([scene.frames, scene.uploads]).toEqual([frames + 1, 1])
+    });
+
+    test('the sharpest window closes: the picture gets the ratio of what is left, and keeps it without any', async () => {
+        const {b} = await open({pixelRatio: undefined, windows: [{...A, pixelRatio: 2}, {...B, pixelRatio: 1}]});
+
+        CanvasBase.releaseWindow(A.windowId);
+        await scene.whenDrawn();
+
+        expect(scene.getStats()).toMatchObject({canvas: [700, 400], uploads: 1, windows: [{canvasId: B.canvasId, pixelRatio: 1}]});
+        expect(b.context.copies.at(-1)).toMatchObject({numbers: [300, 100, 400, 300, 0, 0, 400, 300], smooth: false});
+
+        CanvasBase.releaseWindow(B.windowId);
+        expect(scene.getStats()).toMatchObject({canvas: [700, 400], owed: false, windows: []})
+    });
+
+    test('an app can limit the picture, and no canvas gets more pixels than that', async () => {
+        const {a, b} = await open({pixelRatio: 1.25, windows: [{...A, pixelRatio: 2}, {...B, pixelRatio: 1}]});
+
+        expect([scene.canvas.width, scene.canvas.height]).toEqual([875, 500]);
+        expect(a.context.copies.at(-1)).toMatchObject({numbers: [0,     0, 500, 375, 0, 0, 500, 375], smooth: false});
+        expect(b.context.copies.at(-1)).toMatchObject({numbers: [375, 125, 500, 375, 0, 0, 400, 300], smooth: true})
     });
 
     test('a pointer report counts where its window lies, and one without a position moves nothing', async () => {
@@ -291,7 +345,7 @@ test.describe('Neo.canvas.MultiWindowGraphScene', () => {
         scene.resume({canvasId: A.canvasId});
         expect(copiesOf(A.canvasId)).toBe(copies + 1);
 
-        scene.updateSize({canvasId: A.canvasId, devicePixelRatio: 1, height: 200, width: 250});
+        scene.updateSize({canvasId: A.canvasId, devicePixelRatio: 2, height: 200, width: 250});
         expect([a.width, a.height, b.width, scene.canvas.width]).toEqual([500, 400, 800, 1400])
     });
 
@@ -301,6 +355,8 @@ test.describe('Neo.canvas.MultiWindowGraphScene', () => {
         for (const [change, message] of [
             [{windows: [A, {...B, x: undefined}]},          /finite numbers/],
             [{pixelRatio: '2'},                             /finite numbers/],
+            [{windows: [A, {...B, pixelRatio: '1'}]},       /finite numbers/],
+            [{windows: [A, {...B, pixelRatio: 0}]},         /no area/],
             [{world: {...WORLD, width: 0}},                 /no area/],
             [{windows: [A, {...B, canvasId: A.canvasId}]}, /names a canvas twice/]
         ]) {

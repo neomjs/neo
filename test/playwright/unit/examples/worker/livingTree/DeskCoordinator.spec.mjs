@@ -86,13 +86,12 @@ test.describe('Neo.examples.worker.livingTree.DeskCoordinator', () => {
         await join('main', {height: 800, width: 1200, x: 100, y: 120}, {isPrimary: true, stage: {height: 700, width: 600, x: 500, y: 40}});
 
         expect(latest()).toMatchObject({
-            canvasId  : 'living-tree',
-            frame     : {height: 700, width: 600, x: 600, y: 160},
-            glide     : 0,
-            pixelRatio: 1,
-            windowId  : 'main',
-            windows   : [{canvasId: 'canvas-main', height: 800, width: 1200, windowId: 'main', x: 100, y: 120}],
-            world     : {height: 800, width: 1200, x: 100, y: 120}
+            canvasId: 'living-tree',
+            frame   : {height: 700, width: 600, x: 600, y: 160},
+            glide   : 0,
+            windowId: 'main',
+            windows : [{canvasId: 'canvas-main', height: 800, pixelRatio: 1, width: 1200, windowId: 'main', x: 100, y: 120}],
+            world   : {height: 800, width: 1200, x: 100, y: 120}
         });
 
         move('main', 400, 300);
@@ -145,14 +144,16 @@ test.describe('Neo.examples.worker.livingTree.DeskCoordinator', () => {
         expect(latest().windows).toHaveLength(1)
     });
 
-    test('lowers the pixel ratio of a picture that would have more than maxPixels', async () => {
+    test('names the ratio of every monitor, and limits the picture to maxPixels', async () => {
         await join('main', {height: 800, width: 1000, x: 0, y: 0}, {dpr: 2, isPrimary: true});
-        expect(latest().pixelRatio).toBe(2);
+        expect(latest().pixelRatio, 'a small picture may be sharper than the monitor').toBeGreaterThan(2);
 
-        await join('view', {height: 1440, width: 2560, x: 1600, y: 0}, {dpr: 2});
+        await join('view', {height: 1440, width: 2560, x: 1600, y: 0}, {dpr: 1});
 
-        const {pixelRatio, world} = latest(),
-              pixels              = world.width * world.height * pixelRatio ** 2;
+        const {pixelRatio, windows, world} = latest(),
+              pixels                       = world.width * world.height * pixelRatio ** 2;
+
+        expect(windows.map(item => item.pixelRatio)).toEqual([2, 1]);
 
         expect(pixelRatio).toBeLessThan(2);
         expect(pixels).toBeLessThanOrEqual(DeskCoordinator.maxPixels + 1);

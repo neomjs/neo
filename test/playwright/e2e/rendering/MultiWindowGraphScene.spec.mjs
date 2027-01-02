@@ -1,11 +1,13 @@
-import {expect, test}                         from '../../fixtures.mjs';
-import {attachPageSharedAppWorker}            from '../../sharedWorkerAppWorker.mjs';
-import {countPixelsUnlikeDominant, decodePng} from '../utils/pngPixels.mjs';
+import {expect, test}                                      from '../../fixtures.mjs';
+import {attachPageSharedAppWorker, attachPageSharedWorker} from '../../sharedWorkerAppWorker.mjs';
+import {keepResolutionQueries, setRatio}                   from '../utils/pixelRatio.mjs';
+import {countPixelsUnlikeDominant, decodePng}              from '../utils/pngPixels.mjs';
 
 /**
  * @summary One `Neo.canvas.MultiWindowGraphScene` behind two real browser windows that overlap on the desktop. Where
  * they overlap, both have to show the same pixels: after the first frame, after a move, and after a drag or a wheel in
- * either of them. At rest neither draws. The window that opened everything closes, and the other one goes on.
+ * either of them. At rest neither draws. The window that opened everything closes, and the other one goes on. On two
+ * monitors of different sharpness every light lies in the same place and is as bright as on the other one.
  *
  * Fixture: the demo scene of `examples/component/graphScene` with SharedWorkers. Each window holds nothing but a
  * `Neo.component.GraphScene`, the component as it is, because a call that names its canvas reaches the shared scene.
@@ -116,6 +118,33 @@ const expectSamePixels = async ([pageA, placeA], [pageB, placeB], message) => {
     return picture
 };
 
+/**
+ * @summary Measures single lights in a picture: where the middle of their light is, and how much of it there is.
+ * @param {Buffer} picture
+ * @param {Object[]} lights `{x, y}` each, in CSS pixels of the picture
+ * @param {Number} ratio Pixels of the picture per CSS pixel
+ * @returns {{light: Number, x: Number, y: Number}[]} `light` counts per CSS area, so two ratios compare
+ */
+const measureLights = (picture, lights, ratio) => {
+    const {channels, height, pixels, width} = decodePng(picture), ground = pixels.subarray(0, 3), reach = 7 * ratio;
+
+    return lights.map(({x, y}) => {
+        let light = 0, sumX = 0, sumY = 0;
+
+        for (let row = Math.max(0, Math.floor(y * ratio - reach)); row < Math.min(height, y * ratio + reach); row++) {
+            for (let column = Math.max(0, Math.floor(x * ratio - reach)); column < Math.min(width, x * ratio + reach); column++) {
+                const at = (row * width + column) * channels, value = [0, 1, 2].reduce((sum, i) => sum + Math.abs(pixels[at + i] - ground[i]), 0);
+
+                light += value;
+                sumX  += value * (column + .5);
+                sumY  += value * (row + .5)
+            }
+        }
+
+        return {light: light / ratio ** 2, x: sumX / light / ratio, y: sumY / light / ratio}
+    })
+};
+
 test.describe('Neo.canvas.MultiWindowGraphScene — one scene behind two browser windows', () => {
     test.setTimeout(120000);
     test.use({deviceScaleFactor: 2, viewport: SIZE});
@@ -124,6 +153,8 @@ test.describe('Neo.canvas.MultiWindowGraphScene — one scene behind two browser
 
     test.beforeEach(async ({browser, context, page}) => {
         errors = [];
+
+        await context.addInitScript(keepResolutionQueries);
 
         context.on('page', target => target.on('pageerror', error => errors.push(String(error))));
         page.on('pageerror', error => errors.push(String(error)));
@@ -250,5 +281,130 @@ test.describe('Neo.canvas.MultiWindowGraphScene — one scene behind two browser
         expect(errors).toEqual([]);
 
         await next.close()
+    });
+
+    test.describe('on two monitors of different sharpness', () => {
+        let canvasWorker, monitors;
+
+        test.beforeEach(async ({browser, context, page}) => {
+            canvasWorker = await attachPageSharedWorker({browser, name: 'canvas', page});
+            monitors     = await Promise.all([page, popup].map(async page => ({page, session: await context.newCDPSession(page)})))
+        });
+
+        test.afterEach(() => canvasWorker?.close());
+
+        /**
+         * @summary Puts the two windows onto monitors with these ratios, and waits until each has told the scene its own.
+         * @param {Number[]} ratios
+         * @returns {Promise<void>}
+         */
+        const useMonitors = async ratios => {
+            await Promise.all(monitors.map((monitor, i) => setRatio({...monitor, deviceScaleFactor: ratios[i], size: SIZE})));
+            await expect.poll(async () => (await readStats(desk)).windows.map(item => item.pixelRatio)).toEqual(ratios);
+            await windowsDrawn(desk)
+        };
+
+        /**
+         * @summary Replaces the scene by single lights, each about two pixels of the sharper monitor wide.
+         * @param {Object[]} lights `{x, y}` each, in CSS pixels of the desktop
+         * @returns {Promise<void>}
+         */
+        const setLights = async lights => {
+            await canvasWorker.evaluate(({canvasId, lights, world}) => {
+                const scene = Neo.canvas.GraphSceneRegistry.instances.get(canvasId);
+
+                scene.setCamera({pitch: 0, touched: true, yaw: 0});
+
+                // seen from the front, a step on the desktop is the same step in the scene everywhere
+                const project  = (...point) => scene.constructor.project(scene.matrix(false), ...point, world.width, world.height),
+                      [x0, y0] = project(0, 0, 0),
+                      [x1, y1] = project(1, 1, 0);
+
+                scene.setScene({
+                    colors   : Array(lights.length * 3).fill(0),
+                    positions: lights.flatMap(({x, y}) => [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0), 0]),
+                    sizes    : Array(lights.length).fill(.6)
+                })
+            }, {canvasId: SCENE, lights, world: WORLD});
+            await windowsDrawn(desk)
+        };
+
+        /**
+         * @summary Measures the lights in both windows. The pictures come from the protocol, because a screenshot of
+         * Playwright gives a page its context's ratio back.
+         * @param {Object[]} lights
+         * @param {Number[]} ratios
+         * @returns {Promise<Object[][]>} Per window, in CSS pixels of the desktop
+         */
+        const seeLights = (lights, ratios) => Promise.all(Object.values(desk.places).map(async (place, i) => {
+            const {data} = await monitors[i].session.send('Page.captureScreenshot', {format: 'png'}),
+                  seen   = measureLights(Buffer.from(data, 'base64'), lights.map(({x, y}) => ({x: x - place.x, y: y - place.y})), ratios[i]);
+
+            return seen.map(({light, x, y}) => ({light, x: x + place.x, y: y + place.y}))
+        }));
+
+        for (const ratios of [[2, 1], [1.5, 1]]) {
+            test(`${ratios.join(' beside ')}: each light lies in one place, as bright in both windows, and on the seam it is there once`, async () => {
+                const {places} = desk, lights = [];
+
+                await useMonitors(ratios);
+
+                // where the windows overlap, between two pixels in every possible way
+                for (let x = 512; x < 780; x += 13.7) {
+                    for (let y = 132; y < 580; y += 13.3) {
+                        lights.push({x: x + y * .01, y: y + x * .01})
+                    }
+                }
+
+                await setLights(lights);
+
+                const [sharp, other] = await seeLights(lights, ratios),
+                      away           = other.map(({x, y}, i) => Math.hypot(x - sharp[i].x, y - sharp[i].y)),
+                      bright         = other.map(({light}, i) => light / sharp[i].light);
+
+                expect(Math.max(...away),   'the farthest from its place, in CSS pixels').toBeLessThan(.5);
+                expect(Math.min(...bright), 'the one that lost most of its light').toBeGreaterThan(.5);
+                expect(Math.max(...bright), 'the one that gained most').toBeLessThan(1.6);
+
+                // lights across the edge between two windows side by side, at a place no pixel of the picture begins
+                const seam = Array.from({length: 21}, (light, i) => ({x: 817 + (i - 10) * .1, y: 200 + i * 15.1}));
+
+                await setLights(seam);
+                places['desk-a'].x = 401;
+                await placeWindows(desk);
+
+                const [whole] = await seeLights(seam, ratios);
+
+                Object.assign(places['desk-a'], {x: 17});
+                Object.assign(places['desk-b'], {x: 817});
+                await placeWindows(desk);
+
+                const [left, right] = await seeLights(seam, ratios),
+                      both          = whole.map(({light}, i) => (left[i].light + right[i].light) / light);
+
+                expect(left.filter(({light}, i) => light > whole[i].light * .1 && light < whole[i].light * .9).length, 'lights that the edge cuts').toBeGreaterThan(2);
+                expect(Math.min(...both), 'the most that got lost at the edge').toBeGreaterThan(.7);
+                expect(Math.max(...both), 'the most that is there twice').toBeLessThan(1.6);
+                expect(errors).toEqual([])
+            })
+        }
+
+        test('the picture follows the sharpest window: to another monitor, back, and when it closes', async ({page}) => {
+            const state = () => canvasWorker.evaluate(canvasId => {
+                const scene = Neo.canvas.GraphSceneRegistry.instances.get(canvasId);
+
+                return {canvas: scene.getStats().canvas, labels: scene.surfaces.labels.ratio, uploads: scene.uploads}
+            }, SCENE);
+
+            for (const [ratios, ratio] of [[[2, 1], 2], [[1, 1], 1], [[1, 1.5], 1.5], [[2, 1], 2]]) {
+                await useMonitors(ratios);
+                expect(await state(), `monitors of ${ratios.join(' and ')}`).toEqual({canvas: [WORLD.width * ratio, WORLD.height * ratio], labels: ratio, uploads: 1})
+            }
+
+            delete desk.places['desk-a'];
+            await page.close();
+            await expect.poll(state).toEqual({canvas: [WORLD.width, WORLD.height], labels: 1, uploads: 1});
+            expect(errors).toEqual([])
+        })
     })
 });
