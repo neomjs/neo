@@ -440,5 +440,29 @@
             "dist_prod": "dist/production/examples/component/hopfFibration/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "solar-system",
+        "family": "canvas",
+        "order": 521,
+        "alsoIn": ["multi-window"],
+        "component": "Canvas Worker & Shared State",
+        "name": "The Solar System",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "The Sun, eight planets and Jupiter's four moons on one desk across browser windows, for any day from 1800 to 2050",
+        "lookFor": "Press Run to watch a year pass every second, or drag the day slider and press Open a window to pull the outer planets into another window. Switch between visible and true distances, and click a planet to read its distance and light time to Earth.",
+        "scope": "The second window needs a desktop browser with shared workers and popups allowed; drag the window outwards to find Neptune at true distances.",
+        "keywords": ["solar system", "planets", "orbits", "jupiter", "saturn", "neptune", "kepler", "astronomy", "canvas-worker", "offscreencanvas", "multi-window"],
+        "image": "devmode/solar-system-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/solarSystem",
+        "urls": {
+            "devmode": "examples/worker/solarSystem/index.html",
+            "dist_dev": "dist/development/examples/worker/solarSystem/index.html",
+            "dist_esm": "dist/esm/examples/worker/solarSystem/index.html",
+            "dist_prod": "dist/production/examples/worker/solarSystem/index.html"
+        },
+        "hiddenIn": []
     }
 ]

@@ -1,0 +1,10 @@
+{
+    "appPath"         : "examples/worker/solarSystem/app.mjs",
+    "basePath"        : "../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": ["ClosePopups", "DragDrop", "Navigator", "ResizeObserver", "Stylesheet", "WindowPosition"],
+    "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light"],
+    "useCanvasWorker" : true,
+    "useSharedWorkers": true
+}

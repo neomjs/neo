@@ -1,0 +1,115 @@
+.solar-system {
+    --solar-ground: light-dark(var(--neo-color-background-canvas), #070b16);
+    --solar-ink   : light-dark(var(--neo-color-text-default), #e7edf8);
+    --solar-muted : light-dark(var(--neo-color-text-muted), #9eb0cf);
+    --solar-panel : light-dark(var(--neo-color-background-surface), #0d1324);
+    --solar-line  : light-dark(var(--neo-color-border-default), #263654);
+
+    background: var(--solar-ground);
+    color     : var(--solar-ink);
+    height    : 100vh;
+    overflow  : hidden;
+    position  : relative;
+    width     : 100vw;
+
+    .neo-container {
+        background: transparent;
+    }
+
+    h1, p {
+        margin: 0;
+    }
+
+    .solar-stage {
+        height  : 100%;
+        position: relative;
+        width   : 100%;
+    }
+
+    .solar-canvas {
+        cursor  : crosshair;
+        display : block;
+        height  : 100%;
+        inset   : 0;
+        position: absolute;
+        touch-action: none;
+        width       : 100%;
+    }
+
+    .solar-header {
+        background: linear-gradient(var(--solar-ground), transparent 85%);
+        inset     : 0 0 auto;
+        padding   : var(--neo-space-5) var(--neo-space-6);
+        pointer-events: none;
+        position  : absolute;
+
+        h1 {
+            font-size     : clamp(20px, 2.4vw, 30px);
+            letter-spacing: -0.02em;
+            line-height   : 1.2;
+        }
+
+        p {
+            color    : var(--solar-muted);
+            font-size: 13px;
+            max-width: 64ch;
+            margin-top: var(--neo-space-2);
+        }
+    }
+
+    .solar-scale-note {
+        margin-top: var(--neo-space-1);
+    }
+
+    .solar-controls {
+        background : var(--solar-panel);
+        border-top : 1px solid var(--solar-line);
+        bottom     : 0;
+        column-gap : var(--neo-space-4);
+        display    : grid;
+        inset-inline: 0;
+        padding : var(--neo-space-4) var(--neo-space-6);
+        position: absolute;
+        row-gap     : var(--neo-space-3);
+    }
+
+    .solar-day-row {
+        align-items          : center;
+        column-gap           : var(--neo-space-4);
+        display              : grid;
+        font-variant-numeric : tabular-nums;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .solar-actions {
+        align-items    : center;
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : var(--neo-space-2) var(--neo-space-3);
+    }
+
+    .solar-selection {
+        color: var(--solar-muted);
+        flex : 1 1 240px;
+        font-size: 13px;
+        min-width: 0;
+    }
+
+    @media (max-width: 600px) {
+        .solar-header {
+            padding: var(--neo-space-4);
+        }
+
+        .solar-controls {
+            padding: var(--neo-space-3) var(--neo-space-4);
+        }
+
+        .solar-day-row {
+            grid-template-columns: auto minmax(0, 1fr);
+
+            .solar-day {
+                grid-column: 1 / -1;
+            }
+        }
+    }
+}
