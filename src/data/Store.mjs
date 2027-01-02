@@ -2202,19 +2202,15 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Reapplies the filters or sorters a change opted into. A flat store's filter pass also sorts.
+     * @summary Reapplies the filters or sorters a change opted into; `filter()` also applies active sorters.
      * @param {Boolean} refilter
      * @param {Boolean} resort
      */
     #reapply(refilter, resort) {
         if (refilter) this.filter();
-        if (resort && (!refilter || this.hasNtype('tree-store'))) {
+        else if (resort) {
             this.#sortingRecordChange = true;
-            try {
-                this.doSort()
-            } finally {
-                this.#sortingRecordChange = false
-            }
+            try { this.doSort() } finally { this.#sortingRecordChange = false }
         }
     }
 

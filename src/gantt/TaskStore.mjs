@@ -619,7 +619,8 @@ class TaskStore extends TreeStore {
     /**
      * @summary Keeps each structurally affected Gantt parent's `isLeaf` synchronized with its children.
      * @description Unlike filesystem folders in {@link Neo.data.TreeStore}, a Gantt task is a summary bar only
-     * while it holds subtasks; when its last child leaves, `isLeaf` resets to `true` and notifies observers.
+     * while it holds subtasks; when its last child leaves, `isLeaf` resets to `true` and notifies observers
+     * outside silent splices and `updateRows` batches.
      * @param {String|Number} parentId The parent node key, or `'root'`.
      * @protected
      */
@@ -638,7 +639,7 @@ class TaskStore extends TreeStore {
 
                     if (parent.isRecord) {
                         parent.setSilent({isLeaf: nextLeaf});
-                        !me.#silentSplice && me.onRecordChange({
+                        !me.#silentSplice && !me.isUpdatingRows && me.onRecordChange({
                             fields: [{name: 'isLeaf', oldValue, value: nextLeaf}],
                             model : me.model,
                             record: parent

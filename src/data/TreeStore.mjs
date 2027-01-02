@@ -92,6 +92,13 @@ class TreeStore extends Store {
      */
     #childrenMap = new Map()
     /**
+     * True while derived projection writes (`collapsed`, `childCount`, sibling ARIA stats) publish after
+     * `doSort()` or `filter()`, preventing re-entrant local filter or sort reapplication.
+     * @member {Boolean} #settlingProjection=false
+     * @private
+     */
+    #settlingProjection = false
+    /**
      * Transient sibling placement descriptor active only during {@link #insertNode} or {@link #moveNode}.
      * @member {Object|null} siblingPlacement=null
      * @protected
@@ -241,22 +248,12 @@ class TreeStore extends Store {
         me._keptNodes = null;
 
         me[isFiltered] = false;
-
-        // Re-project the flat array from the unfiltered structural maps
-        me._items = [];
-        let roots = me.#childrenMap.get('root') || [];
-        for (let i = 0; i < roots.length; i++) {
-            me.collectVisibleDescendants(roots[i], me._items)
-        }
-
-        me.#rebuildKeysAndCount();
+        me.reprojectVisibleItems();
 
         // Restore structural sibling stats
         for (let parentId of me.#childrenMap.keys()) {
             me.updateSiblingStats(parentId)
         }
-
-        me.calcValueBands();
 
         if (!silent && me[updatingIndex] === 0) {
             me.fire('filter', {
@@ -323,16 +320,7 @@ class TreeStore extends Store {
             }
         }
 
-        // Re-project the flat array from the roots
-        me._items = [];
-        let roots = me.#childrenMap.get('root') || [];
-        for (let i = 0, len = roots.length; i < len; i++) {
-            me.collectVisibleDescendants(roots[i], me._items)
-        }
-
-        me.#rebuildKeysAndCount();
-
-        me.calcValueBands();
+        me.reprojectVisibleItems();
 
         if (!silent && me[updatingIndex] === 0) {
             me.fire('load', {
@@ -402,23 +390,23 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Hierarchically sorts the TreeStore.
+     * @summary Hierarchically sorts the TreeStore and settles the projection before updating sibling stats.
      *
      * Overrides `Store.doSort` because the default implementation blindly sorts the flat `_items` array,
      * which would destroy the parent-child relationships (e.g., an alphabetical sort would mix
      * all parents and children globally).
      *
      * **Architectural Mechanics:**
-     * 1. **Soft Hydration:** If 'Turbo Mode' is active, the entire `#allRecordsMap` is soft-hydrated
-     *    to ensure complex fields (like calculated fields) are evaluable without full Record instantiation.
-     * 2. **Localized Sorting:** The algorithm iterates through the `#childrenMap` and applies the
-     *    active Sorters individually to each parent's array of children.
-     * 3. **Projection Re-calculation:** After the Structural Layer is sorted, the flat `_items` projection
-     *    is completely rebuilt via a top-down recursive traversal (`collectVisibleDescendants`), ensuring
-     *    the visual output remains strictly contiguous (parents immediately followed by their children).
+     * 1. **Soft Hydration & Localized Sorting:** {@link #sortStructuralChildren} soft-hydrates sort fields on raw
+     *    nodes across `#allRecordsMap` and applies active sorters individually to each `#childrenMap` array.
+     * 2. **Projection Settlement:** The flat `_items` projection, key/count maps (`#rebuildKeysAndCount`),
+     *    `isSorted` flag, and value bands (`calcValueBands`) all settle BEFORE sibling stats update, so
+     *    `updateSiblingStats` and its `recordChange` listeners never observe an unsettled projection.
+     * 3. **Sibling Stats & Notification:** `updateSiblingStats` updates each level against the settled projection,
+     *    then fires `sort` unless silenced.
      *
      * @param {Object[]} [items=this._items] Ignored in TreeStore, as it sorts the entire tree structure.
-     * @param {Boolean} [silent=false]
+     * @param {Boolean}  [silent=false]      True to suppress the `sort` event.
      * @protected
      * @fires sort
      */
@@ -426,55 +414,28 @@ class TreeStore extends Store {
         let me            = this,
             previousItems = me._items.slice();
 
-        // 1. Turbo Mode Soft Hydration (from Store.mjs)
-        // Since we are sorting the *entire* tree, we must hydrate all nodes, not just visible ones.
-        if (!me.autoInitRecords && me.model?.hasComplexFields && me.sorters.length > 0) {
-            let
-                sortProperties = me.sorters.map(s => s.property),
-                len            = sortProperties.length;
-
-            for (let item of me.#allRecordsMap.values()) {
-                if (!RecordFactory.isRecord(item)) {
-                    for (let i = 0; i < len; i++) {
-                        let property = sortProperties[i];
-                        if (!Object.hasOwn(item, property)) {
-                            me.resolveField(item, property)
-                        }
-                    }
-                }
-            }
-        }
-
-        // If there are no sorters, just clear the sorted flag and exit
-        if (!me.sortProperties || me.sortProperties.length === 0) {
+        // 1. Soft-hydrate sort fields and hierarchically sort each children array in the Structural Layer
+        if (!me.sortStructuralChildren()) {
             me[isSorted] = false;
             return
         }
 
-        // 2. Hierarchically sort each children array in the Structural Layer
-        for (let children of me.#childrenMap.values()) {
-            me.sortArray(children)
-        }
-
-        // 3. Update sibling stats after sorting to reflect new indices
-        for (let parentId of me.#childrenMap.keys()) {
-            me.updateSiblingStats(parentId)
-        }
-
-        // 4. Re-project the flat _items array from the sorted Structural Layer
-        me._items = [];
-        let roots = me.#childrenMap.get('root') || [];
-        for (let i = 0, len = roots.length; i < len; i++) {
-            me.collectVisibleDescendants(roots[i], me._items)
-        }
-
-        // 5. Update the Collection keys map and isSorted flag
-        me.#rebuildKeysAndCount();
+        // 2. Settle _items, key/count maps, isSorted flag, and value bands before sibling stats run
         me[isSorted] = true;
+        me.reprojectVisibleItems();
 
-        me.calcValueBands();
+        // 3. Update sibling stats after the projection settles
+        let prevSettling = me.#settlingProjection;
+        me.#settlingProjection = true;
+        try {
+            for (let parentId of me.#childrenMap.keys()) {
+                me.updateSiblingStats(parentId)
+            }
+        } finally {
+            me.#settlingProjection = prevSettling
+        }
 
-        // 6. Fire the sort event, passing the flat view items
+        // 4. Fire the sort event, passing the flat view items
         if (!silent && me[updatingIndex] === 0) {
             me.fire('sort', {
                 items: me._items,
@@ -596,16 +557,7 @@ class TreeStore extends Store {
             }
         }
 
-        // Re-project the flat array from the roots
-        me._items = [];
-        let roots = me.#childrenMap.get('root') || [];
-        for (let i = 0, len = roots.length; i < len; i++) {
-            me.collectVisibleDescendants(roots[i], me._items)
-        }
-
-        me.#rebuildKeysAndCount();
-
-        me.calcValueBands();
+        me.reprojectVisibleItems();
 
         if (!silent && me[updatingIndex] === 0) {
             me.fire('load', {
@@ -616,7 +568,8 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Overrides standard Collection filtering to provide "ancestor-aware" tree filtering.
+     * @summary Overrides standard Collection filtering to provide ancestor-aware tree filtering with active autoSort
+     * and settled-projection notifications.
      *
      * Unlike a flat data store where filtering simply hides non-matching rows, a TreeGrid
      * must preserve the hierarchical context of any matching node. If a user searches
@@ -624,42 +577,34 @@ class TreeStore extends Store {
      * and orphan the result.
      *
      * **Architectural Mechanics:**
-     * 1. **Soft Hydration:** If 'Turbo Mode' is active, the entire `#allRecordsMap` is soft-hydrated
-     *    to ensure complex fields (like calculated 'name' paths) are evaluable without full Record instantiation.
-     * 2. **Recursive Evaluation:** A top-down recursive pass (`evaluateNode`) evaluates every node against the active filters.
-     * 3. **Ancestor Preservation:** If any descendant matches the filter, its `isKept` flag bubbles up,
-     *    forcing all of its ancestors to also be kept and automatically expanded (`collapsed = false`),
-     *    even if the ancestors themselves fail the filter string test.
-     * 4. **Descendant Preservation:** If an ancestor explicitly matches the filter, its `ancestorMatched` flag
-     *    cascades down, keeping all of its descendants visible and structurally intact.
-     * 5. **Mask Application:** A `_keptNodes` Set is generated. The flat `_items` projection (`collectVisibleDescendants`)
-     *    is then re-calculated using this Set as a visibility mask, followed by the value bands.
+     * 1. **Soft Hydration & Active AutoSort:** Raw nodes in `#allRecordsMap` are soft-hydrated for active filter
+     *    fields. When `autoSort` and active sorters are enabled, {@link #sortStructuralChildren} sorts `#childrenMap`
+     *    before projecting `_items` so filter and sort settle in one pass without firing a separate `sort` event.
+     * 2. **Recursive Evaluation & Deferred Auto-Expand:** `evaluateNode` builds `_keptNodes` and silently sets
+     *    `collapsed = false` on ancestors of matched descendants so projection sees them expanded without emitting
+     *    mid-filter `recordChange` events against an unsettled `_items`.
+     * 3. **Projection Settlement & Notifications:** `_items`, `#rebuildKeysAndCount()`, `isSorted`, and
+     *    `calcValueBands()` settle first. Deferred auto-expand notifications (outside `isUpdatingRows`) and
+     *    `updateSiblingStats()` then run against the settled projection, followed by a single `filter` event.
      *
+     * @param {Boolean} [silent=false] True to suppress the `filter` event.
      * @protected
      * @fires filter
      */
-    filter() {
-        let me            = this;
-        let activeFilters = me.filters.filter(f => f.effective);
+    filter(silent=false) {
+        let me            = this,
+            activeFilters = me.filters.filter(f => f.effective),
+            autoExpanded  = [];
 
         // 1. Soft hydration (raw items in Turbo Mode or unhydrated tree nodes)
         if (me.model?.hasComplexFields && activeFilters.length > 0) {
-            let   filterProperties = activeFilters.flatMap(f => f.fields || (f.property === null ? [] : [f.property])),
-                  len              = filterProperties.length;
+            let filterProperties = activeFilters.flatMap(f => f.fields || (f.property === null ? [] : [f.property]));
 
-            if (len > 0) {
-                for (let item of me.#allRecordsMap.values()) {
-                    if (!RecordFactory.isRecord(item)) {
-                        for (let i = 0; i < len; i++) {
-                            let property = filterProperties[i];
-                            if (!Object.hasOwn(item, property)) {
-                                me.resolveField(item, property)
-                            }
-                        }
-                    }
-                }
-            }
+            filterProperties.length > 0 && me.resolveProjectionFields(me.#allRecordsMap.values(), filterProperties)
         }
+
+        // 2. Apply active autoSort before evaluating and projecting so filter + sort settle in one pass
+        let sorted = me.autoSort && me.sorters?.length > 0 && me.sortStructuralChildren();
 
         let isFilteredFlag = activeFilters.length > 0;
         me[isFiltered] = isFilteredFlag;
@@ -695,9 +640,17 @@ class TreeStore extends Store {
 
                 if (hasMatchingDescendant) {
                     isKept = true;
-                    // Auto-expand ancestors to reveal the matched descendant
+                    // Auto-expand ancestors silently; hydrated notifications publish after the projection settles
                     if (!matchesSelf && node.collapsed !== false) {
-                        node.collapsed = false
+                        if (node.isRecord && me.model?.fieldsMap?.has('collapsed')) {
+                            let changedFields = [];
+                            node.notifyChange({changedFields, fields: {collapsed: false}, model: me.model, record: node}, true);
+                            if (!me.isUpdatingRows && changedFields.length > 0) {
+                                autoExpanded.push({fields: changedFields, record: node})
+                            }
+                        } else {
+                            node.collapsed = false
+                        }
                     }
                 }
 
@@ -714,23 +667,29 @@ class TreeStore extends Store {
             }
         }
 
-        // Re-project the flat array based on the new _keptNodes mask
-        me._items = [];
-        let roots = me.#childrenMap.get('root') || [];
-        for (let i = 0; i < roots.length; i++) {
-            me.collectVisibleDescendants(roots[i], me._items)
+        // 3. Re-project the flat array, key/count maps, isSorted flag, and value bands before notifications
+        if (sorted) {
+            me[isSorted] = true
         }
 
-        me.#rebuildKeysAndCount();
+        me.reprojectVisibleItems();
 
-        // Update sibling stats to reflect the filtered counts and indices
-        for (let parentId of me.#childrenMap.keys()) {
-            me.updateSiblingStats(parentId)
+        // 4. Publish deferred auto-expand changes and update sibling stats against the settled projection
+        let prevSettling = me.#settlingProjection;
+        me.#settlingProjection = true;
+        try {
+            for (let i = 0, len = autoExpanded.length; i < len; i++) {
+                RecordFactory.onRecordChange({fields: autoExpanded[i].fields, model: me.model, record: autoExpanded[i].record})
+            }
+
+            for (let parentId of me.#childrenMap.keys()) {
+                me.updateSiblingStats(parentId)
+            }
+        } finally {
+            me.#settlingProjection = prevSettling
         }
 
-        me.calcValueBands();
-
-        if (me[updatingIndex] === 0) {
+        if (!silent && me[updatingIndex] === 0) {
             me.fire('filter', {
                 isFiltered: me[isFiltered],
                 scope     : me
@@ -1104,6 +1063,70 @@ class TreeStore extends Store {
         }
 
         me.count = len
+    }
+
+    /**
+     * @summary Rebuilds the flat visible projection (`_items`), key/count maps, and value bands from the Structural Layer.
+     * @protected
+     */
+    reprojectVisibleItems() {
+        let me    = this,
+            roots = me.#childrenMap.get('root') || [];
+
+        me._items = [];
+
+        for (let i = 0, len = roots.length; i < len; i++) {
+            me.collectVisibleDescendants(roots[i], me._items)
+        }
+
+        me.#rebuildKeysAndCount();
+        me.calcValueBands()
+    }
+
+    /**
+     * @summary Suppresses re-entrant filter reapplication while derived projection stats are publishing.
+     * @param {Object|null} record   The changed record, or null for an `updateRows` batch
+     * @param {Object[]}    [fields] The changed fields, `{name}` each
+     * @returns {Boolean}
+     * @protected
+     */
+    shouldReapplyFilters(record, fields) {
+        return !this.#settlingProjection && super.shouldReapplyFilters(record, fields)
+    }
+
+    /**
+     * @summary Suppresses re-entrant sorter reapplication while derived projection stats are publishing.
+     * @param {Object} data Record change descriptor
+     * @returns {Boolean}
+     * @protected
+     */
+    shouldReapplySorters(data) {
+        return !this.#settlingProjection && super.shouldReapplySorters(data)
+    }
+
+    /**
+     * @summary Soft-hydrates sort properties on raw tree nodes and sorts every `#childrenMap` array in place.
+     * @returns {Boolean} True when active sorters were applied
+     * @protected
+     */
+    sortStructuralChildren() {
+        let me = this;
+
+        if (me.model?.hasComplexFields && me.sorters?.length > 0) {
+            let sortProperties = me.sorters.map(s => s.property).filter(Boolean);
+
+            sortProperties.length > 0 && me.resolveProjectionFields(me.#allRecordsMap.values(), sortProperties)
+        }
+
+        if (!me.sortProperties || me.sortProperties.length === 0) {
+            return false
+        }
+
+        for (let children of me.#childrenMap.values()) {
+            me.sortArray(children)
+        }
+
+        return true
     }
 
     /**
@@ -1523,11 +1546,11 @@ class TreeStore extends Store {
 
             // 4c. Insert newly revealed children for parents that transitioned collapsed -> expanded
             for (i = 0, len = expandedParents.length; i < len; i++) {
-                let parentNode  = expandedParents[i],
-                    parentKey   = me.getKey(parentNode),
-                    parentIdx   = items.indexOf(map.get(parentKey)),
-                    children    = me.#childrenMap.get(parentKey) || [],
-                    toInsert    = [];
+                let parentNode = expandedParents[i],
+                    parentKey  = me.getKey(parentNode),
+                    parentIdx  = items.indexOf(map.get(parentKey)),
+                    children   = me.#childrenMap.get(parentKey) || [],
+                    toInsert   = [];
 
                 if (parentIdx > -1 && children.length > 0) {
                     for (let j = 0, cLen = children.length; j < cLen; j++) {
@@ -1722,7 +1745,9 @@ class TreeStore extends Store {
      * This explicitly trades O(N) mutation cost during data ingestion to guarantee O(1) property reads
      * during high-frequency VDOM rendering cycles.
      *
-     * Records publish these writes on their own, so each changed record fires one `recordChange`. Raw rows stay silent.
+     * Outside an `updateRows` batch, hydrated records publish their writes so each changed record fires one
+     * `recordChange`. During `isUpdatingRows`, hydrated records update via `setSilent` so no unflagged mid-batch
+     * `recordChange` fires while incrementing record versions for view repaint detection. Raw rows always stay raw.
      * @param {String|Number} parentId The ID of the parent node (or 'root').
      * @protected
      */
@@ -1748,7 +1773,11 @@ class TreeStore extends Store {
             if (parentId !== 'root') {
                 let parentNode = me.#allRecordsMap.get(parentId);
                 if (parentNode && parentNode.childCount !== count) {
-                    parentNode.childCount = count
+                    if (parentNode.isRecord && me.isUpdatingRows) {
+                        parentNode.setSilent({childCount: count})
+                    } else {
+                        parentNode.childCount = count
+                    }
                 }
             }
 
@@ -1763,8 +1792,8 @@ class TreeStore extends Store {
 
                 if (sibling.siblingCount !== count || sibling.siblingIndex !== index) {
                     if (sibling.isRecord) {
-                        // One set() call, since two assignments would publish two changes
-                        sibling.set({siblingCount: count, siblingIndex: index})
+                        // One set() / setSilent() call, since two assignments would publish two changes
+                        sibling[me.isUpdatingRows ? 'setSilent' : 'set']({siblingCount: count, siblingIndex: index})
                     } else {
                         sibling.siblingCount = count;
                         sibling.siblingIndex = index // 1-based for ARIA
@@ -1776,7 +1805,11 @@ class TreeStore extends Store {
             // The parent has no children left.
             let parentNode = me.#allRecordsMap.get(parentId);
             if (parentNode && parentNode.childCount !== 0) {
-                parentNode.childCount = 0
+                if (parentNode.isRecord && me.isUpdatingRows) {
+                    parentNode.setSilent({childCount: 0})
+                } else {
+                    parentNode.childCount = 0
+                }
             }
         }
     }
