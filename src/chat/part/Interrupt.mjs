@@ -1032,6 +1032,44 @@ class Interrupt extends Container {
     }
 
     /**
+     * @summary Hands focus from departing interrupt controls to the containing transcript when a card resolves or expires.
+     * @param {String|null} prevState Previous lifecycle state before synchronization
+     * @param {String}      state     Incoming lifecycle state
+     * @protected
+     */
+    restoreTranscriptFocus(prevState, state) {
+        let me          = this,
+            actions     = me.getReference('actions'),
+            form        = me.getFormContainer(),
+            resolved    = (prevState === 'active' || prevState === 'expired') && state === 'resolved',
+            expired     = prevState === 'active' && state === 'expired',
+            restoreFrom = null,
+            rows;
+
+        if (!resolved && !expired) return;
+
+        rows = me.up('chat-message-rows');
+        if (!rows) return;
+
+        if (form?.containsFocus) {
+            restoreFrom = form.id
+        } else if (actions?.containsFocus) {
+            restoreFrom = expired
+                ? (actions.items?.find(item => item.containsFocus)?.id ?? actions.id)
+                : actions.id
+        }
+
+        if (restoreFrom) {
+            Neo.main.DomAccess.focus({
+                id           : rows.id,
+                preventScroll: true,
+                restoreFrom,
+                windowId     : rows.windowId
+            })
+        }
+    }
+
+    /**
      * @summary Arms a wall-clock timeout for `part.expiresAt` so active cards transition live on expiry.
      * @param {Object|null} part Interrupt part object
      * @protected
@@ -1172,6 +1210,7 @@ class Interrupt extends Container {
             prompt.update()
         }
 
+        me.restoreTranscriptFocus(prevState, state);
         me.syncDetails({locked, part});
         me.syncActions({locked, part});
         state === 'active' && !locked ? me.scheduleExpiryTimer(part) : me.clearExpiryTimer();

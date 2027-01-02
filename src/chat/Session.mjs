@@ -5,6 +5,9 @@ import MessagesStore   from './store/Messages.mjs';
 import {generateUUID}  from '../util/UUID.mjs';
 import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
+// A supplied Store can outlive its Session and reload its records. Card IDs can repeat on another branch.
+const pendingAnswers = new WeakMap();
+
 /**
  * @summary Orchestrates a conversational turn lifecycle between a {@link Neo.chat.agent.Base} transport and a {@link Neo.chat.store.Messages} store.
  *
@@ -84,8 +87,6 @@ class Session extends Base {
     #ownedAgent = null
     /** @member {Neo.chat.store.Messages|null} #ownedStore=null */
     #ownedStore = null
-    /** @member {String[]} #pendingInterruptIds=[] */
-    #pendingInterruptIds = []
     /** @member {Neo.chat.EventReducer|null} #reducer=null */
     #reducer = null
     /** @member {Number} #runToken=0 */
@@ -141,10 +142,9 @@ class Session extends Base {
 
         if (oldValue && oldValue === me.#ownedStore) oldValue.destroy();
 
-        me.#ownedStore          = me.#buildsStore ? value : null;
-        me.#failedResume        = null;
-        me.#pendingInterruptIds = [];
-        me.#activeTipId         = value?.count > 0 ? value.getAt(value.count - 1).id : null;
+        me.#ownedStore   = me.#buildsStore ? value : null;
+        me.#failedResume = null;
+        me.#activeTipId  = value?.count > 0 ? value.getAt(value.count - 1).id : null;
 
         if (value) {
             me.#reducer = me.createReducer(value);
@@ -152,7 +152,6 @@ class Session extends Base {
             pending = me.collectPendingState();
 
             if (pending.openInterrupts.length > 0 || pending.waitingToolCalls.length > 0) {
-                me.#pendingInterruptIds = pending.openInterrupts.map(item => item.part.id);
                 me.setStatus('waiting');
                 return
             }
@@ -169,7 +168,7 @@ class Session extends Base {
      */
     async answerToolCall(toolCallId, result) {
         let me = this,
-            found, interruptIds, parts, pending;
+            found, interruptIds, pending;
 
         if (me.#activeRun) return {reason: 'running', success: false};
 
@@ -181,18 +180,55 @@ class Session extends Base {
         interruptIds = new Set(pending.openInterrupts.map(item => item.part.toolCallId).filter(Boolean));
         if (interruptIds.has(toolCallId)) return {reason: 'interrupted', success: false};
 
-        parts              = found.record.parts.slice();
-        parts[found.index] = {...found.part, endedAt: new Date().toISOString(), result, status: 'done'};
-        found.record.set({parts});
+        return me.applyAnswer(found, {...found.part, endedAt: new Date().toISOString(), result, status: 'done'})
+    }
 
-        pending = me.collectPendingState();
+    /**
+     * @summary Replaces one waiting part and resumes once the app and the visitor have both finished answering.
+     * @param {Object} found Position returned by {@link #findPart}
+     * @param {Object} part  Answered tool call or interrupt
+     * @returns {Promise<Object>|Object} The run result or acceptance of an answer while other work remains
+     * @protected
+     */
+    applyAnswer({index, record}, part) {
+        let me     = this,
+            store  = me.store,
+            token  = me.#runToken,
+            parts  = record.parts.slice(),
+            unsent = pendingAnswers.get(store);
 
-        if (pending.openInterrupts.length > 0 || pending.waitingToolCalls.length > 0) {
+        if (part.type === 'interrupt') {
+            if (!unsent) {
+                unsent = new Map();
+                pendingAnswers.set(store, unsent)
+            }
+
+            if (!unsent.has(record.id)) unsent.set(record.id, new Set());
+            unsent.get(record.id).add(part.id)
+        }
+
+        parts[index] = part;
+        record.set({parts});
+
+        // A synchronous listener can supply the last answer or switch conversations.
+        if (me.isDestroyed || me.store !== store || me.#runToken !== token) return {success: true};
+
+        let {answers, openInterrupts, waitingToolCalls} = me.collectPendingState();
+
+        if (openInterrupts.length || waitingToolCalls.length) {
             me.setStatus('waiting');
             return {success: true}
         }
 
-        return me.startRun({anchorMessageId: me.getActiveTipId()})
+        let resume = me.buildResumePayload(answers.map(answer => answer.id));
+
+        for (const {id, messageId} of answers) {
+            let ids = unsent.get(messageId);
+
+            ids.delete(id);
+            if (!ids.size) unsent.delete(messageId)
+        }
+        return me.startRun({anchorMessageId: me.getActiveTipId(), resume})
     }
 
     /**
@@ -326,12 +362,14 @@ class Session extends Base {
     }
 
     /**
-     * @summary Collects unresolved interrupts and app-handled waiting tool calls on the active branch chain.
-     * @returns {{openInterrupts: Object[], waitingToolCalls: Object[]}} Pending wait descriptors
+     * @summary Collects open waits and the current pause's unsent answers in active branch order.
+     * @returns {{answers: Object[], openInterrupts: Object[], waitingToolCalls: Object[]}} Unsent message and interrupt IDs and open wait descriptors
      * @protected
      */
     collectPendingState() {
         let chain            = this.getMessageChain(),
+            unsent           = pendingAnswers.get(this.store),
+            answers          = [],
             openInterrupts   = [],
             waitingToolCalls = [],
             gatedToolIds     = new Set(),
@@ -344,7 +382,8 @@ class Session extends Base {
                 part = parts[i];
                 if (part?.type !== 'interrupt') continue;
                 if (part.toolCallId) gatedToolIds.add(part.toolCallId);
-                if (part.resolution == null) openInterrupts.push({index: i, part, record})
+                if (part.resolution == null) openInterrupts.push({index: i, part, record});
+                else if (unsent?.get(record.id)?.has(part.id)) answers.push({id: part.id, messageId: record.id})
             }
         }
 
@@ -359,7 +398,7 @@ class Session extends Base {
             }
         }
 
-        return {openInterrupts, waitingToolCalls}
+        return {answers, openInterrupts, waitingToolCalls}
     }
 
     /**
@@ -555,7 +594,6 @@ class Session extends Base {
         pending          = me.collectPendingState();
 
         if (pending.openInterrupts.length > 0 || pending.waitingToolCalls.length > 0) {
-            me.#pendingInterruptIds = pending.openInterrupts.map(item => item.part.id);
             me.setStatus('waiting');
 
             for (const item of pending.waitingToolCalls) {
@@ -585,7 +623,6 @@ class Session extends Base {
             return
         }
 
-        me.#pendingInterruptIds = [];
         me.setStatus('idle')
     }
 
@@ -790,7 +827,7 @@ class Session extends Base {
     }
 
     /**
-     * @summary Resolves or cancels an open interrupt and resumes the agent once every interrupt in the pause settles.
+     * @summary Resolves or cancels an interrupt and resumes the agent once all interrupts and app calls have settled.
      * @param {String} interruptId                 Interrupt part identifier
      * @param {Object} [options={}]                Resolution details
      * @param {*}      [options.payload]           Optional resolution payload forwarded in `input.resume` (omitted when cancelled)
@@ -799,7 +836,7 @@ class Session extends Base {
      */
     async resolveInterrupt(interruptId, {payload, status='resolved'}={}) {
         let me = this,
-            expiresMs, found, parts, pending, resume;
+            expiresMs, found;
 
         if (me.#activeRun) return {reason: 'running', success: false};
         if (status !== 'resolved' && status !== 'cancelled') return {reason: 'unknown', success: false};
@@ -815,29 +852,14 @@ class Session extends Base {
             }
         }
 
-        parts              = found.record.parts.slice();
-        parts[found.index] = {
+        return me.applyAnswer(found, {
             ...found.part,
             resolution: {
                 ...(status !== 'cancelled' && payload !== undefined ? {payload} : {}),
                 resolvedAt: new Date().toISOString(),
                 status
             }
-        };
-        found.record.set({parts});
-
-        if (!me.#pendingInterruptIds.includes(interruptId)) me.#pendingInterruptIds.push(interruptId);
-
-        pending = me.collectPendingState();
-
-        if (pending.openInterrupts.length > 0 || pending.waitingToolCalls.length > 0) {
-            me.setStatus('waiting');
-            return {success: true}
-        }
-
-        resume                  = me.buildResumePayload(me.#pendingInterruptIds);
-        me.#pendingInterruptIds = [];
-        return me.startRun({anchorMessageId: me.getActiveTipId(), resume})
+        })
     }
 
     /**

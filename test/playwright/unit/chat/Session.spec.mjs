@@ -929,6 +929,230 @@ test.describe('Neo.chat.Session', () => {
         }
     });
 
+    for (const order of ['count allow cancel', 'cancel count allow', 'cancel allow count']) {
+        test(`one continuation carries both decisions and the app result in order: ${order}`, async () => {
+            const agent = Neo.create(MockAgent, {
+                      handler(input, {onEvents}) {
+                          onEvents([{runId: input.runId, type: 'RUN_STARTED'}]);
+
+                          if (agent.inputs.length === 1) {
+                              onEvents([
+                                  {parentMessageId: 'proposal', toolCallId: 'count', toolCallName: 'readCount', type: 'TOOL_CALL_START'},
+                                  {delta: '{}', toolCallId: 'count', type: 'TOOL_CALL_ARGS'},
+                                  {toolCallId: 'count', type: 'TOOL_CALL_END'},
+                                  {type: 'RUN_FINISHED', outcome: {type: 'interrupt', interrupts: [
+                                      {id: 'allow', reason: 'confirmation'}, {id: 'cancel', reason: 'confirmation'}
+                                  ]}}
+                              ])
+                          } else if (agent.inputs.length === 2) {
+                              onEvents([
+                                  {messageId: 'failed', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                  {delta: 'Partial', messageId: 'failed', type: 'TEXT_MESSAGE_CONTENT'},
+                                  {message: 'Timed out', type: 'RUN_ERROR'}
+                              ])
+                          } else {
+                              onEvents([{type: 'RUN_FINISHED'}])
+                          }
+                      }
+                  }),
+                  session = track(Neo.create(Session, {agent})),
+                  answer  = {
+                      allow : () => session.resolveInterrupt('allow', {payload: {approved: true, scope: 'once'}}),
+                      cancel: () => session.resolveInterrupt('cancel', {payload: 'ignored', status: 'cancelled'}),
+                      count : () => session.answerToolCall('count', {count: 25000})
+                  };
+
+            try {
+                await session.send('Show the choices');
+                const user = agent.inputs[0].messages[0];
+
+                for (const key of order.split(' ')) {
+                    expect(session.status).toBe('waiting');
+                    expect(agent.inputs).toHaveLength(1);
+                    expect(await answer[key]()).toEqual({success: true});
+                    expect(await answer[key]()).toEqual({reason: 'answered', success: false})
+                }
+
+                const continuation = agent.inputs[1];
+                expect(session.status).toBe('failed');
+                expect(agent.inputs).toHaveLength(2);
+                assertValidAgUiRunInput(continuation);
+                expect(continuation.messages.at(-1)).toEqual({
+                    content: '{"count":25000}', id: 'count-result', role: 'tool', toolCallId: 'count'
+                });
+                expect(continuation.resume).toEqual([
+                    {interruptId: 'allow', payload: {approved: true, scope: 'once'}, status: 'resolved'},
+                    {interruptId: 'cancel', status: 'cancelled'}
+                ]);
+
+                await session.retry('failed');
+                expect(agent.inputs[2].messages).toEqual(continuation.messages);
+                expect(agent.inputs[2].resume).toEqual(continuation.resume);
+
+                await session.retry(user.id);
+                expect(agent.inputs[3].messages).toEqual([user]);
+                expect(agent.inputs[3]).not.toHaveProperty('resume');
+                await session.send('Next');
+                expect(agent.inputs[4]).not.toHaveProperty('resume')
+            } finally {
+                agent.destroy()
+            }
+        })
+    }
+
+    test('a synchronous last answer starts one run, and Stop leaves no answers for the next turn', async () => {
+        const gate  = createDeferred(),
+              agent = Neo.create(MockAgent, {
+                  handler(input, {onEvents}) {
+                      if (agent.inputs.length === 1) {
+                          return onEvents([
+                              {runId: input.runId, type: 'RUN_STARTED'},
+                              {parentMessageId: 'ask', toolCallId: 'count', toolCallName: 'readCount', type: 'TOOL_CALL_START'},
+                              {delta: '{}', toolCallId: 'count', type: 'TOOL_CALL_ARGS'},
+                              {toolCallId: 'count', type: 'TOOL_CALL_END'},
+                              {type: 'RUN_FINISHED', outcome: {type: 'interrupt', interrupts: [{id: 'allow', reason: 'confirmation'}]}}
+                          ])
+                      }
+                      if (agent.inputs.length === 2) return gate.promise;
+                      onEvents([{runId: input.runId, type: 'RUN_STARTED'}, {type: 'RUN_FINISHED'}])
+                  }
+              }),
+              session = track(Neo.create(Session, {agent}));
+        let nested;
+
+        try {
+            await session.send('Ask');
+            session.store.on('recordChange', ({record}) => {
+                if (record.id === 'ask' && record.parts[1].resolution && record.parts[0].status === 'waiting') {
+                    nested = session.answerToolCall('count', 42)
+                }
+            });
+            await session.resolveInterrupt('allow', {payload: {approved: true}});
+            expect(agent.inputs).toHaveLength(2);
+            expect(agent.inputs[1].resume).toEqual([{interruptId: 'allow', payload: {approved: true}, status: 'resolved'}]);
+            expect(agent.inputs[1].messages.at(-1)).toMatchObject({content: '42', role: 'tool', toolCallId: 'count'});
+            session.stop();
+            await nested;
+            await session.send('New turn');
+            expect(agent.inputs).toHaveLength(3);
+            expect(agent.inputs[2]).not.toHaveProperty('resume')
+        } finally {
+            gate.resolve();
+            session.destroy();
+            agent.destroy()
+        }
+    });
+
+    for (const rebind of ['store', 'session', 'reload', 'repopulate']) {
+        for (const separate of [false, true]) {
+            test(`resume on the same message after ${rebind} (separate pauses: ${separate})`, async () => {
+                const store     = Neo.create(MessagesStore),
+                      other     = Neo.create(MessagesStore),
+                      questions = [{id: 'first', reason: 'confirmation'}, {id: 'second', reason: 'confirmation'}],
+                      agent     = Neo.create(MockAgent, {
+                          handler(input, {onEvents}) {
+                              const turn       = agent.inputs.length,
+                                    interrupts = turn === 1 ? questions.slice(0, separate ? 1 : 2)
+                                        : separate && turn === 2 ? questions.slice(1) : [];
+
+                              onEvents([
+                                  {runId: input.runId, type: 'RUN_STARTED'},
+                                  ...(turn === 1 ? [
+                                      {messageId: 'ask', role: 'assistant', type: 'TEXT_MESSAGE_START'},
+                                      {delta: 'Choose', messageId: 'ask', type: 'TEXT_MESSAGE_CONTENT'},
+                                      {messageId: 'ask', type: 'TEXT_MESSAGE_END'}
+                                  ] : []),
+                                  {messageId: 'ask', outcome: {interrupts, type: 'interrupt'}, type: 'RUN_FINISHED'}
+                              ])
+                          }
+                      }),
+                      build = () => track(Neo.create(Session, {agent, store, threadId: 'shared'})),
+                      first = {interruptId: 'first', payload: {approved: false}, status: 'resolved'},
+                      last  = {interruptId: 'second', payload: {approved: true}, status: 'resolved'};
+                let session = build();
+
+                try {
+                    await session.send('Ask twice');
+                    await session.resolveInterrupt('first', {payload: first.payload});
+                    expect(session.status).toBe('waiting');
+                    expect(agent.inputs.flatMap(input => input.resume || [])).toEqual(separate ? [first] : []);
+
+                    if (rebind === 'session') {
+                        session.destroy();
+                        session = build()
+                    } else if (rebind === 'reload' || rebind === 'repopulate') {
+                        const original = store.get('ask').parts[1],
+                              copy     = JSON.parse(JSON.stringify(session.getMessageChain()));
+
+                        if (rebind === 'reload') {
+                            store.data = copy
+                        } else {
+                            store.clear();
+                            store.add(copy)
+                        }
+
+                        expect(store.get('ask').parts[1]).not.toBe(original);
+                        expect(store.get('ask').parts[1].resolution.payload).toEqual(first.payload)
+                    } else {
+                        // Identical ids and shared parts must not transfer the first Store's pending answer.
+                        other.add({id: 'ask', parts: store.get('ask').parts, role: 'assistant', status: 'complete'});
+                        expect(other.get('ask').parts[1]).toBe(store.get('ask').parts[1]);
+                        session.store = other;
+                        expect(session.status).toBe('waiting');
+                        await session.resolveInterrupt('second', {payload: last.payload});
+                        expect(agent.inputs.at(-1).resume).toEqual([last]);
+                        session.store = store
+                    }
+
+                    expect(session.status).toBe('waiting');
+                    const calls = agent.inputs.length;
+                    expect(await session.resolveInterrupt('second', {payload: last.payload})).toEqual({success: true});
+                    expect(agent.inputs).toHaveLength(calls + 1);
+                    expect(agent.inputs.at(-1).resume).toEqual(separate ? [last] : [first, last]);
+                    expect(session.status).toBe('idle')
+                } finally {
+                    session.destroy();
+                    agent.destroy();
+                    other.destroy();
+                    store.destroy()
+                }
+            })
+        }
+    }
+
+    test('reloading another branch with the same card id cannot consume an unsent decision', async () => {
+        const question = {id: 'first', type: 'interrupt'},
+              next     = {id: 'second', type: 'interrupt'},
+              store    = Neo.create(MessagesStore, {data: [
+                  {id: 'proposal', parts: [question, next], role: 'assistant'}
+              ]}),
+              agent    = Neo.create(MockAgent),
+              session  = track(Neo.create(Session, {agent, store}));
+
+        try {
+            await session.resolveInterrupt('first', {payload: {approved: false}});
+            const copy = JSON.parse(JSON.stringify(session.getMessageChain()));
+            expect(agent.inputs).toHaveLength(0);
+
+            store.data = [{id: 'other', parts: [
+                {...question, resolution: {payload: {approved: true}, status: 'resolved'}}, next
+            ], role: 'assistant'}];
+            await session.resolveInterrupt('second', {status: 'cancelled'});
+            expect(agent.inputs[0].resume).toEqual([{interruptId: 'second', status: 'cancelled'}]);
+
+            store.data = copy;
+            await session.resolveInterrupt('second', {status: 'cancelled'});
+            expect(agent.inputs[1].resume).toEqual([
+                {interruptId: 'first', payload: {approved: false}, status: 'resolved'},
+                {interruptId: 'second', status: 'cancelled'}
+            ])
+        } finally {
+            session.destroy();
+            agent.destroy();
+            store.destroy()
+        }
+    });
+
     test('AC-8b: synchronous answerToolCall inside a toolCall listener resumes without re-entrancy deadlock', async () => {
         let runCount = 0;
 

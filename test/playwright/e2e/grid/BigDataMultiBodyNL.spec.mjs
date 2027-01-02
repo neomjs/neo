@@ -37,10 +37,16 @@ test.describe('Grid BigData Multi-Body Neural Link Validation', () => {
 
         // --- SELECTION SYNCHRONIZATION TEST ---
 
-        // Locate row in the center body
-        const centerBodyRow = page.locator(`${centerBodyId} .neo-grid-row[data-record-id="neo-record-1"]`);
-        const leftBodyRow   = page.locator(`${leftBodyId} .neo-grid-row[data-record-id="neo-record-1"]`);
-        const rightBodyRow  = page.locator(`${rightBodyId} .neo-grid-row[data-record-id="neo-record-1"]`);
+        // Locate the first rendered row in the center body and read its assigned internal record id
+        const firstCenterRow = page.locator(`${centerBodyId} .neo-grid-row`).first();
+        await expect(firstCenterRow).toBeAttached();
+
+        const recordId = await firstCenterRow.getAttribute('data-record-id');
+        expect(recordId).toMatch(/^neo-record-\d+$/);
+
+        const centerBodyRow = page.locator(`${centerBodyId} .neo-grid-row[data-record-id="${recordId}"]`);
+        const leftBodyRow   = page.locator(`${leftBodyId} .neo-grid-row[data-record-id="${recordId}"]`);
+        const rightBodyRow  = page.locator(`${rightBodyId} .neo-grid-row[data-record-id="${recordId}"]`);
 
         // Ensure the items are rendered
         await expect(centerBodyRow).toBeAttached();
@@ -61,7 +67,7 @@ test.describe('Grid BigData Multi-Body Neural Link Validation', () => {
         const grids = await app.findInstances({className: 'Neo.examples.grid.bigData.GridContainer'}, ['id']);
         if (grids.length > 0) {
             const gridProps = await app.getComponent(grids[0].id, ['view.selectionModel.selectedRows']);
-            expect(gridProps['view.selectionModel.selectedRows']).toContain('neo-record-1');
+            expect(gridProps['view.selectionModel.selectedRows']).toContain(recordId);
         }
     });
 

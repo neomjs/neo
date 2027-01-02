@@ -9,6 +9,8 @@ import NeoArray  from '../util/Array.mjs';
  * - **ArrowRight** expands a collapsed folder, moves into the first visible child of an open folder, and does nothing
  *   on a leaf.
  * - **ArrowLeft** collapses an open folder, and moves from a leaf or a collapsed folder to its parent folder.
+ * - **Type-ahead:** When `Neo.tree.List#typeAhead` is enabled, literal prefixes focus the next navigable match
+ *   without activating it; each model owns its prefix and reset timer.
  *
  * Enter belongs to the Navigator: it clicks the focused item, which opens or closes a folder and selects a leaf.
  * @class Neo.selection.TreeModel
@@ -50,6 +52,96 @@ class TreeModel extends ListModel {
      * @private
      */
     #pendingFocus = null
+    /**
+     * Type-ahead state owned by this model instance. The abort controller supersedes older reset timers,
+     * while the listener tuple and config cleanup are installed only while the view opts in.
+     * @member {Object} #typeAhead
+     * @private
+     */
+    #typeAhead = {
+        controller: null,
+        listeners : null,
+        prefix    : '',
+        unfollow  : null
+    }
+
+    /**
+     * @summary Adds the opt-in type-ahead listeners when the base selection model registers this instance.
+     * @protected
+     */
+    addDomListener() {
+        this.onTypeAheadChange(this.view.typeAhead)
+    }
+
+    /**
+     * @summary Clears the literal prefix and aborts its pending reset without removing the opt-in listeners.
+     */
+    clearTypeAhead() {
+        let state = this.#typeAhead;
+
+        state.controller?.abort();
+        state.controller = null;
+        state.prefix     = ''
+    }
+
+    /**
+     * @summary Finds a display-field match, wrapping once; multi-character extensions include the start record so
+     * the current match stays focused until the prefix diverges.
+     * @param {Object}      options
+     * @param {String}      options.prefix      Literal, case-insensitive prefix; no regular expression is constructed
+     * @param {Object[]}    options.records     Navigable records in tree order
+     * @param {Boolean}     options.repeated    True for repeated-initial cycling
+     * @param {Object|null} options.startRecord Focused record, or null to start at the first record
+     * @returns {Object|null}
+     * @protected
+     */
+    findTypeAheadMatch({prefix, records, repeated, startRecord}) {
+        let me         = this,
+            {view}     = me,
+            index      = records.indexOf(startRecord),
+            cycle      = repeated || [...prefix].length === 1,
+            startIndex = index < 0 ? 0 : (cycle ? index + 1 : index),
+            ordered    = [...records.slice(startIndex), ...records.slice(0, startIndex)],
+            normalized = prefix.toLowerCase();
+
+        return ordered.find(record => String(record[view.displayField] ?? '').toLowerCase().startsWith(normalized)) || null
+    }
+
+    /**
+     * @summary Moves focus through the existing Navigator path and fences older acknowledgements.
+     * @param {Object}  options
+     * @param {String}  options.itemId      Target item's vdom id
+     * @param {Object}  [options.data]      Native key event, when available
+     * @param {Boolean} [options.autoClick] Overrides the Navigator's autoClick config for this focus move
+     * @protected
+     */
+    focusRecord({itemId, data, autoClick}) {
+        let me     = this,
+            {view} = me;
+
+        if (view.mounted) {
+            let origins = me.#pendingFocus?.origins || new Set(),
+                pending = {itemId, origins},
+                clear   = () => {
+                    if (me.#pendingFocus === pending) me.#pendingFocus = null
+                };
+
+            if (data?.target?.id) origins.add(data.target.id);
+            origins.add(itemId);
+            me.#pendingFocus = pending;
+
+            Promise.resolve(
+                autoClick === undefined
+                    ? view.focus?.(itemId)
+                    : Neo.main.addon.Navigator.navigateTo({
+                        autoClick,
+                        data    : view.navigator,
+                        target  : itemId,
+                        windowId: view.windowId
+                    })
+            ).finally(clear)
+        }
+    }
 
     /**
      * @summary Returns the focused record from a native key event, falling back to selection for callers without
@@ -88,6 +180,15 @@ class TreeModel extends ListModel {
             itemId = this.getSelection()[0];
 
         return itemId ? view.store.get(view.getItemRecordId(itemId)) || null : null
+    }
+
+    /**
+     * @summary Returns the visible records which the tree's own navigability rule allows type-ahead to focus.
+     * @returns {Object[]}
+     * @protected
+     */
+    getTypeAheadRecords() {
+        return this.getVisibleRecords().filter(record => this.isRecordNavigable(record))
     }
 
     /**
@@ -156,6 +257,26 @@ class TreeModel extends ListModel {
         }
 
         return view.getVdomChild(view.getItemId(record[view.getKeyProperty()]))?.style?.display === 'none'
+    }
+
+    /**
+     * @summary True when a record is neither disabled nor excluded by the view's non-interactive classes.
+     * @param {Object} record
+     * @returns {Boolean}
+     * @protected
+     */
+    isRecordNavigable(record) {
+        let {view}    = this,
+            node      = view.getVdomChild(view.getItemId(record[view.getKeyProperty()])),
+            recordCls = record.cls,
+            nodeCls   = node?.cls,
+            classes   = [
+                ...(Array.isArray(recordCls) ? recordCls : [recordCls]),
+                ...(Array.isArray(nodeCls) ? nodeCls : [nodeCls])
+            ].filter(Boolean);
+
+        return !record[view.disabledField] && !record.isHeader &&
+            !(view.nonInteractiveItemCls || []).some(cls => classes.includes(cls))
     }
 
     /**
@@ -237,6 +358,17 @@ class TreeModel extends ListModel {
     }
 
     /**
+     * @summary Clears a pending prefix before the base click selection toggles or activates the item.
+     * @param {Object} data
+     */
+    onListClick(data) {
+        let me = this;
+
+        me.clearTypeAhead();
+        super.onListClick(data)
+    }
+
+    /**
      * @summary Moves the selection by `step` across the visible items, without wrapping.
      *
      * With `selectOnFocus` on the view, the Navigator already selects the item it focuses, so the model leaves
@@ -274,6 +406,96 @@ class TreeModel extends ListModel {
         }
 
         records[index + step] && me.selectRecord(records[index + step], data)
+    }
+
+    /**
+     * @summary Installs or removes the generic keydown/focusout listeners and store observer for type-ahead.
+     * @param {Boolean} value
+     * @protected
+     */
+    onTypeAheadChange(value) {
+        let me     = this,
+            {view} = me,
+            state  = me.#typeAhead;
+
+        if (value && view && !state.listeners) {
+            state.listeners = [{
+                keydown: me.onTypeAheadKeyDown,
+                scope  : me
+            }, {
+                focusout: me.onTypeAheadFocusOut,
+                scope   : me
+            }];
+
+            view.addDomListeners(state.listeners);
+            state.unfollow = me.observeConfig(view, 'store', () => me.clearTypeAhead())
+        } else if (!value) {
+            if (view && !view.isDestroying && state.listeners) {
+                view.removeDomListeners(state.listeners)
+            }
+
+            state.listeners = null;
+            state.unfollow?.();
+            state.unfollow = null;
+
+            me.clearTypeAhead()
+        }
+    }
+
+    /**
+     * @summary Clears the prefix only when focus leaves the tree, not when it moves between two tree items.
+     * @param {Object} data
+     */
+    onTypeAheadFocusOut(data) {
+        let {view}    = this,
+            relatedId = data.relatedTarget?.id;
+
+        if (view && (!relatedId || (relatedId !== view.id && !view.getVdomChild(relatedId)))) {
+            this.clearTypeAhead()
+        }
+    }
+
+    /**
+     * @summary Accumulates a literal prefix and focuses the next navigable display-field match without activation.
+     * Navigation and cancel keys clear the pending prefix. Space remains ignored to preserve native activation and scrolling.
+     * @param {Object} data Native keyboard event
+     */
+    onTypeAheadKeyDown(data) {
+        let me     = this,
+            {view} = me,
+            state  = me.#typeAhead,
+            {key}  = data,
+            repeated, prefix, records, startRecord, match;
+
+        if ([
+            'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', 'Escape', 'Tab'
+        ].includes(key)) {
+            me.clearTypeAhead();
+            return
+        }
+
+        if (!view?.typeAhead || data.altKey || data.ctrlKey || data.metaKey || data.isComposing || data.keyCode === 229 ||
+            typeof key !== 'string' || key === ' ' || [...key].length !== 1 ||
+            ['input', 'textarea', 'select'].includes(data.target?.tagName?.toLowerCase()) || data.target?.isContentEditable
+        ) {
+            return
+        }
+
+        repeated = [...state.prefix].length === 1 && state.prefix.toLowerCase() === key.toLowerCase();
+        prefix   = repeated ? state.prefix : state.prefix + key;
+        records  = me.getTypeAheadRecords();
+
+        state.prefix = prefix;
+        me.scheduleTypeAheadReset();
+
+        startRecord = me.getNavigationRecord(data);
+
+        while (startRecord && !records.includes(startRecord)) {
+            startRecord = startRecord.parentId != null ? view.store.get(startRecord.parentId) : null
+        }
+
+        match = me.findTypeAheadMatch({prefix, records, repeated, startRecord});
+        match && me.selectTypeAheadRecord(match, data)
     }
 
     /**
@@ -315,6 +537,26 @@ class TreeModel extends ListModel {
     }
 
     /**
+     * @summary Schedules one cancellable prefix reset, aborting the previous reset before replacing it.
+     * @protected
+     */
+    scheduleTypeAheadReset() {
+        let me         = this,
+            state      = me.#typeAhead,
+            controller = new AbortController();
+
+        state.controller?.abort();
+        state.controller = controller;
+
+        me.timeout(me.view.typeAheadTimeout, {signal: controller.signal}).then(() => {
+            if (state.controller === controller) {
+                state.controller = null;
+                state.prefix     = ''
+            }
+        }, () => {})
+    }
+
+    /**
      * @summary Selects the first visible item.
      * @param {Object} [data] Native key event, when available
      */
@@ -339,19 +581,24 @@ class TreeModel extends ListModel {
 
         me.select(itemId);
 
-        if (!view.selectOnFocus && view.mounted) {
-            let origins = me.#pendingFocus?.origins || new Set(),
-                pending = {itemId, origins},
-                clear   = () => {
-                    if (me.#pendingFocus === pending) me.#pendingFocus = null
-                };
-
-            if (data?.target?.id) origins.add(data.target.id);
-            origins.add(itemId);
-            me.#pendingFocus = pending;
-
-            Promise.resolve(view.focus?.(itemId)).finally(clear)
+        if (!view.selectOnFocus) {
+            me.focusRecord({itemId, data})
         }
+    }
+
+    /**
+     * @summary Selects a type-ahead match and moves focus with autoClick disabled, so folders never toggle.
+     * @param {Object} record
+     * @param {Object} [data] Native key event, when available
+     * @protected
+     */
+    selectTypeAheadRecord(record, data) {
+        let me     = this,
+            {view} = me,
+            itemId = view.getItemId(record[view.getKeyProperty()]);
+
+        me.select(itemId);
+        me.focusRecord({itemId, data, autoClick: false})
     }
 
     /**
@@ -360,6 +607,8 @@ class TreeModel extends ListModel {
     unregister() {
         let me     = this,
             {view} = me;
+
+        me.onTypeAheadChange(false);
 
         if (!view) {
             return

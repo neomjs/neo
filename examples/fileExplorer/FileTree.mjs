@@ -37,7 +37,12 @@ class FileTree extends TreeList {
         /**
          * @member {Boolean} showCollapseExpandAllIcons=false
          */
-        showCollapseExpandAllIcons: false
+        showCollapseExpandAllIcons: false,
+        /**
+         * @member {Boolean} typeAhead=true
+         * @reactive
+         */
+        typeAhead: true
     }
 
     /**

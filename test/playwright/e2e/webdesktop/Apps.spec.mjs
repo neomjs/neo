@@ -409,7 +409,7 @@ test.describe('web desktop apps', () => {
 
     test('revoking a permission closes its committed popup and removes its task', async ({page}) => {
         await signIn(page);
-        await page.getByRole('button', {name: 'Switch theme'}).click();
+        await page.getByRole('button', {name: 'Switch theme', exact: true}).click();
         await expect(page.locator('body')).toHaveClass(/neo-theme-neo-light/);
         await page.locator(ICON).filter({hasText: 'Mail'}).dblclick();
 
@@ -447,7 +447,7 @@ test.describe('web desktop apps', () => {
         await expect(page.locator('.neo-dragproxy')).toHaveCount(0);
         await expect(page.locator('.neo-desktop-task-list .neo-list-item')).toHaveCount(1);
 
-        await page.getByRole('button', {name: 'Permissions'}).click();
+        await page.getByRole('button', {name: 'Permissions', exact: true}).click();
         await Promise.all([
             popup.waitForEvent('close'),
             page.getByRole('option').filter({hasText: 'view-mail'}).click()
@@ -613,11 +613,11 @@ test.describe('web desktop apps', () => {
         const darkWallpaper = await wallpaper();
         await expectPopupSurface('dark', darkWallpaper);
 
-        await page.getByRole('button', {name: 'Switch theme'}).click();
+        await page.getByRole('button', {name: 'Switch theme', exact: true}).click();
         await expect.poll(wallpaper).not.toBe(darkWallpaper);
         await expectPopupSurface('light', await wallpaper());
 
-        await page.getByRole('button', {name: 'Switch theme'}).click();
+        await page.getByRole('button', {name: 'Switch theme', exact: true}).click();
         await expect.poll(wallpaper).toBe(darkWallpaper);
         await expectPopupSurface('dark', darkWallpaper);
 

@@ -176,6 +176,25 @@ test.describe('Neo.board.Container card retirement', () => {
         expectSafeTree()
     });
 
+    test('a same-key reload renders the whole board only when a replacement changes column', async () => {
+        store = createStore([...records(2), ...records(1, 'done')]);
+        await renderBoard([{status: 'todo'}, {status: 'done'}]);
+
+        store.setData([...records(2), ...records(1, 'done')].map(record => ({...record, title: 'Same column'})));
+        expect(board.updateDepth).not.toBe(-1);
+        await board.promiseUpdate();
+
+        const card = board.getCard('todo-0');
+
+        store.setData([...records(2), ...records(1, 'done')].map(record =>
+            record.id === 'todo-0' ? {...record, status: 'done'} : record));
+
+        expectRetired([card]);
+        expect(board.getCard('todo-0').parent).toBe(board.getColumn('done').body);
+        expect(board.updateDepth).toBe(-1);
+        expectSafeTree()
+    });
+
     test('zero-retention eviction unlinks detached cards from the rendered snapshot', async () => {
         store = createStore(records(8));
         await renderBoard([{status: 'todo', maxRenderedCards: 2, overscan: 0, retainOffscreen: 0}]);

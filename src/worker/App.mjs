@@ -253,6 +253,37 @@ class App extends Base {
     }
 
     /**
+     * @summary Closes an orphaned popout window from its own main thread, or shows a plain-text notice if the browser refuses.
+     * @param {String} windowId                                 Popout window id
+     * @param {String} [text='Main window closed or reloaded.'] Plain-text notice shown when the browser refuses
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async closeOrphanedPopout(windowId, text='Main window closed or reloaded.') {
+        let closed;
+
+        try {
+            closed = await Neo.Main.windowCloseSelf({windowId})
+        } catch (error) {
+            closed = this.isDeparture(error, windowId)
+        }
+
+        if (!closed) {
+            let {default: module} = await import('../component/EmptyState.mjs'),
+                mainView          = !this.isWindowDeparted(windowId) && Neo.apps[windowId]?.mainView;
+
+            mainView && !mainView.isDestroyed && mainView.add({
+                module,
+                cls         : ['neo-popout-opener-closed'],
+                contentAlign: 'center',
+                role        : 'status',
+                text,
+                ui          : 'plain'
+            })
+        }
+    }
+
+    /**
      * Remote method to use inside main threads for creating neo based class instances.
      * Be aware that you can only pass configs which can get converted into pure JSON.
      *
@@ -944,7 +975,13 @@ class App extends Base {
 
         windowData && me.hiddenTick.sync({hidden: windowData.hidden, windowId});
 
-        me.fire('connect', {appName, windowData, windowId})
+        let connectEvent = {appName, windowData, windowId};
+
+        me.fire('connect', connectEvent);
+
+        if (!connectEvent.claimed && new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).has('popoutToken')) {
+            me.closeOrphanedPopout(windowId)
+        }
     }
 
     /**

@@ -1,6 +1,7 @@
 .living-tree {
     /* The inks of the picture. The canvas component reads them and sends them to its worker. By night they shine, and by day they are
        what one sees of an ink on paper */
+    --living-tree-error : light-dark(#b52b2b, #ff6b6b);
     --living-tree-file  : light-dark(#9a6a42, #ff7a36);
     --living-tree-ground: light-dark(#f2ebdd, #05060c);
     --living-tree-haze  : light-dark(#3c3a33, #1f150f);
@@ -66,7 +67,8 @@
     width         : 340px;
 
     h1 {
-        font: 600 28px/1.2 var(--neo-font-family-display);
+        font         : 600 28px/1.2 var(--neo-font-family-display);
+        overflow-wrap: anywhere;
     }
 
     p {
@@ -76,10 +78,112 @@
     }
 }
 
+.living-tree .living-tree-repo-bar {
+    align-items   : center;
+    display       : flex;
+    gap           : var(--neo-space-2);
+    margin-top    : var(--neo-space-3);
+    pointer-events: auto;
+    width         : 100%;
+
+    .living-tree-repo-field {
+        flex     : 1;
+        min-width: 0;
+    }
+
+    .living-tree-load-button,
+    .living-tree-token-toggle {
+        flex-shrink: 0;
+    }
+}
+
+.living-tree .living-tree-token-active {
+    color: var(--living-tree-open);
+}
+
+.living-tree .living-tree-token-panel {
+    background    : color-mix(in srgb, var(--living-tree-ground) 86%, transparent);
+    border        : 1px solid var(--neo-color-border-default);
+    border-radius : var(--neo-radius-medium);
+    margin-top    : var(--neo-space-2);
+    padding       : var(--neo-space-2) var(--neo-space-3);
+    pointer-events: auto;
+
+    .living-tree-token-row {
+        align-items: center;
+        display    : flex;
+        gap        : var(--neo-space-2);
+    }
+
+    .living-tree-token-field {
+        flex     : 1;
+        min-width: 0;
+    }
+
+    .living-tree-token-apply,
+    .living-tree-token-clear {
+        flex-shrink: 0;
+    }
+
+    .living-tree-token-note {
+        color     : var(--neo-color-text-muted);
+        font-size : 12px;
+        margin-top: var(--neo-space-1);
+    }
+}
+
+.living-tree .living-tree-status {
+    margin-top: var(--neo-space-2);
+
+    p {
+        border-radius: var(--neo-radius-small);
+        font-size    : 13px;
+        line-height  : 1.45;
+        margin-top   : var(--neo-space-2);
+        padding      : var(--neo-space-2) var(--neo-space-3);
+    }
+
+    .living-tree-progress {
+        background: color-mix(in srgb, var(--living-tree-open) 12%, var(--living-tree-ground));
+        border    : 1px solid color-mix(in srgb, var(--living-tree-open) 35%, transparent);
+    }
+
+    .living-tree-notice {
+        background: color-mix(in srgb, var(--living-tree-pull) 12%, var(--living-tree-ground));
+        border    : 1px solid color-mix(in srgb, var(--living-tree-pull) 35%, transparent);
+    }
+
+    .living-tree-warning {
+        background: color-mix(in srgb, var(--living-tree-ticket) 14%, var(--living-tree-ground));
+        border    : 1px solid color-mix(in srgb, var(--living-tree-ticket) 45%, transparent);
+    }
+
+    .living-tree-error {
+        background: color-mix(in srgb, var(--living-tree-error) 14%, var(--living-tree-ground));
+        border    : 1px solid color-mix(in srgb, var(--living-tree-error) 45%, transparent);
+    }
+}
+
+.living-tree .living-tree-actions {
+    display       : flex;
+    gap           : var(--neo-space-3);
+    margin-top    : var(--neo-space-1);
+    pointer-events: auto;
+
+    .neo-button {
+        padding-inline: 0;
+
+        .neo-button-text {
+            text-decoration      : underline;
+            text-underline-offset: 3px;
+        }
+    }
+}
+
 .living-tree-date {
     font                : 600 26px/1.2 var(--neo-font-family-display);
     font-variant-numeric: tabular-nums;
-    margin-top          : var(--neo-space-5);
+    margin-top          : var(--neo-space-4);
 }
 
 .living-tree .living-tree-count {
@@ -96,7 +200,7 @@
 
 .living-tree .living-tree-hint {
     color     : var(--neo-color-text-muted);
-    margin-top: var(--neo-space-4);
+    margin-top: var(--neo-space-3);
 }
 
 .living-tree .living-tree-caption {
@@ -197,7 +301,7 @@
 /* On a tall page the words stand above the tree */
 @container (orientation: portrait) {
     .living-tree-stage {
-        inset: 190px 4px 90px;
+        inset: 220px 4px 90px;
     }
 
     .living-tree .living-tree-story {

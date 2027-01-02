@@ -16,6 +16,7 @@ import Neo             from '../../../../src/Neo.mjs';
 import * as core       from '../../../../src/core/_export.mjs';
 import EventReducer    from '../../../../src/chat/EventReducer.mjs';
 import MessagesStore   from '../../../../src/chat/store/Messages.mjs';
+import Session         from '../../../../src/chat/Session.mjs';
 import ReplayAgent     from '../../../../src/chat/agent/Replay.mjs';
 
 const __filename     = fileURLToPath(import.meta.url),
@@ -826,6 +827,300 @@ test.describe('Neo.chat.agent.Replay', () => {
                 {at: 300, types: ['RUN_FINISHED']}
             ]);
             expect(clock.calls).toEqual([300])
+        } finally {
+            agent.destroy()
+        }
+    });
+
+    for (const speed of [0, 1, 4]) {
+        for (const delay of [0, 5000]) {
+            for (const source of ['inline', 'file']) {
+                test(`a resumed tool call keeps its recorded 2520 ms: speed ${speed}, resumed after ${delay} ms, ${source} input`, async () => {
+                    const startTime   = Date.UTC(2027, 0, 1),
+                          clock       = createFakeClock({autoAdvance: true, startTime}),
+                          files       = ['approval-flow-request.jsonl', 'approval-flow-resume.jsonl'],
+                          recordings  = files.map(file => readJsonl(path.join(recordingsDir, file))),
+                          before      = structuredClone(recordings),
+                          startOffset = speed === 0 ? 1040 - 1420 : 1040 / speed,
+                          store       = Neo.create(MessagesStore),
+                          reducer     = Neo.create(EventReducer, {store}),
+                          agent       = Neo.create(ReplayAgent, {runs: source === 'inline' ? recordings : files, speed}),
+                          onEvents    = batch => reducer.apply(batch),
+                          getTool     = runId => store.get(`${runId}:msg-approval-1`).parts.find(part => part.type === 'toolCall'),
+                          approve     = (interrupted, runId, threadId) => agent.run({
+                              resume: [{interruptId: `${interrupted}:int-approve-migration`, payload: {approved: true}, status: 'resolved'}],
+                              runId,
+                              threadId
+                          }, {onEvents});
+
+                    agent.loadEvents = async file => recordings[files.indexOf(file)];
+                    agent.now        = () => clock.now();
+                    agent.timeout    = (ms, opts) => clock.timeout(ms, opts);
+
+                    try {
+                        await agent.run({runId: 'first', threadId: 'one'}, {onEvents});
+
+                        const {startedAt} = getTool('first');
+
+                        expect(getTool('first').status).toBe('waiting');
+                        // The call starts 1040 ms into a run of 1420 ms, which an instant playback has behind it.
+                        expect(Date.parse(startedAt) - startTime).toBe(startOffset);
+
+                        clock.jump(delay);
+                        await approve('first', 'second', 'one');
+
+                        expect(getTool('first')).toMatchObject({startedAt, status: 'done'});
+                        expect(Date.parse(getTool('first').endedAt) - Date.parse(startedAt)).toBe(2520);
+
+                        // A new conversation starts at its own time.
+                        clock.jump(60000);
+                        const nextStart = clock.time;
+
+                        await agent.run({runId: 'third', threadId: 'two'}, {onEvents});
+                        expect(Date.parse(getTool('third').startedAt) - nextStart).toBe(startOffset);
+
+                        await approve('third', 'fourth', 'two');
+                        expect(Date.parse(getTool('third').endedAt) - Date.parse(getTool('third').startedAt)).toBe(2520);
+
+                        expect(recordings).toEqual(before)
+                    } finally {
+                        agent.destroy();
+                        reducer.destroy();
+                        store.destroy()
+                    }
+                })
+            }
+        }
+    }
+
+    test('what starts in a resumed run counts from that run and not from the question before it', async () => {
+        const clock = createFakeClock({autoAdvance: true, startTime: 9000000}),
+              seen  = [],
+              agent = Neo.create(ReplayAgent, {
+                  runs: [[
+                      {type: 'TOOL_CALL_START', toolCallId: 'asked', timestamp: 1000},
+                      {type: 'RUN_FINISHED', outcome: {type: 'interrupt', interrupts: [{id: 'question', toolCallId: 'asked'}]}, timestamp: 1100}
+                  ], [
+                      {type: 'TOOL_CALL_RESULT', toolCallId: 'asked', timestamp: 2000},
+                      {type: 'REASONING_START', messageId: 'next', timestamp: 2000}
+                  ]]
+              }),
+              options = {onEvents: batch => seen.push(...batch)};
+
+        agent.now     = () => clock.now();
+        agent.timeout = (ms, opts) => clock.timeout(ms, opts);
+
+        try {
+            await agent.run({runId: 'r1', threadId: 't'}, options);
+            clock.jump(600000);
+            await agent.run({resume: [{interruptId: 'r1:question'}], runId: 'r2', threadId: 't'}, options);
+
+            expect(seen.map(event => event.timestamp)).toEqual([9000000, 9000100, 9001000, 9600100])
+        } finally {
+            agent.destroy()
+        }
+    });
+
+    for (const [name, speed, nextSpeed] of [['0', 0], ['1', 1], ['4', 4], ['1, then 0', 1, 0]]) {
+        test(`a missing end timestamp keeps the recorded span, speed ${name}`, async () => {
+            const clock   = createFakeClock({startTime: Date.now()}),
+                  store   = Neo.create(MessagesStore),
+                  reducer = Neo.create(EventReducer, {store}),
+                  agent   = Neo.create(ReplayAgent, {
+                      events: [
+                          {type: 'RUN_STARTED',               timestamp: 1000},
+                          {type: 'REASONING_MESSAGE_START',   messageId: 'thought', timestamp: 3000},
+                          {type: 'REASONING_MESSAGE_CONTENT', messageId: 'thought', delta: 'Hm.', timestamp: 4500},
+                          {type: 'REASONING_END',             messageId: 'thought'},
+                          {type: 'RUN_FINISHED'}
+                      ],
+                      speed
+                  });
+
+            agent.now     = () => clock.now();
+            agent.timeout = (ms, opts) => clock.timeout(ms, opts);
+
+            try {
+                const runPromise = agent.run({runId: 'r', threadId: 't'}, {onEvents: batch => reducer.apply(batch)});
+
+                await flushMicrotasks();
+                if (nextSpeed !== undefined) agent.speed = nextSpeed;
+                while (clock.advanceToNext()) await flushMicrotasks();
+                await runPromise;
+
+                const {endedAt, startedAt} = store.first().parts.find(part => part.type === 'reasoning');
+
+                expect(Date.parse(endedAt) - Date.parse(startedAt)).toBe(1500)
+            } finally {
+                agent.destroy();
+                reducer.destroy();
+                store.destroy()
+            }
+        })
+    }
+
+    for (const [name, speed, nextSpeed] of [['1', 1], ['4', 4], ['4, then 1', 4, 1], ['1, then 4', 1, 4]]) {
+        for (const opens of ['before', 'after']) {
+            if (nextSpeed === undefined && opens === 'after') continue;
+
+            test(`Stop never ends a part before its start: speed ${name}${nextSpeed === undefined ? '' : `, part opens ${opens} the change`}`, async () => {
+                // Session#stop() uses the real time, so this playback does too.
+                const recording = [
+                          {type: 'RUN_STARTED',             timestamp: 1000},
+                          {type: 'TOOL_CALL_START',         toolCallId: 'tool', toolCallName: 'check', timestamp: 1400},
+                          {type: 'TOOL_CALL_END',           toolCallId: 'tool', timestamp: 1400},
+                          {type: 'REASONING_START',         messageId: 'thought', timestamp: 1400},
+                          {type: 'REASONING_MESSAGE_START', messageId: 'thought', timestamp: 1400},
+                          {type: 'TOOL_CALL_RESULT',        toolCallId: 'tool', messageId: 'result', content: 'ok', timestamp: 61000},
+                          {type: 'RUN_FINISHED',            timestamp: 61000}
+                      ],
+                      before  = structuredClone(recording),
+                      agent   = Neo.create(ReplayAgent, {events: recording, speed}),
+                      session = Neo.create(Session, {agent}),
+                      getPart = type => session.store.items.flatMap(record => record.parts || []).find(part => part.type === type),
+                      wait    = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+                try {
+                    const sent = session.send('Check it');
+
+                    if (opens === 'after') {
+                        await wait(50);
+                        expect(getPart('toolCall')).toBeUndefined();
+                        agent.speed = nextSpeed
+                    }
+
+                    await expect.poll(() => getPart('reasoning')?.startedAt, {intervals: [5]}).toBeTruthy();
+                    if (opens === 'before' && nextSpeed !== undefined) agent.speed = nextSpeed;
+                    await wait(35);
+
+                    expect(getPart('toolCall').status).toBe('running');
+                    session.stop();
+                    await sent;
+
+                    expect(getPart('toolCall').status).toBe('stopped');
+
+                    for (const {endedAt, startedAt} of [getPart('toolCall'), getPart('reasoning')]) {
+                        const duration = Date.parse(endedAt) - Date.parse(startedAt);
+
+                        expect(duration).toBeGreaterThanOrEqual(0);
+                        expect(duration).toBeLessThan(5000)
+                    }
+
+                    expect(recording).toEqual(before)
+                } finally {
+                    session.destroy();
+                    !agent.isDestroyed && agent.destroy()
+                }
+            })
+        }
+    }
+
+    test('fast playback starts nothing in the future and keeps each recorded duration', async () => {
+        const clock = createFakeClock({autoAdvance: true, startTime: 9000000}),
+              late  = [],
+              seen  = [],
+              agent = Neo.create(ReplayAgent, {
+                  events: [
+                      {type: 'RUN_STARTED',             timestamp: 1000},
+                      {type: 'REASONING_MESSAGE_START', messageId: 'thought', timestamp: 2000},
+                      {type: 'TOOL_CALL_START',         toolCallId: 'tool', timestamp: 3000},
+                      {type: 'REASONING_MESSAGE_END',   messageId: 'thought', timestamp: 4000},
+                      {type: 'TOOL_CALL_RESULT',        toolCallId: 'tool', timestamp: 7000},
+                      {type: 'RUN_FINISHED',            timestamp: 7000}
+                  ],
+                  speed : 4
+              });
+
+        agent.now     = () => clock.now();
+        agent.timeout = (ms, opts) => clock.timeout(ms, opts);
+
+        try {
+            await agent.run({runId: 'r', threadId: 't'}, {onEvents: batch => {
+                seen.push(...batch.map(event => event.timestamp - 9000000));
+                late.push(...batch.filter(event => event.type.endsWith('_START') && event.timestamp > clock.time))
+            }});
+
+            expect(late).toEqual([]);
+            // Starts at 250 and 500 real milliseconds, then 2000 and 4000 ms as recorded.
+            expect(seen).toEqual([0, 250, 500, 2250, 4500, 4500])
+        } finally {
+            agent.destroy()
+        }
+    });
+
+    test('instant playback does not put an open thought after the current time', async () => {
+        const startTime = Date.UTC(2027, 0, 1),
+              seen      = [],
+              agent     = Neo.create(ReplayAgent, {
+                  events: [{type: 'RUN_STARTED', timestamp: 1000}, {type: 'REASONING_START', messageId: 'thought', timestamp: 3000}],
+                  speed : 0
+              });
+
+        agent.now = () => startTime;
+
+        try {
+            await agent.run({runId: 'r', threadId: 't'}, {onEvents: batch => seen.push(...batch)});
+            expect(seen.map(event => event.timestamp - startTime)).toEqual([-2000, 0])
+        } finally {
+            agent.destroy()
+        }
+    });
+
+    test('a recording without finite timestamps stays without them', async () => {
+        const events = [
+            {type: 'RUN_STARTED'},
+            {type: 'TOOL_CALL_START', toolCallId: 'tool', timestamp: null},
+            {type: 'RUN_FINISHED', timestamp: Number.NaN}
+        ];
+
+        for (const speed of [0, 1]) {
+            const agent = Neo.create(ReplayAgent, {events, speed}),
+                  seen  = [];
+
+            try {
+                await agent.run({runId: 'r', threadId: 't'}, {onEvents: batch => seen.push(...batch)});
+
+                expect(agent.getTimeOffset({events, now: 5000, offsets: agent.computeOffsets(events)})).toBe(null);
+                expect(seen.map(event => event.timestamp)).toEqual([undefined, null, Number.NaN])
+            } finally {
+                agent.destroy()
+            }
+        }
+    });
+
+    test('destroy() forgets the time offsets of waiting tool calls', () => {
+        const agent = Neo.create(ReplayAgent),
+              start = {toolCallId: 'r:tool', timestamp: 100},
+              time  = (isResumed, timeOffset) => ({isResumed, itemOffsets: new Map(), latest: null, timeOffset}),
+              shift = () => {
+                  const result = {toolCallId: 'r:tool', timestamp: 200};
+
+                  // Called on the prototype, because destroy() removes the own members of the instance.
+                  ReplayAgent.prototype.shiftTimestamps.call(agent, {events: [result], now: 5000, timeline: time(true, 7)});
+                  return result.timestamp
+              };
+
+        agent.shiftTimestamps({events: [start], now: 5000, timeline: time(false, 1000)});
+        expect(shift()).toBe(1200);
+
+        agent.destroy();
+        expect(shift()).toBe(207)
+    });
+
+    test('resolveSource() gets the input of the run', async () => {
+        const agent  = Neo.create(ReplayAgent, {events: sampleEvents, speed: 0}),
+              input  = {messages: [{content: 'Which one?', id: 'u1', role: 'user'}], runId: 'r', threadId: 't'},
+              inputs = [],
+              origin = agent.resolveSource;
+
+        agent.resolveSource = function(...args) {
+            inputs.push(args);
+            return origin.apply(this, args)
+        };
+
+        try {
+            await agent.run(input);
+            expect(inputs).toEqual([[input]])
         } finally {
             agent.destroy()
         }

@@ -221,6 +221,194 @@ test.describe('Neo.component.GraphScene', () => {
         return {comp, mockRenderer}
     };
 
+    test('keyboard node entry ignores a late response after Escape or scene replacement', async () => {
+        const resolvers = [],
+              mock      = createMockRenderer({
+                  getKeyboardNode: () => new Promise(resolve => resolvers.push(resolve))
+              }),
+              {comp} = await createComponent({scene: {positions: [0, 0, 0]}}, mock),
+              key = {target: {id: comp.id}},
+              node = {count: 0, index: 0, outside: false, position: 0, total: 0, x: 20, y: 20};
+
+        comp.isCanvasReady = true;
+        await expect.poll(() => comp.drawn).toBe(true);
+
+        comp.onKeyEnter(key);
+        await expect.poll(() => resolvers.length).toBe(1);
+        const firstTask = comp.keyboardTask;
+        comp.onKeyEscape(key);
+        resolvers.shift()(node);
+        await firstTask;
+        expect(comp.keyboardNode).toBeNull();
+
+        comp.onKeyEnter(key);
+        await expect.poll(() => resolvers.length).toBe(1);
+        const secondTask = comp.keyboardTask;
+        comp.scene = {positions: [2, 0, 0]};
+        resolvers.shift()(node);
+        await secondTask;
+        expect(comp.keyboardNode).toBeNull();
+        expect(comp.getVdomRoot().cn[0].text).toBe('')
+    });
+
+    test('keyboard graph input ignores other canvases and modified browser shortcuts', async () => {
+        const operations = [],
+              {comp}     = await createComponent({}, createMockRenderer({stepCamera: data => operations.push(data)}));
+
+        comp.isCanvasReady = true;
+        await expect.poll(() => comp.renderer?.isSupported).toBeTruthy();
+        comp.onKeyRight({target: {id: 'another-canvas'}});
+        comp.onKeyRight({ctrlKey: true, target: {id: comp.id}});
+        comp.onKeyRight({metaKey: true, target: {id: comp.id}});
+        comp.onKeyRight({target: {id: comp.id}});
+        comp.onKeyRight({target: {id: comp.id}});
+        await comp.keyboardTask;
+
+        expect(operations).toEqual([
+            {canvasId: comp.getCanvasId(), pitch: 0, windowId: 'win-1', yaw: 0.1},
+            {canvasId: comp.getCanvasId(), pitch: 0, windowId: 'win-1', yaw: 0.1}
+        ]);
+        expect(comp.keyboardNode).toBeNull()
+    });
+
+    test('keyboard defaults follow the owning window and transfer cancels the active keyboard walk', async () => {
+        const events   = [],
+              oldReg   = Neo.main.DomEvents.registerPreventDefaultKeys,
+              oldUnreg = Neo.main.DomEvents.unregisterPreventDefaultKeys,
+              rule     = key => ({altKey: false, ctrlKey: false, key, metaKey: false});
+
+        Neo.main.DomEvents.registerPreventDefaultKeys   = data => events.push({register: true, ...data});
+        Neo.main.DomEvents.unregisterPreventDefaultKeys = data => events.push({register: false, ...data});
+
+        let comp;
+
+        try {
+            ({comp} = await createComponent({keys: {Left: 'onKeyLeft', Space: 'onKeyEnter'}}));
+            const id = comp.id, keys = [rule('ArrowLeft'), rule(' ')];
+
+            expect(events.at(-1)).toEqual({id, keys, register: true, windowId: 'win-1'});
+            comp.keyboardNode = {count: 1, index: 0};
+            const token = comp.keyboardToken;
+            events.length = 0;
+
+            comp.windowId = 'win-2';
+            expect(events).toEqual([
+                {id, register: false, windowId: 'win-1'},
+                {id, keys, register: true, windowId: 'win-2'}
+            ]);
+            expect(comp.registeredKeyboardWindowId).toBe('win-2');
+            expect(comp.keyboardToken).toBeGreaterThan(token);
+            expect(comp.keyboardNode).toBeNull();
+
+            events.length = 0;
+            comp.destroy();
+            expect(events).toEqual([{id, register: false, windowId: 'win-2'}])
+        } finally {
+            if (comp && !comp.isDestroyed) comp.destroy();
+            Neo.main.DomEvents.registerPreventDefaultKeys   = oldReg;
+            Neo.main.DomEvents.unregisterPreventDefaultKeys = oldUnreg
+        }
+    });
+
+    test('clearing keyboard keys removes the registered owner and case-insensitive aliases cancel the correct browser key', async () => {
+        const events   = [],
+              oldReg   = Neo.main.DomEvents.registerPreventDefaultKeys,
+              oldUnreg = Neo.main.DomEvents.unregisterPreventDefaultKeys,
+              rule     = key => ({altKey: false, ctrlKey: false, key, metaKey: false});
+
+        Neo.main.DomEvents.registerPreventDefaultKeys   = data => events.push({register: true, ...data});
+        Neo.main.DomEvents.unregisterPreventDefaultKeys = data => events.push({register: false, ...data});
+
+        let comp;
+
+        try {
+            ({comp} = await createComponent({keys: {Left: 'onKeyLeft'}}));
+            const id = comp.id;
+            events.length = 0;
+
+            comp.keys = null;
+            expect(events).toEqual([{id, register: false, windowId: 'win-1'}]);
+            expect(comp.registeredKeyboardWindowId).toBeNull();
+
+            comp.windowId = 'win-2';
+            expect(events).toHaveLength(1);
+            comp.keys = {left: 'onKeyLeft', SPACE: 'onKeyEnter'};
+            const keys = [rule('ArrowLeft'), rule(' ')];
+            expect(events.at(-1)).toEqual({id, keys, register: true, windowId: 'win-2'});
+            expect(comp.registeredKeyboardWindowId).toBe('win-2');
+
+            comp.windowId = null;
+            expect(events.at(-1)).toEqual({id, register: false, windowId: 'win-2'});
+            expect(comp.registeredKeyboardWindowId).toBeNull();
+            comp.windowId = 'win-3';
+            expect(events.at(-1)).toEqual({id, keys, register: true, windowId: 'win-3'});
+
+            comp.keys = {};
+            expect(events.at(-1)).toEqual({id, register: false, windowId: 'win-3'});
+            expect(comp.registeredKeyboardWindowId).toBeNull();
+            const total = events.length;
+            comp.destroy();
+            expect(events).toHaveLength(total)
+        } finally {
+            if (comp && !comp.isDestroyed) comp.destroy();
+            Neo.main.DomEvents.registerPreventDefaultKeys   = oldReg;
+            Neo.main.DomEvents.unregisterPreventDefaultKeys = oldUnreg
+        }
+    });
+
+    test('the unsupported fallback exits keyboard mode and unregisters its actual window', async () => {
+        const events   = [],
+              oldReg   = Neo.main.DomEvents.registerPreventDefaultKeys,
+              oldUnreg = Neo.main.DomEvents.unregisterPreventDefaultKeys;
+
+        Neo.main.DomEvents.registerPreventDefaultKeys   = data => events.push({register: true, ...data});
+        Neo.main.DomEvents.unregisterPreventDefaultKeys = data => events.push({register: false, ...data});
+
+        let comp;
+
+        try {
+            ({comp} = await createComponent());
+            const id = comp.id;
+
+            comp.keyboardNode = {count: 1, index: 7};
+            const token = comp.keyboardToken;
+            events.length = 0;
+
+            comp.handleUnsupported();
+            expect(comp.isUnsupported).toBe(true);
+            expect(comp.keyboardToken).toBeGreaterThan(token);
+            expect(comp.keyboardNode).toBeNull();
+            expect(comp.registeredKeyboardWindowId).toBeNull();
+            expect(events).toEqual([{id, register: false, windowId: 'win-1'}]);
+
+            comp.keys = {Left: 'onKeyLeft'};
+            comp.windowId = 'win-2';
+            comp.destroy();
+            expect(events).toEqual([{id, register: false, windowId: 'win-1'}])
+        } finally {
+            if (comp && !comp.isDestroyed) comp.destroy();
+            Neo.main.DomEvents.registerPreventDefaultKeys   = oldReg;
+            Neo.main.DomEvents.unregisterPreventDefaultKeys = oldUnreg
+        }
+    });
+
+    test('keyboard announcements use the replaceable formatter, and offscreen flight does not require a status region', async () => {
+        const {comp}  = await createComponent({scene: {names: {texts: ['Alpha', '']}, positions: [0, 0, 0, 1, 0, 0]}}),
+              flights = [];
+
+        expect(comp.formatKeyboardNode({count: 1, index: 0})).toBe('Alpha, 1 neighbour');
+        expect(comp.formatKeyboardNode({count: 0, index: 1})).toBe('1, 0 neighbours');
+        comp.formatKeyboardNode = node => `Selected ${node.index}`;
+        comp.keyboardNode = {count: 1, index: 0};
+        expect(comp.getVdomRoot().cn[0].text).toBe('Selected 0');
+
+        // A subclass may provide a different VDOM surface and omit the built-in status child.
+        comp.getVdomRoot().cn = [];
+        comp.flyTo = index => flights.push(index);
+        comp.keyboardNode = {count: 0, index: 1, outside: true};
+        expect(flights).toEqual([1])
+    });
+
     test('propagates pre-ready and live reactive configs and deep-merges sceneStyle and labelStyle', async () => {
         const scene                = {edges: [0, 1], positions: [0, 0, 0, 1, 0, 0]};
         const {comp, mockRenderer} = await createComponent({

@@ -559,6 +559,7 @@ class Buffered extends ComponentList {
 
     /**
      * Resolves logical ids, physical slot ids, or event-path nodes to the currently represented
+     * record identity: the internal id when `useInternalId` is enabled, otherwise the canonical
      * Store key.
      * @param {Object|String} nodeOrId
      * @returns {String|Number|null}
@@ -587,9 +588,9 @@ class Buffered extends ComponentList {
             return null
         }
 
-        // A refused key canonicalizes to undefined and falls through to the null contract below,
-        // which is the same answer this returned for an id it could not resolve.
-        if (value !== null && value !== undefined) {
+        // Internal ids are already the record identity; only Store keys need canonicalization. A
+        // refused key canonicalizes to undefined and falls through to the null contract below.
+        if (!me.useInternalId && value !== null && value !== undefined) {
             value = me.store.getCanonicalKey(value)
         }
 

@@ -106,6 +106,7 @@ class Main extends core.Base {
                 'closeTopologyWindow',
                 'windowClose',
                 'windowCloseAll',
+                'windowCloseSelf',
                 'windowFocus',
                 'windowMoveTo',
                 'windowNativeClose',
@@ -1277,6 +1278,24 @@ class Main extends core.Base {
         });
 
         this.openWindows = {}
+    }
+
+    /**
+     * @summary Closes the current window from its own main thread and reports whether it closed.
+     * @returns {Promise<Boolean>} True once `window.closed` is true; false when the browser refused.
+     */
+    async windowCloseSelf() {
+        try {
+            window.close()
+        } catch {
+            return false
+        }
+
+        for (let attempt = 0; attempt < 6 && !window.closed; attempt++) {
+            await this.timeout(50)
+        }
+
+        return Boolean(window.closed)
     }
 
     /**

@@ -201,7 +201,7 @@ async function checkRows(page, {worker, storeId}, filtered, sorted) {
         if (sorted) expected.sort((a, b) => b.value - a.value);
         return {
             valid: visible.length === expected.length && visible.every((row, i) => row.id === expected[i].id) &&
-                population.length === 100000 && all.internalIdMap.size === 100000 &&
+                population.length === 100000 && all.map.size === 100000 && all.internalIdMap.size <= 100000 &&
                 population.every((row, i) => row.id === rows[i].id && store.hasMembership(row.id, tokens[i])) &&
                 [...all.internalIdMap].every(([key, row]) => members.has(row) && all.getByInternalId(key) === row),
             first: expected[0].name

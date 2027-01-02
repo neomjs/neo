@@ -55,14 +55,14 @@ test.describe('web desktop on a phone', () => {
         await expect(windowOf(page, 'Mail')).toBeVisible();
 
         // Apps opens above Mail, and its submenu chooses another app
-        await page.getByRole('button', {name: 'Apps'}).tap();
+        await page.getByRole('button', {name: 'Apps', exact: true}).tap();
         await page.locator(MENU_ITEM).filter({hasText: 'Communication'}).tap();
         await page.locator(MENU_ITEM).filter({hasText: 'Calendar'}).tap();
         await expect(windowOf(page, 'Calendar')).toBeVisible();
         await expect(page.locator(TASK).filter({hasText: 'Calendar'})).toBeVisible();
 
         // The permission sheet opens above Calendar, and a row receives its tap
-        await page.getByRole('button', {name: 'Permissions'}).tap();
+        await page.getByRole('button', {name: 'Permissions', exact: true}).tap();
         await expect(page.locator(PANEL)).toBeVisible();
 
         const photos  = page.locator(PERMISSION).filter({hasText: 'view-photos'}),
@@ -72,7 +72,7 @@ test.describe('web desktop on a phone', () => {
         await expect(photos).not.toHaveAttribute('aria-selected', granted);
 
         // Dismissed, the sheet hands the workspace back to Calendar, the front window
-        await page.getByRole('button', {name: 'Permissions'}).tap();
+        await page.getByRole('button', {name: 'Permissions', exact: true}).tap();
         await expect(page.locator(PANEL)).toHaveCount(0);
         expect((await windows(page))[0].title).toBe('Calendar');
 
@@ -84,7 +84,7 @@ test.describe('web desktop on a phone', () => {
         await expect.poll(async () => (await windows(page)).map(({title}) => title)).toEqual(['Calendar', 'Mail']);
         expect((await windows(page)).every(({zIndex}) => zIndex < 100)).toBe(true);
 
-        await page.getByRole('button', {name: 'Apps'}).tap();
+        await page.getByRole('button', {name: 'Apps', exact: true}).tap();
         await page.locator(MENU_ITEM).filter({hasText: 'Communication'}).tap();
         await expect(page.locator(MENU_ITEM).filter({hasText: 'Messages'})).toBeVisible()
     })

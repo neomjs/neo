@@ -371,13 +371,21 @@ test.describe('Neo.canvas.MultiWindowGraphScene — one scene behind two browser
                     }
                 }
 
+                let other, sharp;
+
                 await setLights(lights);
 
-                const [sharp, other] = await seeLights(lights, ratios),
-                      away           = other.map(({x, y}, i) => Math.hypot(x - sharp[i].x, y - sharp[i].y)),
-                      bright         = other.map(({light}, i) => light / sharp[i].light);
+                // the scene before has light around every one of these places, so a window that still shows it lacks none
+                await expect(async () => {
+                    [sharp, other] = await seeLights(lights, ratios);
 
-                expect(Math.max(...away),   'the farthest from its place, in CSS pixels').toBeLessThan(.5);
+                    const away = other.map(({x, y}, i) => Math.hypot(x - sharp[i].x, y - sharp[i].y));
+
+                    expect(Math.max(...away), 'the farthest from its place, in CSS pixels').toBeLessThan(.5)
+                }).toPass({timeout: 10000});
+
+                const bright = other.map(({light}, i) => light / sharp[i].light);
+
                 expect(Math.min(...bright), 'the one that lost most of its light').toBeGreaterThan(.5);
                 expect(Math.max(...bright), 'the one that gained most').toBeLessThan(1.6);
 

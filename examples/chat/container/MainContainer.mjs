@@ -1,9 +1,17 @@
-import ChatContainer from '../../../src/chat/Container.mjs';
-import ReplayAgent   from '../../../src/chat/agent/Replay.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
+import ChatContainer   from '../../../src/chat/Container.mjs';
+import SuggestionAgent from './SuggestionAgent.mjs';
+import Viewport        from '../../../src/container/Viewport.mjs';
+
+const suggestions = [
+    {label: 'Explain worker isolation', text: 'How do Neo.mjs workers keep the main thread free?'},
+    {label: 'Inspect tool calls',       text: 'Run a repository check with tool calls.'}
+];
 
 /**
- * @summary Standalone replay page mounting one {@link Neo.chat.Container} with a declarative {@link Neo.chat.agent.Replay} session config.
+ * @summary Standalone replay page mounting one {@link Neo.chat.Container} with a declarative session config.
+ *
+ * {@link Neo.examples.chat.container.SuggestionAgent} plays the recording that belongs to the chosen suggestion.
+ *
  * @class Neo.examples.chat.container.MainContainer
  * @extends Neo.container.Viewport
  */
@@ -21,17 +29,15 @@ class MainContainer extends Viewport {
             module : ChatContainer,
             session: {
                 agent: {
-                    module: ReplayAgent,
+                    module: SuggestionAgent,
                     runs  : [
                         '../../resources/examples/chat/long-answer.jsonl',
                         '../../resources/examples/chat/tool-calls.jsonl'
-                    ]
+                    ],
+                    suggestions
                 }
             },
-            suggestions: [
-                {label: 'Explain worker isolation', text: 'How do Neo.mjs workers keep the main thread free?'},
-                {label: 'Inspect tool calls',       text: 'Run a repository check with tool calls.'}
-            ]
+            suggestions
         }],
         /**
          * @member {Object} layout={ntype:'fit'}

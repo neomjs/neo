@@ -12,9 +12,6 @@
   "apps/portal/canvas/TimelineCanvas.mjs": {
     "no-screaming-snake-case": ["BASE_COLOR"]
   },
-  "apps/portal/model/Discussion.mjs": {
-    "no-screaming-snake-case": ["STATE_BADGE_CONFIGS"]
-  },
   "apps/portal/model/Example.mjs": {
     "max-positional-params": ["Example.href","Example.matchesQuery"]
   },

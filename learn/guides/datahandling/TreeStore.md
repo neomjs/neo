@@ -137,11 +137,7 @@ treeStore.getChildren();
 callers get real records rather than the raw objects held internally, and mutating the returned array
 cannot corrupt the store. It returns `[]` for a leaf or an unknown key.
 
-**Expansion and filtering do not affect it; sorting does.** Visibility is a property of the Projection
-Layer, so a collapsed or filtered-out branch still returns its children. Order is not: `doSort()`
-reorders the child arrays in the Structural Layer itself, so returned siblings follow the store's
-current sort. That is deliberate — it lets a level-at-a-time consumer inherit ordering from the tree
-instead of implementing its own.
+**Expansion does not affect it, and filtering never hides structural children from it; sorting does — including the active-sorter pass that `filter()` runs.** Visibility is a property of the Projection Layer, so a collapsed or filtered-out branch still returns its children. Order is not: `doSort()` — and `filter()` whenever `autoSort` and sorters are active, matching a flat `Store` even for sorters that do not reapply on individual edits — reorders the child arrays in the Structural Layer itself, so returned siblings follow the store's current sort. That is deliberate — it lets a level-at-a-time consumer inherit ordering from the tree instead of implementing its own.
 
 This holds for an incremental insertion too, including one confined to a collapsed branch: a mutation
 with no visible delta re-applies the active sorters to the levels it touched, so a hidden child does
@@ -324,9 +320,10 @@ But what happens when you filter by a calculated field that doesn't exist on the
 Unlike a flat data store where filtering simply hides non-matching rows, a TreeGrid must preserve the hierarchical context. If you search for a deeply nested file, hiding its parent folders would break the tree.
 
 `TreeStore` overrides the default filtering logic:
-1. It evaluates every node recursively.
-2. If a descendant matches the filter, all of its ancestors are forced to be kept and automatically expanded (`collapsed = false`), even if the ancestors fail the filter test.
-3. If an ancestor explicitly matches the filter, all of its descendants are kept visible.
+1. When `autoSort` and active sorters are configured, it re-applies those sorters to each parent's child array in the Structural Layer before projecting — matching a flat `Store`, even for sorters without `reapplyOnRecordChange`, so visibility and sort order settle in a single pass.
+2. It evaluates every node recursively.
+3. If a descendant matches the filter, all of its ancestors are forced to be kept and automatically expanded (`collapsed = false`), even if the ancestors fail the filter test.
+4. If an ancestor explicitly matches the filter, all of its descendants are kept visible.
 
 #### Hierarchical Sorting
 Similarly, a standard flat sort would destroy parent-child relationships (e.g., an alphabetical sort would mix all parents and children globally). `TreeStore` applies active Sorters individually to each parent's array of children within the Structural Layer, then re-projects the flat array to maintain a contiguous visual hierarchy.

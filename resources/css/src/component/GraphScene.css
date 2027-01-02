@@ -2,6 +2,12 @@
     display: block;
     height : 100%;
     width  : 100%;
+
+    &:focus-visible,
+    &:focus.neo-focus-keyboard {
+        outline       : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
+        outline-offset: calc(-1 * var(--neo-focus-ring-width));
+    }
 }
 
 .neo-graph-scene-unsupported {
