@@ -63,19 +63,31 @@ class MainContainerController extends ComponentController {
      * @param {Object}          data
      * @param {Neo.data.Record} data.record
      */
-    onAgentClick({record}) {
-        this.openAgent(record.id);
-        this.component.addCls('is-conversation-open')
+    async onAgentClick({record}) {
+        let me = this;
+
+        me.openAgent(record.id);
+        me.component.addCls('is-conversation-open');
+
+        await me.component.promiseUpdate();
+
+        let {items} = me.getReference('conversations');
+
+        // A detached conversation can stay hidden in this window, so take the visible one.
+        items.find(item => !item.hidden)?.getController().getReference('back')?.focus()
     }
 
     /**
      * @summary Leads back to the list on a phone, with the focus on the agent one comes from.
      */
-    onBackClick() {
+    async onBackClick() {
         let me        = this,
             {agentId} = me.getReference('conversations').items.find(item => !item.hidden);
 
         me.component.removeCls('is-conversation-open');
+
+        await me.component.promiseUpdate();
+
         me.getReference('list').updateItemFocus(me.getStore('threads').get(agentId))
     }
 

@@ -213,5 +213,12 @@
         &.is-conversation-open .fifty-agents-conversations {
             display: flex;
         }
+
+        /* The parts behind an open conversation leave the Tab order and the screen reader */
+        &.is-conversation-open .fifty-agents-header,
+        &.is-conversation-open .fifty-agents-meter,
+        &.is-conversation-open .neo-chat-thread-list {
+            visibility: hidden;
+        }
     }
 }

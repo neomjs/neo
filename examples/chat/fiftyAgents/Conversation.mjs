@@ -40,12 +40,13 @@ class Conversation extends ChatContainer {
          */
         headerConfig: {
             items: [{
-                module : Button,
-                cls    : ['fifty-agents-back'],
-                handler: 'onBackClick',
-                iconCls: 'fa fa-arrow-left',
-                text   : 'All agents',
-                ui     : 'ghost'
+                module   : Button,
+                cls      : ['fifty-agents-back'],
+                handler  : 'onBackClick',
+                iconCls  : 'fa fa-arrow-left',
+                reference: 'back',
+                text     : 'All agents',
+                ui       : 'ghost'
             }, {
                 module   : Component,
                 cls      : ['fifty-agents-conversation-name'],
