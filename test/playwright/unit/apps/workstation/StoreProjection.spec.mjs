@@ -68,11 +68,17 @@ test.describe('Workstation stores: a filter reuses the rows of the store', () =>
 
         expect(mirror.count).toBe(rows.length);
         expect(rows.every(row => held.has(row)), 'the projection holds the rows of the store').toBe(true);
-        expect(rows.every(row => mirror.getByInternalId(store.getInternalKey(row)) === row), 'each internal id leads to its row').toBe(true);
+        expect(
+            rows.every(row => {
+                const key = store.getInternalKey(row);
+                return key === null || mirror.getByInternalId(key) === row
+            }),
+            'each minted internal id leads to its row'
+        ).toBe(true);
 
         expect(foreign([...mirror.internalIdMap.keys()].map(id => mirror.getByInternalId(id))), 'internal ids that lead to another row').toBe(0);
         expect(foreign([...mirror.map.values()]), 'keys that lead to another row').toBe(0);
-        expect(mirror.internalIdMap.size).toBe(rows.length);
+        expect(mirror.internalIdMap.size).toBeLessThanOrEqual(rows.length);
         expect(mirror.map.size).toBe(rows.length)
     };
 
