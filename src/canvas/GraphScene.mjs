@@ -1085,6 +1085,16 @@ class GraphScene extends Base {
      */
     drawnWaiters = []
     /**
+     * One fence behind every frame the graphics card may still be working on, the oldest first.
+     * @member {WebGLSync[]} fences=[]
+     * @protected
+     */
+    fences = []
+    /**
+     * @member {Function} renderLoop=this.onAnimationSlot.bind(this)
+     */
+    renderLoop = this.onAnimationSlot.bind(this)
+    /**
      * The distance the camera fitted at, the wheel's reference.
      * @member {Number} fittedDistance=3
      */
@@ -1364,7 +1374,7 @@ class GraphScene extends Base {
         me.drawnWaiters.splice(0).forEach(resolve => resolve(false));
 
         me.set({
-            contextLost: false, drawnLabels: [], flightPlan: null, focus: null, focusDims: null, focusPlan: null,
+            contextLost: false, drawnLabels: [], fences: [], flightPlan: null, focus: null, focusDims: null, focusPlan: null,
             focusShare : 1, focused: null, frames: 0, labelProgram: null, panAnchor: null, program: null, restores: 0, scene: null, view: null
         })
     }
@@ -1723,6 +1733,32 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Draws the owed frame, or owes it to the next slot while the graphics card still has two on their way.
+     *
+     * An animation slot comes at the pace of the display, however long a frame takes. Without the question a slow card
+     * gets more frames than it can draw, and the picture falls behind by every one of them. With two on their way the
+     * card always has the next one ready, so a fast one loses nothing.
+     * @protected
+     */
+    onAnimationSlot() {
+        let me                      = this,
+            {canRender, fences, gl} = me;
+
+        // A wait of 0 only asks
+        while (canRender && fences.length && gl.clientWaitSync(fences[0], gl.SYNC_FLUSH_COMMANDS_BIT, 0) !== gl.TIMEOUT_EXPIRED) {
+            gl.deleteSync(fences.shift())
+        }
+
+        if (canRender && fences.length > 1) {
+            me.animationId = null;
+            me.requestFrame()
+        } else {
+            me.render();
+            canRender && fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0))
+        }
+    }
+
+    /**
      * @summary The context is gone: its GL objects died with it, so they are dropped, not deleted. The
      * default prevented keeps the context restorable; the scene stays for the restore.
      * @param {Event} event
@@ -1735,6 +1771,7 @@ class GraphScene extends Base {
 
         me.set({
             contextLost : true,
+            fences      : [],
             labelProgram: null,
             program     : null,
             surfaces    : null

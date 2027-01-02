@@ -39,7 +39,15 @@ ReplyWorker = Neo.setupClass(ReplyWorker);
  * @returns {Object}
  */
 const createContext = (width = 300, height = 150) => {
-    const context = {canvas: {width, height}, viewports: []};
+    // `done` says how many of the fences the graphics card has reached
+    const context = {canvas: {width, height}, deleted: [], done: Infinity, fences: 0, viewports: []};
+
+    Object.assign(context, {
+        TIMEOUT_EXPIRED: 'waits',
+        clientWaitSync : fence => fence <= context.done ? 'reached' : 'waits',
+        deleteSync     : fence => context.deleted.push(fence),
+        fenceSync      : () => ++context.fences
+    });
 
     context.viewport = (...args) => context.viewports.push(args);
 
@@ -349,6 +357,42 @@ test.describe('Neo.canvas.GraphScene — the renderer without a GL context', () 
         renderer.isPaused = true;
 
         await expect.poll(() => renderer.getStats().owed, {message: 'the frame that runs settles it'}).toBe(false)
+    });
+
+    test('a slot draws nothing while two frames are on their way, and goes on once the card is done with one', async () => {
+        const context = createContext(), {render} = renderer;
+
+        let drawn = 0;
+
+        renderer.context  = context;
+        renderer.isPaused = false;
+        renderer.render   = () => {drawn++; renderer.animationId = null};
+        context.done      = 0;
+
+        for (const expected of [1, 2]) {
+            renderer.requestFrame();
+            await expect.poll(() => drawn, {message: `frame ${expected} doesn't wait`}).toBe(expected)
+        }
+
+        renderer.requestFrame();
+        // wall-clock-under-test: several slots have to pass without a third frame
+        await new Promise(resolve => setTimeout(resolve, 120));
+
+        expect(drawn, 'two are on their way').toBe(2);
+        expect(renderer.getStats().owed, 'the third one stays owed').toBe(true);
+
+        context.done = 1;
+        await expect.poll(() => drawn, {message: 'the card is done with the first'}).toBe(3);
+
+        expect(context.deleted).toEqual([1]);
+        expect(renderer.fences).toEqual([2, 3]);
+        expect(renderer.getStats().owed, 'at rest no slot is ordered').toBe(false);
+
+        renderer.onContextLost({preventDefault() {}});
+        expect(renderer.fences, 'a lost context has no fences').toEqual([]);
+
+        renderer.contextLost = false;
+        renderer.render      = render
     });
 
     test('whenDrawn answers true once the owed frame drew, never before; at once when nothing is owed; false when the graph is cleared first', async () => {
