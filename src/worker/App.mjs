@@ -253,33 +253,34 @@ class App extends Base {
     }
 
     /**
-     * @summary Closes a popout child window that no live {@link Neo.plugin.Popout} instance claimed on connect,
-     * showing a plain-text notice if the browser refuses to close it.
-     * @param {String} windowId Connecting popout child window id
-     * @returns {Promise<Boolean>} True when the window closed or departed; false when the browser refused
+     * @summary Closes an orphaned popout window from its own main thread, or shows a plain-text notice if the browser refuses.
+     * @param {String} windowId                                 Popout window id
+     * @param {String} [text='Main window closed or reloaded.'] Plain-text notice shown when the browser refuses
+     * @returns {Promise<void>}
      * @protected
      */
-    async closeUnclaimedPopout(windowId) {
-        let me     = this,
-            closed = false;
+    async closeOrphanedPopout(windowId, text='Main window closed or reloaded.') {
+        let closed;
 
         try {
-            closed = Boolean(await Neo.Main.windowCloseSelf?.({windowId}))
+            closed = await Neo.Main.windowCloseSelf({windowId})
         } catch (error) {
-            if (me.isDeparture(error, windowId) || error?.code === 'NEO_DEAD_PORT' || error?.name === 'PortDisconnectedError') {
-                return true
-            }
+            closed = this.isDeparture(error, windowId)
         }
 
-        if (!closed && !me.isWindowDeparted(windowId)) {
-            let {default: Popout} = await import('../plugin/Popout.mjs');
+        if (!closed) {
+            let {default: module} = await import('../component/EmptyState.mjs'),
+                mainView          = !this.isWindowDeparted(windowId) && Neo.apps[windowId]?.mainView;
 
-            if (!me.isWindowDeparted(windowId)) {
-                Popout.showOpenerClosedNotice(Neo.apps?.[windowId]?.mainView)
-            }
+            mainView && !mainView.isDestroyed && mainView.add({
+                module,
+                cls         : ['neo-popout-opener-closed'],
+                contentAlign: 'center',
+                role        : 'status',
+                text,
+                ui          : 'plain'
+            })
         }
-
-        return closed
     }
 
     /**
@@ -978,8 +979,8 @@ class App extends Base {
 
         me.fire('connect', connectEvent);
 
-        if (!connectEvent.claimed && new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('popoutToken')) {
-            me.closeUnclaimedPopout(windowId)
+        if (!connectEvent.claimed && new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).has('popoutToken')) {
+            me.closeOrphanedPopout(windowId)
         }
     }
 

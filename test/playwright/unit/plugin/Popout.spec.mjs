@@ -22,7 +22,7 @@ import Popout           from '../../../../src/plugin/Popout.mjs';
 
 const popup = 'popoutWindow';
 
-let calls, first, main, on, owner, plugin, second, un, view, windowConfigs, worker;
+let calls, closeOrphanedPopout, departed, first, isWindowDeparted, main, on, orphanedCalls, owner, plugin, second, un, view, windowConfigs, worker;
 
 /**
  * Extracts the `?query` portion of a relative popup URL (excluding any `#hash`).
@@ -41,13 +41,23 @@ function searchFromUrl(url) {
 }
 
 test.beforeEach(() => {
-    ({Main: main, windowConfigs} = Neo);
-    ({on, un}                    = Neo.currentWorker);
+    ({Main: main, windowConfigs}                     = Neo);
+    ({closeOrphanedPopout, isWindowDeparted, on, un} = Neo.currentWorker);
 
-    // The worker of the unit tests has no events
+    departed      = new Set();
+    orphanedCalls = [];
+
+    // The worker of the unit tests has no events; record departures ahead of listeners as worker.Base#removePort does
     worker = Neo.create(Component, {appName});
-    Neo.currentWorker.on = data => worker.on(data);
-    Neo.currentWorker.un = data => worker.un(data);
+    worker.on('disconnect', ({windowId}) => departed.add(windowId));
+
+    Neo.currentWorker.closeOrphanedPopout = (windowId, text) => {
+        orphanedCalls.push({text, windowId});
+        return Promise.resolve()
+    };
+    Neo.currentWorker.isWindowDeparted = windowId => departed.has(windowId);
+    Neo.currentWorker.on               = data => worker.on(data);
+    Neo.currentWorker.un               = data => worker.un(data);
 
     calls    = [];
     Neo.Main = {
@@ -81,7 +91,7 @@ test.beforeEach(() => {
 test.afterEach(() => {
     [owner, view, worker].forEach(item => item.isDestroyed || item.destroy());
     delete Neo.apps[popup];
-    Object.assign(Neo.currentWorker, {on, un});
+    Object.assign(Neo.currentWorker, {closeOrphanedPopout, isWindowDeparted, on, un});
     Object.assign(Neo, {Main: main, windowConfigs})
 });
 
@@ -94,13 +104,6 @@ test('the window opens where the container stands, and names it and a per-open t
         windowId      : owner.windowId,
         windowName    : plugin.id
     }]])
-});
-
-test('buildPopupUrl preserves existing query parameters and hash while setting id and popoutToken', () => {
-    expect(plugin.buildPopupUrl('./child/index.html?theme=dark&id=stale#pane', 'tok-1'))
-        .toBe(`./child/index.html?theme=dark&id=${plugin.id}&popoutToken=tok-1#pane`);
-    expect(plugin.buildPopupUrl('./child/index.html#pane', 'tok-2'))
-        .toBe(`./child/index.html?id=${plugin.id}&popoutToken=tok-2#pane`)
 });
 
 test('calls which come while it opens share one window, and a later one brings it to the front', async () => {
@@ -254,75 +257,26 @@ test('an owner which goes takes its items and the window along', async () => {
     expect(() => worker.fire('connect', {windowId: popup})).not.toThrow()
 });
 
-test('when the opener disconnects, the popped-out window closes itself and subsequent destroy does not hit the dead opener', async () => {
+test('when the opener disconnects, Popout delegates to worker.closeOrphanedPopout and subsequent destroy skips dead-opener calls', async () => {
+    plugin.openerClosedNotice = 'Custom opener notice.';
     await plugin.open();
     worker.fire('connect', {windowId: popup});
 
     worker.fire('disconnect', {windowId: owner.windowId});
 
     expect(plugin.target).toBe(null);
+    expect(plugin.openerId).toBe(null);
+    expect(plugin.openToken).toBe(null);
     expect(first.isDestroyed).toBe(true);
     expect(second.isDestroyed).toBe(true);
     expect(view.items).toEqual([]);
-    expect(calls).toEqual([
-        ['open', expect.any(Object)],
-        ['closeSelf', {windowId: popup}]
-    ]);
+    expect(orphanedCalls).toEqual([{text: 'Custom opener notice.', windowId: popup}]);
 
-    // Simulated reapWindow destroying the opener's views must not call windowClose on the dead opener
+    // Simulated reapWindow destroying the opener's views must not hit the dead opener or closeSelf again
     owner.destroy();
     await Promise.resolve();
 
-    expect(calls).toHaveLength(2);
-    expect(view.items).toEqual([])
-});
-
-test('when the browser refuses windowCloseSelf after opener disconnect, the popped-out window shows a plain-text notice instead of staying blank', async () => {
-    let resolveCloseSelf;
-
-    Neo.Main.windowCloseSelf = data => {
-        calls.push(['closeSelf', data]);
-        return new Promise(resolve => {resolveCloseSelf = resolve})
-    };
-
-    await plugin.open();
-    worker.fire('connect', {windowId: popup});
-
-    // Opener disconnects, then reapWindow destroys owner & plugin BEFORE windowCloseSelf settles
-    worker.fire('disconnect', {windowId: owner.windowId});
-    owner.destroy();
-
-    expect(plugin.isDestroyed).toBe(true);
-    expect(view.isDestroyed).toBeFalsy();
-    expect(view.items).toEqual([]);
-
-    // Browser refuses window.close()
-    resolveCloseSelf(false);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(view.items).toHaveLength(1);
-    expect(view.items[0].text).toBe('Main window closed or reloaded.');
-    expect(view.items[0].role).toBe('status')
-});
-
-test('a PortDisconnectedError from windowCloseSelf means the popup already closed and adds no notice', async () => {
-    Neo.Main.windowCloseSelf = async data => {
-        calls.push(['closeSelf', data]);
-        throw Object.assign(new Error('Worker port disconnected before reply'), {
-            code    : 'NEO_DEAD_PORT',
-            name    : 'PortDisconnectedError',
-            windowId: popup
-        })
-    };
-
-    await plugin.open();
-    worker.fire('connect', {windowId: popup});
-    worker.fire('disconnect', {windowId: owner.windowId});
-    owner.destroy();
-    await Promise.resolve();
-    await Promise.resolve();
-
+    expect(calls).toEqual([['open', expect.any(Object)]]);
     expect(view.items).toEqual([])
 });
 
@@ -336,9 +290,9 @@ test('closeOnOpenerDisconnect: false leaves the popped-out window open for its o
           customPlugin = customOwner.getPlugin('popout'),
           customView   = Neo.create(Container, {appName, windowId: 'customPopup'});
 
-    Neo.apps.customPopup           = {mainView: customView};
-    Neo.windowConfigs.customPopup  = {url: {search: `?id=${customPlugin.id}`}};
-    customOwner.getDomRect         = async () => ({height: 300, left: 40, top: 100, width: 500});
+    Neo.apps.customPopup          = {mainView: customView};
+    Neo.windowConfigs.customPopup = {url: {search: `?id=${customPlugin.id}`}};
+    customOwner.getDomRect        = async () => ({height: 300, left: 40, top: 100, width: 500});
 
     try {
         await customPlugin.open();
@@ -349,7 +303,7 @@ test('closeOnOpenerDisconnect: false leaves the popped-out window open for its o
 
         // Target stays attached until owner.destroy() so owner can read isDetached() and render its own end screen
         expect(customPlugin.target).toBe(customView);
-        expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([]);
+        expect(orphanedCalls).toEqual([]);
 
         customOwner.destroy();
         expect(customView.items).toEqual([]);
@@ -459,9 +413,9 @@ test('closeOnOpenerDisconnect: false leaves an unattached late-connecting popup 
           customPlugin = customOwner.getPlugin('popout'),
           customView   = Neo.create(Container, {appName, windowId: 'lateChatPopup'});
 
-    Neo.apps.lateChatPopup     = {mainView: customView};
-    customOwner.getDomRect     = async () => ({height: 300, left: 40, top: 100, width: 500});
-    Neo.Main.windowOpen        = async data => {
+    Neo.apps.lateChatPopup = {mainView: customView};
+    customOwner.getDomRect = async () => ({height: 300, left: 40, top: 100, width: 500});
+    Neo.Main.windowOpen    = async data => {
         calls.push(['open', data]);
         Neo.windowConfigs.lateChatPopup = {url: {search: searchFromUrl(data.url)}};
         return true
@@ -485,19 +439,73 @@ test('closeOnOpenerDisconnect: false leaves an unattached late-connecting popup 
     }
 });
 
-test('when the opener leaves after the owner moved to another window, the popup stays open and close() falls back to windowCloseSelf', async () => {
+test('moved-owner nested popout: after outer opener closes, close() closes target via windowCloseSelf and returns items home', async () => {
+    const events = [];
+
+    owner.windowId = 'inspector';
+    owner.on({popin: () => events.push('popin')});
+
     await plugin.open();
     worker.fire('connect', {windowId: popup});
 
-    owner.windowId = 'another';
-    worker.fire('disconnect', {windowId: 'home'});
+    // Outer popout closes inspector and moves inner owner back to main
+    owner.windowId = 'main';
+    worker.fire('disconnect', {windowId: 'inspector'});
 
+    expect(plugin.openerId).toBe(null);
     expect(plugin.target).toBe(view);
     expect(view.items).toEqual([first, second]);
+    expect(orphanedCalls).toEqual([]);
     expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([]);
 
+    // User clicks Bring back in main -> close() uses windowCloseSelf on live target C
     expect(await plugin.close()).toBe(true);
-    expect(calls.at(-1)).toEqual(['closeSelf', {windowId: popup}])
+    expect(calls.at(-1)).toEqual(['closeSelf', {windowId: popup}]);
+
+    // Target C disconnects -> items return cleanly to owner in main
+    worker.fire('disconnect', {windowId: popup});
+    expect(plugin.target).toBe(null);
+    expect(owner.items).toEqual([first, second]);
+    expect(first.windowId).toBe('main');
+    expect(events).toEqual(['popin'])
+});
+
+test('moved-owner closeOnOpenerDisconnect: false still keeps target open when the new home window departs', async () => {
+    const chatOwner = Neo.create(Container, {
+              appName,
+              items   : [{module: Component}],
+              plugins : [{module: Popout, closeOnOpenerDisconnect: false, url: './child/index.html'}],
+              windowId: 'inspector'
+          }),
+          chatPlugin = chatOwner.getPlugin('popout'),
+          chatView   = Neo.create(Container, {appName, windowId: 'chatPopup'});
+
+    Neo.apps.chatPopup          = {mainView: chatView};
+    Neo.windowConfigs.chatPopup = {url: {search: `?id=${chatPlugin.id}`}};
+    chatOwner.getDomRect        = async () => ({height: 300, left: 40, top: 100, width: 500});
+
+    try {
+        await chatPlugin.open();
+        worker.fire('connect', {windowId: 'chatPopup'});
+
+        // Outer popout moves chat owner back to main before inspector disconnects
+        chatOwner.windowId = 'main';
+        worker.fire('disconnect', {windowId: 'inspector'});
+        expect(chatPlugin.openerId).toBe(null);
+        expect(chatPlugin.target).toBe(chatView);
+
+        // Now main itself departs and reapWindow destroys chatOwner -> must NOT closeSelf chatPopup
+        worker.fire('disconnect', {windowId: 'main'});
+        chatOwner.destroy();
+
+        expect(calls.filter(([name]) => name === 'closeSelf')).toEqual([]);
+        expect(calls.filter(([name]) => name === 'close')).toEqual([])
+    } finally {
+        chatOwner.isDestroyed || chatOwner.destroy();
+        chatView.isDestroyed  || chatView.destroy();
+        delete Neo.apps.chatPopup;
+        delete Neo.windowConfigs.chatPopup
+    }
 });
 
 test('two plugins in one app with two windows open: closing one leaves the other alone', async () => {
@@ -540,11 +548,11 @@ test('two plugins in one app with two windows open: closing one leaves the other
 });
 
 /**
- * @summary Exercises `Neo.worker.App#onConnect` unclaimed-`popoutToken` handling in an isolated worker realm with zero preloaded `Popout` instances.
- * @param {'closed'|'refused'|'departed'|'claimed'|'no-token'} mode
- * @returns {Promise<{closeSelfCalls: Object[], noticeRole: String|null, noticeText: String|null, itemCount: Number}>}
+ * @summary Exercises `Neo.worker.App#onConnect` and `#closeOrphanedPopout` in an isolated worker realm with zero preloaded `Popout` instances.
+ * @param {'closed'|'refused'|'custom-notice'|'dead-port-departed'|'dead-port-live'|'claimed'|'no-token'} mode
+ * @returns {Promise<{closeSelfCalls: Object[], itemCount: Number, noticeCls: String[]|null, noticeRole: String|null, noticeText: String|null, popoutLoaded: Boolean}>}
  */
-async function runAppConnectCase(mode) {
+async function runAppOrphanCase(mode) {
     const script = `
         import Neo       from './src/Neo.mjs';
         import * as core from './src/core/_export.mjs';
@@ -577,7 +585,11 @@ async function runAppConnectCase(mode) {
             windowCloseSelf: async data => {
                 closeSelfCalls.push(data);
 
-                if (mode === 'departed') {
+                if (mode === 'dead-port-departed' || mode === 'dead-port-live') {
+                    if (mode === 'dead-port-departed') {
+                        app.departedWindowIds.add(windowId)
+                    }
+
                     throw Object.assign(new Error('Port closed'), {
                         code: 'NEO_DEAD_PORT',
                         name: 'PortDisconnectedError',
@@ -593,15 +605,21 @@ async function runAppConnectCase(mode) {
             app.on('connect', data => {data.claimed = true})
         }
 
-        await app.onConnect({appName: 'ChildApp', sourcePort: port, windowId});
-        // Flush async closeUnclaimedPopout + lazy Popout import when browser refuses close
-        await new Promise(resolve => setTimeout(resolve, 50));
+        if (mode === 'custom-notice') {
+            await app.closeOrphanedPopout(windowId, 'Custom refusal text.')
+        } else {
+            await app.onConnect({appName: 'ChildApp', sourcePort: port, windowId});
+            // Flush async closeOrphanedPopout + lazy EmptyState import when browser refuses close
+            await new Promise(resolve => setTimeout(resolve, 50))
+        }
 
         console.log('PROBE ' + JSON.stringify({
             closeSelfCalls,
-            itemCount : mainView.items.length,
-            noticeRole: mainView.items[0]?.role ?? null,
-            noticeText: mainView.items[0]?.text ?? null
+            itemCount   : mainView.items.length,
+            noticeCls   : mainView.items[0]?.cls  ?? null,
+            noticeRole  : mainView.items[0]?.role ?? null,
+            noticeText  : mainView.items[0]?.text ?? null,
+            popoutLoaded: Boolean(Neo.plugin?.Popout)
         }));
         process.exit(0)
     `;
@@ -613,49 +631,81 @@ async function runAppConnectCase(mode) {
     return JSON.parse(stdout.split('\n').find(line => line.startsWith('PROBE ')).substring(6))
 }
 
-test.describe('Neo.worker.App unclaimed popoutToken handling', () => {
+test.describe('Neo.worker.App#closeOrphanedPopout & unclaimed popoutToken handling', () => {
     test('closes an unclaimed popout child in a fresh worker with zero Popout instances', async () => {
-        expect(await runAppConnectCase('closed')).toEqual({
+        expect(await runAppOrphanCase('closed')).toEqual({
             closeSelfCalls: [{windowId: 'child-win-1'}],
             itemCount     : 0,
+            noticeCls     : null,
             noticeRole    : null,
-            noticeText    : null
+            noticeText    : null,
+            popoutLoaded  : false
         })
     });
 
-    test('lazily renders the departed-opener notice when the browser refuses windowCloseSelf in a cold worker', async () => {
-        expect(await runAppConnectCase('refused')).toEqual({
+    test('lazily imports only EmptyState (never Popout) to render the notice when the browser refuses windowCloseSelf', async () => {
+        expect(await runAppOrphanCase('refused')).toEqual({
             closeSelfCalls: [{windowId: 'child-win-1'}],
             itemCount     : 1,
+            noticeCls     : ['neo-popout-opener-closed', 'neo-empty-state', 'neo-empty-state-plain', 'neo-align-center'],
             noticeRole    : 'status',
-            noticeText    : 'Main window closed or reloaded.'
+            noticeText    : 'Main window closed or reloaded.',
+            popoutLoaded  : false
         })
     });
 
-    test('treats a PortDisconnectedError from windowCloseSelf as closed without adding a notice', async () => {
-        expect(await runAppConnectCase('departed')).toEqual({
+    test('renders a custom notice passed to closeOrphanedPopout on refusal', async () => {
+        expect(await runAppOrphanCase('custom-notice')).toEqual({
+            closeSelfCalls: [{windowId: 'child-win-1'}],
+            itemCount     : 1,
+            noticeCls     : ['neo-popout-opener-closed', 'neo-empty-state', 'neo-empty-state-plain', 'neo-align-center'],
+            noticeRole    : 'status',
+            noticeText    : 'Custom refusal text.',
+            popoutLoaded  : false
+        })
+    });
+
+    test('RA-1: treats NEO_DEAD_PORT as closed without a notice only when isDeparture(error, windowId) is true', async () => {
+        expect(await runAppOrphanCase('dead-port-departed')).toEqual({
             closeSelfCalls: [{windowId: 'child-win-1'}],
             itemCount     : 0,
+            noticeCls     : null,
             noticeRole    : null,
-            noticeText    : null
+            noticeText    : null,
+            popoutLoaded  : false
+        })
+    });
+
+    test('RA-1: renders the notice on a generic NEO_DEAD_PORT error when the window is not departed (isDeparture === false)', async () => {
+        expect(await runAppOrphanCase('dead-port-live')).toEqual({
+            closeSelfCalls: [{windowId: 'child-win-1'}],
+            itemCount     : 1,
+            noticeCls     : ['neo-popout-opener-closed', 'neo-empty-state', 'neo-empty-state-plain', 'neo-align-center'],
+            noticeRole    : 'status',
+            noticeText    : 'Main window closed or reloaded.',
+            popoutLoaded  : false
         })
     });
 
     test('does not close a popout child claimed by a live Popout listener', async () => {
-        expect(await runAppConnectCase('claimed')).toEqual({
+        expect(await runAppOrphanCase('claimed')).toEqual({
             closeSelfCalls: [],
             itemCount     : 0,
+            noticeCls     : null,
             noticeRole    : null,
-            noticeText    : null
+            noticeText    : null,
+            popoutLoaded  : false
         })
     });
 
     test('ignores connecting windows without a popoutToken query parameter', async () => {
-        expect(await runAppConnectCase('no-token')).toEqual({
+        expect(await runAppOrphanCase('no-token')).toEqual({
             closeSelfCalls: [],
             itemCount     : 0,
+            noticeCls     : null,
             noticeRole    : null,
-            noticeText    : null
+            noticeText    : null,
+            popoutLoaded  : false
         })
     })
 });

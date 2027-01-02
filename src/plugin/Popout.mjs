@@ -1,4 +1,3 @@
-import EmptyState     from '../component/EmptyState.mjs';
 import Plugin         from './Base.mjs';
 import {generateUUID} from '../util/UUID.mjs';
 
@@ -20,26 +19,6 @@ import {generateUUID} from '../util/UUID.mjs';
  * @see Neo.code.LivePreview
  */
 class Popout extends Plugin {
-    /**
-     * @summary Shows a plain-text notice inside a popped-out window that the browser refused to close.
-     * @param {Neo.container.Base} target                                     The main view of the popped-out window
-     * @param {String}             [notice=Popout.config.openerClosedNotice]  Plain-text message to display
-     * @static
-     */
-    static showOpenerClosedNotice(target, notice=Popout.config.openerClosedNotice) {
-        if (notice && target && !target.isDestroyed) {
-            target.items.length && target.removeAll();
-            target.add({
-                module      : EmptyState,
-                cls         : ['neo-popout-opener-closed'],
-                contentAlign: 'center',
-                role        : 'status',
-                text        : notice,
-                ui          : 'plain'
-            })
-        }
-    }
-
     static config = {
         /**
          * @member {String} className='Neo.plugin.Popout'
@@ -70,18 +49,11 @@ class Popout extends Plugin {
     }
 
     /**
-     * Per-open token minted by {@link #openWindow} and required on matching child-window connects so a delayed
-     * popup from a prior page generation cannot attach to a replacement plugin with the same sequential id.
+     * Per-open token minted by {@link #openWindow} so a delayed child window from a prior page cannot claim a fresh plugin.
      * @member {String|null} openToken=null
      * @protected
      */
     openToken = null
-    /**
-     * True once the owner's window has disconnected, so teardown skips dead-opener close calls.
-     * @member {Boolean} openerDisconnected=false
-     * @protected
-     */
-    openerDisconnected = false
     /**
      * The window which has opened the other one. Only its main thread can close it, and knows if it is still there.
      * @member {String|null} openerId=null
@@ -116,69 +88,20 @@ class Popout extends Plugin {
     }
 
     /**
-     * @summary Builds the child-window URL with this plugin's `id` and per-open `popoutToken`, preserving any existing query parameters and hash.
-     * @param {String} url   Base child-app page URL
-     * @param {String} token Unique token minted for this open request
-     * @returns {String}
-     * @protected
-     */
-    buildPopupUrl(url, token) {
-        let hashIndex = url.indexOf('#'),
-            base      = hashIndex === -1 ? url : url.slice(0, hashIndex),
-            hash      = hashIndex === -1 ? ''  : url.slice(hashIndex),
-            queryIdx  = base.indexOf('?'),
-            path      = queryIdx === -1 ? base : base.slice(0, queryIdx),
-            params    = new URLSearchParams(queryIdx === -1 ? '' : base.slice(queryIdx + 1));
-
-        params.set('id', this.id);
-        params.set('popoutToken', token);
-
-        return `${path}?${params.toString()}${hash}`
-    }
-
-    /**
      * @summary Closes the window, which brings the items back.
      * @returns {Promise<Boolean>} False when there was none.
      */
     async close() {
-        let {id, openerId, target} = this;
+        let {id, openerId, owner, target} = this;
 
         if (openerId !== null) {
             return Neo.Main.windowClose({names: [id], windowId: openerId})
         }
 
-        return Boolean(target && !target.isDestroyed && await Neo.Main.windowCloseSelf?.({windowId: target.windowId}))
-    }
-
-    /**
-     * @summary Asks the popped-out window's own main thread to close itself, showing a plain-text notice if the browser refuses.
-     * @param {Neo.container.Base} target The main view of the popped-out window
-     * @param {String}             notice Plain-text message shown when the browser refuses to close the window
-     * @returns {Promise<Boolean>} True when the window closed or disconnected; false when the browser refused
-     * @protected
-     */
-    async closeTarget(target, notice) {
-        let me       = this,
-            windowId = target?.windowId,
-            closed   = false;
-
-        if (!windowId || target.isDestroyed) {
-            return false
-        }
-
-        try {
-            closed = Boolean(await Neo.Main.windowCloseSelf?.({windowId}))
-        } catch (error) {
-            if (me.isWindowDeparture(error, windowId) || target.isDestroyed) {
-                return true
-            }
-        }
-
-        if (!closed && !target.isDestroyed) {
-            me.showOpenerClosedNotice(target, notice)
-        }
-
-        return closed
+        return Boolean(
+            target && !target.isDestroyed && !Neo.currentWorker.isWindowDeparted?.(owner?.windowId) &&
+            await Neo.Main.windowCloseSelf?.({windowId: target.windowId})
+        )
     }
 
     /**
@@ -186,10 +109,7 @@ class Popout extends Plugin {
      * @param {...*} args
      */
     destroy(...args) {
-        let me                                     = this,
-            {openerDisconnected, openerId, target} = me,
-            closeFallback                          = !openerDisconnected && me.closeOnOpenerDisconnect && target && !target.isDestroyed,
-            notice                                 = me.openerClosedNotice;
+        let me = this;
 
         Neo.currentWorker.un({
             connect   : me.onWindowConnect,
@@ -197,33 +117,11 @@ class Popout extends Plugin {
             scope     : me
         });
 
-        target && !target.isDestroyed && target.removeAll();
-
-        if (!openerDisconnected) {
-            // The window which has opened it may be on its way out too
-            me.close().catch(error => {
-                if (closeFallback && me.isWindowDeparture(error, openerId)) {
-                    me.closeTarget(target, notice)
-                }
-            })
-        }
+        me.target?.removeAll();
+        // The window which has opened it may be on its way out too
+        me.close().catch(Neo.emptyFn);
 
         super.destroy(...args)
-    }
-
-    /**
-     * @summary Reports whether a remote call rejection came from the targeted window disconnecting.
-     * @param {*}      error    Rejection reason from a remote call
-     * @param {String} windowId Targeted window id
-     * @returns {Boolean}
-     * @protected
-     */
-    isWindowDeparture(error, windowId) {
-        return Boolean(
-            Neo.currentWorker?.isDeparture?.(error, windowId) ||
-            error?.code === 'NEO_DEAD_PORT' ||
-            error?.name === 'PortDisconnectedError'
-        )
     }
 
     /**
@@ -245,19 +143,15 @@ class Popout extends Plugin {
      * @protected
      */
     onWindowConnect(data) {
-        let me          = this,
-            {windowId}  = data,
-            {owner}     = me,
-            home        = Neo.apps[owner.windowId]?.mainView,
-            target      = Neo.apps[windowId]?.mainView,
-            params      = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search),
-            searchToken = params.get('popoutToken');
+        let me         = this,
+            {windowId} = data,
+            {owner}    = me,
+            home       = Neo.apps[owner.windowId]?.mainView,
+            target     = Neo.apps[windowId]?.mainView,
+            params     = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search),
+            token      = params.get('popoutToken');
 
-        if (me.openerDisconnected) {
-            return
-        }
-
-        if (target && params.get('id') === me.id && (!searchToken || searchToken === me.openToken)) {
+        if (target && params.get('id') === me.id && (token === null || token === me.openToken)) {
             data.claimed = true;
             target.theme = owner.getTheme();
             home && target.observeConfig(home, 'theme', () => {target.theme = owner.getTheme()});
@@ -286,19 +180,19 @@ class Popout extends Plugin {
             return
         }
 
-        if (openerId === windowId) {
-            me.openerId = null
+        if (owner?.windowId === windowId) {
+            me.openerId = me.openToken = null;
+
+            if (target && !target.isDestroyed && me.closeOnOpenerDisconnect) {
+                me.target = null;
+                target.removeAll();
+                Neo.currentWorker.closeOrphanedPopout(target.windowId, me.openerClosedNotice)
+            }
+            return
         }
 
-        if (owner?.windowId === windowId) {
-            me.openerDisconnected = true;
-            me.openToken          = null;
-
-            if (me.closeOnOpenerDisconnect && target && !target.isDestroyed) {
-                me.target = null;
-                me.closeTarget(target, me.openerClosedNotice);
-                target.removeAll()
-            }
+        if (openerId === windowId) {
+            me.openerId = null
         }
     }
 
@@ -322,12 +216,7 @@ class Popout extends Plugin {
     async openWindow() {
         let me                                   = this,
             {id, openerId, owner, url, windowId} = me,
-            previousToken                        = me.openToken,
-            isOpen, left, rect, screen, token, top;
-
-        if (me.openerDisconnected) {
-            return false
-        }
+            isOpen, left, rect, screen, top;
 
         // A window which closed before it had joined this worker never said so
         if (openerId !== null && await me.trap(Neo.Main.windowFocus({windowId: openerId, windowName: id}))) {
@@ -335,59 +224,29 @@ class Popout extends Plugin {
         }
 
         [rect, screen] = await me.trap(Promise.all([owner.getDomRect(), Neo.Main.getWindowData({windowId})]));
+        left           = rect.left + screen.screenLeft;
+        top            = rect.top  + screen.screenTop + screen.outerHeight - screen.innerHeight;
+        me.openToken   = generateUUID();
 
-        if (me.openerDisconnected) {
-            return false
-        }
+        isOpen = await Neo.Main.windowOpen({
+            url           : `${url}?id=${id}&popoutToken=${me.openToken}`,
+            windowFeatures: `height=${rect.height},left=${left},top=${top},width=${rect.width}`,
+            windowId,
+            windowName    : id
+        });
 
-        left         = rect.left + screen.screenLeft;
-        top          = rect.top  + screen.screenTop + screen.outerHeight - screen.innerHeight;
-        token        = generateUUID();
-        me.openToken = token;
-
-        try {
-            isOpen = await Neo.Main.windowOpen({
-                url           : me.buildPopupUrl(url, token),
-                windowFeatures: `height=${rect.height},left=${left},top=${top},width=${rect.width}`,
-                windowId,
-                windowName    : id
-            })
-        } catch (error) {
-            if (!me.isDestroyed && me.openToken === token) {
-                me.openToken = previousToken
-            }
-
-            throw error
-        }
-
-        if (!isOpen && !me.isDestroyed && me.openToken === token) {
-            me.openToken = previousToken
-        }
-
-        if (isOpen && (me.isDestroyed || me.openerDisconnected)) {
-            if (!me.isDestroyed && me.openToken === token) {
-                me.openToken = null
-            }
-
-            await Neo.Main.windowClose({names: [id], windowId}).catch(Neo.emptyFn);
+        if (isOpen && me.isDestroyed) {
+            await Neo.Main.windowClose({names: [id], windowId});
             return false
         }
 
         if (isOpen) {
             me.openerId = windowId
+        } else {
+            me.openToken = null
         }
 
         return isOpen
-    }
-
-    /**
-     * @summary Shows a plain-text notice inside a popped-out window that the browser refused to close.
-     * @param {Neo.container.Base} target The main view of the popped-out window
-     * @param {String}             notice Plain-text message to display
-     * @protected
-     */
-    showOpenerClosedNotice(target, notice) {
-        this.constructor.showOpenerClosedNotice(target, notice)
     }
 }
 
