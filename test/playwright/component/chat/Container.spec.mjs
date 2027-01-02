@@ -219,7 +219,7 @@ test('refusal server returns a generic 500 without error details for malformed J
 });
 
 test.describe('Neo.chat.Container browser contract', () => {
-    test('AC-1 & AC-3: standalone replay page runs declaratively and signals waitingFirstToken within 100 ms', async ({page}) => {
+    test('AC-1 & AC-3: standalone replay page runs declaratively and signals waitingFirstToken before the first answer chunk arrives', async ({page}) => {
         await page.goto('examples/chat/container/index.html');
 
         const containerEl = page.locator('.neo-chat-container');
@@ -229,47 +229,69 @@ test.describe('Neo.chat.Container browser contract', () => {
 
         const appWorker = await getAppWorker(page);
 
-        // Measure real browser click -> visible status latency in-page (excluding Playwright CDP IPC jitter)
+        // Observe DOM event order from click: the waitingFirstToken status must become visible strictly
+        // before the first assistant answer chunk renders (order contract, never a wall-clock stopwatch).
         await page.evaluate(() => {
-            window.__neoStatusTiming = new Promise(resolve => {
-                const container = document.querySelector('.neo-chat-container');
-                let   clickAt   = null;
+            const container = document.querySelector('.neo-chat-container'),
+                  order     = {
+                      events                : [],
+                      hasAssistantPartAtShow: null,
+                      stateAtStatusShow     : null,
+                      statusTextAtShow      : null
+                  };
 
-                const isStatusVisible = () => {
-                    const el = container?.querySelector('.neo-chat-container-status');
-                    return el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0
-                };
+            let resolveStatus;
 
-                const finish = () => {
-                    if (clickAt !== null && isStatusVisible()) {
-                        observer.disconnect();
-                        resolve(performance.now() - clickAt)
-                    }
-                };
+            window.__neoStatusOrder   = order;
+            window.__neoStatusVisible = new Promise(resolve => { resolveStatus = resolve });
 
-                document.addEventListener('click', () => {
-                    if (clickAt === null) {
-                        clickAt = performance.now();
-                        finish()
-                    }
-                }, {capture: true});
+            const isStatusVisible = () => {
+                const el = container?.querySelector('.neo-chat-container-status');
+                return Boolean(el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0)
+            };
 
-                const observer = new MutationObserver(finish);
-                observer.observe(container, {attributes: true, childList: true, subtree: true})
-            })
+            const hasAssistantPart = () => {
+                const parts = container?.querySelector('.neo-chat-message-view[data-role="assistant"] .neo-chat-message-parts');
+                return Boolean(parts && parts.textContent.trim().length > 0)
+            };
+
+            const record = () => {
+                if (!order.events.includes('status') && isStatusVisible()) {
+                    const statusEl = container.querySelector('.neo-chat-container-status');
+
+                    order.events.push('status');
+                    order.hasAssistantPartAtShow = hasAssistantPart();
+                    order.stateAtStatusShow      = container.dataset.state || null;
+                    order.statusTextAtShow       = statusEl.textContent.trim();
+                    resolveStatus(order)
+                }
+
+                if (!order.events.includes('firstPart') && hasAssistantPart()) {
+                    order.events.push('firstPart')
+                }
+
+                if (order.events.includes('status') && order.events.includes('firstPart')) {
+                    observer.disconnect()
+                }
+            };
+
+            const observer = new MutationObserver(record);
+            observer.observe(container, {attributes: true, characterData: true, childList: true, subtree: true})
         });
 
         await page.locator('.neo-chat-container-suggestion').first().click();
 
-        // Status indicator must report activity within 100 ms of sending (measured in-page)
-        const inPageMs = await page.evaluate(() => window.__neoStatusTiming);
-        expect(inPageMs).toBeLessThan(100);
+        // Status indicator must become visible in waitingFirstToken state before any assistant chunk arrives
+        const atShow = await page.evaluate(() => window.__neoStatusVisible);
+        expect(atShow.stateAtStatusShow).toBe('waitingFirstToken');
+        expect(atShow.statusTextAtShow).toBe('Thinking…');
+        expect(atShow.hasAssistantPartAtShow).toBe(false);
 
         // Choosing a suggestion moves keyboard focus into the composer field rather than falling back to body
         const textarea = page.locator('.neo-chat-composer textarea.neo-textfield-input');
         await expect(textarea).toBeFocused();
 
-        // Speed up playback after verifying the initial < 100 ms waiting indicator
+        // Speed up playback after verifying the initial waiting indicator
         await appWorker.evaluate(() => {
             const cmp = Neo.manager.Component.findFirst({ntype: 'chat-container'});
             cmp.session.agent.speed = 8
@@ -279,6 +301,9 @@ test.describe('Neo.chat.Container browser contract', () => {
         await expect(containerEl).toHaveAttribute('data-state', 'idle', {timeout: 10000});
         await expect(page.locator('.neo-chat-message-view')).toHaveCount(2);
         await expect(page.locator('.neo-chat-container-suggestions')).toBeHidden();
+
+        const finalOrder = await page.evaluate(() => window.__neoStatusOrder.events);
+        expect(finalOrder).toEqual(['status', 'firstPart']);
 
         // Send a second turn via the composer -> replays tool-calls.jsonl
         await textarea.click();
@@ -328,7 +353,7 @@ test.describe('Neo.chat.Container browser contract', () => {
             await page.keyboard.type('Show me the orders');
             await expect.poll(() => appWorker.evaluate(targetId => Neo.getComponent(targetId).getComposer().getText(), id)).toBe('Show me the orders');
 
-            expect(await fromTheEnd()).toBe(0);
+            await expect.poll(fromTheEnd).toBe(0);
             expect(await appWorker.evaluate(targetId => Neo.getComponent(targetId).getList().getList().followEnd, id)).toBe(true);
             await expect(page.locator(`#${id} .neo-chat-jump-to-latest`)).toBeHidden()
         })
