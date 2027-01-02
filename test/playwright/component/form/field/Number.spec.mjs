@@ -161,7 +161,8 @@ test.describe('Neo.form.field.Number', () => {
 
         await setConfigs({minValue: -10, stepSize: 0.5, value: null});
 
-        for (const text of ['5-', '5.', '5+']) {
+        // `5.` isn't in the list: an English browser reads it as 5, one with a decimal comma can't
+        for (const text of ['5-', '5+']) {
             await type(text);
             await expect.poll(getValue, text).toBeNull();
             await expect(error, text).toHaveCount(0);
