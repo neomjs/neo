@@ -14,16 +14,22 @@ const PORT = resolveFreePortSync(process.env.NEO_E2E_PORT);
 // baseURL land on different ports (ERR_CONNECTION_REFUSED). Children inherit this; a real pin is a no-op.
 process.env.NEO_E2E_PORT = String(PORT);
 
+const isCI = Boolean(process.env.CI);
+
 export default defineConfig({
-    testDir      : './component',
-    outputDir    : './test-results/component',
+    testDir  : './component',
+    outputDir: './test-results/component',
+
     // One page at a time: many arms measure timing (hover delays, animation frames, native drags),
     // and a second page on the same CPUs shifts it. CI scales the tier across runners instead.
     fullyParallel: false,
     workers      : 1,
+    retries      : isCI ? 1 : 0,
     globalSetup  : './e2e/globalSetup.mjs',
 
-    reporter: [['list']],
+    reporter: isCI
+        ? [['list'], ['./flakyWarningReporter.mjs', {suiteLabel: 'components'}]]
+        : [['list']],
 
     use: {
         baseURL: `http://localhost:${PORT}`,

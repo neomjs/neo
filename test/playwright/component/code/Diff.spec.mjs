@@ -302,18 +302,22 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
 
         const root = page.locator(`#${DIFF_ID}`);
 
-        // Until the first resize tells its height, the list mounts one row and its buffer: 7 rows and 2 spacers
-        await expect.poll(() => root.locator('> li').count()).toBeGreaterThan(10);
+        // Wait for the 10,000-line unified diff and ResizeObserver height delivery: before the first
+        // resize, the list mounts one row plus its buffer (7 rows + 2 spacers = 9), and an earlier
+        // count check could otherwise match the initial split fixture instead of the new unified pool.
+        await expect(root).toHaveClass(/neo-code-diff-unified/);
+        await expect(root.locator('.neo-code-diff-unified-row').first()).toBeVisible();
 
-        await expect.poll(async () => {
-            const [range] = await neo.getConfig(DIFF_ID, ['mountedRange']);
-            return range[1] - range[0]
-        }).toBeLessThan(60);
+        await expect(async () => {
+            const [range] = await neo.getConfig(DIFF_ID, ['mountedRange']),
+                  span    = range[1] - range[0],
+                  liCount = await root.locator('> li').count();
 
-        // Bounded DOM <li> count (2 spacers + bounded pool << 10000)
-        const liCount = await root.locator('> li').count();
-        expect(liCount).toBeLessThan(60);
-        expect(liCount).toBeGreaterThan(10);
+            expect(span).toBeGreaterThan(10);
+            expect(span).toBeLessThan(60);
+            expect(liCount).toBeGreaterThan(10);
+            expect(liCount).toBeLessThan(60)
+        }).toPass();
 
         const readFocusedHunk = async () => {
             const [focusIndex] = await neo.getConfig(DIFF_ID, ['focusIndex']);
@@ -360,9 +364,11 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
         // Forward to hunk-2, wrap forward to hunk-0, wrap backward to hunk-2
         await page.keyboard.press('F7');
         await expect.poll(readFocusedHunk).toMatchObject({
-            inViewport: true,
-            isHunk    : true,
-            recordId  : 'hunk-2'
+            focusIndex  : 3612,
+            inViewport  : true,
+            isHunk      : true,
+            logicalIndex: 3612,
+            recordId    : 'hunk-2'
         });
 
         await page.keyboard.press('F7');
@@ -376,9 +382,11 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
 
         await page.keyboard.press('Shift+F7');
         await expect.poll(readFocusedHunk).toMatchObject({
-            inViewport: true,
-            isHunk    : true,
-            recordId  : 'hunk-2'
+            focusIndex  : 3612,
+            inViewport  : true,
+            isHunk      : true,
+            logicalIndex: 3612,
+            recordId    : 'hunk-2'
         });
 
         // Step backward cleanly back to hunk-1 and confirm focusIndex matches logicalIndex

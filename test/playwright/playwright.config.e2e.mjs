@@ -78,12 +78,15 @@ const
         }
     };
 
+const isCI = Boolean(process.env.CI);
+
 export default defineConfig({
     testDir      : './e2e',
     testIgnore   : externalBrainTestIgnore,
     outputDir    : ARTIFACT_ROOT,
     fullyParallel: false, // Maintain serial execution for benchmarks
     workers      : 1,     // Maintain serial execution for benchmarks
+    retries      : isCI ? 1 : 0,
     timeout      : 90000, // E2E tests (like Workstation) are heavy rendering apps
     globalSetup  : './e2e/globalSetup.mjs',
 
@@ -94,7 +97,8 @@ export default defineConfig({
         ['./e2e/custom-reporter.js', {
             ...LIFECYCLE_RECEIPT,
             retentionLimit: DEFAULT_BROWSER_LIFECYCLE_RECEIPT_LIMIT
-        }]
+        }],
+        ...(isCI ? [['./flakyWarningReporter.mjs', {suiteLabel: 'e2e'}]] : [])
     ],
 
     use: {

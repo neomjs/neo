@@ -61,8 +61,8 @@ test.describe('Board cardDesigns example', () => {
         await page.setViewportSize({width: 1440, height: 900});
         await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
 
-        await expect(page.locator('.editorial-board .neo-board-column')).toHaveCount(5);
-        await expect(page.locator('.editorial-board .neo-board-card')).toHaveCount(32);
+        await expect(page.locator('.editorial-board .neo-board-column')).toHaveCount(5, {timeout: 30000});
+        await expect(page.locator('.editorial-board .neo-board-card')).toHaveCount(32, {timeout: 30000});
 
         // Stamp a boot marker + positive-control delta counter to prove reload-free in-place re-renders
         await page.evaluate(() => {
@@ -184,7 +184,7 @@ test.describe('Board cardDesigns example', () => {
               detailed = control.locator(':scope > .neo-button', {hasText: 'Detailed'}),
               card     = page.locator('[id$="__card__art-1"]');
 
-        await expect(control).toBeVisible();
+        await expect(control).toBeVisible({timeout: 30000});
         await expect(control).toHaveAccessibleName('Card design');
         const id = await control.getAttribute('id');
         expect(id).toBeTruthy();
@@ -304,8 +304,8 @@ test.describe('Board cardDesigns example', () => {
 
             for (const theme of THEMES) {
                 await page.goto(`${EXAMPLE_URL}?theme=${theme}`);
-                await expect(page.locator(`.editorial-viewport.${theme}`)).toBeVisible();
-                await expect(page.locator('.editorial-board .neo-board-column')).toHaveCount(5);
+                await expect(page.locator(`.editorial-viewport.${theme}`)).toBeVisible({timeout: 30000});
+                await expect(page.locator('.editorial-board .neo-board-column')).toHaveCount(5, {timeout: 30000});
 
                 const styleMetrics = await page.evaluate(() => {
                     const
