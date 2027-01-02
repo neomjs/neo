@@ -1,11 +1,11 @@
 import {test, expect} from '@playwright/test';
 import DeltaCoherenceRegistry, {
-    COHERENCE_RULES,
-    RETIREMENT_KINDS,
+    coherenceRules,
     extractInsertRootId,
+    retirementKinds,
     witnessInsertSort
 } from '../../../../src/vdom/util/DeltaCoherenceRegistry.mjs';
-import {ID_SORTS} from '../../../../src/vdom/util/DeltaGrammar.mjs';
+import {idSorts} from '../../../../src/vdom/util/DeltaGrammar.mjs';
 
 /**
  * @summary Pins the cross-batch live-id ledger semantics against the registry's acceptance criteria.
@@ -54,9 +54,9 @@ test.describe('DeltaCoherenceRegistry — ledger model', () => {
 
         const live = registry.liveSnapshot;
 
-        expect(live.get('el-1').idSort).toBe(ID_SORTS.element);
-        expect(live.get('frag-1').idSort).toBe(ID_SORTS.fragment);
-        expect(live.get('txt-1').idSort).toBe(ID_SORTS.vtext)
+        expect(live.get('el-1').idSort).toBe(idSorts.element);
+        expect(live.get('frag-1').idSort).toBe(idSorts.fragment);
+        expect(live.get('txt-1').idSort).toBe(idSorts.vtext)
     });
 
     test('per-window partitioning rides the per-realm singleton: a cleared ledger is a new window', () => {
@@ -95,10 +95,10 @@ test.describe('DeltaCoherenceRegistry — ledger model', () => {
     });
 
     test('witnessInsertSort classifies payload roots: text → vtext, fragment → fragment, else element', () => {
-        expect(witnessInsertSort({vnode: {vtype: 'text', id: 't'}})).toBe(ID_SORTS.vtext);
-        expect(witnessInsertSort({vnode: {nodeName: 'fragment', id: 'f'}})).toBe(ID_SORTS.fragment);
-        expect(witnessInsertSort({vnode: {nodeName: 'div', id: 'e'}})).toBe(ID_SORTS.element);
-        expect(witnessInsertSort({outerHTML: '<div id="s"></div>'})).toBe(ID_SORTS.element)
+        expect(witnessInsertSort({vnode: {vtype: 'text', id: 't'}})).toBe(idSorts.vtext);
+        expect(witnessInsertSort({vnode: {nodeName: 'fragment', id: 'f'}})).toBe(idSorts.fragment);
+        expect(witnessInsertSort({vnode: {nodeName: 'div', id: 'e'}})).toBe(idSorts.element);
+        expect(witnessInsertSort({outerHTML: '<div id="s"></div>'})).toBe(idSorts.element)
     });
 });
 
@@ -118,7 +118,7 @@ test.describe('DeltaCoherenceRegistry — C-insert (AC: the stale-baseline defec
             {action: 'insertNode', parentId: 'neo-grid-body', index: 1, vnode: {id: 'neo-row-1', nodeName: 'div'}}
         ]);
 
-        expect(rulesOf(findings)).toEqual([COHERENCE_RULES.insert]);
+        expect(rulesOf(findings)).toEqual([coherenceRules.insert]);
         expect(findings[0].deltaIndex).toBe(0);
         expect(findings[0].detail).toContain('neo-row-1')
     });
@@ -130,7 +130,7 @@ test.describe('DeltaCoherenceRegistry — C-insert (AC: the stale-baseline defec
 
         expect(rulesOf(apply(registry, [
             {action: 'insertNode', parentId: 'root', index: 1, outerHTML: '<div id="neo-s-1"></div>'}
-        ]))).toEqual([COHERENCE_RULES.insert])
+        ]))).toEqual([coherenceRules.insert])
     });
 
     test('catches a data-neo-id string-rendered re-birth (useDomIds: false renderer output)', () => {
@@ -140,7 +140,7 @@ test.describe('DeltaCoherenceRegistry — C-insert (AC: the stale-baseline defec
 
         expect(rulesOf(apply(registry, [
             {action: 'insertNode', parentId: 'root', index: 1, outerHTML: '<div data-neo-id="neo-dn-1"></div>'}
-        ]))).toEqual([COHERENCE_RULES.insert])
+        ]))).toEqual([coherenceRules.insert])
     });
 
     test('replaceChild births its toId under the same collision rule', () => {
@@ -154,7 +154,7 @@ test.describe('DeltaCoherenceRegistry — C-insert (AC: the stale-baseline defec
         // Replacing a with a node claiming b's id: b is live elsewhere — two-nodes-one-id.
         expect(rulesOf(apply(registry, [
             {action: 'replaceChild', parentId: 'root', fromId: 'a', toId: 'b'}
-        ]))).toEqual([COHERENCE_RULES.insert])
+        ]))).toEqual([coherenceRules.insert])
     });
 
     test('re-birth after removal is a legal lifecycle, not a finding', () => {
@@ -205,7 +205,7 @@ test.describe('DeltaCoherenceRegistry — C-rekey (AC: the lock-flip migration s
 
         const findings = apply(registry, [{id: 'x', attributes: {id: 'y'}}]);
 
-        expect(rulesOf(findings)).toEqual([COHERENCE_RULES.rekey]);
+        expect(rulesOf(findings)).toEqual([coherenceRules.rekey]);
         expect(findings[0].detail).toContain('"x"');
         expect(findings[0].detail).toContain('"y"')
     });
@@ -223,7 +223,7 @@ test.describe('DeltaCoherenceRegistry — C-rekey (AC: the lock-flip migration s
         // The child went down with the renamed parent — touching it is a C-target finding.
         expect(rulesOf(apply(registry, [
             {id: 'child', style: {color: 'red'}}
-        ]))).toEqual([COHERENCE_RULES.target])
+        ]))).toEqual([coherenceRules.target])
     });
 
     test('an attributes.id removal sentinel retires the identity as unaddressable', () => {
@@ -232,10 +232,10 @@ test.describe('DeltaCoherenceRegistry — C-rekey (AC: the lock-flip migration s
         apply(registry, [{action: 'insertNode', parentId: 'root', index: 0, vnode: {id: 'doomed', nodeName: 'div'}}]);
         expect(apply(registry, [{id: 'doomed', attributes: {id: null}}])).toEqual([]);
 
-        expect(registry.retiredSnapshot.get('doomed').kind).toBe(RETIREMENT_KINDS.unaddressable);
+        expect(registry.retiredSnapshot.get('doomed').kind).toBe(retirementKinds.unaddressable);
         expect(rulesOf(apply(registry, [
             {id: 'doomed', style: {color: 'red'}}
-        ]))).toEqual([COHERENCE_RULES.target])
+        ]))).toEqual([coherenceRules.target])
     });
 });
 
@@ -287,7 +287,7 @@ test.describe('DeltaCoherenceRegistry — sort-awareness (AC: ledger resolution,
             {action: 'updateVtext', id: 'neo-vtext-1', parentId: 'neo-label-1', value: 'stale write'}
         ]);
 
-        expect(rulesOf(findings)).toEqual([COHERENCE_RULES.target]);
+        expect(rulesOf(findings)).toEqual([coherenceRules.target]);
         expect(findings[0].detail).toContain('neo-vtext-1')
     });
 
@@ -295,14 +295,14 @@ test.describe('DeltaCoherenceRegistry — sort-awareness (AC: ledger resolution,
         const registry = freshLedger();
 
         apply(registry, [{action: 'insertNode', parentId: 'neo-host-1', index: 0, vnode: {id: 'neo-frag-1', nodeName: 'fragment'}}]);
-        expect(registry.liveSnapshot.get('neo-frag-1').idSort).toBe(ID_SORTS.fragment);
+        expect(registry.liveSnapshot.get('neo-frag-1').idSort).toBe(idSorts.fragment);
 
         expect(apply(registry, [{action: 'moveNode', id: 'neo-frag-1', parentId: 'neo-host-2', index: 0}])).toEqual([]);
         expect(apply(registry, [{action: 'removeNode', id: 'neo-frag-1', parentId: 'neo-host-2'}])).toEqual([]);
 
         expect(rulesOf(apply(registry, [
             {action: 'moveNode', id: 'neo-frag-1', parentId: 'neo-host-1', index: 0}
-        ]))).toEqual([COHERENCE_RULES.target])
+        ]))).toEqual([coherenceRules.target])
     });
 
     test('updateVtext refines a first-touch sort guess silently — sort is metadata, never a gate', () => {
@@ -310,13 +310,13 @@ test.describe('DeltaCoherenceRegistry — sort-awareness (AC: ledger resolution,
 
         // Pre-session id, first witnessed through a generic touch: guessed element.
         apply(registry, [{action: 'focusNode', id: 'pre-session-1'}]);
-        expect(registry.liveSnapshot.get('pre-session-1').idSort).toBe(ID_SORTS.element);
+        expect(registry.liveSnapshot.get('pre-session-1').idSort).toBe(idSorts.element);
 
         // Better evidence arrives: the id answers to updateVtext — refine, no finding.
         expect(apply(registry, [
             {action: 'updateVtext', id: 'pre-session-1', parentId: 'neo-label-1', value: 'x'}
         ])).toEqual([]);
-        expect(registry.liveSnapshot.get('pre-session-1').idSort).toBe(ID_SORTS.vtext)
+        expect(registry.liveSnapshot.get('pre-session-1').idSort).toBe(idSorts.vtext)
     });
 });
 
@@ -331,7 +331,7 @@ test.describe('DeltaCoherenceRegistry — seeding and conservatism', () => {
         // …and from that moment the id is protected like any witnessed birth.
         expect(rulesOf(apply(registry, [
             {action: 'insertNode', parentId: 'root', index: 0, vnode: {id: 'pre-session-row', nodeName: 'div'}}
-        ]))).toEqual([COHERENCE_RULES.insert])
+        ]))).toEqual([coherenceRules.insert])
     });
 
     test('an evaluated-but-uncommitted batch leaves the ledger untouched (the rejected-batch contract)', () => {
@@ -364,7 +364,7 @@ test.describe('DeltaCoherenceRegistry — seeding and conservatism', () => {
             {action: 'removeNode', id: 'flash-1'}
         ])).toEqual([]);
 
-        expect(registry.retiredSnapshot.get('flash-1').kind).toBe(RETIREMENT_KINDS.removed)
+        expect(registry.retiredSnapshot.get('flash-1').kind).toBe(retirementKinds.removed)
     });
 
     test('never throws on garbage batches — findings or silence, never exceptions', () => {
@@ -389,7 +389,7 @@ test.describe('DeltaCoherenceRegistry — retirement cascades over witnessed edg
 
         expect(apply(registry, [{action: 'removeNode', id: 'branch'}])).toEqual([]);
 
-        expect(rulesOf(apply(registry, [{id: 'deep-leaf', style: {color: 'red'}}]))).toEqual([COHERENCE_RULES.target])
+        expect(rulesOf(apply(registry, [{id: 'deep-leaf', style: {color: 'red'}}]))).toEqual([coherenceRules.target])
     });
 
     test('removeAll retires the witnessed children of the parent; the parent survives', () => {
@@ -406,7 +406,7 @@ test.describe('DeltaCoherenceRegistry — retirement cascades over witnessed edg
         expect(registry.liveSnapshot.has('list')).toBe(true);
         expect(rulesOf(apply(registry, [
             {action: 'moveNode', id: 'item-1', parentId: 'list', index: 0}
-        ]))).toEqual([COHERENCE_RULES.target]);
+        ]))).toEqual([coherenceRules.target]);
 
         // Re-populating after the wipe is the legal continuation.
         expect(apply(registry, [
@@ -431,7 +431,7 @@ test.describe('DeltaCoherenceRegistry — retirement cascades over witnessed edg
 
         // …removing the new home must.
         apply(registry, [{action: 'removeNode', id: 'new-home'}]);
-        expect(rulesOf(apply(registry, [{id: 'mover', style: {color: 'blue'}}]))).toEqual([COHERENCE_RULES.target])
+        expect(rulesOf(apply(registry, [{id: 'mover', style: {color: 'blue'}}]))).toEqual([coherenceRules.target])
     });
 
     test('an unaddressable node stays a cascade conduit: ancestor removal still reaches its children', () => {
@@ -449,7 +449,7 @@ test.describe('DeltaCoherenceRegistry — retirement cascades over witnessed edg
 
         // When the grandparent goes, the physical subtree goes with it — THROUGH the id-less node.
         apply(registry, [{action: 'removeNode', id: 'grandparent'}]);
-        expect(rulesOf(apply(registry, [{id: 'inner', style: {color: 'blue'}}]))).toEqual([COHERENCE_RULES.target])
+        expect(rulesOf(apply(registry, [{id: 'inner', style: {color: 'blue'}}]))).toEqual([coherenceRules.target])
     });
 
     test('replaceChild retires the fromId subtree and frees its label for later reuse', () => {
@@ -465,7 +465,7 @@ test.describe('DeltaCoherenceRegistry — retirement cascades over witnessed edg
         ])).toEqual([]);
 
         expect(registry.liveSnapshot.has('after')).toBe(true);
-        expect(rulesOf(apply(registry, [{id: 'before-child', style: {color: 'red'}}]))).toEqual([COHERENCE_RULES.target]);
+        expect(rulesOf(apply(registry, [{id: 'before-child', style: {color: 'red'}}]))).toEqual([coherenceRules.target]);
 
         // The replaced label is re-birthable: remove→insert equivalence.
         expect(apply(registry, [
@@ -481,6 +481,6 @@ test.describe('DeltaCoherenceRegistry — retirement cascades over witnessed edg
 
         expect(rulesOf(apply(registry, [
             {action: 'insertNode', parentId: 'gone-parent', index: 0, vnode: {id: 'orphan', nodeName: 'div'}}
-        ]))).toEqual([COHERENCE_RULES.target])
+        ]))).toEqual([coherenceRules.target])
     });
 });

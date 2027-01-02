@@ -1,4 +1,4 @@
-import {ID_SORTS, RESERVED_TARGET_IDS, resolveAction, normalizeBatch} from './DeltaGrammar.mjs';
+import {idSorts, normalizeBatch, reservedTargetIds, resolveAction} from './DeltaGrammar.mjs';
 
 /**
  * The cross-batch live-id ledger behind the delta grammar guards.
@@ -19,7 +19,7 @@ import {ID_SORTS, RESERVED_TARGET_IDS, resolveAction, normalizeBatch} from './De
  * flag off, not a byte of this file ships into the page.
  *
  * **Liveness is ledger-resolved, never DOM-probed:** the id space is three-sorted (see
- * `ID_SORTS`) — a failed element lookup does not imply an id is not live (fragment ranges and
+ * `idSorts`) — a failed element lookup does not imply an id is not live (fragment ranges and
  * vtext comment pairs legitimately fail element lookups). The ledger is the oracle; this module
  * performs no DOM access at all.
  *
@@ -68,7 +68,7 @@ import {ID_SORTS, RESERVED_TARGET_IDS, resolveAction, normalizeBatch} from './De
  * finding emitter — a remove targeting a known-dead id reports as `C-target`.
  * @type {Object}
  */
-export const COHERENCE_RULES = Object.freeze({
+export const coherenceRules = Object.freeze({
     insert: 'C-insert',
     rekey : 'C-rekey',
     target: 'C-target'
@@ -83,7 +83,7 @@ export const COHERENCE_RULES = Object.freeze({
  *   edges stay intact so a later ancestor removal still cascades through it.
  * @type {Object}
  */
-export const RETIREMENT_KINDS = Object.freeze({
+export const retirementKinds = Object.freeze({
     removed      : 'removed',
     unaddressable: 'unaddressable'
 });
@@ -93,7 +93,7 @@ export const RETIREMENT_KINDS = Object.freeze({
  * `Neo.main.DeltaUpdates#updateNode` (null / empty string remove the attribute).
  * @type {Set<null|String>}
  */
-const REMOVAL_SENTINELS = new Set([null, '']);
+const removalSentinels = new Set([null, '']);
 
 /**
  * Extracts the identity an `insertNode` actually births: the payload root id.
@@ -130,20 +130,20 @@ export function extractInsertRootId(delta) {
  * `vtype: 'text'` vnodes are vtext comment pairs, `nodeName: 'fragment'` vnodes are
  * comment-anchored ranges, everything else (including string payloads) is an element.
  * @param {Object} delta An insertNode delta
- * @returns {String} One of the `ID_SORTS` values
+ * @returns {String} One of the `idSorts` values
  */
 export function witnessInsertSort(delta) {
     const vnode = delta?.vnode;
 
     if (vnode?.vtype === 'text') {
-        return ID_SORTS.vtext
+        return idSorts.vtext
     }
 
     if (vnode?.nodeName === 'fragment') {
-        return ID_SORTS.fragment
+        return idSorts.fragment
     }
 
-    return ID_SORTS.element
+    return idSorts.element
 }
 
 /**
@@ -177,7 +177,7 @@ const DeltaCoherenceRegistry = {
      */
     live: new Map(),
     /**
-     * The retired set: id → `{idSort, retiredAt, kind}` with `kind` from `RETIREMENT_KINDS`.
+     * The retired set: id → `{idSort, retiredAt, kind}` with `kind` from `retirementKinds`.
      * Distinguishing known-dead from never-seen is the whole point of this map — `C-target`
      * fires only against known-dead ids; never-seen ids first-touch into the live set.
      * @member {Map<String, Object>} retired
@@ -227,7 +227,7 @@ const DeltaCoherenceRegistry = {
      * in the false-negative direction).
      * @param {Object} tx The active transaction
      * @param {String} id The id being born
-     * @param {String} idSort One of `ID_SORTS`
+     * @param {String} idSort One of `idSorts`
      * @param {String|undefined} parentId The witnessed parent
      * @param {Number} deltaIndex
      * @param {String} action The acting delta's action (for the finding detail)
@@ -242,14 +242,14 @@ const DeltaCoherenceRegistry = {
 
         if (resolved.state === 'live') {
             tx.findings.push({
-                rule      : COHERENCE_RULES.insert,
+                rule  : coherenceRules.insert,
                 deltaIndex,
-                detail    : `${action} births id "${id}" which is already live (born batch ${resolved.entry.bornAt}, sort ${resolved.entry.idSort})`
+                detail: `${action} births id "${id}" which is already live (born batch ${resolved.entry.bornAt}, sort ${resolved.entry.idSort})`
             });
             return
         }
 
-        if (resolved.state === 'retired' && resolved.entry.kind === RETIREMENT_KINDS.unaddressable) {
+        if (resolved.state === 'retired' && resolved.entry.kind === retirementKinds.unaddressable) {
             this.orphanChildren(tx, id)
         }
 
@@ -389,13 +389,13 @@ const DeltaCoherenceRegistry = {
                     me.touchTarget(tx, delta.fromId, deltaIndex, 'replaceChild');
                     me.touchParent(tx, delta.parentId, deltaIndex, 'replaceChild');
                     me.retire(tx, delta.fromId);
-                    me.birth(tx, delta.toId, ID_SORTS.element, delta.parentId, deltaIndex, 'replaceChild');
+                    me.birth(tx, delta.toId, idSorts.element, delta.parentId, deltaIndex, 'replaceChild');
                     break
                 case 'updateNode':
                     me.evaluateUpdate(tx, delta, deltaIndex);
                     break
                 case 'updateVtext':
-                    me.touchTarget(tx, delta.id, deltaIndex, 'updateVtext', ID_SORTS.vtext);
+                    me.touchTarget(tx, delta.id, deltaIndex, 'updateVtext', idSorts.vtext);
                     delta.parentId && me.touchParent(tx, delta.parentId, deltaIndex, 'updateVtext');
                     break
             }
@@ -440,7 +440,7 @@ const DeltaCoherenceRegistry = {
     evaluateUpdate(tx, delta, deltaIndex) {
         const id = delta.id;
 
-        if (typeof id !== 'string' || id === '' || RESERVED_TARGET_IDS.has(id)) {
+        if (typeof id !== 'string' || id === '' || reservedTargetIds.has(id)) {
             return // U4 territory (id-less) or an intentional global write — never ledger entries
         }
 
@@ -452,9 +452,9 @@ const DeltaCoherenceRegistry = {
 
         const newId = delta.attributes.id;
 
-        if (REMOVAL_SENTINELS.has(newId)) {
+        if (removalSentinels.has(newId)) {
             // Identity removal: the node physically remains (children edges stay), the label dies.
-            this.retireSingle(tx, id, RETIREMENT_KINDS.unaddressable);
+            this.retireSingle(tx, id, retirementKinds.unaddressable);
             return
         }
 
@@ -466,13 +466,13 @@ const DeltaCoherenceRegistry = {
 
         if (collision.state === 'live') {
             tx.findings.push({
-                rule      : COHERENCE_RULES.rekey,
+                rule  : coherenceRules.rekey,
                 deltaIndex,
-                detail    : `updateNode renames "${id}" onto live id "${newId}" (born batch ${collision.entry.bornAt}) — two nodes now answer to one id`
+                detail: `updateNode renames "${id}" onto live id "${newId}" (born batch ${collision.entry.bornAt}) — two nodes now answer to one id`
             });
             // Model what the DOM does: the renamed node stops answering to its old id; the
             // first-witnessed holder keeps the colliding label in the ledger.
-            this.retireSingle(tx, id, RETIREMENT_KINDS.unaddressable);
+            this.retireSingle(tx, id, retirementKinds.unaddressable);
             return
         }
 
@@ -487,7 +487,7 @@ const DeltaCoherenceRegistry = {
      * @protected
      */
     linkChild(tx, parentId, id) {
-        if (typeof parentId === 'string' && parentId !== '' && !RESERVED_TARGET_IDS.has(parentId)) {
+        if (typeof parentId === 'string' && parentId !== '' && !reservedTargetIds.has(parentId)) {
             this.childrenOf(tx, parentId).add(id)
         }
     },
@@ -645,9 +645,9 @@ const DeltaCoherenceRegistry = {
             tx.children.set(current, new Set());
 
             if (resolved.state === 'live') {
-                me.retireSingle(tx, current, RETIREMENT_KINDS.removed)
-            } else if (resolved.state === 'retired' && resolved.entry?.kind === RETIREMENT_KINDS.unaddressable) {
-                tx.retired.set(current, {...resolved.entry, kind: RETIREMENT_KINDS.removed})
+                me.retireSingle(tx, current, retirementKinds.removed)
+            } else if (resolved.state === 'retired' && resolved.entry?.kind === retirementKinds.unaddressable) {
+                tx.retired.set(current, {...resolved.entry, kind: retirementKinds.removed})
             }
         }
     },
@@ -673,7 +673,7 @@ const DeltaCoherenceRegistry = {
      * remains in the tree, so a later ancestor removal must still cascade through it).
      * @param {Object} tx
      * @param {String} id
-     * @param {String} kind One of `RETIREMENT_KINDS`
+     * @param {String} kind One of `retirementKinds`
      * @protected
      */
     retireSingle(tx, id, kind) {
@@ -688,7 +688,7 @@ const DeltaCoherenceRegistry = {
         tx.live.delete(id);
         tx.retired.set(id, {idSort: entry.idSort, retiredAt: this.batchSeq, kind});
 
-        if (kind === RETIREMENT_KINDS.removed && entry.parentId) {
+        if (kind === retirementKinds.removed && entry.parentId) {
             this.childrenOf(tx, entry.parentId).delete(id)
         }
     },
@@ -705,7 +705,7 @@ const DeltaCoherenceRegistry = {
      * @protected
      */
     touchParent(tx, parentId, deltaIndex, action) {
-        if (typeof parentId !== 'string' || parentId === '' || RESERVED_TARGET_IDS.has(parentId)) {
+        if (typeof parentId !== 'string' || parentId === '' || reservedTargetIds.has(parentId)) {
             return
         }
 
@@ -713,12 +713,12 @@ const DeltaCoherenceRegistry = {
 
         if (resolved.state === 'retired') {
             tx.findings.push({
-                rule      : COHERENCE_RULES.target,
+                rule  : coherenceRules.target,
                 deltaIndex,
-                detail    : `${action} positions against retired parent id "${parentId}" (${resolved.entry.kind}, batch ${resolved.entry.retiredAt})`
+                detail: `${action} positions against retired parent id "${parentId}" (${resolved.entry.kind}, batch ${resolved.entry.retiredAt})`
             })
         } else if (resolved.state === 'unknown') {
-            tx.live.set(parentId, {idSort: ID_SORTS.element, parentId: null, bornAt: this.batchSeq, witnessed: 'first-touch'})
+            tx.live.set(parentId, {idSort: idSorts.element, parentId: null, bornAt: this.batchSeq, witnessed: 'first-touch'})
         }
     },
 
@@ -732,12 +732,12 @@ const DeltaCoherenceRegistry = {
      * @param {String|undefined} id
      * @param {Number} deltaIndex
      * @param {String} action
-     * @param {String} [witnessSort=ID_SORTS.element] Sort to witness on first touch
+     * @param {String} [witnessSort=idSorts.element] Sort to witness on first touch
      * @returns {Boolean} false when the reference is a finding or untrackable
      * @protected
      */
-    touchTarget(tx, id, deltaIndex, action, witnessSort = ID_SORTS.element) {
-        if (typeof id !== 'string' || id === '' || RESERVED_TARGET_IDS.has(id)) {
+    touchTarget(tx, id, deltaIndex, action, witnessSort = idSorts.element) {
+        if (typeof id !== 'string' || id === '' || reservedTargetIds.has(id)) {
             return false
         }
 
@@ -745,19 +745,19 @@ const DeltaCoherenceRegistry = {
 
         if (resolved.state === 'retired') {
             tx.findings.push({
-                rule      : COHERENCE_RULES.target,
+                rule  : coherenceRules.target,
                 deltaIndex,
-                detail    : `${action} targets retired id "${id}" (${resolved.entry.kind}, batch ${resolved.entry.retiredAt})`
+                detail: `${action} targets retired id "${id}" (${resolved.entry.kind}, batch ${resolved.entry.retiredAt})`
             });
             return false
         }
 
         if (resolved.state === 'unknown') {
             tx.live.set(id, {idSort: witnessSort, parentId: null, bornAt: this.batchSeq, witnessed: 'first-touch'})
-        } else if (resolved.entry.idSort !== witnessSort && witnessSort === ID_SORTS.vtext) {
+        } else if (resolved.entry.idSort !== witnessSort && witnessSort === idSorts.vtext) {
             // Better evidence refines a first-touch sort guess; sort is diagnostic metadata,
             // never a liveness gate, so refinement is silent.
-            tx.live.set(id, {...resolved.entry, idSort: ID_SORTS.vtext})
+            tx.live.set(id, {...resolved.entry, idSort: idSorts.vtext})
         }
 
         return true
