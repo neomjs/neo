@@ -32,6 +32,8 @@ class GraphSceneRegistry extends Base {
         remote: {
             app: [
                 'clearGraph',
+                'describeScene',
+                'findNodes',
                 'fit',
                 'flyTo',
                 'frameScene',
@@ -73,6 +75,12 @@ class GraphSceneRegistry extends Base {
      * @protected
      */
     instances = new Map()
+    /**
+     * Cached lazy-import promise for {@link Neo.canvas.GraphSceneReader}, populated on the first inspection query.
+     * @member {Promise<Neo.canvas.GraphSceneReader>|null} readerPromise=null
+     * @protected
+     */
+    readerPromise = null
 
     /**
      * @summary Clears GPU resources for `data.canvasId`, destroys its renderer instance, and removes it from the registry.
@@ -121,6 +129,23 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
+     * @summary Returns a bounded (<= 4 KB) plain-JSON summary of `data.canvasId` via the lazily loaded
+     * {@link Neo.canvas.GraphSceneReader}, or `null` when unregistered.
+     * @param {Object} data            Remote query payload
+     * @param {String} data.canvasId   Target canvas identifier
+     * @param {Number} [data.limit=20] Maximum entries per list before applying the byte cap
+     * @returns {Promise<Object|null>}
+     */
+    async describeScene(data) {
+        let me       = this,
+            instance = me.getInstance(data);
+
+        if (!instance) return null;
+
+        return (await me.loadReader()).describeScene(instance, data)
+    }
+
+    /**
      * @summary Destroys all registered renderer instances when the registry itself is destroyed.
      * @param {...*} args
      */
@@ -137,7 +162,28 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Frames the scene for `data.canvasId` and requests a redraw.
+     * @summary Searches `data.canvasId` by name, visible label, index, or cluster via the lazily loaded
+     * {@link Neo.canvas.GraphSceneReader}.
+     * @param {Object}          data            Remote query payload
+     * @param {String}          data.canvasId   Target canvas identifier
+     * @param {Number}          [data.cluster]  Optional cluster id filter
+     * @param {Number|Number[]} [data.index]    Optional node index or list of indices
+     * @param {Number}          [data.limit=20] Maximum matches to return
+     * @param {String}          [data.name]     Case-insensitive name or visible-label query
+     * @returns {Promise<{matches: Object[], total: Number, truncated: Boolean}>}
+     */
+    async findNodes(data) {
+        let me       = this,
+            instance = me.getInstance(data);
+
+        if (!instance) return {matches: [], total: 0, truncated: false};
+
+        return (await me.loadReader()).findNodes(instance, data)
+    }
+
+    /**
+     * @summary Resets camera framing for `data.canvasId` to fit the active scene (releasing `touched` and ending any
+     * active flight) and requests a redraw.
      * @param {Object} data
      * @param {String} data.canvasId
      */
@@ -145,18 +191,39 @@ class GraphSceneRegistry extends Base {
         let instance = this.getInstance(data);
 
         if (instance) {
+            instance.flightPlan     = null;
+            instance.camera.touched = false;
             instance.fit();
             instance.requestFrame()
         }
     }
 
     /**
-     * @summary Eases the camera of `data.canvasId` to a node index.
-     * @param {Object} data
-     * @param {String} data.canvasId
+     * @summary Eases the camera of `data.canvasId` to a node index, or resolves a string name/visible label via the
+     * lazily loaded {@link Neo.canvas.GraphSceneReader} (returning `candidates` without moving when ambiguous).
+     * @param {Object}        data          Remote flight payload
+     * @param {String}        data.canvasId Target canvas identifier
+     * @param {Number|String} [data.index]  Target node index or name/label
+     * @param {String}        [data.name]   Target node name or visible label
+     * @returns {{index?: Number, moved: Boolean, node?: Object|null}|Promise<Object>}
      */
     flyTo(data) {
-        this.getInstance(data)?.flyTo(data)
+        let me       = this,
+            instance = me.getInstance(data);
+
+        if (typeof data?.index === 'string' || typeof data?.name === 'string') {
+            return instance
+                ? me.loadReader().then(reader => reader.flyTo(instance, data))
+                : Promise.resolve({moved: false, node: null})
+        }
+
+        if (!instance?.scene || !Number.isInteger(data?.index) || data.index < 0 || data.index >= instance.scene.count) {
+            return {moved: false, node: null}
+        }
+
+        instance.flyTo(data);
+
+        return {index: data.index, moved: true}
     }
 
     /**
@@ -188,69 +255,48 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Returns read-only neighbour node indices for `data.canvasId` without mutating focus or camera state.
-     * @param {Object}   data            Remote query payload
-     * @param {String}   data.canvasId   Target canvas identifier
-     * @param {Number}   [data.depth=1]  Maximum edge hops from the seed node(s)
-     * @param {Number}   [data.index]    Single seed node index
-     * @param {Number}   [data.limit=50] Maximum neighbours to return
-     * @param {Number[]} [data.nodes]    Seed node indices
-     * @returns {{depth: Number, nodes: Number[], total: Number, truncated: Boolean}}
+     * @summary Returns read-only undirected neighbours for `data.canvasId` via the lazily loaded
+     * {@link Neo.canvas.GraphSceneReader} without mutating focus, camera, or frames. Scene edges are undirected,
+     * so traversal returns both dependencies and dependents; ambiguous or partial names return bounded `candidates`.
+     * @param {Object}        data            Remote query payload
+     * @param {String}        data.canvasId   Target canvas identifier
+     * @param {Number}        [data.depth=1]  Maximum edge hops from the seed node(s)
+     * @param {Number|String} [data.index]    Single seed node index or name/label
+     * @param {Number}        [data.limit=50] Maximum neighbours to return
+     * @param {String}        [data.name]     Seed node name or visible label
+     * @param {Number[]}      [data.nodes]    Seed node indices
+     * @returns {Promise<{candidates?: Object[], depth: Number, neighbours: Object[], node: Object|null, total: Number, truncated: Boolean}>}
      */
-    getNeighbours(data) {
-        let instance = this.getInstance(data),
-            scene    = instance?.scene,
-            depth    = Number.isInteger(data?.depth) && data.depth >= 0 ? data.depth : 1,
-            limit    = Number.isInteger(data?.limit) && data.limit >= 0 ? data.limit : 50;
+    async getNeighbours(data) {
+        let me       = this,
+            instance = me.getInstance(data),
+            depth    = Number.isInteger(data?.depth) && data.depth >= 0 ? data.depth : 1;
 
-        if (!scene) {
-            return {depth, nodes: [], total: 0, truncated: false}
+        if (!instance) {
+            return {depth, neighbours: [], node: null, total: 0, truncated: false}
         }
 
-        let seeds = (Array.isArray(data?.nodes) ? data.nodes : Number.isInteger(data?.index) ? [data.index] : [])
-            .filter(node => Number.isInteger(node) && node >= 0 && node < scene.count);
-
-        if (!seeds.length) {
-            return {depth, nodes: [], total: 0, truncated: false}
-        }
-
-        scene.adjacency ??= instance.constructor.adjacency(scene);
-
-        let seedSet    = new Set(seeds),
-            reached    = instance.constructor.neighbourhood({adjacency: scene.adjacency, depth, nodes: seeds}),
-            neighbours = [];
-
-        for (let i = 0; i < reached.length; i++) {
-            seedSet.has(reached[i]) || neighbours.push(reached[i])
-        }
-
-        return {depth, nodes: neighbours.slice(0, limit), total: neighbours.length, truncated: neighbours.length > limit}
+        return (await me.loadReader()).getNeighbours(instance, data)
     }
 
     /**
-     * @summary Returns the read-only shortest path of node indices between `data.from` and `data.to` on `data.canvasId`
-     * without mutating focus or camera state.
-     * @param {Object} data          Remote query payload
-     * @param {String} data.canvasId Target canvas identifier
-     * @param {Number} data.from     Start node index
-     * @param {Number} data.to       Target node index
-     * @returns {Number[]}
+     * @summary Returns the read-only undirected shortest path between `data.from` and `data.to` on `data.canvasId`
+     * via the lazily loaded {@link Neo.canvas.GraphSceneReader} without mutating focus, camera, or frames.
+     * @param {Object}        data          Remote query payload
+     * @param {String}        data.canvasId Target canvas identifier
+     * @param {Number|String} data.from     Start node index, name, or visible label
+     * @param {Number|String} data.to       Target node index, name, or visible label
+     * @returns {Promise<{candidates?: Object, found: Boolean, from: Object|null, length: Number, nodes: Object[], to: Object|null, truncated?: Boolean}>}
      */
-    getPath(data) {
-        let instance = this.getInstance(data),
-            scene    = instance?.scene;
+    async getPath(data) {
+        let me       = this,
+            instance = me.getInstance(data);
 
-        if (!scene || !Number.isInteger(data?.from) || !Number.isInteger(data?.to)) {
-            return []
+        if (!instance) {
+            return {found: false, from: null, length: 0, nodes: [], to: null}
         }
 
-        scene.adjacency ??= instance.constructor.adjacency(scene);
-
-        return Array.from(instance.constructor.shortestPath({
-            adjacency: scene.adjacency,
-            from     : data.from,
-            to       : data.to
-        }))
+        return (await me.loadReader()).getPath(instance, data)
     }
 
     /**
@@ -264,93 +310,20 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Returns a read-only snapshot of camera framing, level of detail, focus count, and nodes currently inside
-     * the viewport for `data.canvasId` without mutating renderer state.
+     * @summary Returns a read-only snapshot of camera framing, level of detail, focus count, and visible nodes or
+     * clusters inside the requested window via the lazily loaded {@link Neo.canvas.GraphSceneReader}.
      * @param {Object} data            Remote query payload
      * @param {String} data.canvasId   Target canvas identifier
-     * @param {Number} [data.limit=20] Maximum visible node indices to return
-     * @returns {Object|null}
+     * @param {Number} [data.limit=20] Maximum visible entries to return
+     * @returns {Promise<Object|null>}
      */
-    getViewState(data) {
-        let instance = this.getInstance(data);
+    async getViewState(data) {
+        let me       = this,
+            instance = me.getInstance(data);
 
-        if (!instance) {
-            return null
-        }
+        if (!instance) return null;
 
-        let {camera, scene} = instance,
-            limit           = Number.isInteger(data?.limit) && data.limit >= 0 ? data.limit : 20,
-            snapshot        = {
-                camera      : {...camera, target: [...camera.target]},
-                focusCount  : instance.focused ? instance.focused.length : 0,
-                lod         : instance.getLodLevel(),
-                visibleCount: 0,
-                visibleNodes: []
-            };
-
-        if (!scene?.count) {
-            return snapshot
-        }
-
-        let ctor   = instance.constructor,
-            part   = instance.graphWindows?.get(data.canvasId)?.part,
-            matrix = part && instance.picture.css
-                ? ctor.viewMatrix(instance.matrix(false), {full: instance.picture.css, part})
-                : instance.matrix(true),
-            positions = scene.positions,
-            count     = scene.count,
-            nodes     = [],
-            scores    = [],
-            visible   = 0;
-
-        for (let i = 0; i < count; i++) {
-            let base = i * 3,
-                x    = positions[base],
-                y    = positions[base + 1],
-                z    = positions[base + 2],
-                cw   = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
-
-            if (cw <= 0) continue;
-
-            let cx = matrix[0] * x + matrix[4] * y + matrix[8]  * z + matrix[12],
-                cy = matrix[1] * x + matrix[5] * y + matrix[9]  * z + matrix[13],
-                cz = matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14];
-
-            if (Math.abs(cx) > cw || Math.abs(cy) > cw || Math.abs(cz) > cw) continue;
-
-            visible++;
-
-            if (limit < 1) continue;
-
-            let invW  = 1 / cw,
-                ndcX  = cx * invW,
-                ndcY  = cy * invW,
-                score = ndcX * ndcX + ndcY * ndcY;
-
-            if (nodes.length < limit || score < scores[limit - 1]) {
-                let low  = 0,
-                    high = nodes.length;
-
-                while (low < high) {
-                    let mid = (low + high) >> 1;
-
-                    scores[mid] <= score ? (low = mid + 1) : (high = mid)
-                }
-
-                nodes.splice(low, 0, i);
-                scores.splice(low, 0, score);
-
-                if (nodes.length > limit) {
-                    nodes.pop();
-                    scores.pop()
-                }
-            }
-        }
-
-        snapshot.visibleCount = visible;
-        snapshot.visibleNodes = nodes;
-
-        return snapshot
+        return (await me.loadReader()).getViewState(instance, data)
     }
 
     /**
@@ -396,6 +369,16 @@ class GraphSceneRegistry extends Base {
      */
     isSupported(data) {
         return this.getInstance(data)?.isSupported() ?? true
+    }
+
+    /**
+     * @summary Lazily imports {@link Neo.canvas.GraphSceneReader} on the first inspection query so apps that never
+     * inspect scenes pay zero import cost in the Canvas Worker.
+     * @returns {Promise<Neo.canvas.GraphSceneReader>}
+     * @protected
+     */
+    loadReader() {
+        return this.readerPromise ??= import('./GraphSceneReader.mjs').then(module => module.default)
     }
 
     /**

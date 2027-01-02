@@ -1,8 +1,7 @@
 import SharedCanvas   from '../app/SharedCanvas.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
-const hasRaf      = typeof requestAnimationFrame === 'function',
-      textEncoder = new TextEncoder();
+const hasRaf = typeof requestAnimationFrame === 'function';
 
 /**
  * @summary A declarative WebGL2 graph-scene component backed by {@link Neo.canvas.GraphSceneRegistry} in the
@@ -24,22 +23,17 @@ class GraphScene extends SharedCanvas {
      * @static
      */
     static agentMethods = {
-        describeScene: 'describeScene({limit = 20}) -> bounded JSON summary (<= 4 KB): counts, extent, time, largest, clusters, view',
-        findNodes    : 'findNodes({name, index, cluster, limit = 20}) -> matching nodes with index, name, size, position',
+        describeScene: 'describeScene({limit = 20}) -> bounded JSON summary (<= 4 KB) from renderer: counts, directed: false, extent, time, largest, clusters, view',
+        findNodes    : 'findNodes(nameOrIndexOrQuery) -> matching nodes (matches name and visible label) with index, name/label, size, position; object form {name, index, cluster, limit = 20}',
         fitScene     : 'fitScene() -> resets camera to fit the scene and emits cameraChange',
-        flyTo        : 'flyTo(index, {distance, duration}) -> eases camera to a node and emits cameraChange',
+        flyTo        : 'flyTo(indexOrName, {distance, duration}) -> eases camera to a node (returns candidates if ambiguous) and emits cameraChange',
         frameScene   : 'frameScene({duration}) -> eases camera to overview and emits cameraChange',
-        getNeighbours: 'getNeighbours({index, name, depth = 1, limit = 50}) -> read-only neighbours with names and positions',
-        getPath      : 'getPath({from, to}) -> read-only shortest path between two node indices or names',
-        setCamera    : 'setCamera({dist, pitch, target, touched, yaw}) -> sets camera framing and emits cameraChange'
+        getNeighbours: 'getNeighbours(indexOrNameOrQuery) -> read-only undirected neighbours (directed: false; returns candidates if ambiguous); object form {index, name, nodes, depth = 1, limit = 50}',
+        getPath      : 'getPath({from, to}) -> read-only undirected shortest path (directed: false) between two node indices or names (returns candidates if ambiguous)',
+        getViewState : 'getViewState({limit = 20}) -> read-only camera, lod, focusCount, and currently visible nodes or clusters in this window',
+        graphFocus   : 'config (set_instance_properties): {depth: 1, nodes: [index]} | {path: [from, to]} | null -> highlights nodes on screen',
+        setCamera    : 'setCamera({dist, pitch, target, touched = true, yaw}) -> sets clamped camera framing and emits cameraChange'
     }
-    /**
-     * Maximum UTF-8 byte length permitted for the plain JSON returned by {@link #describeScene}.
-     * @member {Number} maxDescribeBytes=4095
-     * @protected
-     * @static
-     */
-    static maxDescribeBytes = 4095
 
     static config = {
         /**
@@ -304,8 +298,12 @@ class GraphScene extends SharedCanvas {
     afterSetScene(value, oldValue) {
         let me = this;
 
-        if (oldValue !== undefined && me.isCanvasReady && !me.isUnsupported) {
-            me.sendScene()
+        if (oldValue !== undefined) {
+            if (me.isCanvasReady && !me.isUnsupported) {
+                me.sendScene()
+            } else {
+                me.scenesSent++
+            }
         }
     }
 
@@ -364,30 +362,6 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Builds an index-to-text lookup map from sparse `scene.labels`, or `null` when absent.
-     * @returns {Map<Number, String>|null}
-     * @protected
-     */
-    buildLabelMap() {
-        let labels = this.scene?.labels;
-
-        if (!labels?.nodes?.length || !labels?.texts?.length) return null;
-
-        let map = new Map(),
-            len = Math.min(labels.nodes.length, labels.texts.length);
-
-        for (let i = 0; i < len; i++) {
-            let text = labels.texts[i];
-
-            if (text != null && String(text).length > 0 && !map.has(labels.nodes[i])) {
-                map.set(labels.nodes[i], String(text))
-            }
-        }
-
-        return map.size > 0 ? map : null
-    }
-
-    /**
      * @summary Captures the latest camera state from the active renderer before `SharedCanvas` tears it down,
      * preserving camera framing across window transfers without relying on stale cached events.
      * @returns {Promise<void>}
@@ -396,6 +370,8 @@ class GraphScene extends SharedCanvas {
     clearRendererGraph() {
         let me    = this,
             graph = me.rendererGraph;
+
+        me.scenesSent++;
 
         if (graph && !me.isDestroyed && !me.isUnsupported) {
             let statsPromise = graph.renderer.getStats?.({canvasId: graph.canvasId, windowId: graph.windowId});
@@ -415,294 +391,50 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Summarizes cluster counts and centroids from `scene.clusters` and `scene.positions`.
-     * @param {Number} limit Maximum number of cluster entries to return
-     * @returns {{clusterCount: Number, clusters: Object[]}}
-     * @protected
-     */
-    collectClusterSummary(limit) {
-        let me        = this,
-            clusters  = me.scene?.clusters,
-            positions = me.scene?.positions;
-
-        if (!clusters?.length || !positions?.length) {
-            return {clusterCount: 0, clusters: []}
-        }
-
-        let count  = Math.min(clusters.length, Math.floor(positions.length / 3)),
-            groups = new Map();
-
-        for (let i = 0; i < count; i++) {
-            let id    = clusters[i],
-                entry = groups.get(id),
-                base  = i * 3;
-
-            if (!entry) {
-                entry = {count: 0, id, sumX: 0, sumY: 0, sumZ: 0};
-                groups.set(id, entry)
-            }
-
-            entry.count++;
-            entry.sumX += positions[base];
-            entry.sumY += positions[base + 1];
-            entry.sumZ += positions[base + 2]
-        }
-
-        return {
-            clusterCount: groups.size,
-            clusters    : [...groups.values()]
-                .sort((a, b) => b.count - a.count || a.id - b.id)
-                .slice(0, limit)
-                .map(({count: members, id, sumX, sumY, sumZ}) => ({
-                    centroid: [me.roundNumber(sumX / members), me.roundNumber(sumY / members), me.roundNumber(sumZ / members)],
-                    count   : members,
-                    id
-                }))
-        }
-    }
-
-    /**
-     * @summary Computes the spatial axis-aligned bounds, center, and bounding radius of `scene.positions`.
-     * @returns {Object|null}
-     * @protected
-     */
-    collectExtent() {
-        let me        = this,
-            positions = me.scene?.positions,
-            count     = positions ? Math.floor(positions.length / 3) : 0;
-
-        if (count < 1) return null;
-
-        let minX = Infinity,  minY = Infinity,  minZ = Infinity,
-            maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-
-        for (let i = 0; i < count; i++) {
-            let base = i * 3,
-                x    = positions[base],
-                y    = positions[base + 1],
-                z    = positions[base + 2];
-
-            if (x < minX) minX = x;
-            if (y < minY) minY = y;
-            if (z < minZ) minZ = z;
-            if (x > maxX) maxX = x;
-            if (y > maxY) maxY = y;
-            if (z > maxZ) maxZ = z
-        }
-
-        let centerX = (minX + maxX) / 2,
-            centerY = (minY + maxY) / 2,
-            centerZ = (minZ + maxZ) / 2,
-            maxSq   = 0;
-
-        for (let i = 0; i < count; i++) {
-            let base = i * 3,
-                sq   = (positions[base] - centerX) ** 2 + (positions[base + 1] - centerY) ** 2 + (positions[base + 2] - centerZ) ** 2;
-
-            if (sq > maxSq) maxSq = sq
-        }
-
-        return {
-            center: [me.roundNumber(centerX), me.roundNumber(centerY), me.roundNumber(centerZ)],
-            max   : [me.roundNumber(maxX),    me.roundNumber(maxY),    me.roundNumber(maxZ)],
-            min   : [me.roundNumber(minX),    me.roundNumber(minY),    me.roundNumber(minZ)],
-            radius: me.roundNumber(Math.sqrt(maxSq))
-        }
-    }
-
-    /**
-     * @summary Selects up to `limit` largest nodes by `scene.sizes` in one pass, never omitting unnamed nodes.
-     * @param {Number}                   limit    Maximum number of nodes to return
-     * @param {Map<Number, String>|null} labelMap Precomputed sparse label lookup
-     * @returns {Object[]}
-     * @protected
-     */
-    collectLargestNodes(limit, labelMap) {
-        let me    = this,
-            scene = me.scene,
-            count = scene?.positions ? Math.floor(scene.positions.length / 3) : 0;
-
-        if (count < 1 || limit < 1) return [];
-
-        let sizes   = scene.sizes,
-            indices = [],
-            values  = [];
-
-        if (!sizes?.length) {
-            for (let i = 0, cap = Math.min(limit, count); i < cap; i++) indices.push(i)
-        } else {
-            for (let i = 0; i < count; i++) {
-                let size = sizes[i];
-
-                if (indices.length < limit || size > values[limit - 1]) {
-                    let low  = 0,
-                        high = indices.length;
-
-                    while (low < high) {
-                        let mid = (low + high) >> 1;
-
-                        values[mid] >= size ? (low = mid + 1) : (high = mid)
-                    }
-
-                    indices.splice(low, 0, i);
-                    values.splice(low, 0, size);
-
-                    if (indices.length > limit) {
-                        indices.pop();
-                        values.pop()
-                    }
-                }
-            }
-        }
-
-        return indices.map(index => me.describeNode(index, {includeSize: true, labelMap, maxNameLength: 120}))
-    }
-
-    /**
-     * @summary Counts how many nodes in the current scene carry a non-empty name or label.
-     * @param {Map<Number, String>|null} labelMap Precomputed sparse label lookup
-     * @returns {Number}
-     * @protected
-     */
-    countNamedNodes(labelMap) {
-        let scene = this.scene,
-            count = scene?.positions ? Math.floor(scene.positions.length / 3) : 0,
-            texts = scene?.names?.texts,
-            named = 0;
-
-        if (count < 1) return 0;
-        if (!texts?.length) return labelMap ? labelMap.size : 0;
-
-        for (let i = 0; i < count; i++) {
-            let text = texts[i];
-
-            if ((text != null && String(text).length > 0) || labelMap?.has(i)) named++
-        }
-
-        return named
-    }
-
-    /**
-     * @summary Builds a compact JSON node descriptor carrying `index`, `position`, and optional `name`, `size`, and `cluster`.
-     * Unnamed nodes always retain their `index` and 3D `position` and are never omitted.
-     * @param {Number}                   index                    Node index
-     * @param {Object}                   [options={}]             Formatting options
-     * @param {Boolean}                  [options.includeCluster] True to include `cluster` when the scene is clustered
-     * @param {Boolean}                  [options.includeSize]    True to include `size`
-     * @param {Map<Number, String>|null} [options.labelMap]       Precomputed sparse label lookup
-     * @param {Number|null}              [options.maxNameLength]  Optional character cap for bounded summaries
-     * @returns {Object}
-     * @protected
-     */
-    describeNode(index, options={}) {
-        let me        = this,
-            scene     = me.scene,
-            positions = scene?.positions,
-            base      = index * 3,
-            name      = me.getNodeName(index, options.labelMap),
-            entry     = {index};
-
-        if (name) {
-            entry.name = options.maxNameLength && name.length > options.maxNameLength
-                ? `${name.slice(0, options.maxNameLength - 1)}…`
-                : name
-        }
-
-        entry.position = positions && index >= 0 && base + 2 < positions.length
-            ? [me.roundNumber(positions[base]), me.roundNumber(positions[base + 1]), me.roundNumber(positions[base + 2])]
-            : null;
-
-        if (options.includeSize) {
-            entry.size = me.roundNumber(scene?.sizes?.[index] ?? 16)
-        }
-
-        if (options.includeCluster && scene?.clusters && index < scene.clusters.length) {
-            entry.cluster = scene.clusters[index]
-        }
-
-        return entry
-    }
-
-    /**
-     * @summary Returns a compact, plain-JSON summary of the current graph scene strictly under 4 KB: counts, spatial
-     * extent, current simulation time, largest nodes, clusters, and what is currently in view on the Canvas Worker.
+     * @summary Returns a compact, plain-JSON summary of the active graph scene strictly under 4 KB by querying the
+     * Canvas Worker's lazily loaded {@link Neo.canvas.GraphSceneReader}: counts, spatial extent, current simulation
+     * time, largest nodes, clusters, active focus, and what is currently visible in this window. Works even when the
+     * scene is fed directly to the renderer (e.g. multi-window coordinators where `this.scene` is `null`).
      * Does not alter focus, camera, or screen state.
      * @param {Object} [options={}]       Query options
      * @param {Number} [options.limit=20] Maximum entries per list before applying the byte cap
-     * @returns {Promise<Object>}
+     * @returns {Promise<{clusters: Object[], counts: Object, extent: Object|null, graphFocus: Object|null, largest: Object[], ready?: Boolean, stale?: Boolean, time: Number, truncated?: Boolean, view: Object}|null>}
      */
     async describeScene(options={}) {
-        let me             = this,
-            scene          = me.scene,
-            requestedLimit = Number.isInteger(options?.limit) && options.limit >= 0 ? options.limit : 20,
-            limit          = Math.min(requestedLimit, 100),
-            nodeCount      = scene?.positions ? Math.floor(scene.positions.length / 3) : 0,
-            edgeCount      = scene?.edges ? Math.floor(scene.edges.length / 2) : 0,
-            labelMap       = me.buildLabelMap(),
-            namedCount     = me.countNamedNodes(labelMap),
-            clusterSummary = me.collectClusterSummary(limit),
-            viewState      = null;
+        let me    = this,
+            empty = extra => ({
+                clusters  : [],
+                counts    : {clusters: 0, edges: 0, named: 0, nodes: 0, paths: 0, unnamed: 0},
+                directed  : false,
+                extent    : null,
+                graphFocus: me.graphFocus ? me.serializeConfig(me.graphFocus) : null,
+                largest   : [],
+                ...extra,
+                time: me.time,
+                view: {
+                    camera      : me.cachedCamera ? {...me.cachedCamera, target: [...me.cachedCamera.target]} : null,
+                    focusCount  : 0,
+                    lod         : null,
+                    nodes       : [],
+                    visibleCount: 0
+                }
+            });
 
-        if (me.isCanvasReady && !me.isUnsupported) {
-            if (me.renderer?.getViewState) {
-                viewState = await me.renderer.getViewState({canvasId: me.getCanvasId(), limit, windowId: me.windowId})
-            } else if (me.renderer?.getStats) {
-                let stats = await me.getStats();
-
-                stats && (viewState = {
-                    camera      : stats.camera,
-                    focusCount  : stats.focus?.nodes ?? 0,
-                    lod         : stats.lod?.level ?? 'full',
-                    visibleCount: 0,
-                    visibleNodes: []
-                })
-            }
+        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.describeScene) {
+            return empty({ready: false})
         }
 
-        let rawCamera = viewState?.camera || me.cachedCamera,
-            camera    = rawCamera ? {
-                dist   : me.roundNumber(rawCamera.dist),
-                pitch  : me.roundNumber(rawCamera.pitch),
-                target : Array.isArray(rawCamera.target) ? rawCamera.target.map(coord => me.roundNumber(coord)) : [0, 0, 0],
-                touched: Boolean(rawCamera.touched),
-                yaw    : me.roundNumber(rawCamera.yaw)
-            } : null,
-            viewNodes  = Array.isArray(viewState?.visibleNodes)
-                ? viewState.visibleNodes.map(index => me.describeNode(index, {labelMap, maxNameLength: 120}))
-                : [],
-            graphFocus = null;
+        let sent        = me.scenesSent,
+            description = await me.renderer.describeScene({
+                canvasId: me.getCanvasId(),
+                limit   : options?.limit,
+                windowId: me.windowId
+            });
 
-        if (me.graphFocus) {
-            if (Array.isArray(me.graphFocus.path)) {
-                graphFocus = {path: me.graphFocus.path.slice(0, 2)}
-            } else if (Array.isArray(me.graphFocus.nodes)) {
-                graphFocus = {depth: me.graphFocus.depth ?? 1, nodes: me.graphFocus.nodes.slice(0, 20)};
-                me.graphFocus.nodes.length > 20 && (graphFocus.totalNodes = me.graphFocus.nodes.length)
-            }
-        }
+        if (me.isDestroyed) return null;
+        if (sent !== me.scenesSent) return empty({stale: true});
 
-        return me.fitDescribeBudget({
-            clusters: clusterSummary.clusters,
-            counts  : {
-                clusters: clusterSummary.clusterCount,
-                edges   : edgeCount,
-                named   : namedCount,
-                nodes   : nodeCount,
-                paths   : scene?.paths?.length ?? 0,
-                unnamed : nodeCount - namedCount
-            },
-            extent : me.collectExtent(),
-            graphFocus,
-            largest: me.collectLargestNodes(limit, labelMap),
-            time   : me.time,
-            view   : {
-                camera,
-                focusCount  : viewState?.focusCount ?? 0,
-                lod         : viewState?.lod ?? null,
-                nodes       : viewNodes,
-                visibleCount: viewState?.visibleCount ?? 0
-            }
-        }, me.constructor.maxDescribeBytes)
+        return description ?? empty({ready: false})
     }
 
     /**
@@ -752,118 +484,37 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Searches the current scene in the App Worker by name, index, or cluster, returning compact node
-     * descriptors with names, sizes, clusters, and positions without silently omitting unnamed nodes.
+     * @summary Searches the renderer's active scene by name, visible label, index, or cluster id via the Canvas
+     * Worker's lazily loaded {@link Neo.canvas.GraphSceneReader}, returning compact descriptors without omitting
+     * unnamed nodes.
      * @param {Object}          [query={}]       Search filters
      * @param {Number}          [query.cluster]  Optional cluster id filter
      * @param {Number|Number[]} [query.index]    Optional node index or list of indices
      * @param {Number}          [query.limit=20] Maximum number of matches to return
-     * @param {String}          [query.name]     Case-insensitive name substring (exact matches ranked first)
-     * @returns {{matches: Object[], total: Number, truncated: Boolean}}
+     * @param {String}          [query.name]     Case-insensitive name or visible-label query (exact matches first)
+     * @returns {Promise<{matches: Object[], ready?: Boolean, stale?: Boolean, total: Number, truncated: Boolean}>}
      */
-    findNodes(query={}) {
-        let me    = this,
-            scene = me.scene,
-            count = scene?.positions ? Math.floor(scene.positions.length / 3) : 0,
-            limit = Number.isInteger(query?.limit) && query.limit >= 0 ? query.limit : 20;
+    async findNodes(query={}) {
+        let me = this;
 
-        if (count < 1) return {matches: [], total: 0, truncated: false};
-
-        let hasCluster = query?.cluster !== undefined && query?.cluster !== null,
-            clusterId  = query?.cluster,
-            labelMap   = me.buildLabelMap(),
-            matched    = [];
-
-        if (query?.index !== undefined && query?.index !== null) {
-            let rawIndices = Array.isArray(query.index) ? query.index : [query.index],
-                seen       = new Set();
-
-            for (let i = 0; i < rawIndices.length; i++) {
-                let idx = rawIndices[i];
-
-                if (Number.isInteger(idx) && idx >= 0 && idx < count && !seen.has(idx) && (!hasCluster || scene.clusters?.[idx] === clusterId)) {
-                    seen.add(idx);
-                    matched.push(idx)
-                }
-            }
-        } else if (typeof query?.name === 'string' && query.name.trim().length > 0) {
-            let needle    = query.name.trim().toLowerCase(),
-                exact     = [],
-                prefix    = [],
-                substring = [];
-
-            for (let i = 0; i < count; i++) {
-                if (hasCluster && scene.clusters?.[i] !== clusterId) continue;
-
-                let nodeName = me.getNodeName(i, labelMap);
-
-                if (!nodeName) continue;
-
-                let lower = nodeName.toLowerCase();
-
-                if (lower === needle) exact.push(i);
-                else if (lower.startsWith(needle)) prefix.push(i);
-                else if (lower.includes(needle)) substring.push(i)
-            }
-
-            matched = [...exact, ...prefix, ...substring];
-
-            if (!matched.length) {
-                let indexMatch = /^#?(\d+)$/.exec(needle),
-                    parsed     = indexMatch ? Number(indexMatch[1]) : -1;
-
-                if (Number.isInteger(parsed) && parsed >= 0 && parsed < count && (!hasCluster || scene.clusters?.[parsed] === clusterId)) {
-                    matched.push(parsed)
-                }
-            }
-        } else {
-            for (let i = 0; i < count; i++) {
-                if (!hasCluster || scene.clusters?.[i] === clusterId) matched.push(i)
-            }
+        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.findNodes) {
+            return {matches: [], ready: false, total: 0, truncated: false}
         }
 
-        return {
-            matches  : matched.slice(0, limit).map(idx => me.describeNode(idx, {includeCluster: true, includeSize: true, labelMap})),
-            total    : matched.length,
-            truncated: matched.length > limit
-        }
-    }
+        let normalized = typeof query === 'string'
+                ? {name: query}
+                : Number.isInteger(query) ? {index: query} : (query || {}),
+            sent       = me.scenesSent,
+            answer     = await me.renderer.findNodes({
+                ...normalized,
+                canvasId: me.getCanvasId(),
+                windowId: me.windowId
+            });
 
-    /**
-     * @summary Deterministically trims list sections so the UTF-8 JSON representation stays within `maxBytes`.
-     * @param {Object} payload  Mutable scene description object
-     * @param {Number} maxBytes Maximum permitted UTF-8 byte length
-     * @returns {Object}
-     * @protected
-     */
-    fitDescribeBudget(payload, maxBytes) {
-        let lists = [payload.clusters, payload.view.nodes, payload.largest];
+        if (me.isDestroyed) return {matches: [], total: 0, truncated: false};
+        if (sent !== me.scenesSent) return {matches: [], stale: true, total: 0, truncated: false};
 
-        while (textEncoder.encode(JSON.stringify(payload)).length > maxBytes) {
-            payload.truncated = true;
-
-            let longest = null;
-
-            for (let i = 0; i < lists.length; i++) {
-                if (lists[i].length > 0 && (!longest || lists[i].length > longest.length)) {
-                    longest = lists[i]
-                }
-            }
-
-            if (longest) {
-                longest.length -= longest.length > 40 ? Math.floor(longest.length / 2) : 1;
-                continue
-            }
-
-            if (Array.isArray(payload.graphFocus?.nodes) && payload.graphFocus.nodes.length > 0) {
-                payload.graphFocus.nodes.pop();
-                continue
-            }
-
-            break
-        }
-
-        return payload
+        return answer ?? {matches: [], total: 0, truncated: false}
     }
 
     /**
@@ -878,22 +529,29 @@ class GraphScene extends SharedCanvas {
         }
 
         await me.renderer.fit({canvasId: me.getCanvasId(), windowId: me.windowId});
+
+        if (me.isDestroyed || !me.isCanvasReady) {
+            return
+        }
+
         await me.emitCameraChange()
     }
 
     /**
-     * @summary Eases the renderer camera to a node index or name and emits `cameraChange` when the flight completes.
-     * @param {Number|String|Object} index           Target node index, node name, or `{index, name, distance, duration}`
+     * @summary Eases the renderer camera to a node index, name, or visible label and emits `cameraChange` when the
+     * flight completes. When a name matches ambiguously or partially without a unique exact match, leaves the camera
+     * unchanged and returns bounded `candidates`.
+     * @param {Number|String|Object} index           Target node index, name/label, or `{index, name, distance, duration}`
      * @param {Object}               [opts={}]       Optional flight parameters when `index` is a number or string
      * @param {Number}               [opts.distance] Multiple of fitted distance
      * @param {Number}               [opts.duration] Flight duration in milliseconds
-     * @returns {Promise<void>}
+     * @returns {Promise<{candidates?: Object[], index?: Number, moved: Boolean, node?: Object|null, ready?: Boolean, stale?: Boolean, truncated?: Boolean}>}
      */
     async flyTo(index, opts={}) {
         let me = this;
 
         if (!me.isCanvasReady || me.isUnsupported) {
-            return
+            return {moved: false, node: null, ready: false}
         }
 
         let target  = index,
@@ -906,21 +564,30 @@ class GraphScene extends SharedCanvas {
             options = rest
         }
 
-        if (typeof target === 'string') {
-            target = me.resolveNodeIndex(target)
+        let payload = typeof target === 'string'
+            ? {canvasId: me.getCanvasId(), name: target, ...options, windowId: me.windowId}
+            : Number.isInteger(target) && target >= 0
+                ? {canvasId: me.getCanvasId(), index: target, ...options, windowId: me.windowId}
+                : null;
+
+        if (!payload) {
+            return {moved: false, node: null}
         }
 
-        if (!Number.isInteger(target) || target < 0) {
-            return
-        }
+        let sent   = me.scenesSent,
+            result = await me.renderer.flyTo(payload);
 
-        await me.renderer.flyTo({canvasId: me.getCanvasId(), index: target, ...options, windowId: me.windowId});
+        if (me.isDestroyed) return {moved: false, node: null};
+        if (sent !== me.scenesSent) return {moved: false, node: null, stale: true};
+        if (result?.moved === false) return result;
 
         if (options.duration === 0) {
             await me.emitCameraChange()
         } else {
             me.scheduleCameraChange(Math.max(16, (options.duration ?? 300) + 20))
         }
+
+        return result ?? {index: payload.index, moved: true}
     }
 
     /**
@@ -938,6 +605,10 @@ class GraphScene extends SharedCanvas {
 
         await me.renderer.frameScene({canvasId: me.getCanvasId(), ...opts, windowId: me.windowId});
 
+        if (me.isDestroyed || !me.isCanvasReady) {
+            return
+        }
+
         if (opts.duration === 0) {
             await me.emitCameraChange()
         } else {
@@ -946,111 +617,70 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Queries the Canvas Worker for read-only neighbours of a node without altering focus or camera state,
-     * enriching each entry with its name and 3D position.
+     * @summary Queries the Canvas Worker for read-only neighbours of a node without altering focus or camera state.
+     * Scene edges are undirected (each edge connects both endpoints symmetrically), so `getNeighbours()` traverses
+     * edges in both directions and returns both dependencies and dependents. When `name` matches ambiguously or
+     * partially without a unique exact match, returns `node: null` alongside bounded `candidates`.
      * @param {Object}        [query={}]       Neighbour query
      * @param {Number}        [query.depth=1]  Maximum edge hops from the seed node
-     * @param {Number|String} [query.index]    Node index or name
+     * @param {Number|String} [query.index]    Node index, name, or visible label
      * @param {Number}        [query.limit=50] Maximum neighbours to return
-     * @param {String}        [query.name]     Node name (alternative to `index`)
-     * @returns {Promise<{depth: Number, neighbours: Object[], node: Object|null, total: Number, truncated: Boolean}>}
+     * @param {String}        [query.name]     Node name or visible label (alternative to `index`)
+     * @param {Number[]}      [query.nodes]    Optional array of seed node indices
+     * @returns {Promise<{candidates?: Object[], depth: Number, neighbours: Object[], node: Object|null, ready?: Boolean, stale?: Boolean, total: Number, truncated: Boolean}>}
      */
     async getNeighbours(query={}) {
-        let me       = this,
-            depth    = Number.isInteger(query?.depth) && query.depth >= 0 ? query.depth : 1,
-            limit    = Number.isInteger(query?.limit) && query.limit >= 0 ? query.limit : 50,
-            labelMap = me.buildLabelMap(),
-            ref      = query?.index !== undefined ? query.index : query?.name,
-            nodeIdx  = me.resolveNodeIndex(ref, labelMap);
-
-        if (nodeIdx < 0) {
-            return {depth, neighbours: [], node: null, total: 0, truncated: false}
-        }
-
-        let node = me.describeNode(nodeIdx, {includeCluster: true, labelMap});
+        let me         = this,
+            normalized = typeof query === 'string'
+                ? {name: query}
+                : Number.isInteger(query) ? {index: query} : (query || {}),
+            depth      = Number.isInteger(normalized?.depth) && normalized.depth >= 0 ? normalized.depth : 1;
 
         if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.getNeighbours) {
-            return {depth, neighbours: [], node, ready: false, total: 0, truncated: false}
+            return {depth, directed: false, neighbours: [], node: null, ready: false, total: 0, truncated: false}
         }
 
-        let answer = await me.renderer.getNeighbours({
-            canvasId: me.getCanvasId(),
-            depth,
-            index   : nodeIdx,
-            limit,
-            windowId: me.windowId
-        });
+        let sent   = me.scenesSent,
+            answer = await me.renderer.getNeighbours({
+                ...normalized,
+                canvasId: me.getCanvasId(),
+                depth,
+                windowId: me.windowId
+            });
 
-        let rawNodes = Array.isArray(answer?.nodes) ? answer.nodes : [];
+        if (me.isDestroyed) return {depth, directed: false, neighbours: [], node: null, total: 0, truncated: false};
+        if (sent !== me.scenesSent) return {depth, directed: false, neighbours: [], node: null, stale: true, total: 0, truncated: false};
 
-        return {
-            depth     : answer?.depth ?? depth,
-            neighbours: rawNodes.map(idx => me.describeNode(idx, {includeCluster: true, labelMap})),
-            node,
-            total     : answer?.total ?? rawNodes.length,
-            truncated : Boolean(answer?.truncated)
-        }
+        return answer ?? {depth, directed: false, neighbours: [], node: null, total: 0, truncated: false}
     }
 
     /**
-     * @summary Resolves the display name of a node from `scene.names.texts` or sparse `scene.labels`, or `null` when unnamed.
-     * @param {Number}                   index    Node index
-     * @param {Map<Number, String>|null} labelMap Precomputed sparse label lookup
-     * @returns {String|null}
-     * @protected
-     */
-    getNodeName(index, labelMap) {
-        let text = this.scene?.names?.texts?.[index];
-
-        if (text != null && String(text).length > 0) {
-            return String(text)
-        }
-
-        return labelMap?.get(index) ?? null
-    }
-
-    /**
-     * @summary Queries the Canvas Worker for the read-only shortest path between two nodes (by index or name) without
-     * altering focus or camera state, enriching each step with its name and 3D position.
+     * @summary Queries the Canvas Worker for the read-only undirected shortest path between two nodes (by index, name,
+     * or visible label) without altering focus or camera state. When either endpoint matches ambiguously or partially
+     * without a unique exact match, returns `found: false` with bounded `candidates` keyed by endpoint (`from` / `to`).
      * @param {Object}        [query={}] Query endpoints
-     * @param {Number|String} query.from Start node index or name
-     * @param {Number|String} query.to   Target node index or name
-     * @returns {Promise<{found: Boolean, from: Object|null, length: Number, nodes: Object[], to: Object|null}>}
+     * @param {Number|String} query.from Start node index, name, or visible label
+     * @param {Number|String} query.to   Target node index, name, or visible label
+     * @returns {Promise<{candidates?: Object, found: Boolean, from: Object|null, length: Number, nodes: Object[], ready?: Boolean, stale?: Boolean, to: Object|null, truncated?: Boolean}>}
      */
     async getPath(query={}) {
-        let me        = this,
-            labelMap  = me.buildLabelMap(),
-            fromIndex = me.resolveNodeIndex(query?.from, labelMap),
-            toIndex   = me.resolveNodeIndex(query?.to,   labelMap),
-            fromNode  = fromIndex >= 0 ? me.describeNode(fromIndex, {includeCluster: true, labelMap}) : null,
-            toNode    = toIndex   >= 0 ? me.describeNode(toIndex,   {includeCluster: true, labelMap}) : null;
-
-        if (fromIndex < 0 || toIndex < 0) {
-            return {found: false, from: fromNode, length: 0, nodes: [], to: toNode}
-        }
+        let me = this;
 
         if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.getPath) {
-            return {found: false, from: fromNode, length: 0, nodes: [], ready: false, to: toNode}
+            return {directed: false, found: false, from: null, length: 0, nodes: [], ready: false, to: null}
         }
 
-        let indices = await me.renderer.getPath({
-            canvasId: me.getCanvasId(),
-            from    : fromIndex,
-            to      : toIndex,
-            windowId: me.windowId
-        });
+        let sent   = me.scenesSent,
+            answer = await me.renderer.getPath({
+                ...query,
+                canvasId: me.getCanvasId(),
+                windowId: me.windowId
+            });
 
-        let nodes = Array.isArray(indices)
-            ? indices.map(idx => me.describeNode(idx, {includeCluster: true, labelMap}))
-            : [];
+        if (me.isDestroyed) return {directed: false, found: false, from: null, length: 0, nodes: [], to: null};
+        if (sent !== me.scenesSent) return {directed: false, found: false, from: null, length: 0, nodes: [], stale: true, to: null};
 
-        return {
-            found : nodes.length > 0,
-            from  : fromNode,
-            length: Math.max(0, nodes.length - 1),
-            nodes,
-            to    : toNode
-        }
+        return answer ?? {directed: false, found: false, from: null, length: 0, nodes: [], to: null}
     }
 
     /**
@@ -1065,6 +695,42 @@ class GraphScene extends SharedCanvas {
         }
 
         return me.renderer.getStats({canvasId: me.getCanvasId(), windowId: me.windowId})
+    }
+
+    /**
+     * @summary Returns a read-only snapshot of camera framing, level of detail, focus count, and visible nodes (or
+     * clusters at `'far'` LOD) inside this window's viewport via the Canvas Worker's lazily loaded
+     * {@link Neo.canvas.GraphSceneReader}.
+     * @param {Object} [options={}]       Query options
+     * @param {Number} [options.limit=20] Maximum visible entries to return
+     * @returns {Promise<{camera: Object|null, clusters?: Object[], focusCount: Number, lod: String|null, nodes: Object[], ready?: Boolean, stale?: Boolean, visibleCount: Number}>}
+     */
+    async getViewState(options={}) {
+        let me    = this,
+            empty = extra => ({
+                camera    : me.cachedCamera ? {...me.cachedCamera, target: [...me.cachedCamera.target]} : null,
+                focusCount: 0,
+                lod       : null,
+                nodes     : [],
+                ...extra,
+                visibleCount: 0
+            });
+
+        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.getViewState) {
+            return empty({ready: false})
+        }
+
+        let sent = me.scenesSent,
+            view = await me.renderer.getViewState({
+                canvasId: me.getCanvasId(),
+                limit   : options?.limit,
+                windowId: me.windowId
+            });
+
+        if (me.isDestroyed) return empty({});
+        if (sent !== me.scenesSent) return empty({stale: true});
+
+        return view ?? empty({ready: false})
     }
 
     /**
@@ -1235,64 +901,6 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Resolves a node index or name reference to a valid `[0, count)` index, or `-1` when unresolved.
-     * @param {Number|String|null|undefined} reference  Node index or name
-     * @param {Map<Number, String>|null}     [labelMap] Precomputed sparse label lookup
-     * @returns {Number}
-     * @protected
-     */
-    resolveNodeIndex(reference, labelMap=this.buildLabelMap()) {
-        let me    = this,
-            count = me.scene?.positions ? Math.floor(me.scene.positions.length / 3) : 0;
-
-        if (count < 1 || reference === undefined || reference === null) return -1;
-        if (Number.isInteger(reference)) return reference >= 0 && reference < count ? reference : -1;
-        if (typeof reference !== 'string') return -1;
-
-        let needle = reference.trim().toLowerCase();
-
-        if (!needle) return -1;
-
-        let ambiguous = false,
-            partial   = -1;
-
-        for (let i = 0; i < count; i++) {
-            let name = me.getNodeName(i, labelMap);
-
-            if (!name) continue;
-
-            let lower = name.toLowerCase();
-
-            if (lower === needle) return i;
-
-            if (lower.includes(needle)) {
-                partial === -1 ? (partial = i) : (ambiguous = true)
-            }
-        }
-
-        let indexMatch = /^#?(\d+)$/.exec(needle),
-            parsed     = indexMatch ? Number(indexMatch[1]) : -1;
-
-        if (Number.isInteger(parsed) && parsed >= 0 && parsed < count) return parsed;
-
-        return !ambiguous ? partial : -1
-    }
-
-    /**
-     * @summary Rounds a finite numeric value to 3 decimal places without `-0` artifacts.
-     * @param {Number} value Numeric value to round
-     * @returns {Number}
-     * @protected
-     */
-    roundNumber(value) {
-        if (!Number.isFinite(value)) return 0;
-
-        let rounded = Math.round(value * 1000) / 1000;
-
-        return rounded === 0 ? 0 : rounded
-    }
-
-    /**
      * @summary Runs the frame-coalesced hover `pick` and emits `nodeLeave` / `nodeEnter` only on node transitions.
      * @returns {Promise<void>}
      * @protected
@@ -1422,11 +1030,13 @@ class GraphScene extends SharedCanvas {
 
     /**
      * @summary Sets camera framing on the Canvas Worker and emits `cameraChange`, matching user orbit/wheel steering.
+     * Clamps `dist` to the renderer's `zoom` range and `pitch` to `[-1.45, 1.45]`, and defaults `touched` to `true`
+     * so subsequent resizes preserve the framing.
      * @param {Object}   camera           Camera parameters
-     * @param {Number}   [camera.dist]    Orbit distance from target
-     * @param {Number}   [camera.pitch]   Vertical orbit angle in radians
+     * @param {Number}   [camera.dist]    Orbit distance from target (clamped to renderer `zoom` bounds)
+     * @param {Number}   [camera.pitch]   Vertical orbit angle in radians (clamped to `[-1.45, 1.45]`)
      * @param {Number[]} [camera.target]  3D orbit target `[x, y, z]`
-     * @param {Boolean}  [camera.touched] Whether the camera counts as user-positioned
+     * @param {Boolean}  [camera.touched] Whether the camera counts as user-positioned (defaults to `true`)
      * @param {Number}   [camera.yaw]     Horizontal orbit angle in radians
      * @returns {Promise<void>}
      */
@@ -1445,12 +1055,18 @@ class GraphScene extends SharedCanvas {
         if (!me.isCanvasReady || me.isUnsupported) {
             me.cachedCamera = {
                 ...me.cachedCamera,
-                ...next
+                ...next,
+                touched: next.touched === undefined ? true : Boolean(next.touched)
             };
             return
         }
 
         await me.renderer.setCamera?.({canvasId: me.getCanvasId(), ...next, windowId: me.windowId});
+
+        if (me.isDestroyed || !me.isCanvasReady) {
+            return
+        }
+
         await me.emitCameraChange()
     }
 
@@ -1482,7 +1098,7 @@ class GraphScene extends SharedCanvas {
             agentMethods: {...me.constructor.agentMethods},
             drawn       : Boolean(me.drawn),
             graphFocus  : me.graphFocus ? me.serializeConfig(me.graphFocus) : null,
-            nodeCount   : me.scene?.positions ? Math.floor(me.scene.positions.length / 3) : 0,
+            nodeCount   : me.scene?.positions ? Math.floor(me.scene.positions.length / 3) : null,
             time        : me.time
         }
     }

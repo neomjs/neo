@@ -32,6 +32,7 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
             registry.clearGraph({canvasId})
         }
 
+        registry.readerPromise = null;
         Neo.currentWorker.canvasWindowMap = canvasWindowMap
     });
 
@@ -79,7 +80,10 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
         // Missing canvasId is a safe no-op
         expect(registry.getStats({canvasId: 'missing'})).toBeNull();
         expect(registry.pick({canvasId: 'missing', x: 0, y: 0})).toBe(-1);
-        expect(Array.from(registry.setFocus({canvasId: 'missing', nodes: [0]}))).toEqual([])
+        expect(Array.from(registry.setFocus({canvasId: 'missing', nodes: [0]}))).toEqual([]);
+
+        // Non-inspection operations never trigger the lazy GraphSceneReader import
+        expect(registry.readerPromise).toBeNull()
     });
 
     test('clearing one canvas leaves the other functional and rejects stale windowId cleanup', () => {
@@ -195,68 +199,90 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
         expect(g1.surfaces.beads.buffers.length).toBeGreaterThan(0)
     });
 
-    test('getNeighbours, getPath, and getViewState answer read-only queries without mutating focus, camera, or frames', () => {
+    test('getNeighbours, getPath, getViewState, describeScene, and findNodes lazily load GraphSceneReader without mutating focus, camera, or frames', async () => {
         registry.initGraph({canvasId: 'c1', windowId: 'w1'});
         const g1 = registry.getInstance({canvasId: 'c1'});
 
-        // Chain 0 - 1 - 2 - 3 plus isolated node 4 (behind camera at z = 50)
+        // Shuffled screen-distance order so screen-centre ranking [3, 1, 4] differs from input order [0, 1, 2]:
+        // node 0: (0.6, 0, 0) 4th | node 1: (0.2, 0, 0) 2nd | node 2: (0, 0, 50) behind camera
+        // node 3: (0, 0, 0) 1st   | node 4: (-0.4, 0, 0) 3rd | node 5: (50, 0, 0) off right edge
+        // Chain 3 - 1 - 4 - 0; isolated nodes 2 and 5
         registry.setScene({
             canvasId : 'c1',
-            edges    : [0, 1, 1, 2, 2, 3],
+            edges    : [3, 1, 1, 4, 4, 0],
+            names    : {texts: ['far-right', 'near-right', 'behind', 'centre', 'mid-left', 'offscreen']},
             positions: [
-                0, 0, 0,
-                0.2, 0, 0,
-                0.4, 0, 0,
                 0.6, 0, 0,
-                0, 0, 50
+                0.2, 0, 0,
+                0, 0, 50,
+                0, 0, 0,
+                -0.4, 0, 0,
+                50, 0, 0
             ],
             windowId: 'w1'
         });
         g1.camera = {dist: 3, pitch: 0, target: [0, 0, 0], touched: true, yaw: 0};
 
+        expect(registry.readerPromise).toBeNull();
+
         const beforeCamera = {...g1.camera, target: [...g1.camera.target]};
         const beforeFrames = g1.frames;
 
-        // Read-only neighbourhood at depth 1 and depth 2
-        expect(registry.getNeighbours({canvasId: 'c1', depth: 1, index: 1})).toEqual({
-            depth    : 1,
-            nodes    : [0, 2],
+        // First inspection call lazily loads GraphSceneReader
+        const depth1 = await registry.getNeighbours({canvasId: 'c1', depth: 1, index: 1});
+        expect(registry.readerPromise).not.toBeNull();
+        expect(depth1).toEqual({
+            depth     : 1,
+            directed  : false,
+            neighbours: [
+                {index: 3, name: 'centre',   position: [0, 0, 0]},
+                {index: 4, name: 'mid-left', position: [-0.4, 0, 0]}
+            ],
+            node     : {index: 1, name: 'near-right', position: [0.2, 0, 0]},
             total    : 2,
             truncated: false
         });
-        expect(registry.getNeighbours({canvasId: 'c1', depth: 2, index: 0, limit: 1})).toEqual({
-            depth    : 2,
-            nodes    : [1],
-            total    : 2,
-            truncated: true
-        });
-        expect(registry.getNeighbours({canvasId: 'c1', depth: 0, index: 1})).toEqual({
-            depth    : 0,
-            nodes    : [],
-            total    : 0,
-            truncated: false
-        });
-        expect(registry.getNeighbours({canvasId: 'c1', index: 99})).toEqual({
-            depth    : 1,
-            nodes    : [],
-            total    : 0,
-            truncated: false
-        });
+
+        const depth2Limited = await registry.getNeighbours({canvasId: 'c1', depth: 2, index: 3, limit: 1});
+        expect(depth2Limited.depth).toBe(2);
+        expect(depth2Limited.neighbours.map(n => n.index)).toEqual([1]);
+        expect(depth2Limited.total).toBe(2);
+        expect(depth2Limited.truncated).toBe(true);
+
+        const depth0 = await registry.getNeighbours({canvasId: 'c1', depth: 0, index: 1});
+        expect(depth0.neighbours).toEqual([]);
+        expect(depth0.total).toBe(0);
+
+        const missingIdx = await registry.getNeighbours({canvasId: 'c1', index: 99});
+        expect(missingIdx).toEqual({depth: 1, directed: false, neighbours: [], node: null, total: 0, truncated: false});
 
         // Read-only shortest path: connected, self, disconnected, out-of-range
-        expect(registry.getPath({canvasId: 'c1', from: 0, to: 3})).toEqual([0, 1, 2, 3]);
-        expect(registry.getPath({canvasId: 'c1', from: 2, to: 2})).toEqual([2]);
-        expect(registry.getPath({canvasId: 'c1', from: 0, to: 4})).toEqual([]);
-        expect(registry.getPath({canvasId: 'c1', from: 0, to: 99})).toEqual([]);
+        const path = await registry.getPath({canvasId: 'c1', from: 'centre', to: 'far-right'});
+        expect(path.found).toBe(true);
+        expect(path.length).toBe(3);
+        expect(path.nodes.map(n => n.index)).toEqual([3, 1, 4, 0]);
 
-        // Read-only view snapshot: node 0 is at orbit target (screen center), node 4 is behind camera
-        const view = registry.getViewState({canvasId: 'c1', limit: 3});
+        expect((await registry.getPath({canvasId: 'c1', from: 1, to: 1})).nodes.map(n => n.index)).toEqual([1]);
+        expect((await registry.getPath({canvasId: 'c1', from: 3, to: 2})).found).toBe(false);
+        expect((await registry.getPath({canvasId: 'c1', from: 3, to: 99})).found).toBe(false);
+
+        // Read-only view snapshot: non-trivial centre-distance order [3, 1, 4]; excludes behind (2) and offscreen (5)
+        const view = await registry.getViewState({canvasId: 'c1', limit: 3});
         expect(view.camera).toEqual(beforeCamera);
         expect(view.focusCount).toBe(0);
         expect(view.lod).toBe('full');
         expect(view.visibleCount).toBe(4);
-        expect(view.visibleNodes).toEqual([0, 1, 2]);
-        expect(view.visibleNodes).not.toContain(4);
+        expect(view.nodes.map(n => n.index)).toEqual([3, 1, 4]);
+        expect(view.nodes.map(n => n.index)).not.toContain(2);
+        expect(view.nodes.map(n => n.index)).not.toContain(5);
+
+        // describeScene and findNodes via registry
+        const desc = await registry.describeScene({canvasId: 'c1', limit: 5});
+        expect(desc.counts).toEqual({clusters: 0, edges: 3, named: 6, nodes: 6, paths: 0, unnamed: 0});
+        expect(desc.view.nodes.map(n => n.index)).toEqual([3, 1, 4, 0]);
+
+        const found = await registry.findNodes({canvasId: 'c1', name: 'right'});
+        expect(found.matches.map(n => n.index)).toEqual([0, 1]);
 
         // Zero side effects on focus, camera, or frames
         expect(g1.focus).toBeNull();
@@ -266,8 +292,10 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
         expect(g1.frames).toBe(beforeFrames);
 
         // Missing canvas returns safe empty/null values
-        expect(registry.getNeighbours({canvasId: 'missing', index: 0})).toEqual({depth: 1, nodes: [], total: 0, truncated: false});
-        expect(registry.getPath({canvasId: 'missing', from: 0, to: 1})).toEqual([]);
-        expect(registry.getViewState({canvasId: 'missing'})).toBeNull()
+        expect(await registry.getNeighbours({canvasId: 'missing', index: 0})).toEqual({depth: 1, neighbours: [], node: null, total: 0, truncated: false});
+        expect(await registry.getPath({canvasId: 'missing', from: 0, to: 1})).toEqual({found: false, from: null, length: 0, nodes: [], to: null});
+        expect(await registry.getViewState({canvasId: 'missing'})).toBeNull();
+        expect(await registry.describeScene({canvasId: 'missing'})).toBeNull();
+        expect(await registry.findNodes({canvasId: 'missing', name: 'centre'})).toEqual({matches: [], total: 0, truncated: false})
     })
 });

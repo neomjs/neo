@@ -420,7 +420,7 @@ class GraphScene extends Base {
             weights[bundle++]       = weight
         }
 
-        return {bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], ranges, sizes: spans, weights}
+        return {bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], members, ranges, sizes: spans, weights}
     }
 
     /**
@@ -1429,6 +1429,20 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Points the current frame draws for picking and viewport inspection: cluster centroids at the far
+     * level, else every node. Subclasses with time-dependent visibility override this seam.
+     * @returns {{count: Number, ids?: Number[], kind: String, positions: Float32Array}|null}
+     * @protected
+     */
+    getDrawnPoints() {
+        let me = this, {scene} = me;
+
+        return !scene?.count ? null : me.getLodLevel() === 'far'
+            ? {count: scene.lod.count, ids: scene.lod.ids, kind: 'clusters', positions: scene.lod.centroids}
+            : {count: scene.count, kind: 'nodes', positions: scene.positions}
+    }
+
+    /**
      * @summary Remote entry for tests and diagnostics: the camera and whether a flight moves it, the drawing
      * buffer, the scene's counts, the level of detail of a clustered scene (`null` otherwise), the scene's
      * labels with the ones the last frame drew, names included (`null` without labels or names), the near look's
@@ -1527,6 +1541,30 @@ class GraphScene extends Base {
         }
 
         return this.constructor.nearShare({fade: nearStyle.fade, near: lod.near, ratio: camera.dist / fittedDistance})
+    }
+
+    /**
+     * @summary Shared screen-projection matrix and CSS viewport frame used by both {@link #pick} and viewport
+     * inspection so window offsets and partial views follow one rule.
+     * @param {Object} [data]          Optional routing payload
+     * @param {String} [data.canvasId] Target window canvas identifier
+     * @returns {{height: Number, M: Float32Array, offsetX: Number, offsetY: Number, pictureHeight: Number, pictureWidth: Number, width: Number}}
+     * @protected
+     */
+    getViewFrame(data) {
+        let me                    = this,
+            {canvasSize, picture} = me,
+            {css}                 = picture,
+            pictureHeight         = css?.height ?? picture.height,
+            pictureWidth          = css?.width  ?? picture.width;
+
+        return {
+            height : canvasSize?.height ?? pictureHeight,
+            M      : me.matrix(false),
+            offsetX: css?.x ?? 0, offsetY: css?.y ?? 0,
+            pictureHeight, pictureWidth,
+            width  : canvasSize?.width ?? pictureWidth
+        }
     }
 
     /**
@@ -1873,28 +1911,19 @@ class GraphScene extends Base {
      * `pickRadius`, against the current camera, so a hover answers right after an orbit. At the far level
      * no node is drawn, so none answers.
      * @param {Object} data
-     * @param {Number} data.x Canvas-relative, CSS pixels
-     * @param {Number} data.y
+     * @param {String} [data.canvasId] Optional window canvas identifier
+     * @param {Number} data.x          Canvas-relative, CSS pixels
+     * @param {Number} data.y          Canvas-relative, CSS pixels
      * @returns {Number} The node's index, or `-1`
      */
-    pick({x, y}) {
-        let me = this, {canvasSize, scene} = me;
+    pick(data) {
+        let me = this, drawn = me.canvasSize && me.getDrawnPoints();
 
-        if (!scene || !canvasSize || me.getLodLevel() === 'far') {
-            return -1
-        }
+        if (!drawn || drawn.kind !== 'nodes' || drawn.count < 1) return -1;
 
-        let {css} = me.picture;
+        let {M, offsetX, offsetY, pictureHeight, pictureWidth} = me.getViewFrame(data);
 
-        return me.constructor.pickNearest({
-            M        : me.matrix(false),
-            height   : css.height,
-            positions: scene.positions,
-            radius   : me.pickRadius,
-            width    : css.width,
-            x        : x + (css.x ?? 0),
-            y        : y + (css.y ?? 0)
-        })
+        return me.constructor.pickNearest({M, height: pictureHeight, positions: drawn.positions, radius: me.pickRadius, width: pictureWidth, x: data.x + offsetX, y: data.y + offsetY})
     }
 
     /**
@@ -2006,43 +2035,28 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Remote entry restoring camera framing across window transfers.
-     * @param {Object} camera
-     * @param {Number} [camera.dist]
-     * @param {Number} [camera.pitch]
-     * @param {Number[]} [camera.target]
-     * @param {Boolean} [camera.touched]
-     * @param {Number} [camera.yaw]
+     * @summary Remote entry setting or restoring camera framing. Clamps `dist` to the renderer's `zoom` range and
+     * `pitch` to `[-1.45, 1.45]`, and defaults `touched` to `true` so subsequent resizes keep the framing.
+     * @param {Object}   camera           Camera parameters
+     * @param {Number}   [camera.dist]    Orbit distance from target
+     * @param {Number}   [camera.pitch]   Vertical orbit angle in radians
+     * @param {Number[]} [camera.target]  3D orbit target `[x, y, z]`
+     * @param {Boolean}  [camera.touched] Whether the camera counts as user-positioned (defaults to `true`)
+     * @param {Number}   [camera.yaw]     Horizontal orbit angle in radians
      */
     setCamera(camera) {
-        if (!camera) {
-            return
-        }
+        if (!camera) return;
 
-        let me = this;
+        let me                                      = this,
+            {camera: current, fittedDistance, zoom} = me,
+            {dist, pitch, target, touched, yaw}     = camera;
 
         me.flightPlan = null;
-
-        if (Number.isFinite(camera.dist)) {
-            me.camera.dist = camera.dist
-        }
-
-        if (Number.isFinite(camera.pitch)) {
-            me.camera.pitch = Math.min(1.45, Math.max(-1.45, camera.pitch))
-        }
-
-        if (Number.isFinite(camera.yaw)) {
-            me.camera.yaw = camera.yaw
-        }
-
-        if (Array.isArray(camera.target) && camera.target.length === 3) {
-            me.camera.target = [...camera.target]
-        }
-
-        if (camera.touched !== undefined) {
-            me.camera.touched = Boolean(camera.touched)
-        }
-
+        Number.isFinite(dist)  && (current.dist  = Math.min(fittedDistance * zoom.max, Math.max(fittedDistance * zoom.min, dist)));
+        Number.isFinite(pitch) && (current.pitch = Math.min(1.45, Math.max(-1.45, pitch)));
+        Number.isFinite(yaw)   && (current.yaw   = yaw);
+        Array.isArray(target) && target.length === 3 && target.every(Number.isFinite) && (current.target = [...target]);
+        current.touched = touched === undefined ? true : Boolean(touched);
         me.requestFrame()
     }
 
