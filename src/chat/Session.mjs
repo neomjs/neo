@@ -776,8 +776,13 @@ class Session extends Base {
         if (run.resume?.length > 0) {
             ids = new Set(me.#failedResume?.anchorMessageId === run.anchorMessageId ? me.#failedResume.failedMessageIds : []);
             if (run.anchorMessageId) ids.add(run.anchorMessageId);
-            for (const rec of run.touchedRecords) ids.add(rec.id);
-            if (run.tipRecord) ids.add(run.tipRecord.id);
+            for (const rec of run.touchedRecords) {
+                if (!run.existingMessageIds.has(rec.id)) ids.add(rec.id)
+            }
+
+            if (run.tipRecord && !run.existingMessageIds.has(run.tipRecord.id)) {
+                ids.add(run.tipRecord.id)
+            }
             me.#failedResume = {anchorMessageId: run.anchorMessageId, failedMessageIds: ids, resume: run.resume}
         } else {
             me.#failedResume = null
@@ -960,14 +965,15 @@ class Session extends Base {
         run         = {
             abortController,
             anchorMessageId,
-            hadRunError   : false,
+            existingMessageIds: new Set([...activeIds, ...offBranchIds]),
+            hadRunError       : false,
             resolveStop,
-            resume        : resumeList,
+            resume            : resumeList,
             runId,
-            sawRunFinished: false,
-            tipRecord     : anchorMessageId ? me.store.get(anchorMessageId) : null,
+            sawRunFinished    : false,
+            tipRecord         : anchorMessageId ? me.store.get(anchorMessageId) : null,
             token,
-            touchedRecords: new Set()
+            touchedRecords    : new Set()
         };
 
         me.#activeRun = run;
