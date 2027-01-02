@@ -472,6 +472,70 @@ test.describe('Neo.chat.MessageList — variable-height 10k virtualization, scro
         expect(metrics.jumpsBack).toBe(0);
         expect(metrics.minMounted).toBeGreaterThan(0);
         expect(metrics.maxMounted).toBeLessThanOrEqual(40)
+    });
+
+    test('measures unscaled layout heights and preserves scroll anchor under a CSS-scaled ancestor', async ({page}) => {
+        const app = page.workers().find(worker => worker.url().includes('/worker/App.mjs'));
+
+        await page.evaluate(() => ChatMessageListTestApp.HarnessApi.scrollToMessage({id: 'msg-10'}));
+        await settleFrames(page, 6);
+
+        const before = await readTopVisibleRow(page);
+
+        expect(before).not.toBeNull();
+
+        await page.evaluate(listId => {
+            Object.assign(document.getElementById(listId).style, {transform: 'scale(0.5)', transformOrigin: 'top left'})
+        }, LIST_ID);
+        await settleFrames(page, 4);
+
+        const scaled = await page.evaluate(rowsId => {
+            const row = document.querySelector(`#${rowsId} > li.neo-chat-message-row[data-record-id="msg-10"]`);
+
+            return {layoutHeight: row.offsetHeight, visualHeight: row.getBoundingClientRect().height}
+        }, ROWS_ID);
+
+        expect(scaled.visualHeight).toBeLessThan(scaled.layoutHeight * 0.6);
+
+        // Prepending older rows invokes measureMountedSlotsAndAnchor() on staying slots while the ancestor is scaled.
+        await page.evaluate(() => ChatMessageListTestApp.HarnessApi.prependOlderBatch({count: 50}));
+        await settleFrames(page, 8);
+
+        await page.evaluate(listId => {
+            Object.assign(document.getElementById(listId).style, {transform: '', transformOrigin: ''})
+        }, LIST_ID);
+        await settleFrames(page, 6);
+
+        const domHeights = await page.evaluate(rowsId => [...document.querySelectorAll(`#${rowsId} > li.neo-chat-message-row`)].map(row => ({
+            layoutHeight: row.offsetHeight,
+            recordId    : row.dataset.recordId
+        })), ROWS_ID);
+
+        const geometryHeights = await app.evaluate(([rowsId, ids]) => {
+            const rows = Neo.getComponent(rowsId);
+
+            return ids.map(id => {
+                const record = rows.store.get(id);
+
+                return record ? rows.geometry.heightAt(rows.store.indexOf(record)) : -1
+            })
+        }, [ROWS_ID, domHeights.map(item => item.recordId)]);
+
+        expect(domHeights.length).toBeGreaterThan(0);
+
+        for (let i = 0; i < domHeights.length; i++) {
+            const {layoutHeight, recordId} = domHeights[i];
+
+            expect(
+                Math.abs(geometryHeights[i] - layoutHeight),
+                `${recordId}: RowGeometry height (${geometryHeights[i]}) must match unscaled layout height (${layoutHeight})`
+            ).toBeLessThanOrEqual(1.5)
+        }
+
+        const afterTop = await readRowTopById(page, before.recordId);
+
+        expect(afterTop, 'anchored row must remain mounted after removing ancestor transform').not.toBeNull();
+        expect(Math.abs(afterTop - before.topOffset)).toBeLessThanOrEqual(1)
     })
 });
 

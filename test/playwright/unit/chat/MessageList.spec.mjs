@@ -772,5 +772,49 @@ test.describe('Neo.chat.MessageList & Neo.chat.MessageRows', () => {
             if (origFocus) Neo.main.DomAccess.focus = origFocus;
             else delete Neo.main.DomAccess.focus
         }
+    });
+
+    test('measureMountedSlotsAndAnchor reads transform-immune layout rects via getLayoutRect', async () => {
+        let store = Neo.create(MessagesStore, {data: createMessages(4, 'rect')}),
+            list  = Neo.create(MessageList, {
+                appName,
+                height    : 300,
+                listConfig: {estimatedItemHeight: 60},
+                store
+            });
+        created.push(store, list);
+        await list.initVnode();
+
+        let rows                = list.getList(),
+            domAccess           = Neo.main.DomAccess,
+            origGetLayoutRect   = domAccess.getLayoutRect,
+            origGetBoundingRect = domAccess.getBoundingClientRect,
+            layoutRectCalls     = [],
+            boundingRectCalls   = [];
+
+        rows.mounted = true;
+
+        domAccess.getLayoutRect = async payload => {
+            layoutRectCalls.push(payload);
+            return payload.id.map((_, i) => ({height: 112 + i * 10, width: 600}))
+        };
+        domAccess.getBoundingClientRect = async payload => {
+            boundingRectCalls.push(payload);
+            return payload.id.map((_, i) => ({height: 56 + i * 5, width: 300}))
+        };
+
+        try {
+            await rows.measureMountedSlotsAndAnchor();
+
+            expect(boundingRectCalls).toHaveLength(0);
+            expect(layoutRectCalls).toHaveLength(1);
+            expect(layoutRectCalls[0].windowId).toBe(rows.windowId);
+            expect(layoutRectCalls[0].id).toHaveLength(4);
+            expect(rows.geometry.heightAt(0)).toBe(112);
+            expect(rows.geometry.heightAt(3)).toBe(142)
+        } finally {
+            domAccess.getLayoutRect         = origGetLayoutRect;
+            domAccess.getBoundingClientRect = origGetBoundingRect
+        }
     })
 });
