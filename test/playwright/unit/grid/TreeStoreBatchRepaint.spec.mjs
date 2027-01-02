@@ -301,5 +301,59 @@ test.describe('Neo.grid.Container TreeStore batch sibling repaint and CSV export
             'Task D,4',
             'Wrap Up,10'
         ].join('\r\n'))
+    });
+
+    test('clearing a pooled row slot resets renderedRecordVersion so idle empty slots skip redundant VDOM rebuilds', async () => {
+        const store = Neo.create(TreeStore, {
+            autoInitRecords: true,
+            model          : RepaintModel,
+            sorters        : [{property: 'score', direction: 'ASC', reapplyOnRecordChange: true}],
+            data           : [
+                {id: 'p', name: 'Parent', score: 0, active: false, isLeaf: false, collapsed: false},
+                {id: 'a', parentId: 'p', name: 'Alpha', score: 1, active: true, isLeaf: true},
+                {id: 'b', parentId: 'p', name: 'Beta',  score: 2, active: true, isLeaf: true}
+            ]
+        });
+
+        await store.ready();
+        store.filters = [{property: 'active', value: true, reapplyOnRecordChange: true}];
+
+        const grid = await mountTreeGrid({
+            availableRows: 5,
+            columns      : [
+                {dataField: 'name',  text: 'Name',  type: 'tree', width: 250},
+                {dataField: 'score', text: 'Score', width: 100}
+            ],
+            store
+        });
+
+        const recB = store.get('b'),
+              slot = rowForKey(grid, 'b');
+
+        expect(slot.rowIndex).toBe(2);
+        expect(slot.renderedRecordVersion).toBe(recB.version);
+
+        // Hide B so row slot 2 transitions from a hydrated record to an empty hidden pool slot
+        store.updateRows([{key: 'b', values: {active: false}}]);
+        await grid.view.promiseUpdate();
+
+        expect(slot.record).toBe(null);
+        expect(slot.vdom.style.display).toBe('none');
+        expect(slot.renderedRecordVersion).toBe(null);
+
+        // Re-updating the already-empty slot must short-circuit instead of treating stale renderedRecordVersion as changed
+        expect(slot.updateContent({record: null, rowIndex: slot.rowIndex, silent: true})).toBe(false);
+
+        // Bringing B back repaints the slot cleanly with the updated record version and ARIA state
+        store.updateRows([{key: 'b', values: {active: true}}]);
+        await grid.view.promiseUpdate();
+
+        const repaintedB = rowForKey(grid, 'b');
+
+        expect(repaintedB.rowIndex).toBe(2);
+        expect(repaintedB.vdom.style.display).toBe(null);
+        expect(repaintedB.renderedRecordVersion).toBe(recB.version);
+        expect(repaintedB.vdom['aria-posinset']).toBe(2);
+        expect(repaintedB.vdom['aria-setsize']).toBe(2)
     })
 });

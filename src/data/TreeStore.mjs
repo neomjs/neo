@@ -10,6 +10,7 @@ const
     initialIndexSymbol = Symbol.for('initialIndex'),
     isFiltered         = Symbol.for('isFiltered'),
     isSorted           = Symbol.for('isSorted'),
+    projectionFields   = new Set(['childCount', 'collapsed', 'siblingCount', 'siblingIndex']),
     silentUpdateMode   = Symbol.for('silentUpdateMode'),
     updatingIndex      = Symbol.for('updatingIndex');
 
@@ -78,12 +79,25 @@ class TreeStore extends Store {
     }
 
     /**
+     * Active `onRecordChange` payload while `super.onRecordChange` evaluates `shouldReapplyFilters`.
+     * @member {Object|null} #activeRecordChange=null
+     * @private
+     */
+    #activeRecordChange = null
+    /**
      * The foundation of the Structural Layer. A map containing all nodes (visible or hidden)
      * keyed by their keyProperty, ensuring O(1) node retrieval regardless of expansion state.
      * @member {Map} #allRecordsMap
      * @private
      */
     #allRecordsMap = new Map()
+    /**
+     * Coalesces silent derived field changes on hydrated records during an `updateRows` batch so each affected
+     * record publishes once with `isBatch: true` after projection settles and before `rowsChange`.
+     * @member {Map<Object, Map<String, Object>>} #batchDerivedChanges
+     * @private
+     */
+    #batchDerivedChanges = new Map()
     /**
      * The hierarchy of the Structural Layer. A map containing arrays of child nodes,
      * keyed by their parentId (or 'root'), enabling fast top-down recursive operations.
@@ -93,7 +107,8 @@ class TreeStore extends Store {
     #childrenMap = new Map()
     /**
      * True while derived projection writes (`collapsed`, `childCount`, sibling ARIA stats) publish after
-     * `doSort()` or `filter()`, preventing re-entrant local filter or sort reapplication.
+     * `doSort()`, `filter()`, or `clearFilters()`, suppressing re-entrant filter or sort reapplication only
+     * for changes limited to those four tree-owned projection fields.
      * @member {Boolean} #settlingProjection=false
      * @private
      */
@@ -221,6 +236,7 @@ class TreeStore extends Store {
 
         super.onItemsRemoved(me.#allRecordsMap.values());
         me.#allRecordsMap.clear();
+        me.#batchDerivedChanges.clear();
         me.#childrenMap.clear();
         me._keptNodes?.clear();
         me._keptNodes = null;
@@ -249,11 +265,7 @@ class TreeStore extends Store {
 
         me[isFiltered] = false;
         me.reprojectVisibleItems();
-
-        // Restore structural sibling stats
-        for (let parentId of me.#childrenMap.keys()) {
-            me.updateSiblingStats(parentId)
-        }
+        me.settleSiblingStats();
 
         if (!silent && me[updatingIndex] === 0) {
             me.fire('filter', {
@@ -384,6 +396,7 @@ class TreeStore extends Store {
 
         me.pathNormalizer?.destroy();
         me.#allRecordsMap.clear();
+        me.#batchDerivedChanges.clear();
         me.#childrenMap.clear();
         me._keptNodes?.clear();
         super.destroy(...args)
@@ -425,15 +438,7 @@ class TreeStore extends Store {
         me.reprojectVisibleItems();
 
         // 3. Update sibling stats after the projection settles
-        let prevSettling = me.#settlingProjection;
-        me.#settlingProjection = true;
-        try {
-            for (let parentId of me.#childrenMap.keys()) {
-                me.updateSiblingStats(parentId)
-            }
-        } finally {
-            me.#settlingProjection = prevSettling
-        }
+        me.settleSiblingStats();
 
         // 4. Fire the sort event, passing the flat view items
         if (!silent && me[updatingIndex] === 0) {
@@ -645,8 +650,8 @@ class TreeStore extends Store {
                         if (node.isRecord && me.model?.fieldsMap?.has('collapsed')) {
                             let changedFields = [];
                             node.notifyChange({changedFields, fields: {collapsed: false}, model: me.model, record: node}, true);
-                            if (!me.isUpdatingRows && changedFields.length > 0) {
-                                autoExpanded.push({fields: changedFields, record: node})
+                            if (changedFields.length > 0) {
+                                me.isUpdatingRows ? me.recordBatchDerivedChanges(node, changedFields) : autoExpanded.push({fields: changedFields, record: node})
                             }
                         } else {
                             node.collapsed = false
@@ -675,25 +680,30 @@ class TreeStore extends Store {
         me.reprojectVisibleItems();
 
         // 4. Publish deferred auto-expand changes and update sibling stats against the settled projection
-        let prevSettling = me.#settlingProjection;
-        me.#settlingProjection = true;
-        try {
-            for (let i = 0, len = autoExpanded.length; i < len; i++) {
-                RecordFactory.onRecordChange({fields: autoExpanded[i].fields, model: me.model, record: autoExpanded[i].record})
-            }
-
-            for (let parentId of me.#childrenMap.keys()) {
-                me.updateSiblingStats(parentId)
-            }
-        } finally {
-            me.#settlingProjection = prevSettling
-        }
+        me.settleSiblingStats(autoExpanded);
 
         if (!silent && me[updatingIndex] === 0) {
             me.fire('filter', {
                 isFiltered: me[isFiltered],
                 scope     : me
             })
+        }
+    }
+
+    /**
+     * @summary Publishes coalesced batch-derived record changes once per record with `isBatch: true` before
+     * reactive effects flush and `rowsChange` fires.
+     * @param {Error[]} [errors] Collects subscriber errors for the enclosing batch
+     * @protected
+     */
+    flushBatchRecords(errors) {
+        let me = this;
+
+        while (me.#batchDerivedChanges.size > 0) {
+            let changes = [...me.#batchDerivedChanges].map(([record, byField]) => ({fields: [...byField.values()], record}));
+
+            me.#batchDerivedChanges.clear();
+            me.publishBatchRecords(changes, errors)
         }
     }
 
@@ -732,12 +742,13 @@ class TreeStore extends Store {
      * **Cost:** an O(1) lookup of the child array, then O(k) to hydrate and copy its k entries — not
      * O(1) overall.
      *
-     * **Visibility vs order — they behave differently, and only one is independent:**
-     * - *Independent:* expansion and filtering. A collapsed or filtered-out branch still returns its
-     *   children, because visibility is a property of the projection, not of the hierarchy.
-     * - *NOT independent:* order. `doSort()` reorders the child arrays in the Structural Layer itself,
-     *   so the returned sibling order follows the store's current sort. That is the intended contract —
-     *   it is how a level-at-a-time consumer inherits ordering it never has to implement.
+     * **Visibility vs order — they behave differently:**
+     * - *Visibility:* expansion does not affect `getChildren()`, and filtering never hides structural children
+     *   from it, because visibility is a property of the projection, not of the hierarchy.
+     * - *Order:* `doSort()` — and `filter()` when `autoSort` and sorters are active, matching flat `Store` —
+     *   reorders the child arrays in the Structural Layer itself, so the returned sibling order follows the
+     *   store's current sort. That is the intended contract — it is how a level-at-a-time consumer inherits
+     *   ordering it never has to implement.
      *
      * Consumers rendering one level at a time — a cascading menu, a breadcrumb, a column browser —
      * need exactly this: a branch's children without expanding the branch as a side effect.
@@ -1016,6 +1027,18 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Tracks the active record-change payload so {@link #shouldReapplyFilters} can scope projection
+     * settlement suppression to the four tree-owned projection fields (`collapsed`, `childCount`, `siblingCount`,
+     * `siblingIndex`) while letting listener writes to any other field through.
+     * @param {Object} data Record change payload forwarded from {@link Neo.data.RecordFactory#onRecordChange}
+     */
+    onRecordChange(data) {
+        let me = this, previous = me.#activeRecordChange;
+        me.#activeRecordChange = data;
+        try { super.onRecordChange(data) } finally { me.#activeRecordChange = previous }
+    }
+
+    /**
      * @summary Rebuilds the Projection Layer's internal indexing arrays and map to match the flat `_items` array.
      *
      * This method is an architectural requirement when performing bulk projections (like `expandAll`,
@@ -1066,6 +1089,28 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Coalesces silent derived field deltas on a hydrated record for one `isBatch: true` publication
+     * before `rowsChange`.
+     * @param {Object}   record        Hydrated record whose derived fields changed silently
+     * @param {Object[]} changedFields Native `{name, oldValue, value}` deltas from `RecordFactory#setRecordFields`
+     * @protected
+     */
+    recordBatchDerivedChanges(record, changedFields) {
+        let me      = this,
+            byField = me.#batchDerivedChanges.get(record);
+
+        if (!byField) me.#batchDerivedChanges.set(record, byField = new Map());
+
+        for (let change of changedFields) {
+            let existing = byField.get(change.name);
+            if (existing) Neo.isEqual(existing.oldValue, change.value) ? byField.delete(change.name) : (existing.value = change.value);
+            else byField.set(change.name, {...change})
+        }
+
+        byField.size === 0 && me.#batchDerivedChanges.delete(record)
+    }
+
+    /**
      * @summary Rebuilds the flat visible projection (`_items`), key/count maps, and value bands from the Structural Layer.
      * @protected
      */
@@ -1084,24 +1129,72 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Suppresses re-entrant filter reapplication while derived projection stats are publishing.
+     * @summary Writes derived fields on a hydrated record: immediately outside an `updateRows` batch, or silently
+     * while queueing the real deltas for one `isBatch: true` publication before `rowsChange`.
+     * @param {Object} record Hydrated record to update
+     * @param {Object} fields Derived field values to write
+     * @protected
+     */
+    setDerivedFields(record, fields) {
+        let me = this;
+        if (!me.isUpdatingRows) { record.set(fields); return }
+
+        let changedFields = [];
+        record.notifyChange({changedFields, fields, model: me.model, record}, true);
+        changedFields.length > 0 && me.recordBatchDerivedChanges(record, changedFields)
+    }
+
+    /**
+     * @summary Publishes deferred auto-expansions and updates sibling stats across every parent while guarding
+     * against projection-field filter/sort re-entry.
+     * @param {Array<{fields: Object[], record: Object}>} [autoExpanded] Deferred auto-expand payloads from `filter()`
+     * @protected
+     */
+    settleSiblingStats(autoExpanded) {
+        let me = this, prevSettling = me.#settlingProjection;
+        me.#settlingProjection = true;
+        try {
+            autoExpanded?.forEach(({fields, record}) => RecordFactory.onRecordChange({fields, model: me.model, record}));
+            for (let parentId of me.#childrenMap.keys()) me.updateSiblingStats(parentId)
+        } finally {
+            me.#settlingProjection = prevSettling
+        }
+    }
+
+    /**
+     * @summary Suppresses re-entrant filter reapplication during projection settlement only when every changed
+     * field is one of the four tree-owned projection fields (`collapsed`, `childCount`, `siblingCount`,
+     * `siblingIndex`). Any change touching another field passes through.
      * @param {Object|null} record   The changed record, or null for an `updateRows` batch
      * @param {Object[]}    [fields] The changed fields, `{name}` each
      * @returns {Boolean}
      * @protected
      */
     shouldReapplyFilters(record, fields) {
-        return !this.#settlingProjection && super.shouldReapplyFilters(record, fields)
+        let me           = this,
+            activeFields = fields;
+
+        if (!activeFields && record && me.#activeRecordChange?.record === record) {
+            activeFields           = me.#activeRecordChange.fields;
+            me.#activeRecordChange = null
+        }
+
+        return !(me.#settlingProjection && activeFields?.length > 0 && activeFields.every(({name}) => projectionFields.has(name))) &&
+            super.shouldReapplyFilters(record, fields)
     }
 
     /**
-     * @summary Suppresses re-entrant sorter reapplication while derived projection stats are publishing.
+     * @summary Suppresses re-entrant sorter reapplication during projection settlement only when every changed
+     * field is one of the four tree-owned projection fields (`collapsed`, `childCount`, `siblingCount`,
+     * `siblingIndex`). Any change touching another field passes through.
      * @param {Object} data Record change descriptor
      * @returns {Boolean}
      * @protected
      */
     shouldReapplySorters(data) {
-        return !this.#settlingProjection && super.shouldReapplySorters(data)
+        let fields = data?.fields;
+        return !(this.#settlingProjection && fields?.length > 0 && fields.every(({name}) => projectionFields.has(name))) &&
+            super.shouldReapplySorters(data)
     }
 
     /**
@@ -1746,70 +1839,55 @@ class TreeStore extends Store {
      * during high-frequency VDOM rendering cycles.
      *
      * Outside an `updateRows` batch, hydrated records publish their writes so each changed record fires one
-     * `recordChange`. During `isUpdatingRows`, hydrated records update via `setSilent` so no unflagged mid-batch
-     * `recordChange` fires while incrementing record versions for view repaint detection. Raw rows always stay raw.
+     * `recordChange`. During `isUpdatingRows`, hydrated records update silently and queue their changed fields to
+     * publish once per record with `isBatch: true` before reactive effects flush and `rowsChange` fires, while
+     * incrementing record versions for view repaint detection. Raw rows always stay raw.
      * @param {String|Number} parentId The ID of the parent node (or 'root').
      * @protected
      */
     updateSiblingStats(parentId) {
         let me       = this,
-            siblings = me.#childrenMap.get(parentId);
+            siblings = me.#childrenMap.get(parentId),
+            count    = 0;
 
+        // 1. Calculate visible sibling count without allocating an array
         if (siblings) {
-            let count = 0;
-
-            // 1. Calculate count without allocating an array
             if (me._keptNodes) {
                 for (let i = 0; i < siblings.length; i++) {
-                    if (me._keptNodes.has(me.getKey(siblings[i]))) {
-                        count++
-                    }
+                    if (me._keptNodes.has(me.getKey(siblings[i]))) count++
                 }
             } else {
                 count = siblings.length
             }
+        }
 
-            // 2. Update Parent's childCount
-            if (parentId !== 'root') {
-                let parentNode = me.#allRecordsMap.get(parentId);
-                if (parentNode && parentNode.childCount !== count) {
-                    if (parentNode.isRecord && me.isUpdatingRows) {
-                        parentNode.setSilent({childCount: count})
-                    } else {
-                        parentNode.childCount = count
-                    }
-                }
+        // 2. Update Parent's childCount
+        if (parentId !== 'root') {
+            let parentNode = me.#allRecordsMap.get(parentId);
+            if (parentNode && parentNode.childCount !== count) {
+                parentNode.isRecord && me.model?.fieldsMap?.has('childCount')
+                    ? me.setDerivedFields(parentNode, {childCount: count})
+                    : (parentNode.childCount = count)
             }
+        }
 
-            // 3. Update Siblings' ARIA stats
+        // 3. Update Siblings' ARIA stats
+        if (siblings) {
             let index = 1;
             for (let i = 0; i < siblings.length; i++) {
                 let sibling = siblings[i];
-
-                if (me._keptNodes && !me._keptNodes.has(me.getKey(sibling))) {
-                    continue
-                }
+                if (me._keptNodes && !me._keptNodes.has(me.getKey(sibling))) continue;
 
                 if (sibling.siblingCount !== count || sibling.siblingIndex !== index) {
                     if (sibling.isRecord) {
-                        // One set() / setSilent() call, since two assignments would publish two changes
-                        sibling[me.isUpdatingRows ? 'setSilent' : 'set']({siblingCount: count, siblingIndex: index})
+                        // One set() / silent batch write, since two assignments would publish two changes
+                        me.setDerivedFields(sibling, {siblingCount: count, siblingIndex: index})
                     } else {
                         sibling.siblingCount = count;
                         sibling.siblingIndex = index // 1-based for ARIA
                     }
                 }
-                index++;
-            }
-        } else if (parentId !== 'root') {
-            // The parent has no children left.
-            let parentNode = me.#allRecordsMap.get(parentId);
-            if (parentNode && parentNode.childCount !== 0) {
-                if (parentNode.isRecord && me.isUpdatingRows) {
-                    parentNode.setSilent({childCount: 0})
-                } else {
-                    parentNode.childCount = 0
-                }
+                index++
             }
         }
     }
