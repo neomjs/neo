@@ -12,15 +12,16 @@ import {test, expect} from '../../fixtures.mjs';
  */
 
 const
-    FIXTURE = 'test/playwright/component/apps/buffered-list-selection/index.html',
-    LIST_ID = 'buffered-list-selection-under-test';
+    FIXTURE = 'test/playwright/component/apps/buffered-list/index.html',
+    LIST_ID = 'buffered-list-under-test';
 
 const rows = page => page.locator(`#${LIST_ID} > li.neo-list-item`);
 
 /**
- * Reads the focused row's record and whether it sits completely inside the list viewport.
+ * Reads the focused row's record, whether it sits completely inside the list viewport,
+ * and the current scroll position.
  * @param {Object} page
- * @returns {Promise<{recordId: String|null, text: String|null, inView: Boolean}>}
+ * @returns {Promise<{recordId: String|null, text: String|null, inView: Boolean, scrollTop: Number}>}
  */
 const focusedRow = page => page.evaluate(listId => {
     const list       = document.getElementById(listId),
@@ -32,9 +33,10 @@ const focusedRow = page => page.evaluate(listId => {
           focusedTxt = row?.textContent?.trim() ?? null;
 
     return {
-        recordId: focusedId,
-        text    : focusedTxt,
-        inView  : Boolean(rowRect && rowRect.top >= listRect.top - 1 && rowRect.bottom <= listRect.bottom + 1)
+        recordId : focusedId,
+        text     : focusedTxt,
+        inView   : Boolean(rowRect && rowRect.top >= listRect.top - 1 && rowRect.bottom <= listRect.bottom + 1),
+        scrollTop: list.scrollTop
     }
 }, LIST_ID);
 
@@ -44,8 +46,13 @@ const workerState = page => page.evaluate(
 );
 
 test.describe('Neo.list.Buffered — selection and arrow navigation with internal ids', () => {
-    test('a click selects its record and Enter selects the focused record', async ({page}) => {
+    test.beforeEach(async ({page}) => {
         await page.goto(FIXTURE);
+        await expect(rows(page).nth(0)).toContainText('Record 0');
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, selectionModel: {}}), LIST_ID)
+    });
+
+    test('a click selects its record and Enter selects the focused record', async ({page}) => {
         await expect(rows(page).nth(2)).toContainText('Record 2');
 
         await rows(page).nth(2).click();
@@ -67,9 +74,6 @@ test.describe('Neo.list.Buffered — selection and arrow navigation with interna
     test('thirty ArrowDown and thirty ArrowUp presses land on the next record, fully in view', async ({page}) => {
         test.setTimeout(180000);
 
-        await page.goto(FIXTURE);
-        await expect(rows(page).nth(0)).toContainText('Record 0');
-
         await rows(page).nth(0).click();
         await expect(rows(page).nth(0)).toHaveClass(/neo-selected/);
 
@@ -77,34 +81,34 @@ test.describe('Neo.list.Buffered — selection and arrow navigation with interna
             for (const index of range) {
                 await page.keyboard.press(key);
 
+                let previousScrollTop = null;
+
                 await expect.poll(async () => {
                     const
                         focused                                            = await focusedRow(page),
-                        [focusedRecordId, isVdomUpdating, needsVdomUpdate] = await workerState(page);
+                        [focusedRecordId, isVdomUpdating, needsVdomUpdate] = await workerState(page),
+                        scrollStable                                       = focused.scrollTop === previousScrollTop;
+
+                    previousScrollTop = focused.scrollTop;
 
                     return {
-                        recordId: focused.recordId,
-                        text    : focused.text,
-                        inView  : focused.inView,
+                        recordId   : focused.recordId,
+                        text       : focused.text,
+                        inView     : focused.inView,
                         focusedRecordId,
                         isVdomUpdating,
-                        needsVdomUpdate
+                        needsVdomUpdate,
+                        focusSynced: focusedRecordId === focused.recordId,
+                        scrollStable
                     }
-                }, {message: `${key} -> Record ${index} focused, fully in view and settled`}).toMatchObject({
+                }, {message: `${key} -> Record ${index} focused, fully in view, focus synced and scroll settled`}).toMatchObject({
                     text           : `Record ${index}`,
                     inView         : true,
                     isVdomUpdating : false,
-                    needsVdomUpdate: false
-                });
-
-                const focused           = await focusedRow(page),
-                      [focusedRecordId] = await workerState(page);
-
-                expect(focusedRecordId, 'the worker tracks the record that owns DOM focus').toBe(focused.recordId);
-
-                // Human pacing: let the mount range, smooth scroll and focus reconciliation settle
-                // before the next key. Faster keys race the recycling and are out of scope here.
-                await page.waitForTimeout(600)
+                    needsVdomUpdate: false,
+                    focusSynced    : true,
+                    scrollStable   : true
+                })
             }
         };
 
