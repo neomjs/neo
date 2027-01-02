@@ -554,7 +554,7 @@ class Animate extends Base {
         });
 
         item.style = style;
-        item['data-neo-list-record'] = owner.store.getInternalKey(record) ?? JSON.stringify([typeof owner.store.getKey(record), owner.store.getKey(record)]);
+        item['data-neo-list-record'] = owner.store.getInternalId?.(record) ?? owner.store.getInternalKey(record) ?? JSON.stringify([typeof owner.store.getKey(record), owner.store.getKey(record)]);
         me.renderedRecords.set(item, record);
 
         return item

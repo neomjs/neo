@@ -618,6 +618,8 @@ class StoreSeal extends Base {
             }
         }
 
+        let inCollection = itemIndex !== -1 || map.has(pk) || map.has(rawKey) || map.has(rawPropertyKey);
+
         if (itemIndex !== -1) {
             collection._items[itemIndex] = record
         }
@@ -627,7 +629,7 @@ class StoreSeal extends Base {
             map.set(pk, record)
         }
 
-        if (collection.trackInternalId && internalKey && collection.internalIdMap.has(internalKey)) {
+        if (collection.trackInternalId && internalKey && (collection.internalIdMap.has(internalKey) || inCollection)) {
             collection.internalIdMap.set(internalKey, record)
         }
     }
@@ -870,7 +872,9 @@ class StoreSeal extends Base {
 
         let copy = RecordFactory.restoreOwnValues(Neo.clone(item, false, true));
 
-        return model?.hasNestedFields ? Neo.clone(copy, true, true) : copy
+        copy = model?.hasNestedFields ? Neo.clone(copy, true, true) : copy;
+        RecordFactory.copyRawInternalId(item, copy);
+        return copy
     }
 
     /**
@@ -944,8 +948,12 @@ class StoreSeal extends Base {
                 map.set(mapKey, raw)
             }
 
-            if (hasInternalId && collection.internalIdMap?.get(internalKey) === record) {
-                collection.internalIdMap.set(internalKey, raw)
+            if (internalKey && collection.internalIdMap?.get(internalKey) === record) {
+                if (hasInternalId) {
+                    collection.internalIdMap.set(internalKey, raw)
+                } else {
+                    collection.internalIdMap.delete(internalKey)
+                }
             }
         }
 
