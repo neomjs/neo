@@ -55,6 +55,12 @@ class TreeScene extends MultiWindowGraphScene {
          */
         sceneStyle: {beadAlpha: 0, beadSize: 0, beadsPerLeg: 0, edgeAlpha: .21, nodeAlpha: .95, pathAlpha: 0},
         /**
+         * The tree starts as a seed, its rows grow between `0` and `1`: a number, unlike a generic graph scene's
+         * `null` that shows every node.
+         * @member {Number|null} time=0
+         */
+        time: 0,
+        /**
          * @member {Object} zoom={max: 1.6, min: .12, speed: .0015}
          */
         zoom: {max: 1.6, min: .12, speed: .0015}

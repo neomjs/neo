@@ -4,12 +4,14 @@ import {exportPosterBlob} from '../util/canvas/PosterExport.mjs';
 const hasRaf = typeof requestAnimationFrame === 'function';
 
 /**
- * The one program. A vertex carries its position, colour and size. The size is the point's diameter in
+ * The one program. A vertex carries its position, colour, size and birth. The size is the point's diameter in
  * drawing-buffer pixels at the camera's target, scaled by the surface, raised to the near look's floor, and
  * shrinking with depth relative to the camera distance, so a far node reads far at any scene scale. Every
  * fragment fades a little with that relative depth. A node's focus pair says whether it was dimmed and whether it
  * is to be: the focus share eases between the two, and a dimmed node keeps `uDim` of its opacity, so focus changes
- * brightness, never hue. A vertex array without the pair reads `0, 0`: never dimmed. The output is premultiplied,
+ * brightness, never hue. A vertex array without the pair reads `0, 0`: never dimmed. A birth after `uTime`
+ * makes `vAlive` `0`, which the fragment discards, so the GPU hides a node without an upload and a line with
+ * either end unborn; a vertex array without births reads `0` and is always there. The output is premultiplied,
  * which an `alpha: true` canvas composites onto its ground.
  * @type {Object}
  */
@@ -19,31 +21,38 @@ layout(location = 0) in vec3  aPos;
 layout(location = 1) in vec3  aCol;
 layout(location = 2) in float aSize;
 layout(location = 3) in vec2  aFocus;
+layout(location = 4) in highp float aBirth;
 uniform mat4  uMvp;
 uniform float uDim;
 uniform float uDist;
 uniform float uFloor;
 uniform float uFocus;
 uniform float uScale;
+uniform highp float uTime;
 out vec3  vCol;
 out float vDepth;
 out float vKeep;
+out highp float vAlive;
 void main() {
     gl_Position  = uMvp * vec4(aPos, 1.0);
     vDepth       = gl_Position.w / uDist;
     gl_PointSize = max(aSize * uScale, uFloor) / max(vDepth, 0.1);
     vCol         = aCol;
     vKeep        = mix(1.0, uDim, mix(aFocus.x, aFocus.y, uFocus));
+    // an edge interpolates both ends, so one unborn end drops the whole line
+    vAlive       = aBirth <= uTime ? 1.0 : 0.0;
 }`,
     fragment: `#version 300 es
 precision mediump float;
 in vec3  vCol;
 in float vDepth;
 in float vKeep;
+in highp float vAlive;
 uniform float uAlpha;
 uniform float uRound;
 out vec4 outColor;
 void main() {
+    if (vAlive < 1.0) discard;
     float edge = 1.0;
     if (uRound > 0.5) {
         vec2  d  = gl_PointCoord - 0.5;
@@ -122,6 +131,12 @@ void main() {
  * two nodes, found by a breadth-first search over the scene's edges in this worker. The rest keeps `focusStyle.dim`
  * of its opacity, eased over `focusStyle.duration`, and the names in focus place before the others. The colours stay
  * the scene's own. A new scene keeps the focus and searches it again.
+ *
+ * A scene that carries `births` knows when each node appeared. `setTime` shows the scene as of a moment in the
+ * scene's own birth unit, or `null` for every node, easing there over a duration (`prefers-reduced-motion` jumps):
+ * a node born after it is hidden, an edge needs both ends, a path leg appears leg by leg and a cluster appears with
+ * its first node. On the GPU the birth is one more vertex attribute and the moment one uniform, so winding through
+ * a 100k-node scene uploads nothing. `pick`, labels and the stats read the same moment.
  *
  * Extend it with `singleton: true` and a `className` of your own. The camera math is static, so a test
  * reaches it without a GL context and a subclass can replace it; `normalizeScene` is the seam for a
@@ -225,7 +240,8 @@ class GraphScene extends Base {
          */
         pickRadius: 14,
         /**
-         * Remote method access: the base's lifecycle set plus the scene entry, `pick`, `flyTo`, `setFocus` and the stats.
+         * Remote method access: the base's lifecycle set plus the scene entry, `pick`, `flyTo`, `setFocus`, `setTime`
+         * and the stats.
          * @member {Object} remote
          * @protected
          */
@@ -242,6 +258,7 @@ class GraphScene extends Base {
                 'setFocus',
                 'setScene',
                 'setTheme',
+                'setTime',
                 'setView',
                 'toBlob',
                 'updateMouseState',
@@ -256,6 +273,14 @@ class GraphScene extends Base {
          * @member {Object} sceneStyle={beadAlpha: 0.55, beadSize: 24, beadsPerLeg: 18, edgeAlpha: 0.4, nodeAlpha: 0.95, pathAlpha: 0.9}
          */
         sceneStyle: {beadAlpha: 0.55, beadSize: 24, beadsPerLeg: 18, edgeAlpha: 0.4, nodeAlpha: 0.95, pathAlpha: 0.9},
+        /**
+         * The moment the scene is shown as of, or `null` to show every node. A node whose birth lies after it is
+         * hidden, an edge needs both ends, a path leg appears leg by leg and a cluster appears with its first node.
+         * Set it through {@link #setTime}, which can ease there.
+         * @member {Number|null} time_=null
+         * @reactive
+         */
+        time_: null,
         /**
          * @summary Full picture dimensions and the canvas's top-left offset in CSS pixels, or null to fit the canvas.
          * @member {Object|null} view_=null
@@ -315,19 +340,20 @@ class GraphScene extends Base {
      * densely in first-seen order. Each cluster gets one centroid: the mean position and colour of its
      * members, and a size that grows slowly with their number. The edges are re-ordered so each cluster's own
      * edges form one contiguous range, followed by the edges between clusters, which also collapse into one
-     * bundle per connected cluster pair.
+     * bundle per connected cluster pair. A cluster's birth is its earliest member's.
      * @param {Object} scene
+     * @param {Float32Array|null} [scene.births=null] One per node, relative to the scene's earliest birth
      * @param {Uint32Array} scene.clusters One cluster id per node
      * @param {Float32Array} scene.colors `r, g, b` per node
      * @param {Uint32Array} scene.edges Node index pairs
      * @param {Float32Array} scene.positions `x, y, z` per node
      * @param {Float32Array} scene.sizes One per node
-     * @returns {Object} `{bundles, centroids, clusterOf, colors, count, edges, ids, ranges, sizes, weights}`: `ids`
-     * maps a dense index back to its cluster id and `clusterOf` each node to its dense index, `ranges` holds a
-     * `start, count` pair of edge indices per cluster, `bundles` holds centroid index pairs and `weights` the
-     * number of edges each bundle stands for
+     * @returns {Object} `{births, bundles, centroids, clusterOf, colors, count, edges, ids, ranges, sizes, weights}`:
+     * `ids` maps a dense index back to its cluster id and `clusterOf` each node to its dense index, `ranges` holds
+     * a `start, count` pair of edge indices per cluster, `bundles` holds centroid index pairs and `weights` the
+     * number of edges each bundle stands for; `births` is one per cluster, `null` without scene births
      */
-    static clusterScene({clusters, colors, edges, positions, sizes}) {
+    static clusterScene({births = null, clusters, colors, edges, positions, sizes}) {
         let
             nodes     = clusters.length,
             dense     = new Map(),
@@ -345,21 +371,26 @@ class GraphScene extends Base {
         }
 
         let
-            count     = dense.size,
-            members   = new Uint32Array(count),
-            centroids = new Float32Array(count * 3),
-            tones     = new Float32Array(count * 3),
-            sizeSums  = new Float32Array(count),
-            spans     = new Float32Array(count),
-            own       = new Uint32Array(count),
-            bundleOf  = new Map(),
-            pairs     = edges.length / 2;
+            count        = dense.size,
+            members      = new Uint32Array(count),
+            centroids    = new Float32Array(count * 3),
+            tones        = new Float32Array(count * 3),
+            sizeSums     = new Float32Array(count),
+            spans        = new Float32Array(count),
+            clusterBirth = births ? new Float32Array(count).fill(Infinity) : null,
+            own          = new Uint32Array(count),
+            bundleOf     = new Map(),
+            pairs        = edges.length / 2;
 
         for (let i = 0; i < nodes; i++) {
             let cluster = clusterOf[i];
 
             members[cluster]++;
             sizeSums[cluster] += sizes[i];
+
+            if (clusterBirth) {
+                clusterBirth[cluster] = Math.min(clusterBirth[cluster], births[i])
+            }
 
             for (let axis = 0; axis < 3; axis++) {
                 centroids[cluster * 3 + axis] += positions[i * 3 + axis];
@@ -420,7 +451,7 @@ class GraphScene extends Base {
             weights[bundle++]       = weight
         }
 
-        return {bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], members, ranges, sizes: spans, weights}
+        return {births: clusterBirth, bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], members, ranges, sizes: spans, weights}
     }
 
     /**
@@ -518,6 +549,34 @@ class GraphScene extends Base {
                     for (let i = 0; i < width; i++) {
                         samples[at++] = values[a + i] + (values[b + i] - values[a + i]) * t
                     }
+                }
+            }
+        });
+
+        return samples
+    }
+
+    /**
+     * @summary One birth per path bead, as a leg appears when both its end nodes have: the later of the leg's two
+     * births, repeated for each of the leg's beads.
+     * @param {Object} options
+     * @param {Number} options.beadsPerLeg
+     * @param {Float32Array} options.births One per node
+     * @param {Uint32Array[]} options.paths Node index sequences
+     * @returns {Float32Array} One birth per bead, leg by leg
+     */
+    static sampleLegBirths({beadsPerLeg, births, paths}) {
+        let
+            legs    = paths.reduce((sum, path) => sum + Math.max(0, path.length - 1), 0),
+            samples = new Float32Array(legs * beadsPerLeg),
+            at      = 0;
+
+        paths.forEach(path => {
+            for (let leg = 0; leg < path.length - 1; leg++) {
+                let birth = Math.max(births[path[leg]], births[path[leg + 1]]);
+
+                for (let k = 0; k < beadsPerLeg; k++) {
+                    samples[at++] = birth
                 }
             }
         });
@@ -850,21 +909,28 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary The node nearest a surface position whose projected centre lies within the radius.
+     * @summary The node nearest a surface position whose projected centre lies within the radius, among the nodes
+     * born at `time` when `births` is given.
      * @param {Object} options
+     * @param {Float32Array|null} [options.births=null] One birth per node
      * @param {Float32Array} options.M The model-view-projection
      * @param {Number} options.height The surface height, in the unit of `x`, `y` and `radius`
      * @param {Float32Array} options.positions `x, y, z` per node
      * @param {Number} options.radius
+     * @param {Number|null} [options.time=null] The shown moment; `null` admits every node
      * @param {Number} options.width
      * @param {Number} options.x
      * @param {Number} options.y
      * @returns {Number} The node's index, or `-1`
      */
-    static pickNearest({M, height, positions, radius, width, x, y}) {
+    static pickNearest({births = null, M, height, positions, radius, time = null, width, x, y}) {
         let best = -1, bestDistance = radius;
 
         for (let i = 0; i < positions.length / 3; i++) {
+            if (births && time !== null && births[i] > time) {
+                continue
+            }
+
             let point = this.project(M, positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], width, height);
 
             if (point) {
@@ -1202,6 +1268,13 @@ class GraphScene extends Base {
      */
     sphere = {center: [0, 0, 0], radius: 1}
     /**
+     * The moment shown as it moves toward the target: the shown value in scene-relative units, its destination,
+     * the duration in milliseconds and when its first frame drew; `null` while the shown moment stands still.
+     * @member {Object|null} timePlan=null
+     * @protected
+     */
+    timePlan = null
+    /**
      * The uploaded scene: vertex arrays over the nodes, the beads and a clustered scene's centroids, the edge
      * and bundle buffers, one buffer per path, and the atlases of the scene's labels and of its near names, or
      * `null` when there is nothing to draw.
@@ -1282,6 +1355,18 @@ class GraphScene extends Base {
      * @protected
      */
     afterSetLodLevel(value, oldValue) {
+        this.requestFrame()
+    }
+
+    /**
+     * Triggered after the time config got changed: lands on the new moment without easing and owes a frame.
+     * The remote {@link #setTime} starts an eased plan after writing it.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetTime(value, oldValue) {
+        this.timePlan = null;
         this.requestFrame()
     }
 
@@ -1395,7 +1480,8 @@ class GraphScene extends Base {
 
         me.set({
             contextLost: false, drawnLabels: [], fences: [], flightPlan: null, focus: null, focusDims: null, focusPlan: null,
-            focusShare : 1, focused: null, frames: 0, labelProgram: null, panAnchor: null, program: null, restores: 0, scene: null, view: null
+            focusShare : 1, focused: null, frames: 0, labelProgram: null, panAnchor: null, program: null, restores: 0, scene: null, time: null,
+            timePlan   : null, view: null
         })
     }
 
@@ -1597,13 +1683,26 @@ class GraphScene extends Base {
      * buffer, the scene's counts, the level of detail of a clustered scene (`null` otherwise), the scene's
      * labels with the ones the last frame drew, names included (`null` without labels or names), the near look's
      * floor in drawing-buffer pixels and how far it has arrived, the names' atlas (`null` while there is none), what
-     * is uploaded to the GPU (`null` while nothing is), the frames, the focus (`null` without one) and the context
-     * state. `owed` is a requested frame that has not drawn: until it does, the frames and the labels drawn are the
-     * last frame's, not the current state's.
+     * is uploaded to the GPU (`null` while nothing is), the frames, the focus (`null` without one), the shown moment
+     * and how many nodes are born at it (`null` when the scene carries no births), and the context state. `owed` is
+     * a requested frame that has not drawn: until it does, the frames and the labels drawn are the last frame's, not
+     * the current state's.
      * @returns {Object}
      */
     getStats() {
-        let me = this, {camera, gl, scene, surfaces} = me, lod = scene?.lod, table = surfaces?.names?.table;
+        let me = this, {camera, gl, scene, surfaces} = me, lod = scene?.lod, table = surfaces?.names?.table, time = me.getShownTime();
+
+        let born = null;
+
+        if (scene?.births) {
+            let relative = me.getRelativeTime();
+
+            born = 0;
+
+            for (let i = 0; i < scene.births.length; i++) {
+                (relative === null || scene.births[i] <= relative) && born++
+            }
+        }
 
         return {
             camera     : {...camera, target: [...camera.target]},
@@ -1620,6 +1719,8 @@ class GraphScene extends Base {
             near       : {floor: me.nearFloor(), share: me.getNearShare()},
             owed       : !!me.animationId,
             restores   : me.restores,
+            time       : {easing: me.timePlan !== null, shown: time},
+            born,
             uploaded   : surfaces ? {
                 beads: surfaces.beads.count,
                 edges: surfaces.edges.count / 2,
@@ -1707,6 +1808,41 @@ class GraphScene extends Base {
         return drawn && drawn.count < drawn.total
             ? `${who} is not drawn at time ${Math.round((this.time ?? 0) * 1000) / 1000} (${drawn.count} of ${drawn.total} nodes drawn). Advance time to bring it into view.`
             : `${who} is not currently drawn in this view.`
+    }
+
+    /**
+     * @summary The moment shown in scene-relative units (the scene's births' own `Float32Array` domain), or `null`
+     * when every node is shown: no scene births, or the shown moment is `null`.
+     * @returns {Number|null}
+     * @protected
+     */
+    getRelativeTime() {
+        let me = this, {birthOrigin, births} = me.scene ?? {}, {timePlan: plan, time} = me;
+
+        if (!births) {
+            return null
+        }
+
+        if (plan) {
+            return plan.shown
+        }
+
+        return time === null ? null : Math.fround(time - birthOrigin)
+    }
+
+    /**
+     * @summary The moment shown, in the scene's own unit, or `null` when every node is shown. While an eased change
+     * runs, this is the eased moment, not the destination.
+     * @returns {Number|null}
+     */
+    getShownTime() {
+        let me = this, {birthOrigin} = me.scene ?? {}, plan = me.timePlan;
+
+        if (plan) {
+            return birthOrigin + plan.shown
+        }
+
+        return me.time
     }
 
     /**
@@ -1803,6 +1939,26 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Whether a node has appeared at the shown moment. A scene without births has every node born.
+     * @param {Number} node
+     * @returns {Boolean}
+     * @protected
+     */
+    isBorn(node) {
+        let me = this, {births, lod} = me.scene ?? {}, relative = me.getRelativeTime();
+
+        if (relative === null) {
+            return true
+        }
+
+        if (me.getLodLevel() === 'far' && lod?.births) {
+            return lod.births[lod.clusterOf[node]] <= relative
+        }
+
+        return !births || births[node] <= relative
+    }
+
+    /**
      * @summary Returns whether WebGL2 context acquisition succeeded (or has not yet run).
      * @returns {Boolean}
      */
@@ -1823,21 +1979,26 @@ class GraphScene extends Base {
 
     /**
      * @summary Checks a scene the App Worker sends and settles its arrays into the typed forms the renderer
-     * uploads. Colours and sizes are optional: white and 16 pixels. The seam for a subclass that accepts a
-     * scene of its own shape: convert it here and hand the arrays on.
+     * uploads. Colours and sizes are optional: white and 16 pixels. `births`, one value per node in any unit the
+     * app likes, are optional too: without them every node is always there. They are stored in a `Float32Array`
+     * relative to the scene's earliest birth (subtracted in double precision), so over a ten-year span in
+     * milliseconds the stored steps are about 33 seconds apart and every exact millisecond fits up to about
+     * 4.7 hours from the earliest birth. The seam for a subclass that accepts a scene of its own shape: convert it
+     * here and hand the arrays on.
      * @param {Object|null} scene
      * @param {Float32Array|Number[]} scene.positions `x, y, z` per node
      * @param {Float32Array|Number[]} [scene.colors] `r, g, b` per node, `0..1`
      * @param {Float32Array|Number[]} [scene.sizes] One per node
+     * @param {Float32Array|Number[]} [scene.births] One per node
      * @param {Uint32Array|Number[]}  [scene.edges] Node index pairs
      * @param {Array<Uint32Array|Number[]>} [scene.paths] Node index sequences, drawn as line strips
      * @param {Uint32Array|Number[]}  [scene.clusters] One cluster id per node: the scene draws through the
      * level of detail `lod` describes
      * @param {Object} [scene.labels] Nodes to label, checked by {@link #normalizeLabels}
      * @param {Object} [scene.names] A name per node for the near look, checked by {@link #normalizeNames}
-     * @returns {Object|null} `{colors, count, edges, labels, lod, names, paths, positions, sizes}`, `lod` being the
-     * {@link Neo.canvas.GraphScene.clusterScene clustered geometry} or `null`, and `labels` and `names` `null` without
-     * them
+     * @returns {Object|null} `{birthMax, birthOrigin, births, colors, count, edges, labels, lod, names, paths, positions, sizes}`,
+     * `lod` being the {@link Neo.canvas.GraphScene.clusterScene clustered geometry} or `null`, and `labels` and `names`
+     * `null` without them
      * @throws {Error} when the scene has no `positions`, naming the keys it has, or when an array's length or
      * an index does not fit the nodes
      */
@@ -1876,12 +2037,38 @@ class GraphScene extends Base {
             throw new Error(`${this.className}: edges are index pairs, and every edge and path index names a node`)
         }
 
+        let birthValues = scene.births ? Float64Array.from(scene.births) : null;
+
+        if (birthValues && birthValues.length !== count) {
+            throw new Error(`${this.className}: ${count} nodes need ${count} birth values, got ${birthValues.length}`)
+        }
+
+        if (birthValues && !birthValues.every(Number.isFinite)) {
+            throw new Error(`${this.className}: every birth value must be a finite number`)
+        }
+
+        let birthOrigin = 0, birthMax = 0, births = null;
+
+        if (birthValues?.length) {
+            birthOrigin = birthValues[0];
+
+            for (let i = 1; i < birthValues.length; i++) {
+                birthOrigin = Math.min(birthOrigin, birthValues[i])
+            }
+
+            births = Float32Array.from(birthValues, value => Math.fround(value - birthOrigin));
+
+            for (let i = 0; i < births.length; i++) {
+                birthMax = Math.max(birthMax, births[i])
+            }
+        }
+
         let
             labels = scene.labels ? this.normalizeLabels(scene.labels, count) : null,
             names  = scene.names  ? this.normalizeNames(scene.names, count)   : null,
-            lod    = clusters && count ? this.constructor.clusterScene({clusters, colors, edges, positions, sizes}) : null;
+            lod    = clusters && count ? this.constructor.clusterScene({births, clusters, colors, edges, positions, sizes}) : null;
 
-        return {colors, count, edges: lod?.edges ?? edges, labels, lod, names, paths, positions, sizes}
+        return {birthMax, birthOrigin, births, colors, count, edges: lod?.edges ?? edges, labels, lod, names, paths, positions, sizes}
     }
 
     /**
@@ -2089,15 +2276,25 @@ class GraphScene extends Base {
 
         let {M, offsetX, offsetY, pictureHeight, pictureWidth} = me.getViewFrame(data);
 
-        return me.constructor.pickNearest({M, height: pictureHeight, positions: drawn.positions, radius: me.pickRadius, width: pictureWidth, x: data.x + offsetX, y: data.y + offsetY})
+        return me.constructor.pickNearest({
+            births   : me.scene?.births,
+            M,
+            height   : pictureHeight,
+            positions: drawn.positions,
+            radius   : me.pickRadius,
+            time     : me.getRelativeTime(),
+            width    : pictureWidth,
+            x        : data.x + offsetX,
+            y        : data.y + offsetY
+        })
     }
 
     /**
      * @summary One frame: a flight under way moves the camera first, then the frame clears to the transparent
      * ground and draws the edges the level of detail admits, path lines, their beads and the nodes, or the
      * cluster centroids at the far level, and the labels above them. A level only chooses draw ranges; no buffer
-     * changes. Only a flight or a focus change schedules a frame from here; otherwise the next one is owed by the
-     * next change.
+     * changes. A moved moment is a single uniform. Only a flight, a focus change or an eased moment schedules a
+     * frame from here; otherwise the next one is owed by the next change.
      */
     render() {
         let me = this, {camera, gl, program, scene, sceneStyle, surfaces} = me;
@@ -2110,6 +2307,7 @@ class GraphScene extends Base {
 
         me.flightPlan && me.stepFlight();
         me.focusPlan  && me.stepFocus();
+        me.timePlan   && me.stepTime();
 
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -2118,7 +2316,8 @@ class GraphScene extends Base {
             let
                 {level, near} = me.getLodPlan(),
                 full          = me.view && me.picture,
-                translate     = full && full.width <= program.viewport[0] && full.height <= program.viewport[1];
+                translate     = full && full.width <= program.viewport[0] && full.height <= program.viewport[1],
+                relative      = me.getRelativeTime();
 
             gl.useProgram(program.id);
             if (translate) {
@@ -2134,6 +2333,7 @@ class GraphScene extends Base {
             gl.uniform1f(program.uScale, me.pointScale());
             gl.uniform1f(program.uRound, 0);
             gl.uniform1f(program.uAlpha, sceneStyle.edgeAlpha);
+            gl.uniform1f(program.uTime, relative === null ? (scene.birthMax ?? 0) : relative);
 
             if (level !== 'full') {
                 gl.bindVertexArray(surfaces.clusters.vao);
@@ -2186,7 +2386,7 @@ class GraphScene extends Base {
 
         me.drawLabels();
         me.frames++;
-        me.flightPlan || me.focusPlan ? me.requestFrame() : me.drawnWaiters.splice(0).forEach(resolve => resolve(true))
+        me.flightPlan || me.focusPlan || me.timePlan ? me.requestFrame() : me.drawnWaiters.splice(0).forEach(resolve => resolve(true))
     }
 
     /**
@@ -2276,7 +2476,7 @@ class GraphScene extends Base {
         me.sphere = me.constructor.boundingSphere(me.scene?.positions ?? new Float32Array(0));
 
         // a pan under way holds a point of the scene that left; its next move grabs one of this scene
-        me.panAnchor = null;
+        me.set({panAnchor: null, timePlan: null});
 
         me.applyFocus(false);
         me.upload();
@@ -2301,12 +2501,41 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Remote entry: updates simulation time and requests a frame.
-     * @param {Number} time
+     * @summary Remote entry: shows the scene as of `time`, the scene's own birth unit, or `null` for every node.
+     * Accepts the object form with an optional `duration` in milliseconds, which eases there from the shown moment
+     * and owes frames until it lands; a duration of `0`, or a user with `prefers-reduced-motion`, jumps there at
+     * once. A bare number or `null` lands at once, so `Neo.component.GraphScene` and `GraphSceneRegistry` can pass
+     * the config value directly. `null` shows the whole scene. Moving the moment uploads nothing: one uniform and
+     * one frame.
+     * @param {Number|Object|null} [data={}]
+     * @param {Number} [data.duration=0] Milliseconds; `0` lands at once
+     * @param {Number|null} [data.time=null] The shown moment; `null` shows the whole scene
+     * @param {String} [data.windowId] Routing only
      */
-    setTime(time) {
-        this.time = Number.isFinite(time) ? time : 0;
-        this.requestFrame()
+    setTime(data = {}) {
+        let me = this,
+            {duration = 0, time = null} = typeof data === 'object' && data !== null ? data : {time: data},
+            {birthMax, birthOrigin, births} = me.scene ?? {},
+            from = me.getRelativeTime();
+
+        me.timePlan = null;
+        me.time     = time;
+
+        if (duration > 0 && births && !Neo.config.prefersReducedMotion) {
+            let to = time === null ? birthMax : Math.fround(time - birthOrigin);
+
+            if ((from === null ? birthMax : from) !== to) {
+                me.timePlan = {
+                    duration,
+                    from : from === null ? birthMax : from,
+                    shown: from === null ? birthMax : from,
+                    start: null,
+                    to
+                }
+            }
+        }
+
+        me.requestFrame()
     }
 
     /**
@@ -2446,7 +2675,7 @@ class GraphScene extends Base {
     whenDrawn() {
         let me = this;
 
-        return me.frames > 0 && !me.animationId && !me.flightPlan && !me.focusPlan ? Promise.resolve(true) : new Promise(resolve => me.drawnWaiters.push(resolve))
+        return me.frames > 0 && !me.animationId && !me.flightPlan && !me.focusPlan && !me.timePlan ? Promise.resolve(true) : new Promise(resolve => me.drawnWaiters.push(resolve))
     }
 
     /**
@@ -2479,11 +2708,11 @@ class GraphScene extends Base {
     /**
      * @summary Compiles and links a program and looks up its uniforms: the scene's by default.
      * @param {Object} [shaders=SHADERS] `{fragment, vertex}` sources
-     * @param {String[]} [uniforms=['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uMvp', 'uRound', 'uScale']]
+     * @param {String[]} [uniforms=['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uMvp', 'uRound', 'uScale', 'uTime']]
      * @returns {Object} `{id}` and a location per uniform name
      * @protected
      */
-    compile(shaders = SHADERS, uniforms = ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uMvp', 'uRound', 'uScale']) {
+    compile(shaders = SHADERS, uniforms = ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uMvp', 'uRound', 'uScale', 'uTime']) {
         let me     = this,
             {gl}   = me,
             shader = (type, source) => {
@@ -2730,13 +2959,19 @@ class GraphScene extends Base {
             dims             = me.focused?.length ? me.focusDims : null,
             // the end of a node's focus pair: `1` while a focus dims it
             dimmed           = node => dims?.[node * 2 + 1] === 1,
+            relative         = me.getRelativeTime(),
+            clusterBirths    = level === 'far' && scene.lod?.births ? scene.lod : null,
+            births           = scene.births,
+            born             = relative === null ? () => true : node => (
+                clusterBirths ? clusterBirths.births[clusterBirths.clusterOf[node]] : births ? births[node] : 0
+            ) <= relative,
             own              = [],
             names            = [];
 
         if (atlas) {
             let {nodes, texts} = scene.labels,
                 points         = me.constructor.labelAnchors({lod: level === 'far' ? scene.lod : null, nodes, positions: scene.positions}),
-                anchors        = Array.from(nodes, (node, label) => atlas.origins[label] ? at(points.subarray(label * 3, label * 3 + 3)) : null),
+                anchors        = Array.from(nodes, (node, label) => atlas.origins[label] && born(node) ? at(points.subarray(label * 3, label * 3 + 3)) : null),
                 radii          = floor > 0 ? Array.from(nodes, (node, label) => floor / Math.max(depthOf(points.subarray(label * 3, label * 3 + 3)), 0.1) / 2) : null,
                 centres        = me.constructor.labelCentres({anchors, boxes: atlas.boxes, lift: lift * ratio, radii});
 
@@ -2752,10 +2987,10 @@ class GraphScene extends Base {
                 scale              = me.pointScale(),
                 {candidates}       = me.nearStyle,
                 named              = node => texts[node] !== '' && !labelled.has(node),
-                nodes              = me.constructor.nearestNodes({accept: node => named(node) && !dimmed(node), limit: candidates, positions, target: camera.target});
+                nodes              = me.constructor.nearestNodes({accept: node => named(node) && born(node) && !dimmed(node), limit: candidates, positions, target: camera.target});
 
             if (dims) {
-                nodes.push(...me.constructor.nearestNodes({accept: node => named(node) && dimmed(node), limit: candidates - nodes.length, positions, target: camera.target}))
+                nodes.push(...me.constructor.nearestNodes({accept: node => named(node) && born(node) && dimmed(node), limit: candidates - nodes.length, positions, target: camera.target}))
             }
 
             let
@@ -2890,12 +3125,13 @@ class GraphScene extends Base {
         }
 
         let {beadsPerLeg, beadSize}    = sceneStyle,
-            {colors, paths, positions} = scene,
+            {births, colors, paths, positions} = scene,
             beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
             beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
-            beadSizes                  = new Float32Array(beadPositions.length / 3).fill(beadSize);
+            beadSizes                  = new Float32Array(beadPositions.length / 3).fill(beadSize),
+            beadBirths                 = births ? me.constructor.sampleLegBirths({beadsPerLeg, births, paths}) : null;
 
-        surfaces.beads = me.vertexArray(beadPositions, beadColors, beadSizes);
+        surfaces.beads = me.vertexArray(beadPositions, beadColors, beadSizes, beadBirths);
         gl.bindVertexArray(null);
         me.uploadFocus()
     }
@@ -2935,6 +3171,26 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Moves the eased moment on: it eases in and out over its duration, whose clock starts at its first
+     * step, and its last step lands exactly on the target and ends the plan, so no frame is owed after it.
+     * @protected
+     */
+    stepTime() {
+        let me = this, plan = me.timePlan, now = performance.now();
+
+        plan.start ??= now;
+
+        let share = Math.min(1, (now - plan.start) / plan.duration), eased = share * share * (3 - 2 * share);
+
+        if (share < 1) {
+            plan.shown = plan.from + (plan.to - plan.from) * eased
+        } else {
+            plan.shown = plan.to;
+            me.timePlan = null
+        }
+    }
+
+    /**
      * @summary Uploads the current scene: the node arrays, the edge and path indices, and the beads sampled
      * along every path leg. Nothing to draw leaves `surfaces` null.
      * @protected
@@ -2948,13 +3204,13 @@ class GraphScene extends Base {
             return
         }
 
-        let {colors, paths, positions} = scene;
+        let {births, colors, paths, positions} = scene;
 
         me.surfaces = {
             beads   : null,
             bundles : scene.lod ? me.indexBuffer(scene.lod.bundles) : null,
-            clusters: scene.lod ? me.vertexArray(scene.lod.centroids, scene.lod.colors, scene.lod.sizes) : null,
-            nodes   : me.vertexArray(positions, colors, scene.sizes),
+            clusters: scene.lod ? me.vertexArray(scene.lod.centroids, scene.lod.colors, scene.lod.sizes, scene.lod.births) : null,
+            nodes   : me.vertexArray(positions, colors, scene.sizes, births),
             edges   : me.indexBuffer(scene.edges),
             labels  : null,
             names   : null,
@@ -3109,29 +3365,38 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary A vertex array with the program's three attributes uploaded once.
+     * @summary A vertex array with the program's three attributes uploaded once and, when the scene carries births,
+     * the birth as the fourth; without births the attribute stays off so every vertex reads `0` and is always there.
      * @param {Float32Array} positions
      * @param {Float32Array} colors
      * @param {Float32Array} sizes
-     * @returns {{vao: WebGLVertexArrayObject, buffers: WebGLBuffer[], count: Number}}
+     * @param {Float32Array|null} [births=null]
+     * @returns {{births: WebGLBuffer|null, vao: WebGLVertexArrayObject, buffers: WebGLBuffer[], count: Number}}
      * @protected
      */
-    vertexArray(positions, colors, sizes) {
-        let {gl} = this, vao = gl.createVertexArray(), buffers = [];
+    vertexArray(positions, colors, sizes, births = null) {
+        let {gl} = this, vao = gl.createVertexArray(), buffers = [], birthBuffer = null;
 
         gl.bindVertexArray(vao);
 
-        [[0, positions, 3], [1, colors, 3], [2, sizes, 1]].forEach(([location, data, size]) => {
+        [[0, positions, 3], [1, colors, 3], [2, sizes, 1], [4, births, 1]].forEach(([location, data, size]) => {
+            if (!data) {
+                gl.disableVertexAttribArray(location);
+                return
+            }
+
             let buffer = gl.createBuffer();
 
             gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
             gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
             gl.enableVertexAttribArray(location);
             gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
-            buffers.push(buffer)
+            buffers.push(buffer);
+
+            location === 4 && (birthBuffer = buffer)
         });
 
-        return {vao, buffers, count: sizes.length}
+        return {births: birthBuffer, vao, buffers, count: sizes.length}
     }
 }
 

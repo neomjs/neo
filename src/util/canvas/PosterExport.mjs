@@ -76,6 +76,7 @@ layout(location = 1) in vec3  aCol;
 layout(location = 2) in float aSize;
 layout(location = 3) in vec2  aFocus;
 layout(location = 4) in vec2  aCorner;
+layout(location = 5) in highp float aBirth;
 uniform mat4  uMvp;
 uniform vec2  uFullSize;
 uniform vec4  uTileRect;
@@ -84,10 +85,12 @@ uniform float uDist;
 uniform float uFloor;
 uniform float uFocus;
 uniform float uScale;
+uniform highp float uTime;
 out vec3  vCol;
 out float vDepth;
 out float vKeep;
 out vec2  vLocal;
+out highp float vAlive;
 void main() {
     vec4 clip = uMvp * vec4(aPos, 1.0);
     if (clip.w <= 0.0 || clip.z < -clip.w || clip.z > clip.w) {
@@ -103,6 +106,7 @@ void main() {
     vCol   = aCol;
     vKeep  = mix(1.0, uDim, mix(aFocus.x, aFocus.y, uFocus));
     vLocal = aCorner;
+    vAlive = aBirth <= uTime ? 1.0 : 0.0;
 }`,
     fragment: `#version 300 es
 precision highp float;
@@ -110,9 +114,11 @@ in vec3  vCol;
 in float vDepth;
 in float vKeep;
 in vec2  vLocal;
+in highp float vAlive;
 uniform float uAlpha;
 out vec4 outColor;
 void main() {
+    if (vAlive < 1.0) discard;
     float d2 = dot(vLocal, vLocal);
     if (d2 > 0.25) discard;
     float edge  = smoothstep(0.25, 0.16, d2);
@@ -234,6 +240,16 @@ function createBillboardVao({gl, quadBuffer, surface}) {
         gl.vertexAttrib2f(3, 0, 0)
     }
 
+    if (surface.births) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, surface.births);
+        gl.enableVertexAttribArray(5);
+        gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(5, 1)
+    } else {
+        gl.disableVertexAttribArray(5);
+        gl.vertexAttrib1f(5, 0)
+    }
+
     gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
     gl.enableVertexAttribArray(4);
     gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 0, 0);
@@ -297,7 +313,7 @@ function createRibbonVao({gl, quadBuffer}) {
  */
 function drawPoints({
     alpha, billboard, billboardVao, dim, dist, floor, focusShare, fullSize,
-    gl, MFull, Mtile, program, scale, surface, tileRect, useBillboards
+    gl, MFull, Mtile, program, scale, surface, tileRect, time, useBillboards
 }) {
     if (!surface?.count) {
         return
@@ -314,6 +330,7 @@ function drawPoints({
         gl.uniform1f(billboard.uFloor, floor);
         gl.uniform1f(billboard.uScale, scale);
         gl.uniform1f(billboard.uAlpha, alpha);
+        gl.uniform1f(billboard.uTime, time ?? 0);
         gl.bindVertexArray(billboardVao);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, surface.count);
         return
@@ -328,6 +345,7 @@ function drawPoints({
     gl.uniform1f(program.uScale, scale);
     gl.uniform1f(program.uRound, 1);
     gl.uniform1f(program.uAlpha, alpha);
+    gl.uniform1f(program.uTime, time ?? 0);
     gl.bindVertexArray(surface.vao);
     gl.drawArrays(gl.POINTS, 0, surface.count)
 }
@@ -402,6 +420,7 @@ function drawRibbonSegments({alpha, data, dim, dist, focusShare, fullSize, gl, l
  * @param {Number} options.scale Poster point scale
  * @param {Object} options.scene Snapshotted scene object (never re-read from the live renderer)
  * @param {Number} options.share Near-look arrival share (`0..1`)
+ * @param {Number} [options.time=null] The shown moment in scene-relative units, or `null` for all
  * @param {Number} options.width Output poster width in pixels
  * @param {Function|null} [options.yieldTask=null] Optional async yield invoked between label chunks
  * @returns {Promise<void>}
@@ -409,7 +428,7 @@ function drawRibbonSegments({alpha, data, dim, dist, focusShare, fullSize, gl, l
 async function renderLabels({
     assertValid, camera, cropX, cropY, ctx = null, effectiveRatio, floor, focusDims, focused,
     fullHeight, fullWidth, GraphScene, height, labelStyle, level, MFull, nearStyle, rgba = null,
-    scale, scene, share, width, yieldTask
+    scale, scene, share, time = null, width, yieldTask
 }) {
     if (!scene || (!scene.labels?.nodes.length && (!scene.names || share <= 0))) {
         return
@@ -421,6 +440,19 @@ async function renderLabels({
         depthOf                                         = ([x, y, z]) => (MFull[3] * x + MFull[7] * y + MFull[11] * z + MFull[15]) / camera.dist,
         dims                                            = focused?.length ? focusDims : null,
         dimmed                                          = node => dims?.[node * 2 + 1] === 1,
+        born                                            = node => {
+            let {births, lod} = scene, relative = scene.births && time !== null ? time : null;
+
+            if (relative === null) {
+                return true
+            }
+
+            if (level === 'far' && lod?.births) {
+                return lod.births[lod.clusterOf[node]] <= relative
+            }
+
+            return !births || births[node] <= relative
+        },
         measureCanvas                                   = new OffscreenCanvas(1, 1),
         measureCtx                                      = measureCanvas.getContext('2d'),
         own                                             = [],
@@ -435,7 +467,7 @@ async function renderLabels({
                 return [Math.ceil(measureCtx.measureText(text).width) + 2 * pad, Math.ceil(sizes[index] * effectiveRatio * 1.3) + 2 * pad]
             }),
             points  = GraphScene.labelAnchors({lod: level === 'far' ? scene.lod : null, nodes, positions: scene.positions}),
-            anchors = Array.from(nodes, (node, index) => at(points.subarray(index * 3, index * 3 + 3))),
+            anchors = Array.from(nodes, (node, index) => born(node) ? at(points.subarray(index * 3, index * 3 + 3)) : null),
             radii   = floor > 0 ? Array.from(nodes, (node, index) => floor / Math.max(depthOf(points.subarray(index * 3, index * 3 + 3)), 0.1) / 2) : null,
             centres = GraphScene.labelCentres({anchors, boxes, lift: lift * effectiveRatio, radii});
 
@@ -461,10 +493,10 @@ async function renderLabels({
             font                            = `${weight} ${size * effectiveRatio}px ${family}`,
             {candidates}                    = nearStyle,
             named                           = node => texts[node] !== '' && !labelled.has(node),
-            nodes                           = GraphScene.nearestNodes({accept: node => named(node) && !dimmed(node), limit: candidates, positions, target: camera.target});
+            nodes                           = GraphScene.nearestNodes({accept: node => named(node) && born(node) && !dimmed(node), limit: candidates, positions, target: camera.target});
 
         if (dims) {
-            nodes.push(...GraphScene.nearestNodes({accept: node => named(node) && dimmed(node), limit: candidates - nodes.length, positions, target: camera.target}))
+            nodes.push(...GraphScene.nearestNodes({accept: node => named(node) && born(node) && dimmed(node), limit: candidates - nodes.length, positions, target: camera.target}))
         }
 
         measureCtx.font = font;
@@ -766,6 +798,8 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
         focusDims      = renderer.focusDims ? new Float32Array(renderer.focusDims) : null,
         focused        = renderer.focused   ? new Uint32Array(renderer.focused)    : null,
         focusShare     = renderer.focusShare,
+        relativeTime   = renderer.getRelativeTime?.() ?? null,
+        time           = relativeTime === null ? (startScene.birthMax ?? 0) : relativeTime,
         labelStyle     = {...renderer.labelStyle},
         nearStyle      = {...renderer.nearStyle},
         sceneStyle     = {...renderer.sceneStyle},
@@ -910,7 +944,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             gl.bufferData(gl.ARRAY_BUFFER, unitQuad, gl.STATIC_DRAW);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
-            billboard = renderer.compile(billboardShaders, ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uFullSize', 'uMvp', 'uScale', 'uTileRect']);
+            billboard = renderer.compile(billboardShaders, ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uFullSize', 'uMvp', 'uScale', 'uTileRect', 'uTime']);
             resources.buffers.push(quadBuf);
             resources.programs.push(billboard.id);
 
@@ -950,28 +984,34 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
 
             if (level !== 'full') {
                 bundleSegments = packSegments({
+                    births   : startScene.lod.births,
                     colors   : startScene.lod.colors,
                     indices  : startScene.lod.bundles,
-                    positions: startScene.lod.centroids
+                    positions: startScene.lod.centroids,
+                    time
                 })
             }
 
             if (level === 'full') {
                 edgeSegments = packSegments({
+                    births   : startScene.births,
                     colors   : startScene.colors,
                     focusDims,
                     indices  : startScene.edges,
-                    positions: startScene.positions
+                    positions: startScene.positions,
+                    time
                 })
             } else if (nearList.length) {
                 let {ranges} = startScene.lod,
                     chunks   = nearList.map(cluster => packSegments({
+                        births    : startScene.births,
                         colors    : startScene.colors,
                         focusDims,
                         indices   : startScene.edges,
                         pairCount : ranges[cluster * 2 + 1] / 2,
                         pairOffset: ranges[cluster * 2] / 2,
-                        positions : startScene.positions
+                        positions : startScene.positions,
+                        time
                     })),
                     totalLen = chunks.reduce((sum, chunk) => sum + chunk.length, 0),
                     merged   = new Float32Array(totalLen),
@@ -986,10 +1026,12 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
             }
 
             pathSegments = startScene.paths.map(path => packPathSegments({
+                births   : startScene.births,
                 colors   : startScene.colors,
                 focusDims,
                 path,
-                positions: startScene.positions
+                positions: startScene.positions,
+                time
             }));
 
             if (tiles.length > 1) {
@@ -1061,6 +1103,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                     gl.uniform1f(startProgram.uScale, scale);
                     gl.uniform1f(startProgram.uRound, 0);
                     gl.uniform1f(startProgram.uAlpha, sceneStyle.edgeAlpha);
+                    gl.uniform1f(startProgram.uTime, time);
 
                     if (level !== 'full') {
                         gl.bindVertexArray(startSurfaces.clusters.vao);
@@ -1096,13 +1139,13 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
                 drawPoints({
                     alpha: sceneStyle.beadAlpha, billboard, billboardVao: beadsVao, dim, dist: camera.dist,
                     floor: 0, focusShare, fullSize, gl, MFull, Mtile, program: startProgram, scale, surface: startSurfaces.beads,
-                    tileRect, useBillboards
+                    tileRect, time, useBillboards
                 });
 
                 drawPoints({
                     alpha: sceneStyle.nodeAlpha, billboard, billboardVao: pointsVao, dim, dist: camera.dist,
                     floor: activeFloor, focusShare, fullSize, gl, MFull, Mtile, program: startProgram, scale, surface: pointsSurface,
-                    tileRect, useBillboards
+                    tileRect, time, useBillboards
                 });
 
                 if (tiles.length === 1) {
@@ -1163,7 +1206,7 @@ export async function exportPosterBlob(renderer, {background = null, height, qua
         await renderLabels({
             assertValid, camera, cropX, cropY, ctx: outCtx, effectiveRatio, floor: activeFloor, focusDims, focused,
             fullHeight, fullWidth, GraphScene, height, labelStyle, level, MFull, nearStyle, rgba: outRgba,
-            scale, scene: startScene, share, width,
+            scale, scene: startScene, share, time: relativeTime, width,
             yieldTask: tiles.length > 1 ? yieldTask : null
         });
 
