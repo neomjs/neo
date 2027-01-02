@@ -815,6 +815,198 @@ test.describe('Neo.chat.Container browser contract', () => {
         })
     });
 
+    for (const variant of [
+        {diffMsgId: false, diffPartIds: false, name: 'matching message and part ids'},
+        {diffMsgId: true,  diffPartIds: false, name: 'different message id'},
+        {diffMsgId: false, diffPartIds: true,  name: 'different part ids'},
+        {diffMsgId: true,  diffPartIds: true,  name: 'different message and part ids'}
+    ]) {
+        test(`session swap restores per-conversation card choices (${variant.name})`, async ({page}) => {
+            await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+            await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+            const appWorker = await getAppWorker(page);
+
+            const id = await appWorker.evaluate(async ({diffMsgId, diffPartIds}) => {
+                const [{default: ChatContainer}, {default: Session}] = await Promise.all([
+                    import('../chat/Container.mjs'),
+                    import('../chat/Session.mjs')
+                ]);
+
+                const makeSession = label => {
+                    const session = Neo.create(Session, {
+                        agent   : {run: () => Promise.resolve()},
+                        threadId: 'shared-thread'
+                    });
+                    const suffix = label === 'A' ? 'a' : 'b',
+                          partId = name => diffPartIds ? `${name}-${suffix}` : name;
+
+                    session.store.add({
+                        id    : diffMsgId ? `m1-${suffix}` : 'm1',
+                        parts : [
+                            {
+                                args      : JSON.stringify({target: label}),
+                                endedAt   : '2026-12-29T10:00:02.000Z',
+                                id        : partId('p-done'),
+                                name      : 'lookup',
+                                parsedArgs: {target: label},
+                                result    : `${label} completed result`,
+                                startedAt : '2026-12-29T10:00:00.000Z',
+                                status    : 'done',
+                                type      : 'toolCall'
+                            },
+                            {
+                                args      : JSON.stringify({target: label}),
+                                endedAt   : '2026-12-29T10:00:04.000Z',
+                                id        : partId('p-fail'),
+                                name      : 'fetch',
+                                parsedArgs: {target: label},
+                                result    : `${label} failed result`,
+                                startedAt : '2026-12-29T10:00:03.000Z',
+                                status    : 'failed',
+                                type      : 'toolCall'
+                            },
+                            {
+                                endedAt  : '2026-12-29T10:00:05.000Z',
+                                id       : partId('p-reason'),
+                                startedAt: '2026-12-29T10:00:04.000Z',
+                                text     : `${label} reasoning text`,
+                                type     : 'reasoning'
+                            }
+                        ],
+                        role  : 'assistant',
+                        status: 'complete'
+                    });
+                    return session
+                };
+
+                globalThis.__cardSwapSessions = {
+                    sessionA: makeSession('A'),
+                    sessionB: makeSession('B')
+                };
+
+                const vp  = Neo.getComponent('component-test-viewport'),
+                      cmp = vp.add({flex: 1, module: ChatContainer, session: globalThis.__cardSwapSessions.sessionA});
+
+                return cmp.id
+            }, {diffMsgId: variant.diffMsgId, diffPartIds: variant.diffPartIds});
+            createdIds.push(id);
+
+            const root          = page.locator(`#${id}`),
+                  toolCards     = root.locator('.neo-chat-part-tool-call'),
+                  doneCard      = toolCards.nth(0),
+                  failCard      = toolCards.nth(1),
+                  reasoningCard = root.locator('.neo-chat-part-reasoning'),
+                  doneToggle    = doneCard.locator('.neo-chat-part-tool-call-toggle'),
+                  failToggle    = failCard.locator('.neo-chat-part-tool-call-toggle'),
+                  reasoningToggle = reasoningCard.locator('.neo-chat-part-reasoning-toggle');
+
+            const expectCards = async ({done, fail, label, reasoning}) => {
+                await expect(doneToggle).toHaveAttribute('aria-expanded', String(done));
+                await expect(failToggle).toHaveAttribute('aria-expanded', String(fail));
+                await expect(reasoningToggle).toHaveAttribute('aria-expanded', String(reasoning));
+
+                const doneBody         = doneCard.locator('.neo-chat-part-tool-call-body'),
+                      failBody         = failCard.locator('.neo-chat-part-tool-call-body'),
+                      reasoningBody    = reasoningCard.locator('.neo-markdown-vdom');
+
+                if (done) {
+                    await expect(doneBody).toBeVisible();
+                    await expect(doneBody).toContainText(`${label} completed result`)
+                } else {
+                    await expect(doneBody).toHaveCount(0)
+                }
+
+                if (fail) {
+                    await expect(failBody).toBeVisible();
+                    await expect(failBody).toContainText(`${label} failed result`)
+                } else {
+                    await expect(failBody).toHaveCount(0)
+                }
+
+                if (reasoning) {
+                    await expect(reasoningBody).toBeVisible();
+                    await expect(reasoningBody).toContainText(`${label} reasoning text`)
+                } else {
+                    await expect(reasoningBody).toHaveCount(0)
+                }
+            };
+
+            // First visit to A: completed tool and reasoning closed, failed tool auto-opened once
+            await expectCards({done: false, fail: true, label: 'A', reasoning: false});
+
+            // In A: open completed tool and reasoning, close the failure
+            await doneToggle.click();
+            await reasoningToggle.click();
+            await failToggle.click();
+            await expectCards({done: true, fail: false, label: 'A', reasoning: true});
+
+            // Switch to B: first visit starts fresh (failure auto-opens, the others stay closed)
+            await appWorker.evaluate(targetId => {
+                Neo.getComponent(targetId).session = globalThis.__cardSwapSessions.sessionB
+            }, id);
+            await expectCards({done: false, fail: true, label: 'B', reasoning: false});
+
+            // Opposite choices in B
+            await doneToggle.click();
+            await reasoningToggle.click();
+            await failToggle.click();
+            await expectCards({done: true, fail: false, label: 'B', reasoning: true});
+
+            // Return to A: A's choices come back
+            await appWorker.evaluate(targetId => {
+                Neo.getComponent(targetId).session = globalThis.__cardSwapSessions.sessionA
+            }, id);
+            await expectCards({done: true, fail: false, label: 'A', reasoning: true});
+
+            // A different failure opens once and stays closed after the user closes it and revisits A
+            await appWorker.evaluate(() => {
+                globalThis.__cardSwapSessions.sessionA.store.add({
+                    id    : 'm2',
+                    parts : [{
+                        args      : '{"target":"A"}',
+                        endedAt   : '2026-12-29T10:00:07.000Z',
+                        id        : 'p-fail-2',
+                        name      : 'fetch',
+                        parsedArgs: {target: 'A'},
+                        result    : 'A second failed result',
+                        startedAt : '2026-12-29T10:00:06.000Z',
+                        status    : 'failed',
+                        type      : 'toolCall'
+                    }],
+                    role  : 'assistant',
+                    status: 'complete'
+                })
+            });
+
+            const secondFailCard   = root.locator('.neo-chat-message-view').nth(1).locator('.neo-chat-part-tool-call').first(),
+                  secondFailToggle = secondFailCard.locator('.neo-chat-part-tool-call-toggle');
+
+            await expect(secondFailToggle).toHaveAttribute('aria-expanded', 'true');
+            await expect(secondFailCard.locator('.neo-chat-part-tool-call-body')).toContainText('A second failed result');
+
+            await secondFailToggle.click();
+            await expect(secondFailToggle).toHaveAttribute('aria-expanded', 'false');
+
+            await appWorker.evaluate(targetId => {
+                Neo.getComponent(targetId).session = globalThis.__cardSwapSessions.sessionB
+            }, id);
+            await expectCards({done: true, fail: false, label: 'B', reasoning: true});
+
+            await appWorker.evaluate(targetId => {
+                Neo.getComponent(targetId).session = globalThis.__cardSwapSessions.sessionA
+            }, id);
+            await expect(secondFailToggle).toHaveAttribute('aria-expanded', 'false');
+            await expect(secondFailCard.locator('.neo-chat-part-tool-call-body')).toHaveCount(0);
+
+            await appWorker.evaluate(() => {
+                globalThis.__cardSwapSessions?.sessionA?.destroy();
+                globalThis.__cardSwapSessions?.sessionB?.destroy();
+                delete globalThis.__cardSwapSessions
+            })
+        })
+    }
+
     for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         test(`AC-6 (${theme}): zero overflow from 320px phone (including open keyboard height) to desktop, and >= 4.5:1 WCAG contrast`, async ({page}) => {
             await page.goto('examples/chat/container/index.html');

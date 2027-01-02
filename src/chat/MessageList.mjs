@@ -69,6 +69,7 @@ class MessageList extends Container {
         baseCls: ['neo-chat-message-list'],
         /**
          * Shared `Set` of expanded part ids passed to all pooled rows so expanded cards survive recycling.
+         * Holds the active Store's choices; each Store's choices are remembered per list across swaps.
          * @member {Set<String>|null} expandedParts=null
          */
         expandedParts: null,
@@ -158,7 +159,8 @@ class MessageList extends Container {
          */
         localized: true,
         /**
-         * Message store backing the conversation transcript; swapping replaces the displayed session cleanly.
+         * Message store backing the conversation transcript; swapping replaces the displayed session cleanly and
+         * remembers each Store's part disclosure and failure-history choices per list.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */
@@ -201,6 +203,13 @@ class MessageList extends Container {
      * @private
      */
     #storeListeners = null
+    /**
+     * Per-Store snapshots of {@link #expandedParts} and the companion failure auto-open history, so swapping Stores
+     * restores that conversation's card choices without keeping unreferenced Stores alive.
+     * @member {WeakMap<Neo.data.Store, {expanded: Set<String>, autoOpened: Set<String>}>} #viewStates=new WeakMap()
+     * @private
+     */
+    #viewStates = new WeakMap()
 
     /**
      * @summary Initializes the shared {@link #expandedParts} `Set` before child construction.
@@ -247,6 +256,8 @@ class MessageList extends Container {
             oldValue.un(me.#storeListeners);
             me.#storeListeners = null
         }
+
+        me.syncViewState(value, oldValue);
 
         me.#announcedIds.clear();
 
@@ -613,6 +624,58 @@ class MessageList extends Container {
         }
 
         me.syncJumpToLatest()
+    }
+
+    /**
+     * @summary Saves the active Store's disclosure and failure-history choices and restores the incoming Store's
+     * (or fresh defaults for an unseen Store) in place so the shared Sets and their companion WeakMap entries keep
+     * the same identity. A first bind adopts any configured entries, even when the Store is attached late.
+     * @param {Neo.data.Store|null} value    Incoming Store
+     * @param {Neo.data.Store|null} oldValue Previous Store
+     * @protected
+     */
+    syncViewState(value, oldValue) {
+        let me         = this,
+            expanded   = me.expandedParts,
+            states     = me.#viewStates,
+            autoMap    = MessageView.autoOpenedByExpandedParts,
+            autoOpened = autoMap.get(expanded);
+
+        if (!autoOpened) {
+            autoOpened = new Set();
+            autoMap.set(expanded, autoOpened)
+        }
+
+        if (oldValue) {
+            states.set(oldValue, {
+                expanded  : new Set(expanded),
+                autoOpened: new Set(autoOpened)
+            })
+        }
+
+        if (!value) {
+            oldValue && (expanded.clear(), autoOpened.clear());
+            return
+        }
+
+        if (!oldValue && !states.has(value)) {
+            // First bind adopts configured initial entries, whether immediate or attached after construction.
+            states.set(value, {
+                expanded  : new Set(expanded),
+                autoOpened: new Set(autoOpened)
+            });
+            return
+        }
+
+        expanded.clear();
+        autoOpened.clear();
+
+        let saved = states.get(value);
+
+        if (saved) {
+            for (const key of saved.expanded) expanded.add(key);
+            for (const key of saved.autoOpened) autoOpened.add(key)
+        }
     }
 
     /**

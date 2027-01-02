@@ -31,6 +31,7 @@ import Localization        from '../../../../src/localization/Provider.mjs';
 import MessageList         from '../../../../src/chat/MessageList.mjs';
 import MessageRows         from '../../../../src/chat/MessageRows.mjs';
 import MessageView         from '../../../../src/chat/MessageView.mjs';
+import MessagesStore       from '../../../../src/chat/store/Messages.mjs';
 import ReplayAgent         from '../../../../src/chat/agent/Replay.mjs';
 import Session             from '../../../../src/chat/Session.mjs';
 import ThreadList          from '../../../../src/chat/ThreadList.mjs';
@@ -716,6 +717,84 @@ test.describe('Neo.chat.Container & Neo.chat.ContainerController', () => {
         // Destroy leaves zero listeners on session A
         container.destroy();
         expect(countListeners(sessionA.store)).toBe(baseStoreAListeners)
+    });
+
+    test('card choices follow the active Store across session swaps, same-thread sessions, and in-place session.store replacement', async () => {
+        const {agent} = createControllableAgent();
+
+        const makeStore = () => Neo.create(MessagesStore, {
+            data: [{
+                id    : 'm-0',
+                parts : [{id: 'p0', text: 'Message 0', type: 'text'}],
+                role  : 'assistant',
+                status: 'complete'
+            }]
+        });
+
+        const sessionA = Neo.create(Session, {agent, threadId: 'shared-thread'}),
+              sessionB = Neo.create(Session, {agent, threadId: 'shared-thread'});
+
+        created.push(sessionA, sessionB);
+
+        const storeA = makeStore(),
+              storeB = makeStore();
+
+        created.push(storeA, storeB);
+
+        const container = Neo.create(ChatContainer, {
+            appName,
+            session: sessionA
+        });
+        created.push(container);
+
+        const doneKey = JSON.stringify(['m-0', 'p-done']),
+              failKey = JSON.stringify(['m-0', 'p-fail']),
+              expanded = () => container.getList().expandedParts;
+
+        // First bind to A's default store starts empty and adopts choices made there
+        expect(expanded().size).toBe(0);
+        expanded().add(doneKey);
+
+        // Replace session.store in place on one Session -> unseen Store starts fresh
+        sessionA.store = storeA;
+        expect(expanded().size).toBe(0);
+
+        expanded().add(failKey);
+
+        // Explicit null leaves no old choices for the next Store
+        sessionA.store = null;
+        expect(expanded().size).toBe(0);
+
+        // Re-attaching the same Store restores its remembered choices
+        sessionA.store = storeA;
+        expect([...expanded()]).toEqual([failKey]);
+
+        // Switch to a different Session with equal threadId and a distinct unseen Store
+        container.session = sessionB;
+        expect(expanded().size).toBe(0);
+
+        expanded().add(doneKey);
+
+        // Return to session A restores A's choices without dragging in B's
+        container.session = sessionA;
+        expect([...expanded()]).toEqual([failKey]);
+
+        // A -> null -> B -> A through sessions keeps per-Store choices apart
+        container.session = null;
+        expect(expanded().size).toBe(0);
+
+        container.session = sessionB;
+        expect([...expanded()]).toEqual([doneKey]);
+
+        container.session = sessionA;
+        expect([...expanded()]).toEqual([failKey]);
+
+        // Two containers over one Session keep independent choices
+        const second = Neo.create(ChatContainer, {appName, session: sessionA});
+        created.push(second);
+
+        expect(second.getList().expandedParts).not.toBe(expanded());
+        expect(second.getList().expandedParts.size).toBe(0)
     });
 
     test('half-typed interrupt draft survives pooled row recycling across 100 messages and clears on resolve', async () => {
