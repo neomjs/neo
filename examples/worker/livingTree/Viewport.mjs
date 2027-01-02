@@ -4,7 +4,9 @@ import Button                    from '../../../src/button/Base.mjs';
 import Component                 from '../../../src/component/Base.mjs';
 import Container                 from '../../../src/container/Base.mjs';
 import DeskCoordinator           from './DeskCoordinator.mjs';
+import PasswordField             from '../../../src/form/field/Password.mjs';
 import Slider                    from '../../../src/component/Slider.mjs';
+import TextField                 from '../../../src/form/field/Text.mjs';
 import ThemeSwitcher             from '../../../src/button/ThemeSwitcher.mjs';
 import TicketCard                from './TicketCard.mjs';
 import TreeCanvas                from './TreeCanvas.mjs';
@@ -12,10 +14,12 @@ import ViewportController        from './ViewportController.mjs';
 import ViewportStateProvider     from './ViewportStateProvider.mjs';
 
 /**
- * @summary The Living Tree: seven years of this repository, with a light for every ticket and every pull request.
+ * @summary The Living Tree: any public GitHub repository's history, with a light for every ticket and every pull request.
  *
- * The tree stands on the desktop and not in the page, so a second window shows more of the same tree. The first window tells what one
- * sees and has the slider. Another one only looks.
+ * Opens on Neo.mjs's own seven-year history by default and grows any public repository typed as `owner/name` or linked via
+ * `?repo=owner/name`. The tree stands on the desktop and not in the page, so a second window shows more of the same tree.
+ * The first window holds the repository controls, story and slider; another one only looks.
+ *
  * @class Neo.examples.worker.livingTree.Viewport
  * @extends Neo.container.Viewport
  */
@@ -46,6 +50,11 @@ class Viewport extends BaseViewport {
             merge         : 'deep',
             value         : {cls: ['living-tree-controls']}
         },
+        /**
+         * Initial `?repo=owner/name` query parameter resolved at boot, or `null` for the bundled Neo.mjs history.
+         * @member {String|null} initialRepo=null
+         */
+        initialRepo: null,
         /**
          * Whether this is the window with the words and the slider.
          * @member {Boolean} isMain_=true
@@ -87,17 +96,135 @@ class Viewport extends BaseViewport {
 
                     items: [{
                         module: Component,
-                        tag   : 'h1',
-                        text  : 'The Living Tree'
+                        bind  : {text: 'titleText'},
+                        tag   : 'h1'
+                    }, {
+                        module: Container,
+                        cls   : ['living-tree-repo-bar'],
+                        layout: 'base',
+
+                        items: [{
+                            module         : TextField,
+                            bind           : {value: 'repoInput'},
+                            cls            : ['living-tree-repo-field'],
+                            domListeners   : [{keydown: 'onRepoKeyDown'}],
+                            hideLabel      : true,
+                            labelText      : 'GitHub repository',
+                            listeners      : {clear: 'onRepoClear'},
+                            placeholderText: 'owner/repository',
+                            reference      : 'repo-field'
+                        }, {
+                            module : Button,
+                            cls    : ['living-tree-load-button'],
+                            handler: 'onLoadRepoClick',
+                            text   : 'Show'
+                        }, {
+                            module   : Button,
+                            ariaLabel: 'GitHub token for larger repositories',
+                            bind     : {cls: ({hasToken, isTokenOpen}) => ['living-tree-token-toggle', ...(hasToken ? ['living-tree-token-active'] : []), ...(isTokenOpen ? ['living-tree-token-open'] : [])]},
+                            handler  : 'onToggleTokenClick',
+                            iconCls  : 'fa fa-key',
+                            ui       : 'ghost'
+                        }]
+                    }, {
+                        module: Container,
+                        bind  : {hidden: ({isTokenOpen}) => !isTokenOpen},
+                        cls   : ['living-tree-token-panel'],
+                        layout: 'base',
+
+                        items: [{
+                            module: Container,
+                            cls   : ['living-tree-token-row'],
+                            layout: 'base',
+
+                            items: [{
+                                module         : PasswordField,
+                                cls            : ['living-tree-token-field'],
+                                domListeners   : [{keydown: 'onTokenKeyDown'}],
+                                hideLabel      : true,
+                                labelText      : 'Personal GitHub token',
+                                placeholderText: 'Personal token (memory only)',
+                                reference      : 'token-field'
+                            }, {
+                                module : Button,
+                                cls    : ['living-tree-token-apply'],
+                                handler: 'onApplyTokenClick',
+                                text   : 'Use'
+                            }, {
+                                module : Button,
+                                bind   : {hidden: ({hasToken}) => !hasToken},
+                                cls    : ['living-tree-token-clear'],
+                                handler: 'onClearTokenClick',
+                                text   : 'Clear',
+                                ui     : 'ghost'
+                            }]
+                        }, {
+                            module: Component,
+                            bind  : {text: 'tokenStatusText'},
+                            cls   : ['living-tree-token-note'],
+                            tag   : 'p'
+                        }]
                     }, {
                         module: Component,
-                        tag   : 'p',
-                        text  : 'Every ticket and every pull request of Neo.mjs, the software that runs this page, is one light in this tree. Height is time.'
+                        bind  : {text: 'descriptionText'},
+                        tag   : 'p'
                     }, {
                         module: Component,
+                        bind  : {hidden: 'isCustomRepo'},
                         cls   : ['living-tree-more'],
                         tag   : 'p',
                         text  : 'The trunk is the work of six years, most of it by one person. In April 2026 a team of AI maintainers joined. Each of them has a bough, and so has the community. The roots are the source code, with a light per file.'
+                    }, {
+                        module: Container,
+                        cls   : ['living-tree-status'],
+                        layout: 'base',
+                        vdom  : {'aria-live': 'polite', cn: []},
+
+                        items: [{
+                            module: Component,
+                            bind  : {hidden: ({progressText}) => !progressText, text: 'progressText'},
+                            cls   : ['living-tree-progress'],
+                            role  : 'status',
+                            tag   : 'p'
+                        }, {
+                            module: Component,
+                            bind  : {hidden: ({samplingText}) => !samplingText, text: 'samplingText'},
+                            cls   : ['living-tree-notice'],
+                            tag   : 'p'
+                        }, {
+                            module: Component,
+                            bind  : {hidden: ({rateLimitText}) => !rateLimitText, text: 'rateLimitText'},
+                            cls   : ['living-tree-warning'],
+                            role  : 'status',
+                            tag   : 'p'
+                        }, {
+                            module: Component,
+                            bind  : {hidden: ({errorText}) => !errorText, text: 'errorText'},
+                            cls   : ['living-tree-error'],
+                            role  : 'alert',
+                            tag   : 'p'
+                        }, {
+                            module: Container,
+                            bind  : {hidden: ({errorText, isCustomRepo}) => !errorText && !isCustomRepo},
+                            cls   : ['living-tree-actions'],
+                            layout: 'base',
+
+                            items: [{
+                                module : Button,
+                                bind   : {hidden: ({errorText}) => !errorText},
+                                cls    : ['living-tree-retry-button'],
+                                handler: 'onRetryClick',
+                                text   : 'Try again',
+                                ui     : 'ghost'
+                            }, {
+                                module : Button,
+                                bind   : {hidden: ({isCustomRepo}) => !isCustomRepo},
+                                cls    : ['living-tree-reset-button'],
+                                handler: 'onResetRepoClick',
+                                text   : 'Back to Neo.mjs',
+                                ui     : 'ghost'
+                            }]
+                        }]
                     }, {
                         module: Component,
                         bind  : {text: 'dateText'},
@@ -132,12 +259,9 @@ class Viewport extends BaseViewport {
                         }]
                     }, {
                         module: Component,
-                        bind  : {
-                            text: ({asOf, isBlocked}) => isBlocked ? 'The browser kept the second window closed. Allow pop-ups for this page, and try again.' :
-                                `Turn the tree, come closer, and pick a light to see what it was.${asOf && ` The history ends on ${asOf}.`}`
-                        },
-                        cls: ['living-tree-hint'],
-                        tag: 'p'
+                        bind  : {text: 'hintText'},
+                        cls   : ['living-tree-hint'],
+                        tag   : 'p'
                     }]
                 },
                 caption: {

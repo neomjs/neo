@@ -377,7 +377,7 @@ class TreeLayout extends Base {
      * @returns {Object[]} `{name, rows}` each. What goes on in the trunk has no name
      * @protected
      */
-    createBoughs(rows, {authors, team, trunk}) {
+    createBoughs(rows, {authors, team={}, trunk=[]}) {
         let boughs = new Map(),
             names  = authors.map(login => team[login] ?? (trunk.includes(login) ? '' : 'Community'));
 
@@ -411,7 +411,7 @@ class TreeLayout extends Base {
      * @returns {Object[]} `{birth, by, closing, day, index, kind, subs}` each
      * @protected
      */
-    createRows({by, days, marks, open, subs}) {
+    createRows({by, days, marks, open, subs={}}) {
         let count  = days.length,
             day    = 0,
             opened = days.map(gap => day += gap),
@@ -452,7 +452,7 @@ class TreeLayout extends Base {
      */
     grow(history) {
         let me        = this,
-            {files}   = history,
+            files     = history.files || {},
             dayOf     = date => (Date.parse(date) - Date.parse(history.first)) / 864e5,
             fileCount = Object.values(files).reduce((sum, count) => sum + count, 0),
             forkDay   = dayOf(history.fork),
@@ -466,9 +466,9 @@ class TreeLayout extends Base {
         count  = rows.length + fileCount + named.length;
 
         me.set({
-            age     : dayOf(history.asOf) + 1 - forkDay,
-            dice    : me.seed,
-            forkTime: early.length / rows.length,
+            age     : Math.max(1, dayOf(history.asOf) + 1 - forkDay),
+            dice    : history.seed ?? me.seed,
+            forkTime: rows.length ? early.length / rows.length : 0,
             lights  : {colors: new Float32Array(count * 3), positions: new Float32Array(count * 3), sizes: new Float32Array(count)},
             strands : {colors: [], edges: [], of: new Uint32Array(rows.length), positions: [], starts: []}
         });
@@ -684,6 +684,14 @@ class TreeLayout extends Base {
      */
     heightAt(time) {
         let {crown, fork, forkTime} = this;
+
+        if (forkTime <= 0) {
+            return fork + (crown - fork) * time
+        }
+
+        if (forkTime >= 1) {
+            return fork * time
+        }
 
         return time < forkTime ? fork * time / forkTime : fork + (crown - fork) * (time - forkTime) / (1 - forkTime)
     }

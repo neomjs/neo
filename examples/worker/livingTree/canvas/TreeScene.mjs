@@ -457,14 +457,15 @@ class TreeScene extends MultiWindowGraphScene {
         let me                    = this,
             {scene, time}         = me,
             {forkTime, positions} = scene,
+            safeFork              = Math.max(1e-4, forkTime),
             step                  = (low, high, value) => {
                 let share = Math.min(1, Math.max(0, (value - low) / (high - low)));
 
                 return share * share * (3 - 2 * share)
             },
-            old                   = step(.9 * forkTime, 1.2 * forkTime, time),
+            old                   = step(.9 * safeFork, 1.2 * safeFork, time),
             thick                 = .24 + .76 * step(0, .95, time ** .8),
-            tip                   = .6 * Math.min(time / forkTime, 1),
+            tip                   = .6 * Math.min(time / safeFork, 1),
             axisX, axisZ, far, girth, x, y, z;
 
         if (me.grown?.time !== time) {
@@ -536,7 +537,7 @@ class TreeScene extends MultiWindowGraphScene {
      * @returns {Object|null}
      */
     normalizeScene(history) {
-        if (!history) {
+        if (!history?.days?.length) {
             return null
         }
 
@@ -611,7 +612,7 @@ class TreeScene extends MultiWindowGraphScene {
             gl.uniform1i(program.uChosen, me.focus?.nodes?.[0] ?? -1);
             gl.uniform3fv(program.uInks, tones.inks);
             gl.uniform1f(program.uFlare, me.look.flare);
-            gl.uniform1f(program.uFork, scene?.forkTime ?? 1);
+            gl.uniform1f(program.uFork, Math.max(1e-4, scene?.forkTime ?? 1));
             gl.uniform1f(program.uLift, me.focused?.length ? me.focusShare : me.focusPlan ? 1 - me.focusShare : 0);
             gl.uniform1f(program.uNow, me.time);
             gl.uniform1f(program.uWake, wake * wake);
