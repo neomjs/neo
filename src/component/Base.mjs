@@ -1739,20 +1739,22 @@ class Component extends Abstract {
     }
 
     /**
-     * Calls focus() on the top level DOM node of this component or on a given node via id.
+     * @summary Calls `focus()` on the top level DOM node of this component or on a given node via id.
      * Accepts either a target node id string or an options object.
      * @param {Object|String} [data={}]                Target DOM node id or focus options object
      * @param {Boolean}       [data.children=false]    True to focus the first focusable descendant when the target itself is not focusable
+     * @param {String}        [data.expectedFocusId]   Move focus only if this exact DOM node still has focus
      * @param {String}        [data.id=this.id]        Target DOM node id
      * @param {String}        [data.modality]          Optional input modality ('pointer' | 'keyboard') carried across the worker-to-main seam
      * @param {Boolean}       [data.preventScroll]     True to prevent the browser from scrolling the focused element into view
      * @param {String}        [data.restoreFrom]       Id of a departing component this focus hands back from ({@link Neo.main.DomAccess#focus})
      * @param {String}        [data.unlessFocusWithin] Id of a container whose current focus wins
+     * @returns {Promise<Object>} Resolves with `{id}` (or `{id, focused}` when `expectedFocusId` is passed)
      */
     focus(data={}) {
-        let {children=false, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : Neo.isObject(data) ? data : {};
+        let {children=false, expectedFocusId, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : Neo.isObject(data) ? data : {};
 
-        Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, windowId: this.windowId})
+        return Neo.main.DomAccess.focus({children, expectedFocusId, id, modality, preventScroll, restoreFrom, unlessFocusWithin, windowId: this.windowId})
     }
 
     /**

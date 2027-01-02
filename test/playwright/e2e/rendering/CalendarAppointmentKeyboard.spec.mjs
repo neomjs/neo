@@ -244,6 +244,137 @@ test.describe('Calendar appointments by keyboard (#25232)', () => {
         await expect(page.locator('.neo-calendar-edit-event-container')).toHaveCount(1)
     });
 
+    test('clicking Year as the editor arrives leaves Year focused and no editor open', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto('/examples/calendar/basic/index.html');
+        await openView(page, 'Week');
+
+        const button = page.getByRole('button', {name: 'Year', exact: true}),
+              form   = page.locator('.neo-calendar-edit-event-container');
+
+        const clickedOnArrival = page.evaluate(() => new Promise(resolve => {
+            const yearButton = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Year'),
+                  observer   = new MutationObserver(() => {
+                      if (document.querySelector('.neo-calendar-edit-event-container')) {
+                          observer.disconnect();
+                          yearButton.focus();
+                          yearButton.click();
+                          resolve(true)
+                      }
+                  });
+
+            observer.observe(document.body, {childList: true, subtree: true})
+        }));
+
+        await page.keyboard.press('Enter');
+        expect(await clickedOnArrival).toBe(true);
+
+        await expect(page.locator(views.Week)).toHaveCount(0);
+        await page.waitForTimeout(300);
+        await expect(form).toHaveCount(0);
+        await expect(button).toBeFocused();
+
+        await openView(page, 'Week');
+        await page.keyboard.press('Enter');
+        await expect(form).toHaveCount(1);
+        await expect(form.locator('input[name="title"]')).toBeFocused()
+    });
+
+    test('clicking elsewhere in the week view as the editor arrives closes the editor and keeps focus', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto('/examples/calendar/basic/index.html');
+        await openView(page, 'Week');
+
+        const form      = page.locator('.neo-calendar-edit-event-container'),
+              first     = await getFocus(page),
+              other     = await press(page, 'ArrowRight'),
+              otherNode = page.locator(`[id="${other.id}"]`);
+
+        await press(page, 'ArrowLeft');
+        expect((await getFocus(page)).id).toBe(first.id);
+
+        // Clicking another appointment in the week view right as the editor DOM arrives
+        const clickedOther = page.evaluate(otherId => new Promise(resolve => {
+            const target   = document.getElementById(otherId),
+                  observer = new MutationObserver(() => {
+                      if (document.querySelector('.neo-calendar-edit-event-container')) {
+                          observer.disconnect();
+                          target.focus();
+                          target.click();
+                          resolve(true)
+                      }
+                  });
+
+            observer.observe(document.body, {childList: true, subtree: true})
+        }), other.id);
+
+        await page.keyboard.press('Enter');
+        expect(await clickedOther).toBe(true);
+
+        await expect(form).toHaveCount(0);
+        await page.waitForTimeout(300);
+        await expect(form).toHaveCount(0);
+        await expect(otherNode).toBeFocused();
+
+        // Clicking non-focusable empty space in the week view blurs the appointment; editor still closes without stealing focus
+        const clickedBlank = page.evaluate(() => new Promise(resolve => {
+            const column   = document.querySelector('.neo-calendar-weekcomponent:not(.neo-calendar-daycomponent) .neo-c-w-column'),
+                  observer = new MutationObserver(() => {
+                      if (document.querySelector('.neo-calendar-edit-event-container')) {
+                          observer.disconnect();
+                          document.activeElement?.blur();
+                          column?.click();
+                          resolve(true)
+                      }
+                  });
+
+            observer.observe(document.body, {childList: true, subtree: true})
+        }));
+
+        await page.keyboard.press('Enter');
+        expect(await clickedBlank).toBe(true);
+
+        await expect(form).toHaveCount(0);
+        await page.waitForTimeout(300);
+        await expect(form).toHaveCount(0);
+        expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    });
+
+    test('opening an appointment by Enter or double click focuses the title field', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto('/examples/calendar/basic/index.html');
+
+        const form       = page.locator('.neo-calendar-edit-event-container'),
+              titleInput = form.locator('input[name="title"]');
+
+        for (const name of ['Week', 'Month']) {
+            const view = await openView(page, name);
+
+            // Enter on the focused appointment
+            await page.keyboard.press('Enter');
+            await expect(form).toHaveCount(1);
+            await expect(titleInput).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(form).toHaveCount(0);
+
+            // Double click from an unfocused state on both a timed event and an all-day bar
+            const barSelector = name === 'Week' ? '.neo-allday-event' : '.neo-month-bar';
+
+            for (const selector of ['.neo-event', barSelector]) {
+                const target = view.locator(selector).first();
+
+                if (await target.count() > 0 && await target.isVisible()) {
+                    await page.getByRole('button', {name, exact: true}).focus();
+                    await target.dblclick();
+                    await expect(form).toHaveCount(1);
+                    await expect(titleInput).toBeFocused();
+                    await page.keyboard.press('Escape');
+                    await expect(form).toHaveCount(0)
+                }
+            }
+        }
+    });
+
     test('a locale switch renames the focused appointment', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
         await page.goto('/examples/calendar/basic/index.html');

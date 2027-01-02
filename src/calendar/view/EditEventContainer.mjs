@@ -104,6 +104,11 @@ class EditEventContainer extends FormContainer {
      * @member {Neo.calendar.view.EventView|null} eventView=null
      */
     eventView = null
+    /**
+     * The appointment DOM id that must still hold focus for the editor to take focus on mount.
+     * @member {String|null} expectedFocusId=null
+     */
+    expectedFocusId = null
 
     /**
      * @param {Object} config
@@ -116,17 +121,35 @@ class EditEventContainer extends FormContainer {
     }
 
     /**
-     * Triggered after the mounted config got changed
+     * @summary Focuses the title field on mount while the opening appointment still holds focus, closing the editor if focus moved elsewhere.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
-    afterSetMounted(value, oldValue) {
+    async afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
         if (value) {
-            this.#focusLeaveGeneration++;
-            this.down({name: 'title'})?.focus()
+            let me                = this,
+                {expectedFocusId} = me,
+                generation        = ++me.#focusLeaveGeneration,
+                titleField        = me.down({name: 'title'});
+
+            me.expectedFocusId = null;
+
+            if (titleField) {
+                try {
+                    let result = await titleField.focus(expectedFocusId ? {expectedFocusId} : {});
+
+                    if (result?.focused === false && !me.isDestroyed && me.mounted && !me.containsFocus && me.#focusLeaveGeneration === generation) {
+                        me.unmount()
+                    }
+                } catch (e) {
+                    if (e !== Neo.isDestroyed && !Neo.currentWorker?.isDeparture?.(e, me.windowId)) {
+                        throw e
+                    }
+                }
+            }
         }
     }
 

@@ -72,24 +72,28 @@ test.describe('Neo.component.Base: focus handed back on departure', () => {
         departing.destroy()
     });
 
-    test('focus() accepts options object and string id shorthand', () => {
+    test('focus() accepts options object and string id shorthand', async () => {
         const target   = Neo.create(Component, {appName, windowId: 'focus-window'}),
               original = Neo.main.DomAccess.focus,
               requests = [];
 
-        Neo.main.DomAccess.focus = data => requests.push(data);
+        Neo.main.DomAccess.focus = async data => {
+            requests.push(data);
+            return data.expectedFocusId ? {focused: true, id: data.id} : {id: data.id}
+        };
 
         try {
             target.focus();
             target.focus(null);
             target.focus('custom-node');
-            target.focus({children: true, modality: 'pointer', preventScroll: true, restoreFrom: 'old-id', unlessFocusWithin: 'shell-id'});
+            const receipt = await target.focus({children: true, expectedFocusId: 'anchor-id', modality: 'pointer', preventScroll: true, restoreFrom: 'old-id', unlessFocusWithin: 'shell-id'});
 
+            expect(receipt).toEqual({focused: true, id: target.id});
             expect(requests).toEqual([
-                {children: false, id: target.id, modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
-                {children: false, id: target.id, modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
-                {children: false, id: 'custom-node', modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
-                {children: true, id: target.id, modality: 'pointer', preventScroll: true, restoreFrom: 'old-id', unlessFocusWithin: 'shell-id', windowId: 'focus-window'}
+                {children: false, expectedFocusId: undefined, id: target.id, modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
+                {children: false, expectedFocusId: undefined, id: target.id, modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
+                {children: false, expectedFocusId: undefined, id: 'custom-node', modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
+                {children: true, expectedFocusId: 'anchor-id', id: target.id, modality: 'pointer', preventScroll: true, restoreFrom: 'old-id', unlessFocusWithin: 'shell-id', windowId: 'focus-window'}
             ])
         } finally {
             Neo.main.DomAccess.focus = original;
@@ -99,21 +103,26 @@ test.describe('Neo.component.Base: focus handed back on departure', () => {
         }
     });
 
-    test('text and select fields forward options to their input element', () => {
+    test('text and select fields forward options to their input element', async () => {
         const field    = Neo.create(TextField, {appName, windowId: 'focus-window'}),
               select   = Neo.create(SelectField, {appName, windowId: 'focus-window'}),
               original = Neo.main.DomAccess.focus,
               requests = [];
 
-        Neo.main.DomAccess.focus = data => requests.push(data);
+        Neo.main.DomAccess.focus = async data => {
+            requests.push(data);
+            return data.expectedFocusId ? {focused: false, id: data.id} : {id: data.id}
+        };
 
         try {
-            field.focus({preventScroll: true, restoreFrom: 'departing-shell'});
-            select.focus({restoreFrom: 'departing-select'});
+            const fieldReceipt  = await field.focus({expectedFocusId: 'appt-1', preventScroll: true, restoreFrom: 'departing-shell'});
+            const selectReceipt = await select.focus({expectedFocusId: 'appt-2', restoreFrom: 'departing-select'});
 
+            expect(fieldReceipt).toEqual({focused: false, id: field.getInputElId()});
+            expect(selectReceipt).toEqual({focused: false, id: select.getInputElId()});
             expect(requests).toEqual([
-                expect.objectContaining({id: field.getInputElId(), preventScroll: true, restoreFrom: 'departing-shell'}),
-                expect.objectContaining({id: select.getInputElId(), restoreFrom: 'departing-select'})
+                expect.objectContaining({expectedFocusId: 'appt-1', id: field.getInputElId(), preventScroll: true, restoreFrom: 'departing-shell'}),
+                expect.objectContaining({expectedFocusId: 'appt-2', id: select.getInputElId(), restoreFrom: 'departing-select'})
             ])
         } finally {
             Neo.main.DomAccess.focus = original;

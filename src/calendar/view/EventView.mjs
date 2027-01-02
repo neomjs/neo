@@ -91,7 +91,7 @@ class EventView extends BaseComponent {
     #measureRequest = 0
 
     /**
-     * Triggered after the mounted config got changed
+     * @summary Measures visible slots on mount, and cancels or closes this view's open event editor on unmount.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -102,7 +102,15 @@ class EventView extends BaseComponent {
         if (value) {
             this.measureSlots()
         } else {
-            this.appointmentHasFocus = false
+            let me     = this,
+                editor = me.owner?._editEventContainer;
+
+            me.appointmentHasFocus = false;
+
+            if (editor?.eventView === me) {
+                editor.cancelInitVnode?.();
+                editor.mounted && editor.unmount?.()
+            }
         }
     }
 
@@ -464,16 +472,24 @@ class EventView extends BaseComponent {
     /**
      * @summary Shows the calendar's one editor for a record. Closing it by key gives the focus back to this view.
      * @param {Object}                   data
+     * @param {String}                   [data.expectedFocusId=this.tabStopId] Appointment DOM id that must still hold focus for the editor to take it
      * @param {String}                   data.parentId
      * @param {Neo.calendar.model.Event} data.record
      * @param {Object}                   data.style
      * @protected
      */
-    showEditor({parentId, record, style}) {
-        let {editEventContainer} = this.owner;
+    showEditor({expectedFocusId, parentId, record, style}) {
+        let me                   = this,
+            {editEventContainer} = me.owner;
 
-        editEventContainer.eventView = this;
-        editEventContainer.setSilent({_hidden: false, parentId, record, style});
+        editEventContainer.setSilent({
+            _hidden        : false,
+            eventView      : me,
+            expectedFocusId: expectedFocusId ?? me.tabStopId,
+            parentId,
+            record,
+            style
+        });
         editEventContainer.initVnode(true)
     }
 
