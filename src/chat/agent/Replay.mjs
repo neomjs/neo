@@ -21,8 +21,9 @@ const endTypes          = new Set(['REASONING_END', 'REASONING_MESSAGE_END', 'RU
  * the paused tool call.
  *
  * Timestamps of the emitted copies move to the time of playback, so a running clock counts from the present and not
- * from the day of the recording. One offset per run keeps every recorded interval. A tool call which waits for an
- * approval keeps the offset of the run that started it, see {@link #shiftTimestamps}.
+ * from the day of the recording. A thought or tool call keeps its recorded duration, and it never starts later than
+ * its delivery, so a run can be stopped at any {@link #speed}. A tool call which waits for an approval keeps the offset
+ * of the run that started it, see {@link #shiftTimestamps}.
  *
  * @example
  * // A server can record any AG-UI run to a .jsonl file in five lines:
@@ -228,12 +229,12 @@ class Replay extends Base {
      *
      * The first timestamp becomes `now`. With `speed: 0` the last one does, because the whole run is already over when it
      * arrives: a part without an end timestamp gets the current time as its end, which must not lie before its start.
-     * Override this method to return `0` when the events already carry present timestamps.
+     * Override this method to return `null` when the events already carry present timestamps.
      * @param {Object}   data         Timing payload
      * @param {Object[]} data.events  Ordered AG-UI events with their recorded timestamps
      * @param {Number}   data.now     Time at which the playback starts, from {@link #now}
      * @param {Number[]} data.offsets Virtual offsets of the events, from {@link #computeOffsets}
-     * @returns {Number|null} Offset in milliseconds, or `null` when no event has a finite timestamp
+     * @returns {Number|null} Offset in milliseconds, or `null` to keep all timestamps as they are
      * @protected
      */
     getTimeOffset({events, now, offsets}) {
@@ -428,8 +429,8 @@ class Replay extends Base {
      */
     async run(input={}, {onEvents, signal}={}) {
         let me = this,
-            activeSpeed, anchorReal, anchorVirtual, batch, currentVirtual, cursor,
-            idPrefix, now, offsets, rawEvents, runId, scopedEvents, source, threadId, waitMs;
+            activeSpeed, anchorReal, anchorVirtual, batch, currentVirtual, cursor, deliver,
+            idPrefix, now, offsets, rawEvents, runId, scopedEvents, source, threadId, timeline, waitMs;
 
         if (signal?.aborted || me.isDestroyed) return;
 
@@ -452,15 +453,21 @@ class Replay extends Base {
         offsets      = me.computeOffsets(scopedEvents);
         anchorReal   = me.now();
 
-        me.shiftTimestamps({
-            events    : scopedEvents,
-            isResumed : Boolean(input?.resume),
-            timeOffset: me.getTimeOffset({events: scopedEvents, now: anchorReal, offsets})
-        });
+        timeline     = {
+            isResumed  : Boolean(input?.resume),
+            itemOffsets: new Map(),
+            latest     : null,
+            timeOffset : me.getTimeOffset({events: scopedEvents, now: anchorReal, offsets})
+        };
+
+        deliver = events => {
+            me.shiftTimestamps({events, now: me.now(), timeline});
+            me.trackRunPrefix({events, idPrefix, threadId});
+            onEvents?.(events)
+        };
 
         if (me.speed === 0) {
-            me.trackRunPrefix({events: scopedEvents, idPrefix, threadId});
-            onEvents?.(scopedEvents);
+            deliver(scopedEvents);
             return
         }
 
@@ -470,9 +477,7 @@ class Replay extends Base {
 
         while (cursor < scopedEvents.length && !signal?.aborted && !me.isDestroyed) {
             if (me.speed === 0) {
-                batch = scopedEvents.slice(cursor);
-                me.trackRunPrefix({events: batch, idPrefix, threadId});
-                onEvents?.(batch);
+                deliver(scopedEvents.slice(cursor));
                 return
             }
 
@@ -491,8 +496,7 @@ class Replay extends Base {
             }
 
             if (batch.length > 0) {
-                me.trackRunPrefix({events: batch, idPrefix, threadId});
-                onEvents?.(batch);
+                deliver(batch);
                 if (cursor >= scopedEvents.length || signal?.aborted || me.isDestroyed) return;
                 continue
             }
@@ -506,40 +510,56 @@ class Replay extends Base {
     }
 
     /**
-     * @summary Moves the finite timestamps of scoped event copies by the offset of their run.
+     * @summary Moves the finite timestamps of a batch of scoped event copies to the time of playback.
      *
-     * A tool call which started in an interrupted run keeps that run's offset when a resumed run delivers its result.
-     * Its recorded duration then stays the same, however long the approval took. All else in a resumed run is new and
-     * uses the offset of the resumed run.
+     * A fast playback delivers events before their recorded time has passed. The first event of a message, thought or
+     * tool call is therefore never dated after its delivery: {@link Neo.chat.Session#stop} closes an open part with the
+     * current time, which must not lie before its start. The later events of the same item keep its offset, so a
+     * completed item has its recorded duration.
+     *
+     * A tool call which started in an interrupted run also keeps its offset when a resumed run delivers its result,
+     * however long the approval took. All else in a resumed run is new and uses the offset of the resumed run.
      *
      * An end without a timestamp gets the latest recorded time before it. {@link Neo.chat.EventReducer} would use the
      * current time, which a fast playback reaches before the start it belongs to.
-     * @param {Object}      data            Timing payload
-     * @param {Object[]}    data.events     Scoped copies of the recorded events, updated in place
-     * @param {Boolean}     data.isResumed  True when the run continues an interrupted one
-     * @param {Number|null} data.timeOffset Offset from {@link #getTimeOffset}
+     * @param {Object}                 data                      Timing payload
+     * @param {Object[]}               data.events               Scoped copies of the recorded events, updated in place
+     * @param {Number}                 data.now                  Time of the delivery, from {@link #now}
+     * @param {Object}                 data.timeline             State of the run, updated in place
+     * @param {Boolean}                data.timeline.isResumed   True when the run continues an interrupted one
+     * @param {Map<String, Number>}    data.timeline.itemOffsets Offsets of the items which started in this run
+     * @param {Number|null}            data.timeline.latest      Latest recorded time so far
+     * @param {Number|null}            data.timeline.timeOffset  Offset of the run, at first from {@link #getTimeOffset}
      * @protected
      */
-    shiftTimestamps({events, isResumed, timeOffset}) {
-        let offsets = this.#toolCallOffsets,
-            latest  = null,
-            eventOffset;
+    shiftTimestamps({events, now, timeline}) {
+        let {isResumed, itemOffsets} = timeline,
+            toolCallOffsets          = this.#toolCallOffsets,
+            isEnd, itemId, offset, timestamp, toolCallId;
 
-        if (timeOffset === null) return;
+        if (timeline.timeOffset === null) return;
 
         for (const event of events) {
-            eventOffset = timeOffset;
+            ({timestamp, toolCallId} = event);
 
-            if (event.toolCallId) {
-                if (isResumed) eventOffset = offsets.get(event.toolCallId) ?? timeOffset;
-                offsets.set(event.toolCallId, eventOffset)
-            }
+            isEnd  = endTypes.has(event.type);
+            itemId = toolCallId ?? event.messageId ?? event.reasoningId ?? event.type;
+            offset = itemOffsets.get(itemId) ?? (isResumed ? toolCallOffsets.get(toolCallId) : undefined);
 
-            if (Number.isFinite(event.timestamp)) {
-                latest           = Math.max(latest ?? event.timestamp, event.timestamp);
-                event.timestamp += eventOffset
-            } else if (latest !== null && event.timestamp == null && endTypes.has(event.type)) {
-                event.timestamp = latest + timeOffset
+            if (Number.isFinite(timestamp)) {
+                timeline.latest = Math.max(timeline.latest ?? timestamp, timestamp);
+
+                if (!isEnd && (offset === undefined || event.type?.endsWith('_START'))) {
+                    timeline.timeOffset = Math.min(timeline.timeOffset, now - timestamp);
+                    offset              = Math.min(timeline.timeOffset, offset ?? timeline.timeOffset);
+
+                    itemOffsets.set(itemId, offset);
+                    toolCallId && toolCallOffsets.set(toolCallId, offset)
+                }
+
+                event.timestamp += offset ?? timeline.timeOffset
+            } else if (isEnd && timestamp == null && timeline.latest !== null) {
+                event.timestamp = timeline.latest + (offset ?? timeline.timeOffset)
             }
         }
     }

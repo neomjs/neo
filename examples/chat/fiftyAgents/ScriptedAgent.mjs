@@ -204,11 +204,11 @@ class ScriptedAgent extends Replay {
 
     /**
      * @summary Keeps the time stamps, because {@link #run} has already written them in the present.
-     * @returns {Number}
+     * @returns {null}
      * @protected
      */
     getTimeOffset() {
-        return 0
+        return null
     }
 
     /**
