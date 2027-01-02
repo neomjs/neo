@@ -1,9 +1,9 @@
 import Button                    from '../button/Base.mjs';
 import Catalog                   from '../localization/Catalog.mjs';
+import ComposerField             from './ComposerField.mjs';
 import ComposerFiles             from './ComposerFiles.mjs';
 import Container                 from '../container/Base.mjs';
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
-import TextArea                  from '../form/field/TextArea.mjs';
 
 /**
  * @summary Multi-line chat message composer with IME-safe Enter handling, auto-grow clamping, drafts, and attachments.
@@ -72,7 +72,7 @@ class Composer extends Container {
             value         : null
         },
         /**
-         * Deep-merged configuration overrides applied to the `field` slot (`Neo.form.field.TextArea`) via `[mergeFrom]`.
+         * Deep-merged configuration overrides applied to the `field` slot ({@link Neo.chat.ComposerField}) via `[mergeFrom]`.
          * Construction-time config read when the child slot is created.
          * @member {Object|null} fieldConfig={[isDescriptor]: true, merge: 'deep', value: null}
          */
@@ -108,7 +108,7 @@ class Composer extends Container {
             merge         : 'deep',
             value         : {
                 field: {
-                    module     : TextArea,
+                    module     : ComposerField,
                     [mergeFrom]: 'fieldConfig',
                     autoGrow   : true,
                     cls        : ['neo-chat-composer-field'],

@@ -507,6 +507,73 @@ test.describe('Neo.chat.Composer browser contract', () => {
         await expect(textarea).toHaveValue('Ready to review')
     });
 
+    for (const [source, prefix] of [['typed', 'Stock 1 '], ['line break', 'Stock 1\n'], ['restored', '  Stock 1  ']]) {
+        test(`continues the exact ${source} draft after leaving the field`, async ({page}) => {
+            const {appWorker, id} = await mountComposer(page, {fieldConfig: {placeholderText: 'Ask here', rows: 3}}),
+                  field           = page.locator(`#${id} textarea.neo-textfield-input`),
+                  read            = () => appWorker.evaluate(targetId => Neo.getComponent(targetId).draft.text, id);
+
+            await appWorker.evaluate(({targetId, text}) => {
+                const composer = Neo.getComponent(targetId);
+                globalThis.__composerSent = [];
+                composer.on('send', data => globalThis.__composerSent.push(data.text));
+                if (text) composer.draft = {files: [], text}
+            }, {targetId: id, text: source === 'restored' ? prefix : ''});
+
+            await expect(field).toHaveAttribute('placeholder', 'Ask here');
+            await field.focus();
+            if (source !== 'restored') {
+                await page.keyboard.type('Stock 1');
+                await page.keyboard.press(source === 'typed' ? 'Space' : 'Shift+Enter')
+            }
+
+            await expect(field).toHaveValue(prefix);
+            await expect.poll(read).toBe(prefix);
+            await field.press('Tab');
+            await expect.poll(() => appWorker.evaluate(async targetId => {
+                const field = Neo.getComponent(targetId).getField();
+                if (field.containsFocus) return null;
+                await field.promiseUpdate();
+                return field.getInputEl().value
+            }, id)).toBe(prefix);
+            await expect(field).toHaveValue(prefix);
+            await expect.poll(read).toBe(prefix);
+            await page.keyboard.press('Shift+Tab');
+            await expect(field).toBeFocused();
+            await field.press('End');
+            await page.keyboard.type('remaining');
+            await expect(field).toHaveValue(prefix + 'remaining');
+            await expect.poll(read).toBe(prefix + 'remaining');
+            await field.press('Enter');
+            await expect.poll(() => appWorker.evaluate(() => globalThis.__composerSent)).toEqual([prefix + 'remaining']);
+            await expect(field).toHaveValue('')
+        })
+    }
+
+    test('a replacement draft wins over earlier whitespace, and blank text cannot be sent', async ({page}) => {
+        const {appWorker, id} = await mountComposer(page),
+              field           = page.locator(`#${id} textarea.neo-textfield-input`),
+              send            = page.locator(`#${id} .neo-chat-composer-send`),
+              replace         = text => appWorker.evaluate(({targetId, text}) => {
+                  Neo.getComponent(targetId).draft = {files: [], text}
+              }, {targetId: id, text});
+
+        await field.fill('  same  ');
+        await expect.poll(() => appWorker.evaluate(targetId => Neo.getComponent(targetId).draft.text, id)).toBe('  same  ');
+        await field.press('Tab');
+        await replace('same');
+        await expect(field).toHaveValue('same');
+        await replace('   ');
+        await expect(field).toHaveValue('   ');
+        await expect(send).toBeDisabled();
+        await field.press('Enter');
+        await field.press('Tab');
+        await expect(field).toHaveValue('   ');
+        await appWorker.evaluate(targetId => Neo.getComponent(targetId).clear(), id);
+        await expect(field).toHaveValue('');
+        await expect(send).toBeDisabled()
+    });
+
     test('keeps draftChange consistent with trailing spaces and clear(), and hides the files slot when files: false', async ({page}) => {
         const {appWorker, id} = await mountComposer(page, {files: false, width: 520});
 
