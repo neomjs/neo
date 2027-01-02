@@ -438,6 +438,8 @@ class StoreOffline extends Base {
     beforeSetOfflineJournal(value, oldValue) {
         let me = this;
 
+        me.assertNotSealing();
+
         if (me.isAllItems) {
             return null
         }
@@ -1426,6 +1428,8 @@ class StoreOffline extends Base {
         let me       = this,
             previous = me.writeOrigin,
             result;
+
+        me.assertNotSealing();
 
         if (me.isAllItems) {
             throw new TypeError(`${me.className}: runWithWriteOrigin must be called on the owning Store, not its allItems projection`)

@@ -351,11 +351,14 @@ one by one or mutating raw objects directly:
 -   **Choosing a sealed writer**: `Neo.data.Store` provides three mutually exclusive sealed entry points:
     -   **`updateRows(changes, {seal})`**: Public atomic seam for multi-store commits. Requires every requested key to
         exist before writing, completes local raw/hydrated adoption and local `History` admission before invoking
-        synchronous `seal(rows)`, rejects Promises/thenables and re-entrant writes to the sealed store, and rolls back
-        warm/raw rows, staged deltas, and local or nested shared-`History` state if local admission or `seal` throws.
-        `seal(rows)` sees the written warm and raw rows on the sealed store (never a subclass's post-`super.writeRows()`
-        derived state such as group aggregates). Supports `updateRows([], {seal})` for sibling-only commits that still
-        need shared-`History` admission or nested-checkpoint semantics.
+        synchronous `seal(rows)`, rejects Promises/thenables and re-entrant writes to the sealed store (warm records,
+        collection/projection mutators, and reactive or non-reactive store configs), and rolls back warm/raw rows
+        (including any touched raw row hydrated via `get()`, `getAt()`, or `allItems` during `seal`, restoring its raw
+        row and membership while retiring the displaced record), staged deltas, and local or nested shared-`History`
+        state if local admission or `seal` throws. `seal(rows)` sees the written warm and raw rows on the sealed store
+        (never a subclass's post-`super.writeRows()` derived state such as group aggregates). Supports
+        `updateRows([], {seal})` for sibling-only commits that still need shared-`History` admission or
+        nested-checkpoint semantics.
     -   **`updateRowsSealed(changes, seal)`** *(protected)*: Internal `StoreHistory` replay path under
         `writeOrigin: 'history'`, advancing or rewinding the history cursor inside its seal.
     -   **`updateRowsReviewed(changes, admission)`** *(protected)*: Internal proposal/offline admission path that

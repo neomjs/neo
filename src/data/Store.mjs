@@ -417,6 +417,8 @@ class Store extends Collection {
             items     = Array.isArray(item) ? item : [item],
             threshold = me.initialChunkSize;
 
+        me.assertNotSealing();
+
         if (init) {
             let prepared = me.prepareAddedItems(items);
 
@@ -678,6 +680,8 @@ class Store extends Collection {
      * @returns {Object|null}
      */
     beforeSetApi(value, oldValue) {
+        this.assertNotSealing();
+
         if (Neo.typeOf(value) === 'String') {
             value = {
                 create : value + '.create',
@@ -688,6 +692,57 @@ class Store extends Collection {
         }
 
         return value
+    }
+
+    /**
+     * @summary Creates the store's own history from an object and binds it to this store.
+     * The class is named, not imported: `src/manager/transaction/` stays out of every app that never records history.
+     * @param {Object|Neo.data.StoreHistory|null} value
+     * @param {Object|Neo.data.StoreHistory|null} oldValue
+     * @protected
+     * @returns {Neo.data.StoreHistory|null}
+     */
+    beforeSetHistory(value, oldValue) {
+        this.assertNotSealing();
+        value = value && ClassSystemUtil.beforeSetInstance(value, 'Neo.data.StoreHistory');
+
+        if (value) {
+            value.store = this
+        }
+
+        return value || null
+    }
+
+    /**
+     * @summary Creates the Model from a class or config and borrows a passed instance; releases only a Model it created.
+     * Records keep reading the Model that created them, so a replaced Model is released, never destroyed.
+     * @param {Neo.data.Model|Object} value    The new Model class, config, or instance
+     * @param {Neo.data.Model|Object} oldValue The previous Model instance
+     * @protected
+     * @returns {Neo.data.Model}
+     */
+    beforeSetModel(value, oldValue) {
+        let me = this;
+
+        me.assertNotSealing();
+
+        if (value && value === oldValue) return value;
+
+        me.#ownsModel && oldValue?.release();
+        me.#ownsModel = Neo.typeOf(value) !== 'NeoInstance';
+
+        let model = ClassSystemUtil.beforeSetInstance(value, Model);
+
+        // a shared field-less or inferred model would collect every store's inferred fields; give this store its own
+        if (model && !me.#ownsModel && !me.isAllItems && (model.fields === null || model.fieldsInferred)) {
+            model         = Neo.cloneNeoInstance(model, {
+                keyProperty        : model.keyProperty,
+                trackModifiedFields: model.trackModifiedFields
+            });
+            me.#ownsModel = true
+        }
+
+        return model
     }
 
     /**
@@ -702,6 +757,8 @@ class Store extends Collection {
      */
     beforeSetPipeline(value, oldValue) {
         let me = this;
+
+        me.assertNotSealing();
 
         if (value && value === oldValue) return value;
 
@@ -735,68 +792,6 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Passes the assigned data through unchanged. The loading flag lives in {@link #afterSetData}, which only
-     * runs when the config equality check accepts the assignment, so a skipped equal assignment never raises it.
-     * Subclasses keep calling `super.beforeSetData(value, oldValue)` inside their own hook chain.
-     * @param {Object[]|Neo.data.Model[]} value
-     * @param {Object[]|Neo.data.Model[]} oldValue
-     * @protected
-     * @returns {Object[]|Neo.data.Model[]}
-     */
-    beforeSetData(value, oldValue) {
-        this.assertNotSealing();
-        return value
-    }
-
-    /**
-     * @summary Creates the store's own history from an object and binds it to this store.
-     * The class is named, not imported: `src/manager/transaction/` stays out of every app that never records history.
-     * @param {Object|Neo.data.StoreHistory|null} value
-     * @param {Object|Neo.data.StoreHistory|null} oldValue
-     * @protected
-     * @returns {Neo.data.StoreHistory|null}
-     */
-    beforeSetHistory(value, oldValue) {
-        value = value && ClassSystemUtil.beforeSetInstance(value, 'Neo.data.StoreHistory');
-
-        if (value) {
-            value.store = this
-        }
-
-        return value || null
-    }
-
-    /**
-     * @summary Creates the Model from a class or config and borrows a passed instance; releases only a Model it created.
-     * Records keep reading the Model that created them, so a replaced Model is released, never destroyed.
-     * @param {Neo.data.Model|Object} value    The new Model class, config, or instance
-     * @param {Neo.data.Model|Object} oldValue The previous Model instance
-     * @protected
-     * @returns {Neo.data.Model}
-     */
-    beforeSetModel(value, oldValue) {
-        let me = this;
-
-        if (value && value === oldValue) return value;
-
-        me.#ownsModel && oldValue?.release();
-        me.#ownsModel = Neo.typeOf(value) !== 'NeoInstance';
-
-        let model = ClassSystemUtil.beforeSetInstance(value, Model);
-
-        // a shared field-less or inferred model would collect every store's inferred fields; give this store its own
-        if (model && !me.#ownsModel && !me.isAllItems && (model.fields === null || model.fieldsInferred)) {
-            model         = Neo.cloneNeoInstance(model, {
-                keyProperty        : model.keyProperty,
-                trackModifiedFields: model.trackModifiedFields
-            });
-            me.#ownsModel = true
-        }
-
-        return model
-    }
-
-    /**
      * @summary Captures the current held row without hydrating it. The opaque token retains no row,
      * survives projection changes and expires on removal or Store destruction.
      * @param {Number|String} key Row key
@@ -823,6 +818,8 @@ class Store extends Collection {
      */
     doSort(items=this._items, silent=false) {
         let me = this;
+
+        me.assertNotSealing();
 
         if (!me.autoInitRecords && me.model?.hasComplexFields && me.sorters.length) {
             me.resolveProjectionFields(items, me.sorters.map(sorter => sorter.property))
@@ -989,6 +986,8 @@ class Store extends Collection {
      */
     filter(silent=false) {
         let me = this;
+
+        me.assertNotSealing();
 
         if (!me.autoInitRecords && me.model?.hasComplexFields && me.filters.length) {
             let fields = me.filters.filter(f => f.effective).flatMap(f => f.fields || (f.property === null ? [] : [f.property]));
@@ -1342,44 +1341,21 @@ class Store extends Collection {
         if (item && !RecordFactory.isRecord(item)) {
             me.inferFields(item);
 
-            let
-                rawKey         = me.getKey(item),
+            let rawKey         = me.getKey(item),
                 rawPropertyKey = item[me.getKeyProperty()],
                 projected      = me.allItems && me.getRow(rawKey),
-                record         = RecordFactory.isRecord(projected) ? projected : RecordFactory.createRecord(me.modelOf(item), item),
-                pk             = me.getKey(record),
-                internalKey    = (me.trackInternalId || me.allItems?.trackInternalId) ? me.getInternalKey(record) : null,
-                healCollection = (collection, itemIndex) => {
-                    if (itemIndex !== -1) {
-                        collection._items[itemIndex] = record
-                    }
-                    let {map} = collection;
+                model          = me.modelOf(item),
+                record         = RecordFactory.isRecord(projected)
+                    ? projected
+                    : RecordFactory.createRecord(model, me.prepareSealRecordConfig(item, model));
 
-                    if (map.has(pk) || map.delete(rawKey) || map.delete(rawPropertyKey)) {
-                        map.set(pk, record)
-                    }
-                    if (collection.trackInternalId && internalKey && collection.internalIdMap.has(internalKey)) {
-                        collection.internalIdMap.set(internalKey, record)
-                    }
-                };
-
-            let token = me.#memberships.get(item);
-
-            if (token) {
-                me.#memberships.delete(item);
-                me.#memberships.set(record, token)
-            }
-
-            // Hidden/filtered items are absent from me.map and do not bleed into the active projection map.
-            healCollection(me, index === undefined ? me.indexOf(item) : index);
-
-            if (me.allItems) {
-                healCollection(me.allItems, me.allItems.indexOf(item))
-            }
+            me.transferMembership(item, record);
+            me.healHydratedCollections({index, item, rawKey, rawPropertyKey, record});
 
             return record
         }
-        return item; // Already a record or null/undefined
+
+        return item // Already a record or null/undefined
     }
 
     /**
@@ -1452,6 +1428,7 @@ class Store extends Collection {
         let me   = this,
             list = Array.isArray(item) ? item : [item];
 
+        me.assertNotSealing();
         init || me.inferRowFields(list);
 
         let items = super.insert(index, init ? me.prepareAddedItems(list) : item);
@@ -1503,6 +1480,7 @@ class Store extends Collection {
     async load(opts={}) {
         let me = this;
 
+        me.assertNotSealing();
         ++me.#pendingLoads;
         me.isLoadPending = true;
 
@@ -1851,6 +1829,8 @@ class Store extends Collection {
     onFilterChange(opts) {
         let me = this;
 
+        me.assertNotSealing();
+
         if (me.remoteFilter) {
             me._currentPage = 1; // silent update
             me.load()
@@ -2007,8 +1987,11 @@ class Store extends Collection {
      * @protected
      */
     onPipelinePush(data) {
-        let me          = this,
-            keyProperty = me.getKeyProperty(),
+        let me = this;
+
+        me.assertNotSealing();
+
+        let keyProperty = me.getKeyProperty(),
             id          = me.getCanonicalKey(me.getKey(data)),
             record;
 
@@ -2049,6 +2032,8 @@ class Store extends Collection {
      */
     onRecordChange(data) {
         let me = this;
+
+        if (me.isRetiredSealRecord(data.record)) return;
 
         if (me.#keyChanges.has(data.record)) {
             me.#keyChanges.set(data.record, data);
@@ -2234,6 +2219,7 @@ class Store extends Collection {
      * @protected
      */
     updateKeyMaps(item, newKey) {
+        this.assertNotSealing();
         return super.updateKey(item, newKey)
     }
 
@@ -2390,8 +2376,11 @@ class Store extends Collection {
      * - **Read/write boundary inside `seal(rows)`**: `seal` runs synchronously (Promises/thenables throw `TypeError`),
      *   observes the written warm and raw rows on this store (never a subclass's post-`super.writeRows()` derived
      *   state such as group aggregates), may validate or commit sibling stores, and refuses any re-entrant write back
-     *   into this store (warm records or raw-row/store mutations). Throwing rolls back warm/raw rows, staged deltas,
-     *   and local/nested shared-`History` state with zero notifications.
+     *   into this store (warm records, collection/projection mutators, or reactive and non-reactive store configs).
+     *   Throwing rolls back warm/raw rows (restoring any touched raw row hydrated via `get()`, `getAt()`, or `allItems`
+     *   during `seal` back to its raw object and membership while retiring the displaced record), staged deltas, and
+     *   local/nested shared-`History` state with zero notifications. On commit, records hydrated during `seal` stay live
+     *   while untouched cold rows remain raw.
      * - **Empty sealed batch**: `updateRows([], {seal})` still enforces mutual exclusion, opens or nested-checkpoints
      *   shared `History`, runs synchronous `seal([])` under the re-entry guard, and reverts on throw.
      *
@@ -2482,15 +2471,18 @@ class Store extends Collection {
 
         try {
             return me.finishReviewedWrite(RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
-                let snapshots = [];
+                let hydrations = [],
+                    snapshots  = [];
 
                 try {
                     raw.forEach(row => me.prepareRawRow(row, snapshots));
                     let delta = me.admitRowBatch({before, history, owner, rows});
-                    rowSeal && me.invokeRowSeal(rowSeal, rows);
+                    rowSeal && me.invokeRowSeal({hydrations, raw, rows, seal: rowSeal});
+                    hydrations.length && me.syncHydratedBatchRows(rows);
                     me.finalizeRowBatch(delta)
                 } catch (error) {
                     me.rollbackRowBatch(snapshots);
+                    hydrations.length && me.restoreHydratedRawRows(hydrations);
                     throw error
                 }
             }))
@@ -2680,6 +2672,8 @@ class Store extends Collection {
     async remoteCreate(data) {
         let me = this;
 
+        me.assertNotSealing();
+
         if (!Neo.isObject(me.api) || !me.api.create) {
             return me.add(data)
         }
@@ -2705,8 +2699,11 @@ class Store extends Collection {
      * @returns {Promise<void>}
      */
     async remoteDestroy(record) {
-        let me  = this,
-            key = me.getKey(record);
+        let me = this;
+
+        me.assertNotSealing();
+
+        let key = me.getKey(record);
 
         if (!Neo.isObject(me.api) || !me.api.destroy) {
             me.remove(key);
@@ -2765,6 +2762,8 @@ class Store extends Collection {
     async remoteUpdate(record, data) {
         let me = this;
 
+        me.assertNotSealing();
+
         if (!Neo.isObject(me.api) || !me.api.update) {
             record.set(data);
             return record
@@ -2783,16 +2782,6 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Refuses config mutations while this store's {@link #updateRows} seal callback is running.
-     * @param {Object} [values={}] Config properties to assign
-     * @returns {*}
-     */
-    set(values={}) {
-        this.assertNotSealing();
-        return super.set(values)
-    }
-
-    /**
      * @summary Assigns the data config while optionally marking its load notifications as continuation.
      * Data hooks, records, filtering and sorting retain their normal behavior; this does not append rows.
      * The notification context is restored after nested calls or errors, so later mutations stay ordinary.
@@ -2802,7 +2791,10 @@ class Store extends Collection {
      * @returns {void}
      */
     setData(data, {continuation=false}={}) {
-        this.#notifyAs(continuation === true, () => {this.data = data})
+        let me = this;
+
+        me.assertNotSealing();
+        me.#notifyAs(continuation === true, () => {me.data = data})
     }
 
     /**
@@ -2813,6 +2805,7 @@ class Store extends Collection {
     sort(opts={}) {
         let me = this;
 
+        me.assertNotSealing();
         me._currentPage = 1; // silent update
 
         if (me.configsApplied) {
@@ -2830,16 +2823,6 @@ class Store extends Collection {
                 }
             }
         }
-    }
-
-    /**
-     * @summary Refuses structural collection mutations while this store's {@link #updateRows} seal callback is running.
-     * @param {...*} args Arguments forwarded to `super.splice()`
-     * @returns {Object}
-     */
-    splice(...args) {
-        this.assertNotSealing();
-        return super.splice(...args)
     }
 
     /**
@@ -2865,6 +2848,22 @@ class Store extends Collection {
             remoteSort      : me.remoteSort,
             totalCount      : me.totalCount,
             url             : me.url
+        }
+    }
+
+    /**
+     * @summary Transfers a row's local membership token from one instance to another during lazy hydration or rollback.
+     * @param {Object} from Row or record currently holding the membership token
+     * @param {Object} to   Replacement record or restored raw row receiving the token
+     * @protected
+     */
+    transferMembership(from, to) {
+        let me    = this,
+            token = me.#memberships.get(from);
+
+        if (token) {
+            me.#memberships.delete(from);
+            me.#memberships.set(to, token)
         }
     }
 }

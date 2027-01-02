@@ -1080,5 +1080,668 @@ test.describe('Store#updateRows atomic {seal} and nested History rollback', () =
         expect([history.cursor, history.sequence, history.canRedo]).toEqual([0, 2, true]);
         expect(history.redo()).toEqual({status: 'committed'});
         expect(store.getRow(1).score).toBe(20)
+    });
+
+    test('rolls back touched raw rows hydrated via get, getAt, or filtered allItems during failing seal without projection bleed or orphan leaks', async () => {
+        const modes = [
+            {
+                label   : 'unfiltered get(2) + sync throw',
+                filters : [],
+                readRow : store => store.get(2),
+                failSeal: () => { throw new Error('abort after get') },
+                errMatch: /abort after get/,
+                isHidden: false
+            },
+            {
+                label   : 'unfiltered getAt(1) + rejected Promise',
+                filters : [],
+                readRow : store => store.getAt(1),
+                failSeal: () => Promise.reject(new Error('rejected promise')),
+                errMatch: /must be synchronous/,
+                isHidden: false
+            },
+            {
+                label   : 'unfiltered get(2) + lazy thenable',
+                filters : [],
+                readRow : store => store.get(2),
+                failSeal: () => ({then() {}}),
+                errMatch: /must be synchronous/,
+                isHidden: false
+            },
+            {
+                label   : 'unfiltered get(2) + inner sibling refusal',
+                filters : [],
+                readRow : store => store.get(2),
+                failSeal: (_, sibling) => sibling.updateRows([{key: 1, values: {score: 50}}, {key: 999, values: {score: 60}}], {seal: () => {}}),
+                errMatch: /target row not found: 999/,
+                isHidden: false
+            },
+            {
+                label   : 'filtered hidden allItems.get(2) + sync throw',
+                filters : [{property: 'active', value: true}],
+                readRow : store => store.allItems.get(2),
+                failSeal: () => { throw new Error('abort hidden allItems') },
+                errMatch: /abort hidden allItems/,
+                isHidden: true
+            },
+            {
+                label   : 'filtered hidden allItems.getAt(1) + sync throw',
+                filters : [{property: 'active', value: true}],
+                readRow : store => store.allItems.getAt(1),
+                failSeal: () => { throw new Error('abort hidden allItems getAt') },
+                errMatch: /abort hidden allItems getAt/,
+                isHidden: true
+            },
+            {
+                label   : 'filtered hidden allItems.get(2) + inner sibling seal throw',
+                filters : [{property: 'active', value: true}],
+                readRow : store => store.allItems.get(2),
+                failSeal: (_, sibling) => sibling.updateRows([{key: 2, values: {score: 77}}], {
+                    seal: () => {
+                        expect(sibling.get(2).score).toBe(77);
+                        throw new Error('sibling hydrated boom')
+                    }
+                }),
+                errMatch: /sibling hydrated boom/,
+                isHidden: true
+            },
+            {
+                label   : 'filtered visible allItems.get(2) + sync throw',
+                filters : [{property: 'score', operator: '<=', value: 3}],
+                readRow : store => store.allItems.get(2),
+                failSeal: () => { throw new Error('abort visible allItems') },
+                errMatch: /abort visible allItems/,
+                isHidden: false
+            },
+            {
+                label  : 'filtered visible allItems.get(2) then store.get(2) + sync throw',
+                filters: [{property: 'score', operator: '<=', value: 3}],
+                readRow: store => {
+                    const fromAll = store.allItems.get(2),
+                          fromVis = store.get(2);
+
+                    expect(fromVis).toBe(fromAll);
+                    return fromVis
+                },
+                failSeal: () => { throw new Error('abort dual read') },
+                errMatch: /abort dual read/,
+                isHidden: false
+            }
+        ];
+
+        for (const mode of modes) {
+            const store = await createStore({
+                      filters: mode.filters,
+                      history: {module: StoreHistory},
+                      model  : {
+                          module             : Model,
+                          trackModifiedFields: true,
+                          fields             : [
+                              {name: 'id',        type: 'Integer'},
+                              {name: 'score',     type: 'Integer'},
+                              {name: 'active',    type: 'Boolean'},
+                              {name: 'double',    type: 'Integer', calculate: data => data.score * 2},
+                              {name: 'tag',       type: 'String',  defaultValue: 'default-tag'},
+                              {name: 'ms',        convert: value => value * 1000},
+                              {name: 'startDate', type: 'Date'},
+                              {name: 'details',   fields: [{name: 'rank', type: 'Integer'}]}
+                          ]
+                      }
+                  }),
+                  sibling    = await createStore(),
+                  warm1      = store.get(1),
+                  raw2       = store.getRow(2),
+                  raw3       = store.getRow(3),
+                  siblingRaw = sibling.getRow(2),
+                  token2     = store.captureMembership(2),
+                  sibToken2  = sibling.captureMembership(2),
+                  internal2  = store.getInternalId(raw2),
+                  visCount   = store.count,
+                  events     = recordStoreEvents(store),
+                  deltas     = [],
+                  histEvents = [];
+
+            store.registerDeltaObserver(delta => deltas.push(delta));
+            store.history.on('stateChange', event => histEvents.push(event));
+
+            // Seed Soft Hydration cache on raw2 before the failing batch
+            expect(store.resolveField(raw2, 'double'), mode.label).toBe(4);
+            expect(Object.hasOwn(raw2, 'tag'), mode.label).toBe(false);
+
+            let observedScore = null,
+                orphaned      = null;
+
+            expect(() => store.updateRows([
+                {key: 1, values: {score: 7}},
+                {key: 2, values: {score: 14}}
+            ], {
+                seal: () => {
+                    orphaned      = mode.readRow(store);
+                    observedScore = orphaned.score;
+                    return mode.failSeal(store, sibling)
+                }
+            }), mode.label).toThrow(mode.errMatch);
+
+            expect(observedScore, mode.label).toBe(14);
+            expect(warm1.score, mode.label).toBe(1);
+            expect(store.getRow(2), mode.label).toBe(raw2);
+            expect(RecordFactory.isRecord(store.getRow(2)), mode.label).toBe(false);
+            expect(raw2.score, mode.label).toBe(2);
+            expect(Object.hasOwn(raw2, 'tag'), mode.label).toBe(false);
+            expect(store.resolveField(raw2, 'double'), mode.label).toBe(4);
+            expect(store.hasMembership(2, token2), mode.label).toBe(true);
+            expect(store.getRow(3), mode.label).toBe(raw3);
+            expect(RecordFactory.isRecord(store.getRow(3)), mode.label).toBe(false);
+            expect(hydratedCount(store), mode.label).toBe(1);
+            expect(store.count, mode.label).toBe(visCount);
+
+            if (mode.isHidden) {
+                expect(store.get(2), mode.label).toBeNull();
+                expect(store.map.has(2), mode.label).toBe(false);
+                expect(store._items.includes(raw2), mode.label).toBe(false);
+                expect(store._items.includes(orphaned), mode.label).toBe(false);
+                expect(store.allItems.map.get(2), mode.label).toBe(raw2);
+                expect(store.allItems.internalIdMap.get(internal2), mode.label).toBe(raw2);
+                expect(store.allItems.getByInternalId(internal2), mode.label).toBe(raw2);
+                expect(store.allItems._items.includes(raw2), mode.label).toBe(true)
+            } else {
+                expect(store.map.get(2), mode.label).toBe(raw2);
+                expect(store.internalIdMap.get(internal2), mode.label).toBe(raw2);
+                expect(store.getByInternalId(internal2), mode.label).toBe(raw2);
+                expect(store._items.includes(raw2), mode.label).toBe(true);
+                if (store.allItems) {
+                    expect(store.allItems.map.get(2), mode.label).toBe(raw2);
+                    expect(store.allItems.internalIdMap.get(internal2), mode.label).toBe(raw2);
+                    expect(store.allItems._items.includes(raw2), mode.label).toBe(true)
+                }
+            }
+
+            // Sibling store also rolled back cleanly if hydrated inside nested seal
+            expect(sibling.getRow(2), mode.label).toBe(siblingRaw);
+            expect(RecordFactory.isRecord(sibling.getRow(2)), mode.label).toBe(false);
+            expect(siblingRaw.score, mode.label).toBe(2);
+            expect(sibling.hasMembership(2, sibToken2), mode.label).toBe(true);
+
+            // Zero publication across store, history, and delta observers
+            expect(events, mode.label).toEqual([]);
+            expect(deltas, mode.label).toEqual([]);
+            expect(histEvents, mode.label).toEqual([]);
+            expect(store.history.sequence, mode.label).toBe(0);
+
+            // Mutating a caller-retained reference to the orphaned Record leaks nothing into store or History
+            orphaned.score = 999;
+            orphaned.set({score: 888});
+            orphaned.reset();
+            orphaned.reset({score: 777});
+            expect(() => RecordFactory.applyPreparedFields(store.model, [{fields: {score: 666}, record: orphaned}]), mode.label)
+                .toThrow(TypeError);
+
+            expect(store.getRow(2), mode.label).toBe(raw2);
+            expect(raw2.score, mode.label).toBe(2);
+            expect(events, mode.label).toEqual([]);
+            expect(deltas, mode.label).toEqual([]);
+            expect(histEvents, mode.label).toEqual([]);
+            expect(store.history.sequence, mode.label).toBe(0);
+
+            // Later fresh hydration reads the clean rolled-back raw row
+            const fresh2 = mode.isHidden ? store.allItems.get(2) : store.get(2);
+
+            expect(fresh2, mode.label).not.toBe(orphaned);
+            expect(fresh2.score, mode.label).toBe(2);
+            expect(fresh2.tag, mode.label).toBe('default-tag');
+            expect(store.hasMembership(2, token2), mode.label).toBe(true)
+        }
+    });
+
+    test('nested History admit + failing seal reading touched raw row via get, getAt, or allItems preserves real Redo', async () => {
+        const scenarios = [
+            {
+                label   : 'get(2) + sync throw',
+                filters : [],
+                readRow : store => store.get(2),
+                failSeal: () => { throw new Error('nested get fail') }
+            },
+            {
+                label   : 'getAt(1) + sync throw',
+                filters : [],
+                readRow : store => store.getAt(1),
+                failSeal: () => { throw new Error('nested getAt fail') }
+            },
+            {
+                label   : 'filtered hidden allItems.get(2) + sync throw',
+                filters : [{property: 'active', value: true}],
+                readRow : store => store.allItems.get(2),
+                failSeal: () => { throw new Error('nested allItems hidden fail') }
+            },
+            {
+                label   : 'filtered visible allItems.get(2) + rejected Promise',
+                filters : [{property: 'score', operator: '<=', value: 250}],
+                readRow : store => store.allItems.get(2),
+                failSeal: () => Promise.reject(new Error('nested rejected'))
+            },
+            {
+                label   : 'get(2) + inner sibling failure',
+                filters : [],
+                readRow : store => store.get(2),
+                failSeal: sibling => sibling.updateRows([{key: 999, values: {score: 1}}], {seal: () => {}})
+            }
+        ];
+
+        for (const scenario of scenarios) {
+            const store      = await createStore({filters: scenario.filters, history: {module: StoreHistory}}),
+                  sibling    = await createStore(),
+                  {history}  = store,
+                  warm1      = store.get(1),
+                  raw2       = store.getRow(2),
+                  token2     = store.captureMembership(2),
+                  events     = recordStoreEvents(store),
+                  histEvents = [],
+                  flagCalls  = [];
+
+            // Two committed steps: 10/20 then 100/200
+            store.updateRows([{key: 1, values: {score: 10}}, {key: 2, values: {score: 20}}]);
+            store.updateRows([{key: 1, values: {score: 100}}, {key: 2, values: {score: 200}}]);
+
+            // Undo step 2 -> live scores 10/20, cursor 0, canRedo true
+            expect(history.undo(), scenario.label).toEqual({status: 'committed'});
+            expect([warm1.score, raw2.score], scenario.label).toEqual([10, 20]);
+            expect(RecordFactory.isRecord(store.getRow(2)), scenario.label).toBe(false);
+
+            events.length = 0;
+            history.on('stateChange', event => histEvents.push(event));
+            store.observeConfig(history, 'canUndo', value => flagCalls.push(['canUndo', value]));
+            store.observeConfig(history, 'canRedo', value => flagCalls.push(['canRedo', value]));
+
+            let caught = null;
+
+            history.admit();
+            try {
+                store.updateRows([
+                    {key: 1, values: {score: 7}},
+                    {key: 2, values: {score: 14}}
+                ], {
+                    seal: () => {
+                        expect(scenario.readRow(store).score, scenario.label).toBe(14);
+                        return scenario.failSeal(sibling)
+                    }
+                })
+            } catch (error) {
+                caught = error
+            }
+
+            expect(caught, scenario.label).toBeTruthy();
+            history.deliver();
+
+            expect([warm1.score, store.getRow(2).score], scenario.label).toEqual([10, 20]);
+            expect(store.getRow(2), scenario.label).toBe(raw2);
+            expect(RecordFactory.isRecord(store.getRow(2)), scenario.label).toBe(false);
+            expect(store.hasMembership(2, token2), scenario.label).toBe(true);
+            expect(events, scenario.label).toEqual([]);
+            expect(histEvents, scenario.label).toEqual([]);
+            expect(flagCalls, scenario.label).toEqual([]);
+            expect([history.cursor, history.sequence, history.canUndo, history.canRedo], scenario.label).toEqual([0, 2, true, true]);
+
+            // Real Redo must commit and restore 100/200 (never refuse stale)
+            expect(history.redo(), scenario.label).toEqual({status: 'committed'});
+            expect([warm1.score, store.getRow(2).score], scenario.label).toEqual([100, 200]);
+            expect(store.getRow(2), scenario.label).toBe(raw2);
+            expect(RecordFactory.isRecord(store.getRow(2)), scenario.label).toBe(false)
+        }
+    });
+
+    test('successful reads through get, getAt, and filtered allItems inside seal keep hydrated records, reapply sorters, and leave untouched cold rows raw', async () => {
+        // 1. Unfiltered store with opted-in sorter: reading get(2) inside seal keeps rec2 live, reapplies sort, and leaves key 3 raw
+        const store = await createStore({
+                  history: {module: StoreHistory},
+                  sorters: [{direction: 'DESC', property: 'score', reapplyOnRecordChange: true}]
+              }),
+              warm1  = store.get(1),
+              token2 = store.captureMembership(2),
+              events = recordStoreEvents(store);
+        let   rec2 = null;
+
+        store.updateRows([
+            {key: 1, values: {score: 7}},
+            {key: 2, values: {score: 14}}
+        ], {
+            seal: () => {
+                rec2 = store.get(2);
+                expect(rec2.score).toBe(14);
+                // Re-entrant write on the newly hydrated record inside seal is still refused
+                expect(() => { rec2.score = 999 }).toThrow(/updateRows seal is running/)
+            }
+        });
+
+        expect(RecordFactory.isRecord(rec2)).toBe(true);
+        expect(store.getRow(2)).toBe(rec2);
+        expect(store.get(2)).toBe(rec2);
+        expect(rec2.score).toBe(14);
+        expect(warm1.score).toBe(7);
+        expect(store.hasMembership(2, token2)).toBe(true);
+        expect(RecordFactory.isRecord(store.getRow(3))).toBe(false);
+        expect(hydratedCount(store)).toBe(2);
+        expect(store.items.map(item => item.id)).toEqual([2, 1, 5, 4, 3]);
+        expect(events).toEqual([
+            ['record', 1, true, 'local', true],
+            ['sort'],
+            ['rows', [1, 2], 'local', false]
+        ]);
+
+        // Undo & Redo operate cleanly on the hydrated rec2
+        expect(store.history.undo()).toEqual({status: 'committed'});
+        expect([warm1.score, rec2.score]).toEqual([1, 2]);
+        expect(store.history.redo()).toEqual({status: 'committed'});
+        expect([warm1.score, rec2.score]).toEqual([7, 14]);
+
+        // 2. Filtered store: reading hidden key 2 via allItems.get(2) succeeds, preserves hidden projection and untouched raw rows
+        const filtered = await createStore({
+                  filters: [{property: 'active', value: true}],
+                  history: {module: StoreHistory}
+              }),
+              fToken2  = filtered.captureMembership(2),
+              fEvents  = recordStoreEvents(filtered);
+        let   hidden2 = null;
+
+        filtered.updateRows([{key: 2, values: {score: 14}}], {
+            seal: () => {
+                hidden2 = filtered.allItems.get(2);
+                expect(hidden2.score).toBe(14)
+            }
+        });
+
+        expect(RecordFactory.isRecord(hidden2)).toBe(true);
+        expect(filtered.getRow(2)).toBe(hidden2);
+        expect(filtered.get(2)).toBeNull();
+        expect(filtered.hasMembership(2, fToken2)).toBe(true);
+        expect(RecordFactory.isRecord(filtered.getRow(3))).toBe(false);
+        expect(RecordFactory.isRecord(filtered.getRow(4))).toBe(false);
+        expect(hydratedCount(filtered)).toBe(1);
+        expect(fEvents).toEqual([['rows', [2], 'local', false]]);
+
+        expect(filtered.history.undo()).toEqual({status: 'committed'});
+        expect(hidden2.score).toBe(2);
+        expect(filtered.history.redo()).toEqual({status: 'committed'});
+        expect(hidden2.score).toBe(14);
+
+        // 3. getAt read inside seal succeeds and leaves untouched rows raw
+        const atStore = await createStore(),
+              aToken2 = atStore.captureMembership(2);
+        let   atRec2 = null;
+
+        atStore.updateRows([{key: 2, values: {score: 14}}], {
+            seal: () => {
+                atRec2 = atStore.getAt(1);
+                expect(atRec2.score).toBe(14)
+            }
+        });
+
+        expect(atStore.getRow(2)).toBe(atRec2);
+        expect(atRec2.score).toBe(14);
+        expect(atStore.hasMembership(2, aToken2)).toBe(true);
+        expect(RecordFactory.isRecord(atStore.getRow(1))).toBe(false);
+        expect(RecordFactory.isRecord(atStore.getRow(3))).toBe(false)
+    });
+
+    test('refuses re-entrant Store writes before mutating contents, order, projection, config, or notifications on both non-empty and empty sealed batches', async () => {
+        const otherStore = await createStore(),
+              otherModel = Neo.create(Model, {fields: [{name: 'id', type: 'Integer'}, {name: 'score', type: 'Integer'}]});
+
+        owned.push(otherModel);
+
+        for (const isEmpty of [false, true]) {
+            const batchLabel = isEmpty ? 'empty seal' : 'non-empty seal',
+                  changes    = isEmpty ? [] : [{key: 1, values: {score: 7}}, {key: 2, values: {score: 14}}];
+
+            // A. Unfiltered store controls (contents, order, sorters, filters, configs, structural methods)
+            const store = await createStore({
+                      currentPage: 3,
+                      history    : {module: StoreHistory},
+                      pageSize   : 10
+                  }),
+                  warm1 = store.get(1);
+
+            store.isLoaded = false;
+
+            const events = [];
+
+            store.on({
+                filter      : () => events.push('filter'),
+                load        : () => events.push('load'),
+                mutate      : () => events.push('mutate'),
+                recordChange: () => events.push('recordChange'),
+                rowsChange  : () => events.push('rowsChange'),
+                sort        : () => events.push('sort'),
+                updateKey   : () => events.push('updateKey')
+            });
+
+            const initialOrder    = store._items.map(item => store.getKey(item)),
+                  initialKeyIndex = store.keyPropertyIndex,
+                  initialModel    = store.model,
+                  initialHistory  = store.history;
+
+            const unfilteredOps = [
+                ['clearSilent()',            () => store.clearSilent()],
+                ['clearSilent(false)',       () => store.clearSilent(false)],
+                ['clear()',                  () => store.clear()],
+                ['clear(false)',             () => store.clear(false)],
+                ['move(2, 0)',               () => store.move(2, 0)],
+                ['move(0, 0)',               () => store.move(0, 0)],
+                ['reverse()',                () => store.reverse()],
+                ['items =',                  () => { store.items = [{active: true, id: 99, score: 99}] }],
+                ['sort(DESC)',               () => store.sort({direction: 'DESC', property: 'score'})],
+                ['sort()',                   () => store.sort()],
+                ['doSort()',                 () => store.doSort()],
+                ['sorters =',                () => { store.sorters = [{direction: 'DESC', property: 'score'}] }],
+                ['clearSorters()',           () => store.clearSorters()],
+                ['clearSorters(true)',       () => store.clearSorters(true)],
+                ['filter()',                 () => store.filter()],
+                ['filters =',                () => { store.filters = [{property: 'active', value: true}] }],
+                ['setFilter(new)',           () => store.setFilter({property: 'active', value: true})],
+                ['removeFilter(miss)',       () => store.removeFilter({property: 'active'})],
+                ['clearFilters()',           () => store.clearFilters()],
+                ['clearFilters(true)',       () => store.clearFilters(true)],
+                ['totalCount =',             () => { store.totalCount = 99 }],
+                ['data =',                   () => { store.data = [{active: true, id: 99, score: 99}] }],
+                ['currentPage =',            () => { store.currentPage = 2 }],
+                ['pageSize =',               () => { store.pageSize = 5 }],
+                ['sourceId =',               () => { store.sourceId = otherStore.id }],
+                ['remoteFilter =',           () => { store.remoteFilter = true }],
+                ['remoteSort =',             () => { store.remoteSort = true }],
+                ['autoSort =',               () => { store.autoSort = false }],
+                ['url =',                    () => { store.url = 'https://example.test/data.json' }],
+                ['model =',                  () => { store.model = otherModel }],
+                ['history =',                () => { store.history = null }],
+                ['pipeline =',               () => { store.pipeline = null }],
+                ['api =',                    () => { store.api = 'MyApp.Service' }],
+                ['count =',                  () => { store.count = 0 }],
+                ['valueBandingFields =',     () => { store.valueBandingFields = ['score'] }],
+                ['writeOrigin =',            () => { store.writeOrigin = 'sync' }],
+                ['runWithWriteOrigin()',     () => store.runWithWriteOrigin('sync', () => {})],
+                ['setData()',                () => store.setData([{active: true, id: 99, score: 99}])],
+                ['addLoadedItems()',         () => store.addLoadedItems([{active: true, id: 99, score: 99}])],
+                ['add()',                    () => store.add({active: true, score: 99})],
+                ['insert()',                 () => store.insert(0, {active: true, score: 99})],
+                ['remove()',                 () => store.remove(3)],
+                ['removeAt()',               () => store.removeAt(0)],
+                ['pop()',                    () => store.pop()],
+                ['shift()',                  () => store.shift()],
+                ['push()',                   () => store.push({active: true, id: 99, score: 99})],
+                ['unshift()',                () => store.unshift({active: true, id: 99, score: 99})],
+                ['splice()',                 () => store.splice(0, 1)],
+                ['startUpdate()',            () => store.startUpdate()],
+                ['endUpdate()',              () => store.endUpdate()],
+                ['updateKey()',              () => store.updateKey(warm1, 99)],
+                ['set()',                    () => store.set({totalCount: 99})],
+                ['onPipelinePush()',         () => store.onPipelinePush({id: 1, score: 99})],
+                ['destroy()',                () => store.destroy()]
+            ];
+
+            store.updateRows(changes, {
+                seal: () => {
+                    for (const [label, op] of unfilteredOps) {
+                        expect(op, `${batchLabel}: ${label}`).toThrow(/updateRows seal is running/);
+                        expect(store._items.map(item => store.getKey(item)), `${batchLabel} order after ${label}`).toEqual(initialOrder);
+                        expect(store.count, `${batchLabel} count after ${label}`).toBe(5);
+                        expect(store.allItems, `${batchLabel} allItems after ${label}`).toBeNull();
+                        expect(store.totalCount, `${batchLabel} totalCount after ${label}`).toBe(0);
+                        expect(store.currentPage, `${batchLabel} currentPage after ${label}`).toBe(3);
+                        expect(store.pageSize, `${batchLabel} pageSize after ${label}`).toBe(10);
+                        expect(store.sourceId, `${batchLabel} sourceId after ${label}`).toBeNull();
+                        expect(store.remoteFilter, `${batchLabel} remoteFilter after ${label}`).toBe(false);
+                        expect(store.remoteSort, `${batchLabel} remoteSort after ${label}`).toBe(false);
+                        expect(store.autoSort, `${batchLabel} autoSort after ${label}`).toBe(true);
+                        expect(store.url, `${batchLabel} url after ${label}`).toBeNull();
+                        expect(store.model, `${batchLabel} model after ${label}`).toBe(initialModel);
+                        expect(store.history, `${batchLabel} history after ${label}`).toBe(initialHistory);
+                        expect(store.api, `${batchLabel} api after ${label}`).toBeNull();
+                        expect(store.filters.length, `${batchLabel} filters after ${label}`).toBe(0);
+                        expect(store.sorters.length, `${batchLabel} sorters after ${label}`).toBe(0);
+                        expect(store.isLoaded, `${batchLabel} isLoaded after ${label}`).toBe(false);
+                        expect(store.keyPropertyIndex, `${batchLabel} keyPropertyIndex after ${label}`).toBe(initialKeyIndex);
+                        expect(store.writeOrigin, `${batchLabel} writeOrigin after ${label}`).toBe('local');
+                        expect(store.isDestroying, `${batchLabel} isDestroying after ${label}`).toBe(false);
+                        expect(Boolean(store.isDestroyed), `${batchLabel} isDestroyed after ${label}`).toBe(false);
+                        expect(events, `${batchLabel} zero events during ${label}`).toEqual([])
+                    }
+                }
+            });
+
+            if (isEmpty) {
+                expect(events, `${batchLabel} post-commit events`).toEqual([])
+            } else {
+                expect(events, `${batchLabel} post-commit events`).toEqual(['recordChange', 'rowsChange']);
+                expect([warm1.score, store.getRow(2).score]).toEqual([7, 14])
+            }
+
+            // B. Filtered + sorted store controls (existing Filter/Sorter preservation + allItems direct mutations + own totalCount)
+            const filtered = await createStore({
+                      currentPage: 2,
+                      filters    : [{property: 'active', value: true}],
+                      sorters    : [{direction: 'ASC', property: 'score'}]
+                  });
+
+            filtered.totalCount = 42;
+
+            const fEvents      = [],
+                  origFilter   = filtered.filters[0],
+                  origSorter   = filtered.sorters[0],
+                  origVisOrder = filtered._items.map(item => filtered.getKey(item)),
+                  origAllOrder = filtered.allItems._items.map(item => filtered.getKey(item));
+
+            filtered.on({
+                filter: () => fEvents.push('filter'),
+                load  : () => fEvents.push('load'),
+                mutate: () => fEvents.push('mutate'),
+                sort  : () => fEvents.push('sort')
+            });
+
+            const filteredOps = [
+                ['filtered clearSilent()',        () => filtered.clearSilent()],
+                ['filtered clearSilent(false)',   () => filtered.clearSilent(false)],
+                ['filtered setFilter(existing)',  () => filtered.setFilter({property: 'active', value: false})],
+                ['filtered removeFilter(match)',  () => filtered.removeFilter({property: 'active'})],
+                ['filtered clearFilters()',       () => filtered.clearFilters()],
+                ['filtered clearSorters()',       () => filtered.clearSorters()],
+                ['filtered totalCount (own) =',   () => { filtered.totalCount = 99 }],
+                ['filtered onFilterChange()',     () => filtered.onFilterChange({})],
+                ['filtered onSorterChange()',     () => filtered.onSorterChange({})],
+                ['allItems.clearSilent()',        () => filtered.allItems.clearSilent()],
+                ['allItems.move(1, 0)',           () => filtered.allItems.move(1, 0)],
+                ['allItems.reverse()',            () => filtered.allItems.reverse()],
+                ['allItems.splice(0, 1)',         () => filtered.allItems.splice(0, 1)],
+                ['allItems.items =',              () => { filtered.allItems.items = [] }],
+                ['allItems.totalCount =',         () => { filtered.allItems.totalCount = 99 }]
+            ];
+
+            filtered.updateRows(changes, {
+                seal: () => {
+                    for (const [label, op] of filteredOps) {
+                        expect(op, `${batchLabel}: ${label}`).toThrow(/updateRows seal is running/);
+                        expect(filtered._items.map(item => filtered.getKey(item)), `${batchLabel} visible order after ${label}`).toEqual(origVisOrder);
+                        expect(filtered.allItems._items.map(item => filtered.getKey(item)), `${batchLabel} allItems order after ${label}`).toEqual(origAllOrder);
+                        expect(filtered.filters[0], `${batchLabel} filter ref after ${label}`).toBe(origFilter);
+                        expect(origFilter.value, `${batchLabel} filter value after ${label}`).toBe(true);
+                        expect(filtered.sorters[0], `${batchLabel} sorter ref after ${label}`).toBe(origSorter);
+                        expect(origSorter.direction, `${batchLabel} sorter dir after ${label}`).toBe('ASC');
+                        expect(filtered.currentPage, `${batchLabel} currentPage after ${label}`).toBe(2);
+                        expect(filtered.totalCount, `${batchLabel} own totalCount after ${label}`).toBe(42);
+                        expect(filtered.allItems.totalCount, `${batchLabel} allItems totalCount after ${label}`).toBe(0);
+                        expect(fEvents, `${batchLabel} zero events after ${label}`).toEqual([])
+                    }
+                }
+            })
+        }
+    });
+
+    test('preserves all ordinary Store writes after seal exits (both committed and throwing, non-empty and empty)', async () => {
+        for (const mode of [
+            {changes: [{key: 1, values: {score: 7}}, {key: 2, values: {score: 14}}], label: 'non-empty commit', throws: false},
+            {changes: [{key: 1, values: {score: 7}}, {key: 2, values: {score: 14}}], label: 'non-empty throw',  throws: true},
+            {changes: [],                                                             label: 'empty commit',     throws: false},
+            {changes: [],                                                             label: 'empty throw',      throws: true}
+        ]) {
+            const store  = await createStore(),
+                  events = [];
+
+            store.on({
+                filter: () => events.push('filter'),
+                sort  : () => events.push('sort')
+            });
+
+            if (mode.throws) {
+                expect(() => store.updateRows(mode.changes, {
+                    seal: () => {
+                        expect(() => { store.totalCount = 99 }).toThrow(/updateRows seal is running/);
+                        throw new Error('exit seal via throw')
+                    }
+                }), mode.label).toThrow('exit seal via throw')
+            } else {
+                store.updateRows(mode.changes, {
+                    seal: () => {
+                        expect(() => { store.totalCount = 99 }).toThrow(/updateRows seal is running/)
+                    }
+                })
+            }
+
+            // Direct non-reactive and reactive config assignments work after guard exit
+            store.totalCount   = 99;
+            store.remoteFilter = true;
+            store.remoteSort   = true;
+            store.currentPage  = 4;
+            store.pageSize     = 25;
+            expect([store.totalCount, store.remoteFilter, store.remoteSort, store.currentPage, store.pageSize], mode.label)
+                .toEqual([99, true, true, 4, 25]);
+
+            store.remoteFilter = false;
+            store.remoteSort   = false;
+
+            // move + sort + filter + setFilter + removeFilter + clearFilters + items + clearSilent all work normally
+            const beforeMove = store._items.map(item => store.getKey(item));
+
+            store.move(2, 0);
+            expect(store._items.map(item => store.getKey(item))[0], mode.label).toBe(beforeMove[2]);
+
+            store.sort({direction: 'DESC', property: 'score'});
+            expect(events.includes('sort'), mode.label).toBe(true);
+            expect(store.sorters[0].direction, mode.label).toBe('DESC');
+
+            store.filters = [{property: 'active', value: true}];
+            expect(events.includes('filter'), mode.label).toBe(true);
+            expect(store.count, mode.label).toBe(3);
+
+            store.setFilter({property: 'active', value: false});
+            expect(store.count, mode.label).toBe(2);
+
+            expect(store.removeFilter({property: 'active'}), mode.label).toBe(true);
+            expect(store.count, mode.label).toBe(5);
+
+            store.items = [{active: true, details: {rank: 1}, id: 50, ms: 1, score: 50}];
+            expect(store.count, mode.label).toBe(1);
+            expect(store.get(50).score, mode.label).toBe(50);
+
+            store.clearSilent();
+            expect(store.count, mode.label).toBe(0);
+            expect(store.allItems.count, mode.label).toBe(0)
+        }
     })
 });
