@@ -1,5 +1,5 @@
-import BaseComponent     from '../../../component/Base.mjs';
 import DateUtil          from '../../../util/Date.mjs';
+import EventView         from '../EventView.mjs';
 import IntervalPacker    from '../../../timeline/util/IntervalPacker.mjs';
 import NeoArray          from '../../../util/Array.mjs';
 import TimeAxisComponent from './TimeAxisComponent.mjs';
@@ -19,9 +19,9 @@ const today = {
 /**
  * @summary Multi-day scroll container for calendar week and day views, rendering both timed events and an all-day lane row.
  * @class Neo.calendar.view.week.Component
- * @extends Neo.component.Base
+ * @extends Neo.calendar.view.EventView
  */
-class Component extends BaseComponent {
+class Component extends EventView {
     /**
      * Valid values for timeAxisPosition
      * @member {String[]} timeAxisPositions=['end','start']
@@ -498,7 +498,8 @@ class Component extends BaseComponent {
             let me = this;
 
             me.intlFormat_day  = new Intl.DateTimeFormat(value, {weekday: me.dayNameFormat});
-            me.updateHeader()
+            me.updateHeader();
+            me.updateNames()
         }
     }
 
@@ -558,7 +559,9 @@ class Component extends BaseComponent {
                 id       : scrollContainerId,
                 value,
                 windowId : me.windowId
-            })
+            });
+
+            me.measureSlots()
         }
     }
 
@@ -733,6 +736,22 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @param {Object[]} slots The columns to read
+     * @returns {Object[]} the vdom nodes of their timed events, and of the all-day bars which cross them
+     * @protected
+     */
+    getAppointments(slots) {
+        let me           = this,
+            {eventStore} = me,
+            days         = slots.map(slot => slot.flag);
+
+        return [
+            ...slots.flatMap(slot => slot.cn || []).filter(node => me.isAppointment(node)),
+            ...me.getAllDayLanesContainer().cn.filter(({flag}) => DateUtil.clipDaySpan(days, eventStore.getBarSpan(eventStore.get(flag))))
+        ]
+    }
+
+    /**
      *
      */
     getColumnContainer() {
@@ -793,6 +812,32 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @returns {Object[]} the vdom nodes of the rendered columns, without hidden weekends
+     * @protected
+     */
+    getSlots() {
+        return this.getColumnContainer().cn.filter(column => !column.removeDom)
+    }
+
+    /**
+     * @summary The scroll container without the time axis, which stays at its edge.
+     * @param {Object} rect The rect of the scroll container
+     * @returns {Object} `{bottom, left, right, top}`
+     * @protected
+     */
+    getVisibleArea(rect) {
+        let area = super.getVisibleArea(rect);
+
+        if (this.timeAxisPosition === 'start') {
+            area.left += 50
+        } else {
+            area.right -= 50
+        }
+
+        return area
+    }
+
+    /**
      * @summary Packs connected timed overlaps and allows an isolated pair with vertically separated headings to use wide cards.
      * @param {Object[]} events Intervals on the displayed time axis with their event VDOM nodes
      * @returns {Object[]} Event VDOM nodes in paint order
@@ -849,44 +894,6 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @param {Object} data
-     */
-    onEventDoubleClick(data) {
-        if (this.data.events.enableEdit) {
-            let {path}   = data,
-                barIndex = path.findIndex(node => node.cls?.includes('neo-event') || node.cls?.includes('neo-allday-event'));
-
-            if (barIndex < 0) {
-                return
-            }
-
-            let me                   = this,
-                {editEventContainer} = me.owner,
-                eventNode            = path[barIndex],
-                parentNode           = path[barIndex + 1],
-                eventVdom            = VDomUtil.find(me.vdom, eventNode.id).vdom,
-                record               = me.eventStore.get(eventVdom.flag),
-                style                = {...editEventContainer.style};
-
-            if (editEventContainer.mounted) {
-                editEventContainer.unmount()
-            }
-
-            if (eventNode.cls.includes('neo-allday-event')) {
-                Object.assign(style, {
-                    left: eventVdom.style.left,
-                    top : `${(parseFloat(eventVdom.style.top) || 0) + 26}px`
-                })
-            } else {
-                Object.assign(style, {left: `${eventNode.offsetLeft + eventNode.rect.width + 15}px`, top: eventVdom.style.top})
-            }
-
-            editEventContainer.setSilent({_hidden: false, parentId: parentNode.id, record, style});
-            editEventContainer.initVnode(true)
-        }
-    }
-
-    /**
      * @param {Object[]} data
      */
     onEventStoreLoad(data) {
@@ -898,19 +905,6 @@ class Component extends BaseComponent {
      */
     onEventStoreRecordChange(data) {
         this.updateEvents()
-    }
-
-    /**
-     * @param {Object} data
-     * @param {Object[]} data.oldPath
-     * @param {Object[]} data.path
-     */
-    onFocusChange(data) {
-        let {oldPath, path} = data,
-            isEventNode     = node => node?.cls.includes('neo-event') || node?.cls.includes('neo-allday-event');
-
-        isEventNode(oldPath?.[0]) && Neo.applyDeltas(this.windowId, {id: oldPath[0].id, cls: {remove: ['neo-focus']}});
-        isEventNode(path   ?.[0]) && Neo.applyDeltas(this.windowId, {id: path[0]   .id, cls: {add:    ['neo-focus']}})
     }
 
     /**
@@ -941,6 +935,8 @@ class Component extends BaseComponent {
             me.lastScrollLeft = data.scrollLeft;
 
             if (deltaX !== 0) {
+                me.measureSlots();
+
                 me.onWheel({
                     ...data,
                     deltaX,
@@ -1042,11 +1038,36 @@ class Component extends BaseComponent {
                         value    : scrollValue,
                         windowId : me.windowId
                     }).then(() => {
-                        me.isUpdating = false
+                        me.isUpdating = false;
+                        me.measureSlots()
                     })
                 })
             }
         }
+    }
+
+    /**
+     * @summary Opens the editor beside a timed event, or below an all-day bar.
+     * @param {Object}        data
+     * @param {Number|String} data.eventKey The key of the record
+     * @param {Object[]}      data.path     The DOM path of the input event, starting at the appointment as the anchor
+     */
+    openEvent({eventKey, path}) {
+        let me                          = this,
+            [eventNode, {id: parentId}] = path,
+            {style}                     = me.getVdomChild(eventNode.id),
+            {editEventContainer}        = me.owner,
+            position;
+
+        if (eventNode.cls.includes('neo-allday-event')) {
+            position = {left: style.left, top: `${(parseFloat(style.top) || 0) + 26}px`}
+        } else {
+            position = {left: `${eventNode.offsetLeft + eventNode.rect.width + 15}px`, top: style.top}
+        }
+
+        editEventContainer.mounted && editEventContainer.unmount();
+
+        me.showEditor({parentId, record: me.eventStore.get(eventKey), style: {...editEventContainer.style, ...position}})
     }
 
     /**
@@ -1135,7 +1156,7 @@ class Component extends BaseComponent {
                 cls     : ['neo-allday-event', ...(me.enableDrag ? ['neo-draggable'] : []), `neo-${calendarRecord.color}`],
                 flag    : recordKey,
                 id      : barId,
-                tabIndex: -1,
+                ...me.getAppointmentAttributes(record, barId),
                 style   : {
                     height: '22px',
                     left  : `calc(${leftPct}% + 1px)`,
@@ -1151,7 +1172,10 @@ class Component extends BaseComponent {
         });
 
         allDayRow.removeDom         = false;
-        lanesContainer.style.height = `${maxLanes * 26 + 4}px`
+        lanesContainer.style.height = `${maxLanes * 26 + 4}px`;
+
+        // Focus scrolls a timed event to below the row, see its scroll-margin
+        me.getColumnContainer().style['--neo-calendar-week-allday-row-height'] = lanesContainer.style.height
     }
 
     /**
@@ -1248,7 +1272,7 @@ class Component extends BaseComponent {
                             cls     : eventCls,
                             flag    : recordKey,
                             id      : me.getEventId(recordKey) + idSuffix,
-                            tabIndex: -1,
+                            ...me.getAppointmentAttributes(record, me.getEventId(recordKey) + idSuffix),
 
                             cn: [{
                                 cls : ['neo-event-time'],
@@ -1283,6 +1307,7 @@ class Component extends BaseComponent {
             }
 
             me.updateAllDayEvents();
+            me.refreshTabStop(true);
 
             !silent && me.update()
         }
@@ -1299,6 +1324,7 @@ class Component extends BaseComponent {
             content        = me.getColumnContainer(),
             header         = me.getHeaderContainer(),
             i              = 0,
+            firstDay       = content.cn[0]?.flag,
             columnCls, currentDate, currentDay, dateCls, headerId, removeDom;
 
         if (!date) return;
@@ -1350,6 +1376,12 @@ class Component extends BaseComponent {
         }
 
         me.headerCreated = true;
+
+        if (firstDay !== content.cn[0].flag) {
+            me.onSlotsReplaced()
+        } else {
+            me.measureSlots()
+        }
 
         !silent && me.update()
     }
