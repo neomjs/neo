@@ -12,6 +12,7 @@ import {isDescriptor}        from '../core/ConfigSymbols.mjs';
 
 const
     codeRE              = /[!?<>=&|+*/(){}[\]]/, // what a condition or a template has, and a data key hardly ever
+    dataSymbol          = Symbol.for('data'),
     twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
 /**
@@ -213,11 +214,11 @@ class Provider extends Base {
      */
     #storesGeneration = 0
     /**
-     * Tracks provider-owned Record field bindings by StateProvider data path.
-     * @member {Map} #recordDataBindings=new Map()
+     * Lazily created reactive dependency points for read Record-field paths, removed once unsubscribed or destroyed.
+     * @member {Map<String, Object>} #recordFieldPoints=new Map()
      * @private
      */
-    #recordDataBindings = new Map()
+    #recordFieldPoints = new Map()
     /**
      * What {@link #reportBindingError} has logged, since `createBindings()` runs twice for a new component.
      * @member {Set.<String>} #reportedErrors=new Set()
@@ -426,40 +427,33 @@ class Provider extends Base {
     }
 
     /**
-     * Removes descendant `#dataConfigs` under a prefix, unbinds nested Records, and notifies subscribers.
+     * Removes descendant `#dataConfigs` under a prefix and notifies subscribers.
      * @summary Clears stale nested configs when a path transitions to a non-object, `{}`, or a replacement Record.
-     * @param {String}           path             Parent path whose `${path}.*` descendants should be cleared
-     * @param {Set<String>|null} [keepPaths=null] Optional set of full descendant paths to preserve
+     * @param {String} path Parent path whose `${path}.*` descendants should be cleared
      * @protected
      */
-    clearDescendantDataConfigs(path, keepPaths=null) {
+    clearDescendantDataConfigs(path) {
         let me          = this,
             pathWithDot = `${path}.`,
             removed     = [];
 
         for (let key in me.#dataConfigs) {
-            if (key.startsWith(pathWithDot) && !keepPaths?.has(key)) {
-                let config = me.#dataConfigs[key],
-                    oldValue;
+            if (key.startsWith(pathWithDot)) {
+                let config   = me.#dataConfigs[key],
+                    oldValue = me.peekConfig(config);
 
-                EffectManager.pauseTracking();
-
-                try {
-                    oldValue = config.get()
-                } finally {
-                    EffectManager.resumeTracking()
-                }
-
-                me.#unbindRecordData(key);
                 delete me.#dataConfigs[key];
                 config.setRaw(undefined);
-                removed.push([config, oldValue])
+                removed.push([key, config, oldValue])
             }
         }
 
         if (removed.length > 0) {
             me.#dataKeyVersion.set(++me.#dataKeyCount);
-            removed.forEach(([config, oldValue]) => config.notify(undefined, oldValue))
+            removed.forEach(([key, config, oldValue]) => {
+                config.notify(undefined, oldValue);
+                me.syncRecordSlots({hadConfig: false, newValue: undefined, oldValue, path: key})
+            })
         }
     }
 
@@ -734,7 +728,7 @@ class Provider extends Base {
     destroy() {
         let me = this;
 
-        me.#clearRecordDataBindings();
+        me.#recordFieldPoints.forEach(slots => slots.forEach(slot => slot.attach(null, true)));
 
         me.#formulaEffects.forEach(effect => effect.destroy());
         me.#formulaEffects.clear();
@@ -774,33 +768,22 @@ class Provider extends Base {
     }
 
     /**
-     * Finds the first ancestor prefix of `path` that holds a bound Record on this provider.
-     * @summary Resolves `{fieldPath, record}` when a write path crosses a Record stored in provider data.
-     * @param {String} path The full data path being written (e.g., 'selected.address.city').
-     * @returns {{fieldPath: String, record: Object}|null}
+     * Finds the first ancestor prefix of `path` that holds a bound Record on this provider, without tracking.
+     * @summary Resolves `{fieldPath, record, recordPath}` when a path crosses a Record stored in provider data.
+     * @param {String} path The full data path (e.g., 'selected.address.city').
+     * @returns {{fieldPath: String, record: Object, recordPath: String}|null}
      * @protected
      */
     findRecordWriteTarget(path) {
         let me = this;
 
-        if (me.#recordDataBindings.size === 0 || !path.includes('.')) {
-            return null
-        }
+        for (let i = path.indexOf('.'); i !== -1; i = path.indexOf('.', i + 1)) {
+            let recordPath = path.substring(0, i),
+                value      = me.peekConfig(me.#dataConfigs[recordPath]);
 
-        let dotIndex = path.indexOf('.');
-
-        while (dotIndex !== -1) {
-            let prefix  = path.substring(0, dotIndex),
-                binding = me.#recordDataBindings.get(prefix);
-
-            if (binding && Neo.isRecord(binding.record)) {
-                return {
-                    fieldPath: path.substring(dotIndex + 1),
-                    record   : binding.record
-                }
+            if (Neo.isRecord(value)) {
+                return {fieldPath: path.substring(i + 1), record: value, recordPath}
             }
-
-            dotIndex = path.indexOf('.', dotIndex + 1)
         }
 
         return null
@@ -861,7 +844,9 @@ class Provider extends Base {
         let ownerDetails = this.getOwnerOfDataProperty(key);
 
         if (ownerDetails) {
-            return ownerDetails.owner.getDataConfig(ownerDetails.propertyName).get()
+            let config = ownerDetails.owner.getDataConfig(ownerDetails.propertyName);
+
+            return config ? config.get() : ownerDetails.owner.getRecordFieldValue(ownerDetails)
         }
     }
 
@@ -907,6 +892,12 @@ class Provider extends Base {
 
         if (me.#dataConfigs[path]) {
             return {owner: me, propertyName: path}
+        }
+
+        let recordMatch = me.findRecordWriteTarget(path);
+
+        if (recordMatch && me.getRecordFieldKeys(recordMatch.record, recordMatch.fieldPath)) {
+            return {owner: me, propertyName: path, ...recordMatch}
         }
 
         if (track) {
@@ -969,6 +960,102 @@ class Provider extends Base {
     }
 
     /**
+     * @summary Resolves the non-virtual declared Record field key(s) backing `fieldPath`, or `null`.
+     * @param {Object|null} record    The `Record` instance.
+     * @param {String}      fieldPath Field or nested path relative to `record`.
+     * @returns {String[]|null}
+     * @protected
+     */
+    getRecordFieldKeys(record, fieldPath) {
+        if (!Neo.isRecord(record)) return null;
+
+        let proto   = Object.getPrototypeOf(record),
+            isField = key => typeof Object.getOwnPropertyDescriptor(proto, key)?.set === 'function';
+
+        if (Object.hasOwn(proto, fieldPath)) return isField(fieldPath) ? [fieldPath] : null;
+
+        let children = Object.keys(proto).filter(key => key.startsWith(`${fieldPath}.`) && isField(key));
+        if (children.length > 0) return children;
+
+        for (let i = fieldPath.lastIndexOf('.'); i !== -1; i = fieldPath.lastIndexOf('.', i - 1)) {
+            if (isField(fieldPath.substring(0, i))) return [fieldPath.substring(0, i)]
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Reads a Record-backed path, subscribing lazily via `RecordFactory.readField()` inside an active Effect.
+     * @param {Object} data
+     * @param {String} data.fieldPath  Field or nested scope path relative to `record`.
+     * @param {Object} data.record     The `Record` instance at `recordPath`.
+     * @param {String} data.recordPath The provider data path holding `record`.
+     * @returns {*}
+     * @protected
+     */
+    getRecordFieldValue({fieldPath, record, recordPath}) {
+        let me = this;
+
+        if (!EffectManager.isTrackingPaused && EffectManager.getActiveEffect()) {
+            let slots = me.#recordFieldPoints.get(recordPath),
+                slot  = slots?.get(fieldPath);
+
+            if (!slot) {
+                let cleanups = [],
+                    subs     = new Set();
+
+                slot = {
+                    isEqual: Neo.isEqual,
+                    attach(target, drop=false) {
+                        cleanups.forEach(fn => fn());
+                        cleanups.length = 0;
+
+                        if (drop) {
+                            let current = me.#recordFieldPoints.get(recordPath);
+                            current?.get(fieldPath) === slot && current.delete(fieldPath);
+                            current?.size === 0 && me.#recordFieldPoints.delete(recordPath);
+                            return
+                        }
+
+                        let fields = me.getRecordFieldKeys(target, fieldPath);
+                        if (!fields) return;
+
+                        EffectManager.push({addDependency(dep) {cleanups.push(dep.subscribe({fn: slot.notify, scope: slot}))}});
+                        try {
+                            fields.forEach(name => RecordFactory.readField(target, name))
+                        } finally {
+                            EffectManager.pop()
+                        }
+                    },
+                    get() {
+                        if (!EffectManager.isTrackingPaused && EffectManager.getActiveEffect()) {
+                            if (me.#recordFieldPoints.get(recordPath)?.get(fieldPath) === slot) EffectManager.addDependency(slot);
+                            else return me.getData(`${recordPath}.${fieldPath}`)
+                        }
+                        return me.readRecordValue(me.peekConfig(me.#dataConfigs[recordPath]), fieldPath)
+                    },
+                    notify() {
+                        subs.size > 0 && Neo.batch(() => [...subs].forEach(sub => subs.has(sub) && sub.fn.call(sub.scope || null)))
+                    },
+                    subscribe({fn, scope}) {
+                        let sub = {fn, scope};
+                        subs.add(sub);
+                        subs.size === 1 && slot.attach(me.peekConfig(me.#dataConfigs[recordPath]));
+                        return () => {subs.delete(sub) && subs.size === 0 && slot.attach(null, true)}
+                    }
+                };
+
+                slots || me.#recordFieldPoints.set(recordPath, slots = new Map());
+                slots.set(fieldPath, slot)
+            }
+
+            EffectManager.addDependency(slot)
+        }
+
+        return me.readRecordValue(record, fieldPath)
+    }
+
+    /**
      * @summary The topmost provider above this one, or itself. An effect that asks for it runs again once
      * one of the providers in between gets another parent.
      * @returns {Neo.state.Provider}
@@ -1019,6 +1106,9 @@ class Provider extends Base {
             return true
         }
 
+        let nested = me.readRecordScopeObject(path);
+        if (nested && Object.values(nested).some(value => value !== undefined)) return true;
+
         return me.getParent()?.hasNestedDataStartingWith(path) || false
     }
 
@@ -1047,9 +1137,11 @@ class Provider extends Base {
      * @private
      */
     #collectTopLevelDataKeys(pathPrefix, keys) {
-        this.#dataKeyVersion.get();
+        let me = this;
 
-        for (const fullPath in this.#dataConfigs) {
+        me.#dataKeyVersion.get();
+
+        for (const fullPath in me.#dataConfigs) {
             if (fullPath.startsWith(pathPrefix)) {
                 let topLevelKey = fullPath.substring(pathPrefix.length).split('.')[0];
 
@@ -1059,7 +1151,10 @@ class Provider extends Base {
             }
         }
 
-        this.getParent()?.#collectTopLevelDataKeys(pathPrefix, keys)
+        let nested = pathPrefix && me.readRecordScopeObject(pathPrefix.slice(0, -1));
+        nested && Object.entries(nested).forEach(([key, value]) => value !== undefined && keys.add(key));
+
+        me.getParent()?.#collectTopLevelDataKeys(pathPrefix, keys)
     }
 
     /**
@@ -1168,15 +1263,7 @@ class Provider extends Base {
             let parentConfig = targetProvider.getDataConfig(path);
 
             if (parentConfig) {
-                let oldParentValue;
-
-                EffectManager.pauseTracking();
-
-                try {
-                    oldParentValue = parentConfig.get()
-                } finally {
-                    EffectManager.resumeTracking()
-                }
+                let oldParentValue = targetProvider.peekConfig(parentConfig);
 
                 if (oldParentValue instanceof Object && Neo.typeOf(oldParentValue) !== 'Object') {
                     break // A Record, Array, Date, or class instance is an atomic value, not a plain-object namespace
@@ -1272,6 +1359,23 @@ class Provider extends Base {
     }
 
     /**
+     * @summary Reads a `Config` value with dependency tracking paused.
+     * @param {Neo.core.Config|null} config The config to inspect without tracking.
+     * @returns {*}
+     * @protected
+     */
+    peekConfig(config) {
+        if (!config) return undefined;
+
+        EffectManager.pauseTracking();
+        try {
+            return config.get()
+        } finally {
+            EffectManager.resumeTracking()
+        }
+    }
+
+    /**
      * Recursively processes a data object, creating or updating Neo.core.Config instances
      * for each property and storing them in the #dataConfigs map.
      * @param {Object} obj The data object to process.
@@ -1283,25 +1387,62 @@ class Provider extends Base {
 
         Object.entries(obj).forEach(([key, value]) => {
             let fullPath  = path ? `${path}.${key}` : key,
-                hasConfig = Boolean(me.#dataConfigs[fullPath]);
+                config    = me.#dataConfigs[fullPath],
+                hasConfig = Boolean(config),
+                changed   = false,
+                oldValue;
 
             value = me.adjustValue(value);
 
-            // Ensure a Config instance exists for the current fullPath
             if (hasConfig) {
-                me.#dataConfigs[fullPath].set(value)
+                oldValue = me.peekConfig(config);
+                changed  = config.set(value)
             } else {
                 me.#createDataConfig(fullPath, value)
             }
 
-            me.#syncRecordDataValue(fullPath, value);
-
             if (Neo.typeOf(value) === 'Object' && Object.keys(value).length > 0) {
                 me.processDataObject(value, fullPath)
-            } else if (hasConfig && value !== undefined && !value?.isRecord) {
+            } else if (hasConfig && value !== undefined) {
                 me.clearDescendantDataConfigs(fullPath)
             }
+
+            changed && me.syncRecordSlots({newValue: value, oldValue, path: fullPath})
         })
+    }
+
+    /**
+     * @summary Returns the backing data object for a local Record or nested Record scope at `path`, tracking its `Config`.
+     * @param {String} path The provider data path (e.g., `'selected'` or `'selected.address'`).
+     * @returns {Object|null}
+     * @protected
+     */
+    readRecordScopeObject(path) {
+        let me     = this,
+            config = me.#dataConfigs[path],
+            value  = me.peekConfig(config),
+            match  = Neo.isRecord(value) ? null : me.findRecordWriteTarget(path),
+            scope  = match ? Neo.ns(match.fieldPath, false, match.record[dataSymbol]) : (Neo.isRecord(value) ? value[dataSymbol] : null);
+
+        (match || Neo.isRecord(value)) && (match ? me.#dataConfigs[match.recordPath] : config).get();
+
+        return Neo.typeOf(scope) === 'Object' ? scope : null
+    }
+
+    /**
+     * @summary Reads a Record's non-virtual field value, cloning nested plain-object scopes for snapshot safety.
+     * @param {Object|null} record    The `Record` instance.
+     * @param {String}      fieldPath The field or nested path relative to `record`.
+     * @returns {*}
+     * @protected
+     */
+    readRecordValue(record, fieldPath) {
+        let fields = this.getRecordFieldKeys(record, fieldPath);
+        if (!fields) return undefined;
+        if (fields.length === 1 && fields[0] === fieldPath) return record[fieldPath];
+
+        let value = Neo.ns(fieldPath, false, record[dataSymbol]);
+        return Neo.typeOf(value) === 'Object' ? Neo.clone(value, true) : value
     }
 
     /**
@@ -1336,17 +1477,12 @@ class Provider extends Base {
         newValue = provider.adjustValue(newValue);
 
         let currentConfig = provider.getDataConfig(path),
+            hadConfig     = Boolean(currentConfig),
             hasChange     = true,
             oldValue      = oldVal;
 
         if (currentConfig) {
-            EffectManager.pauseTracking();
-
-            try {
-                oldValue = currentConfig.get()
-            } finally {
-                EffectManager.resumeTracking()
-            }
+            oldValue = provider.peekConfig(currentConfig);
 
             if (newValue === undefined) {
                 hasChange = oldValue !== undefined;
@@ -1363,190 +1499,10 @@ class Provider extends Base {
         }
 
         if (hasChange) {
-            provider.#syncRecordDataValue(path, newValue);
-
-            if (!newValue?.isRecord && (Neo.typeOf(newValue) !== 'Object' || Object.keys(newValue).length === 0)) {
-                provider.clearDescendantDataConfigs(path)
-            }
-
-            // Notify subscribers of the data property change.
+            (Neo.typeOf(newValue) !== 'Object' || Object.keys(newValue).length === 0) && provider.clearDescendantDataConfigs(path);
+            provider.syncRecordSlots({hadConfig, newValue, oldValue, path});
             provider.onDataPropertyChange(path, newValue, oldValue)
         }
-    }
-
-    /**
-     * Releases all record-field subscriptions owned by this provider.
-     * @summary Prevents destroyed providers from retaining callbacks on external record instances.
-     * @private
-     */
-    #clearRecordDataBindings() {
-        Array.from(this.#recordDataBindings.keys()).forEach(path => this.#unbindRecordData(path))
-    }
-
-    /**
-     * Handles a field-change payload emitted by a bound Record.
-     * @summary Translates record-level changed fields into StateProvider data-path config updates.
-     * @param {String} path
-     * @param {Object} payload
-     * @private
-     */
-    #onRecordDataChange(path, payload) {
-        let me = this,
-            isDestroying;
-
-        EffectManager.pauseTracking();
-
-        try {
-            isDestroying = me.isDestroying
-        } finally {
-            EffectManager.resumeTracking()
-        }
-
-        if (isDestroying) {
-            return
-        }
-
-        let {fields} = payload;
-
-        EffectManager.pause();
-        try {
-            fields.forEach(({name, oldValue, value}) => {
-                let fieldPath = `${path}.${name}`;
-
-                me.#setConfigValue(me, fieldPath, value, oldValue);
-                me.#syncRecordParentPath(path, fieldPath, value)
-            })
-        } finally {
-            EffectManager.resume()
-        }
-    }
-
-    /**
-     * Registers this provider for field changes on a Record stored in data.
-     * @summary Mirrors only committed field changes from the native record publisher.
-     * @param {String} path
-     * @param {Object} record
-     * @private
-     */
-    #bindRecordData(path, record) {
-        let current = this.#recordDataBindings.get(path);
-
-        if (current?.record === record) {
-            this.#syncRecordDataFields(path, record);
-            return
-        }
-
-        this.#unbindRecordData(path);
-
-        let unsubscribe = RecordFactory.observeRecord(record, data => this.#onRecordDataChange(path, data));
-        this.#recordDataBindings.set(path, {record, unsubscribe});
-        this.#syncRecordDataFields(path, record)
-    }
-
-    /**
-     * Mirrors a Record's current field values into StateProvider data-path configs.
-     * @summary Enables bindings like `currentUser.firstName` while keeping `currentUser` as the record value.
-     * @param {String} path
-     * @param {Object} record
-     * @private
-     */
-    #syncRecordDataFields(path, record) {
-        let me        = this,
-            data      = record.toJSON?.(),
-            keepPaths = new Set();
-
-        if (Neo.typeOf(data) === 'Object') {
-            let queue = [[data, path]];
-
-            while (queue.length > 0) {
-                let [obj, prefix] = queue.shift();
-
-                Object.entries(obj).forEach(([key, value]) => {
-                    if (value !== undefined) {
-                        let fieldPath = `${prefix}.${key}`;
-
-                        keepPaths.add(fieldPath);
-                        me.#setConfigValue(me, fieldPath, value);
-                        Neo.typeOf(value) === 'Object' && queue.push([value, fieldPath])
-                    }
-                })
-            }
-        }
-
-        me.clearDescendantDataConfigs(path, keepPaths)
-    }
-
-    /**
-     * Bubbles a nested record-field change up to record child-object configs.
-     * @summary Updates `recordPath.address` for a `recordPath.address.city` change without replacing the record.
-     * @param {String} recordPath
-     * @param {String} fieldPath
-     * @param {*} value
-     * @private
-     */
-    #syncRecordParentPath(recordPath, fieldPath, value) {
-        let
-            latestValue = value,
-            path        = fieldPath;
-
-        while (path.includes('.')) {
-            let leafKey = path.split('.').pop();
-            path = path.substring(0, path.lastIndexOf('.'));
-
-            if (path === recordPath) {
-                break
-            }
-
-            let oldParentValue;
-
-            EffectManager.pauseTracking();
-
-            try {
-                oldParentValue = this.getDataConfig(path)?.get()
-            } finally {
-                EffectManager.resumeTracking()
-            }
-
-            let newParentValue = Neo.typeOf(oldParentValue) === 'Object'
-                ? {...oldParentValue, [leafKey]: latestValue}
-                : {[leafKey]: latestValue};
-
-            this.#setConfigValue(this, path, newParentValue, oldParentValue);
-            latestValue = newParentValue
-        }
-    }
-
-    /**
-     * Registers or clears Record field integration for a StateProvider data value.
-     * @summary Record values stay atomic at their own path while their fields get child configs.
-     * @param {String} path
-     * @param {*} value
-     * @private
-     */
-    #syncRecordDataValue(path, value) {
-        if (value?.isRecord) {
-            this.#bindRecordData(path, value)
-        } else {
-            this.#unbindRecordData(path)
-        }
-    }
-
-    /**
-     * Removes a previously registered Record field subscription.
-     * @summary Detaches stale record/path callbacks on replacement and provider destroy.
-     * @param {String} path
-     * @private
-     */
-    #unbindRecordData(path) {
-        let current = this.#recordDataBindings.get(path);
-
-        if (!current) {
-            return
-        }
-
-        current.unsubscribe();
-
-        this.#recordDataBindings.delete(path)
     }
 
     /**
@@ -1592,6 +1548,34 @@ class Provider extends Base {
             recordWrites.size > 0 && me.flushRecordWrites(recordWrites)
         } finally {
             EffectManager.resume()
+        }
+    }
+
+    /**
+     * @summary Rebinds or releases lazy Record field points when `path` changes value or is cleared.
+     * @param {Object}  data
+     * @param {Boolean} [data.hadConfig=true] True when `#dataConfigs[path]` already existed before this write.
+     * @param {*}       data.newValue         The new value stored at `path`.
+     * @param {*}       data.oldValue         The previous value stored at `path`.
+     * @param {String}  data.path             The provider data path that changed.
+     * @protected
+     */
+    syncRecordSlots({hadConfig=true, newValue, oldValue, path}) {
+        let me    = this,
+            slots = me.#recordFieldPoints.get(path);
+
+        if (hadConfig && Neo.isRecord(newValue) && (!Neo.isRecord(oldValue) || oldValue.constructor !== newValue.constructor)) {
+            me.#dataKeyVersion.set(++me.#dataKeyCount)
+        }
+
+        if (!slots) return;
+
+        let isRecord = Neo.isRecord(newValue),
+            drop     = !me.#dataConfigs[path] || (!isRecord && Neo.isObject(newValue));
+
+        for (const [fieldPath, slot] of [...slots]) {
+            slot.attach(isRecord && !drop ? newValue : null, drop);
+            (drop || !Neo.isEqual(me.readRecordValue(oldValue, fieldPath), me.readRecordValue(newValue, fieldPath))) && slot.notify()
         }
     }
 

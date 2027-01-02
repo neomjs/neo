@@ -77,19 +77,15 @@ class HierarchicalDataProxy extends Base {
                 let fullPath     = path ? `${path}.${property}` : property,
                     ownerDetails = rootProvider.getOwnerOfDataProperty(fullPath);
 
-                // 1. Check if the full path corresponds to an actual data property.
+                // 1. Check if the full path corresponds to an actual data property or Record field.
                 if (ownerDetails) {
                     let {owner, propertyName} = ownerDetails,
                         config                = owner.getDataConfig(propertyName);
 
-                    if (config) {
-                        let value = config.get();
-                        // If the value is an object, return a new proxy for it to ensure nested accesses are also proxied.
-                        if (Neo.isObject(value)) {
-                            return me.createNestedProxy(rootProvider, fullPath)
-                        }
+                    if (config || ownerDetails.record) {
+                        let value = config ? config.get() : owner.getRecordFieldValue(ownerDetails);
 
-                        return value
+                        return Neo.isObject(value) ? me.createNestedProxy(rootProvider, fullPath) : value
                     }
                 }
 
@@ -127,10 +123,12 @@ class HierarchicalDataProxy extends Base {
                     ownerDetails = rootProvider.getOwnerOfDataProperty(fullPath);
 
                 if (ownerDetails) {
-                    let config = ownerDetails.owner.getDataConfig(ownerDetails.propertyName);
+                    let {owner, propertyName} = ownerDetails,
+                        config                = owner.getDataConfig(propertyName);
 
-                    if (config) {
-                        let value = config.get();
+                    if (config || ownerDetails.record) {
+                        let value = config ? config.get() : owner.getRecordFieldValue(ownerDetails);
+
                         return {
                             value       : Neo.isObject(value) ? me.createNestedProxy(rootProvider, fullPath) : value,
                             writable    : true,
