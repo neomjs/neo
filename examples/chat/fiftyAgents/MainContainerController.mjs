@@ -71,7 +71,10 @@ class MainContainerController extends ComponentController {
 
         await me.component.promiseUpdate();
 
-        me.getReference('back')?.focus()
+        let {items} = me.getReference('conversations');
+
+        // A detached conversation can stay hidden in this window, so take the visible one.
+        items.find(item => !item.hidden)?.getController().getReference('back')?.focus()
     }
 
     /**

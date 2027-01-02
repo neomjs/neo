@@ -357,6 +357,49 @@ test.describe('examples/chat/fiftyAgents', () => {
         await expect(page.locator(':focus')).toContainText('Returns 1')
     });
 
+    test('a detached conversation does not take the focus of the one a phone opens', async ({page}) => {
+        await page.goto(pageUrl);
+
+        const name = page.locator('.fifty-agents-conversation-name');
+
+        await expect(name).toHaveText('Customers 1');
+
+        // Customers 1 goes to a window of its own and stays there
+        const [popup] = await Promise.all([
+            page.waitForEvent('popup'),
+            page.getByRole('button', {name: 'Open in its own window'}).click()
+        ]);
+
+        popup.on('pageerror', ({message}) => errors.push(message));
+        await expect(page.getByText('Conversation is open in its own window')).toBeVisible();
+
+        await page.setViewportSize({height: 844, width: 390});
+
+        // Tab until the list has the focus, then open Returns 1 with Enter
+        await expect(page.locator('.neo-chat-thread-row').first()).toContainText('Returns 1', {timeout: 30000});
+
+        for (let i = 0; i < 10 && !await page.evaluate(() => !!document.activeElement.closest('.neo-chat-thread-list')); i++) {
+            await page.keyboard.press('Tab')
+        }
+        await expect(page.locator(':focus')).toContainText('Returns 1');
+
+        await page.keyboard.press('Enter');
+
+        const conversation = page.locator('.fifty-agents-conversation:visible'),
+              back         = page.getByRole('button', {name: 'All agents'});
+
+        await expect(conversation).toBeVisible({timeout: 15000});
+        await expect(conversation.locator('.fifty-agents-conversation-name')).toHaveText('Returns 1');
+        await expect(back).toBeFocused({timeout: 15000});
+
+        // The way back on the visible button returns the focus to the row of Returns 1
+        await page.keyboard.press('Enter');
+        await expect(conversation).toBeHidden();
+        await expect(page.locator(':focus')).toContainText('Returns 1');
+
+        await popup.close()
+    });
+
     test('with reduced motion the wall moves about once a second', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.goto(pageUrl);
