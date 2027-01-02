@@ -45,10 +45,10 @@ class MainContainer extends DockWorkspace {
         panes: {
             controls: {
                 cls: ['dependency-galaxy-controls'],
-            module  : Container,
-            flex    : 'none',
-            layout  : {ntype: 'hbox', align: 'center', wrap: 'wrap'},
-            items   : [{
+            module: Container,
+            flex  : 'none',
+            layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+            items : [{
                 module: Component,
                     cls   : ['dependency-galaxy-heading'],
                 vdom  : {cn: [
@@ -65,8 +65,8 @@ class MainContainer extends DockWorkspace {
                 },
                 domListeners: [{change: 'up.onFileChange'}]
             }, {
-                module      : Component,
-                reference   : 'dropZone',
+                module   : Component,
+                reference: 'dropZone',
                     cls         : ['dependency-galaxy-drop-zone'],
                 html        : 'Drop your package-lock.json here',
                 domListeners: [

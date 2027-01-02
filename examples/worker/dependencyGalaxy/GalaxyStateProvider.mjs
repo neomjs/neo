@@ -38,7 +38,7 @@ class GalaxyStateProvider extends StateProvider {
                     : `${data.packageCount} packages · ${data.dependencyCount} dependencies`
             ),
             pathText: data => data.pathLines.length
-                ? data.pathLines.join('\\n')
+                ? data.pathLines.join('\n')
                 : 'Select a package to explore its dependencies.'
         },
 
