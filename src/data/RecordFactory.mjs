@@ -228,6 +228,30 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Copies selected fields from a live `Record` or resolved raw row into a fresh detached plain object.
+     *
+     * Reads each flat or dotted field name through {@link #readRowField} and clones every value via
+     * `Neo.clone(value, true, true)` so mutating the returned snapshot (including `Date`, `Array`, or nested
+     * objects) never mutates the underlying row or `Record`.
+     * @param {Object|Neo.data.Record} row        Live `Record` or resolved raw row copy
+     * @param {String[]}               fieldNames Field names (or dotted paths) to copy
+     * @returns {Object} Fresh detached plain object containing the requested fields
+     * @protected
+     */
+    copyRowFields(row, fieldNames) {
+        let me       = this,
+            snapshot = {};
+
+        for (const name of fieldNames) {
+            if (typeof name === 'string' && name && name !== '__proto__' && name !== 'constructor' && name !== 'prototype') {
+                snapshot[name] = Neo.clone(me.readRowField(row, name), true, true)
+            }
+        }
+
+        return snapshot
+    }
+
+    /**
      * @param {Object} data
      * @param {Object} data.field
      * @param {Neo.data.Model} data.model
@@ -1294,6 +1318,27 @@ class RecordFactory extends Base {
         activeEffect.addDependency(point);
 
         return record[fieldName]
+    }
+
+    /**
+     * @summary Reads one flat or dotted field value from a live `Record` or resolved raw row without hydrating or subscribing.
+     * @param {Object|Neo.data.Record} row       Live `Record` or resolved raw row object
+     * @param {String}                 fieldName Declared or dotted field path to read
+     * @returns {*} Field value, or `undefined` when absent
+     * @protected
+     */
+    readRowField(row, fieldName) {
+        if (this.isRecord(row)) {
+            if (fieldName in row) {
+                return row[fieldName]
+            }
+
+            let value = Neo.ns(fieldName, false, row);
+
+            return value !== undefined ? value : row.get(fieldName)
+        }
+
+        return fieldName.includes('.') ? Neo.ns(fieldName, false, row) : row[fieldName]
     }
 
     /**

@@ -134,6 +134,17 @@ class StoreSeal extends Base {
     }
 
     /**
+     * @summary Throws if a caller `{seal}` carrier was not consumed by `writeRows()`.
+     * @param {Object|null} carrier Pending seal carrier created in `Store#updateRowBatch`
+     * @protected
+     */
+    assertRowSealConsumed(carrier) {
+        if (carrier && !carrier.consumed) {
+            throw new Error(`${this.className}: writeRows() returned without consuming updateRows seal`)
+        }
+    }
+
+    /**
      * @summary Refuses `count` mutations while this store's `updateRows` seal callback is running.
      * @param {Number} value    Incoming count value
      * @param {Number} oldValue Previous count value
@@ -452,6 +463,36 @@ class StoreSeal extends Base {
         }
 
         return {missing, rows}
+    }
+
+    /**
+     * @summary Executes raw-row adoption, history/delta admission, and any caller `{seal}` inside
+     * `RecordFactory.applyPreparedFields`, rolling back raw snapshots, deltas, and seal-hydrated raw rows on throw.
+     * @param {Object}                     data
+     * @param {Object[]|null}              data.before  Pre-write field value maps in `rows` order
+     * @param {Neo.data.StoreHistory|null} data.history Active history when recording local edits
+     * @param {Function|null}              data.owner   Active history replay seal, if replaying
+     * @param {Object[]}                   data.raw     Raw `{item, key, values}` entries in this batch
+     * @param {Object[]}                   data.rows    All `{item, key, values}` entries in this batch
+     * @param {Function|null}              data.rowSeal Optional synchronous caller seal callback
+     * @protected
+     */
+    commitRowBatchSeal({before, history, owner, raw, rows, rowSeal}) {
+        let me         = this,
+            hydrations = [],
+            snapshots  = [];
+
+        try {
+            raw.forEach(row => me.prepareRawRow(row, snapshots));
+            let delta = me.admitRowBatch({before, history, owner, rows});
+            rowSeal && me.invokeRowSeal({hydrations, raw, rows, seal: rowSeal});
+            hydrations.length && me.syncHydratedBatchRows(rows);
+            me.finalizeRowBatch(delta)
+        } catch (error) {
+            me.rollbackRowBatch(snapshots);
+            hydrations.length && me.restoreHydratedRawRows(hydrations);
+            throw error
+        }
     }
 
     /**
@@ -856,6 +897,27 @@ class StoreSeal extends Base {
                 item[name] = values[name]
             }
         }
+    }
+
+    /**
+     * @summary Validates `{seal}` entry exclusivity and all-keys presence for `Store#updateRowBatch`, executing
+     * and returning the result immediately when `changes` is empty.
+     * @param {Object}      data
+     * @param {Object[]}    data.changes        `[{key, values}]` entries passed to `updateRows`
+     * @param {Boolean}     data.hasHistorySeal True when a history replay seal is armed
+     * @param {Boolean}     data.hasPendingSeal True when another caller seal is armed
+     * @param {Object|null} data.reviewed       Active reviewed batch state passed to `updateRowBatch`
+     * @param {Function}    data.seal           Synchronous seal callback supplied to `updateRows(changes, {seal})`
+     * @returns {{errors: Error[], missing: Array}|null} Empty-batch result, or `null` to continue writing rows
+     * @protected
+     */
+    prepareRowBatchSeal({changes, hasHistorySeal, hasPendingSeal, reviewed, seal}) {
+        let me = this;
+
+        me.assertCanEnterSeal({hasHistorySeal, hasPendingSeal, reviewed});
+        me.assertAllRowKeys(changes);
+
+        return changes.length ? null : me.runEmptyRowSeal(seal)
     }
 
     /**
