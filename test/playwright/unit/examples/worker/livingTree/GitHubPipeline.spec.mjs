@@ -263,7 +263,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
                   parser         : Neo.create(GitHubParser),
                   workerExecution: 'app'
               }),
-              store      = Neo.create(Store, {autoInitRecords: false, model: TicketModel, pipeline});
+              store      = Neo.create(Tickets, {activeRepo: 'acme/demo', pipeline});
 
         store.on('load', () => loadCounts.push(store.count));
         store.on('progress', event => progressLog.push(event));
@@ -296,7 +296,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             expect(store.count).toBe(2);
             expect(progressLog.some(p => p.fromCache === true)).toBe(true);
 
-            // 3. Simulate a later UTC day -> ONE request carrying `since=<firstRequestAt>`
+            // 3. Simulate a later UTC day -> ONE request carrying `since=<firstRequestAt - 1h>` (clock-skew overlap)
             const mutated = JSON.parse(rawCached);
 
             mutated.fetchedDay = '2024-06-10';
@@ -306,7 +306,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             await store.load({params: {repo: 'acme/demo'}});
 
             expect(requests).toHaveLength(1);
-            expect(requests[0].url).toContain(`since=${encodeURIComponent(firstRequestAt)}`);
+            expect(requests[0].url).toContain(`since=${encodeURIComponent(GitHubConnection.shiftIso(firstRequestAt, -3600000))}`);
             expect(store.count).toBe(3);
             expect(store.items.map(r => [r.id, r.state])).toEqual([[1, 'I'], [2, 'M'], [3, 'p']])
         } finally {
@@ -495,7 +495,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             return baseMock(url, init)
         });
 
-        const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
+        const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage(), minRateLimitWaitMs: 50}),
               pipeline   = Neo.create(Pipeline, {
                   connection,
                   normalizer     : Neo.create(GitHubNormalizer),
@@ -960,7 +960,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             })
         });
 
-        const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
+        const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage(), minRateLimitWaitMs: 50}),
               pipeline   = Neo.create(Pipeline, {
                   connection,
                   normalizer     : Neo.create(GitHubNormalizer),
@@ -1031,7 +1031,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             })
         });
 
-        const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
+        const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage(), minRateLimitWaitMs: 50}),
               pipeline   = Neo.create(Pipeline, {
                   connection,
                   normalizer     : Neo.create(GitHubNormalizer),
@@ -1119,7 +1119,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
         for (const [expectedCode, mockFetch] of scenarios) {
             globalThis.fetch = withGitHubRules(mockFetch);
 
-            const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
+            const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage(), minRateLimitWaitMs: 50}),
                   pipeline   = Neo.create(Pipeline, {
                       connection,
                       normalizer     : Neo.create(GitHubNormalizer),
@@ -1228,8 +1228,10 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
 
         // 1. Paginated incremental refresh within budget follows rel="next", retains row 103, and advances `since` to refresh start
         await seedAgedCache();
-        const requests        = [],
-              refreshStartIso = '2026-03-01T10:00:00.000Z';
+        const requests             = [],
+              refreshStartIso      = '2026-03-01T10:00:00.000Z',
+              refreshStartSkewIso  = GitHubConnection.shiftIso(refreshStartIso, -3600000),
+              initialCursorSkewIso = GitHubConnection.shiftIso(initialCursor, -3600000);
 
         globalThis.fetch = withGitHubRules(async (url, init, parsed) => {
             requests.push(url);
@@ -1238,13 +1240,13 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
                 return jsonResponse({body: page2Changes})
             }
 
-            if (parsed.searchParams.get('since') === refreshStartIso) {
+            if (parsed.searchParams.get('since') === refreshStartSkewIso) {
                 return jsonResponse({body: []})
             }
 
             return jsonResponse({
                 body   : page1Changes,
-                headers: {link: '<https://api.github.com/repos/acme/paged-refresh/issues?state=all&sort=created&direction=asc&per_page=100&since=2024-06-05T09%3A00%3A00Z&after=refresh-p2>; rel="next"'}
+                headers: {link: '<https://api.github.com/repos/acme/paged-refresh/issues?state=all&sort=created&direction=asc&per_page=100&since=2024-06-05T08%3A00%3A00.000Z&after=refresh-p2>; rel="next"'}
             })
         });
 
@@ -1273,14 +1275,14 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             expect(savedAfterFull.refreshIncomplete).toBe(false);
             expect(savedAfterFull.pendingRefreshUrl).toBeNull();
 
-            // Aging again queries from refreshStartIso with 1 request and misses nothing because row 103 is already cached
+            // Aging again queries from refreshStartIso - 1h with 1 request and misses nothing because row 103 is already cached
             savedAfterFull.fetchedDay = '2024-06-10';
             cacheStorage.buckets.get('neo-living-tree-github-v1').set(cacheKey, JSON.stringify(savedAfterFull));
             requests.length = 0;
 
             await store.load({params: {repo: 'acme/paged-refresh'}});
             expect(requests).toHaveLength(1);
-            expect(requests[0]).toContain(encodeURIComponent(refreshStartIso));
+            expect(requests[0]).toContain(encodeURIComponent(refreshStartSkewIso));
             expect(store.count).toBe(103)
         } finally {
             store.destroy();
@@ -1397,7 +1399,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
 
             expect(store.count).toBe(103);
             expect(store.items.some(row => row.id === 103)).toBe(true);
-            expect(requests.some(url => url.includes(`since=${encodeURIComponent(initialCursor)}`))).toBe(true)
+            expect(requests.some(url => url.includes(`since=${encodeURIComponent(initialCursorSkewIso)}`))).toBe(true)
         } finally {
             store.destroy();
             pipeline.destroy()
@@ -1586,7 +1588,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             expect(cursorReqs.every(r => r.offset >= 200)).toBe(true);
             expect(cursorReqs.length).toBeLessThanOrEqual(3);
             expect(refreshReqs).toHaveLength(1);
-            expect(refreshReqs[0].since).toBe(t0)
+            expect(refreshReqs[0].since).toBe(GitHubConnection.shiftIso(t0, -3600000))
         } finally {
             tickets.un('progress', progressId);
             tickets.un('load', countId);
@@ -1798,7 +1800,7 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
 
             const refreshReq = requests.find(r => Boolean(r.since));
 
-            expect(refreshReq?.since).toBe(t0);
+            expect(refreshReq?.since).toBe(GitHubConnection.shiftIso(t0, -3600000));
             expect(tickets.count).toBe(602);
             expect(tickets.items.some(row => row.id === 601)).toBe(true);
             expect(tickets.items.some(row => row.id === 602)).toBe(true);
@@ -1897,6 +1899,310 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             }
         } finally {
             emptyTree(TreeState)
+        }
+    });
+
+    test('overnight comment on a middle issue does not trick asc cursor into stopping early when resuming partial history', async () => {
+        const tickets          = TreeState.stores.tickets,
+              originalPipeline = tickets.githubPipeline,
+              cacheStorage     = createMemoryCacheStorage(),
+              t0               = '2026-08-01T10:00:00.000Z',
+              t1               = '2026-08-02T10:00:00.000Z',
+              items            = createChronologicalIssues(600).map(item => ({...item, updated_at: '2025-12-01T00:00:00Z'})),
+              requests         = [],
+              baseMock         = createCursorRepoMock({items, repo: 'acme/overnight-middle', requests});
+
+        globalThis.fetch = baseMock;
+
+        let   nowIsoValue = t0,
+              utcDayValue = '2026-08-01';
+        const connection = Neo.create(GitHubConnection, {cacheStorage, maxUnauthenticatedPages: 4}),
+              pipeline   = Neo.create(Pipeline, {
+                  connection,
+                  normalizer     : Neo.create(GitHubNormalizer),
+                  parser         : Neo.create(GitHubParser),
+                  workerExecution: 'app'
+              });
+
+        connection.nowIso        = () => nowIsoValue;
+        connection.currentUtcDay = () => utcDayValue;
+        tickets.githubPipeline   = pipeline;
+
+        try {
+            // Day 1: partial load stops at 400 of 600 (first 200 + last 200; middle 201..400 unloaded)
+            await TreeState.openRepo('acme/overnight-middle', {force: true});
+            expect(tickets.count).toBe(400);
+            expect(TreeState.getData('coverageMode')).toBe('partial');
+
+            // Overnight: someone comments on entry 250 in the unloaded middle
+            items[249] = {...items[249], updated_at: '2026-08-02T03:00:00Z'};
+
+            // Day 2: revisiting runs incremental since= refresh -> entry 250 lands in sorted cache between asc and desc
+            nowIsoValue = t1;
+            utcDayValue = '2026-08-02';
+            emptyTree(TreeState);
+
+            await TreeState.openRepo('acme/overnight-middle');
+            expect(tickets.count).toBe(401);
+            expect(TreeState.getData('coverageMode')).toBe('partial');
+            expect(tickets.items.some(row => row.id === 250)).toBe(true);
+
+            // Day 2 "Load remaining" (force: true): asc cursor walks past entry 250 without mistaking it for descSeen -> all 600 load
+            await TreeState.openRepo('acme/overnight-middle', {force: true, preserveStage: true});
+
+            expect(tickets.count).toBe(600);
+            expect(new Set(tickets.items.map(row => row.id)).size).toBe(600);
+            expect(TreeState.getData('coverageMode')).toBe('full')
+        } finally {
+            emptyTree(TreeState);
+            pipeline.destroy();
+            tickets.githubPipeline = originalPipeline
+        }
+    });
+
+    test('shows cached rows before day-2 refresh hits the network, and Try again / token repeat only the refresh for a complete tree', async () => {
+        const tickets          = TreeState.stores.tickets,
+              originalPipeline = tickets.githubPipeline,
+              cacheStorage     = createMemoryCacheStorage(),
+              t0               = '2026-09-01T10:00:00.000Z',
+              t1               = '2026-09-02T10:00:00.000Z',
+              items            = createChronologicalIssues(400).map(item => ({...item, updated_at: '2025-12-01T00:00:00Z'})),
+              requests         = [],
+              baseMock         = createCursorRepoMock({items, repo: 'acme/complete-cache', requests});
+
+        let mode = 'online';
+
+        globalThis.fetch = withGitHubRules(async (url, init, parsed) => {
+            if (mode === 'offline') {
+                requests.push({direction: parsed.searchParams.get('direction'), since: parsed.searchParams.get('since'), url});
+                throw new TypeError('Failed to fetch')
+            }
+
+            if (mode === 'rateLimited') {
+                requests.push({direction: parsed.searchParams.get('direction'), since: parsed.searchParams.get('since'), url});
+                return jsonResponse({
+                    body   : {message: 'API rate limit exceeded'},
+                    headers: {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.ceil((Date.now() + 3600000) / 1000))},
+                    status : 403
+                })
+            }
+
+            return baseMock(url, init)
+        });
+
+        let   nowIsoValue = t0,
+              utcDayValue = '2026-09-01';
+        const connection = Neo.create(GitHubConnection, {cacheStorage, maxUnauthenticatedPages: 2}),
+              pipeline   = Neo.create(Pipeline, {
+                  connection,
+                  normalizer     : Neo.create(GitHubNormalizer),
+                  parser         : Neo.create(GitHubParser),
+                  workerExecution: 'app'
+              });
+
+        connection.nowIso        = () => nowIsoValue;
+        connection.currentUtcDay = () => utcDayValue;
+        tickets.githubPipeline   = pipeline;
+
+        try {
+            // Day 1 with token: complete tree of 400 rows cached
+            await TreeState.setToken('ghp_Day1CompleteToken');
+            await TreeState.openRepo('acme/complete-cache', {force: true});
+            expect(tickets.count).toBe(400);
+            expect(TreeState.getData('coverageMode')).toBe('full');
+
+            // Clear token and simulate Day 2 offline: cached 400 rows MUST stand on stage before network fails
+            await TreeState.setToken(null);
+            emptyTree(TreeState);
+            nowIsoValue     = t1;
+            utcDayValue     = '2026-09-02';
+            mode            = 'offline';
+            requests.length = 0;
+
+            await TreeState.openRepo('acme/complete-cache');
+            expect(tickets.count).toBe(400);
+            expect(TreeState.getData('errorCode')).toBe('offline');
+            expect(requests).toHaveLength(1);
+            expect(requests[0].since).toBeTruthy();
+
+            // Clicking "Try again" when back online (still unauthenticated with budget=2!) repeats ONLY the since= refresh,
+            // never reloads from page 1 and never truncates the 400-row complete cache to 200 rows.
+            items.push(makeRawIssue({author: 'ada', createdAt: '2026-09-02T08:00:00Z', number: 401, state: 'open', updatedAt: '2026-09-02T08:00:00Z'}));
+            mode            = 'online';
+            requests.length = 0;
+
+            await TreeState.openRepo('acme/complete-cache', {force: true, preserveStage: true});
+            expect(requests).toHaveLength(1);
+            expect(requests[0].since).toBeTruthy();
+            expect(tickets.count).toBe(401);
+            expect(TreeState.getData('coverageMode')).toBe('full');
+
+            // Day 3 rate-limited on since= -> all 401 cached rows stand on stage; entering a token repeats ONLY since=, never full reload
+            const cacheKey = 'https://living-tree.cache/v1/repos/acme/complete-cache',
+                  raw      = JSON.parse(cacheStorage.buckets.get('neo-living-tree-github-v1').get(cacheKey));
+
+            raw.fetchedDay = '2026-09-02';
+            cacheStorage.buckets.get('neo-living-tree-github-v1').set(cacheKey, JSON.stringify(raw));
+
+            emptyTree(TreeState);
+            utcDayValue     = '2026-09-03';
+            nowIsoValue     = '2026-09-03T10:00:00.000Z';
+            mode            = 'rateLimited';
+            requests.length = 0;
+
+            let resolveLimited;
+            const limitedPromise = new Promise(resolve => {resolveLimited = resolve}),
+                  pid            = tickets.on('progress', event => {if (event.phase === 'rateLimited') resolveLimited()});
+
+            try {
+                const pendingOpen = TreeState.openRepo('acme/complete-cache');
+
+                await limitedPromise;
+                expect(tickets.count).toBe(401);
+                expect(TreeState.getData('isRateLimited')).toBe(true);
+                expect(TreeState.getData('coverageMode')).toBe('full');
+
+                mode            = 'online';
+                requests.length = 0;
+                await TreeState.setToken('ghp_Day3RefreshOnlyToken');
+                await pendingOpen;
+
+                expect(requests).toHaveLength(1);
+                expect(requests[0].since).toBeTruthy();
+                expect(tickets.count).toBe(401);
+                expect(TreeState.getData('coverageMode')).toBe('full')
+            } finally {
+                tickets.un('progress', pid)
+            }
+        } finally {
+            await TreeState.setToken(null);
+            emptyTree(TreeState);
+            pipeline.destroy();
+            tickets.githubPipeline = originalPipeline
+        }
+    });
+
+    test('enforces at least a 60-second cooldown after a rate-limit refusal even when local clock is ahead of x-ratelimit-reset', async () => {
+        const connection   = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
+              pastResetSec = Math.floor((Date.now() - 600_000) / 1000),
+              beforeMs     = Date.now(),
+              resolvedAt   = connection.resolveResetAt({reset: pastResetSec});
+
+        // 1. resolveResetAt never returns a past timestamp when local clock is ahead
+        expect(resolvedAt).toBeGreaterThanOrEqual(beforeMs + 60_000 - 50);
+
+        // 2. Real waitUntil schedules >= 60s timer even when given a past timestamp, and streamRequest pauses after 1 refusal
+        const realController = new AbortController(),
+              origSetTimeout = globalThis.setTimeout;
+        let scheduledMs = 0;
+
+        globalThis.setTimeout = (fn, ms, ...args) => {
+            scheduledMs = ms;
+            return origSetTimeout(fn, ms, ...args)
+        };
+
+        try {
+            const waitPromise = connection.waitUntil(pastResetSec * 1000, realController.signal);
+
+            expect(scheduledMs).toBeGreaterThanOrEqual(60_000);
+            realController.abort();
+            await expect(waitPromise).rejects.toThrow()
+        } finally {
+            globalThis.setTimeout = origSetTimeout
+        }
+
+        let fetchCalls     = 0,
+            observedWaitMs = 0;
+
+        globalThis.fetch = withGitHubRules(async () => {
+            fetchCalls++;
+
+            return jsonResponse({
+                body   : {message: 'API rate limit exceeded'},
+                headers: {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(pastResetSec)},
+                status : 403
+            })
+        });
+
+        connection.waitUntil = (timestampMs, signal) => {
+            observedWaitMs = Math.max(connection.minRateLimitWaitMs, timestampMs - Date.now());
+            return Promise.reject(new DOMException('Aborted', 'AbortError'))
+        };
+
+        try {
+            const gen = connection.streamRequest({
+                loadId       : 1,
+                name         : 'skew',
+                owner        : 'acme',
+                progressState: connection.createProgress({loadId: 1, repo: 'acme/skew'}),
+                signal       : new AbortController().signal
+            });
+
+            const chunks = [];
+
+            for await (const chunk of gen) {
+                chunks.push(chunk)
+            }
+
+            expect(fetchCalls).toBe(1);
+            expect(observedWaitMs).toBeGreaterThanOrEqual(59_000);
+            expect(chunks.some(c => c.type === 'progress' && c.progress?.phase === 'rateLimited')).toBe(true)
+        } finally {
+            connection.destroy()
+        }
+    });
+
+    test('subtracts one hour from since= so an issue filed during a 10-minute fast visitor clock window is not missed', async () => {
+        const tickets          = TreeState.stores.tickets,
+              originalPipeline = tickets.githubPipeline,
+              cacheStorage     = createMemoryCacheStorage(),
+              // Real UTC is 10:00:00Z, visitor's clock is 10 minutes fast (10:10:00Z)
+              fastClockDay1    = '2026-10-01T10:10:00.000Z',
+              fastClockDay2    = '2026-10-02T10:10:00.000Z',
+              items            = [
+                  makeRawIssue({author: 'alice', createdAt: '2026-09-20T00:00:00Z', number: 1, state: 'open', updatedAt: '2026-09-20T00:00:00Z'})
+              ],
+              requests         = [],
+              baseMock         = createCursorRepoMock({items, repo: 'acme/fast-clock', requests});
+
+        globalThis.fetch = baseMock;
+
+        let   nowIsoValue = fastClockDay1,
+              utcDayValue = '2026-10-01';
+        const connection = Neo.create(GitHubConnection, {cacheStorage}),
+              pipeline   = Neo.create(Pipeline, {
+                  connection,
+                  normalizer     : Neo.create(GitHubNormalizer),
+                  parser         : Neo.create(GitHubParser),
+                  workerExecution: 'app'
+              });
+
+        connection.nowIso        = () => nowIsoValue;
+        connection.currentUtcDay = () => utcDayValue;
+        tickets.githubPipeline   = pipeline;
+
+        try {
+            await TreeState.openRepo('acme/fast-clock', {force: true});
+            expect(tickets.count).toBe(1);
+
+            // Filed at real UTC 10:05:00Z — 5 minutes BEFORE visitor's fast clock recorded 10:10:00Z
+            items.push(makeRawIssue({author: 'bob', createdAt: '2026-10-01T10:05:00Z', number: 2, state: 'open', updatedAt: '2026-10-01T10:05:00Z'}));
+
+            emptyTree(TreeState);
+            nowIsoValue     = fastClockDay2;
+            utcDayValue     = '2026-10-02';
+            requests.length = 0;
+
+            await TreeState.openRepo('acme/fast-clock');
+
+            expect(requests).toHaveLength(1);
+            expect(requests[0].since).toBe('2026-10-01T09:10:00.000Z');
+            expect(tickets.count).toBe(2);
+            expect(tickets.items.some(row => row.id === 2)).toBe(true)
+        } finally {
+            emptyTree(TreeState);
+            pipeline.destroy();
+            tickets.githubPipeline = originalPipeline
         }
     })
 });

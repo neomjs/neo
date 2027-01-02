@@ -623,7 +623,7 @@ class TreeState extends StateProvider {
             me.setData({
                 ascCount        : progress.ascCount ?? me.getData('ascCount'),
                 coverageEnd     : columns?.asOf || me.getData('coverageEnd'),
-                coverageMode    : 'partial',
+                coverageMode    : progress.coverageMode || 'partial',
                 coverageStart   : columns?.first || me.getData('coverageStart'),
                 descCount       : progress.descCount ?? me.getData('descCount'),
                 errorCode       : null,

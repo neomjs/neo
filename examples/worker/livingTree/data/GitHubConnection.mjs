@@ -54,10 +54,20 @@ class GitHubConnection extends Fetch {
          */
         maxUnauthenticatedPages: 60,
         /**
+         * Minimum cooldown in milliseconds between consecutive rate-limit retries regardless of local clock skew.
+         * @member {Number} minRateLimitWaitMs=60000
+         */
+        minRateLimitWaitMs: 60000,
+        /**
          * Issues requested per GitHub REST API page (maximum allowed by GitHub is 100).
          * @member {Number} perPage=100
          */
-        perPage: 100
+        perPage: 100,
+        /**
+         * Safety overlap in milliseconds subtracted from stored `since` timestamps to absorb fast visitor clocks.
+         * @member {Number} sinceClockSkewMs=3600000
+         */
+        sinceClockSkewMs: 3600000
     }
 
     /**
@@ -169,6 +179,19 @@ class GitHubConnection extends Fetch {
         let match = typeof header === 'string' ? header.match(nextUrlRe) : null;
 
         return match ? match[1] : null
+    }
+
+    /**
+     * @summary Shifts an ISO-8601 timestamp by `offsetMs`, returning the original string when unparseable.
+     * @param {String} iso      ISO-8601 timestamp.
+     * @param {Number} offsetMs Signed millisecond offset.
+     * @returns {String}
+     * @static
+     */
+    static shiftIso(iso, offsetMs) {
+        let ms = Date.parse(iso);
+
+        return Number.isFinite(ms) ? new Date(ms + offsetMs).toISOString() : iso
     }
 
     /**
@@ -747,13 +770,16 @@ class GitHubConnection extends Fetch {
      * @protected
      */
     resolveResetAt(headers) {
+        let minWaitMs = Math.max(0, Number(this.minRateLimitWaitMs) || 0),
+            minAt     = Date.now() + minWaitMs;
+
         if (Number.isFinite(headers?.reset) && headers.reset > 0) {
-            return headers.reset * 1000
+            return Math.max(headers.reset * 1000, minAt)
         }
 
         let waitSec = Number.isFinite(headers?.retryAfter) && headers.retryAfter > 0 ? headers.retryAfter : 60;
 
-        return Date.now() + waitSec * 1000
+        return Math.max(Date.now() + waitSec * 1000, minAt)
     }
 
     /**
@@ -1006,6 +1032,7 @@ class GitHubConnection extends Fetch {
     async *streamIncrementalRefresh({budget, cached, emitUpdatesOnly=false, loadId, name, owner, repo, signal, todayUtc}) {
         let me               = this,
             sinceCursor      = cached.since || cached.firstRequestAt || cached.lastUpdatedAt || `${cached.fetchedDay}T00:00:00Z`,
+            sinceQuery       = GitHubConnection.shiftIso(sinceCursor, -(Math.max(0, Number(me.sinceClockSkewMs) || 0))),
             firstRequestAt   = cached.firstRequestAt || sinceCursor,
             nextUrl          = cached.refreshIncomplete && cached.pendingRefreshUrl ? cached.pendingRefreshUrl : null,
             refreshStartedAt = cached.refreshIncomplete && cached.pendingSinceAt ? cached.pendingSinceAt : me.nowIso(),
@@ -1013,8 +1040,30 @@ class GitHubConnection extends Fetch {
             pagesUsed        = 0,
             seenUrls         = new Set(),
             updates          = [],
-            progressBase     = me.createProgress({ascCount: cached.ascCount || 0, descCount: cached.descCount || 0, loadId, loadedCount: cached.items.length, loadedPages: cached.fetchedPages || 1, repo}),
+            partial          = Boolean(cached.partial || cached.coverageMode === 'partial'),
+            progressBase     = me.createProgress({
+                ascCount     : cached.ascCount || 0,
+                coverageEnd  : cached.coverageEnd || cached.items.at(-1)?.d || '',
+                coverageMode : partial ? 'partial' : 'full',
+                coverageStart: cached.coverageStart || cached.items[0]?.d || '',
+                descCount    : cached.descCount || 0,
+                loadId,
+                loadedCount  : cached.items.length,
+                loadedPages  : cached.fetchedPages || 1,
+                repo
+            }),
             onPause          = async () => {await me.persistSnapshot(me.#activeSnapshot)};
+
+        if (!emitUpdatesOnly && cached.items.length > 0) {
+            yield me.createPageChunk({
+                fromCache: true,
+                items    : cached.items,
+                loadId,
+                progress : {...progressBase, complete: false, fromCache: true, phase: 'cached'},
+                repo
+            });
+            emitUpdatesOnly = true
+        }
 
         if (nextUrl && !me.isSameApiOrigin(nextUrl)) {
             me.setActiveSnapshot(null);
@@ -1039,7 +1088,7 @@ class GitHubConnection extends Fetch {
                     requestOpts.recoverStatuses = [400, 410, 422]
                 }
             } else {
-                requestOpts.since = sinceCursor
+                requestOpts.since = sinceQuery
             }
 
             let response = yield* me.streamRequest(requestOpts);
@@ -1094,7 +1143,6 @@ class GitHubConnection extends Fetch {
 
         let incomplete = Boolean(nextUrl),
             merged     = GitHubConnection.mergeSlimItems(cached.items, updates),
-            partial    = Boolean(cached.partial || cached.coverageMode === 'partial'),
             payload    = me.buildCachePayload({
                 ascCount         : cached.ascCount || (partial ? merged.length : 0),
                 descCount        : cached.descCount || 0,
@@ -1179,7 +1227,7 @@ class GitHubConnection extends Fetch {
                     ascCount       = Math.min(cached.ascCount || 0, cachedItems.length),
                     descCount      = Math.min(cached.descCount || 0, cachedItems.length - ascCount),
                     ascSeen        = new Set(cachedItems.slice(0, ascCount).map(item => item.n)),
-                    descSeen       = new Set(cachedItems.slice(ascCount).map(item => item.n)),
+                    descSeen       = new Set(descCount > 0 ? cachedItems.slice(cachedItems.length - descCount).map(item => item.n) : []),
                     fetchedPages   = cached.fetchedPages || 1,
                     since          = cached.since || cached.firstRequestAt || cached.lastUpdatedAt || me.nowIso(),
                     firstRequestAt = cached.firstRequestAt || since;
@@ -1216,8 +1264,8 @@ class GitHubConnection extends Fetch {
                 }
             }
 
-            if (!canExpand && !force) {
-                if (cached.fetchedDay === todayUtc) {
+            if (!isPartial || (!canExpand && !force)) {
+                if (!force && cached.fetchedDay === todayUtc) {
                     let summary = me.createSummary(cached, {complete: true, fromCache: true, incompleteRefresh: false, loadId, repo});
 
                     if (cached.items.length > 0 && !emitUpdatesOnly) {
@@ -1435,14 +1483,15 @@ class GitHubConnection extends Fetch {
     }
 
     /**
-     * @summary Waits until `timestampMs`, rejecting immediately when `signal` aborts.
+     * @summary Waits until `timestampMs` (and at least `minRateLimitWaitMs`), rejecting immediately when `signal` aborts.
      * @param {Number}      timestampMs Target epoch timestamp in milliseconds.
      * @param {AbortSignal} signal      Cancellation signal.
      * @returns {Promise<void>}
      * @protected
      */
     waitUntil(timestampMs, signal) {
-        let delay = Math.max(0, timestampMs - Date.now());
+        let floor = Math.max(0, Number(this.minRateLimitWaitMs) || 0),
+            delay = Math.max(floor, timestampMs - Date.now());
 
         if (signal?.aborted) {
             return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'))
