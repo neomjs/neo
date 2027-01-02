@@ -141,6 +141,22 @@ class Tickets extends Store {
             me.streamBatches++
         }
 
+        if (me.activeRepo && Array.isArray(items) && me.count > 0) {
+            let existing = [];
+
+            for (let item of items) {
+                let key = me.getKey(item);
+
+                if (key != null && me.map.has(key)) {
+                    existing.push(key)
+                }
+            }
+
+            if (existing.length > 0) {
+                me.splice(null, existing, null, true)
+            }
+        }
+
         return super.addLoadedItems(items, append)
     }
 
@@ -150,14 +166,14 @@ class Tickets extends Store {
      * @returns {Object|null}
      */
     buildColumns(repo) {
-        let me    = this,
-            items = me.items;
+        let me     = this,
+            sorted = me._items;
 
-        if (!items.length) {
+        if (!sorted.length) {
             return null
         }
 
-        let sorted = items.slice().sort((a, b) => {
+        sorted.sort((a, b) => {
             let da = a.createdAt || '',
                 db = b.createdAt || '';
 

@@ -210,11 +210,13 @@ class Viewport extends BaseViewport {
                             layout: 'base',
 
                             items: [{
-                                module : Button,
-                                bind   : {hidden: ({errorText}) => !errorText},
+                                module: Button,
+                                bind  : {
+                                    hidden: ({errorText, isRefreshIncomplete}) => !errorText && !isRefreshIncomplete,
+                                    text  : ({isRefreshIncomplete}) => isRefreshIncomplete ? 'Load remaining' : 'Try again'
+                                },
                                 cls    : ['living-tree-retry-button'],
                                 handler: 'onRetryClick',
-                                text   : 'Try again',
                                 ui     : 'ghost'
                             }, {
                                 module : Button,

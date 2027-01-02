@@ -38,36 +38,40 @@ class TreeState extends StateProvider {
          * @member {Object} data
          */
         data: {
-            asOf            : '',
-            chosen          : null,
-            count           : 0,
-            dateText        : '',
-            errorCode       : null,
-            errorRepo       : '',
-            errorStatus     : null,
-            estimatedTotal  : 0,
-            fromCache       : false,
-            hasToken        : false,
-            isBlocked       : false,
-            isGrowing       : false,
-            isLoaded        : false,
-            isLoadingRepo   : false,
-            isRateLimited   : false,
-            isTokenOpen     : false,
-            loadedCount     : 0,
-            loadedPages     : 0,
-            marks           : [],
-            nowMs           : 0,
-            open            : 0,
-            pulls           : 0,
-            rateLimitResetAt: null,
-            repo            : null,
-            repoInput       : '',
-            sampled         : false,
-            sampleStep      : 1,
-            ticket          : {id: null, isOpen: false, openedText: '', stateText: '', title: '', url: ''},
-            time            : 0,
-            totalPages      : 0
+            asOf               : '',
+            chosen             : null,
+            count              : 0,
+            coverageEnd        : '',
+            coverageMode       : 'full',
+            coverageStart      : '',
+            dateText           : '',
+            errorCode          : null,
+            errorRepo          : '',
+            errorStatus        : null,
+            estimatedTotal     : 0,
+            fromCache          : false,
+            hasToken           : false,
+            isBlocked          : false,
+            isGrowing          : false,
+            isLoaded           : false,
+            isLoadingRepo      : false,
+            isRateLimited      : false,
+            isRefreshIncomplete: false,
+            isTokenOpen        : false,
+            loadedCount        : 0,
+            loadedPages        : 0,
+            marks              : [],
+            nowMs              : 0,
+            open               : 0,
+            pulls              : 0,
+            rateLimitResetAt   : null,
+            repo               : null,
+            repoInput          : '',
+            sampled            : false,
+            sampleStep         : 1,
+            ticket             : {id: null, isOpen: false, openedText: '', stateText: '', title: '', url: ''},
+            time               : 0,
+            totalPages         : 0
         },
         /**
          * @member {Object} formulas
@@ -111,9 +115,31 @@ class TreeState extends StateProvider {
 
                 return `GitHub rate limit reached. ${keptText} at ${clock} (${waitText}), or enter a personal token to continue immediately.`
             },
-            samplingText: ({estimatedTotal, sampled, sampleStep}) => sampled && sampleStep > 1 && estimatedTotal > 0
-                ? `Sampled: every ${TreeState.ordinal(sampleStep)} of ${TreeState.count(estimatedTotal)}. Add a personal token for a fuller tree.`
-                : '',
+            samplingText: ({coverageEnd, coverageMode, coverageStart, estimatedTotal, isRefreshIncomplete, loadedCount, sampled, sampleStep}) => {
+                let parts = [],
+                    span  = TreeState.formatDateSpan(coverageStart, coverageEnd);
+
+                if (coverageMode === 'partial' && loadedCount > 0) {
+                    let target = estimatedTotal > loadedCount ? ` of ~${TreeState.count(estimatedTotal)}` : '',
+                        range  = span ? ` (${span})` : '';
+
+                    parts.push(`Partial history: showing ${TreeState.count(loadedCount)}${target}${range}. Add a personal token for more.`)
+                } else if (sampled && estimatedTotal > 0) {
+                    if (sampleStep > 1) {
+                        parts.push(`Sampled: every ${TreeState.ordinal(sampleStep)} of ${TreeState.count(estimatedTotal)}. Add a personal token for a fuller tree.`)
+                    } else if (loadedCount > 0 && loadedCount < estimatedTotal) {
+                        let range = span ? ` across ${span}` : '';
+
+                        parts.push(`Sampled: ${TreeState.count(loadedCount)} of ${TreeState.count(estimatedTotal)}${range}. Add a personal token for a fuller tree.`)
+                    }
+                }
+
+                if (isRefreshIncomplete) {
+                    parts.push('Incremental refresh paused at the request limit; reload or add a personal token to load remaining updates.')
+                }
+
+                return parts.join(' ')
+            },
             ticketText     : ({count, pulls}) => TreeState.count(count - pulls),
             titleText      : ({repo}) => repo || 'The Living Tree',
             tokenStatusText: ({hasToken}) => hasToken
@@ -185,6 +211,28 @@ class TreeState extends StateProvider {
      */
     static count(value) {
         return value.toLocaleString('en-US')
+    }
+
+    /**
+     * @summary Formats a compact year or year-range label from earliest and latest ISO `YYYY-MM-DD` dates.
+     * @param {String} startDate Earliest retained ISO date.
+     * @param {String} endDate   Latest retained ISO date.
+     * @returns {String}
+     * @static
+     */
+    static formatDateSpan(startDate, endDate) {
+        let startYear = typeof startDate === 'string' && startDate.length >= 4 ? startDate.slice(0, 4) : '',
+            endYear   = typeof endDate   === 'string' && endDate.length   >= 4 ? endDate.slice(0, 4)   : '';
+
+        if (!startYear && !endYear) {
+            return ''
+        }
+
+        if (!endYear || startYear === endYear) {
+            return startYear || endYear
+        }
+
+        return `${startYear}–${endYear}`
     }
 
     /**
@@ -508,6 +556,14 @@ class TreeState extends StateProvider {
             return
         }
 
+        let progressRepo   = progress.repo || progress.error?.repo,
+            activeRepo     = me.getData('repo'),
+            publishedCount = me.stores.tickets.count;
+
+        if (progressRepo && progressRepo !== activeRepo) {
+            return
+        }
+
         if (progress.phase === 'rateLimited') {
             me.setData({
                 errorCode       : null,
@@ -515,12 +571,10 @@ class TreeState extends StateProvider {
                 isLoadingRepo   : true,
                 isRateLimited   : true,
                 isTokenOpen     : true,
-                loadedCount     : progress.loadedCount ?? me.getData('loadedCount'),
+                loadedCount     : publishedCount,
                 loadedPages     : progress.loadedPages ?? me.getData('loadedPages'),
                 nowMs           : Date.now(),
                 rateLimitResetAt: progress.resetAt,
-                sampled         : Boolean(progress.sampled),
-                sampleStep      : progress.sampleStep || 1,
                 totalPages      : progress.totalPages ?? me.getData('totalPages')
             });
             return
@@ -535,17 +589,31 @@ class TreeState extends StateProvider {
         }
 
         if (progress.phase === 'error') {
-            let {code, repo, status} = progress.error || {};
+            let {code, repo, status} = progress.error || {},
+                updates              = {
+                    errorCode       : code || 'httpError',
+                    errorRepo       : repo || activeRepo || '',
+                    errorStatus     : status ?? null,
+                    isLoadingRepo   : false,
+                    isRateLimited   : false,
+                    isTokenOpen     : ['forbidden', 'notFound', 'unauthorized'].includes(code) ? true : me.getData('isTokenOpen'),
+                    rateLimitResetAt: null
+                };
 
-            me.setData({
-                errorCode       : code || 'httpError',
-                errorRepo       : repo || me.getData('repo') || '',
-                errorStatus     : status ?? null,
-                isLoadingRepo   : false,
-                isRateLimited   : false,
-                isTokenOpen     : ['forbidden', 'notFound', 'unauthorized'].includes(code) ? true : me.getData('isTokenOpen'),
-                rateLimitResetAt: null
-            });
+            if (publishedCount === 0) {
+                Object.assign(updates, {
+                    asOf       : '',
+                    count      : 0,
+                    dateText   : '',
+                    isLoaded   : false,
+                    loadedCount: 0,
+                    marks      : [],
+                    open       : 0,
+                    pulls      : 0
+                })
+            }
+
+            me.setData(updates);
             return
         }
 
@@ -560,32 +628,40 @@ class TreeState extends StateProvider {
 
         if (progress.phase === 'done') {
             me.setData({
-                estimatedTotal  : progress.estimatedTotal ?? me.getData('estimatedTotal'),
-                fromCache       : Boolean(progress.fromCache),
-                isLoadingRepo   : false,
-                isRateLimited   : false,
-                loadedCount     : progress.loadedCount ?? me.stores.tickets.count,
-                loadedPages     : progress.totalPages ?? me.getData('loadedPages'),
-                rateLimitResetAt: null,
-                sampled         : Boolean(progress.sampled),
-                sampleStep      : progress.sampleStep || 1,
-                totalPages      : progress.totalPages ?? me.getData('totalPages')
+                coverageEnd        : progress.coverageEnd ?? me.getData('coverageEnd'),
+                coverageMode       : progress.coverageMode ?? (progress.partial ? 'partial' : progress.sampled ? 'sampled' : 'full'),
+                coverageStart      : progress.coverageStart ?? me.getData('coverageStart'),
+                estimatedTotal     : progress.estimatedTotal ?? me.getData('estimatedTotal'),
+                fromCache          : Boolean(progress.fromCache),
+                isLoadingRepo      : false,
+                isRateLimited      : false,
+                isRefreshIncomplete: Boolean(progress.incompleteRefresh),
+                loadedCount        : publishedCount,
+                loadedPages        : progress.totalPages ?? me.getData('loadedPages'),
+                rateLimitResetAt   : null,
+                sampled            : Boolean(progress.sampled),
+                sampleStep         : progress.sampleStep || 1,
+                totalPages         : progress.totalPages ?? me.getData('totalPages')
             });
             return
         }
 
         me.setData({
-            errorCode       : null,
-            estimatedTotal  : progress.estimatedTotal ?? me.getData('estimatedTotal'),
-            fromCache       : Boolean(progress.fromCache),
-            isLoadingRepo   : !progress.complete,
-            isRateLimited   : false,
-            loadedCount     : progress.loadedCount ?? me.stores.tickets.count,
-            loadedPages     : progress.loadedPages ?? me.getData('loadedPages'),
-            rateLimitResetAt: null,
-            sampled         : Boolean(progress.sampled),
-            sampleStep      : progress.sampleStep || 1,
-            totalPages      : progress.totalPages ?? me.getData('totalPages')
+            coverageEnd        : progress.coverageEnd ?? me.getData('coverageEnd'),
+            coverageMode       : progress.coverageMode ?? me.getData('coverageMode'),
+            coverageStart      : progress.coverageStart ?? me.getData('coverageStart'),
+            errorCode          : null,
+            estimatedTotal     : progress.estimatedTotal ?? me.getData('estimatedTotal'),
+            fromCache          : Boolean(progress.fromCache),
+            isLoadingRepo      : !progress.complete,
+            isRateLimited      : false,
+            isRefreshIncomplete: Boolean(progress.incompleteRefresh),
+            loadedCount        : publishedCount,
+            loadedPages        : progress.loadedPages ?? me.getData('loadedPages'),
+            rateLimitResetAt   : null,
+            sampled            : Boolean(progress.sampled),
+            sampleStep         : progress.sampleStep || 1,
+            totalPages         : progress.totalPages ?? me.getData('totalPages')
         })
     }
 
@@ -620,33 +696,40 @@ class TreeState extends StateProvider {
 
         let generation = ++me.loadGeneration;
 
+        tickets.set({activeRepo: targetRepo, columns: null, isLoaded: false, streamBatches: 0});
+        tickets.count > 0 && tickets.clear();
+
         me.set({closings: [], lastFrame: null, pulls: [0], reached: null});
         me.setData({
-            asOf            : '',
-            chosen          : null,
-            count           : 0,
-            dateText        : '',
-            errorCode       : null,
-            errorRepo       : '',
-            errorStatus     : null,
-            estimatedTotal  : 0,
-            fromCache       : false,
-            isGrowing       : false,
-            isLoaded        : false,
-            isLoadingRepo   : Boolean(targetRepo),
-            isRateLimited   : false,
-            loadedCount     : 0,
-            loadedPages     : 0,
-            marks           : [],
-            open            : 0,
-            pulls           : 0,
-            rateLimitResetAt: null,
-            repo            : targetRepo,
-            repoInput       : targetRepo || '',
-            sampled         : false,
-            sampleStep      : 1,
-            time            : 0,
-            totalPages      : 0
+            asOf               : '',
+            chosen             : null,
+            count              : 0,
+            coverageEnd        : '',
+            coverageMode       : 'full',
+            coverageStart      : '',
+            dateText           : '',
+            errorCode          : null,
+            errorRepo          : '',
+            errorStatus        : null,
+            estimatedTotal     : 0,
+            fromCache          : false,
+            isGrowing          : false,
+            isLoaded           : false,
+            isLoadingRepo      : Boolean(targetRepo),
+            isRateLimited      : false,
+            isRefreshIncomplete: false,
+            loadedCount        : 0,
+            loadedPages        : 0,
+            marks              : [],
+            open               : 0,
+            pulls              : 0,
+            rateLimitResetAt   : null,
+            repo               : targetRepo,
+            repoInput          : targetRepo || '',
+            sampled            : false,
+            sampleStep         : 1,
+            time               : 0,
+            totalPages         : 0
         });
 
         me.fire('repochange', {repo: targetRepo});

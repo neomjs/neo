@@ -196,7 +196,92 @@ class GitHubConnection extends Fetch {
             estimatedTotal: total * perPage,
             pages,
             sampled       : true,
-            sampleStep    : Math.max(2, Math.round(total / pages.length))
+            sampleStep    : Math.max(1, Math.round(total / pages.length))
+        }
+    }
+
+    /**
+     * @summary Computes verified history coverage (`full`, `sampled`, or `partial`) from actually retained slim items.
+     * @param {Object}   data
+     * @param {Number}   data.estimatedPages          Estimated total pages in the repository.
+     * @param {Number}   data.estimatedTotal          Estimated total issues and pull requests.
+     * @param {Number}   [data.firstCreatedMs=NaN]    Epoch ms of the earliest issue creation date.
+     * @param {Object[]} data.items                   Chronologically sorted retained slim items.
+     * @param {Number}   [data.latestCreatedMs=NaN]   Epoch ms of the newest known creation date.
+     * @param {Number}   [data.latestNumber=0]        Newest known issue number from a descending probe.
+     * @param {Number}   data.pagesWithNewItems       Count of distinct pages that contributed new items.
+     * @param {Number}   [data.perPage=100]           Entries requested per page.
+     * @param {Boolean}  data.plannedSampled          True when strided timeline sampling was planned.
+     * @param {Boolean}  data.reachedEnd              True when the planned final page or cursor chain completed.
+     * @param {Boolean}  data.truncatedByBudgetOrApi  True when loading stopped early on budget, 422, or duplicates.
+     * @returns {{coverageEnd: String, coverageMode: String, coverageStart: String, estimatedTotal: Number, partial: Boolean, sampled: Boolean, sampleStep: Number}}
+     * @static
+     */
+    static resolveCoverage({
+        estimatedPages,
+        estimatedTotal,
+        firstCreatedMs=NaN,
+        items,
+        latestCreatedMs=NaN,
+        latestNumber=0,
+        pagesWithNewItems,
+        perPage=100,
+        plannedSampled,
+        reachedEnd,
+        truncatedByBudgetOrApi
+    }) {
+        let retainedCount = items.length,
+            coverageStart = items[0]?.d || '',
+            coverageEnd   = items.at(-1)?.d || '',
+            rawStep       = Math.max(1, Math.round(estimatedPages / Math.max(1, pagesWithNewItems)));
+
+        if (!plannedSampled && reachedEnd && !truncatedByBudgetOrApi) {
+            return {
+                coverageEnd,
+                coverageMode  : 'full',
+                coverageStart,
+                estimatedTotal: retainedCount,
+                partial       : false,
+                sampled       : false,
+                sampleStep    : 1
+            }
+        }
+
+        if (plannedSampled && reachedEnd && !truncatedByBudgetOrApi && pagesWithNewItems >= 2) {
+            let coversTimeline = true;
+
+            if (Number.isFinite(firstCreatedMs) && Number.isFinite(latestCreatedMs) && latestCreatedMs > firstCreatedMs) {
+                let retainedLastMs = Date.parse(coverageEnd),
+                    spanRatio      = Number.isFinite(retainedLastMs)
+                        ? (retainedLastMs - firstCreatedMs) / (latestCreatedMs - firstCreatedMs)
+                        : 0,
+                    lastRetainedId = items.at(-1)?.n || 0,
+                    nearLatestId   = latestNumber > 0 && lastRetainedId >= latestNumber - perPage * Math.max(2, rawStep);
+
+                coversTimeline = spanRatio >= 0.75 || nearLatestId
+            }
+
+            if (coversTimeline) {
+                return {
+                    coverageEnd,
+                    coverageMode  : 'sampled',
+                    coverageStart,
+                    estimatedTotal: Math.max(estimatedTotal, retainedCount),
+                    partial       : false,
+                    sampled       : true,
+                    sampleStep    : rawStep
+                }
+            }
+        }
+
+        return {
+            coverageEnd,
+            coverageMode  : 'partial',
+            coverageStart,
+            estimatedTotal: Math.max(estimatedTotal, latestNumber, retainedCount),
+            partial       : true,
+            sampled       : false,
+            sampleStep    : 1
         }
     }
 
@@ -265,6 +350,51 @@ class GitHubConnection extends Fetch {
     clearToken() {
         this.#token = null;
         return {hasToken: false}
+    }
+
+    /**
+     * @summary Compacts a raw GitHub page payload, deduplicates against `seenNumbers`, and advances `lastUpdatedAt`.
+     * @param {Object}      data
+     * @param {String}      data.lastUpdatedAt Highest `updated_at` seen prior to this page.
+     * @param {*}           data.rawData       Parsed JSON response body from GitHub REST.
+     * @param {Set<Number>} data.seenNumbers   Deduplication set updated in place.
+     * @returns {{cacheItems: Object[], lastUpdatedAt: String, rawCount: Number}}
+     * @protected
+     */
+    collectPageItems({lastUpdatedAt, rawData, seenNumbers}) {
+        let rawItems   = Array.isArray(rawData) ? rawData : [],
+            compact    = rawItems.map(item => GitHubConnection.compactItem(item)),
+            cacheItems = compact.map(item => GitHubConnection.toCacheItem(item)).filter(item => {
+                if (seenNumbers.has(item.n)) {
+                    return false
+                }
+
+                seenNumbers.add(item.n);
+                return true
+            });
+
+        return {
+            cacheItems,
+            lastUpdatedAt: this.trackLastUpdated(lastUpdatedAt, compact),
+            rawCount     : rawItems.length
+        }
+    }
+
+    /**
+     * @summary Builds a normalized progress payload for progressive page and status updates.
+     * @param {Object} data Fields to merge into the progress defaults.
+     * @returns {Object}
+     * @protected
+     */
+    createProgress(data) {
+        return {
+            complete  : false,
+            fromCache : false,
+            phase     : 'loading',
+            sampled   : false,
+            sampleStep: 1,
+            ...data
+        }
     }
 
     /**
@@ -456,6 +586,494 @@ class GitHubConnection extends Fetch {
     }
 
     /**
+     * @summary Continues a cursor-paginated load after page 1 is already published, probing size and striding by creation time when supported.
+     * @param {Object}      data
+     * @param {Object[]}    data.allItems      Accumulated slim items including page 1.
+     * @param {Number}      data.budget        Total HTTP request budget for this load.
+     * @param {Object[]}    data.firstCache    Page 1 slim items already published to the Store.
+     * @param {String}      data.lastUpdatedAt Highest `updated_at` observed so far.
+     * @param {String}      data.name          Repository name.
+     * @param {String}      data.nextUrl       Cursor URL from page 1's `Link: rel="next"` header.
+     * @param {String}      data.owner         Repository owner.
+     * @param {String}      data.repo          Repository slug (`owner/name`).
+     * @param {Set<Number>} data.seenNumbers   Deduplication set of retained issue numbers.
+     * @param {AbortSignal} data.signal        Cancellation signal.
+     * @returns {AsyncGenerator<Object, Object|null>}
+     * @protected
+     */
+    async *streamCursorPages({allItems, budget, firstCache, lastUpdatedAt, name, nextUrl, owner, repo, seenNumbers, signal}) {
+        let me            = this,
+            probeResponse = yield* me.streamRequest({
+                direction    : 'desc',
+                name,
+                owner,
+                perPage      : 1,
+                progressState: me.createProgress({estimatedTotal: allItems.length, loadedCount: allItems.length, loadedPages: 1, repo, totalPages: 2}),
+                signal,
+                sort         : 'created'
+            });
+
+        if (!probeResponse) {
+            return null
+        }
+
+        let latestIssue            = Array.isArray(probeResponse.data) ? probeResponse.data[0] : null,
+            latestNumber           = Math.max(allItems.length, Number(latestIssue?.number || 0)),
+            estimatedPages         = Math.max(2, Math.ceil(latestNumber / me.perPage)),
+            firstCreatedMs         = Date.parse(firstCache[0]?.d || ''),
+            latestCreatedMs        = Date.parse(String(latestIssue?.created_at || '').slice(0, 10)),
+            requestsUsed           = 2,
+            maxIssuePages          = Math.max(1, budget - 1),
+            needsSampling          = estimatedPages > maxIssuePages,
+            pagesWithNewItems      = firstCache.length > 0 ? 1 : 0,
+            fetchedPages           = 1,
+            plannedSampled         = needsSampling,
+            reachedEnd             = false,
+            truncatedByBudgetOrApi = false,
+            fallbackToCursor       = !needsSampling;
+
+        if (needsSampling && maxIssuePages >= 2) {
+            let plan  = GitHubConnection.planPages({budget: maxIssuePages, lastPage: estimatedPages, perPage: me.perPage}),
+                index = 1;
+
+            for (; index < plan.pages.length; index++) {
+                if (signal.aborted) {
+                    yield {type: 'aborted'};
+                    return null
+                }
+
+                let response = yield* me.streamRequest({
+                    direction      : 'asc',
+                    name,
+                    owner,
+                    page           : plan.pages[index],
+                    progressState  : me.createProgress({estimatedTotal: latestNumber, loadedCount: allItems.length, loadedPages: fetchedPages, repo, totalPages: plan.pages.length}),
+                    recoverStatuses: [400, 422],
+                    signal,
+                    sort           : 'created'
+                });
+
+                if (!response) {
+                    return null
+                }
+
+                requestsUsed++;
+
+                if (response.recoverable) {
+                    index === 1 ? (fallbackToCursor = true) : (truncatedByBudgetOrApi = true);
+                    break
+                }
+
+                let collected = me.collectPageItems({lastUpdatedAt, rawData: response.data, seenNumbers});
+
+                lastUpdatedAt = collected.lastUpdatedAt;
+
+                if (collected.rawCount === 0) {
+                    index === 1 ? (fallbackToCursor = true) : (reachedEnd = true);
+                    break
+                }
+
+                if (collected.cacheItems.length === 0) {
+                    index === 1 ? (fallbackToCursor = true) : (truncatedByBudgetOrApi = true);
+                    break
+                }
+
+                fetchedPages++;
+                pagesWithNewItems++;
+                allItems.push(...collected.cacheItems);
+
+                yield {
+                    fromCache: false,
+                    items    : collected.cacheItems,
+                    progress : me.createProgress({
+                        complete      : index === plan.pages.length - 1,
+                        estimatedTotal: latestNumber,
+                        loadedCount   : allItems.length,
+                        loadedPages   : fetchedPages,
+                        repo,
+                        totalPages    : plan.pages.length
+                    }),
+                    type: 'page'
+                };
+
+                if (index === plan.pages.length - 1) {
+                    reachedEnd = true
+                }
+            }
+        } else if (needsSampling) {
+            truncatedByBudgetOrApi = true
+        }
+
+        if (fallbackToCursor) {
+            let seenUrls      = new Set(),
+                cursorUrl     = nextUrl,
+                plannedCursor = Math.min(estimatedPages, Math.max(2, budget - 1));
+
+            plannedSampled = false;
+
+            while (cursorUrl && requestsUsed < budget) {
+                if (signal.aborted) {
+                    yield {type: 'aborted'};
+                    return null
+                }
+
+                if (seenUrls.has(cursorUrl)) {
+                    truncatedByBudgetOrApi = true;
+                    break
+                }
+
+                seenUrls.add(cursorUrl);
+
+                let response = yield* me.streamRequest({
+                    name,
+                    owner,
+                    progressState  : me.createProgress({
+                        estimatedTotal: needsSampling ? latestNumber : allItems.length,
+                        loadedCount   : allItems.length,
+                        loadedPages   : fetchedPages,
+                        repo,
+                        totalPages    : Math.max(plannedCursor, fetchedPages + 1)
+                    }),
+                    recoverStatuses: [400, 422],
+                    signal,
+                    url            : cursorUrl
+                });
+
+                if (!response) {
+                    return null
+                }
+
+                requestsUsed++;
+
+                if (response.recoverable) {
+                    truncatedByBudgetOrApi = true;
+                    break
+                }
+
+                let collected = me.collectPageItems({lastUpdatedAt, rawData: response.data, seenNumbers});
+
+                lastUpdatedAt = collected.lastUpdatedAt;
+
+                if (collected.rawCount === 0) {
+                    cursorUrl = null;
+                    break
+                }
+
+                if (collected.cacheItems.length === 0) {
+                    truncatedByBudgetOrApi = true;
+                    break
+                }
+
+                cursorUrl = GitHubConnection.parseNextUrl(response.headers.link);
+                fetchedPages++;
+                pagesWithNewItems++;
+                allItems.push(...collected.cacheItems);
+
+                yield {
+                    fromCache: false,
+                    items    : collected.cacheItems,
+                    progress : me.createProgress({
+                        complete      : !cursorUrl || requestsUsed >= budget,
+                        estimatedTotal: needsSampling ? latestNumber : allItems.length,
+                        loadedCount   : allItems.length,
+                        loadedPages   : fetchedPages,
+                        repo,
+                        totalPages    : cursorUrl ? Math.max(plannedCursor, fetchedPages + 1) : fetchedPages
+                    }),
+                    type: 'page'
+                }
+            }
+
+            reachedEnd             = !cursorUrl && !truncatedByBudgetOrApi;
+            truncatedByBudgetOrApi = !reachedEnd
+        }
+
+        return {
+            estimatedPages,
+            estimatedTotal: needsSampling ? latestNumber : allItems.length,
+            fetchedPages,
+            firstCreatedMs,
+            lastUpdatedAt,
+            latestCreatedMs,
+            latestNumber,
+            pagesWithNewItems,
+            plannedSampled,
+            reachedEnd,
+            totalPages    : fetchedPages,
+            truncatedByBudgetOrApi
+        }
+    }
+
+    /**
+     * @summary Incrementally refreshes a cached snapshot via `since=`, following `rel="next"` within budget before committing freshness.
+     * @param {Object}      data
+     * @param {Number}      data.budget   Maximum HTTP requests allowed in this load.
+     * @param {Object}      data.cached   Previously cached repository snapshot.
+     * @param {String}      data.name     Repository name.
+     * @param {String}      data.owner    Repository owner.
+     * @param {String}      data.repo     Repository slug (`owner/name`).
+     * @param {AbortSignal} data.signal   Cancellation signal.
+     * @param {String}      data.todayUtc Current UTC calendar day (`YYYY-MM-DD`).
+     * @returns {AsyncGenerator<Object>}
+     * @protected
+     */
+    async *streamIncrementalRefresh({budget, cached, name, owner, repo, signal, todayUtc}) {
+        let me           = this,
+            sinceCursor  = cached.lastUpdatedAt || `${cached.fetchedDay}T00:00:00Z`,
+            pendingUrl   = cached.refreshIncomplete && cached.pendingRefreshUrl ? cached.pendingRefreshUrl : null,
+            highWater    = cached.refreshIncomplete && cached.pendingUpdatedAt ? cached.pendingUpdatedAt : (cached.lastUpdatedAt || ''),
+            pagesLimit   = Math.max(1, Math.floor(budget)),
+            seenUrls     = new Set(),
+            updates      = [],
+            progressBase = me.createProgress({estimatedTotal: cached.estimatedTotal || cached.items.length, loadedCount: 0, loadedPages: 0, repo, totalPages: 1}),
+            response;
+
+        if (pendingUrl) {
+            seenUrls.add(pendingUrl);
+            response = yield* me.streamRequest({name, owner, progressState: progressBase, recoverStatuses: [400, 410, 422], signal, url: pendingUrl});
+
+            if (!response) {
+                return
+            }
+
+            if (response.recoverable) {
+                seenUrls.clear();
+                highWater = cached.lastUpdatedAt || '';
+                response  = yield* me.streamRequest({name, owner, progressState: progressBase, signal, since: sinceCursor});
+
+                if (!response) {
+                    return
+                }
+            }
+        } else {
+            response = yield* me.streamRequest({name, owner, progressState: progressBase, signal, since: sinceCursor});
+
+            if (!response) {
+                return
+            }
+        }
+
+        let pagesUsed = 1,
+            rawItems  = Array.isArray(response.data) ? response.data : [],
+            compact   = rawItems.map(item => GitHubConnection.compactItem(item)),
+            nextUrl   = rawItems.length > 0 ? GitHubConnection.parseNextUrl(response.headers.link) : null;
+
+        highWater = me.trackLastUpdated(highWater, compact);
+        updates.push(...compact);
+
+        if (nextUrl && seenUrls.has(nextUrl)) {
+            nextUrl = null
+        }
+
+        while (nextUrl && pagesUsed < pagesLimit) {
+            if (signal.aborted) {
+                yield {type: 'aborted'};
+                return
+            }
+
+            seenUrls.add(nextUrl);
+            response = yield* me.streamRequest({
+                name,
+                owner,
+                progressState: {...progressBase, loadedPages: pagesUsed, totalPages: pagesUsed + 1},
+                signal,
+                url          : nextUrl
+            });
+
+            if (!response) {
+                return
+            }
+
+            pagesUsed++;
+            rawItems  = Array.isArray(response.data) ? response.data : [];
+            compact   = rawItems.map(item => GitHubConnection.compactItem(item));
+            highWater = me.trackLastUpdated(highWater, compact);
+            updates.push(...compact);
+
+            let candidate = rawItems.length > 0 ? GitHubConnection.parseNextUrl(response.headers.link) : null;
+
+            nextUrl = candidate && !seenUrls.has(candidate) ? candidate : null
+        }
+
+        let incomplete    = Boolean(nextUrl),
+            merged        = GitHubConnection.mergeSlimItems(cached.items, updates.map(item => GitHubConnection.toCacheItem(item))),
+            coverageMode  = cached.coverageMode || (cached.partial ? 'partial' : cached.sampled ? 'sampled' : 'full'),
+            sampled       = coverageMode === 'sampled',
+            partial       = coverageMode === 'partial',
+            sampleStep    = sampled ? (cached.sampleStep || 1) : 1,
+            estimated     = (sampled || partial) ? Math.max(cached.estimatedTotal || merged.length, merged.length) : merged.length,
+            coverageStart = merged[0]?.d || '',
+            coverageEnd   = merged.at(-1)?.d || '',
+            totalPages    = cached.totalPages || 1,
+            summary       = {
+                coverageEnd,
+                coverageMode,
+                coverageStart,
+                estimatedTotal   : estimated,
+                fromCache        : false,
+                incompleteRefresh: incomplete,
+                incremental      : true,
+                loadedCount      : merged.length,
+                partial,
+                repo,
+                sampled,
+                sampleStep,
+                totalPages
+            };
+
+        await me.writeCache(repo, {
+            complete         : true,
+            coverageEnd,
+            coverageMode,
+            coverageStart,
+            estimatedTotal   : estimated,
+            fetchedDay       : incomplete ? cached.fetchedDay : todayUtc,
+            fetchedPages     : cached.fetchedPages || totalPages,
+            items            : merged,
+            lastUpdatedAt    : incomplete ? (cached.lastUpdatedAt || '') : (highWater || cached.lastUpdatedAt || new Date().toISOString()),
+            partial,
+            pendingRefreshUrl: incomplete ? nextUrl : null,
+            pendingUpdatedAt : incomplete ? highWater : null,
+            refreshIncomplete: incomplete,
+            repo,
+            sampled,
+            sampleStep,
+            totalPages,
+            version          : 1
+        });
+
+        if (merged.length > 0) {
+            yield {
+                fromCache: false,
+                items    : merged,
+                progress : me.createProgress({...summary, complete: true, loadedPages: totalPages}),
+                type     : 'page'
+            }
+        }
+
+        yield {metadata: {...summary, complete: !incomplete, empty: merged.length === 0}, type: 'done'}
+    }
+
+    /**
+     * @summary Fetches remaining pages in a planned `rel="last"` range after page 1 is already published.
+     * @param {Object}      data
+     * @param {Object[]}    data.allItems      Accumulated slim items including page 1.
+     * @param {Object[]}    data.firstCache    Page 1 slim items already published.
+     * @param {Number}      data.lastPage      Final page reported by `Link: rel="last"`.
+     * @param {String}      data.lastUpdatedAt Highest `updated_at` observed so far.
+     * @param {String}      data.name          Repository name.
+     * @param {String|null} data.nextUrl       Optional `Link: rel="next"` URL from page 1.
+     * @param {String}      data.owner         Repository owner.
+     * @param {Object}      data.plan          Page plan produced by {@link #planPages}.
+     * @param {String}      data.repo          Repository slug (`owner/name`).
+     * @param {Set<Number>} data.seenNumbers   Deduplication set of retained issue numbers.
+     * @param {AbortSignal} data.signal        Cancellation signal.
+     * @returns {AsyncGenerator<Object, Object|null>}
+     * @protected
+     */
+    async *streamPlannedPages({allItems, firstCache, lastPage, lastUpdatedAt, name, nextUrl, owner, plan, repo, seenNumbers, signal}) {
+        let me                     = this,
+            totalPages             = plan.pages.length,
+            fetchedPages           = 1,
+            pagesWithNewItems      = firstCache.length > 0 ? 1 : 0,
+            reachedEnd             = totalPages === 1,
+            truncatedByBudgetOrApi = false,
+            index                  = 1;
+
+        for (; index < totalPages; index++) {
+            if (signal.aborted) {
+                yield {type: 'aborted'};
+                return null
+            }
+
+            let pageNum  = plan.pages[index],
+                useNext  = !plan.sampled && nextUrl && pageNum === index + 1,
+                response = yield* me.streamRequest({
+                    name,
+                    owner,
+                    page         : useNext ? null : pageNum,
+                    progressState: me.createProgress({
+                        estimatedTotal: plan.sampled ? plan.estimatedTotal : allItems.length,
+                        loadedCount   : allItems.length,
+                        loadedPages   : fetchedPages,
+                        repo,
+                        totalPages
+                    }),
+                    recoverStatuses: plan.sampled ? [400, 422] : null,
+                    signal,
+                    url            : useNext ? nextUrl : null
+                });
+
+            if (!response) {
+                return null
+            }
+
+            if (response.recoverable) {
+                truncatedByBudgetOrApi = true;
+                reachedEnd             = false;
+                break
+            }
+
+            nextUrl = GitHubConnection.parseNextUrl(response.headers.link);
+
+            let collected = me.collectPageItems({lastUpdatedAt, rawData: response.data, seenNumbers});
+
+            lastUpdatedAt = collected.lastUpdatedAt;
+
+            if (collected.rawCount === 0) {
+                reachedEnd = true;
+                break
+            }
+
+            if (collected.cacheItems.length === 0 && plan.sampled) {
+                truncatedByBudgetOrApi = true;
+                reachedEnd             = false;
+                break
+            }
+
+            fetchedPages++;
+
+            if (collected.cacheItems.length > 0) {
+                pagesWithNewItems++;
+                allItems.push(...collected.cacheItems);
+
+                yield {
+                    fromCache: false,
+                    items    : collected.cacheItems,
+                    progress : me.createProgress({
+                        complete      : index === totalPages - 1,
+                        estimatedTotal: plan.sampled ? plan.estimatedTotal : allItems.length,
+                        loadedCount   : allItems.length,
+                        loadedPages   : fetchedPages,
+                        repo,
+                        totalPages
+                    }),
+                    type: 'page'
+                }
+            }
+
+            if (index === totalPages - 1) {
+                reachedEnd = true
+            }
+        }
+
+        return {
+            estimatedPages : lastPage,
+            estimatedTotal : plan.sampled ? plan.estimatedTotal : allItems.length,
+            fetchedPages,
+            firstCreatedMs : Date.parse(firstCache[0]?.d || ''),
+            lastUpdatedAt,
+            latestCreatedMs: NaN,
+            latestNumber   : 0,
+            pagesWithNewItems,
+            plannedSampled : plan.sampled,
+            reachedEnd,
+            totalPages     : fetchedPages,
+            truncatedByBudgetOrApi
+        }
+    }
+
+    /**
      * @summary Streams cached, incrementally refreshed, or chronologically paged GitHub issues for one repository.
      * @param {Object}      data
      * @param {String}      data.repo   Target `owner/name`.
@@ -475,7 +1093,7 @@ class GitHubConnection extends Fetch {
             todayUtc      = me.currentUtcDay(),
             budget        = me.getBudget(),
             cached        = await me.readCache(repo),
-            canExpand     = Boolean(cached?.sampled && me.hasToken() && (cached.fetchedPages || 0) < budget);
+            canExpand     = Boolean((cached?.sampled || cached?.partial) && me.hasToken() && (cached.fetchedPages || 0) < budget);
 
         if (signal.aborted) {
             yield {type: 'aborted'};
@@ -483,135 +1101,50 @@ class GitHubConnection extends Fetch {
         }
 
         if (cached?.complete && Array.isArray(cached.items) && !canExpand) {
-            if (cached.fetchedDay === todayUtc) {
-                let count = cached.items.length;
+            if (cached.fetchedDay === todayUtc && !cached.refreshIncomplete) {
+                let count        = cached.items.length,
+                    coverageMode = cached.coverageMode || (cached.partial ? 'partial' : cached.sampled ? 'sampled' : 'full'),
+                    sampled      = coverageMode === 'sampled',
+                    totalPages   = cached.totalPages || 1,
+                    summary      = {
+                        complete         : true,
+                        coverageEnd      : cached.coverageEnd || cached.items.at(-1)?.d || '',
+                        coverageMode,
+                        coverageStart    : cached.coverageStart || cached.items[0]?.d || '',
+                        estimatedTotal   : cached.estimatedTotal || count,
+                        fromCache        : true,
+                        incompleteRefresh: false,
+                        loadedCount      : count,
+                        partial          : coverageMode === 'partial',
+                        repo,
+                        sampled,
+                        sampleStep       : sampled ? (cached.sampleStep || 1) : 1,
+                        totalPages
+                    };
 
                 if (count > 0) {
                     yield {
                         fromCache: true,
                         items    : cached.items,
-                        progress : {
-                            complete      : true,
-                            estimatedTotal: cached.estimatedTotal || count,
-                            fromCache     : true,
-                            loadedCount   : count,
-                            loadedPages   : cached.totalPages || 1,
-                            phase         : 'cached',
-                            repo,
-                            sampled       : Boolean(cached.sampled),
-                            sampleStep    : cached.sampleStep || 1,
-                            totalPages    : cached.totalPages || 1
-                        },
-                        type: 'page'
+                        progress : {...summary, loadedPages: totalPages, phase: 'cached'},
+                        type     : 'page'
                     }
                 }
 
-                yield {
-                    metadata: {
-                        complete      : true,
-                        empty         : count === 0,
-                        estimatedTotal: cached.estimatedTotal || count,
-                        fromCache     : true,
-                        loadedCount   : count,
-                        repo,
-                        sampled       : Boolean(cached.sampled),
-                        sampleStep    : cached.sampleStep || 1,
-                        totalPages    : cached.totalPages || 1
-                    },
-                    type: 'done'
-                };
+                yield {metadata: {...summary, empty: count === 0}, type: 'done'};
                 return
             }
 
-            // Later UTC day: issue a single incremental request with `since=` and merge changes.
-            let sinceResult = yield* me.streamRequest({
-                name,
-                owner,
-                progressState: {
-                    estimatedTotal: cached.estimatedTotal || cached.items.length,
-                    loadedCount   : cached.items.length,
-                    loadedPages   : cached.totalPages || 1,
-                    repo,
-                    sampled       : Boolean(cached.sampled),
-                    sampleStep    : cached.sampleStep || 1,
-                    totalPages    : cached.totalPages || 1
-                },
-                signal,
-                since: cached.lastUpdatedAt || `${cached.fetchedDay}T00:00:00Z`
-            });
-
-            if (!sinceResult) {
-                return
-            }
-
-            let rawUpdates    = Array.isArray(sinceResult.data) ? sinceResult.data : [],
-                slimUpdates   = rawUpdates.map(item => GitHubConnection.compactItem(item)),
-                lastUpdatedAt = me.trackLastUpdated(cached.lastUpdatedAt, slimUpdates),
-                merged        = GitHubConnection.mergeSlimItems(
-                    cached.items,
-                    slimUpdates.map(item => GitHubConnection.toCacheItem(item))
-                ),
-                estimated     = cached.sampled ? Math.max(cached.estimatedTotal || merged.length, merged.length) : merged.length;
-
-            await me.writeCache(repo, {
-                complete      : true,
-                estimatedTotal: estimated,
-                fetchedDay    : todayUtc,
-                fetchedPages  : cached.fetchedPages || cached.totalPages || 1,
-                items         : merged,
-                lastUpdatedAt,
-                repo,
-                sampled       : Boolean(cached.sampled),
-                sampleStep    : cached.sampleStep || 1,
-                totalPages    : cached.totalPages || 1,
-                version       : 1
-            });
-
-            if (merged.length > 0) {
-                yield {
-                    fromCache: false,
-                    items    : merged,
-                    progress : {
-                        complete      : true,
-                        estimatedTotal: estimated,
-                        fromCache     : false,
-                        incremental   : true,
-                        loadedCount   : merged.length,
-                        loadedPages   : cached.totalPages || 1,
-                        phase         : 'loading',
-                        repo,
-                        sampled       : Boolean(cached.sampled),
-                        sampleStep    : cached.sampleStep || 1,
-                        totalPages    : cached.totalPages || 1
-                    },
-                    type: 'page'
-                }
-            }
-
-            yield {
-                metadata: {
-                    complete      : true,
-                    empty         : merged.length === 0,
-                    estimatedTotal: estimated,
-                    fromCache     : false,
-                    incremental   : true,
-                    loadedCount   : merged.length,
-                    repo,
-                    sampled       : Boolean(cached.sampled),
-                    sampleStep    : cached.sampleStep || 1,
-                    totalPages    : cached.totalPages || 1
-                },
-                type: 'done'
-            };
+            yield* me.streamIncrementalRefresh({budget, cached, name, owner, repo, signal, todayUtc});
             return
         }
 
-        // Fresh chronological fetch: page 1 first, oldest to newest, then evenly-spaced pages up to budget.
+        // Fresh chronological fetch: page 1 first, oldest to newest, published immediately before any probe or next page.
         let firstResponse = yield* me.streamRequest({
             name,
             owner,
             page         : 1,
-            progressState: {estimatedTotal: 0, loadedCount: 0, loadedPages: 0, repo, sampled: false, sampleStep: 1, totalPages: 1},
+            progressState: me.createProgress({estimatedTotal: 0, loadedCount: 0, loadedPages: 0, repo, totalPages: 1}),
             signal
         });
 
@@ -619,360 +1152,99 @@ class GitHubConnection extends Fetch {
             return
         }
 
-        let linkHeader    = firstResponse.headers.link,
-            hasLastLink   = typeof linkHeader === 'string' && lastPageRe.test(linkHeader),
-            nextUrl       = GitHubConnection.parseNextUrl(linkHeader),
-            lastPage      = GitHubConnection.parseLastPage(linkHeader),
-            firstRaw      = Array.isArray(firstResponse.data) ? firstResponse.data : [],
-            firstCompact  = firstRaw.map(item => GitHubConnection.compactItem(item)),
-            firstCache    = firstCompact.map(item => GitHubConnection.toCacheItem(item)),
-            allItems      = [...firstCache],
-            seenNumbers   = new Set(firstCache.map(item => item.n)),
-            lastUpdatedAt = me.trackLastUpdated('', firstCompact),
-            estimatedTotal, fetchedPages, sampled, sampleStep, totalPages;
+        let linkHeader        = firstResponse.headers.link,
+            hasLastLink       = typeof linkHeader === 'string' && lastPageRe.test(linkHeader),
+            nextUrl           = GitHubConnection.parseNextUrl(linkHeader),
+            lastPage          = GitHubConnection.parseLastPage(linkHeader),
+            seenNumbers       = new Set(),
+            firstCollected    = me.collectPageItems({lastUpdatedAt: '', rawData: firstResponse.data, seenNumbers}),
+            firstCache        = firstCollected.cacheItems,
+            allItems          = [...firstCache],
+            lastUpdatedAt     = firstCollected.lastUpdatedAt,
+            initialPlan       = (hasLastLink || !nextUrl) ? GitHubConnection.planPages({budget, lastPage, perPage: me.perPage}) : null,
+            initialTotalPages = initialPlan ? initialPlan.pages.length : 2;
 
         if (allItems.length === 0 && !nextUrl && lastPage === 1) {
             yield {error: {code: 'empty', repo}, type: 'error'};
             return
         }
 
-        // Real GitHub REST `/issues` uses cursor-only pagination (`rel="next"` without `rel="last"`).
-        // When `rel="last"` is absent and more pages exist, probe the newest issue once to learn repository size.
-        let cursorWindows = null;
-
-        if (hasLastLink || !nextUrl) {
-            let plan = GitHubConnection.planPages({budget, lastPage, perPage: me.perPage});
-
-            sampled        = plan.sampled;
-            sampleStep     = plan.sampleStep;
-            estimatedTotal = plan.sampled ? plan.estimatedTotal : allItems.length;
-            totalPages     = plan.pages.length;
-            fetchedPages   = totalPages;
-
-            if (firstCache.length > 0) {
-                yield {
-                    fromCache: false,
-                    items    : firstCache,
-                    progress : {
-                        complete   : totalPages === 1,
-                        estimatedTotal,
-                        fromCache  : false,
-                        loadedCount: allItems.length,
-                        loadedPages: 1,
-                        phase      : 'loading',
-                        repo,
-                        sampled,
-                        sampleStep,
-                        totalPages
-                    },
-                    type: 'page'
-                }
-            }
-
-            let index = 1;
-
-            for (; index < plan.pages.length; index++) {
-                if (signal.aborted) {
-                    yield {type: 'aborted'};
-                    return
-                }
-
-                let pageNum  = plan.pages[index],
-                    useNext  = !plan.sampled && nextUrl && pageNum === index + 1,
-                    response = yield* me.streamRequest({
-                        name,
-                        owner,
-                        page         : useNext ? null : pageNum,
-                        progressState: {
-                            estimatedTotal: plan.sampled ? plan.estimatedTotal : allItems.length,
-                            loadedCount   : allItems.length,
-                            loadedPages   : index,
-                            repo,
-                            sampled,
-                            sampleStep,
-                            totalPages
-                        },
-                        signal,
-                        url: useNext ? nextUrl : null
-                    });
-
-                if (!response) {
-                    return
-                }
-
-                nextUrl = GitHubConnection.parseNextUrl(response.headers.link);
-
-                let rawItems   = Array.isArray(response.data) ? response.data : [],
-                    compact    = rawItems.map(item => GitHubConnection.compactItem(item)),
-                    cacheItems = compact.map(item => GitHubConnection.toCacheItem(item)).filter(item => {
-                        if (seenNumbers.has(item.n)) {
-                            return false
-                        }
-
-                        seenNumbers.add(item.n);
-                        return true
-                    });
-
-                lastUpdatedAt = me.trackLastUpdated(lastUpdatedAt, compact);
-                allItems.push(...cacheItems);
-
-                if (cacheItems.length > 0) {
-                    yield {
-                        fromCache: false,
-                        items    : cacheItems,
-                        progress : {
-                            complete      : index === plan.pages.length - 1,
-                            estimatedTotal: plan.sampled ? plan.estimatedTotal : allItems.length,
-                            fromCache     : false,
-                            loadedCount   : allItems.length,
-                            loadedPages   : index + 1,
-                            phase         : 'loading',
-                            repo,
-                            sampled,
-                            sampleStep,
-                            totalPages
-                        },
-                        type: 'page'
-                    }
-                }
-
-                if (rawItems.length === 0 && !plan.sampled) {
-                    break
-                }
-            }
-
-            estimatedTotal = plan.sampled ? plan.estimatedTotal : allItems.length
-        } else {
-            // Cursor-only pagination without `rel="last"`: emit page 1 immediately, then probe latest issue once.
-            let probeResponse = yield* me.streamRequest({
-                    direction    : 'desc',
-                    name,
-                    owner,
-                    perPage      : 1,
-                    progressState: {estimatedTotal: 0, loadedCount: allItems.length, loadedPages: 1, repo, sampled: false, sampleStep: 1, totalPages: 2},
-                    signal,
-                    sort         : 'created'
+        if (firstCache.length > 0) {
+            yield {
+                fromCache: false,
+                items    : firstCache,
+                progress : me.createProgress({
+                    complete      : initialPlan ? initialTotalPages === 1 : false,
+                    estimatedTotal: initialPlan?.sampled ? initialPlan.estimatedTotal : allItems.length,
+                    loadedCount   : allItems.length,
+                    loadedPages   : 1,
+                    repo,
+                    totalPages    : initialTotalPages
                 }),
-                latestIssue     = Array.isArray(probeResponse?.data) ? probeResponse.data[0] : null,
-                latestNumber    = Math.max(allItems.length, Number(latestIssue?.number || 0)),
-                estimatedPages  = Math.max(2, Math.ceil(latestNumber / me.perPage)),
-                firstCreatedMs  = Date.parse(firstCache[0]?.d || ''),
-                latestCreatedMs = Date.parse(String(latestIssue?.created_at || '').slice(0, 10));
-
-            if (!probeResponse) {
-                return
-            }
-
-            sampled        = estimatedPages > budget;
-            totalPages     = sampled ? Math.max(2, budget - 1) : Math.min(estimatedPages, budget);
-            sampleStep     = sampled ? Math.max(2, Math.round(estimatedPages / totalPages)) : 1;
-            estimatedTotal = sampled ? latestNumber : allItems.length;
-            fetchedPages   = totalPages;
-
-            if (firstCache.length > 0) {
-                yield {
-                    fromCache: false,
-                    items    : firstCache,
-                    progress : {
-                        complete      : false,
-                        estimatedTotal: sampled ? latestNumber : allItems.length,
-                        fromCache     : false,
-                        loadedCount   : allItems.length,
-                        loadedPages   : 1,
-                        phase         : 'loading',
-                        repo,
-                        sampled,
-                        sampleStep,
-                        totalPages
-                    },
-                    type: 'page'
-                }
-            }
-
-            if (sampled && Number.isFinite(firstCreatedMs) && Number.isFinite(latestCreatedMs) && latestCreatedMs > firstCreatedMs) {
-                // Sample evenly across the full chronological lifespan using documented `sort=updated&direction=asc&since=`.
-                let windowCount = Math.max(1, totalPages - 1),
-                    i           = 1;
-
-                cursorWindows = [];
-
-                for (; i <= windowCount; i++) {
-                    let atMs = Math.round(firstCreatedMs + (i / windowCount) * (latestCreatedMs - firstCreatedMs));
-
-                    cursorWindows.push(new Date(atMs).toISOString())
-                }
-
-                for (i = 0; i < cursorWindows.length; i++) {
-                    if (signal.aborted) {
-                        yield {type: 'aborted'};
-                        return
-                    }
-
-                    let response = yield* me.streamRequest({
-                        direction    : 'asc',
-                        name,
-                        owner,
-                        progressState: {
-                            estimatedTotal: latestNumber,
-                            loadedCount   : allItems.length,
-                            loadedPages   : i + 1,
-                            repo,
-                            sampled,
-                            sampleStep,
-                            totalPages
-                        },
-                        signal,
-                        since: cursorWindows[i],
-                        sort : 'updated'
-                    });
-
-                    if (!response) {
-                        return
-                    }
-
-                    let rawItems   = Array.isArray(response.data) ? response.data : [],
-                        compact    = rawItems.map(item => GitHubConnection.compactItem(item)),
-                        cacheItems = compact.map(item => GitHubConnection.toCacheItem(item)).filter(item => {
-                            if (seenNumbers.has(item.n)) {
-                                return false
-                            }
-
-                            seenNumbers.add(item.n);
-                            return true
-                        });
-
-                    lastUpdatedAt = me.trackLastUpdated(lastUpdatedAt, compact);
-                    allItems.push(...cacheItems);
-
-                    if (cacheItems.length > 0) {
-                        yield {
-                            fromCache: false,
-                            items    : cacheItems,
-                            progress : {
-                                complete      : i === cursorWindows.length - 1,
-                                estimatedTotal: latestNumber,
-                                fromCache     : false,
-                                loadedCount   : allItems.length,
-                                loadedPages   : i + 2,
-                                phase         : 'loading',
-                                repo,
-                                sampled,
-                                sampleStep,
-                                totalPages
-                            },
-                            type: 'page'
-                        }
-                    }
-                }
-            } else {
-                // Follow `Link: rel="next"` cursors chronologically until the final page or budget ceiling.
-                let pageIndex = 1;
-
-                while (nextUrl && pageIndex < budget) {
-                    if (signal.aborted) {
-                        yield {type: 'aborted'};
-                        return
-                    }
-
-                    let response = yield* me.streamRequest({
-                        name,
-                        owner,
-                        progressState: {
-                            estimatedTotal: sampled ? latestNumber : allItems.length,
-                            loadedCount   : allItems.length,
-                            loadedPages   : pageIndex,
-                            repo,
-                            sampled,
-                            sampleStep,
-                            totalPages    : Math.max(totalPages, pageIndex + 1)
-                        },
-                        signal,
-                        url: nextUrl
-                    });
-
-                    if (!response) {
-                        return
-                    }
-
-                    nextUrl = GitHubConnection.parseNextUrl(response.headers.link);
-                    pageIndex++;
-
-                    let rawItems   = Array.isArray(response.data) ? response.data : [],
-                        compact    = rawItems.map(item => GitHubConnection.compactItem(item)),
-                        cacheItems = compact.map(item => GitHubConnection.toCacheItem(item)).filter(item => {
-                            if (seenNumbers.has(item.n)) {
-                                return false
-                            }
-
-                            seenNumbers.add(item.n);
-                            return true
-                        });
-
-                    lastUpdatedAt = me.trackLastUpdated(lastUpdatedAt, compact);
-                    allItems.push(...cacheItems);
-
-                    if (cacheItems.length > 0) {
-                        yield {
-                            fromCache: false,
-                            items    : cacheItems,
-                            progress : {
-                                complete      : !nextUrl || pageIndex >= budget,
-                                estimatedTotal: sampled ? latestNumber : allItems.length,
-                                fromCache     : false,
-                                loadedCount   : allItems.length,
-                                loadedPages   : pageIndex,
-                                phase         : 'loading',
-                                repo,
-                                sampled,
-                                sampleStep,
-                                totalPages    : nextUrl ? Math.max(totalPages, pageIndex + 1) : pageIndex
-                            },
-                            type: 'page'
-                        }
-                    }
-
-                    if (rawItems.length === 0) {
-                        break
-                    }
-                }
-
-                totalPages     = pageIndex;
-                fetchedPages   = pageIndex;
-                estimatedTotal = sampled ? latestNumber : allItems.length
+                type: 'page'
             }
         }
 
-        let finalItems = GitHubConnection.mergeSlimItems([], allItems);
+        let result = initialPlan
+            ? yield* me.streamPlannedPages({allItems, firstCache, lastPage, lastUpdatedAt, name, nextUrl, owner, plan: initialPlan, repo, seenNumbers, signal})
+            : yield* me.streamCursorPages({allItems, budget, firstCache, lastUpdatedAt, name, nextUrl, owner, repo, seenNumbers, signal});
 
-        if (!sampled) {
-            estimatedTotal = finalItems.length
+        if (!result) {
+            return
         }
+
+        let finalItems = GitHubConnection.mergeSlimItems([], allItems),
+            coverage   = GitHubConnection.resolveCoverage({
+                estimatedPages        : result.estimatedPages,
+                estimatedTotal        : result.estimatedTotal,
+                firstCreatedMs        : result.firstCreatedMs,
+                items                 : finalItems,
+                latestCreatedMs       : result.latestCreatedMs,
+                latestNumber          : result.latestNumber,
+                pagesWithNewItems     : result.pagesWithNewItems,
+                perPage               : me.perPage,
+                plannedSampled        : result.plannedSampled,
+                reachedEnd            : result.reachedEnd,
+                truncatedByBudgetOrApi: result.truncatedByBudgetOrApi
+            });
 
         await me.writeCache(repo, {
-            complete     : true,
-            estimatedTotal,
-            fetchedDay   : todayUtc,
-            fetchedPages,
-            items        : finalItems,
-            lastUpdatedAt: lastUpdatedAt || new Date().toISOString(),
+            complete         : true,
+            coverageEnd      : coverage.coverageEnd,
+            coverageMode     : coverage.coverageMode,
+            coverageStart    : coverage.coverageStart,
+            estimatedTotal   : coverage.estimatedTotal,
+            fetchedDay       : todayUtc,
+            fetchedPages     : result.fetchedPages,
+            items            : finalItems,
+            lastUpdatedAt    : result.lastUpdatedAt || new Date().toISOString(),
+            partial          : coverage.partial,
+            pendingRefreshUrl: null,
+            pendingUpdatedAt : null,
+            refreshIncomplete: false,
             repo,
-            sampled,
-            sampleStep,
-            totalPages,
-            version      : 1
+            sampled          : coverage.sampled,
+            sampleStep       : coverage.sampleStep,
+            totalPages       : result.totalPages,
+            version          : 1
         });
 
         yield {
             metadata: {
-                complete   : true,
-                empty      : finalItems.length === 0,
-                estimatedTotal,
-                fromCache  : false,
-                loadedCount: finalItems.length,
+                complete         : true,
+                coverageEnd      : coverage.coverageEnd,
+                coverageMode     : coverage.coverageMode,
+                coverageStart    : coverage.coverageStart,
+                empty            : finalItems.length === 0,
+                estimatedTotal   : coverage.estimatedTotal,
+                fromCache        : false,
+                incompleteRefresh: false,
+                loadedCount      : finalItems.length,
+                partial          : coverage.partial,
                 repo,
-                sampled,
-                sampleStep,
-                totalPages
+                sampled          : coverage.sampled,
+                sampleStep       : coverage.sampleStep,
+                totalPages       : result.totalPages
             },
             type: 'done'
         }
@@ -980,21 +1252,22 @@ class GitHubConnection extends Fetch {
 
     /**
      * @summary Fetches one page, cursor URL, size probe or `since` refresh, pausing on rate limit until `X-RateLimit-Reset` passes.
-     * @param {Object}      data
-     * @param {String}      [data.direction='asc'] Sort direction.
-     * @param {String}      data.name              Repository name.
-     * @param {String}      data.owner             Repository owner.
-     * @param {Number|null} [data.page=null]       1-based page number.
-     * @param {Number|null} [data.perPage=null]    Optional page size override.
-     * @param {Object}      data.progressState     Current load progress metadata for rate-limit notices.
-     * @param {AbortSignal} data.signal            Cancellation signal.
-     * @param {String|null} [data.since=null]      Optional `since` ISO timestamp.
-     * @param {String}      [data.sort='created']  Sort field.
-     * @param {String|null} [data.url=null]        Direct cursor URL from `Link: rel="next"`.
+     * @param {Object}        data
+     * @param {String}        [data.direction='asc']     Sort direction.
+     * @param {String}        data.name                  Repository name.
+     * @param {String}        data.owner                 Repository owner.
+     * @param {Number|null}   [data.page=null]           1-based page number.
+     * @param {Number|null}   [data.perPage=null]        Optional page size override.
+     * @param {Object}        data.progressState         Current load progress metadata for rate-limit notices.
+     * @param {Number[]|null} [data.recoverStatuses=null] Non-2xx HTTP statuses returned to the caller instead of emitting an error.
+     * @param {AbortSignal}   data.signal                Cancellation signal.
+     * @param {String|null}   [data.since=null]          Optional `since` ISO timestamp.
+     * @param {String}        [data.sort='created']      Sort field.
+     * @param {String|null}   [data.url=null]            Direct cursor URL from `Link: rel="next"`.
      * @returns {AsyncGenerator<Object, Object|null>}
      * @protected
      */
-    async *streamRequest({direction='asc', name, owner, page=null, perPage=null, progressState, signal, since=null, sort='created', url=null}) {
+    async *streamRequest({direction='asc', name, owner, page=null, perPage=null, progressState, recoverStatuses=null, signal, since=null, sort='created', url=null}) {
         let me = this;
 
         while (true) {
@@ -1050,6 +1323,13 @@ class GitHubConnection extends Fetch {
                 };
 
                 continue
+            }
+
+            if (Array.isArray(recoverStatuses) && recoverStatuses.includes(response.status)) {
+                return {
+                    ...response,
+                    recoverable: true
+                }
             }
 
             let code = response.status === 404 ? 'notFound'

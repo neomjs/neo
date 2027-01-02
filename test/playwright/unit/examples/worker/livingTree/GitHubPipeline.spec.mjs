@@ -490,5 +490,592 @@ test.describe('Neo.examples.worker.livingTree.data.GitHubConnection & Pipeline',
             store.destroy();
             pipeline.destroy()
         }
+    });
+
+    test('follows paginated incremental since= responses before advancing the freshness cursor and recovers incomplete refreshes', async () => {
+        const cacheStorage  = createMemoryCacheStorage(),
+              cacheKey      = 'https://living-tree.cache/v1/repos/acme/paged-refresh',
+              initialCursor = '2024-06-05T09:00:00Z',
+              row3Updated   = '2025-02-10T12:00:00Z',
+              row103Updated = '2025-02-09T12:00:00Z',
+              page1Changes  = Array.from({length: 100}, (_, index) => {
+                  const number = index + 3;
+
+                  return makeRawIssue({
+                      createdAt: `2025-01-${String((index % 28) + 1).padStart(2, '0')}T08:00:00Z`,
+                      number,
+                      updatedAt: number === 3 ? row3Updated : '2025-02-01T12:00:00Z'
+                  })
+              }),
+              page2Changes  = [makeRawIssue({
+                  createdAt: '2025-02-08T08:00:00Z',
+                  number   : 103,
+                  updatedAt: row103Updated
+              })],
+              seedAgedCache = async () => {
+                  const cache = await cacheStorage.open('neo-living-tree-github-v1');
+
+                  await cache.put(cacheKey, jsonResponse({
+                      body: {
+                          complete      : true,
+                          estimatedTotal: 2,
+                          fetchedDay    : '2024-06-10',
+                          fetchedPages  : 1,
+                          items         : [
+                              {a: 'alice', c: null, d: '2024-01-01', k: 'i', n: 1, s: 'i'},
+                              {a: 'bob',   c: null, d: '2024-06-01', k: 'i', n: 2, s: 'i'}
+                          ],
+                          lastUpdatedAt: initialCursor,
+                          repo         : 'acme/paged-refresh',
+                          sampled      : false,
+                          sampleStep   : 1,
+                          totalPages   : 1,
+                          version      : 1
+                      }
+                  }))
+              };
+
+        // 1. Paginated incremental refresh within budget follows rel="next" and retains row 103 even though row 3 has a newer updated_at
+        await seedAgedCache();
+        const requests = [];
+
+        globalThis.fetch = async url => {
+            requests.push(url);
+            const parsed = new URL(url);
+
+            if (parsed.searchParams.get('after') === 'refresh-p2') {
+                return jsonResponse({body: page2Changes})
+            }
+
+            if (parsed.searchParams.get('since') === row3Updated) {
+                return jsonResponse({body: []})
+            }
+
+            return jsonResponse({
+                body   : page1Changes,
+                headers: {link: '<https://api.github.com/repos/acme/paged-refresh/issues?state=all&sort=created&direction=asc&per_page=100&since=2024-06-05T09%3A00%3A00Z&after=refresh-p2>; rel="next"'}
+            })
+        };
+
+        let connection = Neo.create(GitHubConnection, {cacheStorage}),
+            pipeline   = Neo.create(Pipeline, {
+                connection,
+                normalizer     : Neo.create(GitHubNormalizer),
+                parser         : Neo.create(GitHubParser),
+                workerExecution: 'app'
+            }),
+            store      = Neo.create(Store, {autoInitRecords: false, model: TicketModel, pipeline});
+
+        try {
+            await store.load({params: {repo: 'acme/paged-refresh'}});
+
+            expect(requests).toHaveLength(2);
+            expect(store.count).toBe(103);
+            expect(store.items.some(row => row.id === 103)).toBe(true);
+
+            const savedAfterFull = JSON.parse(cacheStorage.buckets.get('neo-living-tree-github-v1').get(cacheKey));
+
+            expect(savedAfterFull.items).toHaveLength(103);
+            expect(savedAfterFull.lastUpdatedAt).toBe(row3Updated);
+            expect(savedAfterFull.refreshIncomplete).toBe(false);
+            expect(savedAfterFull.pendingRefreshUrl).toBeNull();
+
+            // Aging again queries from row3Updated with 1 request and misses nothing because row 103 is already cached
+            savedAfterFull.fetchedDay = '2024-06-10';
+            cacheStorage.buckets.get('neo-living-tree-github-v1').set(cacheKey, JSON.stringify(savedAfterFull));
+            requests.length = 0;
+
+            await store.load({params: {repo: 'acme/paged-refresh'}});
+            expect(requests).toHaveLength(1);
+            expect(requests[0]).toContain(encodeURIComponent(row3Updated));
+            expect(store.count).toBe(103)
+        } finally {
+            store.destroy();
+            pipeline.destroy()
+        }
+
+        // 2. Budget-limited incremental refresh preserves the unadvanced cursor, marks refreshIncomplete, and recovers row 103 on next load
+        await seedAgedCache();
+        requests.length = 0;
+
+        let rejectPendingCursor = false;
+
+        globalThis.fetch = async url => {
+            requests.push(url);
+            const parsed = new URL(url);
+
+            if (parsed.searchParams.get('after') === 'refresh-p2') {
+                if (rejectPendingCursor) {
+                    return jsonResponse({body: {message: 'Cursor expired'}, status: 410})
+                }
+
+                return jsonResponse({body: page2Changes})
+            }
+
+            return jsonResponse({
+                body   : page1Changes,
+                headers: {link: '<https://api.github.com/repos/acme/paged-refresh/issues?state=all&sort=created&direction=asc&per_page=100&since=2024-06-05T09%3A00%3A00Z&after=refresh-p2>; rel="next"'}
+            })
+        };
+
+        const progressEvents = [];
+
+        connection = Neo.create(GitHubConnection, {cacheStorage, maxUnauthenticatedPages: 1});
+        pipeline   = Neo.create(Pipeline, {
+            connection,
+            normalizer     : Neo.create(GitHubNormalizer),
+            parser         : Neo.create(GitHubParser),
+            workerExecution: 'app'
+        });
+        store      = Neo.create(Store, {autoInitRecords: false, model: TicketModel, pipeline});
+        store.on('progress', event => progressEvents.push(event));
+
+        try {
+            await store.load({params: {repo: 'acme/paged-refresh'}});
+
+            expect(requests).toHaveLength(1);
+            expect(store.count).toBe(102);
+
+            const doneEvent   = progressEvents.findLast(event => event.phase === 'done'),
+                  savedMidway = JSON.parse(cacheStorage.buckets.get('neo-living-tree-github-v1').get(cacheKey));
+
+            expect(doneEvent.incompleteRefresh).toBe(true);
+            expect(savedMidway.lastUpdatedAt).toBe(initialCursor);
+            expect(savedMidway.fetchedDay).toBe('2024-06-10');
+            expect(savedMidway.refreshIncomplete).toBe(true);
+            expect(savedMidway.pendingRefreshUrl).toContain('after=refresh-p2');
+
+            // Next load resumes from pendingRefreshUrl and commits freshness once page 2 completes
+            requests.length = 0;
+            progressEvents.length = 0;
+            await store.load({params: {repo: 'acme/paged-refresh'}});
+
+            expect(requests).toHaveLength(1);
+            expect(requests[0]).toContain('after=refresh-p2');
+            expect(store.count).toBe(103);
+            expect(store.items.some(row => row.id === 103)).toBe(true);
+
+            const doneRecovered  = progressEvents.findLast(event => event.phase === 'done'),
+                  savedRecovered = JSON.parse(cacheStorage.buckets.get('neo-living-tree-github-v1').get(cacheKey));
+
+            expect(doneRecovered.incompleteRefresh).toBe(false);
+            expect(savedRecovered.lastUpdatedAt).toBe(row3Updated);
+            expect(savedRecovered.refreshIncomplete).toBe(false);
+            expect(savedRecovered.pendingRefreshUrl).toBeNull()
+        } finally {
+            store.destroy();
+            pipeline.destroy()
+        }
+
+        // 3. Stale pendingRefreshUrl (410) falls back to the unadvanced since= cursor and still recovers row 103
+        await seedAgedCache();
+        rejectPendingCursor = true;
+        requests.length     = 0;
+
+        connection = Neo.create(GitHubConnection, {cacheStorage, maxUnauthenticatedPages: 1});
+        pipeline   = Neo.create(Pipeline, {
+            connection,
+            normalizer     : Neo.create(GitHubNormalizer),
+            parser         : Neo.create(GitHubParser),
+            workerExecution: 'app'
+        });
+        store      = Neo.create(Store, {autoInitRecords: false, model: TicketModel, pipeline});
+
+        try {
+            await store.load({params: {repo: 'acme/paged-refresh'}});
+            connection.maxUnauthenticatedPages = 4;
+            rejectPendingCursor = true;
+
+            // Only reject the first stale-cursor probe; allow the replayed since= continuation
+            let staleRejected = false;
+
+            globalThis.fetch = async url => {
+                requests.push(url);
+                const parsed = new URL(url);
+
+                if (parsed.searchParams.get('after') === 'refresh-p2') {
+                    if (!staleRejected) {
+                        staleRejected = true;
+                        return jsonResponse({body: {message: 'Cursor expired'}, status: 410})
+                    }
+
+                    return jsonResponse({body: page2Changes})
+                }
+
+                return jsonResponse({
+                    body   : page1Changes,
+                    headers: {link: '<https://api.github.com/repos/acme/paged-refresh/issues?state=all&sort=created&direction=asc&per_page=100&since=2024-06-05T09%3A00%3A00Z&after=refresh-p2>; rel="next"'}
+                })
+            };
+
+            requests.length = 0;
+            await store.load({params: {repo: 'acme/paged-refresh'}});
+
+            expect(store.count).toBe(103);
+            expect(store.items.some(row => row.id === 103)).toBe(true);
+            expect(requests.some(url => url.includes(`since=${encodeURIComponent(initialCursor)}`))).toBe(true)
+        } finally {
+            store.destroy();
+            pipeline.destroy()
+        }
+    });
+
+    test('samples bulk-updated 6,100-entry cursor repos across creation years and reports partial coverage honestly when deep pages are unavailable', async () => {
+        const originMs      = Date.parse('2019-01-01T12:00:00Z'),
+              endMs         = Date.parse('2026-12-01T12:00:00Z'),
+              sharedUpdated = '2026-12-15T00:00:00Z',
+              totalEntries  = 6100,
+              makeEntry     = num => {
+                  const ratio     = (num - 1) / (totalEntries - 1),
+                        createdAt = new Date(Math.round(originMs + ratio * (endMs - originMs))).toISOString();
+
+                  return makeRawIssue({
+                      author   : `dev${num % 6}`,
+                      createdAt,
+                      number   : num,
+                      updatedAt: sharedUpdated
+                  })
+              },
+              makeSlice     = page => {
+                  const start = (page - 1) * 100 + 1,
+                        end   = Math.min(totalEntries, start + 99),
+                        rows  = [];
+
+                  for (let n = start; n <= end; n++) {
+                      rows.push(makeEntry(n))
+                  }
+
+                  return rows
+              };
+
+        // 1. Cursor-only Link header (no rel="last") with page=N support across 6,100 entries sharing one updated_at
+        const requests = [];
+
+        globalThis.fetch = async url => {
+            requests.push(url);
+            const parsed = new URL(url);
+
+            if (parsed.searchParams.get('direction') === 'desc') {
+                return jsonResponse({body: [makeEntry(totalEntries)]})
+            }
+
+            const page = Number(parsed.searchParams.get('page') || 1),
+                  next = page < 61
+                      ? `<https://api.github.com/repos/acme/bulk-updated/issues?state=all&sort=created&direction=asc&per_page=100&after=cursor-${page + 1}>; rel="next"`
+                      : null;
+
+            return jsonResponse({
+                body   : makeSlice(page),
+                headers: next ? {link: next} : {}
+            })
+        };
+
+        let connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
+            pipeline   = Neo.create(Pipeline, {
+                connection,
+                normalizer     : Neo.create(GitHubNormalizer),
+                parser         : Neo.create(GitHubParser),
+                workerExecution: 'app'
+            }),
+            store      = Neo.create(Tickets, {pipeline}),
+            doneMeta   = null;
+
+        store.on('progress', event => {
+            if (event.phase === 'done') {
+                doneMeta = event
+            }
+        });
+
+        try {
+            store.activeRepo = 'acme/bulk-updated';
+            await store.load({params: {repo: 'acme/bulk-updated'}});
+
+            expect(requests.length).toBeLessThanOrEqual(60);
+            expect(store.count).toBe(5900);
+
+            const ids = store.items.map(row => row.id);
+
+            expect(ids[0]).toBe(1);
+            expect(ids.some(id => id >= 2900 && id <= 3200)).toBe(true);
+            expect(ids.at(-1)).toBe(6100);
+            expect(store.items[0].createdAt.startsWith('2019-')).toBe(true);
+            expect(store.items.at(-1).createdAt.startsWith('2026-')).toBe(true);
+
+            // Chronological card-to-light order matches columns prefix sum at every sampled index
+            let   runningId = 0;
+            const colIds    = store.columns.numbers.map(gap => runningId += gap);
+
+            expect(colIds).toEqual(ids);
+
+            expect(doneMeta.coverageMode).toBe('sampled');
+            expect(doneMeta.sampled).toBe(true);
+            expect(doneMeta.partial).toBe(false);
+            expect(doneMeta.coverageStart.startsWith('2019-')).toBe(true);
+            expect(doneMeta.coverageEnd.startsWith('2026-')).toBe(true)
+        } finally {
+            store.destroy();
+            pipeline.destroy()
+        }
+
+        // 2. Strictly cursor-only endpoint rejecting page=N with 422 falls back to rel="next" cursors and visibly flags partial coverage
+        requests.length = 0;
+        doneMeta        = null;
+
+        globalThis.fetch = async url => {
+            requests.push(url);
+            const parsed = new URL(url);
+
+            if (parsed.searchParams.get('direction') === 'desc') {
+                return jsonResponse({body: [makeEntry(totalEntries)]})
+            }
+
+            const after = parsed.searchParams.get('after');
+
+            if (after) {
+                const cursorPage = Number(after.replace('cursor-', ''));
+
+                return jsonResponse({
+                    body   : makeSlice(cursorPage),
+                    headers: {link: `<https://api.github.com/repos/acme/opaque/issues?state=all&sort=created&direction=asc&per_page=100&after=cursor-${cursorPage + 1}>; rel="next"`}
+                })
+            }
+
+            const page = Number(parsed.searchParams.get('page') || 1);
+
+            if (page > 1) {
+                return jsonResponse({body: {message: 'Pagination with the page parameter is not supported for large datasets'}, status: 422})
+            }
+
+            return jsonResponse({
+                body   : makeSlice(1),
+                headers: {link: '<https://api.github.com/repos/acme/opaque/issues?state=all&sort=created&direction=asc&per_page=100&after=cursor-2>; rel="next"'}
+            })
+        };
+
+        connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage(), maxUnauthenticatedPages: 5});
+        pipeline   = Neo.create(Pipeline, {
+            connection,
+            normalizer     : Neo.create(GitHubNormalizer),
+            parser         : Neo.create(GitHubParser),
+            workerExecution: 'app'
+        });
+        store      = Neo.create(Store, {autoInitRecords: false, model: TicketModel, pipeline});
+        store.on('progress', event => {
+            if (event.phase === 'done') {
+                doneMeta = event
+            }
+        });
+
+        try {
+            await store.load({params: {repo: 'acme/opaque'}});
+
+            // 1 (page 1) + 1 (desc probe) + 1 (422 page probe) + 2 (cursor pages 2 & 3) = 5 requests
+            expect(requests).toHaveLength(5);
+            expect(store.count).toBe(300);
+            expect(store.items[0].id).toBe(1);
+            expect(store.items.at(-1).id).toBe(300);
+            expect(doneMeta.coverageMode).toBe('partial');
+            expect(doneMeta.sampled).toBe(false);
+            expect(doneMeta.partial).toBe(true);
+            expect(doneMeta.estimatedTotal).toBe(6100)
+        } finally {
+            store.destroy();
+            pipeline.destroy()
+        }
+
+        // 3. Endpoint ignoring page=N and duplicating page 1 stops early instead of claiming "every 2nd of 6,100"
+        requests.length = 0;
+        doneMeta        = null;
+
+        globalThis.fetch = async url => {
+            requests.push(url);
+            const parsed = new URL(url);
+
+            if (parsed.searchParams.get('direction') === 'desc') {
+                return jsonResponse({body: [makeEntry(totalEntries)]})
+            }
+
+            return jsonResponse({
+                body   : makeSlice(1),
+                headers: {link: '<https://api.github.com/repos/acme/stuck/issues?state=all&sort=created&direction=asc&per_page=100&after=cursor-2>; rel="next"'}
+            })
+        };
+
+        connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()});
+        pipeline   = Neo.create(Pipeline, {
+            connection,
+            normalizer     : Neo.create(GitHubNormalizer),
+            parser         : Neo.create(GitHubParser),
+            workerExecution: 'app'
+        });
+        store      = Neo.create(Store, {autoInitRecords: false, model: TicketModel, pipeline});
+        store.on('progress', event => {
+            if (event.phase === 'done') {
+                doneMeta = event
+            }
+        });
+
+        try {
+            await store.load({params: {repo: 'acme/stuck'}});
+
+            expect(requests.length).toBeLessThanOrEqual(4);
+            expect(store.count).toBe(100);
+            expect(doneMeta.coverageMode).toBe('partial');
+            expect(doneMeta.sampled).toBe(false);
+            expect(doneMeta.partial).toBe(true)
+        } finally {
+            store.destroy();
+            pipeline.destroy()
+        }
+    });
+
+    test('publishes the first cursor page before probing size so a rate-limited probe keeps 100 live rows and resumes without duplicates', async () => {
+        let probeAttempts = 0;
+
+        globalThis.fetch = async url => {
+            const parsed = new URL(url);
+
+            if (parsed.searchParams.get('direction') === 'desc') {
+                probeAttempts++;
+
+                if (probeAttempts === 1) {
+                    const resetSec = Math.ceil((Date.now() + 80) / 1000);
+
+                    return jsonResponse({
+                        body   : {message: 'API rate limit exceeded'},
+                        headers: {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetSec)},
+                        status : 403
+                    })
+                }
+
+                return jsonResponse({body: [makeRawIssue({createdAt: '2025-05-01T00:00:00Z', number: 105})]})
+            }
+
+            if (parsed.searchParams.get('after') === 'cursor-p2') {
+                return jsonResponse({
+                    body: Array.from({length: 5}, (_, idx) => makeRawIssue({
+                        createdAt: `2025-04-0${idx + 1}T00:00:00Z`,
+                        number   : 101 + idx
+                    }))
+                })
+            }
+
+            return jsonResponse({
+                body   : Array.from({length: 100}, (_, idx) => makeRawIssue({
+                    createdAt: `2024-01-${String((idx % 28) + 1).padStart(2, '0')}T00:00:00Z`,
+                    number   : idx + 1
+                })),
+                headers: {link: '<https://api.github.com/repos/acme/probe-limited/issues?state=all&sort=created&direction=asc&per_page=100&after=cursor-p2>; rel="next"'}
+            })
+        };
+
+        const connection = Neo.create(GitHubConnection, {cacheStorage: createMemoryCacheStorage()}),
+              pipeline   = Neo.create(Pipeline, {
+                  connection,
+                  normalizer     : Neo.create(GitHubNormalizer),
+                  parser         : Neo.create(GitHubParser),
+                  workerExecution: 'app'
+              }),
+              store      = Neo.create(Store, {autoInitRecords: false, model: TicketModel, pipeline}),
+              snapshots  = [];
+
+        store.on('progress', event => snapshots.push({
+            loadedCount: event.loadedCount,
+            phase      : event.phase,
+            storeCount : store.count
+        }));
+
+        try {
+            await store.load({params: {repo: 'acme/probe-limited'}});
+
+            const limited = snapshots.find(entry => entry.phase === 'rateLimited');
+
+            expect(probeAttempts).toBe(2);
+            expect(limited).toBeTruthy();
+            expect(limited.storeCount).toBe(100);
+            expect(limited.loadedCount).toBe(100);
+            expect(store.count).toBe(105);
+
+            const ids = store.items.map(row => row.id);
+
+            expect(new Set(ids).size).toBe(105);
+            expect(ids[0]).toBe(1);
+            expect(ids.at(-1)).toBe(105)
+        } finally {
+            store.destroy();
+            pipeline.destroy()
+        }
+    });
+
+    test('maintains chronological card-to-light order and clears previous date readout when switching to an empty repository', () => {
+        const store = Neo.create(Tickets);
+
+        try {
+            store.activeRepo = 'acme/order';
+            store.add([
+                {author: 'carol', closed: null, closedAt: null, createdAt: '2026-03-01', id: 30, kind: 'issue', number: 30, opened: 0, state: 'i', subs: 0},
+                {author: 'alice', closed: null, closedAt: null, createdAt: '2024-01-01', id: 10, kind: 'issue', number: 10, opened: 0, state: 'i', subs: 0},
+                {author: 'bob',   closed: null, closedAt: null, createdAt: '2025-02-01', id: 20, kind: 'pull',  number: 20, opened: 0, state: 'p', subs: 0}
+            ]);
+
+            const columns = store.buildColumns('acme/order');
+
+            expect(store.items.map(row => row.id)).toEqual([10, 20, 30]);
+
+            let running = 0;
+
+            expect(columns.numbers.map(gap => running += gap)).toEqual([10, 20, 30])
+        } finally {
+            store.destroy()
+        }
+
+        // Switching TreeState from a populated repository to an empty one must clear dateText immediately
+        const tickets = TreeState.stores.tickets;
+
+        tickets.activeRepo = 'acme/populated';
+        tickets.add([
+            {author: 'alice', closed: null, closedAt: null, createdAt: '2024-01-10', id: 1, kind: 'issue', number: 1, opened: 0, state: 'i', subs: 0}
+        ]);
+        tickets.columns = tickets.buildColumns('acme/populated');
+        TreeState.onTicketsLoad();
+        TreeState.setData('time', 1);
+        expect(TreeState.getData('dateText')).toBe('10 January 2024');
+
+        tickets.set({activeRepo: 'acme/empty', columns: null, isLoaded: false, streamBatches: 0});
+        tickets.clear();
+        TreeState.setData({asOf: '', count: 0, dateText: '', repo: 'acme/empty', time: 0});
+        TreeState.onTicketsProgress({error: {code: 'empty', repo: 'acme/empty'}, phase: 'error'});
+
+        expect(TreeState.getData('dateText')).toBe('');
+        expect(TreeState.getData('asOf')).toBe('');
+        expect(TreeState.getData('count')).toBe(0);
+        expect(TreeState.getData('errorText')).toContain('has no public issues or pull requests yet');
+
+        // Coverage label formulas accurately reflect partial history and incomplete refresh without claiming "every Kth"
+        TreeState.setData({
+            coverageEnd        : '2020-04-10',
+            coverageMode       : 'partial',
+            coverageStart      : '2020-01-01',
+            estimatedTotal     : 6100,
+            isRefreshIncomplete: false,
+            loadedCount        : 100,
+            sampled            : false,
+            sampleStep         : 1
+        });
+        expect(TreeState.getData('samplingText')).toContain('Partial history: showing 100 of ~6,100 (2020)');
+        expect(TreeState.getData('samplingText')).not.toContain('every ');
+
+        TreeState.setData({
+            coverageEnd        : '2026-12-01',
+            coverageMode       : 'sampled',
+            coverageStart      : '2019-01-01',
+            estimatedTotal     : 6100,
+            isRefreshIncomplete: true,
+            loadedCount        : 5900,
+            sampled            : true,
+            sampleStep         : 1
+        });
+        expect(TreeState.getData('samplingText')).toContain('Sampled: 5,900 of 6,100 across 2019–2026');
+        expect(TreeState.getData('samplingText')).toContain('Incremental refresh paused at the request limit')
     })
 });

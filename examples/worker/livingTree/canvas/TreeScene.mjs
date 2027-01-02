@@ -447,6 +447,17 @@ class TreeScene extends MultiWindowGraphScene {
     }
 
     /**
+     * @summary Reports the scene stats alongside the exact count of repository rows uploaded to the tree.
+     * @returns {Object}
+     */
+    getStats() {
+        return {
+            ...super.getStats(),
+            rows: this.scene?.rows ?? 0
+        }
+    }
+
+    /**
      * @summary Where the born rows are drawn right now. While the trunk is young it's thin, and its lights are closer to the middle: this
      * is what `grown()` of the shader does, and the two have to agree, or a click finds another light than the one under it.
      * @param {Number} born
