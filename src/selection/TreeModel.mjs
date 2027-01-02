@@ -85,19 +85,23 @@ class TreeModel extends ListModel {
     }
 
     /**
-     * @summary Finds the first display-field match after the start record, wrapping once through the visible order.
-     * @param {Object} options
-     * @param {String} options.prefix Literal, case-insensitive prefix; no regular expression is constructed
-     * @param {Object[]} options.records Navigable records in tree order
+     * @summary Finds a display-field match, wrapping once; multi-character extensions include the start record so
+     * the current match stays focused until the prefix diverges.
+     * @param {Object}      options
+     * @param {String}      options.prefix      Literal, case-insensitive prefix; no regular expression is constructed
+     * @param {Object[]}    options.records     Navigable records in tree order
+     * @param {Boolean}     options.repeated    True for repeated-initial cycling
      * @param {Object|null} options.startRecord Focused record, or null to start at the first record
      * @returns {Object|null}
      * @protected
      */
-    findTypeAheadMatch({prefix, records, startRecord}) {
+    findTypeAheadMatch({prefix, records, repeated, startRecord}) {
         let me         = this,
             {view}     = me,
             index      = records.indexOf(startRecord),
-            ordered    = [...records.slice(index + 1), ...records.slice(0, index + 1)],
+            cycle      = repeated || [...prefix].length === 1,
+            startIndex = index < 0 ? 0 : (cycle ? index + 1 : index),
+            ordered    = [...records.slice(startIndex), ...records.slice(0, startIndex)],
             normalized = prefix.toLowerCase();
 
         return ordered.find(record => String(record[view.displayField] ?? '').toLowerCase().startsWith(normalized)) || null
@@ -105,9 +109,9 @@ class TreeModel extends ListModel {
 
     /**
      * @summary Moves focus through the existing Navigator path and fences older acknowledgements.
-     * @param {Object} options
-     * @param {String} options.itemId Target item's vdom id
-     * @param {Object} [options.data] Native key event, when available
+     * @param {Object}  options
+     * @param {String}  options.itemId      Target item's vdom id
+     * @param {Object}  [options.data]      Native key event, when available
      * @param {Boolean} [options.autoClick] Overrides the Navigator's autoClick config for this focus move
      * @protected
      */
@@ -262,9 +266,14 @@ class TreeModel extends ListModel {
      * @protected
      */
     isRecordNavigable(record) {
-        let {view}  = this,
-            node    = view.getVdomChild(view.getItemId(record[view.getKeyProperty()])),
-            classes = [...(record.cls || []), ...(node?.cls || [])];
+        let {view}    = this,
+            node      = view.getVdomChild(view.getItemId(record[view.getKeyProperty()])),
+            recordCls = record.cls,
+            nodeCls   = node?.cls,
+            classes   = [
+                ...(Array.isArray(recordCls) ? recordCls : [recordCls]),
+                ...(Array.isArray(nodeCls) ? nodeCls : [nodeCls])
+            ].filter(Boolean);
 
         return !record[view.disabledField] && !record.isHeader &&
             !(view.nonInteractiveItemCls || []).some(cls => classes.includes(cls))
@@ -349,6 +358,17 @@ class TreeModel extends ListModel {
     }
 
     /**
+     * @summary Clears a pending prefix before the base click selection toggles or activates the item.
+     * @param {Object} data
+     */
+    onListClick(data) {
+        let me = this;
+
+        me.clearTypeAhead();
+        super.onListClick(data)
+    }
+
+    /**
      * @summary Moves the selection by `step` across the visible items, without wrapping.
      *
      * With `selectOnFocus` on the view, the Navigator already selects the item it focuses, so the model leaves
@@ -410,7 +430,7 @@ class TreeModel extends ListModel {
             view.addDomListeners(state.listeners);
             state.unfollow = me.observeConfig(view, 'store', () => me.clearTypeAhead())
         } else if (!value) {
-            if (view && state.listeners) {
+            if (view && !view.isDestroying && state.listeners) {
                 view.removeDomListeners(state.listeners)
             }
 
@@ -437,6 +457,7 @@ class TreeModel extends ListModel {
 
     /**
      * @summary Accumulates a literal prefix and focuses the next navigable display-field match without activation.
+     * Navigation and cancel keys clear the pending prefix. Space remains ignored to preserve native activation and scrolling.
      * @param {Object} data Native keyboard event
      */
     onTypeAheadKeyDown(data) {
@@ -445,6 +466,13 @@ class TreeModel extends ListModel {
             state  = me.#typeAhead,
             {key}  = data,
             repeated, prefix, records, startRecord, match;
+
+        if ([
+            'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', 'Escape', 'Tab'
+        ].includes(key)) {
+            me.clearTypeAhead();
+            return
+        }
 
         if (!view?.typeAhead || data.altKey || data.ctrlKey || data.metaKey || data.isComposing || data.keyCode === 229 ||
             typeof key !== 'string' || key === ' ' || [...key].length !== 1 ||
@@ -466,7 +494,7 @@ class TreeModel extends ListModel {
             startRecord = startRecord.parentId != null ? view.store.get(startRecord.parentId) : null
         }
 
-        match = me.findTypeAheadMatch({prefix, records, startRecord});
+        match = me.findTypeAheadMatch({prefix, records, repeated, startRecord});
         match && me.selectTypeAheadRecord(match, data)
     }
 

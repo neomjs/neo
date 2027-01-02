@@ -174,8 +174,8 @@ test.describe('Neo.selection.TreeModel type-ahead', () => {
             expect(selectedId()).toBe('martha');
             expect(selectedOther()).toBe('alpha');
 
-            press('martha', 'a');
-            pressOther('alpha', 'l');
+            press('martha', 'm');
+            pressOther('alpha', 'a');
             expect(selectedId()).toBe('marc');
             expect(selectedOther()).toBe('alpine')
         } finally {
@@ -199,16 +199,99 @@ test.describe('Neo.selection.TreeModel type-ahead', () => {
         expect(tree.store.get('folder').collapsed).toBe(true)
     });
 
-    test('a longer literal prefix accumulates and wraps once', async () => {
+    test('a longer literal prefix stays on the current match until it diverges', async () => {
         await createTree();
 
         select('root');
         press('root', 'm');
         press('martha', 'a');
-        press('marc', 'r');
-        press('maria', 't');
+        press('martha', 'r');
 
-        expect(selectedId()).toBe('martha')
+        expect(selectedId()).toBe('martha');
+
+        press('martha', 'c');
+        expect(selectedId()).toBe('marc');
+
+        model().clearTypeAhead();
+        select('root');
+        press('root', 'm');
+        press('martha', 'a');
+        press('martha', 'r');
+
+        expect(selectedId()).toBe('martha');
+
+        press('martha', 'i');
+        expect(selectedId()).toBe('maria')
+    });
+
+    test('duplicate names in open branches cycle and keep multi-character stability', async () => {
+        await createTree({store: {model: {fields}, data: [
+            {id: 'rootA',   name: 'Branch A', parentId: null,     isLeaf: false, collapsed: false},
+            {id: 'marthaA', name: 'Martha',   parentId: 'rootA',  isLeaf: true},
+            {id: 'rootB',   name: 'Branch B', parentId: null,     isLeaf: false, collapsed: false},
+            {id: 'marthaB', name: 'Martha',   parentId: 'rootB',  isLeaf: true},
+            {id: 'marcB',   name: 'Marc',     parentId: 'rootB',  isLeaf: true}
+        ]}});
+
+        select('rootA');
+        press('rootA', 'm');
+        expect(selectedId()).toBe('marthaA');
+
+        press('marthaA', 'm');
+        expect(selectedId()).toBe('marthaB');
+
+        press('marthaB', 'm');
+        expect(selectedId()).toBe('marcB');
+
+        press('marcB', 'm');
+        expect(selectedId()).toBe('marthaA');
+
+        model().clearTypeAhead();
+        select('rootA');
+        press('rootA', 'm');
+        press('marthaA', 'a');
+        press('marthaA', 'r');
+
+        expect(selectedId()).toBe('marthaA');
+
+        press('marthaA', 'c');
+        expect(selectedId()).toBe('marcB')
+    });
+
+    test('navigation and cancel keys clear the prefix but bare modifiers preserve it', async () => {
+        const navigationKeys    = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', 'Escape', 'Tab'],
+              modifierKeys      = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'],
+              navigationResults = [],
+              modifierResults   = [];
+
+        for (const key of navigationKeys) {
+            await createTree();
+            select('root');
+            press('root', 'm');
+            press(selectedId(), 'a');
+            press(selectedId(), 'r');
+            model().onTypeAheadKeyDown({key, target: {id: tree.getItemId(selectedId())}});
+            press(selectedId(), 'c');
+            navigationResults.push([key, selectedId()]);
+            tree.destroy();
+            tree = null
+        }
+
+        for (const key of modifierKeys) {
+            await createTree();
+            select('root');
+            press('root', 'm');
+            press(selectedId(), 'a');
+            press(selectedId(), 'r');
+            model().onTypeAheadKeyDown({key, target: {id: tree.getItemId(selectedId())}});
+            press(selectedId(), 'c');
+            modifierResults.push([key, selectedId()]);
+            tree.destroy();
+            tree = null
+        }
+
+        expect(navigationResults).toEqual(navigationKeys.map(key => [key, 'martha']));
+        expect(modifierResults).toEqual(modifierKeys.map(key => [key, 'marc']))
     });
 
     test('starts after the focused record rather than an earlier selection', async () => {
@@ -257,9 +340,11 @@ test.describe('Neo.selection.TreeModel type-ahead', () => {
 
         select('root');
         press('root', 'm');
+        press('martha', 'a');
+        press('martha', 'r');
 
         model().onTypeAheadFocusOut({relatedTarget: {id: tree.getItemId('marc')}});
-        press('martha', 'a');
+        press('marc', 'c');
         expect(selectedId()).toBe('marc');
 
         model().onTypeAheadFocusOut({relatedTarget: {id: 'outside'}});
@@ -357,6 +442,65 @@ test.describe('Neo.selection.TreeModel type-ahead', () => {
         } finally {
             globalThis.setTimeout   = originalSet;
             globalThis.clearTimeout = originalClear
+        }
+    });
+
+    test('disableSelection moves focus without selecting', async () => {
+        await createTree({disableSelection: true});
+
+        tree.mounted = true;
+
+        const original = Neo.main.addon.Navigator.navigateTo,
+              calls    = [];
+
+        Neo.main.addon.Navigator.navigateTo = request => {
+            calls.push(request);
+            return Promise.resolve()
+        };
+
+        try {
+            press('root', 'm');
+
+            expect(selectedId()).toBe(null);
+            expect(model().getSelection()).toEqual([]);
+            expect(calls).toHaveLength(1);
+            expect(calls[0].target).toBe(tree.getItemId('martha'));
+            expect(calls[0].autoClick).toBe(false)
+        } finally {
+            Neo.main.addon.Navigator.navigateTo = original;
+            tree.mounted = false
+        }
+    });
+
+    test('string and array non-interactive classes are both honored', async () => {
+        await createTree({nonInteractiveItemCls: ['blocked']});
+
+        const record = {id: 'martha'};
+
+        expect(model().isRecordNavigable({...record, cls: 'blocked'})).toBe(false);
+        expect(model().isRecordNavigable({...record, cls: ['blocked']})).toBe(false);
+        expect(model().isRecordNavigable({...record, cls: 'other'})).toBe(true)
+    });
+
+    test('a custom selection model without the type-ahead hook is tolerated', () => {
+        expect(() => TreeList.prototype.afterSetTypeAhead.call({selectionModel: {}})).not.toThrow()
+    });
+
+    test('type-ahead teardown does not remove listeners while the view is destroying', async () => {
+        await createTree();
+
+        const original = tree.removeDomListeners;
+
+        tree.isDestroying = true;
+        tree.removeDomListeners = () => {
+            throw new Error('removeDomListeners must not run while destroying')
+        };
+
+        try {
+            expect(() => model().onTypeAheadChange(false)).not.toThrow()
+        } finally {
+            tree.isDestroying = false;
+            tree.removeDomListeners = original
         }
     });
 

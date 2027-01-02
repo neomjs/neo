@@ -179,7 +179,7 @@ class Tree extends Base {
      * @protected
      */
     afterSetTypeAhead(value) {
-        this.selectionModel?.onTypeAheadChange(value)
+        this.selectionModel?.onTypeAheadChange?.(value)
     }
 
     /**
