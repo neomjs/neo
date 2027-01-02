@@ -102,3 +102,13 @@
 body:has(.neo-scheduler.neo-is-dragging) .neo-scheduler.neo-is-dragging {
     .neo-grid-row, .neo-grid-cell, .neo-timeline-track { pointer-events: auto !important; }
 }
+
+/* Read by screen readers only */
+.neo-scheduler-live-region {
+    clip-path  : inset(50%);
+    height     : 1px;
+    overflow   : hidden;
+    position   : absolute;
+    white-space: nowrap;
+    width      : 1px;
+}

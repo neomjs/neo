@@ -17,7 +17,7 @@
 
     "src/data/TreeStore.mjs": 1027,
 
-    "src/gantt/Container.mjs": 1278,
+    "src/gantt/Container.mjs": 1271,
 
     "src/grid/Container.mjs": 1096,
 
@@ -27,5 +27,5 @@
 
     "src/manager/DomEvent.mjs": 1050,
 
-    "src/scheduler/Container.mjs": 1236
+    "src/scheduler/Container.mjs": 1225
 }

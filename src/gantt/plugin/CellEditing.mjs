@@ -7,7 +7,8 @@ import TimeAxis    from '../../timeline/TimeAxis.mjs';
  * A direct `record.set` on a task changes that task only, so a cell edit of its start or end goes through
  * {@link Neo.gantt.Container#commitTimelineEdit} instead: it clamps the dates to the axis and cascades the change to
  * the task's successors. A refused edit keeps the cell's editor open with its draft and shows the refusal as the
- * editor's error; Escape restores the old value. Every other field is written directly.
+ * editor's error; Escape restores the old value. Every other field is written directly, once the chart's
+ * {@link Neo.scheduler.EventRefusals#eventValidator} allows it.
  *
  * {@link Neo.gantt.Container} loads this plugin when `cellEditing` is on. It keeps the grid's ntype, which the grid
  * looks it up by.
@@ -24,7 +25,8 @@ class GanttCellEditing extends CellEditing {
     }
 
     /**
-     * @summary Writes a start or end date through the Gantt's writer, and other fields directly.
+     * @summary Writes a start or end date through the Gantt's writer, and other fields directly after the app's rule
+     * allowed them.
      * @param {Object}         data
      * @param {String}         data.dataField Field name being edited
      * @param {Neo.data.Model} data.record    Target task record for the edit
@@ -34,10 +36,19 @@ class GanttCellEditing extends CellEditing {
      */
     writeEdit({dataField, record, value}) {
         let {owner} = this,
-            result, ms;
+            edit, ms, refusal, result;
 
         if (dataField !== owner.startDateField && dataField !== owner.endDateField) {
-            return super.writeEdit({dataField, record, value})
+            edit = owner.describeEdit({
+                meta   : {source: 'editor'},
+                record,
+                span   : [record[owner.startDateField], record[owner.endDateField]],
+                updates: {[dataField]: value}
+            });
+
+            refusal = owner.refuseEventEdit(edit);
+
+            return refusal ? owner.reportRefusal(edit, refusal).message : super.writeEdit({dataField, record, value})
         }
 
         result = owner.commitTimelineEdit(record, {[dataField]: value}, {source: 'editor'});

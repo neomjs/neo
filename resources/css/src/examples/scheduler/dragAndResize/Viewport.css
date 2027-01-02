@@ -167,6 +167,12 @@
                 border-color: var(--neo-scheduler-bar-amber-border-color);
                 color       : var(--depot-resized-pill-text);
             }
+
+            &.is-refused {
+                background  : var(--depot-refused-pill-bg);
+                border-color: var(--depot-refused-pill-text);
+                color       : var(--depot-refused-pill-text);
+            }
         }
 
         .depot-status-text {
@@ -312,6 +318,10 @@ body:has(.depot-viewport.depot-is-resizing) .neo-scheduler-drag-preview {
                 margin-left: 0;
                 order      : 3;
                 width      : 100%;
+            }
+
+            .depot-restore-btn {
+                order: 5;
             }
 
             .depot-snap-group.neo-container {
