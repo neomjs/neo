@@ -1,8 +1,8 @@
 {
   "src/state/Provider.mjs": {
-    "max-positional-params": ["Provider.#setConfigValue","Provider.#syncRecordParentPath","Provider.createBinding","Provider.internalSetData","Provider.normalizeProviderStoreConfig"],
-    "method-order": ["Provider.#bindRecordData","Provider.#clearRecordDataBindings","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.#syncRecordDataValue","Provider.createBinding","Provider.getTopLevelDataKeys","Provider.setData"],
-    "no-private-methods": ["Provider.#bindRecordData","Provider.#clearRecordDataBindings","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.#onRecordDataChange","Provider.#setConfigValue","Provider.#syncRecordDataFields","Provider.#syncRecordDataValue","Provider.#syncRecordParentPath","Provider.#unbindRecordData"],
-    "prefer-me-alias": ["Provider.#bindRecordData","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#syncRecordParentPath","Provider.getProviderStoreId"]
+    "max-positional-params": ["Provider.#setConfigValue","Provider.createBinding","Provider.internalSetData","Provider.normalizeProviderStoreConfig"],
+    "method-order": ["Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.createBinding","Provider.getTopLevelDataKeys"],
+    "no-private-methods": ["Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.#setConfigValue"],
+    "prefer-me-alias": ["Provider.#createDataConfig","Provider.getProviderStoreId"]
   }
 }

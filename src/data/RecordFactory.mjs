@@ -592,11 +592,11 @@ class RecordFactory extends Base {
                         return
                     }
 
-                    for (const sub of [...subscribers]) {
-                        if (subscribers.has(sub)) {
-                            sub.fn.call(sub.scope || null)
+                    Neo.batch(() => {
+                        for (const sub of [...subscribers]) {
+                            subscribers.has(sub) && sub.fn.call(sub.scope || null)
                         }
-                    }
+                    })
                 },
 
                 subscribe({fn, scope}) {
