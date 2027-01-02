@@ -278,7 +278,7 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
 
         // describeScene and findNodes via registry
         const desc = await registry.describeScene({canvasId: 'c1', limit: 5});
-        expect(desc.counts).toEqual({clusters: 0, edges: 3, named: 6, nodes: 6, paths: 0, unnamed: 0});
+        expect(desc.counts).toEqual({clusters: 0, drawn: 6, edges: 3, named: 6, nodes: 6, paths: 0, unnamed: 0});
         expect(desc.view.nodes.map(n => n.index)).toEqual([3, 1, 4, 0]);
 
         const found = await registry.findNodes({canvasId: 'c1', name: 'right'});
@@ -292,10 +292,57 @@ test.describe('Neo.canvas.GraphSceneRegistry', () => {
         expect(g1.frames).toBe(beforeFrames);
 
         // Missing canvas returns safe empty/null values
-        expect(await registry.getNeighbours({canvasId: 'missing', index: 0})).toEqual({depth: 1, neighbours: [], node: null, total: 0, truncated: false});
-        expect(await registry.getPath({canvasId: 'missing', from: 0, to: 1})).toEqual({found: false, from: null, length: 0, nodes: [], to: null});
+        expect(await registry.getNeighbours({canvasId: 'missing', index: 0})).toEqual({depth: 1, directed: false, neighbours: [], node: null, total: 0, truncated: false});
+        expect(await registry.getPath({canvasId: 'missing', from: 0, to: 1})).toEqual({directed: false, found: false, from: null, length: 0, nodes: [], to: null});
         expect(await registry.getViewState({canvasId: 'missing'})).toBeNull();
         expect(await registry.describeScene({canvasId: 'missing'})).toBeNull();
         expect(await registry.findNodes({canvasId: 'missing', name: 'centre'})).toEqual({matches: [], total: 0, truncated: false})
+    });
+
+    test('destroying a renderer while the first lazy GraphSceneReader import is in flight resolves safely without throwing', async () => {
+        const reader = (await import('../../../../src/canvas/GraphSceneReader.mjs')).default;
+
+        registry.initGraph({canvasId: 'c1', windowId: 'w1'});
+        registry.setScene({canvasId: 'c1', windowId: 'w1', ...makeScene(0)});
+
+        let resolveImport;
+        registry.readerPromise = new Promise(resolve => {resolveImport = resolve});
+
+        // Issue the first inspection questions while the lazy import is still pending
+        const pendingDescribe   = registry.describeScene({canvasId: 'c1'});
+        const pendingView       = registry.getViewState({canvasId: 'c1'});
+        const pendingFind       = registry.findNodes({canvasId: 'c1', index: 0});
+        const pendingNeighbours = registry.getNeighbours({canvasId: 'c1', index: 0});
+        const pendingPath       = registry.getPath({canvasId: 'c1', from: 0, to: 1});
+        const pendingFly        = registry.flyTo({canvasId: 'c1', name: 'missing'});
+
+        // Destroy the canvas instance before the import settles
+        registry.clearGraph({canvasId: 'c1', windowId: 'w1'});
+        expect(registry.instances.has('c1')).toBe(false);
+
+        // Resolving the import must NOT read camera.dist or reject on the destroyed instance
+        resolveImport(reader);
+
+        expect(await pendingDescribe).toBeNull();
+        expect(await pendingView).toBeNull();
+        expect(await pendingFind).toEqual({matches: [], total: 0, truncated: false});
+        expect(await pendingNeighbours).toEqual({depth: 1, directed: false, neighbours: [], node: null, total: 0, truncated: false});
+        expect(await pendingPath).toEqual({directed: false, found: false, from: null, length: 0, nodes: [], to: null});
+        expect(await pendingFly).toEqual({moved: false, node: null})
+    });
+
+    test('numeric flyTo refuses undrawn nodes with an actionable reason without loading GraphSceneReader', () => {
+        registry.initGraph({canvasId: 'c1', windowId: 'w1'});
+        registry.setScene({canvasId: 'c1', windowId: 'w1', ...makeScene(0)});
+
+        const g1 = registry.getInstance({canvasId: 'c1'});
+        g1.time = 0.3;
+        g1.getDrawnPoints = () => ({count: 1, kind: 'nodes', positions: g1.scene.positions.subarray(0, 3), total: 3});
+
+        const reply = registry.flyTo({canvasId: 'c1', duration: 0, index: 2});
+        expect(reply.moved).toBe(false);
+        expect(reply.reason).toContain('not drawn');
+        expect(reply.reason).toContain('0.3');
+        expect(registry.readerPromise).toBeNull()
     })
 });

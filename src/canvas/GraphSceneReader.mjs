@@ -1,6 +1,7 @@
 import Base from '../core/Base.mjs';
 
-const textEncoder = new TextEncoder();
+const findQueryKeys = new Set(['canvasId', 'cluster', 'index', 'limit', 'name', 'windowId']),
+      textEncoder   = new TextEncoder();
 
 /**
  * @summary Lazily loaded Canvas Worker scene-inspection helper for {@link Neo.canvas.GraphSceneRegistry}.
@@ -111,54 +112,72 @@ class GraphSceneReader extends Base {
     }
 
     /**
-     * @summary Selects up to `limit` largest nodes by `scene.sizes` in one pass, never omitting unnamed nodes.
-     * @param {Object|null}              scene            Normalized renderer scene
-     * @param {Object}                   options          Selection options
+     * @summary Selects up to `limit` largest currently drawn nodes by `scene.sizes` in one pass, never
+     * omitting unnamed nodes and never including unborn nodes or hidden helper vertices.
+     * @param {Neo.canvas.GraphScene}      instance         Renderer instance
+     * @param {Object}                     options          Selection options
+     * @param {Object|null}                options.drawn    Result of `instance.getDrawnPoints()`
      * @param {Map<Number, String[]>|null} options.labelMap Precomputed sparse label lookup
-     * @param {Number}                   options.limit    Maximum nodes to return
+     * @param {Number}                     options.limit    Maximum nodes to return
      * @returns {Object[]}
      * @protected
      */
-    collectLargestNodes(scene, {labelMap, limit}) {
+    collectLargestNodes(instance, {drawn, labelMap, limit}) {
         let me    = this,
-            count = scene?.count ?? 0;
+            scene = instance?.scene,
+            count = !drawn || drawn.count < 1 ? 0 : drawn.kind === 'nodes' ? drawn.count : drawn.total;
 
         if (count < 1 || limit < 1) return [];
 
-        let sizes   = scene.sizes,
-            indices = [],
-            scores  = [];
+        let ctor      = instance.constructor,
+            positions = drawn.kind === 'nodes' ? drawn.positions : scene.positions,
+            sizes     = scene.sizes,
+            indices   = [],
+            scores    = [];
 
         if (!sizes?.length) {
             for (let i = 0, cap = Math.min(limit, count); i < cap; i++) indices.push(i)
         } else {
             for (let i = 0; i < count; i++) {
-                me.insertTop({index: i, indices, limit, score: -sizes[i], scores})
+                ctor.insertTop({index: i, indices, limit, score: -sizes[i], scores})
             }
         }
 
-        return indices.map(index => me.describeNode(scene, {includeSize: true, index, labelMap, maxNameLength: 120}))
+        return indices.map(index => me.describeNode(scene, {
+            includeSize  : true,
+            index,
+            labelMap,
+            maxNameLength: 120,
+            positions
+        }))
     }
 
     /**
-     * @summary Counts how many nodes carry a non-empty name or visible label.
-     * @param {Object|null}                scene    Normalized renderer scene
-     * @param {Map<Number, String[]>|null} labelMap Precomputed sparse label lookup
+     * @summary Counts how many scene nodes carry a non-empty name or visible label.
+     * @param {Object|null}                scene             Normalized renderer scene
+     * @param {Object}                     options           Count options
+     * @param {Map<Number, String[]>|null} options.labelMap  Precomputed sparse label lookup
+     * @param {Number}                     options.nodeCount Total non-helper node count
      * @returns {Number}
      * @protected
      */
-    countNamedNodes(scene, labelMap) {
-        let count = scene?.count ?? 0,
-            texts = scene?.names?.texts,
+    countNamedNodes(scene, {labelMap, nodeCount}) {
+        let texts = scene?.names?.texts,
             named = 0;
 
-        if (count < 1) return 0;
+        if (nodeCount < 1) return 0;
         if (!texts?.length) return labelMap ? labelMap.size : 0;
 
-        for (let i = 0; i < count; i++) {
+        for (let i = 0; i < nodeCount; i++) {
             let text = texts[i];
 
             if ((text != null && String(text).length > 0) || labelMap?.has(i)) named++
+        }
+
+        if (labelMap) {
+            for (let idx of labelMap.keys()) {
+                idx >= nodeCount && idx < scene.count && named++
+            }
         }
 
         return named
@@ -207,6 +226,7 @@ class GraphSceneReader extends Base {
      * @param {Number}                     options.index            Node index
      * @param {Map<Number, String[]>|null} [options.labelMap]       Precomputed sparse label lookup
      * @param {Number|null}                [options.maxNameLength]  Optional character cap for bounded summaries
+     * @param {Number[]|null}              [options.position]       Explicit 3D coordinate override `[x, y, z]`
      * @param {Float32Array}               [options.positions]      Override coordinate array (e.g. grown positions)
      * @returns {Object}
      * @protected
@@ -229,9 +249,11 @@ class GraphSceneReader extends Base {
             entry.name = maxNameLength && name.length > maxNameLength ? `${name.slice(0, maxNameLength - 1)}…` : name
         }
 
-        entry.position = positions && index >= 0 && base + 2 < positions.length
-            ? [me.roundNumber(positions[base]), me.roundNumber(positions[base + 1]), me.roundNumber(positions[base + 2])]
-            : null;
+        entry.position = Array.isArray(options.position) && options.position.length === 3
+            ? [me.roundNumber(options.position[0]), me.roundNumber(options.position[1]), me.roundNumber(options.position[2])]
+            : positions && index >= 0 && base + 2 < positions.length
+                ? [me.roundNumber(positions[base]), me.roundNumber(positions[base + 1]), me.roundNumber(positions[base + 2])]
+                : null;
 
         if (options.includeSize) {
             entry.size = me.roundNumber(scene?.sizes?.[index] ?? 16)
@@ -246,8 +268,9 @@ class GraphSceneReader extends Base {
 
     /**
      * @summary Returns a compact, plain-JSON summary of `instance`'s current graph scene strictly within 4 KB:
-     * counts, spatial extent from `instance.sphere`, current simulation time, largest nodes, clusters, active focus,
-     * and what is currently visible in the requested window. Read-only: does not mutate camera, focus, or frames.
+     * counts (drawn now and total non-helper nodes from `getDrawnPoints()`), spatial extent from `instance.sphere`,
+     * current simulation time, largest drawn nodes, clusters, active focus, and what is currently visible in the
+     * requested window. Read-only: does not mutate camera, focus, or frames.
      * @param {Neo.canvas.GraphScene|null} instance          Renderer instance
      * @param {Object}                     [options={}]      Query options
      * @param {String}                     [options.canvasId] Target window canvas identifier
@@ -255,33 +278,36 @@ class GraphSceneReader extends Base {
      * @returns {Object|null}
      */
     describeScene(instance, options={}) {
-        if (!instance) return null;
+        if (!instance || instance.isDestroyed || !instance.camera) return null;
 
         let me             = this,
             scene          = instance.scene,
             requestedLimit = Number.isInteger(options?.limit) && options.limit >= 0 ? options.limit : 20,
             limit          = Math.min(requestedLimit, 100),
-            nodeCount      = scene?.count ?? 0,
+            drawn          = instance.getDrawnPoints(),
+            nodeCount      = drawn?.total ?? scene?.count ?? 0,
+            drawnCount     = drawn?.count ?? 0,
             edgeCount      = scene?.edges ? Math.floor(scene.edges.length / 2) : 0,
             labelMap       = me.buildLabelMap(scene),
-            namedCount     = me.countNamedNodes(scene, labelMap),
+            namedCount     = me.countNamedNodes(scene, {labelMap, nodeCount}),
             clusterSummary = me.collectClusters(scene, limit),
             extent         = nodeCount > 0 && instance.sphere ? {
                 center: instance.sphere.center.map(coord => me.roundNumber(coord)),
                 radius: me.roundNumber(instance.sphere.radius)
             } : null,
-            largest        = me.collectLargestNodes(scene, {labelMap, limit}),
-            view           = me.getViewState(instance, {...options, labelMap, limit, maxNameLength: 120});
+            largest        = me.collectLargestNodes(instance, {drawn, labelMap, limit}),
+            view           = me.getViewState(instance, {...options, drawn, labelMap, limit, maxNameLength: 120});
 
         return me.fitByteBudget({
             clusters: clusterSummary.clusters,
             counts  : {
                 clusters: clusterSummary.clusterCount,
+                drawn   : drawnCount,
                 edges   : edgeCount,
                 named   : namedCount,
                 nodes   : nodeCount,
                 paths   : scene?.paths?.length ?? 0,
-                unnamed : nodeCount - namedCount
+                unnamed : Math.max(0, nodeCount - namedCount)
             },
             directed  : false,
             extent,
@@ -298,31 +324,62 @@ class GraphSceneReader extends Base {
     /**
      * @summary Searches `instance.scene` by name/visible label, index, or cluster id, returning compact node
      * descriptors without silently omitting unnamed nodes. Matches both `scene.names` and visible `scene.labels`.
-     * @param {Neo.canvas.GraphScene|null} instance        Renderer instance
-     * @param {Object}                     [query={}]      Search filters
-     * @param {Number}                     [query.cluster] Optional cluster id filter
-     * @param {Number|Number[]}            [query.index]   Optional node index or list of indices
+     * Only `{index}` (or an integer query) resolves by numeric index; `name` strictly searches text. Empty,
+     * `null`, or unrecognized queries return zero matches with a `reason`.
+     * @param {Neo.canvas.GraphScene|null} instance         Renderer instance
+     * @param {Object|String|Number|null}  query            Search filters
+     * @param {Number}                     [query.cluster]  Optional cluster id filter
+     * @param {Number|Number[]}            [query.index]    Optional node index or list of indices
      * @param {Number}                     [query.limit=20] Maximum matches to return
-     * @param {String}                     [query.name]    Case-insensitive name or visible-label query (exact ranked first)
-     * @returns {{matches: Object[], total: Number, truncated: Boolean}}
+     * @param {String}                     [query.name]     Case-insensitive name or visible-label query (exact ranked first)
+     * @returns {{matches: Object[], reason?: String, total: Number, truncated: Boolean}}
      */
-    findNodes(instance, query={}) {
+    findNodes(instance, query) {
         let me    = this,
-            scene = instance?.scene,
+            scene = !instance?.isDestroyed ? instance?.scene : null,
             count = scene?.count ?? 0,
-            q     = typeof query === 'string' ? {name: query} : Number.isInteger(query) ? {index: query} : (query || {}),
-            limit = Number.isInteger(q?.limit) && q.limit >= 0 ? q.limit : 20;
+            empty = reason => ({matches: [], ...(reason ? {reason} : {}), total: 0, truncated: false});
 
-        if (count < 1) return {matches: [], total: 0, truncated: false};
+        if (count < 1) return empty();
+        if (query === null || query === undefined) return empty('Missing query: pass a name, integer index, or {name, index, cluster}.');
 
-        let hasCluster = q?.cluster !== undefined && q?.cluster !== null,
-            clusterId  = q?.cluster,
-            labelMap   = me.buildLabelMap(scene),
-            lod        = scene.lod,
-            inCluster  = idx => !hasCluster || (lod && lod.ids[lod.clusterOf[idx]] === clusterId),
-            matched    = [];
+        let q;
 
-        if (q?.index !== undefined && q?.index !== null) {
+        if (typeof query === 'string') {
+            if (!query.trim()) return empty('Empty name query: pass a non-empty name or {index, cluster}.');
+            q = {name: query}
+        } else if (Number.isInteger(query)) {
+            q = {index: query}
+        } else if (typeof query === 'object' && !Array.isArray(query)) {
+            let unknown = Object.keys(query).filter(key => !findQueryKeys.has(key));
+
+            if (unknown.length > 0) return empty(`Unknown query key(s): ${unknown.join(', ')}. Supported keys: cluster, index, limit, name.`);
+            q = query
+        } else {
+            return empty('Invalid query: pass a name, integer index, or {name, index, cluster}.')
+        }
+
+        let hasIndex   = q.index !== undefined && q.index !== null,
+            hasCluster = q.cluster !== undefined && q.cluster !== null,
+            hasNameKey = Object.hasOwn(q, 'name') && q.name !== undefined;
+
+        if (hasNameKey && (typeof q.name !== 'string' || !q.name.trim())) {
+            return empty('Empty or invalid name filter: pass a non-empty string, or use {index} for numeric lookup.')
+        }
+
+        if (!hasIndex && !hasCluster && !hasNameKey) {
+            return empty('Empty query: provide at least one of name, index, or cluster.')
+        }
+
+        let limit     = Number.isInteger(q.limit) && q.limit >= 0 ? q.limit : 20,
+            clusterId = q.cluster,
+            labelMap  = me.buildLabelMap(scene),
+            lod       = scene.lod,
+            drawn     = instance.getDrawnPoints(),
+            inCluster = idx => !hasCluster || (lod && lod.ids[lod.clusterOf[idx]] === clusterId),
+            matched   = [];
+
+        if (hasIndex) {
             let rawIndices = Array.isArray(q.index) ? q.index : [q.index],
                 seen       = new Set();
 
@@ -334,32 +391,29 @@ class GraphSceneReader extends Base {
                     matched.push(idx)
                 }
             }
-        } else if (typeof q?.name === 'string' && q.name.trim().length > 0) {
+        } else if (hasNameKey) {
             let needle                     = q.name.trim().toLowerCase(),
                 {exact, prefix, substring} = me.matchText(scene, {clusterId, hasCluster, labelMap, needle});
 
-            matched = [...exact, ...prefix, ...substring];
-
-            if (!matched.length) {
-                let indexMatch = /^#?(\d+)$/.exec(needle),
-                    parsed     = indexMatch ? Number(indexMatch[1]) : -1;
-
-                if (Number.isInteger(parsed) && parsed >= 0 && parsed < count && inCluster(parsed)) {
-                    matched.push(parsed)
-                }
-            }
+            matched = [...exact, ...prefix, ...substring]
         } else {
-            for (let i = 0; i < count; i++) {
+            let scanCount = drawn?.total ?? count;
+
+            for (let i = 0; i < scanCount; i++) {
                 inCluster(i) && matched.push(i)
             }
         }
 
-        let matches = matched.slice(0, limit).map(idx => me.describeNode(scene, {includeCluster: true, includeSize: true, index: idx, labelMap})),
-            payload = {
-                matches,
-                total    : matched.length,
-                truncated: matched.length > limit
-            };
+        let drawnPositions = drawn?.kind === 'nodes' ? drawn.positions : null,
+            matches        = matched.slice(0, limit).map(idx => me.describeNode(scene, {
+                includeCluster: true,
+                includeSize   : true,
+                index         : idx,
+                labelMap,
+                position      : drawn?.labels?.get(idx) ?? null,
+                positions     : drawnPositions && idx < drawn.count ? drawnPositions : null
+            })),
+            payload        = {matches, total: matched.length, truncated: matched.length > limit};
 
         return me.fitByteBudget(payload, {lists: [matches], maxBytes: me.constructor.maxPayloadBytes})
     }
@@ -404,22 +458,23 @@ class GraphSceneReader extends Base {
     }
 
     /**
-     * @summary Resolves a node index, name, or visible label on `instance` and eases the camera to it when unique.
-     * When a name matches ambiguously or partially without a unique exact match, leaves the camera unchanged and
-     * returns bounded `candidates`.
+     * @summary Resolves a node index, name, or visible label on `instance` and eases the camera to it when unique
+     * and currently drawn. When a name matches ambiguously or partially without a unique exact match, leaves the
+     * camera unchanged and returns bounded `candidates`. When the resolved node is not drawn at the current view
+     * or time, returns `moved: false` with an actionable `reason`.
      * @param {Neo.canvas.GraphScene|null} instance           Renderer instance
      * @param {Object}                     [options={}]       Flight payload
      * @param {Number}                     [options.distance] Multiple of fitted distance
      * @param {Number}                     [options.duration] Flight duration in milliseconds
      * @param {Number|String}              [options.index]    Node index or name/label
      * @param {String}                     [options.name]     Node name or visible label
-     * @returns {{candidates?: Object[], index?: Number, moved: Boolean, node: Object|null, truncated?: Boolean}}
+     * @returns {{candidates?: Object[], index?: Number, moved: Boolean, node: Object|null, reason?: String, truncated?: Boolean}}
      */
     flyTo(instance, options={}) {
         let me    = this,
-            scene = instance?.scene;
+            scene = !instance?.isDestroyed ? instance?.scene : null;
 
-        if (!scene?.count) return {moved: false, node: null};
+        if (!scene?.count) return {moved: false, node: null, reason: 'No scene is loaded.'};
 
         let labelMap = me.buildLabelMap(scene),
             ref      = options.index !== undefined ? options.index : options.name,
@@ -428,12 +483,23 @@ class GraphSceneReader extends Base {
         if (resolved.index < 0) {
             let reply = {
                 ...(resolved.candidates?.length ? {candidates: resolved.candidates} : {}),
-                moved: false,
-                node : null,
+                moved : false,
+                node  : null,
+                reason: resolved.candidates?.length
+                    ? `Ambiguous target "${ref}": pick one of the returned candidates by index or exact name.`
+                    : `Target "${ref}" was not found.`,
                 ...(resolved.truncated ? {truncated: true} : {})
             };
 
             return me.fitByteBudget(reply, {lists: [reply.candidates], maxBytes: me.constructor.maxPayloadBytes})
+        }
+
+        let target = instance.getDrawnPosition(resolved.index);
+
+        if (!target) {
+            let node = me.describeNode(scene, {includeCluster: true, index: resolved.index, labelMap});
+
+            return {index: resolved.index, moved: false, node, reason: instance.getNotDrawnReason(resolved.index, node.name ?? node.label)}
         }
 
         instance.flyTo({...options, index: resolved.index});
@@ -441,7 +507,7 @@ class GraphSceneReader extends Base {
         return {
             index: resolved.index,
             moved: true,
-            node : me.describeNode(scene, {includeCluster: true, index: resolved.index, labelMap})
+            node : me.describeNode(scene, {includeCluster: true, index: resolved.index, labelMap, position: target})
         }
     }
 
@@ -485,7 +551,7 @@ class GraphSceneReader extends Base {
      */
     getNeighbours(instance, query={}) {
         let me    = this,
-            scene = instance?.scene,
+            scene = !instance?.isDestroyed ? instance?.scene : null,
             q     = typeof query === 'string' ? {name: query} : Number.isInteger(query) ? {index: query} : (query || {}),
             depth = Number.isInteger(q?.depth) && q.depth >= 0 ? q.depth : 1,
             limit = Number.isInteger(q?.limit) && q.limit >= 0 ? q.limit : 50;
@@ -562,7 +628,7 @@ class GraphSceneReader extends Base {
      */
     getPath(instance, query={}) {
         let me    = this,
-            scene = instance?.scene;
+            scene = !instance?.isDestroyed ? instance?.scene : null;
 
         if (!scene?.count) {
             return {directed: false, found: false, from: null, length: 0, nodes: [], to: null}
@@ -631,7 +697,7 @@ class GraphSceneReader extends Base {
      * @returns {Object|null}
      */
     getViewState(instance, options={}) {
-        if (!instance) return null;
+        if (!instance || instance.isDestroyed || !instance.camera) return null;
 
         let me                       = this,
             {camera, focused, scene} = instance,
@@ -644,7 +710,7 @@ class GraphSceneReader extends Base {
                 touched: Boolean(camera.touched),
                 yaw    : me.roundNumber(camera.yaw)
             },
-            drawn                    = instance.getDrawnPoints(),
+            drawn                    = options.drawn !== undefined ? options.drawn : instance.getDrawnPoints(),
             isClusters               = drawn?.kind === 'clusters',
             snapshot                 = {
                 camera      : roundedCamera,
@@ -698,7 +764,7 @@ class GraphSceneReader extends Base {
                 dy    = (ly - midY) / midY,
                 score = dx * dx + dy * dy;
 
-            me.insertTop({index: i, indices, limit, score, scores})
+            ctor.insertTop({index: i, indices, limit, score, scores})
         }
 
         snapshot.visibleCount = visible;
@@ -717,38 +783,6 @@ class GraphSceneReader extends Base {
         }
 
         return snapshot
-    }
-
-    /**
-     * @summary Maintains a bounded sorted top-`limit` selection in one pass where smaller `score` ranks first and
-     * ties preserve earlier indices.
-     * @param {Object}   data         Insertion parameters
-     * @param {Number}   data.index   Candidate index
-     * @param {Number[]} data.indices Mutable selected indices array
-     * @param {Number}   data.limit   Maximum retained entries
-     * @param {Number}   data.score   Sort key (smaller ranks earlier)
-     * @param {Number[]} data.scores  Mutable parallel score array
-     * @protected
-     */
-    insertTop({index, indices, limit, score, scores}) {
-        if (limit < 1 || (indices.length >= limit && score >= scores[limit - 1])) return;
-
-        let low  = 0,
-            high = indices.length;
-
-        while (low < high) {
-            let mid = (low + high) >> 1;
-
-            scores[mid] <= score ? (low = mid + 1) : (high = mid)
-        }
-
-        indices.splice(low, 0, index);
-        scores.splice(low, 0, score);
-
-        if (indices.length > limit) {
-            indices.pop();
-            scores.pop()
-        }
     }
 
     /**
@@ -858,10 +892,7 @@ class GraphSceneReader extends Base {
             }
         }
 
-        let indexMatch = /^#?(\d+)$/.exec(needle),
-            parsed     = indexMatch ? Number(indexMatch[1]) : -1;
-
-        return {index: Number.isInteger(parsed) && parsed >= 0 && parsed < count ? parsed : -1}
+        return {index: -1}
     }
 
     /**

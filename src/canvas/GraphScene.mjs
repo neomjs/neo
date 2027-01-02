@@ -590,6 +590,45 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Maintains a bounded sorted top-`limit` selection in one pass where smaller `score` ranks first and
+     * ties preserve earlier indices.
+     * @param {Object}   data         Insertion parameters
+     * @param {Number}   data.index   Candidate index
+     * @param {Number[]} data.indices Mutable selected indices array
+     * @param {Number}   data.limit   Maximum retained entries
+     * @param {Number}   data.score   Sort key (smaller ranks earlier)
+     * @param {Number[]} data.scores  Mutable parallel score array
+     * @static
+     */
+    static insertTop({index, indices, limit, score, scores}) {
+        if (limit < 1 || (indices.length >= limit && score >= scores[limit - 1])) {
+            return
+        }
+
+        let low  = 0,
+            high = indices.length;
+
+        // after every node as near, so of two at one distance the first seen stays first
+        while (low < high) {
+            let middle = (low + high) >> 1;
+
+            if (scores[middle] <= score) {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+
+        indices.splice(low, 0, index);
+        scores.splice(low, 0, score);
+
+        if (indices.length > limit) {
+            indices.pop();
+            scores.pop()
+        }
+    }
+
+    /**
      * @summary The nodes nearest a point, nearest first, among those `accept` admits. One pass keeps the best
      * `limit` in order, so a frame can ask it of a whole scene.
      * @param {Object} options
@@ -610,26 +649,7 @@ class GraphScene extends Base {
             let distance = (positions[node * 3] - x) ** 2 + (positions[node * 3 + 1] - y) ** 2 + (positions[node * 3 + 2] - z) ** 2;
 
             if ((nodes.length < limit || distance < distances[limit - 1]) && (!accept || accept(node))) {
-                let low = 0, high = nodes.length;
-
-                // after every node as near, so of two at one distance the first seen stays first
-                while (low < high) {
-                    let middle = (low + high) >> 1;
-
-                    if (distances[middle] <= distance) {
-                        low = middle + 1
-                    } else {
-                        high = middle
-                    }
-                }
-
-                nodes.splice(low, 0, node);
-                distances.splice(low, 0, distance);
-
-                if (nodes.length > limit) {
-                    nodes.pop();
-                    distances.pop()
-                }
+                this.insertTop({index: node, indices: nodes, limit, score: distance, scores: distances})
             }
         }
 
@@ -1383,32 +1403,35 @@ class GraphScene extends Base {
      * @summary Remote entry: eases the camera to a node of the current scene. The node becomes the orbit's
      * target, and the distance moves to `distance` times the fitted distance, held within `zoom`. The camera
      * counts as taken, so a new scene keeps the framing, and a drag or the wheel ends the flight where it is.
-     * No node moves, and an index the scene lacks changes nothing.
+     * No node moves, and an index that is out of range or not drawn in the current view changes nothing.
      * @param {Object} data
      * @param {Number} data.index The node's index
      * @param {Number} [data.distance=this.flight.distance] A multiple of the fitted distance
      * @param {Number} [data.duration=this.flight.duration] Milliseconds; `0` lands at once
      * @param {String} [data.windowId] Routing only
+     * @returns {Boolean} True when a flight was started
      */
     flyTo({index, distance = this.flight.distance, duration = this.flight.duration}) {
-        let me = this, {camera, fittedDistance, scene, zoom} = me;
+        let me                                    = this,
+            {camera, fittedDistance, scene, zoom} = me,
+            target                                = scene && me.getDrawnPosition(index);
 
-        if (!scene || !Number.isInteger(index) || index < 0 || index >= scene.count) {
-            return
+        if (!target) {
+            return false
         }
-
-        let {positions} = scene;
 
         me.flightPlan = {
             duration,
             from : {dist: camera.dist, target: [...camera.target]},
             start: null,
-            to   : {dist: fittedDistance * Math.min(zoom.max, Math.max(zoom.min, distance)), target: [positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]]}
+            to   : {dist: fittedDistance * Math.min(zoom.max, Math.max(zoom.min, distance)), target: [...target]}
         };
 
         camera.touched = true;
         duration > 0 || me.stepFlight();
-        me.requestFrame()
+        me.requestFrame();
+
+        return true
     }
 
     /**
@@ -1429,17 +1452,51 @@ class GraphScene extends Base {
     }
 
     /**
-     * @summary Points the current frame draws for picking and viewport inspection: cluster centroids at the far
-     * level, else every node. Subclasses with time-dependent visibility override this seam.
-     * @returns {{count: Number, ids?: Number[], kind: String, positions: Float32Array}|null}
+     * @summary Points the current frame draws for picking and inspection: cluster centroids at the far
+     * level, else every node. Subclasses with hidden helper vertices or time-dependent visibility override
+     * this seam, returning `count` (currently drawn), `total` (all non-helper nodes), `kind`, `positions`,
+     * and optional `labels` (`Map` from drawn label node index to `[x, y, z]`) when label anchors live
+     * outside the pickable prefix.
+     * @returns {{count: Number, ids?: Number[], kind: String, labels?: Map<Number, Number[]>, positions: Float32Array, total: Number}|null}
      * @protected
      */
     getDrawnPoints() {
         let me = this, {scene} = me;
 
         return !scene?.count ? null : me.getLodLevel() === 'far'
-            ? {count: scene.lod.count, ids: scene.lod.ids, kind: 'clusters', positions: scene.lod.centroids}
-            : {count: scene.count, kind: 'nodes', positions: scene.positions}
+            ? {count: scene.lod.count, ids: scene.lod.ids, kind: 'clusters', positions: scene.lod.centroids, total: scene.count}
+            : {count: scene.count, kind: 'nodes', positions: scene.positions, total: scene.count}
+    }
+
+    /**
+     * @summary Returns the current `[x, y, z]` world position of `index` when it is drawn right now (or
+     * represented inside a cluster at the far level), else `null`.
+     * @param {Number} index Node index
+     * @returns {Number[]|null}
+     * @protected
+     */
+    getDrawnPosition(index) {
+        let me      = this,
+            {scene} = me,
+            drawn   = me.getDrawnPoints();
+
+        if (!drawn || !Number.isInteger(index) || index < 0) {
+            return null
+        }
+
+        if (drawn.kind === 'clusters') {
+            return index < drawn.total
+                ? [scene.positions[index * 3], scene.positions[index * 3 + 1], scene.positions[index * 3 + 2]]
+                : null
+        }
+
+        if (index < drawn.count) {
+            let base = index * 3;
+
+            return [drawn.positions[base], drawn.positions[base + 1], drawn.positions[base + 2]]
+        }
+
+        return drawn.labels?.get(index) ?? null
     }
 
     /**
@@ -1541,6 +1598,22 @@ class GraphScene extends Base {
         }
 
         return this.constructor.nearShare({fade: nearStyle.fade, near: lod.near, ratio: camera.dist / fittedDistance})
+    }
+
+    /**
+     * @summary Explains why `index` is not currently drawn (e.g. unborn at the current `time`).
+     * @param {Number} index   Node index
+     * @param {String} [label] Optional display name or label
+     * @returns {String}
+     * @protected
+     */
+    getNotDrawnReason(index, label) {
+        let drawn = this.getDrawnPoints(),
+            who   = label ? `Node ${index} (${label})` : `Node ${index}`;
+
+        return drawn && drawn.count < drawn.total
+            ? `${who} is not drawn at time ${Math.round((this.time ?? 0) * 1000) / 1000} (${drawn.count} of ${drawn.total} nodes drawn). Advance time to bring it into view.`
+            : `${who} is not currently drawn in this view.`
     }
 
     /**

@@ -23,10 +23,10 @@ class GraphScene extends SharedCanvas {
      * @static
      */
     static agentMethods = {
-        describeScene: 'describeScene({limit = 20}) -> bounded JSON summary (<= 4 KB) from renderer: counts, directed: false, extent, time, largest, clusters, view',
-        findNodes    : 'findNodes(nameOrIndexOrQuery) -> matching nodes (matches name and visible label) with index, name/label, size, position; object form {name, index, cluster, limit = 20}',
+        describeScene: 'describeScene({limit = 20}) -> bounded JSON summary (<= 4 KB) from renderer: counts (drawn + nodes), directed: false, extent, time, largest (drawn), clusters, view',
+        findNodes    : 'findNodes(nameOrIndexOrQuery) -> matching nodes (name searches text/labels only; use {index} for indices) with index, name/label, size, position; object form {name, index, cluster, limit = 20}',
         fitScene     : 'fitScene() -> resets camera to fit the scene and emits cameraChange',
-        flyTo        : 'flyTo(indexOrName, {distance, duration}) -> eases camera to a node (returns candidates if ambiguous) and emits cameraChange',
+        flyTo        : 'flyTo(indexOrName, {distance, duration}) -> eases camera to a drawn node (returns candidates if ambiguous or moved: false with reason if not drawn) and emits cameraChange',
         frameScene   : 'frameScene({duration}) -> eases camera to overview and emits cameraChange',
         getNeighbours: 'getNeighbours(indexOrNameOrQuery) -> read-only undirected neighbours (directed: false; returns candidates if ambiguous); object form {index, name, nodes, depth = 1, limit = 50}',
         getPath      : 'getPath({from, to}) -> read-only undirected shortest path (directed: false) between two node indices or names (returns candidates if ambiguous)',
@@ -340,6 +340,31 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
+     * @summary Sends a scene query to the renderer, fencing unready, unsupported, destroyed, and stale replies.
+     * @param {Object}   data                 Query dispatch options
+     * @param {*}        [data.destroyed]     Value returned when destroyed mid-await (defaults to `empty({})`)
+     * @param {Function} data.empty           Factory `(extra) => Object` building the empty/unready/stale response
+     * @param {String}   data.method          Remote method name on `this.renderer`
+     * @param {Object}   [data.payload={}]    Additional payload merged with `{canvasId, windowId}`
+     * @param {Boolean}  [data.readyFallback] When `true`, nullish replies map to `empty({ready: false})`
+     * @returns {Promise<*>}
+     * @protected
+     */
+    async ask({destroyed, empty, method, payload={}, readyFallback=false}) {
+        let me = this;
+
+        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.[method]) return empty({ready: false});
+
+        let sent   = me.scenesSent,
+            answer = await me.renderer[method]({...payload, canvasId: me.getCanvasId(), windowId: me.windowId});
+
+        if (me.isDestroyed) return destroyed !== undefined ? destroyed : empty({});
+        if (sent !== me.scenesSent) return empty({stale: true});
+
+        return answer ?? empty(readyFallback ? {ready: false} : {})
+    }
+
+    /**
      * @summary Deep-merges partial `labelStyle` updates with the active style object.
      * @param {Object} value
      * @param {Object} oldValue
@@ -379,7 +404,7 @@ class GraphScene extends SharedCanvas {
             if (statsPromise?.then) {
                 me.pendingCameraCapture = statsPromise.then(stats => {
                     if (!me.isDestroyed && stats?.camera) {
-                        me.cachedCamera = {...stats.camera, target: [...stats.camera.target]}
+                        me.cachedCamera = me.cloneCamera(stats.camera)
                     }
                 }).catch(() => {}).finally(() => {
                     me.pendingCameraCapture = null
@@ -391,50 +416,40 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Returns a compact, plain-JSON summary of the active graph scene strictly under 4 KB by querying the
-     * Canvas Worker's lazily loaded {@link Neo.canvas.GraphSceneReader}: counts, spatial extent, current simulation
-     * time, largest nodes, clusters, active focus, and what is currently visible in this window. Works even when the
-     * scene is fed directly to the renderer (e.g. multi-window coordinators where `this.scene` is `null`).
-     * Does not alter focus, camera, or screen state.
-     * @param {Object} [options={}]       Query options
-     * @param {Number} [options.limit=20] Maximum entries per list before applying the byte cap
-     * @returns {Promise<{clusters: Object[], counts: Object, extent: Object|null, graphFocus: Object|null, largest: Object[], ready?: Boolean, stale?: Boolean, time: Number, truncated?: Boolean, view: Object}|null>}
+     * @summary Returns a shallow clone of a camera snapshot with a copied `target` tuple when present.
+     * @param {Object|null} camera Camera snapshot or partial pre-ready camera update
+     * @returns {Object|null}
+     * @protected
      */
-    async describeScene(options={}) {
-        let me    = this,
-            empty = extra => ({
+    cloneCamera(camera) {
+        return camera ? {...camera, ...(Array.isArray(camera.target) ? {target: [...camera.target]} : {})} : null
+    }
+
+    /**
+     * @summary Returns a bounded (<= 4 KB) plain-JSON summary of the active graph scene from the Canvas Worker.
+     * @param {Object} [options={}] Query options (`{limit}`)
+     * @returns {Promise<Object|null>}
+     */
+    describeScene(options={}) {
+        let me = this;
+
+        return me.ask({
+            destroyed: null,
+            empty    : extra => ({
                 clusters  : [],
-                counts    : {clusters: 0, edges: 0, named: 0, nodes: 0, paths: 0, unnamed: 0},
+                counts    : {clusters: 0, drawn: 0, edges: 0, named: 0, nodes: 0, paths: 0, unnamed: 0},
                 directed  : false,
                 extent    : null,
                 graphFocus: me.graphFocus ? me.serializeConfig(me.graphFocus) : null,
                 largest   : [],
                 ...extra,
                 time: me.time,
-                view: {
-                    camera      : me.cachedCamera ? {...me.cachedCamera, target: [...me.cachedCamera.target]} : null,
-                    focusCount  : 0,
-                    lod         : null,
-                    nodes       : [],
-                    visibleCount: 0
-                }
-            });
-
-        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.describeScene) {
-            return empty({ready: false})
-        }
-
-        let sent        = me.scenesSent,
-            description = await me.renderer.describeScene({
-                canvasId: me.getCanvasId(),
-                limit   : options?.limit,
-                windowId: me.windowId
-            });
-
-        if (me.isDestroyed) return null;
-        if (sent !== me.scenesSent) return empty({stale: true});
-
-        return description ?? empty({ready: false})
+                view: {camera: me.cloneCamera(me.cachedCamera), focusCount: 0, lod: null, nodes: [], visibleCount: 0}
+            }),
+            method       : 'describeScene',
+            payload      : {limit: options?.limit},
+            readyFallback: true
+        })
     }
 
     /**
@@ -478,43 +493,22 @@ class GraphScene extends SharedCanvas {
             return
         }
 
-        me.cachedCamera      = {...camera, target: [...camera.target]};
-        me.lastEmittedCamera = {...camera, target: [...camera.target]};
-        me.fire('cameraChange', {camera: {...camera, target: [...camera.target]}})
+        me.cachedCamera      = me.cloneCamera(camera);
+        me.lastEmittedCamera = me.cloneCamera(camera);
+        me.fire('cameraChange', {camera: me.cloneCamera(camera)})
     }
 
     /**
-     * @summary Searches the renderer's active scene by name, visible label, index, or cluster id via the Canvas
-     * Worker's lazily loaded {@link Neo.canvas.GraphSceneReader}, returning compact descriptors without omitting
-     * unnamed nodes.
-     * @param {Object}          [query={}]       Search filters
-     * @param {Number}          [query.cluster]  Optional cluster id filter
-     * @param {Number|Number[]} [query.index]    Optional node index or list of indices
-     * @param {Number}          [query.limit=20] Maximum number of matches to return
-     * @param {String}          [query.name]     Case-insensitive name or visible-label query (exact matches first)
-     * @returns {Promise<{matches: Object[], ready?: Boolean, stale?: Boolean, total: Number, truncated: Boolean}>}
+     * @summary Searches the active scene by name, visible label, index, or cluster id via the Canvas Worker.
+     * @param {Object|String|Number|null} query Search filters or scalar name/index shorthand
+     * @returns {Promise<{matches: Object[], ready?: Boolean, reason?: String, stale?: Boolean, total: Number, truncated: Boolean}>}
      */
-    async findNodes(query={}) {
-        let me = this;
-
-        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.findNodes) {
-            return {matches: [], ready: false, total: 0, truncated: false}
-        }
-
-        let normalized = typeof query === 'string'
-                ? {name: query}
-                : Number.isInteger(query) ? {index: query} : (query || {}),
-            sent       = me.scenesSent,
-            answer     = await me.renderer.findNodes({
-                ...normalized,
-                canvasId: me.getCanvasId(),
-                windowId: me.windowId
-            });
-
-        if (me.isDestroyed) return {matches: [], total: 0, truncated: false};
-        if (sent !== me.scenesSent) return {matches: [], stale: true, total: 0, truncated: false};
-
-        return answer ?? {matches: [], total: 0, truncated: false}
+    findNodes(query) {
+        return this.ask({
+            empty  : extra => ({matches: [], ...extra, total: 0, truncated: false}),
+            method : 'findNodes',
+            payload: this.normalizeQuery(query)
+        })
     }
 
     /**
@@ -538,56 +532,36 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Eases the renderer camera to a node index, name, or visible label and emits `cameraChange` when the
-     * flight completes. When a name matches ambiguously or partially without a unique exact match, leaves the camera
-     * unchanged and returns bounded `candidates`.
-     * @param {Number|String|Object} index           Target node index, name/label, or `{index, name, distance, duration}`
-     * @param {Object}               [opts={}]       Optional flight parameters when `index` is a number or string
-     * @param {Number}               [opts.distance] Multiple of fitted distance
-     * @param {Number}               [opts.duration] Flight duration in milliseconds
-     * @returns {Promise<{candidates?: Object[], index?: Number, moved: Boolean, node?: Object|null, ready?: Boolean, stale?: Boolean, truncated?: Boolean}>}
+     * @summary Eases the renderer camera to a drawn node index, name, or visible label and emits `cameraChange`.
+     * @param {Number|String|Object} index     Target node index, name/label, or `{index, name, distance, duration}`
+     * @param {Object}               [opts={}] Flight options (`{distance, duration}`)
+     * @returns {Promise<Object>}
      */
     async flyTo(index, opts={}) {
-        let me = this;
+        let me                               = this,
+            isObj                            = index && typeof index === 'object',
+            {index: rawIndex, name, ...rest} = isObj ? index : {},
+            target                           = isObj ? (rawIndex !== undefined ? rawIndex : name) : index,
+            options                          = isObj ? rest : opts,
+            payload                          = typeof target === 'string'
+                ? {name: target, ...options}
+                : Number.isInteger(target) && target >= 0 ? {index: target, ...options} : null;
 
-        if (!me.isCanvasReady || me.isUnsupported) {
-            return {moved: false, node: null, ready: false}
-        }
+        if (!me.isCanvasReady || me.isUnsupported) return {moved: false, node: null, ready: false};
+        if (!payload) return {moved: false, node: null, reason: 'Invalid flyTo target: pass a non-negative integer index or a node name/label.'};
 
-        let target  = index,
-            options = opts;
+        let result = await me.ask({
+            destroyed: {moved: false, node: null},
+            empty    : extra => Object.keys(extra).length ? {moved: false, node: null, ...extra} : {index: payload.index, moved: true},
+            method   : 'flyTo',
+            payload
+        });
 
-        if (index && typeof index === 'object') {
-            let {index: rawIndex, name, ...rest} = index;
+        if (me.isDestroyed || result?.moved === false) return result;
 
-            target  = rawIndex !== undefined ? rawIndex : name;
-            options = rest
-        }
+        options.duration === 0 ? await me.emitCameraChange() : me.scheduleCameraChange(Math.max(16, (options.duration ?? 300) + 20));
 
-        let payload = typeof target === 'string'
-            ? {canvasId: me.getCanvasId(), name: target, ...options}
-            : Number.isInteger(target) && target >= 0
-                ? {canvasId: me.getCanvasId(), index: target, ...options}
-                : null;
-
-        if (!payload) {
-            return {moved: false, node: null}
-        }
-
-        let sent   = me.scenesSent,
-            result = await me.renderer.flyTo({...payload, windowId: me.windowId});
-
-        if (me.isDestroyed) return {moved: false, node: null};
-        if (sent !== me.scenesSent) return {moved: false, node: null, stale: true};
-        if (result?.moved === false) return result;
-
-        if (options.duration === 0) {
-            await me.emitCameraChange()
-        } else {
-            me.scheduleCameraChange(Math.max(16, (options.duration ?? 300) + 20))
-        }
-
-        return result ?? {index: payload.index, moved: true}
+        return result
     }
 
     /**
@@ -617,70 +591,32 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Queries the Canvas Worker for read-only neighbours of a node without altering focus or camera state.
-     * Scene edges are undirected (each edge connects both endpoints symmetrically), so `getNeighbours()` traverses
-     * edges in both directions and returns both dependencies and dependents. When `name` matches ambiguously or
-     * partially without a unique exact match, returns `node: null` alongside bounded `candidates`.
-     * @param {Object}        [query={}]       Neighbour query
-     * @param {Number}        [query.depth=1]  Maximum edge hops from the seed node
-     * @param {Number|String} [query.index]    Node index, name, or visible label
-     * @param {Number}        [query.limit=50] Maximum neighbours to return
-     * @param {String}        [query.name]     Node name or visible label (alternative to `index`)
-     * @param {Number[]}      [query.nodes]    Optional array of seed node indices
-     * @returns {Promise<{candidates?: Object[], depth: Number, neighbours: Object[], node: Object|null, ready?: Boolean, stale?: Boolean, total: Number, truncated: Boolean}>}
+     * @summary Queries the Canvas Worker for read-only undirected neighbours without altering focus or camera.
+     * @param {Object|String|Number} [query={}] Neighbour query or scalar name/index shorthand
+     * @returns {Promise<Object>}
      */
-    async getNeighbours(query={}) {
-        let me         = this,
-            normalized = typeof query === 'string'
-                ? {name: query}
-                : Number.isInteger(query) ? {index: query} : (query || {}),
-            depth      = Number.isInteger(normalized?.depth) && normalized.depth >= 0 ? normalized.depth : 1;
+    getNeighbours(query={}) {
+        let normalized = this.normalizeQuery(query),
+            depth      = Number.isInteger(normalized.depth) && normalized.depth >= 0 ? normalized.depth : 1;
 
-        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.getNeighbours) {
-            return {depth, directed: false, neighbours: [], node: null, ready: false, total: 0, truncated: false}
-        }
-
-        let sent   = me.scenesSent,
-            answer = await me.renderer.getNeighbours({
-                ...normalized,
-                canvasId: me.getCanvasId(),
-                depth,
-                windowId: me.windowId
-            });
-
-        if (me.isDestroyed) return {depth, directed: false, neighbours: [], node: null, total: 0, truncated: false};
-        if (sent !== me.scenesSent) return {depth, directed: false, neighbours: [], node: null, stale: true, total: 0, truncated: false};
-
-        return answer ?? {depth, directed: false, neighbours: [], node: null, total: 0, truncated: false}
+        return this.ask({
+            empty  : extra => ({depth, directed: false, neighbours: [], node: null, ...extra, total: 0, truncated: false}),
+            method : 'getNeighbours',
+            payload: {...normalized, depth}
+        })
     }
 
     /**
-     * @summary Queries the Canvas Worker for the read-only undirected shortest path between two nodes (by index, name,
-     * or visible label) without altering focus or camera state. When either endpoint matches ambiguously or partially
-     * without a unique exact match, returns `found: false` with bounded `candidates` keyed by endpoint (`from` / `to`).
-     * @param {Object}        [query={}] Query endpoints
-     * @param {Number|String} query.from Start node index, name, or visible label
-     * @param {Number|String} query.to   Target node index, name, or visible label
-     * @returns {Promise<{candidates?: Object, found: Boolean, from: Object|null, length: Number, nodes: Object[], ready?: Boolean, stale?: Boolean, to: Object|null, truncated?: Boolean}>}
+     * @summary Queries the Canvas Worker for the read-only undirected shortest path between two nodes.
+     * @param {Object} [query={}] Query endpoints (`{from, to}`)
+     * @returns {Promise<Object>}
      */
-    async getPath(query={}) {
-        let me = this;
-
-        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.getPath) {
-            return {directed: false, found: false, from: null, length: 0, nodes: [], ready: false, to: null}
-        }
-
-        let sent   = me.scenesSent,
-            answer = await me.renderer.getPath({
-                ...query,
-                canvasId: me.getCanvasId(),
-                windowId: me.windowId
-            });
-
-        if (me.isDestroyed) return {directed: false, found: false, from: null, length: 0, nodes: [], to: null};
-        if (sent !== me.scenesSent) return {directed: false, found: false, from: null, length: 0, nodes: [], stale: true, to: null};
-
-        return answer ?? {directed: false, found: false, from: null, length: 0, nodes: [], to: null}
+    getPath(query={}) {
+        return this.ask({
+            empty  : extra => ({directed: false, found: false, from: null, length: 0, nodes: [], ...extra, to: null}),
+            method : 'getPath',
+            payload: query && typeof query === 'object' ? query : {}
+        })
     }
 
     /**
@@ -698,39 +634,19 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
-     * @summary Returns a read-only snapshot of camera framing, level of detail, focus count, and visible nodes (or
-     * clusters at `'far'` LOD) inside this window's viewport via the Canvas Worker's lazily loaded
-     * {@link Neo.canvas.GraphSceneReader}.
-     * @param {Object} [options={}]       Query options
-     * @param {Number} [options.limit=20] Maximum visible entries to return
-     * @returns {Promise<{camera: Object|null, clusters?: Object[], focusCount: Number, lod: String|null, nodes: Object[], ready?: Boolean, stale?: Boolean, visibleCount: Number}>}
+     * @summary Returns a read-only viewport snapshot (camera, LOD, focusCount, visible nodes or clusters).
+     * @param {Object} [options={}] Query options (`{limit}`)
+     * @returns {Promise<Object>}
      */
-    async getViewState(options={}) {
-        let me    = this,
-            empty = extra => ({
-                camera    : me.cachedCamera ? {...me.cachedCamera, target: [...me.cachedCamera.target]} : null,
-                focusCount: 0,
-                lod       : null,
-                nodes     : [],
-                ...extra,
-                visibleCount: 0
-            });
+    getViewState(options={}) {
+        let me = this;
 
-        if (!me.isCanvasReady || me.isUnsupported || !me.renderer?.getViewState) {
-            return empty({ready: false})
-        }
-
-        let sent = me.scenesSent,
-            view = await me.renderer.getViewState({
-                canvasId: me.getCanvasId(),
-                limit   : options?.limit,
-                windowId: me.windowId
-            });
-
-        if (me.isDestroyed) return empty({});
-        if (sent !== me.scenesSent) return empty({stale: true});
-
-        return view ?? empty({ready: false})
+        return me.ask({
+            empty        : extra => ({camera: me.cloneCamera(me.cachedCamera), focusCount: 0, lod: null, nodes: [], ...extra, visibleCount: 0}),
+            method       : 'getViewState',
+            payload      : {limit: options?.limit},
+            readyFallback: true
+        })
     }
 
     /**
@@ -768,6 +684,20 @@ class GraphScene extends SharedCanvas {
             && a.target?.[0] === b.target?.[0]
             && a.target?.[1] === b.target?.[1]
             && a.target?.[2] === b.target?.[2]
+    }
+
+    /**
+     * @summary Normalizes scalar string/integer shorthand queries into plain filter objects while preserving
+     * object keys (including unknown keys so the reader can explain why a query matched nothing).
+     * @param {String|Number|Object|null|undefined} query
+     * @returns {Object}
+     * @protected
+     */
+    normalizeQuery(query) {
+        if (typeof query === 'string') return {name: query};
+        if (Number.isInteger(query))   return {index: query};
+
+        return query && typeof query === 'object' && !Array.isArray(query) ? query : {}
     }
 
     /**
@@ -1047,10 +977,7 @@ class GraphScene extends SharedCanvas {
             return
         }
 
-        let next = {
-            ...camera,
-            ...(Array.isArray(camera.target) ? {target: [...camera.target]} : {})
-        };
+        let next = me.cloneCamera(camera);
 
         if (!me.isCanvasReady || me.isUnsupported) {
             me.cachedCamera = {

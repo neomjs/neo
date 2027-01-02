@@ -417,7 +417,9 @@ class TreeScene extends MultiWindowGraphScene {
 
     /**
      * @summary Only the lights born by the current `time` are drawn and pickable, at their grown positions.
-     * @returns {{count: Number, kind: String, positions: Float32Array}|null}
+     * Root file lights stay out, matching {@link #pick}, and born bough labels are exposed in `labels` at
+     * their current tip positions.
+     * @returns {{count: Number, kind: String, labels: Map<Number, Number[]>, positions: Float32Array, total: Number}|null}
      * @protected
      */
     getDrawnPoints() {
@@ -426,9 +428,22 @@ class TreeScene extends MultiWindowGraphScene {
 
         if (!scene) return null;
 
-        let born = Math.round(time * scene.rows);
+        let born   = Math.round(time * scene.rows),
+            labels = new Map();
 
-        return {count: born, kind: 'nodes', positions: born ? me.growPositions(born) : new Float32Array(0)}
+        scene.ways?.forEach(({birth, points}, i) => {
+            if (time > birth) {
+                labels.set(scene.labels.nodes[i], TreeLayout.pointAt({points}, {along: (time - birth) / (1 - birth)}))
+            }
+        });
+
+        return {
+            count    : born,
+            kind     : 'nodes',
+            labels,
+            positions: born ? me.growPositions(born) : new Float32Array(0),
+            total    : scene.rows
+        }
     }
 
     /**

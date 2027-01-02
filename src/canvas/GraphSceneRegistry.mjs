@@ -19,6 +19,21 @@ import MultiWindowGraphScene from './MultiWindowGraphScene.mjs';
  * @singleton
  */
 class GraphSceneRegistry extends Base {
+    /**
+     * Empty responses returned by {@link #read} when no live renderer exists for `canvasId`.
+     * @member {Object<String, Function>} emptyAnswers
+     * @protected
+     * @static
+     */
+    static emptyAnswers = {
+        describeScene: () => null,
+        findNodes    : () => ({matches: [], total: 0, truncated: false}),
+        flyTo        : () => ({moved: false, node: null}),
+        getNeighbours: data => ({depth: Number.isInteger(data?.depth) && data.depth >= 0 ? data.depth : 1, directed: false, neighbours: [], node: null, total: 0, truncated: false}),
+        getPath      : () => ({directed: false, found: false, from: null, length: 0, nodes: [], to: null}),
+        getViewState : () => null
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.canvas.GraphSceneRegistry'
@@ -129,20 +144,12 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Returns a bounded (<= 4 KB) plain-JSON summary of `data.canvasId` via the lazily loaded
-     * {@link Neo.canvas.GraphSceneReader}, or `null` when unregistered.
-     * @param {Object} data            Remote query payload
-     * @param {String} data.canvasId   Target canvas identifier
-     * @param {Number} [data.limit=20] Maximum entries per list before applying the byte cap
+     * @summary Returns a bounded (<= 4 KB) plain-JSON summary of `data.canvasId`, or `null` when unregistered.
+     * @param {Object} data Remote query payload
      * @returns {Promise<Object|null>}
      */
-    async describeScene(data) {
-        let me       = this,
-            instance = me.getInstance(data);
-
-        if (!instance) return null;
-
-        return (await me.loadReader()).describeScene(instance, data)
+    describeScene(data) {
+        return this.read('describeScene', data)
     }
 
     /**
@@ -162,23 +169,12 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Searches `data.canvasId` by name, visible label, index, or cluster via the lazily loaded
-     * {@link Neo.canvas.GraphSceneReader}.
-     * @param {Object}          data            Remote query payload
-     * @param {String}          data.canvasId   Target canvas identifier
-     * @param {Number}          [data.cluster]  Optional cluster id filter
-     * @param {Number|Number[]} [data.index]    Optional node index or list of indices
-     * @param {Number}          [data.limit=20] Maximum matches to return
-     * @param {String}          [data.name]     Case-insensitive name or visible-label query
-     * @returns {Promise<{matches: Object[], total: Number, truncated: Boolean}>}
+     * @summary Searches `data.canvasId` by name, visible label, index, or cluster.
+     * @param {Object} data Remote query payload
+     * @returns {Promise<{matches: Object[], reason?: String, total: Number, truncated: Boolean}>}
      */
-    async findNodes(data) {
-        let me       = this,
-            instance = me.getInstance(data);
-
-        if (!instance) return {matches: [], total: 0, truncated: false};
-
-        return (await me.loadReader()).findNodes(instance, data)
+    findNodes(data) {
+        return this.read('findNodes', data)
     }
 
     /**
@@ -199,29 +195,27 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Eases the camera of `data.canvasId` to a node index, or resolves a string name/visible label via the
-     * lazily loaded {@link Neo.canvas.GraphSceneReader} (returning `candidates` without moving when ambiguous).
-     * @param {Object}        data          Remote flight payload
-     * @param {String}        data.canvasId Target canvas identifier
-     * @param {Number|String} [data.index]  Target node index or name/label
-     * @param {String}        [data.name]   Target node name or visible label
-     * @returns {{index?: Number, moved: Boolean, node?: Object|null}|Promise<Object>}
+     * @summary Eases the camera of `data.canvasId` to a drawn node index, or resolves a string name/visible label
+     * via the lazily loaded {@link Neo.canvas.GraphSceneReader}.
+     * @param {Object} data Remote flight payload
+     * @returns {{index?: Number, moved: Boolean, node?: Object|null, reason?: String}|Promise<Object>}
      */
     flyTo(data) {
-        let me       = this,
-            instance = me.getInstance(data);
+        let me = this;
 
         if (typeof data?.index === 'string' || typeof data?.name === 'string') {
-            return instance
-                ? me.loadReader().then(reader => reader.flyTo(instance, data))
-                : Promise.resolve({moved: false, node: null})
+            return me.read('flyTo', data)
         }
+
+        let instance = me.getInstance(data);
 
         if (!instance?.scene || !Number.isInteger(data?.index) || data.index < 0 || data.index >= instance.scene.count) {
-            return {moved: false, node: null}
+            return {moved: false, node: null, reason: 'Target node index is out of range or no scene is loaded.'}
         }
 
-        instance.flyTo(data);
+        if (!instance.flyTo(data)) {
+            return {index: data.index, moved: false, node: null, reason: instance.getNotDrawnReason(data.index)}
+        }
 
         return {index: data.index, moved: true}
     }
@@ -255,48 +249,21 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Returns read-only undirected neighbours for `data.canvasId` via the lazily loaded
-     * {@link Neo.canvas.GraphSceneReader} without mutating focus, camera, or frames. Scene edges are undirected,
-     * so traversal returns both dependencies and dependents; ambiguous or partial names return bounded `candidates`.
-     * @param {Object}        data            Remote query payload
-     * @param {String}        data.canvasId   Target canvas identifier
-     * @param {Number}        [data.depth=1]  Maximum edge hops from the seed node(s)
-     * @param {Number|String} [data.index]    Single seed node index or name/label
-     * @param {Number}        [data.limit=50] Maximum neighbours to return
-     * @param {String}        [data.name]     Seed node name or visible label
-     * @param {Number[]}      [data.nodes]    Seed node indices
-     * @returns {Promise<{candidates?: Object[], depth: Number, neighbours: Object[], node: Object|null, total: Number, truncated: Boolean}>}
+     * @summary Returns read-only undirected neighbours for `data.canvasId`.
+     * @param {Object} data Remote query payload
+     * @returns {Promise<{candidates?: Object[], depth: Number, directed: Boolean, neighbours: Object[], node: Object|null, total: Number, truncated: Boolean}>}
      */
-    async getNeighbours(data) {
-        let me       = this,
-            instance = me.getInstance(data),
-            depth    = Number.isInteger(data?.depth) && data.depth >= 0 ? data.depth : 1;
-
-        if (!instance) {
-            return {depth, neighbours: [], node: null, total: 0, truncated: false}
-        }
-
-        return (await me.loadReader()).getNeighbours(instance, data)
+    getNeighbours(data) {
+        return this.read('getNeighbours', data)
     }
 
     /**
-     * @summary Returns the read-only undirected shortest path between `data.from` and `data.to` on `data.canvasId`
-     * via the lazily loaded {@link Neo.canvas.GraphSceneReader} without mutating focus, camera, or frames.
-     * @param {Object}        data          Remote query payload
-     * @param {String}        data.canvasId Target canvas identifier
-     * @param {Number|String} data.from     Start node index, name, or visible label
-     * @param {Number|String} data.to       Target node index, name, or visible label
-     * @returns {Promise<{candidates?: Object, found: Boolean, from: Object|null, length: Number, nodes: Object[], to: Object|null, truncated?: Boolean}>}
+     * @summary Returns the read-only undirected shortest path between `data.from` and `data.to` on `data.canvasId`.
+     * @param {Object} data Remote query payload
+     * @returns {Promise<{candidates?: Object, directed: Boolean, found: Boolean, from: Object|null, length: Number, nodes: Object[], to: Object|null, truncated?: Boolean}>}
      */
-    async getPath(data) {
-        let me       = this,
-            instance = me.getInstance(data);
-
-        if (!instance) {
-            return {found: false, from: null, length: 0, nodes: [], to: null}
-        }
-
-        return (await me.loadReader()).getPath(instance, data)
+    getPath(data) {
+        return this.read('getPath', data)
     }
 
     /**
@@ -310,20 +277,12 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Returns a read-only snapshot of camera framing, level of detail, focus count, and visible nodes or
-     * clusters inside the requested window via the lazily loaded {@link Neo.canvas.GraphSceneReader}.
-     * @param {Object} data            Remote query payload
-     * @param {String} data.canvasId   Target canvas identifier
-     * @param {Number} [data.limit=20] Maximum visible entries to return
+     * @summary Returns a read-only viewport snapshot for `data.canvasId`, or `null` when unregistered.
+     * @param {Object} data Remote query payload
      * @returns {Promise<Object|null>}
      */
-    async getViewState(data) {
-        let me       = this,
-            instance = me.getInstance(data);
-
-        if (!instance) return null;
-
-        return (await me.loadReader()).getViewState(instance, data)
+    getViewState(data) {
+        return this.read('getViewState', data)
     }
 
     /**
@@ -398,6 +357,28 @@ class GraphSceneRegistry extends Base {
      */
     pick(data) {
         return this.getInstance(data)?.pick(data) ?? -1
+    }
+
+    /**
+     * @summary Runs a lazily loaded {@link Neo.canvas.GraphSceneReader} query against `data.canvasId`,
+     * re-checking ownership and destruction state after the async import resolves.
+     * @param {String} method Reader method name
+     * @param {Object} data   Remote query payload
+     * @returns {Promise<*>}
+     * @protected
+     */
+    async read(method, data) {
+        let me       = this,
+            empty    = () => me.constructor.emptyAnswers[method](data),
+            instance = me.getInstance(data);
+
+        if (me.isDestroyed || !instance || instance.isDestroyed) return empty();
+
+        let reader = await me.loadReader();
+
+        if (me.isDestroyed || instance.isDestroyed || me.getInstance(data) !== instance) return empty();
+
+        return reader[method](instance, data)
     }
 
     /**

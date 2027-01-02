@@ -75,6 +75,7 @@ test.describe('Neo.canvas.GraphSceneReader', () => {
             expect(bytes).toBeLessThan(4096);
             expect(desc.counts).toEqual({
                 clusters: 64,
+                drawn   : 64,
                 edges   : 1000000,
                 named   : 0,
                 nodes   : 100000,
@@ -128,9 +129,13 @@ test.describe('Neo.canvas.GraphSceneReader', () => {
                 id      : expect.any(Number)
             });
 
-            // Zooming in to mid LOD switches view from clusters to individual nodes
+            // Zooming in to mid LOD switches view from clusters to individual nodes and updates counts.drawn
             renderer.setCamera({dist: renderer.fittedDistance * 0.7});
             expect(renderer.getLodLevel()).toBe('mid');
+
+            const midDesc = GraphSceneReader.describeScene(renderer, {limit: 5});
+            expect(midDesc.counts.drawn).toBe(100000);
+            expect(midDesc.counts.nodes).toBe(100000);
 
             const midView = GraphSceneReader.getViewState(renderer, {limit: 5});
             expect(midView.lod).toBe('mid');
@@ -205,7 +210,7 @@ test.describe('Neo.canvas.GraphSceneReader', () => {
         }
     });
 
-    test('TreeScene filters unborn lights out of getViewState according to current time', () => {
+    test('TreeScene uses getDrawnPoints() across counts, largest, view, and flyTo according to current time', () => {
         const originals = {currentWorker: Neo.currentWorker, OffscreenCanvas: globalThis.OffscreenCanvas};
         Neo.currentWorker          = {canvasWindowMap: {}, isWindowDeparted: () => false};
         globalThis.OffscreenCanvas = FakeCanvas;
@@ -223,40 +228,125 @@ test.describe('Neo.canvas.GraphSceneReader', () => {
             tree.setWindows({canvasId: 'living-tree', frame, pixelRatio: 1, windows: [desk], world});
             tree.setScene(history);
 
-            // At time = 0: zero lights born -> view reports 0 visible
-            const view0 = GraphSceneReader.getViewState(tree, {canvasId: desk.canvasId});
-            expect(view0.visibleCount).toBe(0);
-            expect(view0.nodes).toEqual([]);
+            // At time = 0: zero lights born -> drawn = 0, nodes excludes strand joints & root files, largest = []
+            const desc0 = GraphSceneReader.describeScene(tree, {canvasId: desk.canvasId});
+            expect(desc0.counts.drawn).toBe(0);
+            expect(desc0.counts.nodes).toBe(history.days.length);
+            expect(desc0.counts.nodes).toBeLessThan(tree.scene.count);
+            expect(desc0.largest).toEqual([]);
+            expect(desc0.view.visibleCount).toBe(0);
+            expect(desc0.view.nodes).toEqual([]);
 
-            // At time = 4 / 12: only rows 0..3 are born -> no index >= 4 appears
+            // At time = 4 / 12: only rows 0..3 are born -> counts.drawn = 4, largest & view contain only indices < 4
             tree.setTime(4 / 12);
-            const viewMid = GraphSceneReader.getViewState(tree, {canvasId: desk.canvasId, limit: 20});
-            expect(viewMid.visibleCount).toBeGreaterThan(0);
-            expect(viewMid.visibleCount).toBeLessThanOrEqual(4);
-            expect(viewMid.nodes.every(n => n.index < 4)).toBe(true);
+            const descMid = GraphSceneReader.describeScene(tree, {canvasId: desk.canvasId, limit: 20});
+            expect(descMid.counts.drawn).toBe(4);
+            expect(descMid.counts.nodes).toBe(history.days.length);
+            expect(descMid.largest.length).toBe(4);
+            expect(descMid.largest.every(n => n.index < 4)).toBe(true);
+            expect(descMid.view.visibleCount).toBeGreaterThan(0);
+            expect(descMid.view.visibleCount).toBeLessThanOrEqual(4);
+            expect(descMid.view.nodes.every(n => n.index < 4)).toBe(true);
 
             // Grown position reported for born node matches growPositions(4)
             const grown = tree.growPositions(4);
-            const first = viewMid.nodes[0];
+            const first = descMid.view.nodes[0];
             expect(first.position).toEqual([
                 round3(grown[first.index * 3]),
                 round3(grown[first.index * 3 + 1]),
                 round3(grown[first.index * 3 + 2])
             ]);
 
-            // At time = 1: all rows born and bough labels searchable
+            // flyTo targeting unborn light or unborn bough label refuses cleanly with actionable reason and keeps camera still
+            const camBefore = {...tree.camera, target: [...tree.camera.target]};
+            const flyUnborn = GraphSceneReader.flyTo(tree, {duration: 0, index: 10});
+            expect(flyUnborn.moved).toBe(false);
+            expect(flyUnborn.reason).toContain('not drawn');
+            expect(flyUnborn.reason).toContain('time');
+            expect(tree.camera).toEqual(camBefore);
+
+            const flyUnbornBough = GraphSceneReader.flyTo(tree, {duration: 0, name: 'Community'});
+            expect(flyUnbornBough.moved).toBe(false);
+            expect(flyUnbornBough.reason).toContain('Community');
+            expect(flyUnbornBough.reason).toContain('not drawn');
+            expect(tree.camera).toEqual(camBefore);
+
+            // flyTo a born light succeeds and flies to its grown position
+            const flyBorn = GraphSceneReader.flyTo(tree, {duration: 0, index: 1});
+            expect(flyBorn.moved).toBe(true);
+            expect(flyBorn.index).toBe(1);
+            expect(flyBorn.node.position).toEqual([round3(grown[3]), round3(grown[4]), round3(grown[5])]);
+
+            // At time = 1: all rows born, bough labels born and flyable, strand joints still excluded from counts & flyTo
             tree.setTime(1);
-            const viewFull = GraphSceneReader.getViewState(tree, {canvasId: desk.canvasId, limit: 20});
-            expect(viewFull.visibleCount).toBeGreaterThan(viewMid.visibleCount);
+            const descFull = GraphSceneReader.describeScene(tree, {canvasId: desk.canvasId, limit: 20});
+            expect(descFull.counts.drawn).toBe(history.days.length);
+            expect(descFull.counts.nodes).toBe(history.days.length);
+            expect(descFull.largest.every(n => n.index < history.days.length)).toBe(true);
+            expect(descFull.view.visibleCount).toBeGreaterThan(descMid.view.visibleCount);
 
             const found = GraphSceneReader.findNodes(tree, {name: 'Community'});
             expect(found.total).toBe(1);
-            expect(found.matches[0].label).toBe('Community')
+            expect(found.matches[0].label).toBe('Community');
+
+            const flyBornBough = GraphSceneReader.flyTo(tree, {duration: 0, name: 'Community'});
+            expect(flyBornBough.moved).toBe(true);
+            expect(flyBornBough.node.label).toBe('Community');
+
+            // Strand joint is never drawn as a node and cannot be flown to
+            const flyJoint = GraphSceneReader.flyTo(tree, {duration: 0, index: tree.scene.count - 1});
+            expect(flyJoint.moved).toBe(false);
+            expect(flyJoint.reason).toContain('not currently drawn')
         } finally {
             tree.clearGraph();
             tree.destroy();
             Neo.currentWorker          = originals.currentWorker;
             globalThis.OffscreenCanvas = originals.OffscreenCanvas
+        }
+    });
+
+    test('only index is an index, and empty, null, or misspelled findNodes queries return zero matches with a reason', () => {
+        const renderer = Neo.create(GraphScene);
+
+        try {
+            renderer.isPaused = true;
+            renderer.context  = createContext(800, 600);
+            renderer.updateSize({devicePixelRatio: 1, height: 600, width: 800});
+            renderer.setScene({
+                edges    : [0, 1, 1, 2],
+                labels   : {nodes: [0], texts: ['Hub']},
+                names    : {texts: ['alpha', '', 'gamma']},
+                positions: [0, 0, 0,  1, 0, 0,  2, 0, 0]
+            });
+
+            // Numeric strings in name NEVER parse as indices (in findNodes, getNeighbours, getPath, or flyTo)
+            expect(GraphSceneReader.findNodes(renderer, {name: '#1'})).toEqual({matches: [], total: 0, truncated: false});
+            expect(GraphSceneReader.findNodes(renderer, {name: '1'})).toEqual({matches: [], total: 0, truncated: false});
+            expect(GraphSceneReader.getNeighbours(renderer, {name: '#1'}).node).toBeNull();
+            expect(GraphSceneReader.getPath(renderer, {from: '#0', to: '#2'}).found).toBe(false);
+            expect(GraphSceneReader.flyTo(renderer, {duration: 0, name: '#1'}).moved).toBe(false);
+
+            // Explicit {index} resolves unnamed node 1 cleanly
+            const byIndex = GraphSceneReader.findNodes(renderer, {index: 1});
+            expect(byIndex.total).toBe(1);
+            expect(byIndex.matches[0]).toMatchObject({index: 1});
+
+            // Empty string, whitespace, null, undefined, empty object, empty name, and unknown/misspelled keys return 0 matches + reason
+            for (const badQuery of ['', '   ', null, undefined, {}, {limit: 5}, {name: ''}, {name: '   '}, {name: null}, {nmae: 'alpha'}, {label: 'Hub'}]) {
+                const reply = GraphSceneReader.findNodes(renderer, badQuery);
+
+                expect(reply.matches).toEqual([]);
+                expect(reply.total).toBe(0);
+                expect(reply.truncated).toBe(false);
+                expect(typeof reply.reason).toBe('string');
+                expect(reply.reason.length).toBeGreaterThan(0)
+            }
+
+            // Misspelled key explicitly names the unknown key in reason
+            const typo = GraphSceneReader.findNodes(renderer, {nmae: 'alpha'});
+            expect(typo.reason).toContain('nmae')
+        } finally {
+            renderer.destroy()
         }
     });
 

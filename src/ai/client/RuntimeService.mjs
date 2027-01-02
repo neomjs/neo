@@ -370,7 +370,8 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     inspectClass({className, detail='standard'}) {
-        let cls = Neo.ns(className);
+        let me  = this,
+            cls = Neo.ns(className);
 
         if (!cls) {
             throw new Error(`Class not found: ${className}`)
@@ -408,7 +409,7 @@ class RuntimeService extends Service {
             getHookName    = (prefix, key) => prefix + key[0].toUpperCase() + key.slice(1);
 
         // Serialize the default values first
-        let defaultValues = this.serializeConfig(ctor.config);
+        let defaultValues = me.serializeConfig(ctor.config);
 
         // Get superclass config for comparison in compact mode
         let
@@ -429,7 +430,7 @@ class RuntimeService extends Service {
 
             // Add Descriptor info if available
             if (descriptors[key]) {
-                configs[key].meta = this.serializeConfig(descriptors[key])
+                configs[key].meta = me.serializeConfig(descriptors[key])
             }
 
             // Check for Hooks
@@ -490,6 +491,7 @@ class RuntimeService extends Service {
         }
 
         return {
+            ...(ctor.agentMethods ? {agentMethods: me.serializeConfig(ctor.agentMethods)} : {}),
             className : proto.className,
             ntype     : proto.ntype,
             ntypeChain: ctor.ntypeChain,

@@ -12,10 +12,11 @@ import {expect, test} from '../../fixtures.mjs';
  *    100k nodes), ambiguous partial-name `candidates`, clamped `setCamera()` with `touched: true`,
  *    and read-only `findNodes()` / `getPath()`.
  * 3. Zero Neural Link / `GraphSceneReader.mjs` module requests when loading a graph without inspecting.
- * 4. Full inspection and steering (`describeScene`, `getViewState` with birth-time filtering at
- *    `time = 0` vs `time = 1`, `findNodes`, `getNeighbours`, and clamped resize-persistent `setCamera`)
- *    on `examples/worker/livingTree`, where `DeskCoordinator` feeds the Canvas Worker directly and
- *    the component has no `scene` of its own (`component.scene === null`).
+ * 4. Full inspection and steering (`describeScene` exact non-joint counts and `largest` at `time = 1`,
+ *    `time = 0.3`, and `time = 0`; `flyTo` refusing unborn lights and unborn boughs at `time = 0.3` with
+ *    an actionable reason; `findNodes` refusing numeric-string index parsing and empty/misspelled queries;
+ *    `getNeighbours`; and clamped resize-persistent `setCamera`) on `examples/worker/livingTree`, where
+ *    `DeskCoordinator` feeds the Canvas Worker directly and the component has no `scene` of its own.
  */
 const exampleUrl    = '/examples/component/graphScene/index.html',
       livingTreeUrl = '/examples/worker/livingTree/index.html?theme=neo-theme-vega-dark';
@@ -133,6 +134,7 @@ test.describe('Neo.component.GraphScene — Neural Link agent inspection and ste
         expect(desc240Bytes).toBeLessThan(4096);
         expect(desc240.counts).toEqual({
             clusters: 0,
+            drawn   : 240,
             edges   : 458,
             named   : 240,
             nodes   : 240,
@@ -146,6 +148,21 @@ test.describe('Neo.component.GraphScene — Neural Link agent inspection and ste
         expect(desc240.view.lod).toBe('full');
         expect(desc240.view.visibleCount).toBeGreaterThan(0);
         expect(desc240.view.nodes.length).toBeGreaterThan(0);
+
+        // inspect_class exposes agentMethods on Neo.component.GraphScene
+        const classSchema = await app.inspectClass('Neo.component.GraphScene');
+        expect(Object.keys(classSchema.agentMethods || {}).sort()).toEqual([
+            'describeScene',
+            'findNodes',
+            'fitScene',
+            'flyTo',
+            'frameScene',
+            'getNeighbours',
+            'getPath',
+            'getViewState',
+            'graphFocus',
+            'setCamera'
+        ]);
 
         // 2. findNodes ranks exact match before prefix matches; ambiguous partial getNeighbours returns candidates
         const found = await app.callMethod(graphId, 'findNodes', [{limit: 5, name: '#12'}]);
@@ -196,6 +213,7 @@ test.describe('Neo.component.GraphScene — Neural Link agent inspection and ste
         expect(desc100kBytes).toBeLessThan(4096);
         expect(desc100k.counts).toEqual({
             clusters: 64,
+            drawn   : 64,
             edges   : 1000000,
             named   : 0,
             nodes   : 100000,
@@ -248,7 +266,7 @@ test.describe('Neo.component.GraphScene — Neural Link agent inspection and ste
     test.describe('examples/worker/livingTree — renderer-fed inspection without component.scene', () => {
         test.use({contextOptions: {reducedMotion: 'reduce'}});
 
-        test('describeScene, getViewState (with birth-time filtering), findNodes, getNeighbours, and clamped setCamera work on Living Tree', async ({neuralLink, page}) => {
+        test('describeScene, largest, flyTo, findNodes, getNeighbours, and setCamera report exact drawn values at start (t=1) and t=0.3', async ({neuralLink, page}) => {
             await neuralLink.routeConfig(page.context(), config => ({...config, useAiClient: true}));
             await page.goto(livingTreeUrl);
             await expect(page.locator('canvas.living-tree-canvas')).toBeVisible({timeout: 30000});
@@ -264,54 +282,107 @@ test.describe('Neo.component.GraphScene — Neural Link agent inspection and ste
 
             const treeId = treeJson.id;
 
-            // Wait until the Canvas Worker has drawn at least one frame with the planted scene
+            // Wait until the Canvas Worker has drawn the full planted tree (reducedMotion -> time = 1)
             await expect.poll(async () => {
                 const stats = await app.callMethod(treeId, 'getStats', []);
 
-                return Boolean(stats?.counts?.nodes > 0 && stats.frames > 0 && !stats.owed)
+                return Boolean(stats?.counts?.nodes === 136375 && stats.frames > 0 && !stats.owed)
             }, {message: 'Living Tree scene planted and drawn in Canvas Worker', timeout: 30000}).toBe(true);
 
-            // 1. describeScene reads directly from TreeScene in the Canvas Worker (< 4 KB)
-            const desc  = await app.callMethod(treeId, 'describeScene', []);
-            const bytes = Buffer.byteLength(JSON.stringify(desc), 'utf8');
+            // 1. At start (t = 1): exact non-joint counts (24,900 lights, excluding 101,921 strand joints & root files)
+            const descStart  = await app.callMethod(treeId, 'describeScene', []);
+            const startBytes = Buffer.byteLength(JSON.stringify(descStart), 'utf8');
 
-            expect(bytes).toBeLessThan(4096);
-            expect(desc.counts.nodes).toBeGreaterThan(10000);
-            expect(desc.counts.edges).toBeGreaterThan(10000);
-            expect(desc.counts.named).toBeGreaterThan(0);
-            expect(desc.extent.radius).toBeGreaterThan(0);
-            expect(desc.largest.length).toBeGreaterThan(0);
-            expect(desc.view.visibleCount).toBeGreaterThan(0);
-            expect(desc.view.nodes.length).toBeGreaterThan(0);
+            expect(startBytes).toBeLessThan(4096);
+            expect(descStart.time).toBe(1);
+            expect(descStart.counts).toEqual({
+                clusters: 0,
+                drawn   : 24900,
+                edges   : 99173,
+                named   : 16,
+                nodes   : 24900,
+                paths   : 0,
+                unnamed : 24884
+            });
+            expect(descStart.extent.radius).toBeGreaterThan(0);
+            expect(descStart.largest.length).toBeGreaterThan(0);
+            expect(descStart.largest[0]).toMatchObject({index: 12881, size: 4.8});
+            expect(descStart.largest[0].position).toHaveLength(3);
+            expect(descStart.largest.every(item => item.index < 24900)).toBe(true);
+            expect(descStart.view.visibleCount).toBeGreaterThan(0);
+            expect(descStart.view.nodes.length).toBeGreaterThan(0);
 
-            // 2. getViewState filters out unborn lights at time = 0 and shows born lights at time = 1
-            await app.setProperties(treeId, {time: 0});
-            const viewAtZero = await app.callMethod(treeId, 'getViewState', []);
-            expect(viewAtZero.visibleCount).toBe(0);
-            expect(viewAtZero.nodes).toEqual([]);
-
-            await app.setProperties(treeId, {time: 1});
-            const viewAtFull = await app.callMethod(treeId, 'getViewState', [{limit: 10}]);
-            expect(viewAtFull.visibleCount).toBeGreaterThan(0);
-            expect(viewAtFull.nodes.length).toBeGreaterThan(0);
-
-            // 3. findNodes discovers bough labels on the renderer scene
+            // 2. findNodes: bough labels match, numeric strings do NOT parse as indices, invalid queries explain why
             const community = await app.callMethod(treeId, 'findNodes', [{name: 'Community'}]);
             expect(community.total).toBe(1);
             expect(community.matches[0].label).toBe('Community');
 
-            // 4. getNeighbours resolves node 0 (even with component.scene === null) and strand-joint edges
+            const numericName = await app.callMethod(treeId, 'findNodes', [{name: '#25176'}]);
+            expect(numericName).toEqual({matches: [], total: 0, truncated: false});
+
+            const badKey = await app.callMethod(treeId, 'findNodes', [{nmae: 'Maryam'}]);
+            expect(badKey.matches).toEqual([]);
+            expect(badKey.total).toBe(0);
+            expect(badKey.reason).toContain('nmae');
+
+            // At t = 1, Maryam's bough is born and flyTo('Maryam') succeeds
+            const flyMaryamFull = await app.callMethod(treeId, 'flyTo', ['Maryam', {duration: 0}]);
+            expect(flyMaryamFull.moved).toBe(true);
+            expect(flyMaryamFull.node.label).toBe('Maryam');
+
+            // 3. At t = 0.3: drawn count drops to 7,470, largest contains only born lights (< 7,470), unborn flyTo fails with reason
+            await app.setProperties(treeId, {time: 0.3});
+            const desc03 = await app.callMethod(treeId, 'describeScene', []);
+
+            expect(desc03.time).toBe(0.3);
+            expect(desc03.counts).toEqual({
+                clusters: 0,
+                drawn   : 7470,
+                edges   : 99173,
+                named   : 16,
+                nodes   : 24900,
+                paths   : 0,
+                unnamed : 24884
+            });
+            expect(desc03.largest.length).toBeGreaterThan(0);
+            expect(desc03.largest[0]).toMatchObject({index: 6023, size: 3.09});
+            expect(desc03.largest.every(item => item.index < 7470)).toBe(true);
+
+            // Unborn light (index 12881, largest at t = 1) and unborn bough ('Maryam', born at 0.77) refuse flight cleanly
+            const camBeforeUnborn = (await app.callMethod(treeId, 'getViewState', [])).camera;
+
+            const flyUnbornLight = await app.callMethod(treeId, 'flyTo', [12881, {duration: 0}]);
+            expect(flyUnbornLight.moved).toBe(false);
+            expect(flyUnbornLight.reason).toContain('not drawn');
+            expect(flyUnbornLight.reason).toContain('0.3');
+
+            const flyUnbornBough = await app.callMethod(treeId, 'flyTo', ['Maryam', {duration: 0}]);
+            expect(flyUnbornBough.moved).toBe(false);
+            expect(flyUnbornBough.reason).toContain('Maryam');
+            expect(flyUnbornBough.reason).toContain('not drawn');
+            expect((await app.callMethod(treeId, 'getViewState', [])).camera).toEqual(camBeforeUnborn);
+
+            // Born light at t = 0.3 succeeds
+            const flyBorn = await app.callMethod(treeId, 'flyTo', [6023, {duration: 0}]);
+            expect(flyBorn.moved).toBe(true);
+            expect(flyBorn.index).toBe(6023);
+
+            // 4. At t = 0: zero lights drawn, largest and view are empty
+            await app.setProperties(treeId, {time: 0});
+            const descZero = await app.callMethod(treeId, 'describeScene', []);
+            expect(descZero.counts.drawn).toBe(0);
+            expect(descZero.counts.nodes).toBe(24900);
+            expect(descZero.largest).toEqual([]);
+            expect(descZero.view.visibleCount).toBe(0);
+            expect(descZero.view.nodes).toEqual([]);
+
+            // 5. getNeighbours resolves node 0 (even with component.scene === null)
+            await app.setProperties(treeId, {time: 1});
             const row0 = await app.callMethod(treeId, 'getNeighbours', [{index: 0}]);
             expect(row0.node).toMatchObject({index: 0});
             expect(row0.node.position).toHaveLength(3);
 
-            // Last node in TreeScene is a strand joint with at least one connected edge
-            const strandNeighbours = await app.callMethod(treeId, 'getNeighbours', [{index: desc.counts.nodes - 1}]);
-            expect(strandNeighbours.node).toMatchObject({index: desc.counts.nodes - 1});
-            expect(strandNeighbours.total).toBeGreaterThan(0);
-            expect(strandNeighbours.neighbours.length).toBeGreaterThan(0);
-
-            // 5. setCamera clamps extreme dist, sets touched=true, and survives a viewport resize
+            // 6. setCamera clamps extreme dist, sets touched=true, and survives a viewport resize
             await app.callMethod(treeId, 'setCamera', [{dist: 0.001, yaw: 1.4}]);
             const afterSet = await app.callMethod(treeId, 'getViewState', []);
             expect(afterSet.camera.touched).toBe(true);

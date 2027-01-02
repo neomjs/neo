@@ -668,6 +668,7 @@ test.describe('Neo.component.GraphScene', () => {
                 expect(byteLength).toBeLessThan(4096);
                 expect(description.counts).toEqual({
                     clusters: 64,
+                    drawn   : 64,
                     edges   : 1000000,
                     named   : 0,
                     nodes   : 100000,
@@ -763,15 +764,22 @@ test.describe('Neo.component.GraphScene', () => {
                 const lodashResult = await comp.findNodes({name: 'LODASH'});
                 expect(lodashResult.matches.map(m => m.name)).toEqual(['lodash@3', 'lodash@4']);
 
-                // Unnamed nodes are returned when queried by index, numeric string, or cluster
+                // Unnamed nodes are returned when queried by {index} or {cluster}, never by parsing digits in {name}
                 expect((await comp.findNodes({index: [1, 3]})).matches).toEqual([
                     {cluster: 0, index: 1, position: [1.25, 2.5, -0.5], size: 18},
                     {cluster: 1, index: 3, name: 'lodash@4', position: [-2, 0.5, 1], size: 12}
                 ]);
-                expect((await comp.findNodes({name: '#1'})).matches).toEqual([
-                    {cluster: 0, index: 1, position: [1.25, 2.5, -0.5], size: 18}
-                ]);
+                expect((await comp.findNodes({name: '#1'})).matches).toEqual([]);
                 expect((await comp.findNodes({cluster: 0})).matches).toHaveLength(2);
+
+                // Empty, null, or misspelled findNodes queries return zero matches with a reason
+                for (const bad of ['', null, {nmae: 'Hub'}]) {
+                    const reply = await comp.findNodes(bad);
+                    expect(reply.matches).toEqual([]);
+                    expect(reply.total).toBe(0);
+                    expect(typeof reply.reason).toBe('string');
+                    expect(reply.reason.length).toBeGreaterThan(0)
+                }
 
                 // Ambiguous partial name 'lodash' returns candidates instead of bare node: null
                 const ambigPartial = await comp.getNeighbours({name: 'lodash'});
@@ -850,7 +858,7 @@ test.describe('Neo.component.GraphScene', () => {
                 expect(comp.toJSON().nodeCount).toBeNull();
 
                 const desc = await comp.describeScene();
-                expect(desc.counts).toEqual({clusters: 0, edges: 2, named: 1, nodes: 3, paths: 0, unnamed: 2});
+                expect(desc.counts).toEqual({clusters: 0, drawn: 3, edges: 2, named: 1, nodes: 3, paths: 0, unnamed: 2});
                 expect(desc.view.visibleCount).toBe(3);
 
                 const view = await comp.getViewState({limit: 2});
@@ -891,6 +899,20 @@ test.describe('Neo.component.GraphScene', () => {
             comp.destroy();
             resolveDescribe({counts: {nodes: 1}});
             expect(await pendingDescribe).toBeNull()
+        });
+
+        test('partial setCamera before canvas readiness does not break unready describeScene or getViewState', async () => {
+            const {comp} = await createComponent();
+
+            await comp.setCamera({dist: 2});
+
+            const desc = await comp.describeScene();
+            expect(desc.ready).toBe(false);
+            expect(desc.view.camera).toEqual({dist: 2, touched: true});
+
+            const view = await comp.getViewState();
+            expect(view.ready).toBe(false);
+            expect(view.camera).toEqual({dist: 2, touched: true})
         });
 
         test('toJSON advertises agent methods including getViewState without dumping raw scene arrays', async () => {
